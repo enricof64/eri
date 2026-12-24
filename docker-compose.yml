@@ -1658,7 +1658,10 @@ services:
       # av_only (default): a trusted sender's file is virus-scanned but not opened in the sandbox; sandbox: strangers' rules for everyone
       ATTACH_TRUSTED_MODE: ${ATTACH_TRUSTED_MODE:-av_only}
       ATTACH_MAX_BYTES: ${ATTACH_MAX_BYTES:-10485760}
-      ATTACH_SHARE_MAX_BYTES: ${ATTACH_SHARE_MAX_BYTES:-104857600}
+      # The gate's "maxscan": the largest file of the `share` channel it streams to clamd (default 2 GiB). Keep it at or below
+      # clamd's StreamMaxLength and MaxFileSize (attachment-clamav below). Bigger files are refused with 413, never loaded in RAM.
+      ATTACH_MAXSCAN_BYTES: ${ATTACH_MAXSCAN_BYTES:-${ATTACH_SHARE_MAX_BYTES:-2147483648}}
+      ATTACH_AV_MIN_MB_S: ${ATTACH_AV_MIN_MB_S:-2}
       ATTACH_MAX_TEXT_CHARS: ${ATTACH_MAX_TEXT_CHARS:-20000}
       ATTACH_MAX_PDF_PAGES: ${ATTACH_MAX_PDF_PAGES:-50}
       ATTACH_MAX_IMAGE_PIXELS: ${ATTACH_MAX_IMAGE_PIXELS:-24000000}
@@ -1718,6 +1721,15 @@ services:
     environment:
       CLAMAV_NO_FRESHCLAMD: "true"
       CLAMAV_NO_MILTERD: "true"
+      # Big files (docs/operate/share-gateway.md section 9). The image applies CLAMD_CONF_<Option> to clamd.conf at start.
+      # StreamMaxLength is what clamd takes over INSTREAM; MaxFileSize/MaxScanSize cut the scan of one file and of what it
+      # unpacks; WITHOUT AlertExceedsMax clamd calls a file over MaxFileSize "OK" without scanning it. With it, clamd says
+      # `Heuristics.Limits.Exceeded` and the gate reports "not scanned" (reason av_size_limit) instead of "clean".
+      CLAMD_CONF_StreamMaxLength: ${CLAMD_STREAM_MAX_LENGTH:-2048M}
+      CLAMD_CONF_MaxFileSize: ${CLAMD_MAX_FILE_SIZE:-2048M}
+      CLAMD_CONF_MaxScanSize: ${CLAMD_MAX_SCAN_SIZE:-4000M}
+      CLAMD_CONF_MaxScanTime: ${CLAMD_MAX_SCAN_TIME_MS:-900000}
+      CLAMD_CONF_AlertExceedsMax: "yes"
     volumes:
       # read-write: the entrypoint expects to own it and a :ro mount made it exit (verified)
       - clamav-db:/var/lib/clamav

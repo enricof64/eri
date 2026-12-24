@@ -45,8 +45,8 @@ class FakeClamd:
     """`normal` | `limit_early` (refuses after `after` bytes and closes, as StreamMaxLength does) | `reset`
     (RST mid-stream) | `stall` (stops reading) | `trickle` (reads slowly, forever)."""
 
-    def __init__(self, behaviour="normal", after=256 * 1024):
-        self.behaviour, self.after = behaviour, after
+    def __init__(self, behaviour="normal", after=256 * 1024, delay=0.0):
+        self.behaviour, self.after, self.delay = behaviour, after, delay
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(8)
@@ -101,6 +101,10 @@ class FakeClamd:
                     c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                     return
             self.digest = h.hexdigest()
+            time.sleep(self.delay)                      # clamd scans AFTER the last byte arrived: the socket stays silent
+            if self.behaviour == "limits_exceeded":     # `AlertExceedsMax yes`: a limit of clamd's own cut the scan short
+                c.sendall(b"stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND\0")
+                return
             c.sendall(b"stream: Eicar-Test-Signature FOUND\0" if found else b"stream: OK\0")
         except OSError:
             pass
@@ -236,7 +240,7 @@ def test_clamd_bytes_still_work_and_are_framed():
 def test_clamd_size_limit_reply_mid_stream_fails_closed_with_the_reason(tmp_path):
     f = FakeClamd("limit_early", after=512 * 1024)
     r = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=5).scan(spooled(tmp_path, big(30 * MB)).body())
-    assert r.status == "error" and r.detail
+    assert r.status == "error" and r.detail and r.limit          # a limit of clamd's, not a broken scanner
 
 
 def test_clamd_reset_mid_stream_fails_closed(tmp_path):
@@ -256,7 +260,7 @@ def test_clamd_total_timeout_bounds_a_slow_reader(tmp_path):
     """Each send makes progress (so the per-operation timeout never fires) but the whole scan must still end."""
     f = FakeClamd("trickle")
     t0 = time.monotonic()
-    r = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=3, total_timeout=0.8).scan(spooled(tmp_path, big(8 * MB)).body())
+    r = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=3, total_timeout=0.8, rate=10**12).scan(spooled(tmp_path, big(8 * MB)).body())
     assert r.status == "error" and r.detail == "TimeoutError" and time.monotonic() - t0 < 3.5
 
 
@@ -335,3 +339,50 @@ def test_pipeline_head_checks_reject_what_full_checks_reject(tmp_path):
             "alice", name, spooled(tmp_path, data).body(), channel=channel, trust=trust,
             media_kind="document" if channel == "whatsapp" else "file", mime="application/pdf")
         assert o.verdict == "rejected", (name, channel, trust, o)
+
+
+def test_clamd_max_file_size_alert_is_a_limit_not_malware(tmp_path):
+    """With `AlertExceedsMax yes` clamd answers `Heuristics.Limits.Exceeded.* FOUND`: the file was NOT fully scanned."""
+    f = FakeClamd("limits_exceeded")
+    r = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=5).scan(spooled(tmp_path, big(2 * MB)).body())
+    assert r.status == "error" and r.limit and r.signature == "" and r.detail == "scan limits exceeded"
+
+
+def test_clamd_ordinary_failures_are_not_limits(tmp_path):
+    f = FakeClamd("reset", after=512 * 1024)
+    assert not Clamd(f"tcp://127.0.0.1:{f.port}", timeout=5).scan(spooled(tmp_path, big(30 * MB)).body()).limit
+    assert not Clamd("tcp://127.0.0.1:1", timeout=1).scan(b"x").limit
+
+
+def test_clamd_a_big_file_gets_time_to_be_scanned_after_the_last_byte(tmp_path):
+    """The verdict of a big file comes seconds after the stream ended: the wait scales with the size (`rate`)."""
+    data = big(4 * MB)
+    f = FakeClamd(delay=1.5)
+    slow = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=0.5, total_timeout=1, rate=MB)       # 4 MiB at 1 MiB/s: +4 s
+    assert slow.scan(spooled(tmp_path, data).body()).status == "clean"
+    f2 = FakeClamd(delay=1.5)
+    fixed = Clamd(f"tcp://127.0.0.1:{f2.port}", timeout=0.5, total_timeout=1, rate=10**12)  # no allowance: times out
+    assert fixed.scan(spooled(tmp_path, data).body()).status == "error"
+
+
+def test_clamd_scan_time_allowance_is_bounded_by_the_total(tmp_path):
+    f = FakeClamd(delay=10)
+    t0 = time.monotonic()
+    r = Clamd(f"tcp://127.0.0.1:{f.port}", timeout=0.5, total_timeout=1, rate=4 * MB).scan(spooled(tmp_path, big(4 * MB)).body())
+    assert r.status == "error" and time.monotonic() - t0 < 5          # 1 s + 1 s allowance, never the 10 s of the daemon
+
+
+def test_pipeline_reports_a_scanner_limit_as_its_own_reason(tmp_path):
+    class LimitAv:
+        def scan(self, data):
+            return AvResult("error", detail="INSTREAM size limit exceeded. ERROR", limit=True)
+
+    pl = Pipeline(Store(str(tmp_path)), LimitAv(), None)
+    o = pl.process("alice", "big.bin", b"x" * 100, channel="share", source="share", trust="trusted")
+    assert (o.verdict, o.reason) == ("rejected", policy.R_AV_LIMIT) == ("rejected", "av_size_limit")
+    # a broken scanner is still `blocked` (and still fails closed)
+    class DownAv:
+        def scan(self, data):
+            return AvResult("error", detail="OSError")
+    o2 = Pipeline(Store(str(tmp_path)), DownAv(), None).process("alice", "a.bin", b"x", channel="share", source="share", trust="trusted")
+    assert (o2.verdict, o2.reason) == ("blocked", "av_unavailable")

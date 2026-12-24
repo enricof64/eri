@@ -16,6 +16,8 @@ from typing import Dict, FrozenSet, Optional, Tuple
 
 # Reason codes (audit vocabulary)
 R_TOO_LARGE = "too_large"
+#: the antivirus stopped at one of ITS limits (StreamMaxLength, MaxFileSize, MaxScanSize, MaxScanTime): the file was not scanned
+R_AV_LIMIT = "av_size_limit"
 R_EMPTY = "empty_file"
 R_BAD_NAME = "unsafe_filename"
 R_TRAVERSAL = "path_traversal"
@@ -52,7 +54,7 @@ class Limits:
     max_data_nodes: int = 100_000
     max_csv_rows: int = 200_000
     max_csv_cols: int = 1000
-    share_max_bytes: int = 100 * 1024 * 1024   # `share` channel only: the owner's own files, scanned before publication
+    share_max_bytes: int = 2 * 1024 * 1024 * 1024   # `share` channel only (the gate's "maxscan"): the owner's own files, scanned before publication; keep <= clamd StreamMaxLength/MaxFileSize
     allow_office: bool = False                 # `mail_index` channel only: OOXML / OpenDocument text for the search index
 
     @staticmethod
@@ -73,7 +75,7 @@ class Limits:
             max_text_chars=num("ATTACH_MAX_TEXT_CHARS", base.max_text_chars),
             max_pdf_pages=num("ATTACH_MAX_PDF_PAGES", base.max_pdf_pages),
             max_image_pixels=num("ATTACH_MAX_IMAGE_PIXELS", base.max_image_pixels),
-            share_max_bytes=num("ATTACH_SHARE_MAX_BYTES", base.share_max_bytes),
+            share_max_bytes=num("ATTACH_MAXSCAN_BYTES", num("ATTACH_SHARE_MAX_BYTES", base.share_max_bytes)),
             allow_office=str(e.get("ATTACH_ALLOW_OFFICE", "")).strip() == "1",
         )
 
