@@ -182,6 +182,48 @@ async def post_smart_replies(mailbox: str, tid: str, p: Principal = Depends(requ
     return await _guard(DR.smart(uid, box, _check_ref(tid)))
 
 
+# ── extraction proposals (behind MAIL_AI_EXTRACT) ─────────────────────────────────────────────────────────────────────────────────
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract")
+async def post_extract(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    """Dates, tasks and commitments found in the thread, as proposals. Nothing is created until the person accepts one."""
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai-gen", 30)
+    return await _guard(EX.run(uid, await _box(uid, mailbox), _check_ref(tid)))
+
+
+@router.get("/mailboxes/{mailbox}/threads/{tid}/ai/extract")
+async def get_extract(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai", 60)
+    return EX.peek(uid, await _box(uid, mailbox), _check_ref(tid))
+
+
+class ExtractDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(..., max_length=8)
+    title: Optional[str] = Field(None, max_length=160)
+    text: Optional[str] = Field(None, max_length=300)
+    start: Optional[str] = Field(None, max_length=16)
+    end: Optional[str] = Field(None, max_length=16)
+    due: Optional[str] = Field(None, max_length=10)
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract/{pid}")
+async def post_extract_decision(mailbox: str, tid: str, pid: str, req: ExtractDecisionIn, p: Principal = Depends(require_principal)):
+    """The person accepts (optionally with a corrected title or date) or dismisses one proposal. Accepting is what creates the event, task or commitment."""
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai", 30)
+    edits = {k: v for k, v in req.model_dump().items() if k != "action" and v}
+    return await _guard(EX.decide(uid, await _box(uid, mailbox), _check_ref(tid), pid[:8], req.action, edits))
+
+
 class RewriteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: str = Field(..., max_length=10)

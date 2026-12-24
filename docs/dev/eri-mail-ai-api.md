@@ -136,3 +136,13 @@ subject. The model has no tools. `used` in the draft answer lists what it was gi
 
 A cloud model writes replies only when the mailbox allows one (`audience.ai_cloud`) AND the person enabled it for this feature
 (`reply_cloud`, in `PUT .../ai`, default `false`). Local by default.
+
+### Extraction proposals (M6)
+
+Behind `MAIL_AI_EXTRACT` (off) and the mailbox setting `extraction` (a person's `off` wins). `POST .../threads/{tid}/ai/extract` finds dates, tasks and
+commitments in a conversation and answers them as proposals (`id`, `kind`, `status: proposed`, the fields, and a `quote` copied verbatim from
+the mail: an item without a verbatim quote is dropped). `GET` reads the cached ones. `POST .../ai/extract/{pid}` with `{"action": "accept"}`
+(optionally a corrected `title`, `text`, `start`, `end` or `due`) or `{"action": "dismiss"}` is the person's answer, once per proposal.
+Only accepting creates anything: a date becomes an event in the person's calendar, a task a task in their task store, a commitment a CRM
+commitment of the sender's contact written as `proposed` (the CRM still asks the person to open it; `409 mail.no_contact` when the sender is
+no contact). The model is local only: a cloud alias is refused whatever the mailbox allows. No mail content is logged.

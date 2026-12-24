@@ -30,10 +30,15 @@ def replies() -> bool:
     return _on("MAIL_AI_REPLIES")
 
 
+def extract() -> bool:
+    """Extraction proposals (dates, tasks, commitments). Every one is accepted by the person before anything is created elsewhere."""
+    return _on("MAIL_AI_EXTRACT")
+
+
 def snapshot() -> dict:
-    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies()}
+    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies(), "extract": extract()}
 
 
 def require(name: str) -> None:
-    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies}[name]():
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")
