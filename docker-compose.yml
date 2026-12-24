@@ -1658,7 +1658,10 @@ services:
       # av_only (default): a trusted sender's file is virus-scanned but not opened in the sandbox; sandbox: strangers' rules for everyone
       ATTACH_TRUSTED_MODE: ${ATTACH_TRUSTED_MODE:-av_only}
       ATTACH_MAX_BYTES: ${ATTACH_MAX_BYTES:-10485760}
-      ATTACH_SHARE_MAX_BYTES: ${ATTACH_SHARE_MAX_BYTES:-104857600}
+      # The gate's "maxscan": the largest file of the `share` channel it streams to clamd (default 2000 MiB: ClamAV cannot scan a
+      # file above 2 GB). Keep it at or below clamd's StreamMaxLength and MaxFileSize (attachment-clamav/clamd.conf). Bigger files are refused with 413, never loaded in RAM.
+      ATTACH_MAXSCAN_BYTES: ${ATTACH_MAXSCAN_BYTES:-${ATTACH_SHARE_MAX_BYTES:-2097152000}}
+      ATTACH_AV_MIN_MB_S: ${ATTACH_AV_MIN_MB_S:-2}
       ATTACH_MAX_TEXT_CHARS: ${ATTACH_MAX_TEXT_CHARS:-20000}
       ATTACH_MAX_PDF_PAGES: ${ATTACH_MAX_PDF_PAGES:-50}
       ATTACH_MAX_IMAGE_PIXELS: ${ATTACH_MAX_IMAGE_PIXELS:-24000000}
@@ -1721,6 +1724,12 @@ services:
     volumes:
       # read-write: the entrypoint expects to own it and a :ro mount made it exit (verified)
       - clamav-db:/var/lib/clamav
+      # Big files (docs/operate/share-gateway.md section 9): clamd's limits. A file, because the image's CLAMD_CONF_* variables are
+      # applied by its root entrypoint only (verified: this container runs as uid 100, which ignores them).
+      - ./attachment-clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      # clamd's temporary directory (TemporaryDirectory in that file): the body of every scan, and what it unpacks. A volume of its own,
+      # created with the image's 1777 /var/tmp. On a host whose Docker data sits on a small disk, make it a bind mount elsewhere.
+      - attachment-clamav-tmp:/var/tmp
     mem_limit: 3g
     pids_limit: 128
     security_opt:
@@ -1936,6 +1945,7 @@ volumes:
   attachment-state:   # attachment-gate: quarantine + audit log (only with --profile attachments); originals expire after ATTACH_RETENTION_DAYS
   attachment-docker-sock:  # unix socket of attachment-docker-proxy, shared with attachment-gate only
   clamav-db:          # ClamAV signatures, written by attachment-freshclam, read by attachment-clamav
+  attachment-clamav-tmp:  # clamd's TemporaryDirectory: the body of the scan in progress and what it unpacks (several GB for a big file)
 
 networks:
   # attachment-gate <-> clamd: no route out of it (internal), nothing else is attached.

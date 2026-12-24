@@ -255,3 +255,49 @@ Nothing in this repository names the real hosts: the names above are the invente
   link under 10% free space, the free-space reserve applies even with no limit set, and the limits you set bound each person.
 * **Backups:** snapshots are not backed up (short-lived, reproducible). The index (`share_link`, `share_audit`) is part of the Files index.
 * **Logs:** JSON lines on stdout, with a short hash of the link, never the link or the password. Keep the container log rotation on.
+
+## 9. Big files: the virus scan of a public link
+
+Creating a public link sends every file of the snapshot to the attachment gate (`ERI_FILES_SHARE_SCAN_URL`), which hands it to ClamAV.
+Nothing in this path loads a whole file in memory: the gate writes the body to its spool on the `attachment-state` volume as it arrives,
+then streams it from disk to clamd in 64 KiB frames (the `INSTREAM` protocol). What limits a big file is **disk, time and clamd's own
+limits**, not RAM. **ClamAV cannot scan a file above 2 GB at all** (its own documentation), so the limits below stop at 2000 MiB.
+
+### What is decided where
+
+| Setting | Where | Default | Meaning |
+|---|---|---|---|
+| `ATTACH_MAXSCAN_BYTES` (older name `ATTACH_SHARE_MAX_BYTES`) | gate (env) | 2000 MiB | the gate's "maxscan": the largest file it accepts on the `share` channel. A bigger one gets `413` at once, before any byte is read. **If you set the older name to a smaller value (it was 100 MiB), it still wins**: remove it to get the new default |
+| `StreamMaxLength` | `attachment-clamav/clamd.conf` | 2000M | most bytes clamd takes over one `INSTREAM`. Must be **>=** the gate's maxscan, or clamd cuts the stream (the gate then answers `rejected` / `av_size_limit`). The image's own default is 100M |
+| `MaxFileSize` | same | 2000M | the largest file (or member of an archive) the engine scans. Must be >= the gate's maxscan. Default 100M |
+| `MaxScanSize` | same | 4000M | total bytes the engine scans for ONE file, counting what it unpacks from archives. Default 400M |
+| `MaxScanTime` | same | 900000 | milliseconds one scan may take (default 120000: too short for a large archive) |
+| `AlertExceedsMax yes` | same | set | **without it clamd answers `OK` for a file over `MaxFileSize`, without scanning it.** With it clamd says `Heuristics.Limits.Exceeded`, and the gate turns that into "not scanned" (`av_size_limit`), never into "clean". It applies to every channel: a mail attachment that exceeds `MaxRecursion` (17) or `MaxFiles` (15000) is now refused, not passed; a share of it is published as "not scanned" |
+| `TemporaryDirectory` | same | `/var/tmp` | where clamd keeps the body of the scan in progress and what it unpacks: the volume `attachment-clamav-tmp` |
+| `ATTACH_AV_TIMEOUT_S` | gate | 60 | one socket operation with clamd |
+| `ATTACH_AV_TOTAL_TIMEOUT_S` | gate | 300 | base of the whole scan, plus `size / ATTACH_AV_MIN_MB_S` (default 2 MiB/s: a 2000 MiB file is allowed 300 s + 17 min). The wait for the verdict gets the same allowance: clamd scans **after** the last byte has arrived, so the socket stays silent for as long as the scan takes |
+| `ATTACH_UPLOAD_TIMEOUT_S` | gate | 300 | base time to receive the body, plus the size at 4 MiB/s |
+
+**The clamd limits are in a file, not in variables.** The ClamAV image applies `CLAMD_CONF_<Option>` variables only in its root
+entrypoint; the `attachment-clamav` container runs as uid 100 with no capability (and `/etc/clamav` is not writable for it), so those
+variables would be silently ignored and clamd would stay at 100M. The compose mounts `attachment-clamav/clamd.conf` read-only instead.
+If you deploy the compose file without the repository, copy that file next to it. Check what clamd really uses with
+`docker exec <clamav> clamconf -n | grep -E 'StreamMaxLength|MaxFileSize|MaxScanSize|AlertExceedsMax'`. Other options (`MaxRecursion`,
+`MaxFiles`) stay at clamd's defaults: raise them only for archives you trust to be that deep, since each step costs time and disk.
+
+### What it costs
+
+* **Disk, per file in flight:** the gate keeps the spool (the file's size), and clamd writes its own copy of the stream to
+  `/var/tmp` plus what it unpacks, up to `MaxScanSize`. With the defaults, one 2000 MiB file needs about 2 GiB in `attachment-state` and
+  up to 6 GiB in `attachment-clamav-tmp`. The gate takes at most `ATTACH_MAX_INFLIGHT` uploads (three times `ATTACH_MAX_PARALLEL`, 6 by
+  default) and `ATTACH_MAX_PARALLEL` (2) scans at once: size the volumes for that, or lower `ATTACH_MAX_PARALLEL`. The gate also keeps
+  every scanned original in quarantine for `ATTACH_RETENTION_DAYS` (14): for big shares, lower it or give the volume room.
+  **Both volumes are named volumes, so on a host such as Unraid they sit inside the Docker image file (`docker.img`), which is usually
+  small:** check `df /var/lib/docker` first, or replace the two volumes with bind mounts on a large disk (`/mnt/cache/...`).
+  clamd removes its temporary files when a scan ends; after a crash, empty the volume.
+* **Memory:** the gate stays near 60 MiB per upload (measured with 100 MiB bodies; the file is not in memory). clamd needs its signature
+  database (about 1.2 to 1.5 GiB resident) plus working buffers that grow with `MaxScanSize` when archives are unpacked. The compose
+  gives clamd `mem_limit: 3g`: raise it (for example 4g to 6g) before you raise `MaxScanSize` or run several scans at once. A clamd killed
+  by the memory limit looks like "the scanner does not answer" (a link is refused with 503, an attachment is blocked).
+* **Time:** ClamAV scans plain files at tens of MB/s and archives much slower. A 2000 MiB archive can take many minutes: this is what
+  `MaxScanTime` and the allowance above are for.
