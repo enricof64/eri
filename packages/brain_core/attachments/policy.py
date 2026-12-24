@@ -54,7 +54,7 @@ class Limits:
     max_data_nodes: int = 100_000
     max_csv_rows: int = 200_000
     max_csv_cols: int = 1000
-    share_max_bytes: int = 2 * 1024 * 1024 * 1024   # `share` channel only (the gate's "maxscan"): the owner's own files, scanned before publication; keep <= clamd StreamMaxLength/MaxFileSize
+    share_max_bytes: int = 2000 * 1024 * 1024   # `share` channel only (the gate's "maxscan"): the owner's own files, scanned before publication; ClamAV cannot scan a file above 2 GB; keep <= clamd StreamMaxLength/MaxFileSize
     allow_office: bool = False                 # `mail_index` channel only: OOXML / OpenDocument text for the search index
 
     @staticmethod
