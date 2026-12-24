@@ -164,6 +164,8 @@ async def extras(uid: str, now: datetime, sections: List[str], phone_calendar: b
         jobs["lista_spesa"] = _safe(_shopping(p), "shopping list")
     if "mail" in sections:
         jobs["posta_importante"] = _safe(_mail(p, day), "mail")
+        from ..mailclient.ai import brief as mail_ai_brief
+        jobs["posta_ai"] = _safe(mail_ai_brief.facts(uid), "mail ai")
     for k, v in zip(jobs, await asyncio.gather(*jobs.values())):
         if v is not None:
             out[k] = v
@@ -213,6 +215,11 @@ def render_full(f: Dict[str, Any], title: str) -> str:
             block(f"✉️ **Posta importante** ({pm['count']})", pm["subjects"], "")
         else:
             out += ["✉️ **Posta**: niente di importante da ieri", ""]
+    if f.get("posta_ai"):
+        pa = f["posta_ai"]
+        out += ["🤖 **Posta, in attesa di te**: " + ", ".join(x for x in (
+            f"{pa['needs_reply']} da rispondere" if pa.get("needs_reply") else "",
+            f"{pa['extract']} proposte (date, task, impegni)" if pa.get("extract") else "") if x), ""]
     if f.get("sonno"):
         out += [f"😴 **Sonno**: {f['sonno']}", ""]
     if "lavoro_ticket" in f:
