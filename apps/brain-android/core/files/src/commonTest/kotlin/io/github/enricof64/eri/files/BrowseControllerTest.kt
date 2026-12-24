@@ -67,3 +67,31 @@ class BrowseControllerTest {
         assertEquals(listOf(p), PinSweep.stale(listOf(p), mapOf("alice/i1" to null)))
     }
 }
+
+class BrowseNavTest {
+    private val taxes = Crumb("alice", "f1", "Taxes", "Taxes")
+    private val stack = listOf(Crumb("alice", null, "", "alice"), taxes, Crumb("alice", "f2", "Taxes/2026", "2026", SharedFolder("alice", "f1", "Taxes", "write", "me")))
+
+    @Test fun aStackSurvivesTheRoundTrip() = assertEquals(stack, BrowseNav.decode("p1", BrowseNav.encode("p1", stack)))
+    @Test fun anotherProfileDoesNotGetTheStack() = assertTrue(BrowseNav.decode("p2", BrowseNav.encode("p1", stack)).isEmpty())
+    @Test fun emptyOrDamagedTextIsNoStack() {
+        assertTrue(BrowseNav.decode("p1", "").isEmpty())
+        assertTrue(BrowseNav.decode("p1", "{not json").isEmpty())
+        assertEquals("", BrowseNav.encode("p1", emptyList()))
+    }
+
+    @Test fun restoreReopensTheFolderAfterTheScreenWasRecreated() = runTest {
+        val fake = FakeBackend()
+        val repo = FilesRepository(fake, "alice", MemoryFilesCache(), now = { 1_800_000_000_000L })
+        val first = BrowseController(repo, MemoryPinStore()) { 1L }
+        first.openSpace(fake.spaces().first { it.name == "alice" })
+        first.open(first.state.value.entries.first { it.item.name == "Taxes" })
+        val saved = BrowseNav.encode("p1", first.state.value.crumbs)
+        // a new controller, as after a rotation
+        val second = BrowseController(repo, MemoryPinStore()) { 1L }
+        second.restore(BrowseNav.decode("p1", saved))
+        assertEquals("Taxes", second.current?.title)
+        assertEquals(first.state.value.entries.map { it.path }, second.state.value.entries.map { it.path })
+        assertTrue(second.back(), "the stack is whole: back goes to the space")
+    }
+}
