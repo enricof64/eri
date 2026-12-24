@@ -42,6 +42,7 @@ import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { splitNotes, filterFacts, parseTags, auditLeft } from './crm-facts-model.js';
+import { mountHeat } from './crm-heat.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -252,6 +253,9 @@ async function openContact(id) {
     // card must not wait for it.
     loadBrainFacts(id, data.contact || {}, token);
     loadFactCards(id, token);
+    // Heatmap + micro calendar (CRM C2): stays hidden unless /v1/pim answers (flag pim.interactions).
+    const heat = el.querySelector('#crm-heat');
+    if (heat) mountHeat(heat, { id, detail: data, user: state.user, isCurrent: () => token === detailToken });
   } catch (e) {
     if (token !== detailToken) return;
     el.innerHTML = empty(t('tab.crm.error', { message: e.message }));
@@ -377,6 +381,7 @@ function renderContact(id, data) {
     </section>
 
     ${factsHtml ? `<div class="cr-facts">${factsHtml}</div>` : ''}
+    <section class="cr-heat" id="crm-heat" aria-labelledby="cr-heat-h" hidden></section>
     <section class="cr-block cr-factcards" id="crm-facts" hidden></section>
     <div class="cr-cards">${cardsHtml}</div>`;
 }
