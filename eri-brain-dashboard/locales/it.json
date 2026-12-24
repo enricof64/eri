@@ -12259,7 +12259,28 @@
       },
       "sync": {
         "title": "Sincronizzazione",
-        "reauth": "accedi di nuovo"
+        "reauth": "accedi di nuovo",
+        "group": "Sincronizzazione",
+        "now": "Sincronizza",
+        "now_title": "Scarica subito la posta nuova",
+        "running": "Sincronizzo…",
+        "done": "Posta aggiornata",
+        "updated": "Aggiornato {when}",
+        "just_now": "ora",
+        "ago_minutes_one": "{count} min fa",
+        "ago_minutes_other": "{count} min fa",
+        "ago_minutes_many": "{count} min fa",
+        "ago_hours_one": "{count} h fa",
+        "ago_hours_other": "{count} h fa",
+        "ago_hours_many": "{count} h fa",
+        "ago_days_one": "{count} giorno fa",
+        "ago_days_other": "{count} giorni fa",
+        "ago_days_many": "{count} di giorni fa",
+        "failed": "Sincronizzazione non riuscita. Non si è perso nulla: riprova.",
+        "reauth_status": "Accedi di nuovo per sincronizzare questo account.",
+        "pull": "Trascina per sincronizzare",
+        "release": "Rilascia per sincronizzare",
+        "index_progress": "Sto preparando la ricerca: {done} di {total}"
       },
       "health": {
         "reauth": "{name}: il provider non accetta più l'accesso salvato. Ricollega l'account.",
@@ -12294,7 +12315,8 @@
         "switch": "Interruttore",
         "selection": "Sulla selezione",
         "filter": "Filtro",
-        "only": "Solo {name}"
+        "only": "Solo {name}",
+        "action": "Azione"
       },
       "keys": {
         "title": "Scorciatoie da tastiera",
@@ -12328,7 +12350,8 @@
         "compose": "Scrivi",
         "search": "Cerca",
         "palette": "Palette dei comandi",
-        "help": "Questo foglio"
+        "help": "Questo foglio",
+        "sync": "Sincronizza ora"
       },
       "nav": {
         "label": "Sezioni della posta",

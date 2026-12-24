@@ -12128,7 +12128,25 @@
       },
       "sync": {
         "title": "Sync",
-        "reauth": "sign in again"
+        "reauth": "sign in again",
+        "group": "Sync",
+        "now": "Sync",
+        "now_title": "Fetch new mail now",
+        "running": "Syncing…",
+        "done": "Mail updated",
+        "updated": "Updated {when}",
+        "just_now": "just now",
+        "ago_minutes_one": "{count} min ago",
+        "ago_minutes_other": "{count} min ago",
+        "ago_hours_one": "{count} h ago",
+        "ago_hours_other": "{count} h ago",
+        "ago_days_one": "{count} day ago",
+        "ago_days_other": "{count} days ago",
+        "failed": "Sync failed. Nothing was lost: try again.",
+        "reauth_status": "Sign in again to sync this account.",
+        "pull": "Pull to sync",
+        "release": "Release to sync",
+        "index_progress": "Preparing search: {done} of {total}"
       },
       "health": {
         "reauth": "{name}: the provider no longer accepts the saved access. Reconnect the account.",
@@ -12163,7 +12181,8 @@
         "switch": "Switch",
         "selection": "On the selection",
         "filter": "Filter",
-        "only": "Only {name}"
+        "only": "Only {name}",
+        "action": "Action"
       },
       "keys": {
         "title": "Keyboard shortcuts",
@@ -12197,7 +12216,8 @@
         "compose": "Write",
         "search": "Search",
         "palette": "Command palette",
-        "help": "This sheet"
+        "help": "This sheet",
+        "sync": "Sync now"
       },
       "nav": {
         "label": "Mail sections",
