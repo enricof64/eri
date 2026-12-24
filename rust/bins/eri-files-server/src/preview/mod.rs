@@ -40,14 +40,17 @@ pub(crate) async fn office_json(
     if l.meta.size > office::MAX_FILE_BYTES {
         return Err(MediaErr::TooLarge);
     }
-    let path = l.path.clone();
+    let (root, path) = (l.root.clone(), l.path.clone());
     let cancel = Arc::new(Cancel::new());
     let _guard = crate::browse::CancelOnDrop(cancel.clone());
     let c2 = cancel.clone();
     let v = tokio::time::timeout(
         std::time::Duration::from_secs(30),
-        app.media
-            .run_bounded(cancel, move || office::render(&path, kind, &c2)),
+        app.media.run_bounded(cancel, move || {
+            let f = eri_files_core::fsops::open_under(&root, &path)
+                .map_err(|e| MediaErr::Failed(e.to_string()))?;
+            office::render(f, kind, &c2)
+        }),
     )
     .await
     .map_err(|_| MediaErr::Busy)??;
