@@ -12685,6 +12685,7 @@
           "generic": "Non è stato possibile preparare la risposta: riprova.",
           "invite_cancelled": "L'evento è stato annullato: non c'è nulla a cui rispondere.",
           "invite_not_invited": "Questa casella non è nell'elenco degli invitati (l'invito potrebbe esserti stato inoltrato), quindi non può rispondere.",
+          "invite_organizer_differs": "L'organizzatore di questo invito non è chi ha inviato il messaggio, quindi ERI non risponde da sola: rispondi dal tuo calendario.",
           "invite_occurrence": "Questa risposta varrebbe per una sola data di un evento che si ripete: rispondi dal tuo calendario.",
           "invite_not_request": "Questo messaggio non chiede una risposta.",
           "invite_no_organizer": "L'invito non indica a chi rispondere.",

@@ -12553,6 +12553,7 @@
           "generic": "The answer could not be prepared: try again.",
           "invite_cancelled": "This event was cancelled: there is nothing to answer.",
           "invite_not_invited": "This mailbox is not on the list of guests (the invitation may have been forwarded to you), so it cannot answer.",
+          "invite_organizer_differs": "The organiser of this invitation is not who sent the message, so ERI does not answer on its own: answer it from your calendar.",
           "invite_occurrence": "This answer would apply to one date of a repeating event: answer it in your calendar.",
           "invite_not_request": "This message does not ask for an answer.",
           "invite_no_organizer": "The invitation names no one to answer to.",

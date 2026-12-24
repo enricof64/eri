@@ -10296,6 +10296,7 @@
   "mail.app.invite.err.generic": "The answer could not be prepared: try again.",
   "mail.app.invite.err.invite_cancelled": "This event was cancelled: there is nothing to answer.",
   "mail.app.invite.err.invite_not_invited": "This mailbox is not on the list of guests (the invitation may have been forwarded to you), so it cannot answer.",
+  "mail.app.invite.err.invite_organizer_differs": "The organiser of this invitation is not who sent the message, so ERI does not answer on its own: answer it from your calendar.",
   "mail.app.invite.err.invite_occurrence": "This answer would apply to one date of a repeating event: answer it in your calendar.",
   "mail.app.invite.err.invite_not_request": "This message does not ask for an answer.",
   "mail.app.invite.err.invite_no_organizer": "The invitation names no one to answer to.",

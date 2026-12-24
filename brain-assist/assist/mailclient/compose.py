@@ -142,9 +142,7 @@ async def invite_answer(person: str, box: V.Box, message_id: str, response: str,
     last: Optional[I.ReplyRefused] = None
     for data in parts:
         try:
-            ans = I.reply(data, response, mine, organizer_confirmed=organizer_confirmed, senders=[
-                _addr(m.envelope.from_addr), *(_addr(x) for x in re.findall(r"[^\s<>,;\"]+@[^\s<>,;\"]+", " ".join(
-                    m.headers.get(h, "") for h in ("reply-to", "sender"))))])
+            ans = I.reply(data, response, mine, organizer_confirmed=organizer_confirmed, senders=[_addr(m.envelope.from_addr)])   # From only: Reply-To and Sender are as free to forge as the calendar part
         except I.ReplyRefused as e:
             last = e
             continue
