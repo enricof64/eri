@@ -388,6 +388,7 @@ GET /v1/mail/agents/{agent_id}/timeline
 GET /v1/mail/cards/{card_id}
 GET /v1/mail/cards/{card_id}/attachments/{index}/{variant}
 GET /v1/mail/mailboxes
+GET /v1/mail/mailboxes/{mailbox}/attachment-text
 GET /v1/mail/mailboxes/{mailbox}/changes
 GET /v1/mail/mailboxes/{mailbox}/estimate
 GET /v1/mail/mailboxes/{mailbox}/exports/{eid}
@@ -766,6 +767,8 @@ POST /v1/mail/discover
 POST /v1/mail/mailboxes/{mailbox}/actions
 POST /v1/mail/mailboxes/{mailbox}/actions/{undo_id}/undo
 POST /v1/mail/mailboxes/{mailbox}/assist
+POST /v1/mail/mailboxes/{mailbox}/attachment-text/retry
+POST /v1/mail/mailboxes/{mailbox}/attachment-text/run
 POST /v1/mail/mailboxes/{mailbox}/backfill
 POST /v1/mail/mailboxes/{mailbox}/compose
 POST /v1/mail/mailboxes/{mailbox}/export
@@ -923,6 +926,7 @@ PUT /v1/finance/view/household/{path}
 PUT /v1/finance/view/plan/setting
 PUT /v1/history/projects/{pid}/instructions
 PUT /v1/history/settings
+PUT /v1/mail/mailboxes/{mailbox}/attachment-text
 PUT /v1/mail/mailboxes/{mailbox}/rules/{rid}
 PUT /v1/mail/profiles-lists
 PUT /v1/mail/profiles-spam

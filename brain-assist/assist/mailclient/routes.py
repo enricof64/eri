@@ -85,6 +85,8 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
             j["usage"] = {"messages": await asyncio.to_thread(lambda: st.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])}
             from . import jobs
             j["job"] = await asyncio.to_thread(jobs.latest, st)
+            from . import atext_run
+            j["attachment_text"] = await asyncio.to_thread(atext_run.view, st, box)
         out.append(j)
     return {"mailboxes": out}
 
@@ -248,9 +250,10 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_copy, routes_rules, routes_unified, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_rules, routes_unified, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
+router.include_router(routes_atext.router)       # attachment text in the search index (opt-in, SPEC §941.3.6)
 router.include_router(routes_write.router)
 router.include_router(routes_unified.router)      # M2a: unified inbox, global search
 router.include_router(routes_rules.router)

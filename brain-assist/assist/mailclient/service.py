@@ -605,6 +605,9 @@ async def list_messages(box: Box, *, container: Optional[str], view: Optional[st
         else:
             kick(box)
     status = status_of(st) if st is not None else {"state": "live"}
+    if st is not None and st.att_enabled():
+        from . import atext_run
+        atext_run.kick(box, st)                              # a few attachments per list, in the background, if the person switched it on
     served = (container if container is not None else "INBOX")
     if q.strip():
         return await _search(box, be, st, Q.parse(q), served, unread, cursor, limit, provider, status)
@@ -660,16 +663,22 @@ async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, containe
     from . import query as Q
     words, senders, subjects = Q.fts_parts(q)
     files = Q.filename_terms(q)
+    att = Q.att_terms(q)
+    if att and not (st is not None and st.att_enabled()):
+        # a provider cannot search inside attachments: say so instead of answering with something else
+        return {"items": [], "next_cursor": None, "source": "store", "status": status, "attachment_text": {"state": "off"}}
     store_ok = (st is not None and _synced(st) and not provider and not q.to and (q.container in (None, "INBOX"))
                 and container in ("", "INBOX") and (st.fts is not None or not (words or senders or subjects or files)))
+    if att and not store_ok:
+        return {"items": [], "next_cursor": None, "source": "store", "status": status, "attachment_text": {"state": "unavailable"}}
     if store_ok:
         key = "storesearch|" + repr(q) + f"|{unread}"
         cur = B.read_cursor(cursor, key)
-        if words or senders or subjects or files:
+        if words or senders or subjects or files or att:
             # ONE statement over the whole stored archive (no cap on matches, newest first, keyset paging)
             got = await asyncio.to_thread(lambda: st.search_page(words, sender=senders, subject=subjects, filename=files, unread=unread or q.unread,
                                                                  has_att=q.has_attachment, after=q.after, before=q.before,
-                                                                 cursor=cur, limit=limit))
+                                                                 cursor=cur, limit=limit, att_words=att))
         else:
             got = None
         if got is None:

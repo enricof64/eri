@@ -17,6 +17,9 @@ For a trusted sender `ATTACH_TRUSTED_MODE` chooses:
               hand a USB stick to; a contact's phone can still be compromised, so av_only trades safety for features.
     sandbox   a trusted sender is treated like a stranger (strictest; the extract is the only thing delivered).
 
+`mail_index` is an inbound mail attachment read only to build the owner's search index: always sandboxed (the trust label is
+ignored), Office and OpenDocument text allowed there and nowhere else, a longer text cap.
+
 `share` is outbound: the OWNER'S OWN files (Nextcloud, Paperless, attachments) about to be published through a share
 link. Only the quarantine and the antivirus matter, so the plan is always `av_only` whatever the trust label, no type
 allowlist applies (a legal dossier holds pdf, heic, docx, xlsx, audio, video, zip...: ClamAV scans the bytes whatever
@@ -33,7 +36,7 @@ import os
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Optional, Tuple, Union
 
-from .policy import FORMATS, Limits, Reject
+from .policy import FORMATS, OFFICE_KINDS, Limits, Reject
 
 TRUST_UNKNOWN, TRUST_TRUSTED = "unknown", "trusted"
 MODE_SANDBOX, MODE_AV_ONLY = "sandbox", "av_only"
@@ -45,6 +48,9 @@ R_MEDIA_SIZE = "media_too_large"
 R_AUDIO = "audio_not_supported"
 R_VIDEO = "video_not_supported"
 R_NOT_ALLOWED = "kind_not_allowed_here"
+CHANNEL_MAIL_INDEX = "mail_index"
+#: characters of text kept per attachment for the search index (the other channels hand text to a model and keep 8-20k)
+INDEX_TEXT_CHARS = 100_000
 
 ALL_KINDS: FrozenSet[str] = frozenset(FORMATS)
 _MB = 1024 * 1024
@@ -127,6 +133,11 @@ def plan(channel: str, trust: str, media_kind: str = "file", mime: str = "", siz
             return Plan(MODE_AV_ONLY, ALL_KINDS, _wa_limits(base), channel, trust)
         lim = _wa_limits(base)
         return Plan(MODE_SANDBOX, _WA_UNKNOWN_KINDS if trust == TRUST_UNKNOWN else ALL_KINDS, lim, channel, trust)
+    if channel == CHANNEL_MAIL_INDEX:
+        # Text of an inbound attachment for the owner's own search index. Whoever sent it, it is a stranger's file: always
+        # the sandbox (never av_only, whatever `trust` says), the antivirus first, Office allowed and nothing else new.
+        lim = dataclasses.replace(base, allow_office=True, max_text_chars=INDEX_TEXT_CHARS)
+        return Plan(MODE_SANDBOX, ALL_KINDS | OFFICE_KINDS, lim, channel, TRUST_UNKNOWN)
     if channel == "share":
         return Plan(MODE_AV_ONLY, ALL_KINDS, dataclasses.replace(base, max_bytes=base.share_max_bytes), channel,
                     TRUST_TRUSTED)

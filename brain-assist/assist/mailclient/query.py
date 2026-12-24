@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is", "category", "filename"}
+_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is", "category", "filename", "attachment"}
 
 
 @dataclass
@@ -22,6 +22,7 @@ class Query:
     to: List[str] = field(default_factory=list)
     subject: List[str] = field(default_factory=list)
     filename: List[str] = field(default_factory=list)      # words of an attachment's name
+    att_text: List[str] = field(default_factory=list)      # words inside an attachment's TEXT (`attachment:`): the person's own index only
     container: Optional[str] = None
     has_attachment: bool = False
     before: Optional[str] = None              # ISO date
@@ -32,7 +33,7 @@ class Query:
     category: Optional[str] = None
 
     def empty(self) -> bool:
-        return not (self.text or self.from_ or self.to or self.subject or self.filename or self.container or self.has_attachment
+        return not (self.text or self.from_ or self.to or self.subject or self.filename or self.att_text or self.container or self.has_attachment
                     or self.before or self.after or self.unread
                     or self.starred or self.important or self.category)
 
@@ -67,6 +68,8 @@ def parse(s: str) -> Query:
             q.subject.append(val)
         elif op == "filename":
             q.filename.append(val)
+        elif op == "attachment":
+            q.att_text.append(val)
         elif op in ("in", "label"):
             q.container = val
         elif op == "has" and val.lower() == "attachment":
@@ -114,6 +117,14 @@ def filename_terms(q: Query) -> List[str]:
     out: List[str] = []
     for v in q.filename:
         out += re.findall(r"[\w]{2,}", v.lower())
+    return out[:12]
+
+
+def att_terms(q: Query) -> List[str]:
+    """Words of `attachment:` for the attachment-text index (whole words; never sent to a provider)."""
+    out: List[str] = []
+    for v in q.att_text:
+        out += re.findall(r"\w{2,40}", v.lower())
     return out[:12]
 
 

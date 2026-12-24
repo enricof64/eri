@@ -35,6 +35,7 @@ async def run_pass(users: Iterable[str]) -> List[str]:
     """One sweep: find due jobs of these people's mailboxes and run up to `max_jobs()` of them. Returns the job ids run."""
     todo = []
     resync = []
+    att_todo = []                                          # mailboxes whose person switched attachment text on
     for u in users:
         for box in await V.boxes_of(u):
             if not box.supported or V.mode_of(box)[0] not in ("index", "full"):
@@ -42,6 +43,8 @@ async def run_pass(users: Iterable[str]) -> List[str]:
             if (box.user, box.id) not in V._STORES and not await asyncio.to_thread(S.exists, box.user, box.id):
                 continue                                   # nobody has opened this mailbox: a sweep must not create its store
             st = await asyncio.to_thread(V.store_for, box)
+            if st.att_enabled():
+                att_todo.append(box)
             jid = await asyncio.to_thread(jobs.due, st)
             if jid:
                 todo.append((box, jid))
@@ -58,7 +61,9 @@ async def run_pass(users: Iterable[str]) -> List[str]:
     # A backfill job can run for hours: a mailbox left in `error` is synced alongside it, not queued behind it. Sync is
     # idempotent (upserts, a cursor that only moves forward), so a worker process and the chat process syncing the same
     # mailbox at once only waste a call; inside one process the per-mailbox lock already serialises them.
-    await asyncio.gather(jobs_pass(), *(V.sync(b, force=True) for b in resync), return_exceptions=True)
+    from . import atext_run
+    await asyncio.gather(jobs_pass(), *(V.sync(b, force=True) for b in resync), *(atext_run.run_pass(b) for b in att_todo),
+                         return_exceptions=True)
     return ran
 
 

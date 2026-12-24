@@ -97,6 +97,8 @@ by two people are two files and two rows, and every read is filtered by owner.
 
 ## Channels and sender trust
 
+`mail_index` (2026-12-24, SPEC §941.3.7) is a fourth channel: an inbound attachment read only to build the owner's own search index. Always the sandbox (the trust label is ignored), the one place where Office and OpenDocument files (docx, xlsx, pptx, odt, ods, odp) are opened, by `brain_core/attachments/office.py` inside the sandbox (zip and XML limits, no DOCTYPE or ENTITY, values never formulas; `ATTACH_ALLOW_OFFICE=1` is set on the container only for this plan), and a text cap of 100 000 characters. Every other channel still refuses Office as `archive`.
+
 One gate, independent of the channel: the caller says **channel** (`mail`, `whatsapp`, later others), **trust** of the
 sender (`unknown` or `trusted`, decided by the caller from its own identity data, never from the file) and, for chat
 media, the **media kind** and declared **mime**. `brain_core/attachments/channels.py::plan()` answers before a byte is
