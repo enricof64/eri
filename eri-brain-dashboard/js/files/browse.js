@@ -19,6 +19,7 @@ export function mountBrowse(host, space, opts = {}) {
     stack: [{ id: '', name: space }], items: [], next: null, loading: false, sel: -1,
     page: new AbortController(), find: null, findGate: M.makeGate(), pageGate: M.makeGate(), preview: null, dead: false,
     blobs: new Map(), // item id -> object URL of its thumbnail
+    failed: new Set(), // item ids whose thumbnail request failed: not asked again
   };
   const thumbs = new M.FetchQueue(M.THUMB_CONCURRENCY, async (u, signal) => {
     const r = await fetch(u, { signal });
@@ -67,10 +68,10 @@ export function mountBrowse(host, space, opts = {}) {
     spacer.innerHTML = html;
     for (const img of spacer.querySelectorAll('img[data-thumb]')) {
       const id = img.dataset.thumb;
-      if (B.blobs.has(id)) continue;
+      if (!M.thumbWanted(id, B.blobs, B.failed)) continue;
       const q = img.dataset.kind === 'pdf' ? pdfThumbs : thumbs;
       q.enqueue(id, img.dataset.kind === 'pdf' ? M.contentUrl(space, id) : M.thumbUrl(space, id)).then(u => {
-        if (!u) return;
+        if (!u) { if (!B.dead && drawn.has(id)) B.failed.add(id); return; }   // still on screen and nothing came back: a failure, not a cancel
         if (B.dead) { URL.revokeObjectURL(u); return; }
         B.blobs.set(id, u);
         const el = spacer.querySelector(`img[data-thumb="${CSS.escape(id)}"]`);
