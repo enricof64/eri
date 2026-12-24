@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
-from . import cashflow_annual as CA, cashflow_period as CP, subscriptions as S
+from . import cashflow_annual as CA, cashflow_expected as CE, cashflow_period as CP, subscriptions as S
 from .types import PlanAccount, PlanTx
 
 log = logging.getLogger("finance-agent.plan.cashflow")
@@ -89,6 +89,23 @@ async def own_pairs(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], toda
         if got is not None:
             return {**got, "engine": "rust"}
     return {**CP.own_pairs(txs, accounts, today, window_days=window_days, own=own_l, linked=link, rejected=rej, roles=rl), "engine": "python"}
+
+
+async def expected_match(occurrences: Sequence[Mapping[str, Any]], txs: Sequence[PlanTx], today: date, *, auto: bool = False, grace_days: Optional[int] = None,
+                         linked: Iterable[str] = (), env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+    """Expected occurrences against the booked payments (8.2-8.3): `{matches[], unmatched_occurrences[], unmatched_txs[], engine}`. `occurrences` are the JSON
+    shape of the op (ISO dates). A bad value is a ValueError. A suggestion unless `auto`; nothing here writes."""
+    params: Dict[str, Any] = {"auto": bool(auto), "linked": sorted(set(linked))}
+    if grace_days is not None:
+        params["grace_days"] = grace_days
+    occs = [dict(o) for o in occurrences]
+    CE.clean({"occurrences": occs, "params": params})            # validates the same way on both engines
+    url = _url(env)
+    if url:
+        got = await _post(url, {"op": "expected_match", "today": today.isoformat(), "occurrences": occs, "txs": _txs(txs), "params": params}, transport)
+        if got is not None and isinstance(got.get("matches"), list):
+            return {**got, "engine": "rust"}
+    return {**CE.expected_match({"today": today, "occurrences": occs, "txs": list(txs), "params": params}), "engine": "python"}
 
 
 def _info(info: Mapping[str, S.MerchantInfo]) -> Dict[str, Dict[str, Any]]:

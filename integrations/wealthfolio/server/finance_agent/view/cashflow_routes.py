@@ -164,4 +164,47 @@ async def recurring(request: Request, who: Caller = Depends(_caller)) -> Dict[st
     await _gate_reserves(request, who)
     today, txs = await _recurring_facts(request, who)
     store = await runtime.store(request, "subs", registry.FACTORIES["subs"])
-    return {"capability": "cashflow", **await CR.queue(store, who.user, txs, today)}
+    occ = await _occurrence_rows(request, who, today, txs, store)
+    return {"capability": "cashflow", **await CR.queue(store, who.user, txs, today, occurrences=occ)}
+
+
+# ── CF3: occurrence states of the recurring items (docs/dev/eri-finance-cashflow.md 7, 8) ─────────────────────────────────
+
+async def _occurrence_rows(request: Request, who: Caller, today, txs, store):
+    """The person's occurrence rows (late, missing, changed...), from the SAME rows the screens read (own transfers already paired and left out)."""
+    from datetime import timedelta
+    from ..native.store import StoreError
+    from ..plan import cashflow_occurrence as CO
+    try:
+        occ = await runtime.store(request, "occ", registry.FACTORIES["occ"])
+        s = await runtime.person_setting(request, who.user)
+        recent = [t for t in txs if (today - t.day).days <= CO.HISTORY_DAYS]
+        return (await CO.read(store, occ, who.user, recent, today, auto=bool(s.transfers_auto)))["occurrences"]
+    except StoreError:
+        return None             # the decisions are not reachable: the profiles stay as the dates show them
+
+
+async def _occurrence_facts(request: Request, who: Caller):
+    from datetime import timedelta
+    from ..plan import cashflow_occurrence as CO
+    from ..plan.types import to_plan_txs
+    A = R._A()
+    today = A.oggi()
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CO.HISTORY_DAYS), today)
+    return today, to_plan_txs(rows)
+
+
+@router.get("/cashflow/occurrences", dependencies=[Depends(_on)])
+async def occurrences(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The expected payments of the person's ACTIVE recurring items between 45 days ago and 120 days ahead, each with its state: expected, paid, changed,
+    early, late, missing, duplicate, skipped, manual_paid, and `suggested` or `review` when ERI proposes a movement and waits for the person. Read only:
+    marking a bill as paid, skipping, confirming or refusing a movement is the approved op `occurrence_set`. Nothing is counted in any number yet."""
+    from ..plan import cashflow_occurrence as CO
+    s = await _gate_reserves(request, who)
+    today, txs = await _occurrence_facts(request, who)
+    items = await runtime.store(request, "subs", registry.FACTORIES["subs"])
+    occ = await runtime.store(request, "occ", registry.FACTORIES["occ"])
+    got = await CO.read(items, occ, who.user, txs, today, auto=bool(s.transfers_auto))
+    return {"capability": "cashflow", **got,
+            "basis": "Derived from your active recurring items and the booked payments of your accounts (transfers between your own accounts left out). "
+                     "A suggested payment waits for your confirmation unless automatic matching is on."}

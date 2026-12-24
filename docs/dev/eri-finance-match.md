@@ -37,7 +37,7 @@ and `Account {id, name?, kind="bank", mask?, currency, is_card?, holders?[], per
 last four characters at most).
 
 Ops: `describe` (contract, ops and limits), `reconcile`, `subscriptions`, `classify`, `explain`, `rule_test`,
-`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (cash-flow layer, slice CF1), `own_pairs` (slice CF1b; the contract lists 13 ops).
+`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (cash-flow layer, slice CF1), `own_pairs` (slice CF1b), `expected_match` (slice CF3; the contract lists 14 ops).
 
 ### `reconcile`
 
@@ -170,6 +170,30 @@ with the approved write `pair_confirm`; at most 100 options are listed); `window
 the pools are disjoint (personal, household, activity, savings), else `internal`: both are excluded from category spend and income, a pool flow stays
 visible as a flow between pools (3.9). `kind` is `sweep` when only the outflow account carries the `side_activity` tag, else `internal`. Output is
 sorted by ids, so the same input gives the same bytes. A bad window is `bad_request`.
+
+### `expected_match` (cash-flow layer, CF3)
+
+Expected occurrences of the person's recurring items against the booked payments (`docs/dev/eri-finance-cashflow.md` 8.2-8.3). Python reference:
+`plan/cashflow_expected.py`; Rust: `src/expected.rs`; golden kind `expected_match`. Integer cents and basis points only. In: `today`, `txs[]`,
+`occurrences[{id, item, direction (out|in, default out), from, to, due, low_cents, expected_cents, high_cents, key, account, cadence_days (default 30),
+decided ("" | skipped | manual_paid), decided_on, confirmed_tx, rejected[]}]` (at most 5000; `0 < low <= expected <= high`, `from <= to`), `params{grace_days
+(0-60; default per occurrence max(3, cadence_days/10)), auto (default false), linked[] (tx ids already in a transfer)}`. The occurrences are derived by
+the caller from the ACTIVE recurring items: the crate keeps no state.
+
+A movement is a candidate for an occurrence when the sign agrees (out: negative), its merchant key equals the occurrence's `key` (an empty key, a standing
+order with no merchant, matches by `account`), it is booked in `[from - 3, to + grace]`, and it is not pending, not a transfer or an investment, not marked
+real spend, not `linked` and not in the occurrence's `rejected`. Score in basis points = `(40 key + 30 amount + 20 date + 10 account) / 100` with every
+factor in 0..10000: amount 10000 at `expected`, 8500 elsewhere inside the range, falling by `dist * 17000 / bound` to 0 outside it (`bound` is `low` or
+`high`); date 10000 inside the window, falling linearly over the margin (3 days before, `grace` after); account 10000 when equal. Only 6000 and above is an
+edge. The assignment is the exact one-to-one maximum per connected component (the crate's Hungarian solver; the Python reference is a verbatim port, rows
+and columns sorted by id with a rank penalty, so a tie resolves the same way on both sides); a `confirmed_tx` is forced, whatever its score.
+
+Out: `matches[{occ, item, tx, score_bp, state, auto, would_be?, delta_cents, days_late, extra_txs[]}]`, `unmatched_occurrences[{occ, item, state}]`,
+`unmatched_txs[]` (candidates left over), `grace_days`. States of a match: from 8500 (or confirmed) `paid`, `changed` (amount outside the range), `early`
+(booked before the window), `duplicate` (a second movement also scores 8500 or more: `extra_txs`); with `auto` off an unconfirmed one is `suggested`
+and `would_be` carries the state it would take; from 6000 to 8499 `review` (never automatic). Unmatched: `skipped`, `manual_paid` (until `decided_on` +
+grace + 7 days, then it falls back to what the dates say), `missing` (today > due + 1.6 cadences; annual, 300 days or more: due + 45 days), `late` (today >
+`to` + grace), else `expected`. Output is sorted by id. A bad value is `bad_request`.
 
 ### `classify`, `explain`, `rule_test`, `validate_rule`, `normalise`
 

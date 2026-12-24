@@ -460,3 +460,42 @@ fn own_pairs_match_the_reference() {
     }
     assert!(pairs >= 8 && queued >= 2);
 }
+
+#[test]
+fn expected_match_matches_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "expected_match")
+        .collect();
+    assert!(cs.len() >= 14);
+    let mut seen = std::collections::BTreeSet::new();
+    for c in &cs {
+        let mut req = c["request"].clone();
+        req["v"] = json!(1);
+        req["op"] = json!("expected_match");
+        let r = call(req);
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(r, c["expect"], "{name}");
+        for m in r["matches"].as_array().unwrap() {
+            seen.insert(m["state"].as_str().unwrap().to_string());
+        }
+        for u in r["unmatched_occurrences"].as_array().unwrap() {
+            seen.insert(u["state"].as_str().unwrap().to_string());
+        }
+    }
+    for s in [
+        "paid",
+        "changed",
+        "early",
+        "review",
+        "duplicate",
+        "suggested",
+        "late",
+        "missing",
+        "expected",
+        "skipped",
+        "manual_paid",
+    ] {
+        assert!(seen.contains(s), "no case reaches {s}");
+    }
+}

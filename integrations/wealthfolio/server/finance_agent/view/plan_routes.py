@@ -54,8 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "pair": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "pair": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 def _op(body: OpIn):
