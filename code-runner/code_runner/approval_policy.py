@@ -43,7 +43,7 @@ FLOOR: Dict[str, str] = {
 # a floor for everyone who is NOT an administrator, on top of FLOOR: a command whose effect cannot be classified (an inline
 # interpreter, a script planted in /tmp) can do anything a floor category does, so it is never run without a tap for a member,
 # in any mode. An administrator in explicit Full-auto keeps running it (the host_* exemption below).
-FLOOR_NON_ADMIN: Dict[str, str] = {A.HOST_UNCHECKED: "ask"}
+FLOOR_NON_ADMIN: Dict[str, str] = {A.HOST_UNCHECKED: "ask", A.HOST_EXEC: "ask"}   # HOST_EXEC: a command nobody classified never runs for a member (also in Full-auto) until the positive allowlist (#198) lands
 # per mode, on top of FLOOR: Full-auto never stops ERI Code's own services, whatever is stored
 FLOOR_MODE: Dict[Tuple[str, str], str] = {("full_auto", A.DEPENDENCY): "deny"}
 # categories that are reads / the session's own work: never raised to `ask` in the auto modes (the rule: a read never asks)
