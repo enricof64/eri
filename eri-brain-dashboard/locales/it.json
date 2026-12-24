@@ -11448,6 +11448,7 @@
         "missing": "Non c'è ancora un dato di cassa: serve il saldo dei tuoi conti personali.",
         "per_day_one": "al giorno, resta {count} giorno",
         "per_day_other": "al giorno, restano {count} giorni",
+        "per_day_many": "al giorno, restano {count} giorni",
         "period_used": "{pct} del periodo di paga è trascorso",
         "shortfall": "Manca denaro: ciò che è già deciso supera la cassa che hai fino alla paga.",
         "table": "Come si ricava il disponibile dal saldo di oggi",
@@ -11492,6 +11493,7 @@
         "title": "Regolarità dei costi ricorrenti",
         "sub_one": "{count} voce attiva, ultimi 12 mesi",
         "sub_other": "{count} voci attive, ultimi 12 mesi",
+        "sub_many": "{count} voci attive, ultimi 12 mesi",
         "none": "Non ci sono ancora voci ricorrenti da valutare.",
         "unnamed": "Una voce",
         "class": {
@@ -11505,8 +11507,10 @@
         "drift": "{pct} l'anno",
         "late_one": "in ritardo {count} volta",
         "late_other": "in ritardo {count} volte",
+        "late_many": "in ritardo {count} volte",
         "missing_one": "{count} saltato",
         "missing_other": "{count} saltati",
+        "missing_many": "{count} saltati",
         "note": "ERI mostra i fatti. Non ti dice mai di disdire nulla."
       }
     }

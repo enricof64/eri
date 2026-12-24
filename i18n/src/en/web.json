@@ -10062,6 +10062,7 @@
   "finance.cash.until.missing": "There is no cash figure yet: it needs the balance of your personal accounts.",
   "finance.cash.until.per_day_one": "a day, {count} day left",
   "finance.cash.until.per_day_other": "a day, {count} days left",
+  "finance.cash.until.per_day_many": "a day, {count} days left",
   "finance.cash.until.period_used": "{pct} of the pay period has passed",
   "finance.cash.until.shortfall": "Shortfall: what is already decided is more than the cash you have until payday.",
   "finance.cash.until.table": "How the available amount is worked out from today's balance",
@@ -10096,6 +10097,7 @@
   "finance.cash.reg.title": "Regularity of recurring costs",
   "finance.cash.reg.sub_one": "{count} active item, last 12 months",
   "finance.cash.reg.sub_other": "{count} active items, last 12 months",
+  "finance.cash.reg.sub_many": "{count} active items, last 12 months",
   "finance.cash.reg.none": "There are no recurring items to judge yet.",
   "finance.cash.reg.unnamed": "An item",
   "finance.cash.reg.class.regular": "Regular",
@@ -10107,7 +10109,9 @@
   "finance.cash.reg.drift": "{pct} a year",
   "finance.cash.reg.late_one": "late {count} time",
   "finance.cash.reg.late_other": "late {count} times",
+  "finance.cash.reg.late_many": "late {count} times",
   "finance.cash.reg.missing_one": "{count} missed",
   "finance.cash.reg.missing_other": "{count} missed",
+  "finance.cash.reg.missing_many": "{count} missed",
   "finance.cash.reg.note": "ERI shows facts. It never tells you to cancel anything."
 }

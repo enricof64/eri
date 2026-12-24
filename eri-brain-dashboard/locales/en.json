@@ -11328,6 +11328,7 @@
         "missing": "There is no cash figure yet: it needs the balance of your personal accounts.",
         "per_day_one": "a day, {count} day left",
         "per_day_other": "a day, {count} days left",
+        "per_day_many": "a day, {count} days left",
         "period_used": "{pct} of the pay period has passed",
         "shortfall": "Shortfall: what is already decided is more than the cash you have until payday.",
         "table": "How the available amount is worked out from today's balance",
@@ -11372,6 +11373,7 @@
         "title": "Regularity of recurring costs",
         "sub_one": "{count} active item, last 12 months",
         "sub_other": "{count} active items, last 12 months",
+        "sub_many": "{count} active items, last 12 months",
         "none": "There are no recurring items to judge yet.",
         "unnamed": "An item",
         "class": {
@@ -11385,8 +11387,10 @@
         "drift": "{pct} a year",
         "late_one": "late {count} time",
         "late_other": "late {count} times",
+        "late_many": "late {count} times",
         "missing_one": "{count} missed",
         "missing_other": "{count} missed",
+        "missing_many": "{count} missed",
         "note": "ERI shows facts. It never tells you to cancel anything."
       }
     }

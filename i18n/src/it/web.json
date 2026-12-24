@@ -10183,6 +10183,7 @@
   "finance.cash.until.missing": "Non c'è ancora un dato di cassa: serve il saldo dei tuoi conti personali.",
   "finance.cash.until.per_day_one": "al giorno, resta {count} giorno",
   "finance.cash.until.per_day_other": "al giorno, restano {count} giorni",
+  "finance.cash.until.per_day_many": "al giorno, restano {count} giorni",
   "finance.cash.until.period_used": "{pct} del periodo di paga è trascorso",
   "finance.cash.until.shortfall": "Manca denaro: ciò che è già deciso supera la cassa che hai fino alla paga.",
   "finance.cash.until.table": "Come si ricava il disponibile dal saldo di oggi",
@@ -10217,6 +10218,7 @@
   "finance.cash.reg.title": "Regolarità dei costi ricorrenti",
   "finance.cash.reg.sub_one": "{count} voce attiva, ultimi 12 mesi",
   "finance.cash.reg.sub_other": "{count} voci attive, ultimi 12 mesi",
+  "finance.cash.reg.sub_many": "{count} voci attive, ultimi 12 mesi",
   "finance.cash.reg.none": "Non ci sono ancora voci ricorrenti da valutare.",
   "finance.cash.reg.unnamed": "Una voce",
   "finance.cash.reg.class.regular": "Regolari",
@@ -10228,7 +10230,9 @@
   "finance.cash.reg.drift": "{pct} l'anno",
   "finance.cash.reg.late_one": "in ritardo {count} volta",
   "finance.cash.reg.late_other": "in ritardo {count} volte",
+  "finance.cash.reg.late_many": "in ritardo {count} volte",
   "finance.cash.reg.missing_one": "{count} saltato",
   "finance.cash.reg.missing_other": "{count} saltati",
+  "finance.cash.reg.missing_many": "{count} saltati",
   "finance.cash.reg.note": "ERI mostra i fatti. Non ti dice mai di disdire nulla."
 }
