@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Migration 0039 (user_second_factor): a new table only, idempotent, reversible, enrols and enforces nobody."""
+"""Migration 0040 (user_second_factor): a new table only, idempotent, reversible, enrols and enforces nobody."""
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-UP = (HERE / "migrations" / "0039_user_second_factor.sql").read_text(encoding="utf-8")
-DOWN = (HERE / "rollback" / "0039_user_second_factor.sql").read_text(encoding="utf-8")
+UP = (HERE / "migrations" / "0040_user_second_factor.sql").read_text(encoding="utf-8")
+DOWN = (HERE / "rollback" / "0040_user_second_factor.sql").read_text(encoding="utf-8")
 
 
 def _code(sql: str) -> str:
@@ -22,4 +22,4 @@ def test_down_drops_the_table_and_the_policy_row_and_forgets_the_version():
     c = _code(DOWN)
     assert "DROP TABLE IF EXISTS user_second_factor" in c
     assert "DELETE FROM brain_settings WHERE key = 'auth_2fa'" in c
-    assert "schema_migrations WHERE version = '0039_user_second_factor'" in c
+    assert "schema_migrations WHERE version = '0040_user_second_factor'" in c

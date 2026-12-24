@@ -14,7 +14,7 @@ Design and reasoning: `docs/dev/auth-second-factor.md`. Every entry point and wh
 - An encryption key must exist (`CONNECTOR_KEY` or `CONNECTOR_KEY_FILE`, `docs/deploy/backup-restore.md`). The authenticator secret
   is sealed with it; without a key enrolment answers 503 `2fa.no_key` and nothing is stored in the clear. Back the key up with the
   database: a restored database without its key leaves every enrolment unreadable (people enrol again; see section 5).
-- Apply the database migration `0039_user_second_factor` (a new table, nothing else changes; rollback in
+- Apply the database migration `0040_user_second_factor` (a new table, nothing else changes; rollback in
   `packages/brain_core/db/rollback/`). Nobody is enrolled by it and the policy stays `off`.
 - Know your break-glass (section 5) **before** you enforce.
 
@@ -81,7 +81,7 @@ ids only, never a code or a secret.
 ## 6. Roll back
 
 Switch the policy to `off` (or `ERI_2FA_ENFORCE=0`), then, if you want the table gone,
-`packages/brain_core/db/rollback/0039_user_second_factor.sql`. Nothing else depends on it.
+`packages/brain_core/db/rollback/0040_user_second_factor.sql`. Nothing else depends on it.
 
 ## 7. The admin secret
 
