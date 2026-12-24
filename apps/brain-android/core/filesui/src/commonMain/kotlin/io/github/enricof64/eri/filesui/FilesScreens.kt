@@ -132,8 +132,10 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     // the folder stack: restored once into the new controller, then kept up to date; the key keeps one profile's stack from opening in another
     var savedStack by rememberSaveable { mutableStateOf("") }
     val navKey = "${env.demo}|${env.account?.name}|${env.account?.detail}"
+    // not keyed by env: false again after a rotation or process death (a new composition), true while the same one switches profile
+    var restoreDone by remember { mutableStateOf(false) }
     LaunchedEffect(ctl) {
-        ctl.restore(BrowseNav.decode(navKey, savedStack))
+        if (!restoreDone) { restoreDone = true; ctl.restore(BrowseNav.decode(navKey, savedStack)) }
         ctl.state.map { it.crumbs }.distinctUntilChanged().collect { savedStack = BrowseNav.encode(navKey, it) }
     }
     // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
