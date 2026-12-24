@@ -12078,6 +12078,25 @@
           "refresh": "Reload the folders",
           "saved": "Saved"
         }
+      },
+      "invite": {
+        "title": "Calendar invitation",
+        "untitled": "(no title)",
+        "when": "When",
+        "where": "Where",
+        "organizer": "Organiser",
+        "invited": "Invited",
+        "invited_n": "{n} people",
+        "you": "Your answer",
+        "you_accepted": "Accepted",
+        "you_declined": "Declined",
+        "you_tentative": "Maybe",
+        "you_needs_action": "Not answered yet",
+        "cancelled": "The organiser cancelled this event.",
+        "tz_unknown": "The time zone ({tz}) is not recognised, so the time is shown as written.",
+        "floating": "No time zone was given, so the time is shown as written.",
+        "recurring": "This event repeats.",
+        "answer_soon": "Answering from here is not available yet."
       }
     }
   }

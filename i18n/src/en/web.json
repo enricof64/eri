@@ -9866,5 +9866,22 @@
   "mail.app.file.set.never": "Never propose",
   "mail.app.file.set.sensitive_ok": "Fine for sensitive documents",
   "mail.app.file.set.refresh": "Reload the folders",
-  "mail.app.file.set.saved": "Saved"
+  "mail.app.file.set.saved": "Saved",
+  "mail.app.invite.title": "Calendar invitation",
+  "mail.app.invite.untitled": "(no title)",
+  "mail.app.invite.when": "When",
+  "mail.app.invite.where": "Where",
+  "mail.app.invite.organizer": "Organiser",
+  "mail.app.invite.invited": "Invited",
+  "mail.app.invite.invited_n": "{n} people",
+  "mail.app.invite.you": "Your answer",
+  "mail.app.invite.you_accepted": "Accepted",
+  "mail.app.invite.you_declined": "Declined",
+  "mail.app.invite.you_tentative": "Maybe",
+  "mail.app.invite.you_needs_action": "Not answered yet",
+  "mail.app.invite.cancelled": "The organiser cancelled this event.",
+  "mail.app.invite.tz_unknown": "The time zone ({tz}) is not recognised, so the time is shown as written.",
+  "mail.app.invite.floating": "No time zone was given, so the time is shown as written.",
+  "mail.app.invite.recurring": "This event repeats.",
+  "mail.app.invite.answer_soon": "Answering from here is not available yet."
 }

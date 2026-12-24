@@ -9986,5 +9986,22 @@
   "mail.app.file.set.never": "Non proporre mai",
   "mail.app.file.set.sensitive_ok": "Va bene per documenti sensibili",
   "mail.app.file.set.refresh": "Ricarica le cartelle",
-  "mail.app.file.set.saved": "Salvato"
+  "mail.app.file.set.saved": "Salvato",
+  "mail.app.invite.title": "Invito al calendario",
+  "mail.app.invite.untitled": "(senza titolo)",
+  "mail.app.invite.when": "Quando",
+  "mail.app.invite.where": "Dove",
+  "mail.app.invite.organizer": "Organizzatore",
+  "mail.app.invite.invited": "Invitati",
+  "mail.app.invite.invited_n": "{n} persone",
+  "mail.app.invite.you": "La tua risposta",
+  "mail.app.invite.you_accepted": "Accettato",
+  "mail.app.invite.you_declined": "Rifiutato",
+  "mail.app.invite.you_tentative": "Forse",
+  "mail.app.invite.you_needs_action": "Non hai ancora risposto",
+  "mail.app.invite.cancelled": "L'organizzatore ha annullato questo evento.",
+  "mail.app.invite.tz_unknown": "Il fuso orario ({tz}) non è riconosciuto: l'ora è mostrata com'è scritta.",
+  "mail.app.invite.floating": "Non è indicato un fuso orario: l'ora è mostrata com'è scritta.",
+  "mail.app.invite.recurring": "Questo evento si ripete.",
+  "mail.app.invite.answer_soon": "Rispondere da qui non è ancora disponibile."
 }
