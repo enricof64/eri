@@ -369,3 +369,23 @@ def test_the_same_message_in_two_own_mailboxes_is_listed_once_but_a_lookalike_is
     assert subjects.count("Forwarded to myself") == 1 and subjects.count("Spoof") == 2 and subjects.count("Later") == 2
     kept = next(i for i in r["items"] if i["subject"] == "Forwarded to myself")
     assert kept["also_in"] and "_mid" not in kept
+
+
+def test_has_invite_finds_calendar_invitations_and_in_all_leaves_no_folder(w):
+    st = w.st("erin", "home")
+    e1 = env_("i:v1", minutes=1, subject="Team sync", att=True, containers=("INBOX",))
+    e1.attachments = [B.Attachment(id="a1", name="invite.ics", size=10, mime="text/calendar")]
+    st.upsert(e1)
+    e2 = env_("i:v2", minutes=2, subject="Photos", att=True)
+    e2.attachments = [B.Attachment(id="a2", name="holiday.jpg", size=10, mime="image/jpeg")]
+    st.upsert(e2)
+    st.upsert(env_("i:v3", minutes=3, subject="Old thread", containers=("TRASH",)))
+    assert [i["subject"] for i in run(U.search("erin", "has:invite", sort="date", limit=10))["items"]] == ["Team sync"]
+    q = Q.parse("has:invite in:all")
+    assert q.has_invite and q.everywhere and q.container is None and not q.empty()
+    assert Q.parse("in:all in:SENT").container == "SENT" and not Q.parse("in:all in:SENT").everywhere        # the last one wins
+    assert Q.parse("in:SENT in:all").everywhere
+    assert Q.to_gmail(q) == "filename:ics in:anywhere"
+    assert Q.filename_terms(Q.parse("filename:budget has:invite")) == ["budget", "ics"]
+    r = run(U.search("erin", "in:all old", sort="date", limit=10))
+    assert [i["subject"] for i in r["items"]] == ["Old thread"]                                              # not limited to the Inbox

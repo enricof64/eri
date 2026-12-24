@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Mail (new web client), the search operators. Pure. Same syntax as the server and the classic page (`from: to: subject:
- * in: label: has:attachment before: after: is:`): the filter chips WRITE this text and the text is parsed back into chips,
+ * in: label: has:attachment has:invite before: after: is:`; `in:all` = every folder): the filter chips WRITE this text and the text is parsed back into chips,
  * so there is one source of truth. A leading `-` negates an operator. Quotes group words: `subject:"quarterly plan"`.
  * The text lives in memory only: it is never put in the URL, the history or the storage.
  */
 export const OPERATORS = ['from', 'to', 'subject', 'in', 'label', 'has', 'is', 'before', 'after'];
-const VALUES = { has: ['attachment'], is: ['unread', 'read', 'starred'], in: ['inbox', 'sent', 'drafts', 'archive', 'spam', 'trash'] };
+const VALUES = { has: ['attachment', 'invite'], is: ['unread', 'read', 'starred'], in: ['inbox', 'sent', 'drafts', 'archive', 'spam', 'trash', 'all'] };
 export const operatorValues = op => VALUES[op] || [];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,7 +39,7 @@ export function parse(q) {
     if (m && OPERATORS.includes(key) && m[3] !== '') {
       const value = unq(m[3]);
       if ((key === 'before' || key === 'after') && !validDate(value)) { errors.push({ key, value, why: 'date' }); continue; }
-      if (key === 'has' && value.toLowerCase() !== 'attachment') { errors.push({ key, value, why: 'value' }); continue; }
+      if (key === 'has' && !VALUES.has.includes(value.toLowerCase())) { errors.push({ key, value, why: 'value' }); continue; }
       if (key === 'is' && !VALUES.is.includes(value.toLowerCase())) { errors.push({ key, value, why: 'value' }); continue; }
       ops.push({ key, value: ['has', 'is', 'in'].includes(key) ? value.toLowerCase() : value, neg: m[1] === '-' });
     } else terms.push(unq(tok));
@@ -85,7 +85,7 @@ export function matches(row, p) {
     if (o.key === 'from') hit = from.includes(v);
     else if (o.key === 'to') hit = hay((row.to || []).join(' ')).includes(v);
     else if (o.key === 'subject') hit = hay(row.subject).includes(v);
-    else if (o.key === 'has') hit = !!(row.has_att || row.attachments);
+    else if (o.key === 'has') hit = v === 'invite' ? (row.attachments || []).some(a => /\.ics$/i.test(String((a && a.name) || ''))) : !!(row.has_att || row.attachments);
     else if (o.key === 'is') hit = v === 'unread' ? !(row.flags || []).includes('seen') : v === 'read' ? (row.flags || []).includes('seen') : (row.flags || []).includes('flagged');
     else if (o.key === 'before') hit = day < v;
     else if (o.key === 'after') hit = day > v;
