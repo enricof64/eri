@@ -37,6 +37,10 @@ pub struct Config {
     pub maintenance_hour_utc: u32,
     pub review_threshold: f64,
     pub max_upload: u64,
+    /// `ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON` (default 16) and `ERI_FILES_MAX_OPEN_UPLOADS` (default 128): resumable uploads
+    /// that may be open at once, per person and on the whole server. Each one reserves its declared size against quota and disk.
+    pub max_open_uploads_person: usize,
+    pub max_open_uploads: usize,
     /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
     /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
     pub external_report: bool,
@@ -170,6 +174,15 @@ impl Config {
             review_threshold: parse_or(src, "ERI_FILES_REVIEW_THRESHOLD", 0.75_f64)
                 .map_err(|e| e.to_string())?,
             max_upload: num("ERI_FILES_MAX_UPLOAD_MB", 50 * 1024)? * 1024 * 1024,
+            max_open_uploads_person: usize::try_from(num(
+                "ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON",
+                16,
+            )?)
+            .unwrap_or(16)
+            .max(1),
+            max_open_uploads: usize::try_from(num("ERI_FILES_MAX_OPEN_UPLOADS", 128)?)
+                .unwrap_or(128)
+                .max(1),
             thumb_workers: usize::try_from(num("ERI_FILES_THUMB_WORKERS", 2)?)
                 .unwrap_or(2)
                 .clamp(1, 4),

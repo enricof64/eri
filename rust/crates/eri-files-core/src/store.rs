@@ -748,10 +748,44 @@ impl Store {
         Ok(())
     }
 
+    /// What counts against a space's quota: live files **plus** the version history **plus** the trash. Deleting or
+    /// overwriting a file moves bytes into history, it does not free them until the trash is purged or the versions pruned.
+    pub fn quota_used(&self, space: i64) -> Result<u64> {
+        let trash: i64 = self.read(|c| {
+            Ok(c.query_row(
+                "SELECT COALESCE(SUM(size),0) FROM trash WHERE space=?1",
+                [space],
+                |r| r.get(0),
+            )?)
+        })?;
+        Ok(self
+            .usage(space)?
+            .saturating_add(self.versions_usage(space)?)
+            .saturating_add(u64::try_from(trash).unwrap_or(0)))
+    }
+
     pub fn quota_check(&self, space: &SpaceInfo, replacing: u64, incoming: u64) -> Result<()> {
+        self.quota_check_reserved(space, replacing, incoming, 0, 0)
+    }
+
+    /// [`quota_check`](Self::quota_check) that also counts bytes already promised to other open uploads: `pending_space` of this
+    /// space (against its quota) and `pending_volume` of the volume (against the free space).
+    pub fn quota_check_reserved(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        incoming: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<()> {
         if let Some(limit) = space.quota_bytes {
-            let used = self.usage(space.id)?;
-            if used.saturating_sub(replacing).saturating_add(incoming) > limit {
+            let used = self.quota_used(space.id)?;
+            if used
+                .saturating_sub(replacing)
+                .saturating_add(pending_space)
+                .saturating_add(incoming)
+                > limit
+            {
                 return Err(Error::Quota {
                     used,
                     limit,
@@ -760,10 +794,40 @@ impl Store {
             }
         }
         let (free, _) = fsops::space(&space.root)?;
-        if incoming > 0 && free < self.cfg.reserve_bytes.saturating_add(incoming) {
+        if incoming > 0
+            && free
+                < self
+                    .cfg
+                    .reserve_bytes
+                    .saturating_add(incoming)
+                    .saturating_add(pending_volume)
+        {
             return Err(Error::NoSpace);
         }
         Ok(())
+    }
+
+    /// The most bytes one more upload of unknown length may still write: the quota left and the free space above the reserve,
+    /// minus what other open uploads have promised; `replacing` is the size of the file this upload would replace. `u64::MAX` when neither limit applies.
+    pub fn upload_headroom(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<u64> {
+        let mut room = u64::MAX;
+        if let Some(limit) = space.quota_bytes {
+            room = limit
+                .saturating_add(replacing)
+                .saturating_sub(self.quota_used(space.id)?)
+                .saturating_sub(pending_space);
+        }
+        let (free, _) = fsops::space(&space.root)?;
+        Ok(room.min(
+            free.saturating_sub(self.cfg.reserve_bytes)
+                .saturating_sub(pending_volume),
+        ))
     }
 
     /// Row counts for the metrics endpoint: (spaces, live items, pending jobs).

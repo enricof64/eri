@@ -100,6 +100,7 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
+| `ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON` (16), `ERI_FILES_MAX_OPEN_UPLOADS` (128) | resumable uploads that may be open at once; each reserves its declared size against quota and free space, and answers 429 `too_many_uploads` past the cap |
 
 The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the installation network and refuses
 `https://` on purpose: the URLs are operator configuration, never user input.
@@ -243,7 +244,7 @@ Contract: spec 992 (`docs/brain-assist/spec/0992-...`). Nothing here is deployed
   `{"token_sha256":"<64 hex>"}` or `{"all":true}`) drops at once. **Nothing calls it yet**: for a Second Brain token the
   ceiling is still 60 s.
 - Quota counts against the **space's owner** whoever writes. `507` carries `used_bytes`, `quota_bytes`, `incoming_bytes`.
-  Trash and versions do not count; a trash restore does (and can answer 507).
+  Live files, versions and trash all count (a delete frees room only when the trash is purged); a trash restore moves bytes between counted places and never answers 507. Open resumable uploads reserve their declared size.
 - **Advisory locks** (`/v1/files/{space}/locks`, TTL 1 min to 24 h, default 1 h): `409 locked` for a second holder;
   `item_get` shows `locked_by`. A lock never blocks a write, move or delete. WebDAV `LOCK` is still the in-memory one.
 
