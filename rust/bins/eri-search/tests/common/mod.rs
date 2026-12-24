@@ -25,6 +25,7 @@ pub struct Fake {
     pub status: Arc<AtomicUsize>,
     pub body: Arc<Mutex<String>>,
     pub hits: Arc<AtomicUsize>,
+    pub delay_ms: Arc<AtomicUsize>,
     /// (method, path with query, lowercase header lines, body)
     pub seen: Seen,
 }
@@ -55,11 +56,16 @@ struct St {
     status: Arc<AtomicUsize>,
     body: Arc<Mutex<String>>,
     hits: Arc<AtomicUsize>,
+    delay: Arc<AtomicUsize>,
     seen: Seen,
 }
 
 async fn handle(State(s): State<St>, req: Request) -> Response {
     s.hits.fetch_add(1, Ordering::SeqCst);
+    let d = s.delay.load(Ordering::SeqCst) as u64;
+    if d > 0 {
+        tokio::time::sleep(Duration::from_millis(d)).await;
+    }
     let (parts, body) = req.into_parts();
     let bytes = axum::body::to_bytes(body, 1 << 20)
         .await
@@ -93,6 +99,7 @@ pub async fn fake(status: u16, body: &str) -> Fake {
         status: Arc::new(AtomicUsize::new(status as usize)),
         body: Arc::new(Mutex::new(body.to_string())),
         hits: Arc::new(AtomicUsize::new(0)),
+        delay: Arc::new(AtomicUsize::new(0)),
         seen: Arc::new(Mutex::new(vec![])),
     };
     let app = Router::new().fallback(handle).with_state(st.clone());
@@ -106,6 +113,7 @@ pub async fn fake(status: u16, body: &str) -> Fake {
         status: st.status,
         body: st.body,
         hits: st.hits,
+        delay_ms: st.delay,
         seen: st.seen,
     }
 }
@@ -152,9 +160,14 @@ pub struct Gw {
 pub const T0: i64 = 1_798_070_400 + 3600; // 2026-12-24 01:00 UTC
 
 pub async fn gateway(toml: &str, env: &[(&str, &str)]) -> Gw {
-    let cfg = Config::from_toml(toml, env).expect("config");
+    let toml = if toml.contains("[server]") {
+        toml.replacen("[server]", "[server]\ndata_dir = \":memory:\"", 1)
+    } else {
+        format!("[server]\ndata_dir = \":memory:\"\n{toml}")
+    };
+    let cfg = Config::from_toml(&toml, env).expect("config");
     let (clock, now) = Clock::fixed(T0);
-    let app = App::new(Engine::new(cfg, clock));
+    let app = App::new(Engine::new(cfg, clock).expect("engine"));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     let a2 = app.clone();
@@ -193,6 +206,21 @@ impl Gw {
         })
         .await
     }
+    pub async fn get_text(&self, path: &str) -> String {
+        let base = Base::parse(&format!("http://{}", self.addr)).unwrap();
+        let req = HttpReq {
+            method: "GET",
+            path: path.into(),
+            headers: vec![],
+            body: None,
+        };
+        let (_, b) = self
+            .client
+            .send(&base, req, Duration::from_secs(10))
+            .await
+            .expect("gateway reachable");
+        String::from_utf8_lossy(&b).into_owned()
+    }
     pub async fn post(&self, path: &str, body: &str) -> (u16, Value) {
         self.post_with(path, body, vec![]).await
     }
@@ -213,16 +241,22 @@ impl Gw {
     }
 }
 
-/// A config with the four providers pointed at fakes. `extra` is appended (routing, caps...).
-pub fn toml(searx: &Fake, brave: &Fake, tavily: &Fake, exa: &Fake, extra: &str) -> String {
-    format!(
-        "[providers.searxng]\nbase_url = \"{}\"\n[providers.brave]\nbase_url = \"{}\"\n[providers.tavily]\nbase_url = \"{}\"\n\
-         [providers.exa]\nbase_url = \"{}\"\n{extra}\n",
-        searx.url(),
-        brave.url(),
-        tavily.url(),
-        exa.url()
-    )
+/// A config with the four providers pointed at fakes. `px` are extra lines inside each provider's table (searxng, brave, tavily, exa),
+/// `extra` is appended (routing, caps, cache...).
+pub fn toml_p(f: [&Fake; 4], px: [&str; 4], extra: &str) -> String {
+    let names = ["searxng", "brave", "tavily", "exa"];
+    let mut out = String::new();
+    for i in 0..4 {
+        out.push_str(&format!(
+            "[providers.{}]\nbase_url = \"{}\"\n{}\n",
+            names[i],
+            f[i].url(),
+            px[i]
+        ));
+    }
+    out.push_str(extra);
+    out.push('\n');
+    out
 }
 
 pub const KEYS: &[(&str, &str)] = &[
@@ -253,6 +287,13 @@ pub async fn rig() -> Rig {
 
 impl Rig {
     pub fn toml(&self, extra: &str) -> String {
-        toml(&self.searx, &self.brave, &self.tavily, &self.exa, extra)
+        self.toml_p(["", "", "", ""], extra)
+    }
+    pub fn toml_p(&self, px: [&str; 4], extra: &str) -> String {
+        toml_p(
+            [&self.searx, &self.brave, &self.tavily, &self.exa],
+            px,
+            extra,
+        )
     }
 }

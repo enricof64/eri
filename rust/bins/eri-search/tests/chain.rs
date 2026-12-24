@@ -9,7 +9,7 @@ use serde_json::Value;
 #[tokio::test]
 async fn free_first_uses_searxng_and_leaves_the_apis_alone() {
     let r = rig().await;
-    let gw = gateway(&r.toml(""), KEYS).await;
+    let gw = gateway(&r.toml("[routing]\npolicy = \"free_first\"\n"), KEYS).await;
     let (s, v) = gw.get("/search?q=hello&format=json").await;
     assert_eq!(s, 200);
     assert_eq!(v["results"][0]["engine"], "bing");
@@ -25,13 +25,16 @@ async fn free_first_uses_searxng_and_leaves_the_apis_alone() {
 }
 
 #[tokio::test]
-async fn api_first_flips_the_order() {
+async fn api_first_is_the_default_and_free_first_flips_it() {
     let r = rig().await;
-    let gw = gateway(&r.toml("[routing]\npolicy = \"api_first\"\n"), KEYS).await;
+    let gw = gateway(&r.toml(""), KEYS).await;
     let (s, v) = gw.post("/v1/search", r#"{"query":"hello"}"#).await;
     assert_eq!(s, 200);
     assert_eq!(v["provider"], "brave");
     assert_eq!(r.searx.count(), 0);
+    let gw = gateway(&r.toml("[routing]\npolicy = \"free_first\"\n"), KEYS).await;
+    let (_, v) = gw.post("/v1/search", r#"{"query":"hello two"}"#).await;
+    assert_eq!(v["provider"], "searxng");
 }
 
 #[tokio::test]
@@ -118,12 +121,16 @@ async fn a_thin_searxng_pool_jumps_to_the_apis_and_comes_back_as_last_resort() {
     r.brave.set(500, "");
     r.tavily.set(500, "");
     r.exa.set(500, "");
-    let (s, v) = gw.post("/v1/search", r#"{"query":"hello"}"#).await;
+    let (s, v) = gw.post("/v1/search", r#"{"query":"hello again"}"#).await;
     assert_eq!(s, 200);
     assert_eq!(v["provider"], "searxng");
     assert_eq!(v["degraded"], true);
     // the threshold is configurable
-    let gw = gateway(&r.toml("[routing]\nmin_engines = 1\n"), KEYS).await;
+    let gw = gateway(
+        &r.toml("[routing]\npolicy = \"free_first\"\nmin_engines = 1\n"),
+        KEYS,
+    )
+    .await;
     r.brave.set(200, &brave_body());
     let (_, v) = gw.post("/v1/search", r#"{"query":"hello"}"#).await;
     assert_eq!(v["provider"], "searxng");
@@ -142,9 +149,12 @@ async fn routing_by_query_type() {
         .await;
     assert_eq!(v["provider"], "tavily");
     let (_, v) = gw
-        .post("/v1/search", r#"{"query":"storia di Venezia"}"#)
+        .post(
+            "/v1/search",
+            r#"{"query":"migliori itinerari per un viaggio lungo in Sicilia in primavera"}"#,
+        )
         .await;
-    assert_eq!(v["provider"], "searxng");
+    assert_eq!(v["provider"], "brave", "api first by default");
     // the categories parameter of the SearXNG API counts as a news query too
     let (_, v) = gw
         .get("/search?q=venezia&categories=news&format=json")
@@ -199,7 +209,7 @@ async fn each_key_goes_to_its_provider_only_and_never_comes_back() {
 #[tokio::test]
 async fn searxng_compat_shape_matches_the_golden_file() {
     let r = rig().await;
-    let gw = gateway(&r.toml(""), KEYS).await;
+    let gw = gateway(&r.toml("[routing]\npolicy = \"free_first\"\n"), KEYS).await;
     let (s, v) = gw
         .get("/search?q=ERI%20test&format=json&language=it-IT&pageno=1")
         .await;
@@ -278,6 +288,7 @@ async fn config_rejects_unsafe_or_unknown_settings() {
     assert!(e("[bogus]\n", &[]).starts_with("config:"));
     let c = eri_search::config::Config::from_toml("", &[]).unwrap();
     assert_eq!(c.listen, "127.0.0.1:8811", "loopback by default");
+    assert_eq!(c.policy, eri_search::config::Policy::ApiFirst);
     // the key never shows in a debug print
     let c = eri_search::config::Config::from_toml("", &[("BRAVE_API_KEY", "hush-hush")]).unwrap();
     assert!(!format!("{c:?}").contains("hush-hush"));

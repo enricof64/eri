@@ -4,31 +4,69 @@ A small web-search gateway. Consumers (the assistant, the terminal, the dashboar
 instead of a search engine. It speaks the SearXNG JSON API, so a consumer only changes its base URL, and it decides which
 provider answers each query.
 
-This page grows over four changes. The first one ships the API, the providers and the chain; caps, cache and metrics,
-clients and tokens, and the packaging follow. Until the third change there is no authentication: keep the default
-listen address, `127.0.0.1:8811`.
+This page grows over several changes. So far: the API, the providers and the chain; caps, spend ceiling, cache, circuit
+breaker, metrics and the routing by query type. Clients and tokens, the packaging and the settings page follow. Until
+clients and tokens land there is no authentication: keep the default listen address, `127.0.0.1:8811`.
 
-## What it does today
+## What it does
 
 - `GET /search?q=...&format=json[&language=it][&pageno=2][&categories=news][&time_range=week]` returns a SearXNG-shaped
   answer (`results[]` with `url`, `title`, `content`, plus `query`, `number_of_results`, `answers`, `infoboxes`,
   `unresponsive_engines`).
 - `POST /v1/search` with `{"query": "...", "language": "it", "count": 8, "freshness": "week"}` returns the typed answer and
-  names the `provider` that served it.
-- `GET /health`.
+  names the `provider` that served it and whether it came from the cache (`cached`).
+- `GET /health`, `GET /v1/usage` (names and numbers: per provider the day and month used against the cap and its state,
+  cache hit rate, spend), `GET /metrics` (Prometheus text).
 
-Providers: `searxng` (your internal instance), `brave`, `tavily`, `exa`. A provider is one adapter in
-`rust/bins/eri-search/src/providers/`; adding another is one struct and one line in the registry.
+Providers: `kiwix` (the offline library on this host), `brave`, `tavily`, `exa`, `searxng` (your internal instance). A
+provider is one adapter in `rust/bins/eri-search/src/providers/`; adding another is one struct and one line in the registry.
 
 ## Routing
 
-The default policy is **free first**: the internal SearXNG is asked first while its pool is healthy, then the quota
-providers in the configured order. `policy = "api_first"` reverses it. A SearXNG that answers with fewer than
-`min_engines` working engines (default 2), or whose engines report CAPTCHA, access denied, too many requests or
-suspension, is treated as thin: the next provider is asked straight away, and the thin answer is returned only when no
-other provider can answer.
+The default policy is **api first**: the quota providers in the configured order (`brave`, `tavily`, `exa`), then SearXNG as
+the unlimited last resort. `policy = "free_first"` reverses it: SearXNG first while its pool is healthy.
 
-A simple classifier (news, code, local, general) can pick a different order per kind of query.
+The pool rule: a SearXNG that answers with fewer than `min_engines` working engines (default 2), or whose engines report
+CAPTCHA, access denied, too many requests or suspension, is thin. The next provider is asked straight away, a thin pool is
+moved to the end of the chain for `thin_recheck_secs`, and its answer is used only when nothing else can answer. A light probe
+(at most twice a day, `probe_per_day`) keeps the picture current without spending anything.
+
+**By query type.** A small classifier names the kind of query; the first rule that matches wins:
+
+| Rule | Type | Goes to |
+|---|---|---|
+| `news_category` (category `news`), `freshness` (a `time_range`/`freshness`), `news_word` | news | the APIs |
+| `local_word` (weather, opening hours, nearby) | local | the APIs |
+| `code_word` (programming words, `::`, `()`) | code | the APIs |
+| `lookup_phrase` (what is, who was, definition of, chi era, che cos'è, qui était...) | encyclopedic | the offline library first |
+| `short_name` (one to three plain words, no digit: a thing's name) | encyclopedic | the offline library first |
+| `default` | general | the APIs |
+
+For an encyclopedic query the offline library leads, and the APIs are asked only when it has no good hit (no result, or the
+top result's title shares no meaningful word with the query), so lookups do not spend quota. The word lists can be extended
+(`[routing.classifier]`: `news_words`, `code_words`, `local_words`, `lookup_phrases`, `short_words`), and any type can have
+its own order (`[routing.types.news] order = [...]`). Every routing decision is a metric
+(`eri_search_routing_total{type,rule,provider}`) and a log line with the type, the rule and the provider; never the query.
+
+## Caps, spend, cache
+
+- **Caps** per provider, per UTC day and month (`daily_cap`, `monthly_cap`; 0 = none). Counters are persisted (SQLite in
+  `data_dir`) and the check and the increment are one transaction. A provider at its cap is skipped with the reason
+  `cap_daily` or `cap_monthly`; going over needs the explicit flag `allow_over_cap = true` on that provider. The state
+  becomes `alert` at 80% (`[budget] alert_at`). A call is counted when it is sent, whatever the answer. **Take the figures
+  from your provider's dashboard**; this page does not state any provider's limits.
+- **Global spend ceiling**: `cost_per_call` on a quota provider (an estimate, in the unit you choose) and
+  `[budget] monthly_ceiling`; when the month's estimate reaches the ceiling no quota provider is asked any more (reason
+  `budget_reached`). Free and local providers are not affected.
+- **Cache** for identical normalised queries: `[cache] ttl_secs` (default 900 s) for recent topics, `static_ttl_secs`
+  (default 6 h) for static ones (general, code and lookup queries without a freshness hint), `max_entries`, `persist`
+  (off by default). Errors and empty or thin answers are never cached. A hit costs no cap and carries no client identity;
+  the key is a hash, the query text is not stored. Concurrent identical queries share one provider call.
+- **Circuit breaker**: two consecutive failures (`[breaker] threshold`) open it for `base_secs`, doubling up to `max_secs`;
+  a refused key, an empty quota or a rate limit open it at once (a key or quota problem for at least ten minutes). After the
+  back-off one request goes through as the probe. State is in memory.
+- **Throttle**: `rate_per_sec`, `burst`, `throttle_wait_ms` on a provider keep bursts away from the internal SearXNG: a
+  request that would wait longer than `throttle_wait_ms` moves on (reason `throttled`).
 
 ## Configuration
 
@@ -40,32 +78,60 @@ skipped, with the reason `no_key`.
 ```toml
 [server]
 listen = "127.0.0.1:8811"
-max_query_chars = 400
+data_dir = "/data"                  # the service's own SQLite file
 kill_switch_file = "/data/KILL"     # create the file to stop answering, remove it to resume
 
 [routing]
-policy = "free_first"               # or "api_first"
+policy = "api_first"                # or "free_first"
 min_engines = 2
 
 [routing.types.news]
 order = ["tavily", "brave", "searxng"]
 
+[providers.kiwix]                   # the offline library (kiwix-serve), one book per provider
+base_url = "http://kiwix:8080"
+public_url = "https://library.example.org"   # what links in answers point at
+content = "wikipedia_en_all_maxi_2026-02"   # the book's name in the library
+
 [providers.searxng]
-base_url = "http://searxng:8080"    # your internal instance; only providers you list here are used
+base_url = "http://searxng:8080"
+rate_per_sec = 2.0
+burst = 4
 
 [providers.brave]
-class = "quota"
+monthly_cap = 1000                  # from your provider dashboard
+daily_cap = 50
+cost_per_call = 0.005
+
+[budget]
+monthly_ceiling = 5.0
+
+[cache]
+ttl_secs = 900
+static_ttl_secs = 21600
 ```
 
 Other variables: `ERI_SEARCH_KILL=1` starts the service switched off; `ERI_LOG_LEVEL` sets the log level.
 
-The hosted providers have fixed hosts. Only the operator's file can name a URL; a request never can.
+The hosted providers have fixed hosts. Only the operator's file can name a URL; a request never can. A provider with an API
+key must be reached over https (plain http only for a loopback host).
+
+## Metrics
+
+`/metrics` has `eri_search_requests_total{consumer,provider,cached}`, `eri_search_cache_total{result}`,
+`eri_search_errors_total{provider,kind}`, `eri_search_provider_calls_total{provider,class}`,
+`eri_search_estimated_cost_total{provider}`, `eri_search_cap_used_ratio{provider,period}`, `eri_search_cap_alert{provider}`,
+`eri_search_breaker_open{provider}`, `eri_search_pool_engines_ok|unresponsive|thin{provider}`,
+`eri_search_budget_spent|ceiling`, `eri_search_skipped_total{provider,reason}`, `eri_search_routing_total{type,rule,provider}`.
+Labels hold provider names and consumer names, never a query or a key.
 
 ## When nothing answers
 
 The error is `503` with `error: no_provider_available` and a `providers` list that names every provider and why it did not
-answer: `no_key`, `page_unsupported`, `auth`, `rate_limited`, `quota`, `unavailable`.
+answer: `no_key`, `page_unsupported`, `circuit_open`, `throttled`, `cap_daily`, `cap_monthly`, `budget_reached`, `auth`,
+`rate_limited`, `quota`, `unavailable`.
 
 ## Logs
 
-One JSON line per provider call: provider, HTTP status, latency. Never the query, never a key.
+One JSON line per provider call: provider, HTTP status, latency; one per routing decision: type, rule, provider. Never the
+query, never a key.

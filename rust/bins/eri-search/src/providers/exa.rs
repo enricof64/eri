@@ -17,7 +17,7 @@ impl Adapter for Exa {
     fn default_class(&self) -> Class {
         Class::Quota
     }
-    fn request(&self, key: Option<&str>, q: &Query) -> HttpReq {
+    fn request(&self, key: Option<&str>, _opt: &str, q: &Query) -> HttpReq {
         let mut b = json!({"query": q.text, "numResults": count(q), "type": "auto",
             "contents": {"highlights": {"maxCharacters": 400}}});
         if q.wants_news() {

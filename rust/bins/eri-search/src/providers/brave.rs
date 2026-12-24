@@ -19,7 +19,7 @@ impl Adapter for Brave {
     fn max_page(&self) -> u32 {
         10
     }
-    fn request(&self, key: Option<&str>, q: &Query) -> HttpReq {
+    fn request(&self, key: Option<&str>, _opt: &str, q: &Query) -> HttpReq {
         let mut p = format!("q={}&count={}", enc(&q.text), count(q));
         if let Some(l) = &q.language {
             p.push_str(&format!("&search_lang={}", enc(l)));

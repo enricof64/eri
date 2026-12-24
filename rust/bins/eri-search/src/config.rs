@@ -3,7 +3,9 @@
 //! stops the service at start-up; the message names the setting, never a secret.
 
 use crate::http::Base;
+use crate::limits::BreakerCfg;
 use crate::providers::{self, Class};
+use crate::routing::{Classifier, Extra, QType};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -32,6 +34,67 @@ struct RawConfig {
     server: RawServer,
     routing: RawRouting,
     providers: BTreeMap<String, RawProvider>,
+    breaker: RawBreaker,
+    cache: RawCache,
+    budget: RawBudget,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawBreaker {
+    threshold: u32,
+    base_secs: i64,
+    max_secs: i64,
+}
+
+impl Default for RawBreaker {
+    fn default() -> Self {
+        RawBreaker {
+            threshold: 2,
+            base_secs: 30,
+            max_secs: 900,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawCache {
+    enabled: bool,
+    ttl_secs: i64,
+    static_ttl_secs: i64,
+    max_entries: usize,
+    persist: bool,
+}
+
+impl Default for RawCache {
+    fn default() -> Self {
+        RawCache {
+            enabled: true,
+            ttl_secs: 900,
+            static_ttl_secs: 6 * 3600,
+            max_entries: 2000,
+            persist: false,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawBudget {
+    /// monthly ceiling of the estimated spend over all quota providers, in the unit of `cost_per_call`; 0 = no ceiling
+    monthly_ceiling: f64,
+    /// share of a cap (0-1) at which a provider is reported as `alert`
+    alert_at: f64,
+}
+
+impl Default for RawBudget {
+    fn default() -> Self {
+        RawBudget {
+            monthly_ceiling: 0.0,
+            alert_at: 0.8,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -69,15 +132,35 @@ struct RawRouting {
     order: Vec<String>,
     min_engines: usize,
     types: BTreeMap<String, RawType>,
+    /// a thin SearXNG pool is not asked again for this long (it moves to the end of the chain)
+    thin_recheck_secs: i64,
+    /// light health probes of the free providers per day, 0 to 2
+    probe_per_day: u32,
+    probe_query: String,
+    classifier: RawClassifier,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawClassifier {
+    news_words: Vec<String>,
+    code_words: Vec<String>,
+    local_words: Vec<String>,
+    lookup_phrases: Vec<String>,
+    short_words: Option<usize>,
 }
 
 impl Default for RawRouting {
     fn default() -> Self {
         RawRouting {
-            policy: "free_first".into(),
+            policy: "api_first".into(),
             order: vec![],
             min_engines: 2,
             types: BTreeMap::new(),
+            thin_recheck_secs: 300,
+            probe_per_day: 2,
+            probe_query: "what is the capital of france".into(),
+            classifier: RawClassifier::default(),
         }
     }
 }
@@ -93,12 +176,21 @@ struct RawType {
 struct RawProvider {
     enabled: bool,
     base_url: String,
+    /// shown in links of a local library instead of `base_url` (which may be an internal address)
+    public_url: String,
+    /// provider-specific: for `kiwix`, the name of the book to search
+    content: String,
     class: String,
     key_env: String,
     timeout_ms: u64,
     daily_cap: u64,
     monthly_cap: u64,
     cost_per_call: f64,
+    /// lift the hard cap (the operator accepts going over the free tier); default off
+    allow_over_cap: bool,
+    rate_per_sec: f64,
+    burst: u32,
+    throttle_wait_ms: u64,
 }
 
 impl Default for RawProvider {
@@ -106,12 +198,18 @@ impl Default for RawProvider {
         RawProvider {
             enabled: true,
             base_url: String::new(),
+            public_url: String::new(),
+            content: String::new(),
             class: String::new(),
             key_env: String::new(),
             timeout_ms: 8_000,
             daily_cap: 0,
             monthly_cap: 0,
             cost_per_call: 0.0,
+            allow_over_cap: false,
+            rate_per_sec: 0.0,
+            burst: 3,
+            throttle_wait_ms: 500,
         }
     }
 }
@@ -126,6 +224,8 @@ pub enum Policy {
 pub struct ProviderCfg {
     pub name: &'static str,
     pub base: Base,
+    pub public_url: String,
+    pub content: String,
     pub class: Class,
     pub key: Option<Secret>,
     pub timeout_ms: u64,
@@ -133,6 +233,20 @@ pub struct ProviderCfg {
     pub daily_cap: u64,
     pub monthly_cap: u64,
     pub cost_per_call: f64,
+    pub allow_over_cap: bool,
+    /// 0 = no throttle
+    pub rate_per_sec: f64,
+    pub burst: u32,
+    pub throttle_wait_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct CacheCfg {
+    pub enabled: bool,
+    pub ttl_secs: i64,
+    pub static_ttl_secs: i64,
+    pub max_entries: usize,
+    pub persist: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -152,6 +266,14 @@ pub struct Config {
     /// per query type: an explicit order, used as written
     pub type_order: BTreeMap<String, Vec<&'static str>>,
     pub providers: Vec<ProviderCfg>,
+    pub classifier: Classifier,
+    pub thin_recheck_secs: i64,
+    pub probe_per_day: u32,
+    pub probe_query: String,
+    pub breaker: BreakerCfg,
+    pub cache: CacheCfg,
+    pub budget_ceiling: f64,
+    pub alert_at: f64,
 }
 
 impl Config {
@@ -195,6 +317,7 @@ impl Config {
             let class = match p.class.as_str() {
                 "" => a.default_class(),
                 "free" => Class::Free,
+                "local" => Class::Local,
                 "quota" => Class::Quota,
                 _ => return Err(format!("providers.{}.class: use free or quota", a.name())),
             };
@@ -227,6 +350,12 @@ impl Config {
             }
             provs.push(ProviderCfg {
                 name: a.name(),
+                public_url: if p.public_url.is_empty() {
+                    url.trim_end_matches('/').to_string()
+                } else {
+                    p.public_url.trim_end_matches('/').to_string()
+                },
+                content: p.content.clone(),
                 base,
                 class,
                 key,
@@ -234,6 +363,14 @@ impl Config {
                 daily_cap: p.daily_cap,
                 monthly_cap: p.monthly_cap,
                 cost_per_call: p.cost_per_call,
+                allow_over_cap: p.allow_over_cap,
+                rate_per_sec: if p.rate_per_sec.is_finite() {
+                    p.rate_per_sec.max(0.0)
+                } else {
+                    0.0
+                },
+                burst: p.burst.clamp(1, 1000),
+                throttle_wait_ms: p.throttle_wait_ms.min(10_000),
             });
         }
         let known = |n: &str| -> Result<&'static str, String> {
@@ -254,9 +391,9 @@ impl Config {
         };
         let mut type_order = BTreeMap::new();
         for (t, v) in &raw.routing.types {
-            if !["news", "code", "general", "local"].contains(&t.as_str()) {
+            if !QType::parse(t).is_some() {
                 return Err(format!(
-                    "routing.types.{t}: use news, code, general or local"
+                    "routing.types.{t}: use news, code, local, encyclopedic or general"
                 ));
             }
             type_order.insert(
@@ -290,6 +427,34 @@ impl Config {
             order,
             type_order,
             providers: provs,
+            classifier: Classifier::new(&Extra {
+                news: raw.routing.classifier.news_words,
+                code: raw.routing.classifier.code_words,
+                local: raw.routing.classifier.local_words,
+                lookup: raw.routing.classifier.lookup_phrases,
+                short_words: raw.routing.classifier.short_words.unwrap_or(3).min(8),
+            }),
+            thin_recheck_secs: raw.routing.thin_recheck_secs.clamp(10, 86_400),
+            probe_per_day: raw.routing.probe_per_day.min(2),
+            probe_query: raw.routing.probe_query,
+            breaker: BreakerCfg {
+                threshold: raw.breaker.threshold.clamp(1, 100),
+                base_secs: raw.breaker.base_secs.clamp(1, 3600),
+                max_secs: raw.breaker.max_secs.clamp(1, 86_400),
+            },
+            cache: CacheCfg {
+                enabled: raw.cache.enabled,
+                ttl_secs: raw.cache.ttl_secs.clamp(1, 7 * 86_400),
+                static_ttl_secs: raw.cache.static_ttl_secs.clamp(1, 30 * 86_400),
+                max_entries: raw.cache.max_entries.clamp(1, 100_000),
+                persist: raw.cache.persist,
+            },
+            budget_ceiling: if raw.budget.monthly_ceiling.is_finite() {
+                raw.budget.monthly_ceiling.max(0.0)
+            } else {
+                0.0
+            },
+            alert_at: raw.budget.alert_at.clamp(0.1, 1.0),
         })
     }
 
@@ -297,10 +462,11 @@ impl Config {
         self.providers.iter().find(|p| p.name == name)
     }
 
-    /// The order to try for a query type: the explicit list of that type, else the base order sorted by the policy
-    /// (free first, or quota first; the order inside each class is kept).
-    pub fn chain_for(&self, qtype: &str) -> Vec<&'static str> {
-        if let Some(o) = self.type_order.get(qtype) {
+    /// The order to try for a query type: the explicit list of that type if the operator wrote one; else the base order sorted by the
+    /// policy (quota first for `api_first`, free first for `free_first`; the order inside each class is kept). Local libraries lead
+    /// the lookup type only, and are left out of every other default order.
+    pub fn chain_for(&self, qtype: QType) -> Vec<&'static str> {
+        if let Some(o) = self.type_order.get(qtype.as_str()) {
             return o.clone();
         }
         let class = |n: &str| self.provider(n).map(|p| p.class).unwrap_or(Class::Quota);
@@ -308,13 +474,13 @@ impl Config {
             Policy::FreeFirst => (Class::Free, Class::Quota),
             Policy::ApiFirst => (Class::Quota, Class::Free),
         };
-        let mut out: Vec<&'static str> = self
-            .order
-            .iter()
-            .copied()
-            .filter(|n| class(n) == first)
-            .collect();
-        out.extend(self.order.iter().copied().filter(|n| class(n) == second));
+        let pick = |c: Class| self.order.iter().copied().filter(move |n| class(n) == c);
+        let mut out: Vec<&'static str> = vec![];
+        if qtype == QType::Encyclopedic {
+            out.extend(pick(Class::Local));
+        }
+        out.extend(pick(first));
+        out.extend(pick(second));
         out
     }
 }

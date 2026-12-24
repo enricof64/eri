@@ -22,7 +22,7 @@ impl Adapter for Searxng {
     fn max_page(&self) -> u32 {
         50
     }
-    fn request(&self, _key: Option<&str>, q: &Query) -> HttpReq {
+    fn request(&self, _key: Option<&str>, _opt: &str, q: &Query) -> HttpReq {
         let mut p = format!("q={}&format=json&safesearch=0", enc(&q.text));
         if let Some(l) = &q.language {
             p.push_str(&format!("&language={}", enc(l)));
@@ -105,6 +105,7 @@ impl Adapter for Searxng {
             infoboxes,
             engines_ok: Some(engines.len()),
             unresponsive,
+            confident: None,
         })
     }
 }
