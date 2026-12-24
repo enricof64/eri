@@ -19,7 +19,7 @@
 #   * every other published port is gone, except the dashboard on 127.0.0.1 for the operator (SSH tunnel);
 #   * no connector, no ingest container, no web search, no cloud models, no ERI Code, no WhatsApp, no outgoing mail
 #     (the demo mailboxes are read-only archives; nothing in this stack can send);
-#   * limits: memory per container, per-person and per-address request budgets, a small notes quota.
+#   * limits: a memory cap on every container, request budgets for each person and each address, a small notes quota.
 # Needs Docker Compose 2.24 or newer (`!reset`, `!override`).
 name: eri_demo
 
