@@ -90,7 +90,8 @@ def install_actor_context(app) -> None:
     @app.middleware("http")
     async def _brain_actor_context(request, call_next):
         tok = _request_ctx.set({"headers": request.headers, "actor": None,
-                                "method": request.method, "path": request.url.path})
+                                "method": request.method, "path": request.url.path,
+                                "peer": getattr(request.client, "host", "") or ""})
         try:
             # A «configura come» session is judged BEFORE routing: its hard
             # limits must hold even on a route that never asks who is calling.
@@ -128,7 +129,7 @@ def current_actor() -> Actor:
     if ctx is None:
         raise HTTPException(403, "no authenticated request context")
     if ctx["actor"] is None:
-        act = get_resolver().resolve_headers(ctx["headers"], ctx.get("path") or "")
+        act = get_resolver().resolve_headers(ctx["headers"], ctx.get("path") or "", peer=ctx.get("peer") or "")
         _check_capabilities(act, ctx.get("method") or "GET", ctx.get("path") or "")
         _check_impersonation(act, ctx.get("method") or "GET", ctx.get("path") or "")
         ctx["actor"] = act
