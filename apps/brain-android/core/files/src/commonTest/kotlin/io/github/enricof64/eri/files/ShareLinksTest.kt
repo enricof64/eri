@@ -59,8 +59,8 @@ class ShareLinksTest {
         assertEquals(5, l.daysLeft(now))
         assertEquals(6, ShareLinksController.minExtendDays(l, now))
         assertTrue(ShareLinksController.canExtend(l, now))
-        val near = l.copy(expires = now + 30 * ShareRules.DAY_SEC)
-        assertFalse(ShareLinksController.canExtend(near, now))             // nothing above 30 left to pick
+        val near = l.copy(expires = now + 90 * ShareRules.DAY_SEC)
+        assertFalse(ShareLinksController.canExtend(near, now))             // nothing above 90 left to pick
         assertFalse(ShareLinksController.canExtend(l.copy(state = "revoked"), now))
         assertFalse(ShareLinksController.canExtend(l.copy(expires = now - 1), now))
         assertEquals(2, ShareLinksController.minExtendDays(l.copy(expires = now + 1), now))
@@ -70,7 +70,7 @@ class ShareLinksTest {
         val ok = ShareOptions()
         assertNull(ShareLinksController.problem(listOf("i"), ok))
         assertEquals(ShareLinksController.Why.NO_ITEMS, ShareLinksController.problem(emptyList(), ok))
-        assertEquals(ShareLinksController.Why.DAYS, ShareLinksController.problem(listOf("i"), ok.copy(days = 31)))
+        assertEquals(ShareLinksController.Why.DAYS, ShareLinksController.problem(listOf("i"), ok.copy(days = 91)))
         assertEquals(ShareLinksController.Why.DAYS, ShareLinksController.problem(listOf("i"), ok.copy(days = 0)))
         assertEquals(ShareLinksController.Why.PASSWORD_SHORT, ShareLinksController.problem(listOf("i"), ok.copy(password = "short-pass")))
         assertNull(ShareLinksController.problem(listOf("i"), ok.copy(password = "twelve-chars")))
@@ -113,13 +113,21 @@ class ShareLinksTest {
         assertIs<FilesError.NotFound>(n.error)
     }
 
-    @Test fun anUnreachableGateAtTheScanMakesAnUnscannedLinkAndAnInfectedFileIsRefused() = runTest {
+    @Test fun theScanIsOnByDefaultADownGateOrATooBigFileRefusesAndOnlyAnInstallationWithItOffMakesUnscannedLinks() = runTest {
         val b = fake(); val c = ctl(b)
         b.scanDown = true
+        val down = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
+        assertEquals("scan_unavailable", down.error.code)
+        assertEquals("error.files.scan_unavailable", down.error.i18nKey)
+        b.scanDown = false; b.unscannableName = "shopping.md"
+        val big = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
+        assertEquals("unscanned", big.error.code)
+        assertEquals("error.files.unscanned", big.error.i18nKey)
+        b.unscannableName = null; b.scanOff = true
         val r = assertIs<ShareLinksController.Created.Done>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
         assertTrue(r.share.unscanned)
         assertTrue(assertIs<ShareLinksController.Listing.Ready>(c.list()).links.first { it.id == r.share.id }.unscanned)
-        b.scanDown = false; b.infectedName = "shopping.md"
+        b.scanOff = false; b.infectedName = "shopping.md"
         val bad = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
         assertEquals("blocked", bad.error.code)
     }
@@ -132,11 +140,11 @@ class ShareLinksTest {
         assertIs<ShareLinksController.Changed.Invalid>(c.extend(link, 7))
         link = assertIs<ShareLinksController.Changed.Done>(c.extend(link, 30)).link
         assertEquals(now + 30 * ShareRules.DAY_SEC, link.expires)
-        // walk the clock to the cap: every extension reaches 30 days from then, until the 180 days of life run out
+        // walk the clock to the cap (20 days a step, so the link is still active when it hits it): every extension reaches 30 days from then, until the 90 days of life run out
         var capped = false
         for (step in 1..10) {
             if (capped) break
-            clock += 25 * ShareRules.DAY_SEC
+            clock += 20 * ShareRules.DAY_SEC
             link = assertIs<ShareLinksController.Listing.Ready>(c.list()).links.first { it.id == made.id }
             when (val r = c.extend(link, 30)) {
                 is ShareLinksController.Changed.Done -> { assertTrue(r.link.expires <= now + b.shareLifeCapDays * ShareRules.DAY_SEC); link = r.link }
@@ -221,6 +229,14 @@ class ShareLinksTest {
         st = HttpStatusCode.Conflict; body = """{"error":{"code":"lifetime_cap","message":"x"}}"""
         val e = assertIs<FilesError>(runCatching { b.updateShareLink("s2", days = 30) }.exceptionOrNull())
         assertEquals("lifetime_cap", e.code); assertEquals("error.files.lifetime_cap", e.i18nKey)
+    }
+
+    @Test fun theScanCodesKeepTheirOwnCodeAndStatusClass() {
+        val un = FilesError.fromHttp(503, """{"error":{"code":"scan_unavailable","message":"x"}}""")
+        assertEquals("scan_unavailable", un.code); assertEquals(Retry.LATER, un.retry)
+        val big = FilesError.fromHttp(422, """{"error":{"code":"unscanned","message":"x"}}""")
+        assertEquals("unscanned", big.code); assertEquals(Retry.NEVER, big.retry)
+        assertEquals("blocked", FilesError.fromHttp(422, """{"error":{"code":"blocked"}}""").code)
     }
 
     @Test fun theLinksProbeIsIndependentOfTheFolderProbe() = runTest {

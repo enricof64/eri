@@ -245,6 +245,8 @@
       "not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
       "changed": "A file changed while the link was being made. Try again.",
       "blocked": "The virus scan refused a file, so no link was made.",
+      "scan_unavailable": "The virus scanner is not available right now, so no link was made. Try again in a few minutes.",
+      "unscanned": "A file is too big to be scanned for viruses, so no link was made. Share a smaller file.",
       "too_many_files": "There are too many files in this selection to share with one link.",
       "bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
       "unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
