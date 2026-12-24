@@ -28,7 +28,7 @@
     },
     "unraid": {
       "description": "Unraid: the user share (/mnt/user) is a FUSE view of the pools and array disks; /boot is the USB flash with the host's SSH and TLS keys.",
-      "read_deny_trees": ["/boot/config/ssh", "/boot/config/ssl", "/etc/ssh"],
+      "read_deny_trees": ["/boot/config/ssh", "/boot/config/ssl", "/boot/config/wireguard", "/boot/config/plugins/dynamix.my.servers", "/etc/ssh"],
       "walk_deny_roots": ["^/mnt(/(user0?|disk\\d+|cache|[a-z0-9_-]+pool))?/?$"],
       "workspace_forbidden_roots": ["/mnt/user"],
       "bind_forbidden": ["/mnt/user"],

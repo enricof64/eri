@@ -925,6 +925,40 @@ def _scratch_script_risk(cmd: str, env: "_Env", cwd: str = "/", depth: int = 0) 
     return ""
 
 
+_ENV_DUMPERS = {"printenv", "export", "declare", "typeset", "set", "env"}
+
+
+def _secret_read_risk(cmd: str, cwd: str = "") -> str:
+    """A command that is not read-only, so it ran as plain `host_exec`, but whose output is a SECRET the docs promise asks: the
+    environment of the process (`env`, `printenv`, `export -p`, `declare -p`, a bare `set`) or a word that names a path/pattern of the
+    secrets denylist (`grep -r token /mnt/user/appdata`, `cat x < .env`). The read-only classifier refuses these (so they are not
+    `readonly`); without this they fell through to HOST_EXEC and ran with no tap in Semi-auto. '' = nothing found."""
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
+    except readonly.Unsafe:
+        return ""
+    base = _norm(cwd) if cwd and cwd.startswith("/") else "/"
+    for sp in parts:
+        argv = [w.text for w in sp.words]
+        if not argv:
+            continue
+        prog = posixpath.basename(argv[0])
+        rest = [a for a in argv[1:] if not readonly._ASSIGN_RX.match(a)]
+        if prog in _ENV_DUMPERS and (prog != "env" or not [a for a in rest if not a.startswith("-")]) \
+                and (prog != "set" or not rest):
+            return "prints the process environment (a protected path: secrets)"
+        if prog in ("rm", "rmdir", "unlink", "mv", "shred", "touch", "mkdir"):
+            continue                               # removing / creating a file is not READING it (its own class decides)
+        for t in argv[1:] + sp.reads:
+            for cand in (t, t.split("=", 1)[1] if "=" in t else ""):
+                if cand in ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/zero", "/dev/urandom"):
+                    continue
+                if cand and hostops.deny_reason(cand if cand.startswith("/") else posixpath.join(base, cand)) or \
+                        cand and hostops.deny_reason(cand):
+                    return f"{cand[:60]}: a protected path (secrets denylist)"
+    return ""
+
+
 def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
                     resolve: Optional[Resolver] = None, session: str = "",
                     real: Optional[Callable[[str], str]] = None, cwd: str = "") -> Tuple[str, str]:
@@ -941,7 +975,10 @@ def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
         if cat:
             return cat, swhy
         why = _scratch_script_risk(cmd, env, cwd)
-        return (asklist.HOST_UNCHECKED, why) if why else (asklist.HOST_EXEC, "")
+        if why:
+            return asklist.HOST_UNCHECKED, why
+        why = _secret_read_risk(cmd, cwd)
+        return (asklist.HOST_PROTECTED_READ, why) if why else (asklist.HOST_EXEC, "")
     if "/boot" in why:
         return asklist.HOST_BOOT, why
     if "protected path" in why:

@@ -42,7 +42,8 @@ def test_unset_or_empty_is_generic():
 
 def test_unraid_profile_is_exactly_the_rules_before_the_split():
     p = hostplatform.resolve("unraid")
-    assert set(p.read_deny_trees) == set(BEFORE_DENY_TREES)
+    # the rules before the split, plus the Unraid keys the docs promise ask (WireGuard, the Unraid connect API key; 2026-12-24)
+    assert set(p.read_deny_trees) == set(BEFORE_DENY_TREES) | {"/boot/config/wireguard", "/boot/config/plugins/dynamix.my.servers"}
     assert p.workspace_forbidden_roots == BEFORE_WORKSPACE_FORBIDDEN
     assert readonly.share_views(p) == ("/mnt",)
     rx = readonly.broad_roots_rx(p)
