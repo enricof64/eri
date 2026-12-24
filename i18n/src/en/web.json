@@ -9998,5 +9998,6 @@
   "mail.app.ms.waiting": "Waiting for you to finish on the Microsoft page...",
   "mail.app.ms.linked": "Connected: {email}. Reading starts in a moment.",
   "mail.app.ms.work_note": "Work or school account? If your organisation has not allowed ERI yet, Microsoft will say so and ERI will tell you to ask your administrator to approve the app. Nothing is connected until then.",
-  "mail.app.ms.err_generic": "The sign-in could not be completed: try again."
+  "mail.app.ms.err_generic": "The sign-in could not be completed: try again.",
+  "mail.app.ms.open_by_name": "Open microsoft.com/devicelogin on any device."
 }

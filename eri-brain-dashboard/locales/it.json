@@ -12358,7 +12358,8 @@
         "waiting": "In attesa che tu finisca nella pagina di Microsoft...",
         "linked": "Collegato: {email}. La lettura parte tra un attimo.",
         "work_note": "Account di lavoro o scuola? Se la tua organizzazione non ha ancora autorizzato ERI, Microsoft lo dirà e ERI ti dirà di chiedere all'amministratore di approvare l'app. Finché non lo fa non viene collegato nulla.",
-        "err_generic": "Non è stato possibile completare l'accesso: riprova."
+        "err_generic": "Non è stato possibile completare l'accesso: riprova.",
+        "open_by_name": "Apri microsoft.com/devicelogin su qualsiasi dispositivo."
       }
     }
   },

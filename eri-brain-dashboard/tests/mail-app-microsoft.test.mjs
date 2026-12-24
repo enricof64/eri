@@ -31,7 +31,7 @@ test('waiting shows the code and a link to Microsoft only', () => {
   const html = microsoftBlockHtml(h, ms);
   assert.ok(html.includes('ABCD-EFGH') && html.includes('href="https://www.microsoft.com/link"') && html.includes('data-ms="cancel"'));
   applyStart(ms, { ...START, verification_uri: 'https://evil.example/phish' });          // a server answer is data: never a place to send the person
-  assert.ok(!microsoftBlockHtml(h, ms).includes('evil.example'));
+  assert.ok(!microsoftBlockHtml(h, ms).includes('evil.example') && microsoftBlockHtml(h, ms).includes('microsoft.com/devicelogin'));
   assert.equal(safeUri('javascript:alert(1)'), '');
   assert.equal(safeUri('https://login.microsoftonline.com/x'), 'https://login.microsoftonline.com/x');
   assert.equal(safeUri('https://microsoft.com.evil.example/'), '');

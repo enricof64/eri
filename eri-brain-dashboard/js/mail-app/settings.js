@@ -80,8 +80,9 @@ export function accountCardHtml(h, a, ctx) {
 
 export function accountsPageHtml(h, accounts, ctx) {
   const cardsHtml = accounts.map(a => accountCardHtml(h, a, ctx)).join('');
+  const msHtml = microsoftBlockHtml(h, ctx && ctx.ms);
   return `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.set.nav.accounts'))}</h2><a class="ma-btn" href="./">${icon('person_add')}<span>${escHtml(h.t('mail.app.set.add_account'))}</span></a></div>` +
-    `<p class="ma-muted">${escHtml(h.t('mail.app.set.accounts_intro'))}</p>${cardsHtml}${microsoftBlockHtml(h, ctx && ctx.ms)}` +
+    `<p class="ma-muted">${escHtml(h.t('mail.app.set.accounts_intro'))}</p>${cardsHtml}${msHtml}` +
     `<p class="ma-muted">${escHtml(h.t('mail.app.set.copy_tools'))} <a href="${escHtml(h.href('legacy'))}">${escHtml(h.t('mail.app.open_legacy'))}</a></p>`;
 }
 

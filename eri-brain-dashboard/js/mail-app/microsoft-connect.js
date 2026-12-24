@@ -30,7 +30,7 @@ export function safeUri(u) {
 export function applyStart(ms, d) {
   ms.phase = 'waiting'; ms.error = '';
   ms.flow = String((d && d.flow) || ''); ms.user_code = String((d && d.user_code) || '');
-  ms.verification_uri = safeUri(d && d.verification_uri) || 'https://microsoft.com/devicelogin';
+  ms.verification_uri = safeUri(d && d.verification_uri);       // '' = no link shown, the person is told the page's name
   ms.interval = Math.max(2, Math.min(60, Number(d && d.interval) || 5));
   return ms;
 }
@@ -55,22 +55,23 @@ export function errorText(h, code) {
 
 export function microsoftBlockHtml(h, ms) {
   if (!msOffered(ms)) return '';
-  const head = `<h3>${escHtml(h.t('mail.app.ms.title'))}</h3>`;
-  let body;
+  const headHtml = `<h3>${escHtml(h.t('mail.app.ms.title'))}</h3>`;
+  let bodyHtml;
   if (ms.phase === 'waiting') {
     const uri = ms.verification_uri;
-    body = `<p>${escHtml(h.t('mail.app.ms.step'))}</p>` +
+    const openHtml = uri ? `<a class="ma-btn" href="${escHtml(uri)}" target="_blank" rel="noopener noreferrer">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.ms.open'))}</span></a> ` : `<span class="ma-muted">${escHtml(h.t('mail.app.ms.open_by_name'))}</span> `;
+    bodyHtml = `<p>${escHtml(h.t('mail.app.ms.step'))}</p>` +
       `<p class="ma-ms-code" aria-live="polite"><code data-ms-code>${escHtml(ms.user_code)}</code></p>` +
-      `<p><a class="ma-btn" href="${escHtml(uri)}" target="_blank" rel="noopener noreferrer">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.ms.open'))}</span></a> ` +
+      `<p>${openHtml}` +
       `<button type="button" class="ma-btn" data-ms="cancel">${escHtml(h.t('mail.app.ms.cancel'))}</button></p>` +
       `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.ms.waiting'))}</p>`;
   } else if (ms.phase === 'linked') {
-    body = `<p role="status">${escHtml(h.t('mail.app.ms.linked', { email: ms.linked || '' }))}</p>`;
+    bodyHtml = `<p role="status">${escHtml(h.t('mail.app.ms.linked', { email: ms.linked || '' }))}</p>`;
   } else {
-    const err = ms.phase === 'error' ? `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(errorText(h, ms.error))}</span></p>` : '';
-    body = err + `<p class="ma-muted">${escHtml(h.t('mail.app.ms.intro'))}</p>` +
+    const errHtml = ms.phase === 'error' ? `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(errorText(h, ms.error))}</span></p>` : '';
+    bodyHtml = errHtml + `<p class="ma-muted">${escHtml(h.t('mail.app.ms.intro'))}</p>` +
       `<button type="button" class="ma-btn" data-ms="start">${icon('person_add')}<span>${escHtml(h.t('mail.app.ms.start'))}</span></button>` +
       `<p class="ma-muted">${escHtml(h.t('mail.app.ms.work_note'))}</p>`;
   }
-  return `<section class="ma-card ma-ms" data-ms-block>${head}${body}</section>`;
+  return `<section class="ma-card ma-ms" data-ms-block>${headHtml}${bodyHtml}</section>`;
 }
