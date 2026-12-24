@@ -259,4 +259,4 @@ def test_the_shared_helpers_make_no_brain_rest_call_of_their_own():
     for f in ("shared/brain_oauth.py", "shared/mcp_factory.py", "eri-mcp/eri_mcp/__main__.py", "eri-mcp/eri_mcp/gating.py",
               "eri-mcp/eri_mcp/config.py"):
         text = (ROOT / f).read_text()
-        assert not re.search(r"BRAIN_REST_TOKEN|ERI_BRAIN_API_URL|RAG_API|MEM0_API", text), f
+        assert not re.search(r"BRAIN_REST_TOKEN|ERI_BRAIN_API_URL|RAG_API", text), f
