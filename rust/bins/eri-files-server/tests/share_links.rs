@@ -1386,15 +1386,18 @@ fn a_scanner_that_is_down_stays_fail_closed_whatever_over_limit_says() {
             "{name}"
         );
     }
-    // only the explicit switch publishes without a scan
+    // only the explicit switch publishes without a scan (and then a file the scanner cannot take is published too, whatever `block` says)
     let s = start(&[
         ("ERI_FILES_PUBLIC_LINKS", "1"),
         ("ERI_FILES_SHARE_SCAN", "0"),
         ("ERI_FILES_SHARE_SCAN_URL", "http://127.0.0.1:1"),
+        ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block"),
+        ("ERI_FILES_SHARE_SCAN_MAX_MB", "1"),
     ]);
     let (docs, _) = world(&s);
-    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
-    assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")));
+    let big = put_file(&s, A, "big.bin", &vec![9_u8; 2 * 1024 * 1024]);
+    let (st, j) = create(&s, &s.alice, &[docs, big], json!({}));
+    assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")), "{j}");
 }
 
 #[test]

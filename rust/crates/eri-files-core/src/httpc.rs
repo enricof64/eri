@@ -78,20 +78,21 @@ pub fn request(
         url,
         headers,
         (&mut r, body.len() as u64),
-        timeout,
+        (timeout, timeout),
         max_body,
     )
 }
 
 /// Like [`request`], with the body read from `body.0` (exactly `body.1` bytes) in pieces: a big file goes from disk to the socket
-/// without being held in memory. `timeout` bounds each socket operation, including the wait for the answer. A service that answers
-/// and closes before the whole body went out (a size limit, for instance) still has its answer read.
+/// without being held in memory. `timeouts` = (connect and each write, each read): a service that takes minutes to scan the body
+/// gets a long read timeout, while a hung one is still dropped after the short write timeout. A service that answers and closes
+/// before the whole body went out (a size limit, for instance) still has its answer read.
 pub fn request_reader(
     method: &str,
     url: &str,
     headers: &[(&str, &str)],
     (body, body_len): (&mut dyn Read, u64),
-    timeout: Duration,
+    (timeout, read_timeout): (Duration, Duration),
     max_body: usize,
 ) -> Result<Resp, String> {
     let u = parse_url(url)?;
@@ -101,7 +102,7 @@ pub fn request_reader(
         .next()
         .ok_or("no address")?;
     let mut s = TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("connect: {e}"))?;
-    s.set_read_timeout(Some(timeout)).ok();
+    s.set_read_timeout(Some(read_timeout)).ok();
     s.set_write_timeout(Some(timeout)).ok();
     let mut head = format!(
         "{method} {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nContent-Length: {body_len}\r\nUser-Agent: eri-files\r\n",
@@ -267,7 +268,7 @@ pub(crate) mod tests {
             &url,
             &[("X-A", "b")],
             (&mut r, data.len() as u64),
-            Duration::from_secs(5),
+            (Duration::from_secs(5), Duration::from_secs(5)),
             1 << 20,
         )
         .unwrap();
@@ -285,7 +286,7 @@ pub(crate) mod tests {
                 &url,
                 &[],
                 (&mut short, 20),
-                Duration::from_secs(2),
+                (Duration::from_secs(2), Duration::from_secs(2)),
                 10
             )
             .is_err()
@@ -311,7 +312,7 @@ pub(crate) mod tests {
             &url,
             &[],
             (&mut body, 64 * 1024 * 1024),
-            Duration::from_millis(600),
+            (Duration::from_millis(600), Duration::from_millis(600)),
             1 << 20,
         )
         .unwrap();

@@ -110,7 +110,7 @@ class ShareLinksUiTest {
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithText("Create link").assertIsEnabled() }.isSuccess }
         rule.onNodeWithText("Create link").performScrollTo().performClick()
         waitText("Not scanned for viruses")
-        rule.onNodeWithText("This server has the virus scan switched off, so this link was made without a scan. The person who opens the link sees this label too.").assertIsDisplayed()
+        rule.onNodeWithText("At least one file could not be scanned for viruses (it is too big for the scanner, or the scan is switched off on this server), so this link was made without a full scan. The person who opens the link sees which files were not scanned.").assertIsDisplayed()
     }
 
     @Test fun aChosenPasswordNeedsTwelveCharacters() {

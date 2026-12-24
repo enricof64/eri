@@ -35,7 +35,7 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_SCAN` | on | the virus scan of every file of a public link is **required**: see section 2.1. `0` turns it off |
 | `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate (the `clamav` stack's `attachment-gate`); needed while the scan is on |
 | `ERI_FILES_SHARE_SCAN_OVER_LIMIT` | `allow_unscanned` | what to do with a file the scanner cannot take (above its limit): `allow_unscanned` creates the link and marks that file "not scanned"; `block` refuses the link (422 `unscanned`). A scanner that is down is not this case: it stays fail closed. Section 2.1 |
-| `ERI_FILES_SHARE_SCAN_MAX_MB` | 2048 | the gate's own limit (its `ATTACH_MAXSCAN_BYTES`): a bigger file is not even sent. Keep it equal to the gate's |
+| `ERI_FILES_SHARE_SCAN_MAX_MB` | 2000 | the gate's own limit (its `ATTACH_MAXSCAN_BYTES`): a bigger file is not even sent. Keep it equal to the gate's |
 | `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 90 | total life of a link, creation plus extensions: 1 to 90. It can only be lowered. A link lasts 7 days unless the creator asks for another number |
 | `ERI_FILES_SHARE_MAX_MB` | 0 (no limit) | largest snapshot of one link, in MB |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 0 (no limit) | active links per person |
@@ -79,11 +79,11 @@ owner's list (web and the Android app) shows the label on the link, with an expl
 them when you publish a file that could not be scanned.
 
 With `ERI_FILES_SHARE_SCAN=0` the link is made without any scan (the gate, if configured, is still tried) and every file is marked "not
-scanned". It is the only way to publish while the scanner is down. Do that only on a server where the files are yours and trusted.
+scanned". It is the only way to publish while the scanner is down. A long scan outlasts the timeouts of the clients that call `POST /v1/share-links` (the assistant, the web app, the app): the link is still created, so a client that retried may make a second one; revoke the duplicate. Do that only on a server where the files are yours and trusted.
 
-The Files server sends each file from disk (never into memory) and waits for the verdict up to 120 s plus the file's size at 1 MiB/s
-(a 2 GiB file: about 36 minutes), while it holds the writer lock of the shares, so other changes to links wait behind a long scan. Set
-`ERI_FILES_SHARE_SCAN_MAX_MB` to the gate's maxscan (`ATTACH_MAXSCAN_BYTES`) so that a file above it is not even sent. The gate and
+The Files server sends each file from disk (never into memory) and, after the body went out, waits for the verdict up to 120 s plus the file's size at 1 MiB/s
+(a 2000 MiB file: about 35 minutes), while it holds the writer lock of the shares, so other changes to links wait behind a long scan. Set
+`ERI_FILES_SHARE_SCAN_MAX_MB` to the gate's maxscan (`ATTACH_MAXSCAN_BYTES`) so that a file above it is not even sent. Sending and connecting keep a 120 s limit per operation, so a gate that hangs is dropped quickly. The gate and
 clamd settings for big files, and what they cost, are in section 9.
 
 **Upgrade order:** update the `eri-share` gateway before the Files server. A manifest that marks a file "not scanned" has a field the

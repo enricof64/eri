@@ -145,7 +145,7 @@ pub struct Config {
     /// `ERI_FILES_SHARE_SCAN_OVER_LIMIT` (default `allow_unscanned`): a file the scanner cannot take (above its size limit) is published
     /// marked "not scanned", or (`block`) refuses the link. A scanner that is down or times out is NOT this case: it stays fail closed.
     pub share_over_limit: OverLimit,
-    /// `ERI_FILES_SHARE_SCAN_MAX_MB` (default 2048): the gate's own limit (`ATTACH_MAXSCAN_BYTES`); a bigger file is not even sent.
+    /// `ERI_FILES_SHARE_SCAN_MAX_MB` (default 2000, the gate's `ATTACH_MAXSCAN_BYTES` in MiB): the gate's own limit (`ATTACH_MAXSCAN_BYTES`); a bigger file is not even sent.
     pub share_scan_max_bytes: u64,
     /// Instance limits: largest snapshot, active snapshots per person, bytes of active snapshots per person. 0 = no limit, and 0 is
     /// the default: these are policy, set only when the owner of the installation wants them.
@@ -246,7 +246,7 @@ impl Config {
             share_over_limit: parse_over_limit(
                 get(src, "ERI_FILES_SHARE_SCAN_OVER_LIMIT").as_deref(),
             )?,
-            share_scan_max_bytes: num("ERI_FILES_SHARE_SCAN_MAX_MB", 2048)?
+            share_scan_max_bytes: num("ERI_FILES_SHARE_SCAN_MAX_MB", 2000)?
                 .saturating_mul(1024 * 1024),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
@@ -362,7 +362,7 @@ mod tests {
         );
         assert!(c.share_scan, "the scan is on unless switched off");
         assert_eq!(c.share_over_limit, OverLimit::AllowUnscanned);
-        assert_eq!(c.share_scan_max_bytes, 2048 * 1024 * 1024);
+        assert_eq!(c.share_scan_max_bytes, 2000 * 1024 * 1024);
         for (v, want) in [
             ("block", Some(OverLimit::Block)),
             (" Allow_Unscanned ", Some(OverLimit::AllowUnscanned)),

@@ -343,7 +343,8 @@ fn unscannable(name: &str, why: Scan) -> ApiErr {
     }
 }
 
-/// How long the gate may take to answer for a file of `size` bytes: a base, plus the size at 1 MiB/s (the gate allows 2 MiB/s).
+/// How long the gate may stay silent after the body went out, for a file of `size` bytes: a base, plus the size at 1 MiB/s (the gate
+/// allows 2 MiB/s). Connecting and every write keep the short 120 s: a gate that stops reading is dropped long before that.
 fn scan_timeout(size: u64) -> Duration {
     Duration::from_secs(120 + size / (1024 * 1024))
 }
@@ -411,7 +412,7 @@ fn scan_one(
         &url,
         &h,
         (&mut file, size),
-        scan_timeout(size),
+        (Duration::from_secs(120), scan_timeout(size)),
         1024 * 1024,
     ) {
         Ok(r) => verdict_of(r.status, &r.body, name),
@@ -535,7 +536,11 @@ fn build(
             let unscanned = match outcome {
                 Scan::Clean => false,
                 // above what the scanner can take: published and marked "not scanned" (the default), or refused
-                Scan::TooBig if cfg.share_over_limit == OverLimit::AllowUnscanned => true,
+                Scan::TooBig
+                    if cfg.share_over_limit == OverLimit::AllowUnscanned || !cfg.share_scan =>
+                {
+                    true
+                }
                 Scan::TooBig => return Err(unscannable(&f.path, Scan::TooBig)),
                 // a scanner that is down or times out is fail closed while the scan is required; `ERI_FILES_SHARE_SCAN=0` publishes anyway
                 Scan::NoAnswer if cfg.share_scan => {

@@ -102,8 +102,11 @@ class FakeBackend(
     var scanDown = false
     /** The installation has the scan switched off (`ERI_FILES_SHARE_SCAN=0`): new links are made, marked `unscanned`. */
     var scanOff = false
-    /** A file too big to scan (by name): creating a link with it fails 422 `unscanned`. */
+    /** A file the scanner cannot take (by name, too big for it). By default the link is made and marked `unscanned` (the server's
+     *  `ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned`); with [overLimitBlocks] it fails 422 `unscanned`. */
     var unscannableName: String? = null
+    /** `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block`. */
+    var overLimitBlocks = false
     /** A file the gate refuses (by name): creating a link with it fails 422 `blocked`. */
     var infectedName: String? = null
     /** Spaces of which the caller sees only one folder: creating there is 404 (the route "does not exist" for them). */
@@ -588,13 +591,14 @@ class FakeBackend(
         fun total(n: Node): Long = used(n)
         infectedName?.let { bad -> if (nodes.any { hasName(it, bad) }) throw FilesError.Other("blocked", 422, "the scan refused `$bad`") }
         if (scanDown && !scanOff) throw FilesError.Other("scan_unavailable", 503, "the virus scanner does not answer")
-        unscannableName?.let { big -> if (!scanOff && nodes.any { hasName(it, big) }) throw FilesError.Other("unscanned", 422, "`$big` is too big to scan") }
+        val overLimit = unscannableName?.let { big -> nodes.any { hasName(it, big) } } == true
+        if (overLimit && overLimitBlocks && !scanOff) throw FilesError.Other("unscanned", 422, "`$unscannableName` is too big to scan")
         linkCounter++
         val now = clockSec()
         val id = "fakeLink" + linkCounter.toString().padStart(14, '0')
         val pw = options.password ?: ("Gen-Pass-Fake-" + linkCounter.toString().padStart(2, '0'))
         val title = options.title.ifBlank { nodes.first().name + if (nodes.size > 1) " +${nodes.size - 1}" else "" }
-        val scan = if (scanOff) ShareRules.SCAN_UNSCANNED else ShareRules.SCAN_CLEAN
+        val scan = if (scanOff || overLimit) ShareRules.SCAN_UNSCANNED else ShareRules.SCAN_CLEAN
         val link = ShareLink(id, "files", title, ShareRules.STATE_ACTIVE, now, now + options.days * ShareRules.DAY_SEC, nodes.sumOf { total(it) }, nodes.sumOf { count(it) }, null, if (options.viewOnly) "view" else "download", scan, space)
         links.add(LinkState(link, space, pw))
         return CreatedShare(id, "/files/$id", title, link.expires, link.entries, link.bytes, scan, if (options.password == null) pw else null)
