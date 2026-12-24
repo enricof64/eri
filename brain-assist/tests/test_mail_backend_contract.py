@@ -305,7 +305,9 @@ def test_the_sources_hold_no_write_verb():
                         assert not set(n.value.lower().replace("^", "/").replace("$", "/").split("/")) & bad_words, (f, n.value)
                     if "adapters" in dp:
                         assert n.value.upper() not in ("APPEND", "STORE", "EXPUNGE", "MOVE", "COPY"), (f, n.value)
-                    assert n.value not in ("POST", "PUT", "PATCH", "DELETE") or f == "routes.py", (f, n.value)
+                    # `unsub.py` makes the ONE outbound POST that is not a mailbox write: the person-approved RFC 8058 one-click, to an address vetted public
+                    # by netguard (own tests in test_mail_unsubscribe.py); it never touches a mailbox
+                    assert n.value not in ("POST", "PUT", "PATCH", "DELETE") or f in ("routes.py", "unsub.py"), (f, n.value)
 
 
 def test_writes_are_reachable_only_through_the_actions_module():

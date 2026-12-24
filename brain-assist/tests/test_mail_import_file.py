@@ -150,3 +150,99 @@ def test_disk_low_stops_the_run_and_a_second_run_resumes(st, tmp_path):
     assert r.stopped == "disk_low" and not st.all_ids()
     r2 = I.run_import(st, str(p), dry_run=False)
     assert len(st.all_ids()) == 5 and not r2.stopped
+
+
+# ── hostile inputs: memory is bounded by the chunk size, not by what the file claims ──────────────────────────
+
+import io  # noqa: E402
+
+
+class _Spy(io.BytesIO):
+    """A file that remembers the biggest piece anyone asked it for or got from it."""
+    biggest = 0
+
+    def readline(self, n=-1):
+        got = super().readline(n)
+        _Spy.biggest = max(_Spy.biggest, len(got))
+        return got
+
+
+def test_a_line_with_no_newline_is_read_in_pieces(monkeypatch):
+    monkeypatch.setattr(I, "MAX_LINE", 64 * 1024)
+    _Spy.biggest = 0
+    body = b"A" * (5 * 1024 * 1024)                                  # 5 MB without a single newline
+    data = b"From a@example.test Tue Dec  1 10:00:00 2026\nSubject: big\n\n" + body + b"\n\n" + mbox(msg("after"))
+    out = list(I.iter_mbox(_Spy(data), max_bytes=1024 * 1024))
+    assert _Spy.biggest <= 64 * 1024
+    assert out[0].oversize and out[0].raw == b""                      # refused, not held
+    assert out[-1].raw and b"<after@example.test>" in out[-1].raw     # the next message is still found
+
+
+def test_a_piece_of_a_long_line_never_starts_a_message(monkeypatch):
+    monkeypatch.setattr(I, "MAX_LINE", 64)
+    head = b"From a@example.test Tue Dec  1 10:00:00 2026\nSubject: s\n\n"
+    # a 64-space chunk looks «blank», and its continuation begins with «From »: neither may open a message
+    data = head + b" " * 64 + b"From evil@example.test Tue Dec  1 10:00:00 2026\nlast line\n"
+    assert len(list(I.iter_mbox(io.BytesIO(data), max_bytes=10_000))) == 1
+    # a real blank line followed by «From » still does (the normal mbox rule)
+    data = head + b"body\n\nFrom z@example.test Tue Dec  1 10:00:00 2026\nSubject: t\n\nx\n"
+    assert len(list(I.iter_mbox(io.BytesIO(data), max_bytes=10_000))) == 2
+
+
+def test_a_mbox_of_normal_lines_is_unchanged_by_the_bounded_reader():
+    data = mbox(msg("a"), msg("b"), msg("c"))
+    assert len(list(I.iter_mbox(io.BytesIO(data), max_bytes=1 << 20))) == 3
+
+
+def _zip(tmp_path, members):
+    p = tmp_path / "t.zip"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in members:
+            z.writestr(name, data)
+    return str(p)
+
+
+def test_zip_ratio_is_checked_on_every_member_not_only_mbox_ones(tmp_path):
+    p = _zip(tmp_path, [("Takeout/Mail/All.mbox", mbox(msg("a"))), ("Takeout/other.bin", b"\0" * (6 * 1024 * 1024))])
+    with pytest.raises(I.ImportError_) as e:
+        list(I.iter_takeout(p, max_bytes=1 << 20))
+    assert e.value.code == "import.bad_archive"
+
+
+def test_zip_total_and_member_count_are_capped(tmp_path, monkeypatch):
+    p = _zip(tmp_path, [(f"m{i}.mbox", mbox(msg(str(i)))) for i in range(3)])
+    monkeypatch.setattr(I, "MAX_ZIP_TOTAL", 100)
+    with pytest.raises(I.ImportError_) as e:
+        list(I.iter_takeout(p, max_bytes=1 << 20))
+    assert e.value.code == "import.archive_too_large"
+    monkeypatch.setattr(I, "MAX_ZIP_TOTAL", 10 ** 9)
+    monkeypatch.setattr(I, "MAX_ZIP_MEMBERS", 2)
+    with pytest.raises(I.ImportError_) as e:
+        list(I.iter_takeout(p, max_bytes=1 << 20))
+    assert e.value.code == "import.bad_archive"
+
+
+def test_a_member_that_inflates_past_its_declared_size_is_stopped():
+    over = io.BytesIO(b"x" * 10_000)                                 # the header said 100 bytes
+    cap = I._Capped(over, 100)
+    with pytest.raises(I.ImportError_) as e:
+        while cap.readline(64):
+            pass
+    assert e.value.code == "import.bad_archive"
+
+
+def test_a_normal_takeout_still_imports(tmp_path):
+    p = _zip(tmp_path, [("Takeout/Mail/All.mbox", mbox(msg("a"), msg("b")))])
+    got = [r for _n, it in I.iter_takeout(p, max_bytes=1 << 20) for r in it]
+    assert len(got) == 2
+
+
+def test_an_eml_bigger_than_the_cap_is_never_read_whole(tmp_path):
+    d = tmp_path / "eml"
+    d.mkdir()
+    (d / "big.eml").write_bytes(b"Subject: x\r\n\r\n" + b"z" * 300_000)
+    (d / "ok.eml").write_bytes(msg("ok"))
+    out = list(I.iter_eml_dir(str(d), max_bytes=100_000))
+    assert [o.oversize for o in out] == [True, False] and out[0].raw == b""
+    single = list(I.iter_eml_dir_file(str(d / "big.eml"), max_bytes=100_000))
+    assert single[0].oversize and single[0].raw == b""

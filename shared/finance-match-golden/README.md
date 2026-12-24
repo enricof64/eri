@@ -26,13 +26,14 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `expected_match` | expected occurrences against booked payments (CF3): paid, changed, early, review, suggested, duplicate, late, missing (monthly and annual), skipped, manual paid (live, expired, superseded), a tie, an assignment where greedy fails, confirmed and refused movements, an income occurrence, an anonymous standing order, the internal-transfer decoys, the grace parameter | exact |
 | `cf_forecast` | the DETERMINISTIC line of the cash forecast (CF6, `paths: 0`; held by `cargo test -p eri-finance-engine --test cashflow`, not by the match crate): a hand-checkable month, a probability at one half, a window straddling today, month-end clamping and a two-month repeat, a weekday-class history with an empty class, pools with a standing and a neutral transfer, the lowest day inside the period, the first day under the buffer, and the requests both sides must refuse (`expect: {error: true}`) | exact, every field |
 | `reserve_plan` | the reserve plan (CF4): the schedule by largest remainder, funded and fully funded reserves, catch-up, past due, no payday, months left, the runway parameter, irregular buckets under, at and one cent over the cap, drop order with ties, no figure, a zero cap | exact |
+| `cf_goal_eta` / `cf_debt_payoff` | the goal ETA and the debt payoff of the cash-flow appendix (CF13, held by `cargo test -p eri-finance-engine --test appendix`): a hand-checkable zero-rate plan and its what-ifs, a rate, a target already reached or never reached, paydays in the past or repeated or today, a target date with and without a rate; the three reference debts (snowball, avalanche, custom, no rolling), a minimum below the interest, a zero balance, equal rates, a short horizon, a capped schedule, and the requests both sides must refuse | exact, every field |
 
 Who runs it:
 
 | Side | Test |
 |---|---|
 | Python (the file is not stale) | `test_finance_match_golden.py` next to the finance agent tests |
-| Rust | `cargo test -p eri-finance-match --test golden`; the `cf_forecast` cases: `cargo test -p eri-finance-engine --test cashflow` |
+| Rust | `cargo test -p eri-finance-match --test golden`; the `cf_forecast` cases: `cargo test -p eri-finance-engine --test cashflow`; the appendix cases: `--test appendix` |
 
 Whoever changes a rule in the Python regenerates this file, and the Rust test then fails until the crate
 agrees. Known differences are listed in `docs/dev/eri-finance-match.md` ("Held to Python"); none is

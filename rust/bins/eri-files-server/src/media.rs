@@ -88,6 +88,7 @@ impl Media {
     /// meanwhile the wait is dropped with it and nothing starts.
     pub async fn jpeg(
         self: &std::sync::Arc<Self>,
+        root: PathBuf,
         src: PathBuf,
         meta_dir: PathBuf,
         hash: Option<Vec<u8>>,
@@ -111,21 +112,25 @@ impl Media {
         }
         let me = self.clone();
         let r = tokio::task::spawn_blocking(move || {
+            // opened once, without following a link: the file that is hashed is the file that is decoded
+            let mut f = eri_files_core::fsops::open_under(&root, &src)
+                .map_err(|e| MediaErr::Failed(e.to_string()))?;
             let hash = match hash {
                 Some(h) => h,
                 None => {
-                    let md =
-                        std::fs::metadata(&src).map_err(|e| MediaErr::Failed(e.to_string()))?;
+                    let md = f.metadata().map_err(|e| MediaErr::Failed(e.to_string()))?;
                     if md.len() > MAX_INPUT_BYTES {
                         return Err(MediaErr::TooLarge);
                     }
-                    eri_files_core::store::hash_file(&src)
+                    let h = eri_files_core::store::hash_reader(&mut f)
                         .map_err(|e| MediaErr::Failed(e.to_string()))?
-                        .0
+                        .0;
+                    std::io::Seek::rewind(&mut f).map_err(|e| MediaErr::Failed(e.to_string()))?;
+                    h
                 }
             };
             let cp = Media::cache_path(&meta_dir, &hash, edge);
-            me.make(&src, &cp, edge, &cancel)
+            me.make(f, &cp, edge, &cancel)
         })
         .await
         .map_err(|_| MediaErr::Failed("decoder panicked".into()))?;
@@ -163,7 +168,13 @@ impl Media {
         r
     }
 
-    fn make(&self, src: &Path, cp: &Path, edge: u32, cancel: &Cancel) -> Result<Vec<u8>, MediaErr> {
+    fn make(
+        &self,
+        src: std::fs::File,
+        cp: &Path,
+        edge: u32,
+        cancel: &Cancel,
+    ) -> Result<Vec<u8>, MediaErr> {
         // somebody may have made it while this request waited
         if let Ok(b) = std::fs::read(cp) {
             return Ok(b);
@@ -198,16 +209,20 @@ impl Media {
         Ok(bytes)
     }
 
-    fn decode_encode(&self, src: &Path, edge: u32, cancel: &Cancel) -> Result<Vec<u8>, MediaErr> {
+    fn decode_encode(
+        &self,
+        f: std::fs::File,
+        edge: u32,
+        cancel: &Cancel,
+    ) -> Result<Vec<u8>, MediaErr> {
         let ms = self.test_delay_ms.load(Ordering::Relaxed);
         if ms > 0 {
             std::thread::sleep(std::time::Duration::from_millis(ms));
         }
-        let md = std::fs::metadata(src).map_err(|e| MediaErr::Failed(e.to_string()))?;
+        let md = f.metadata().map_err(|e| MediaErr::Failed(e.to_string()))?;
         if md.len() > MAX_INPUT_BYTES {
             return Err(MediaErr::TooLarge);
         }
-        let f = std::fs::File::open(src).map_err(|e| MediaErr::Failed(e.to_string()))?;
         // never read more than the cap, whatever the file grew into
         let mut buf = Vec::with_capacity(usize::try_from(md.len()).unwrap_or(0));
         f.take(MAX_INPUT_BYTES + 1)
@@ -344,8 +359,7 @@ pub fn kind_of(name: &str) -> Kind {
 
 /// The first `TEXT_PREVIEW_BYTES` of a text file, cut on a character boundary. `None`: it is binary
 /// (a NUL byte, or not UTF-8 apart from a character cut by the limit). Returns `(text, truncated)`.
-pub fn read_text(path: &Path) -> Result<Option<(String, bool)>, std::io::Error> {
-    let f = std::fs::File::open(path)?;
+pub fn read_text(f: std::fs::File) -> Result<Option<(String, bool)>, std::io::Error> {
     let mut buf = Vec::with_capacity(TEXT_PREVIEW_BYTES + 5);
     f.take(TEXT_PREVIEW_BYTES as u64 + 4)
         .read_to_end(&mut buf)?;
@@ -395,16 +409,26 @@ mod tests {
         s.push('\u{e9}');
         s.push_str("tail");
         std::fs::write(&p, &s).unwrap();
-        let (t, trunc) = read_text(&p).unwrap().unwrap();
+        let (t, trunc) = read_text(std::fs::File::open(&p).unwrap())
+            .unwrap()
+            .unwrap();
         assert!(trunc);
         assert_eq!(t.len(), TEXT_PREVIEW_BYTES - 1);
         std::fs::write(&p, b"hello\0world").unwrap();
-        assert!(read_text(&p).unwrap().is_none());
+        assert!(
+            read_text(std::fs::File::open(&p).unwrap())
+                .unwrap()
+                .is_none()
+        );
         std::fs::write(&p, [0xff_u8, 0xfe, b'a']).unwrap();
-        assert!(read_text(&p).unwrap().is_none());
+        assert!(
+            read_text(std::fs::File::open(&p).unwrap())
+                .unwrap()
+                .is_none()
+        );
         std::fs::write(&p, "short \u{e9}").unwrap();
         assert_eq!(
-            read_text(&p).unwrap(),
+            read_text(std::fs::File::open(&p).unwrap()).unwrap(),
             Some(("short \u{e9}".to_owned(), false))
         );
         std::fs::remove_dir_all(&d).ok();
@@ -427,9 +451,14 @@ mod tests {
         let media = std::sync::Arc::new(Media::new(1, 1 << 30));
         media.test_delay_ms.store(400, Ordering::SeqCst);
         let first = {
-            let (m, p, d2) = (media.clone(), write_png(&d, "a.png", 10), d.join("cache"));
+            let (m, r, p, d2) = (
+                media.clone(),
+                d.clone(),
+                write_png(&d, "a.png", 10),
+                d.join("cache"),
+            );
             tokio::spawn(async move {
-                m.jpeg(p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
+                m.jpeg(r, p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
                     .await
             })
         };
@@ -443,13 +472,14 @@ mod tests {
         assert_eq!(media.running.load(Ordering::SeqCst), 1);
         let queued: Vec<_> = (0..3)
             .map(|i| {
-                let (m, p, d2) = (
+                let (m, r, p, d2) = (
                     media.clone(),
+                    d.clone(),
                     write_png(&d, &format!("q{i}.png"), 100 + i),
                     d.join("cache"),
                 );
                 tokio::spawn(async move {
-                    m.jpeg(p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
+                    m.jpeg(r, p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
                         .await
                 })
             })
