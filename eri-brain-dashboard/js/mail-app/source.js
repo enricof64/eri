@@ -74,7 +74,7 @@ function liveSource(client) {
     },
     async thread(mailbox, id, { quotes = false } = {}, opts) {
       const d = await client.thread(mailbox, id, [], opts);
-      return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes };
+      return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes, truncated: d.truncated === true };
     },
     async search(text, { cursor = null, accounts = [], scope = '' } = {}, opts) {
       const t0 = Date.now();

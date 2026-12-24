@@ -12506,6 +12506,20 @@
         "resume": "Riprendi",
         "used": "{size} usati sul server",
         "perms": "Cosa può fare ERI su questo account",
+        "aud": {
+          "only_you": "Solo tu",
+          "chat_read": "ERI Chat: legge",
+          "chat_read_write": "ERI Chat: legge + propone risposte",
+          "plus_agents": "+ {n} agenti"
+        },
+        "aud_hint": "Chi altro, oltre a te, può usare questa casella. L'assistente non invia né modifica mai la posta da solo.",
+        "mode_note": {
+          "store_unavailable": "L'archivio della posta non è disponibile su questo server: la casella si legge dal vivo.",
+          "store_key_missing": "L'archivio della posta non ha il file chiave: la casella si legge dal vivo.",
+          "store_key_invalid": "Il file chiave dell'archivio della posta non è quello giusto: la casella si legge dal vivo.",
+          "full_later": "La copia completa non è ancora disponibile: la casella si legge dal vivo."
+        },
+        "live_note": "Questa casella si legge dal vivo dal provider: sul tuo server non viene copiato nulla.",
         "perm": {
           "organise": "Organizzare (archivia, cestina, stella, letta)",
           "send": "Inviare",
@@ -12540,6 +12554,7 @@
         "file_delete": "Elimina questo archivio",
         "file_delete_confirm": "Eliminare l'archivio «{name}» da ERI? Il file che hai importato non viene toccato."
       },
+      "thread_truncated": "Sono mostrati solo i messaggi più recenti di questa conversazione.",
       "rule": {
         "intro": "Se un messaggio corrisponde alle condizioni, ERI applica le azioni. Ogni regola si prova in anteprima prima di attivarla e nessuna regola può eliminare posta.",
         "account": "Casella",
