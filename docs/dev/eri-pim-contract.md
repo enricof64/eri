@@ -25,8 +25,7 @@ apps) depend on those routes, so **the routes do not change: only what stands be
 - **Scheduling is not a side effect of a write.** With the scheduling flag off (the default) creating, patching or deleting an
   event sends nothing and names attendees as data, exactly as before. With it on, only an event a person creates or edits through
   `/v1/calendar` or a device, after go-live, in a native calendar they organise, can invite, through the gate of
-  [eri-pim.md](eri-pim.md) ("Scheduling and invitations (phase 6)"). The routes' request and answer shapes do not change in this phase (the API takes no attendees yet: invitations come from a device's
-  CalDAV write), and the Brain's golden steps are unaffected.
+  [eri-pim.md](eri-pim.md) ("Scheduling and invitations (phase 6)"). The routes' request and answer shapes are only ever added to (guests: see "Guests and linked people" below), and the Brain's golden steps are unaffected.
 
 ## 2. Switches
 
@@ -79,6 +78,30 @@ found`, `400` for a patch with nothing to change or an empty text, `403 sensitiv
 | `DELETE /events/{uid}` | assistant `calendar_delete` (`brain.py:370`); dashboard `calendario.js:438` | `deleted`, `calendar` |
 
 Served natively since phase 3 (`rust/bins/eri-pim/src/calapi.rs`), replayed by `rust/bins/eri-pim/tests/golden_calendar.rs`; the accepted differences are in `rust/bins/eri-pim/DEVIATIONS.md`. Task lists are CalDAV `VTODO` calendars (no `/v1` route). Birthdays come from ONE source, the card.
+
+#### Guests and linked people (`POST` and `PATCH /events`, native calendar only)
+
+New fields, all optional, all additive (an older client never sends them, a write without them is byte-for-byte what it was):
+
+| Field | Meaning |
+|---|---|
+| `attendees: [{email, name?}]` | the guests. On `PATCH` the list **replaces** the guests (`[]` clears them, absent leaves them alone); a guest that stays keeps its answer (`PARTSTAT`). Addresses are lower-cased and checked: a line break, `;`, `:`, `,`, `"`, `\` or a second `@` is `422 calendar.bad_attendee` (it could forge a line), more than 200 is `422 calendar.too_many_attendees` |
+| `linked_people: [{id, name?}]` | contacts the event is **about** ("lunch with Dora"): written as `X-ERI-LINKED-PERSON`, never as an `ATTENDEE`, **never a message**. The contact is looked up by `id` among the calendar owner's own contacts (`422 calendar.linked_person_unknown`, never skipped); the `name` of a request is ignored and the answer prints the card's. Replaces on `PATCH`, `[]` clears |
+| `send_invitations: bool` | **the only way an invitation can leave.** Absent or `false`: every NEW guest is written *held* (`SCHEDULE-AGENT=CLIENT` plus the private `X-ERI-HELD=TRUE`), the scheduling gate sees nobody to message, and an edit informs nobody (previously invited guests included: a change is announced by sending it with the flag). `true`: the held guests are released and the gate decides as it always did (flag, go-live, an organizer hosted here, confirmed addresses, limits); each guest is invited at most once, the same request again sends nothing. Not a boolean: `422 calendar.bad_send_invitations` |
+| `organizer: email` | the address invitations come from; the gate only sends for an organizer hosted on this server, and says `suppressed` otherwise |
+
+The answer of a write echoes `send_invitations` and prints what happened: `invitations: {requested, remote_schedules, held, sent, dry_run, pending, suppressed, proposed, duplicate}`
+(counts; an address is never in it). Events (list and single) carry `attendees: [{email, name, status, held}]` (`status` is the lower-cased
+`PARTSTAT`; `held`: written but not invited yet) and `linked_people: [{id, name}]`.
+
+On a calendar that **writes to a remote one** (an enabled sync link with direction `write` or `both`) the **remote server schedules and ERI never
+duplicates it**: ERI's own gate is not asked, whatever the flag says (`invitations.remote_schedules: true`, `sent: 0`), and the link's own
+`notify` policy decides what the remote does. A link that lets the remote notify (`notify: remote_schedules`) or pass guests through
+(`invited: pass_through`) refuses new guests without the flag (`409 calendar.remote_would_invite`), because the remote would write to them
+whatever ERI does. Imports, restores, rebuilds, replays and the first sync never invite: they do not go through this route and never ask the gate.
+
+On the suite-server backend (`CALENDAR_BACKEND=external`) the Brain refuses all four fields (`422 calendar.guests_need_native`) instead of
+dropping them: that server schedules by itself.
 
 Range bounds: a naive value (a date, or a date-time without offset) is read in the **container zone**; a value with an offset
 or `Z` keeps it. `start`/`end` in answers are ISO 8601 with the offset the event carries (all-day: a bare date).

@@ -6,6 +6,7 @@
 //! read-only calendar, never stored): neither a `special_date` row nor a reminder ever becomes a calendar event, so a
 //! birthday is never listed twice. Nothing here can contact an attendee: attendees are data.
 
+use crate::sched::guests::{self as calguests, Guest};
 use crate::{Actor, App, Verified, detail, ok};
 use axum::Router;
 use axum::body::Bytes;
@@ -224,8 +225,19 @@ async fn events_in(
             let Ok(cal) = ical::parse(&r.raw) else {
                 continue;
             };
+            let (att, lk) = master_of(&cal)
+                .map(|m| (calguests::guests_json(m), calguests::linked_uids(m)))
+                .unwrap_or_default();
+            let people = if lk.is_empty() {
+                vec![]
+            } else {
+                linked_json(app, &c.owner, &lk).await
+            };
             for i in recur::instances(&cal, from, to, app.local_tz, 5000).unwrap_or_default() {
-                out.push(event_json(&i, &c.display_name, &c.owner, app.local_tz));
+                let mut e = event_json(&i, &c.display_name, &c.owner, app.local_tz);
+                e["attendees"] = json!(att);
+                e["linked_people"] = json!(people);
+                out.push(e);
             }
         }
     }
@@ -341,6 +353,127 @@ async fn list_events(
     )
 }
 
+// ── guests, linked people, the invitation safeguard ───────────────────────────────
+
+/// What a write asks about guests (see `calguests`).
+struct Wants {
+    guests: Option<Vec<Guest>>,
+    linked: Option<Vec<i64>>,
+    /// `send_invitations` as sent: only `true` ever lets an invitation out
+    send: bool,
+    organizer: Option<String>,
+}
+
+fn wants(m: &Map<String, Value>) -> R<Wants> {
+    let bad = |(code, msg): (&str, &str)| coded(422, msg, code);
+    Ok(Wants {
+        guests: calguests::guests_of(m).map_err(bad)?,
+        linked: calguests::linked_ids_of(m).map_err(bad)?,
+        send: calguests::send_of(m).map_err(bad)?.unwrap_or(false),
+        organizer: calguests::organizer_of(m).map_err(bad)?,
+    })
+}
+
+/// The card uids of the people a request links (of the calendar owner's own contacts: anything else is refused, not skipped).
+async fn linked_cards(app: &App, owner: &str, ids: &[i64]) -> R<Vec<String>> {
+    let mut out = Vec::new();
+    for id in ids {
+        match app.store.card_uid_of_person(owner, *id).await {
+            Ok(Some(u)) => out.push(u),
+            Ok(None) => {
+                return Err(coded(
+                    422,
+                    "a linked person is not a contact of this calendar's owner",
+                    "calendar.linked_person_unknown",
+                ));
+            }
+            Err(_) => return Err(detail(500, "pim.database")),
+        }
+    }
+    Ok(out)
+}
+
+/// The people an event names, as `[{id, name}]` (the name is the card's, never the request's).
+async fn linked_json(app: &App, owner: &str, uids: &[String]) -> Vec<Value> {
+    let mut seen: Vec<i64> = Vec::new();
+    let mut out = Vec::new();
+    for (_, id, name) in app
+        .store
+        .people_of_cards(owner, uids)
+        .await
+        .unwrap_or_default()
+    {
+        if !seen.contains(&id) {
+            seen.push(id);
+            out.push(json!({"id": id, "name": name}));
+        }
+    }
+    out
+}
+
+/// The calendar this write goes through has a link that writes to a remote calendar: the REMOTE schedules, ERI never duplicates it.
+async fn remote_link(app: &App, cal: i64) -> R<Option<eri_pim_store::sync::LinkRow>> {
+    app.store
+        .calendar_write_link(cal)
+        .await
+        .map_err(|_| detail(500, "pim.database"))
+}
+
+/// New guests without the flag must not be able to make the remote server write to them: a link that lets the remote notify (or passes
+/// guests through) would, whatever ERI does, so the write is refused instead.
+fn guard_remote(link: &Option<eri_pim_store::sync::LinkRow>, wants: &Wants) -> R<()> {
+    let guests = wants.guests.as_ref().is_some_and(|g| !g.is_empty());
+    if let Some(l) = link
+        && guests
+        && !wants.send
+        && (l.notify == "remote_schedules" || l.invited == "pass_through")
+    {
+        return Err(coded(
+            409,
+            "this calendar's sync link lets the remote server invite guests: say send_invitations to add them",
+            "calendar.remote_would_invite",
+        ));
+    }
+    Ok(())
+}
+
+fn master_of(cal: &Calendar) -> Option<&Component> {
+    let items = cal.items();
+    items
+        .iter()
+        .copied()
+        .find(|x| x.prop("RECURRENCE-ID").is_none())
+        .or_else(|| items.first().copied())
+}
+
+/// The answer of a write: the event, what was asked, and what the gate did.
+fn write_answer(
+    mut ev: Value,
+    send: bool,
+    remote: bool,
+    held: usize,
+    o: &crate::sched::Outcome,
+) -> Response {
+    ev["send_invitations"] = json!(send);
+    ev["invitations"] = json!({"requested": send, "remote_schedules": remote, "held": held, "sent": o.sent, "dry_run": o.dry_run,
+        "pending": o.pending, "suppressed": o.suppressed, "proposed": o.proposed, "duplicate": o.duplicate});
+    ok(ev)
+}
+
+/// An event as the single-event routes print it: the master, its guests and the people it links.
+async fn full_json(app: &App, cal: &Calendar, c: &CalInfo) -> Value {
+    let mut v = master_json(cal, c, app.local_tz);
+    let m = master_of(cal);
+    v["attendees"] = json!(m.map(calguests::guests_json).unwrap_or_default());
+    let lk = m.map(calguests::linked_uids).unwrap_or_default();
+    v["linked_people"] = if lk.is_empty() {
+        json!([])
+    } else {
+        json!(linked_json(app, &c.owner, &lk).await)
+    };
+    v
+}
+
 // ── one event ────────────────────────────────────────────────────────────────────
 
 /// The master component as the route prints it (an event is shown by its own first component, not expanded).
@@ -422,7 +555,7 @@ async fn get_event(
         Err(r) => return r,
     };
     match find(&app, &cals, &uid).await {
-        Ok(Some(f)) => ok(master_json(&f.parsed, &f.cal, app.local_tz)),
+        Ok(Some(f)) => ok(full_json(&app, &f.parsed, &f.cal).await),
         Ok(None) => not_found_event(&uid),
         Err(r) => r,
     }
@@ -566,6 +699,31 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
             .push(Line::new("TRIGGER", &format!("-PT{}M", mins.max(0))));
         ev.children.push(al);
     }
+    let want = match wants(&m) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let link = match remote_link(&app, cal.id).await {
+        Ok(l) => l,
+        Err(r) => return r,
+    };
+    if let Err(r) = guard_remote(&link, &want) {
+        return r;
+    }
+    // guests are written held unless the request says send_invitations: ERI never invites by accident
+    if let Some(g) = &want.guests {
+        calguests::apply_guests(&mut ev, g, want.send);
+    }
+    if let Some(o) = &want.organizer {
+        calguests::set_organizer(&mut ev, o);
+    }
+    if let Some(ids) = &want.linked {
+        match linked_cards(&app, &cal.owner, ids).await {
+            Ok(u) => calguests::set_linked(&mut ev, &u),
+            Err(r) => return r,
+        }
+    }
+    let held = calguests::held_count(&ev);
     let root = Component {
         name: "VCALENDAR".into(),
         props: vec![
@@ -593,18 +751,29 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
         Ok(ObjPut::Created(_) | ObjPut::Updated(_)) => {
             app.mirror.touch();
             // an event a person just made: the only way it can invite (the gate decides, and says nothing when scheduling is off)
+            // a calendar that writes to a remote one is scheduled BY the remote: ERI's own gate stays out of it
             let w = crate::sched::Writer::from_actor(&act);
-            app.sched
-                .after_write(
-                    &w,
-                    cal.id,
-                    &href,
-                    None,
-                    Some(&parsed),
-                    crate::sched::Pre::default(),
-                )
-                .await;
-            ok(master_json(&parsed, cal, app.local_tz))
+            let out = if link.is_some() {
+                crate::sched::Outcome::default()
+            } else {
+                app.sched
+                    .after_write(
+                        &w,
+                        cal.id,
+                        &href,
+                        None,
+                        Some(&parsed),
+                        crate::sched::Pre::default(),
+                    )
+                    .await
+            };
+            write_answer(
+                full_json(&app, &parsed, cal).await,
+                want.send,
+                link.is_some(),
+                held,
+                &out,
+            )
         }
         Ok(ObjPut::UidConflict(_) | ObjPut::PreconditionFailed) => coded(
             409,
@@ -666,6 +835,24 @@ async fn update_inner(
             "calendar.read_only",
         );
     }
+    let want = match wants(&m) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let link = match remote_link(&app, f.cal.id).await {
+        Ok(l) => l,
+        Err(r) => return r,
+    };
+    if let Err(r) = guard_remote(&link, &want) {
+        return r;
+    }
+    let linked_uids = match &want.linked {
+        Some(ids) => match linked_cards(&app, &f.cal.owner, ids).await {
+            Ok(u) => Some(u),
+            Err(r) => return r,
+        },
+        None => None,
+    };
     let local = app.local_tz;
     let idx = f
         .parsed
@@ -740,6 +927,20 @@ async fn update_inner(
             set_prop(comp, "DTEND", Some(date_line("DTEND", &v, date)));
         }
     }
+    if let Some(g) = &want.guests {
+        calguests::apply_guests(comp, g, want.send);
+    }
+    if want.send {
+        // the flag releases every guest still held: the gate invites them, once
+        calguests::release_held(comp);
+    }
+    if let Some(o) = &want.organizer {
+        calguests::set_organizer(comp, o);
+    }
+    if let Some(u) = &linked_uids {
+        calguests::set_linked(comp, u);
+    }
+    let held = calguests::held_count(comp);
     match app
         .store
         .put_object(
@@ -756,11 +957,22 @@ async fn update_inner(
     {
         Ok(ObjPut::Updated(_) | ObjPut::Created(_)) => {
             app.mirror.touch();
+            // an edit informs guests only when the request says so, and never on a calendar a remote server schedules
             let w = crate::sched::Writer::from_actor(&act);
-            app.sched
-                .after_write(&w, f.cal.id, &f.href, Some(&old_cal), Some(&f.parsed), pre)
-                .await;
-            ok(master_json(&f.parsed, &f.cal, local))
+            let out = if want.send && link.is_none() {
+                app.sched
+                    .after_write(&w, f.cal.id, &f.href, Some(&old_cal), Some(&f.parsed), pre)
+                    .await
+            } else {
+                crate::sched::Outcome::default()
+            };
+            write_answer(
+                full_json(&app, &f.parsed, &f.cal).await,
+                want.send,
+                link.is_some(),
+                held,
+                &out,
+            )
         }
         Ok(ObjPut::PreconditionFailed) if retry => {
             Box::pin(update_inner(
