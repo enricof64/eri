@@ -9,7 +9,7 @@
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
 | ERI Messaggi | `app-messaggi` | orb with an outlined message bubble |
-| ERI Files | (module not created yet) | orb with a page with a folded corner |
+| ERI Files | (module not created yet) | orb with a folder, sky-blue hue |
 | ERI Finance | (module not created yet) | orb with a rising line and end dot, inside the Brain ring |
 
 ERI Files and ERI Finance (kits in `eri-files/`, `eri-finance/`) use exactly the ERI orb v2 of the other four (same tile, glow, lavender `#B3A6FF` orb, amber/teal highlights, ring

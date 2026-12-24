@@ -32,7 +32,7 @@ import build_launcher_icons as bl  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
 KITS = {"files": "eri-files", "finance": "eri-finance"}
-BASE = {"files": (0xB3, 0xA6, 0xFF), "finance": (0xB3, 0xA6, 0xFF)}  # ERI orb lilac for both
+BASE = {"files": (0x5F, 0xA8, 0xFF), "finance": (0xB3, 0xA6, 0xFF)}  # Files: sky blue (own hue); Finance: ERI orb lilac
 TITLE = {"files": "ERI Files", "finance": "ERI Finance"}
 TAGLINE = {"files": ("Every document,", "right where you left it."),
            "finance": ("Your money,", "calmly in focus.")}

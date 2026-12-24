@@ -386,6 +386,9 @@ jobs:
       - name: docs-link-check
         run: python3 scripts/docs-link-check.py
 
+      - name: launcher-icons-check
+        run: python3 scripts/launcher-icons-check.py
+
       # Generated pages: the environment reference (from the code, compose and .env.example)
       # and the connector catalog (from packages/brain_core/connectors/*.py).
       # The environment reference and .env.full are generated, git-ignored and never committed:
