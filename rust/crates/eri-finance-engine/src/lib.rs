@@ -10,6 +10,7 @@
 //! - [`forecast`]: seeded Monte Carlo, deterministic projection, FIRE, what-if.
 //! - [`api`]: the versioned JSON envelope used by the wrapper binary.
 //! - [`cashflow`]: the short-term cash forecast with bands per pool (`cf_forecast`, cash-flow layer).
+//! - [`appendix`]: the goal ETA and debt payoff what-ifs (`cf_goal_eta`, `cf_debt_payoff`, cash-flow appendix).
 //! - [`tax`]: ERI Fiscale parameter packs, loaded and validated as data (no calculation yet).
 //!
 //! Contract and invariants: `docs/dev/eri-finance-engine.md`.
@@ -18,6 +19,7 @@
 //! results are bit-identical without it.
 
 pub mod api;
+pub mod appendix;
 pub mod cashflow;
 pub mod date;
 pub mod error;
