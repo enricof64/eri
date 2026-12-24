@@ -12426,6 +12426,22 @@
           "send_off": "L'invio è spento su questo server.",
           "rate": "Troppe richieste: riprova più tardi."
         }
+      },
+      "sig": {
+        "title": "Da controllare",
+        "title_warn": "Attenzione con questo messaggio",
+        "note": "Sono fatti sul messaggio, non un verdetto. Nessun segnale non vuol dire che il messaggio sia sicuro.",
+        "name_has_other_address": "Il nome del mittente mostra un indirizzo e-mail ({detail}) diverso da quello da cui è partito.",
+        "reply_to_differs": "Le risposte andrebbero a un indirizzo diverso ({detail}) da quello del mittente.",
+        "auth_failed": "I controlli del mittente sono falliti ({detail}): il messaggio potrebbe non venire da chi dice.",
+        "auth_absent": "Questo messaggio non porta i controlli del mittente.",
+        "link_punycode": "Un link usa un indirizzo web camuffato ({detail}) che può imitare un altro sito.",
+        "link_mixed_script": "Un link mescola alfabeti nell'indirizzo ({detail}), un trucco comune per imitare un sito.",
+        "link_lookalike": "Un link va a un indirizzo che somiglia a quello del mittente ({detail}) ma non lo è.",
+        "link_text_differs": "Un link dice un indirizzo ma ne apre un altro ({detail}).",
+        "link_ip_host": "Un link va a un indirizzo numerico ({detail}) invece che al nome di un sito.",
+        "attachment_runs": "Un allegato è un programma o un file che può essere eseguito ({detail}).",
+        "attachment_double_extension": "Un allegato nasconde un programma dietro il nome di un documento ({detail})."
       }
     }
   },
