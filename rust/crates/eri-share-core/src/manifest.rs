@@ -31,6 +31,10 @@ pub struct Entry {
     pub blake3: String,
     pub kind: String,
     pub inline: bool,
+    /// The file did not go through the virus scan (too big for the scanner, or the scan was off): the public page says so for this file.
+    /// Absent (false) for every scanned file, so a manifest without it reads as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unscanned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,6 +201,7 @@ mod tests {
                 blake3: "0".repeat(64),
                 kind: "png".into(),
                 inline: true,
+                unscanned: false,
             }],
         }
     }
@@ -206,6 +211,28 @@ mod tests {
         let m = sample();
         let j = m.to_json().unwrap();
         assert_eq!(Manifest::parse(&j).unwrap(), m);
+    }
+
+    #[test]
+    fn an_unscanned_entry_is_written_only_when_it_is_one() {
+        let mut m = sample();
+        assert!(
+            !String::from_utf8(m.to_json().unwrap())
+                .unwrap()
+                .contains("unscanned")
+        );
+        m.entries[0].unscanned = true;
+        let j = m.to_json().unwrap();
+        assert!(
+            String::from_utf8(j.clone())
+                .unwrap()
+                .contains("\"unscanned\": true")
+        );
+        assert_eq!(Manifest::parse(&j).unwrap(), m);
+        // a manifest written before the field existed reads as scanned
+        let mut v: serde_json::Value = serde_json::to_value(sample()).unwrap();
+        v["entries"][0].as_object_mut().unwrap().remove("unscanned");
+        assert!(!Manifest::parse(v.to_string().as_bytes()).unwrap().entries[0].unscanned);
     }
 
     #[test]

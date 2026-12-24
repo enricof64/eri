@@ -113,17 +113,22 @@ class ShareLinksTest {
         assertIs<FilesError.NotFound>(n.error)
     }
 
-    @Test fun theScanIsOnByDefaultADownGateOrATooBigFileRefusesAndOnlyAnInstallationWithItOffMakesUnscannedLinks() = runTest {
+    @Test fun aDownScannerRefusesATooBigFileIsPublishedMarkedNotScannedAndBlockModeRefusesIt() = runTest {
         val b = fake(); val c = ctl(b)
         b.scanDown = true
         val down = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
         assertEquals("scan_unavailable", down.error.code)
         assertEquals("error.files.scan_unavailable", down.error.i18nKey)
+        // a file above what the scanner can take: the link is made and says it was not scanned (the server's default)
         b.scanDown = false; b.unscannableName = "shopping.md"
-        val big = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
-        assertEquals("unscanned", big.error.code)
-        assertEquals("error.files.unscanned", big.error.i18nKey)
-        b.unscannableName = null; b.scanOff = true
+        val big = assertIs<ShareLinksController.Created.Done>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
+        assertTrue(big.share.unscanned)
+        // the server in `block` mode refuses it
+        b.overLimitBlocks = true
+        val blocked = assertIs<ShareLinksController.Created.Failed>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
+        assertEquals("unscanned", blocked.error.code)
+        assertEquals("error.files.unscanned", blocked.error.i18nKey)
+        b.overLimitBlocks = false; b.unscannableName = null; b.scanOff = true
         val r = assertIs<ShareLinksController.Created.Done>(c.create("alice", listOf(itemId(b, "alice", "Notes")), ShareOptions()))
         assertTrue(r.share.unscanned)
         assertTrue(assertIs<ShareLinksController.Listing.Ready>(c.list()).links.first { it.id == r.share.id }.unscanned)

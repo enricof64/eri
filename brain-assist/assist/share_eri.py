@@ -5,7 +5,7 @@ The other provider (`external`, the default) talks to an external share service 
 This one talks to the ERI Files server (`POST/GET/DELETE /v1/share-links`), as the PERSON: the call carries a short-lived Files
 session minted for the caller (`files_session.mint`), never a service credential, so the Files server decides who owns a link,
 who may publish from a space and who may revoke. The assistant downloads no bytes on this path: the Files server takes the
-snapshot and runs the virus scan itself (required by default, fail closed).
+snapshot and runs the virus scan itself (required by default: a scanner that is down fails closed, a file too big for it is published marked "not scanned").
 
 What it can share: items that are ALREADY in ERI Files (a file or a folder of a space), named `<space>/<path>`. A file attached
 to the chat or kept elsewhere is not copied into Files here: the person saves it to Files first.

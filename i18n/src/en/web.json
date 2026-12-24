@@ -7620,7 +7620,7 @@
   "tab.files.link_copied": "Copied",
   "tab.files.link_copy_failed": "Could not copy: select the text and copy it by hand.",
   "tab.files.link_unscanned": "Not scanned for viruses",
-  "tab.files.link_unscanned_explain": "The virus scanner could not be used, so this link was made without a scan. The person who opens the link sees this label too.",
+  "tab.files.link_unscanned_explain": "At least one file could not be scanned for viruses (it is too big for the scanner, or the scan is switched off on this server), so this link was made without a full scan. The person who opens the link sees which files were not scanned.",
   "tab.files.link_scan_clean": "Scanned for viruses: clean",
   "tab.files.link_days_one": "{n} day",
   "tab.files.link_days_other": "{n} days",

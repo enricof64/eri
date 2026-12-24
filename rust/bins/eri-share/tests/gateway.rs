@@ -196,6 +196,7 @@ fn make(root: &Path, files: &[(&str, Vec<u8>)], o: &Opts) -> String {
             blake3: blake3::hash(data).to_hex().to_string(),
             kind: kind.to_owned(),
             inline: names::inline_ok(kind),
+            unscanned: o.scan == "unscanned",
         });
     }
     let m = Manifest {
@@ -1151,13 +1152,16 @@ fn an_unscanned_bundle_says_so() {
             .text()
             .contains("could not be checked for malware")
     );
+    // each file that was not scanned carries its own mark
+    let page = get(&g, &format!("/files/{id}"), Some(&c), &[]).text();
+    assert!(
+        page.contains("<span class=\"warn\">not scanned</span>"),
+        "{page}"
+    );
     let id = standard(&g);
     let c = session(&g, &id);
-    assert!(
-        !get(&g, &format!("/files/{id}"), Some(&c), &[])
-            .text()
-            .contains("malware")
-    );
+    let page = get(&g, &format!("/files/{id}"), Some(&c), &[]).text();
+    assert!(!page.contains("malware") && !page.contains("not scanned"));
 }
 
 // ---- the audit of 2026-12-24: what a hostile client or a hostile area can do ----------------------------------------------

@@ -214,7 +214,7 @@
     <string name="link_base_invalid">That is not an address that can be used: it needs https:// and a host, nothing after it.</string>
     <string name="link_scan_clean">Scanned for viruses: clean</string>
     <string name="link_unscanned">Not scanned for viruses</string>
-    <string name="link_unscanned_explain">This server has the virus scan switched off, so this link was made without a scan. The person who opens the link sees this label too.</string>
+    <string name="link_unscanned_explain">At least one file could not be scanned for viruses (it is too big for the scanner, or the scan is switched off on this server), so this link was made without a full scan. The person who opens the link sees which files were not scanned.</string>
     <string name="link_state_active">Active</string>
     <string name="link_state_expired">Expired</string>
     <string name="link_state_revoked">Revoked</string>

@@ -40,6 +40,7 @@ pub mod tests_support {
                 blake3: "0".repeat(64),
                 kind: "other".into(),
                 inline: false,
+                unscanned: false,
             }],
         }
     }

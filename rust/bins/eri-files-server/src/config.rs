@@ -41,6 +41,23 @@ fn parse_flag_default_on(v: Option<&str>) -> Result<bool, String> {
     }
 }
 
+/// What a public link does with a file the scanner cannot take (too big for it): `ERI_FILES_SHARE_SCAN_OVER_LIMIT`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverLimit {
+    /// The link is created and that file is marked "not scanned" (the default).
+    AllowUnscanned,
+    /// The link is refused (422 `unscanned`).
+    Block,
+}
+
+fn parse_over_limit(v: Option<&str>) -> Result<OverLimit, String> {
+    match v.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "allow_unscanned") => Ok(OverLimit::AllowUnscanned),
+        Some("block") => Ok(OverLimit::Block),
+        Some(_) => Err("ERI_FILES_SHARE_SCAN_OVER_LIMIT: expected allow_unscanned or block".into()),
+    }
+}
+
 /// `{"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}`: the keys are the sign-in names (scopes).
 fn parse_person_limits(
     v: Option<&str>,
@@ -125,6 +142,11 @@ pub struct Config {
     /// `ERI_FILES_SHARE_SCAN` (default ON): a public link is created only when every file went through the gate and came back clean;
     /// a file that cannot be scanned (no gate configured, the gate does not answer, too big to scan) refuses the link.
     pub share_scan: bool,
+    /// `ERI_FILES_SHARE_SCAN_OVER_LIMIT` (default `allow_unscanned`): a file the scanner cannot take (above its size limit) is published
+    /// marked "not scanned", or (`block`) refuses the link. A scanner that is down or times out is NOT this case: it stays fail closed.
+    pub share_over_limit: OverLimit,
+    /// `ERI_FILES_SHARE_SCAN_MAX_MB` (default 2000, the gate's `ATTACH_MAXSCAN_BYTES` in MiB): the gate's own limit (`ATTACH_MAXSCAN_BYTES`); a bigger file is not even sent.
+    pub share_scan_max_bytes: u64,
     /// Instance limits: largest snapshot, active snapshots per person, bytes of active snapshots per person. 0 = no limit, and 0 is
     /// the default: these are policy, set only when the owner of the installation wants them.
     pub share_max_bytes: u64,
@@ -221,6 +243,11 @@ impl Config {
                 .map(|u| u.trim_end_matches('/').to_owned())
                 .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
             share_scan: parse_flag_default_on(get(src, "ERI_FILES_SHARE_SCAN").as_deref())?,
+            share_over_limit: parse_over_limit(
+                get(src, "ERI_FILES_SHARE_SCAN_OVER_LIMIT").as_deref(),
+            )?,
+            share_scan_max_bytes: num("ERI_FILES_SHARE_SCAN_MAX_MB", 2000)?
+                .saturating_mul(1024 * 1024),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
             share_person: parse_person_limits(
@@ -334,6 +361,21 @@ mod tests {
             }
         );
         assert!(c.share_scan, "the scan is on unless switched off");
+        assert_eq!(c.share_over_limit, OverLimit::AllowUnscanned);
+        assert_eq!(c.share_scan_max_bytes, 2000 * 1024 * 1024);
+        for (v, want) in [
+            ("block", Some(OverLimit::Block)),
+            (" Allow_Unscanned ", Some(OverLimit::AllowUnscanned)),
+            ("allow", None),
+        ] {
+            let r = Config::from_source(
+                &[
+                    ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                    ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", v),
+                ][..],
+            );
+            assert_eq!(r.ok().map(|c| c.share_over_limit), want, "{v}");
+        }
         assert_eq!(c.share_max_life_secs, 90 * 86_400);
         let c = Config::from_source(
             &[

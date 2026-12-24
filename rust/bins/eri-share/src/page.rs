@@ -57,6 +57,7 @@ struct T {
     home_sub: &'static str,
     footer: &'static str,
     unscanned: &'static str,
+    unscanned_file: &'static str,
 }
 
 const EN: T = T {
@@ -80,7 +81,8 @@ const EN: T = T {
     abuse: "To report abuse or ask for a link to be removed, write to",
     home_sub: "Private file delivery. If someone sent you a link, open it from your message.",
     footer: "Sent with ERI Share",
-    unscanned: "These files could not be checked for malware. Open them only if you trust the sender.",
+    unscanned: "Some of these files could not be checked for malware (they are marked below). Open them only if you trust the sender.",
+    unscanned_file: "not scanned",
 };
 const IT: T = T {
     title_pw: "File condivisi con te",
@@ -103,7 +105,8 @@ const IT: T = T {
     abuse: "Per segnalare un abuso o chiedere la rimozione di un link, scrivi a",
     home_sub: "Consegna privata di file. Se qualcuno ti ha mandato un link, aprilo dal messaggio.",
     footer: "Inviato con ERI Share",
-    unscanned: "Questi file non sono stati controllati per malware. Aprili solo se ti fidi del mittente.",
+    unscanned: "Alcuni di questi file non sono stati controllati per malware (sono segnati qui sotto). Aprili solo se ti fidi del mittente.",
+    unscanned_file: "non controllato",
 };
 const FR: T = T {
     title_pw: "Fichiers partagés avec vous",
@@ -126,7 +129,8 @@ const FR: T = T {
     abuse: "Pour signaler un abus ou demander le retrait d'un lien, écrivez à",
     home_sub: "Remise privée de fichiers. Si quelqu'un vous a envoyé un lien, ouvrez-le depuis votre message.",
     footer: "Envoyé avec ERI Share",
-    unscanned: "Ces fichiers n'ont pas pu être analysés contre les logiciels malveillants. Ne les ouvrez que si vous faites confiance à l'expéditeur.",
+    unscanned: "Certains de ces fichiers n'ont pas pu être analysés contre les logiciels malveillants (ils sont signalés ci-dessous). Ne les ouvrez que si vous faites confiance à l'expéditeur.",
+    unscanned_file: "non analysé",
 };
 
 fn t(l: Lang) -> &'static T {
@@ -269,8 +273,13 @@ pub fn listing(l: Lang, m: &Manifest, p: crate::policy::Policy, now: i64) -> Str
         } else {
             String::new()
         };
+        let flag = if e.unscanned {
+            format!(" <span class=\"warn\">{}</span>", x.unscanned_file)
+        } else {
+            String::new()
+        };
         rows += &format!(
-            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}</span><span><a class=\"btn ghost\" href=\"/{}/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
+            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}{flag}</span><span><a class=\"btn ghost\" href=\"/{}/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
             esc(dir),
             esc(leaf),
             m.producer,

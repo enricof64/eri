@@ -9108,7 +9108,7 @@
       "link_copied": "Copiato",
       "link_copy_failed": "Non è stato possibile copiare: seleziona il testo e copialo a mano.",
       "link_unscanned": "Non controllato dall'antivirus",
-      "link_unscanned_explain": "L'antivirus non era disponibile, quindi il link è stato creato senza controllo. Anche chi apre il link vede questa etichetta.",
+      "link_unscanned_explain": "Almeno un file non è stato controllato dall'antivirus (è troppo grande per lo scanner, oppure il controllo è disattivato su questo server), quindi il link è stato creato senza un controllo completo. Chi apre il link vede quali file non sono stati controllati.",
       "link_scan_clean": "Controllato dall'antivirus: pulito",
       "link_days_one": "{n} giorno",
       "link_days_many": "{n} giorni",
