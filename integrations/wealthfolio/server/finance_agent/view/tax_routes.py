@@ -17,7 +17,7 @@ from ..identity import Caller
 from ..native.store import StoreError
 from ..plan import flags, runtime
 from ..plan.opsbase import Ctx, OpError, StaleRequest
-from ..tax import ops as O, service, store as _tax_store  # noqa: F401  (the import registers the `tax` store)
+from ..tax import model as M, ops as O, proposals, service, store as _tax_store  # noqa: F401  (the import registers the `tax` store)
 from . import routes as R
 
 log = logging.getLogger("finance-agent.tax")
@@ -56,6 +56,33 @@ async def tax(request: Request, year: int = Query(0, ge=0, le=2100), who: Caller
         raise HTTPException(422, "tax_year is between 2000 and 2100")
     try:
         got = await service.read(await _store(request), who.user, y, today)
+    except StoreError:
+        raise HTTPException(503, "the tax store is not available") from None
+    return {"capability": "cashflow", **got}
+
+
+class CandidatesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tax_year: int = Field(ge=2000, le=2100)
+    tags: list = Field(min_length=1, max_length=12)
+    amount_cents: int = Field(ge=1, le=10 ** 13)
+    paid_on: str = Field(default="", max_length=10)
+    evidence_ref: str = Field(default="", max_length=64)
+    source_ref: str = Field(default="", max_length=64)
+
+
+@router.post("/cashflow/tax/candidates", dependencies=[Depends(_on)])
+async def tax_candidates(body: CandidatesIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """«This expense may be deductible»: the candidates of the person's country catalogue for an expense (tags, amount, date), each with the rule citation and its date, the
+    conditions, the evidence needed and the effect on the estimate. Read only (it is a POST only to carry the expense): nothing is added, counted or filed. An agent card
+    proposes with `tax_item_propose`; the person confirms on their own screen."""
+    await _gate_tax(request, who)
+    today = R._A().oggi()
+    try:
+        req = proposals.clean({k: v for k, v in body.model_dump().items() if v not in ("", None)})
+        got = await proposals.candidates(await _store(request), who.user, req, today)
+    except M.TaxError as e:
+        raise HTTPException(422, str(e)[:200]) from None
     except StoreError:
         raise HTTPException(503, "the tax store is not available") from None
     return {"capability": "cashflow", **got}

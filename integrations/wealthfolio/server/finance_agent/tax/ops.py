@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 
 from ..native.store import StoreError
 from ..plan.opsbase import Ctx, Op, OpError, Prepared, StaleRequest
-from . import model as M, packs
+from . import agentpacks, model as M, packs
 from .model import FLAT_KEY, Income, Item, Override, Payment, Profile, TaxError
 
 
@@ -138,14 +138,35 @@ def _new_item(ctx: Ctx, a: Dict[str, Any], state: str, person: str) -> Item:
                 a["rule_ref"], a["pack_version"], a["pack_as_of"], a["evidence_ref"], a["source_ref"], person if state == "confirmed" else "", on if state == "confirmed" else None)
 
 
+async def _from_catalogue(ctx: Ctx, person: str, a: Dict[str, Any]) -> Dict[str, Any]:
+    """An agent card proposes only what the person's country catalogue lists: `rule_ref` is one of its entries, the kind is that entry's, and the catalogue's version and
+    date are written here, not taken from the card. A person adding an item on their own screen is not held to the catalogue."""
+    if ctx.actor != "agent_card":
+        return a
+    profile = await (await _s(ctx)).profile(person)
+    if profile is None:
+        raise OpError("tell ERI your tax country first")
+    doc = agentpacks.load(profile.country, a["tax_year"], os.environ)
+    if doc is None:
+        raise OpError("there is no tax-agent catalogue for this country and year")
+    e = agentpacks.entry(doc, a["rule_ref"]) if a["rule_ref"] else None
+    if e is None:
+        raise OpError("an agent proposes only what the catalogue lists: give its entry as rule_ref")
+    if a["kind"] != e["kind"]:
+        raise OpError("the kind does not match the catalogue entry")
+    return {**a, "pack_version": doc["version"], "pack_as_of": doc["as_of"]}
+
+
 @_w
 async def p_propose(ctx, person, a):
+    await _from_catalogue(ctx, person, a)
     return Prepared(await (await _s(ctx)).rev(person, "item", a["id"]),
                     "Add a possible deduction or credit to your list to look at. It counts for nothing until you confirm it yourself, and nothing is filed.")
 
 
 @_w
 async def e_propose(ctx, person, a):
+    a = await _from_catalogue(ctx, person, a)
     st = await _s(ctx)
     have = await st.item(person, a["id"])
     if have is not None:

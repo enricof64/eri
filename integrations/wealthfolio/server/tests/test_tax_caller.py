@@ -54,9 +54,15 @@ class Seen:
         self.reqs.append(json.loads(req.content))
         return httpx.Response(self.status, json=self.reply)
 
+    _t = None
+
     @property
     def transport(self):
-        return httpx.MockTransport(self)
+        return self._t or httpx.MockTransport(self)
+
+    @transport.setter
+    def transport(self, t):
+        self._t = t
 
 
 KINDS = {"IT": ("health_expenses", "donation_third_sector", "school_expenses"), "FR": ("home_employment_expenses", "donations", "childcare_under6_expenses"),
@@ -254,6 +260,14 @@ def test_a_flat_tax_set_serves_a_country_with_no_pack_and_a_profile_is_needed_fi
 
 # ── the approved writes: only a person confirms ──────────────────────────────────────────────────────────
 
+def fresh():
+    """An empty store with the profile of an invented taxpayer of IT (a card proposes only for a person who has told ERI the country)."""
+    st = MemoryTax()
+    run(st.set_profile(M.Profile("alice", "IT")))
+    run(st.set_profile(M.Profile("bob", "IT")))
+    return st
+
+
 def ctx(st, actor="person"):
     c = Ctx({"tax": st, "settings": MemorySettings()}, actor=actor)
     c.today = lambda: TODAY
@@ -268,19 +282,18 @@ def do(name, st, args, actor="person", person="alice"):
     return run(op.execute(c, person, {**clean, "rev": prep.rev}))
 
 
-ITEM = {"tax_year": 2026, "kind": "health_expenses", "base_cents": 12000, "paid_on": "2026-03-01", "rule_ref": "relief_health_expenses", "pack_version": 1,
+ITEM = {"tax_year": 2026, "kind": "health_expenses", "base_cents": 12000, "paid_on": "2026-03-01", "rule_ref": "health_expenses", "pack_version": 1,
         "pack_as_of": "2026-12-23", "source_ref": "tx_9"}
 
 
 def test_an_agent_card_can_only_propose_and_a_proposal_counts_for_nothing():
     assert O.AGENT_OPS == ("tax_item_propose",)
-    st = MemoryTax()
+    st = fresh()
     assert "proposal" in do("tax_item_propose", st, ITEM, actor="agent_card")
     (it,) = run(st.items("alice"))
-    assert (it.state, it.proposed_by, it.confirmed_by, it.rule_ref, it.pack_version, it.pack_as_of, it.source_ref) == ("proposed", "agent", "", "relief_health_expenses", 1, "2026-12-23", "tx_9")
+    assert (it.state, it.proposed_by, it.confirmed_by, it.rule_ref, it.pack_version, it.pack_as_of, it.source_ref) == ("proposed", "agent", "", "health_expenses", 1, "2026-12-23", "tx_9")
     assert "Already on your list" in do("tax_item_propose", st, ITEM, actor="agent_card")                         # idempotent, never a second row
     s = Seen()
-    run(st.set_profile(M.Profile("alice", "IT")))
     run(service.read(st, "alice", 2026, TODAY, env=ENV, transport=s.transport))
     assert s.reqs[0]["params"]["declared"] == [{"kind": "health_expenses", "base_cents": 12000, "date": "2026-03-01", "state": "proposed"}]
     for name in ("tax_item_confirm", "tax_item_add", "tax_item_dismiss", "tax_item_reopen", "tax_item_remove", "tax_override_set", "tax_override_clear", "tax_custom_flat_set",
@@ -293,7 +306,7 @@ def test_an_agent_card_can_only_propose_and_a_proposal_counts_for_nothing():
 
 
 def test_a_person_confirms_with_provenance_and_it_then_counts():
-    st = MemoryTax()
+    st = fresh()
     do("tax_item_propose", st, ITEM, actor="agent_card")
     (it,) = run(st.items("alice"))
     assert "no evidence" in run(O.TAX_OPS["tax_item_confirm"].prepare(ctx(st), "alice", {"id": it.id, "evidence_ref": ""})).preview
@@ -309,7 +322,7 @@ def test_a_person_confirms_with_provenance_and_it_then_counts():
 
 
 def test_not_now_is_remembered_and_can_be_reopened_and_a_stale_card_is_refused():
-    st = MemoryTax()
+    st = fresh()
     do("tax_item_propose", st, ITEM, actor="agent_card")
     (it,) = run(st.items("alice"))
     do("tax_item_dismiss", st, {"id": it.id})
@@ -330,7 +343,7 @@ def test_not_now_is_remembered_and_can_be_reopened_and_a_stale_card_is_refused()
 
 
 def test_a_second_person_neither_sees_nor_confirms_nor_overrides_the_first_ones_items():
-    st = MemoryTax()
+    st = fresh()
     do("tax_item_propose", st, ITEM, actor="agent_card")
     (it,) = run(st.items("alice"))
     with pytest.raises(OpError):
@@ -341,7 +354,7 @@ def test_a_second_person_neither_sees_nor_confirms_nor_overrides_the_first_ones_
     do("tax_override_set", st, {"country": "IT", "tax_year": 2026, "rule": "relief_health_expenses", "field": "rate_bp", "value": 5000})
     assert run(st.overrides("bob", "IT", 2026)) == [] and len(run(st.overrides("alice", "IT", 2026))) == 1
     do("tax_profile_set", st, {"country": "FR"}, person="bob")
-    assert run(st.profile("alice")) is None and run(st.profile("bob")).country == "FR"
+    assert run(st.profile("alice")).country == "IT" and run(st.profile("bob")).country == "FR"           # bob's change is bob's: alice keeps hers
 
 
 def test_overrides_change_only_a_number_that_is_in_the_pack_and_flat_sets_only_where_there_is_no_pack():
@@ -360,7 +373,7 @@ def test_overrides_change_only_a_number_that_is_in_the_pack_and_flat_sets_only_w
 
 
 def test_previews_and_messages_carry_no_amount_kind_or_reference():
-    st = MemoryTax()
+    st = fresh()
     c = ctx(st, "agent_card")
     prep = run(O.TAX_OPS["tax_item_propose"].prepare(c, "alice", O.TAX_OPS["tax_item_propose"].validate({**ITEM, "source_ref": MARK})))
     out = prep.preview + do("tax_item_propose", st, {**ITEM, "source_ref": MARK}, actor="agent_card") + " ".join(O.CARD_TEXT.values())
