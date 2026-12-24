@@ -551,7 +551,7 @@ def test_a_cleanup_leaves_no_command_in_the_snapshot_the_log_or_the_record(env, 
 
 
 def test_option_a_own_marker_lets_only_the_own_toolchain_and_plain_reads_through(monkeypatch):
-    """SPEC 996.2d: an unclassified command asks; the runner's `:own:` mark (own toolchain / a plain read) is re-judged by the broker."""
+    """SPEC 998.2d: an unclassified command asks; the runner's `:own:` mark (own toolchain / a plain read) is re-judged by the broker."""
     monkeypatch.setenv("CODE_HOSTD_KEY", "ab" * 32)
     seen = []
     monkeypatch.setattr(hostops, "execute", lambda req, approved=False: seen.append(req["command"]) or {"ok": True, "output": "ok"})

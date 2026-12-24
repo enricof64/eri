@@ -677,7 +677,7 @@ def test_plain_reads_do_not_pad_the_risky_summary(env, host_root):  # noqa: F811
 
 
 def test_commands_with_an_effect_stay_in_the_risky_summary(env, host_root):  # noqa: F811
-    # Option A (SPEC 996.2d): `docker compose pull` / `docker run` are unclassified commands, so Semi-auto no longer runs them by
+    # Option A (SPEC 998.2d): `docker compose pull` / `docker run` are unclassified commands, so Semi-auto no longer runs them by
     # itself (they used to land in the risky summary); they ask.
     for cmd in ("docker compose pull", "docker run --rm alpine true"):
         cat, _ = fullauto.host_exec_class(cmd)
