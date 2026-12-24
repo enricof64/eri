@@ -78,4 +78,13 @@ mailbox), and the remaining resync paths for JMAP (`cannotCalculateChanges`).
   no subject or sender), held in the person's quiet hours (read from the digest settings; `notify_policy` itself is untouched) and
   sent as one summary afterwards. `mailclient/watch.py`: one task per synced mailbox in the worker, IDLE where offered, polling
   otherwise, jittered backoff, at least 2 s between two syncs of one mailbox; `MAIL_WATCH_ENABLED`.
-- Slice 4: not yet.
+- **Slice 4 built.** The compose service `mail-worker` (profile `mail-worker`, so it only starts when the operator asks): the
+  brain-assist image running `python -m assist.mailclient.worker`, the same env file, `brain-assist-data:/data`, no port, the
+  same store and key mounts as brain-assist (the operator's overlay), `MAIL_WATCH_ENABLED` and `MAIL_EVENTS_ENABLED` on for it.
+  The healthcheck reads a heartbeat file touched every 30 s by a task of its own, so an hours-long backfill does not make it look
+  dead. `brain-assist` does not default to `MAIL_WORKER=external`: without the profile the chat process keeps running backfills.
+  Operator steps and rollback: docs/operate/mail-client.md, «The mail worker».
+- **Not in this change (left in the roadmap row):** FTS over message bodies for `full` mailboxes, the 10k-message real-mailbox
+  backfill measurement (needs the owner's mailbox), the JMAP resync path (`cannotCalculateChanges`), the `job` event with
+  progress, Gmail over IMAP idling and its own reconcile, per-mailbox notification settings (M4), and anything against a real
+  server: every figure above is verified only against fake servers.

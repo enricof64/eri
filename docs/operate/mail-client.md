@@ -63,13 +63,14 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_SYNC_FIRST_N` | how many of the newest INBOX messages the first fill of an `index` mailbox reads (default 300, 20 to 5000); older mail is filled in by the backfill you start yourself (Storage and copy), and is reachable meanwhile through «search the provider too» |
 | `MAIL_ATTACH_MAX_MB` | already exists: the largest attachment the Mail tab will fetch for a preview or a download (default 20) |
 | `MAIL_SYNC_MAX_JOBS` | backfill jobs at once per installation, for the worker (default 2) |
-| `MAIL_WORKER` | `inline` (default): the chat process runs a backfill itself. `external`: only a separate worker runs jobs (`python -m assist.mailclient.worker`, same image; there is no compose service for it in this repository, add one that runs that command with the same environment and the same store mount) |
+| `MAIL_WORKER` | `inline` (default): the chat process runs a backfill itself. `external`: only a separate worker runs jobs (`python -m assist.mailclient.worker`, the compose service `mail-worker`, see «The mail worker») |
 | `GMAIL_UNITS_PER_MIN` | the unit budget one Google account may spend on reads, per process (default 3000 of the 6000 a user gets; `0` = no budget; the worker and the chat process each keep their own). Costs: list 5, get 20, full or raw 60, attachment 5, thread 10, history 2. When it is empty a read waits up to `GMAIL_UNIT_WAIT_S` (default 30) and then reports `mail.rate_limited` without sending anything. A stale Gmail history id is reconciled by listing ids and reading only the messages the store lacks |
 | `MAIL_EVENTS_ENABLED` | `1` turns on the event log and `GET /v1/mail/events` (server-sent events: `new_mail`, `changed`, `needs_reauth`, counts only) for the person's own mailboxes. Default off (the worker service of the compose file sets it on for itself) |
 | `MAIL_NOTIFY_NEW` | `1` (with `MAIL_EVENTS_ENABLED`) sends one push per sync pass through the notification path when unread mail arrives in the Inbox: «N new messages in <mailbox>», no subject or sender. Held during the person's quiet hours (the digest's) and sent as one summary after them. A first fill, a reset or a backfill never notifies. Default off |
 | `MAIL_NEW_MAIL_MAX_AGE_H` | a message older than this many hours is never announced as new (default 48) |
 | `MAIL_WATCH_ENABLED` | `1` makes the worker keep every synced Inbox current: IMAP IDLE where the server offers it (renewed every 25 minutes, reconnect with a jittered backoff from 2 s to 5 min), otherwise polling. Default off (on in the compose `mail-worker` service) |
 | `MAIL_WATCH_GMAIL_S` / `MAIL_WATCH_POLL_S` | seconds between syncs of a Gmail mailbox (default 45, at least 30; `history.list` costs 2 units) and of any other mailbox that cannot idle (default 120) |
+| `MAIL_WORKER_HEARTBEAT` | file the worker touches every 30 seconds so its healthcheck can tell a turning loop from a stuck one (default `/tmp/mail-worker.heartbeat`) |
 | `MAIL_AGENT_LEDGER` | file of the agents' mailboxes view (default `/data/mail_agent_ledger.sqlite`): one row per mail an agent address handled, codes and counts only. With no `MAIL_STORE_KEY_FILE` the agent's summary and reply texts are not kept |
 | `MAIL_AGENT_LEDGER_MAX` | most rows the ledger keeps (default 5000, 30 days) |
 | `MAIL_CLIENT_WRITES` | `1` lets a person turn on organising for a mailbox (archive, star, read, trash, spam, rule actions that move or flag). Default off: with it off no route can change a mailbox, whatever a person ticks |
@@ -261,3 +262,17 @@ on **your own** mailbox, with `ERI_MAIL_SEND=dry_run` first, and stop at the fir
 Not verified: that Gmail keeps a supplied Message-ID (point 5); Gmail's real quota behaviour for sending; that the unverified
 OAuth client's refresh tokens live as long as needed; what Google shows on the consent screen for `gmail.send`.
 
+## The mail worker
+
+A second process, the same image as brain-assist, that does the long and the always-on parts of ERI Mail so the chat process never shares them: backfill jobs (hours long), a retry of a mailbox left in `error`, attachment text, and, with `MAIL_WATCH_ENABLED`, keeping every synced Inbox current by IMAP IDLE (or polling), recording the events behind `GET /v1/mail/events` and sending the new-mail push. It is in `docker-compose.yml` as the service `mail-worker` and it is **opt-in**: nothing starts until you ask.
+
+1. In `.env`: `COMPOSE_PROFILES=mail-worker` (add it to the profiles you already use, comma-separated).
+2. In `brain-assist.env`: `MAIL_WORKER=external`, so the chat process stops running backfills itself. Optional: `MAIL_EVENTS_ENABLED=1` there too, so the chat process serves `GET /v1/mail/events` (the worker records the events in each mailbox's own store; the chat process only reads them), and `MAIL_NOTIFY_NEW=1` for the push.
+3. The worker must see **the same mail store and key file** as brain-assist. Whatever your overlay mounts for `MAIL_STORE_DIR` and `MAIL_STORE_KEY_FILE` on `brain-assist`, mount on `mail-worker` as well (same host paths, same container paths); `brain-assist-data:/data` is already shared.
+4. `docker compose up -d`.
+
+It publishes no port and nothing calls it: the job table in each mailbox's store is its whole contract. Its healthcheck reads a heartbeat file touched every 30 seconds by a task of its own (a long backfill does not make it look dead; a stuck event loop does). With `MAIL_CLIENT_ENABLED` off it stays up and idle. `MAIL_SYNC_MAX_JOBS` (default 2) bounds the jobs it runs at once; its memory limit is `SB_MAIL_WORKER_MEM_LIMIT` (default 1g, raise it for a very large mailbox).
+
+What to expect once it runs: new mail on an IMAP server that offers IDLE shows within seconds (the roadmap target is under 10), Gmail within about a minute (history polled every 45 seconds, inside the unit budget), flags changed on another device appear on the next pass (CONDSTORE where offered), and a stale cursor (a changed UIDVALIDITY, a Gmail history that Google dropped) is resynchronised by listing ids and reading only what the store lacks. Nothing here has been measured against a real mailbox yet: the numbers above are targets, verified only against fake servers.
+
+Rollback: remove `mail-worker` from `COMPOSE_PROFILES`, unset `MAIL_WORKER` in `brain-assist.env`. The chat process takes the jobs back; no data moves.
