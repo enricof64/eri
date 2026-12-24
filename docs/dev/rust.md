@@ -221,9 +221,12 @@ by more than 15%, and never quote a result from a single round. Reports are resu
   Every member has `[lints] workspace = true`. An exception (FFI) is declared
   in that crate's manifest, with the reason. A `forbid` cannot be lowered inside a
   crate, so the exception crate does not inherit the table: it sets `unsafe_code =
-  "allow"` and repeats the clippy rule. The only one today is `eri-sync-watch`
+  "allow"` and repeats the clippy rule. Two today: `eri-sync-watch`
   (FSEvents on macOS: nine C declarations and one callback, every `unsafe` block
-  carries a `SAFETY` comment, the module exists on macOS only).
+  carries a `SAFETY` comment, the module exists on macOS only) and
+  `eri-files-sync-ffi` (the C ABI of the File Provider extension, `src/lib.rs`
+  only, `SAFETY` on every block, a test keeps the hand-written header in step
+  with the exports; `docs/dev/eri-files-file-provider.md`).
 - `cargo fmt --all --check` and
   `cargo clippy --locked --workspace --all-targets -- -D warnings`.
 

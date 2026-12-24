@@ -924,6 +924,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-files-sync-ffi"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "eri-files-core",
+ "eri-files-server",
+ "eri-files-sync",
+ "eri-sync-core",
+ "eri-sync-fs",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eri-finance-engine"
 version = "0.1.0"
 dependencies = [
