@@ -9,6 +9,8 @@
     "js/chat/page/cards.js": 6,
     "js/chat/page/main.js": 3,
     "js/chat/page/messages.js": 15,
+    "js/people/panels.js": 2,
+    "js/people/views.js": 29,
     "js/settings/accessi.js": 3,
     "js/settings/aspetto.js": 1,
     "js/settings/connector-forms.js": 2,

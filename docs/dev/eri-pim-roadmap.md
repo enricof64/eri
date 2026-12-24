@@ -284,3 +284,13 @@ collapsing to one edge each (and the refusals), a tree with the cases that must 
 gendered word), kinship relative to the caller, aliases seen by one person only, follow-ups, and an event with linked people. Round
 trip of the whole model through the export and a rebuild, a linked event indexed, listed, counted in the heatmap and kept through the
 mirror, a card's `RELATED` line not read back, and the no-mass-invite coverage for the link property (`tests/sched_safety.rs`).
+
+## Web client (contacts tab)
+
+The contacts tab of the dashboard (`js/tabs/crm.js`, panels in `js/people/`) shows the PIM side when `/v1/pim` answers (`PIM_API=on`): on a person's page the relations
+(family and others, the proposals to confirm, what is between other people, suggestions that are only written when asked), the timeline, the open commitments (a proposal
+counts only after a person confirms it), the photo references and the coming dates; in the list the filters (company, open commitments, things to confirm, recent) and the
+possible duplicates. A part the server has not switched on, or a person the store does not hold, simply does not appear. People and card still come from `/v1/crm/...`.
+
+Gaps in the API that the screens already allow for: **merging two cards** has no route (the dialog explains it and is disabled outside the demo) and `/v1/calendar` events carry no attendee or linked-person field yet.
+A demo with invented people runs on localhost with `?people-demo=1`.
