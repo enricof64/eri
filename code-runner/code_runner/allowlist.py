@@ -36,7 +36,7 @@ from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 from . import asklist as A
 from . import readonly
 
-VERSION = 1
+VERSION = 2
 
 # ── which categories may run without a tap for a member (Semi-auto, Full-auto) ─────────────────────────────────────────
 # Only categories that a POSITIVE predicate above assigns, or that are not the outcome of classifying a shell string.
@@ -64,6 +64,7 @@ FORMS: Dict[str, Dict[str, str]] = {
     "readonly": {"category": "(none: auto-approved as a read)", "how": "readonly.classify(strict=True)"},
     "own_tool": {"category": A.HOST_OWN, "how": "TOOLS, exact flags, paths inside the own worktree"},
     "own_write": {"category": A.HOST_OWN, "how": "WRITERS, targets inside the own worktree"},
+    "own_move": {"category": A.HOST_OWN_REWRITE, "how": "MOVERS (cp, mv), every operand inside the worktree or the session scratch, snapshot first"},
     "own_cleanup": {"category": A.HOST_OWN_REWRITE, "how": "autorules.host_own_rewrite + snapshot"},
     "curl_get": {"category": A.NET_READ, "how": "CURL, hardened, literal http(s) URLs"},
     "gh_read": {"category": A.FORGE_READ, "how": "GH_READ_NOUNS x GH_READ_VERBS, plain words"},
@@ -124,9 +125,19 @@ def _tokens(cmd: str, writes: bool = True) -> Optional[List[readonly.Simple]]:
     return parts
 
 
+# the two programs that are a relative path on purpose: the session venv's own pip, and the project's gradle wrapper. They are
+# checked as paths inside the worktree (after symlinks) in `match_exec`; a pip that is not the venv's own is `pip` (machine-wide)
+_PATH_PROG = re.compile(r"^(?:\./)?(?:\.venv|venv)/bin/pip3?$|^\./gradlew$")
+
+
+_VENV_PIP = re.compile(r"(?:^|[\s;&])(?:\./)?(?:\.venv|venv)/bin/pip3?\s+install\s")
+
+
 def _plain_prog(w: "readonly.Word") -> bool:
     t = w.text
-    return bool(re.fullmatch(r"[a-z][a-z0-9._+-]{0,30}", t)) and not w.quoted and "=" not in t
+    if w.quoted or "=" in t:
+        return False
+    return bool(re.fullmatch(r"[a-z][a-z0-9._+-]{0,30}", t)) or bool(_PATH_PROG.match(t))
 
 
 # ── paths ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -215,6 +226,23 @@ PY_MODULES: Dict[str, Dict] = {                           # `python3 -m <module>
 }
 PYTHON = ("python", "python3")
 
+# SPEC §998.5 — the installs of the session's own dependencies: the project's own lock file / package.json (no package named on
+# the command line), or a venv of the worktree
+INSTALLERS: Dict[str, Dict] = {                           # `<runner> <verb> [flags]`: exact flags, no operand
+    "npm": {"verbs": ("ci", "install"), "flags": ["--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline", "--legacy-peer-deps", "--silent"]},
+    "pnpm": {"verbs": ("install",), "flags": ["--frozen-lockfile", "--ignore-scripts", "--prefer-offline", "--silent"]},
+    "yarn": {"verbs": ("install",), "flags": ["--frozen-lockfile", "--immutable", "--ignore-scripts", "--prefer-offline", "--silent"]},
+    "bun": {"verbs": ("install",), "flags": ["--frozen-lockfile", "--ignore-scripts", "--silent"]},
+}
+PIP_FLAGS = ["-q", "--quiet", "--no-input", "--disable-pip-version-check", "--no-cache-dir", "-U", "--upgrade"]
+_PIP_SPEC = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}(?:==[A-Za-z0-9.!+_-]{1,30})?$")   # `name` or `name==1.2`: no URL, no extras, no path
+GRADLE_FLAGS = ["--offline", "-q", "--quiet", "--no-daemon", "--console=plain", "--stacktrace", "--continue", "--parallel", "--no-parallel"]
+_GRADLE_TASK = re.compile(r"^(?::?[A-Za-z0-9_-]{1,40}:)*(?:test|check|build|assemble|clean|lint|detekt|ktlintCheck|spotlessCheck|spotlessApply|"
+                          r"(?:test|assemble|compile|lint)[A-Za-z0-9]{0,60})$")
+_GRADLE_TEST = re.compile(r"^[A-Za-z0-9_.*]{1,100}$")
+# cp / mv inside the worktree (and the session scratch): every operand inside after symlinks; the overwrite is covered by the snapshot
+MOVERS: Dict[str, Dict] = {"cp": {"flags": ["-p", "-v", "-n", "-u"]}, "mv": {"flags": ["-v", "-n", "-u"]}}     # no -r/-R/-a: a copy of a tree writes through links we cannot see
+
 GIT_MESSAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._,:;()/#'+=\[\]@%-]{0,299}$")
 _REF = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,100}(?:\.\.\.?[A-Za-z0-9_][A-Za-z0-9_./-]{0,100})?$")
 _REF_OPS = re.compile(r"^(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]{0,100})$")
@@ -229,7 +257,12 @@ GIT: Dict[str, Dict] = {
     "show": {"flags": ["--stat", "--name-only", "--no-color"], "ops": "refs", "dashdash": False},
     "rev-parse": {"flags": ["--abbrev-ref", "--short", "--show-toplevel"], "ops": "refs", "dashdash": False},
     "ls-files": {"flags": ["-m", "-o", "--others", "--modified", "--cached"], "ops": "paths", "dashdash": True},
+    # SPEC §998.5: only INTO the worktree, only from a remote of the repository's own (`origin`, `upstream`), never a URL, a path or
+    # a refspec with a colon; `pull` only as a fast-forward (it cannot create a merge or rewrite what is there)
+    "fetch": {"flags": ["--prune", "-p", "--tags", "--no-tags", "-q", "--quiet", "--all"], "ops": "remote"},
+    "pull": {"flags": ["--ff-only", "-q", "--quiet"], "ops": "remote", "need": ["--ff-only"]},
 }
+REMOTES = frozenset({"origin", "upstream"})
 
 # the writers (b): programs that change a file of the own worktree, each with its exact flags
 WRITERS: Dict[str, Dict] = {
@@ -292,6 +325,10 @@ def _ops_ok(kind: str, ops: List[str], here: str, own: Sequence[str], real: Call
         return all(_DOTTED.match(o) for o in ops)
     if kind == "make":
         return len(ops) == 1 and ops[0] in MAKE_TARGETS
+    if kind == "remote":                                   # `[origin [branch]]`: a configured remote's name, then a plain branch
+        if len(ops) > 2 or (ops and ops[0] not in REMOTES):
+            return False
+        return all(_REF_OPS.match(o) and ".." not in o.split("/") for o in ops[1:])
     if kind == "refs":
         return all((_REF_OPS.match(o) or _REF.match(o)) and ".." not in o.split("/") for o in ops)
     if kind == "refs+paths":                               # refs before `--`, paths after it; without `--` only refs
@@ -394,11 +431,94 @@ def _writer_ok(prog: str, args: List[str], writes: List[str], here: str, own: Se
     return bool(ops) and len(ops) <= 30 and all(_write_target_ok(t, here, own, real) for t in ops)
 
 
+def _scratch_rm(cmd: str) -> bool:
+    """Only `rm [flags] /abs/path…` (each simple command): the judge below is told the scratch is the cwd, so a relative operand
+    (which the shell would resolve against the REAL cwd) is never given to it."""
+    try:
+        parts = readonly.tokenize(cmd, collect_writes=False)
+    except readonly.Unsafe:
+        return False
+    return _shape_ok(parts) and all(
+        s.words[0].text == "rm" and len(s.words) > 1 and all(w.text.startswith(("-", "/")) for w in s.words[1:]) for s in parts)
+
+
 def _cleanup_shape(cmd: str) -> bool:
     try:
         return _shape_ok(readonly.tokenize(cmd, collect_writes=False))
     except readonly.Unsafe:
         return False
+
+
+def _root_of(p: str, here: str, own: Sequence[str]) -> str:
+    full = posixpath.normpath(p if p.startswith("/") else posixpath.join(here, p))
+    return next((o for o in own if _inside(full, (o,))), "")
+
+
+def _mover_ok(prog: str, args: List[str], here: str, own: Sequence[str], real: Callable[[str], str]) -> bool:
+    """`cp` / `mv` of plain files inside the worktree or the scratch. `cp` opens its destination THROUGH a link (a link planted at
+    `dst/<name>` by the sandbox would be written as root), so every `dst/<basename of a source>` is judged as an operand too; no tree
+    copy (`-r`, `-R`, `-a`: the destination tree cannot be proved link-free). `mv` renames (a link at the target is replaced, not
+    followed) but across two roots (worktree and scratch are different file systems) falls back to a copy: same root only."""
+    ops = _match_flags({**MOVERS[prog], "dashdash": False}, args, here, own, real)
+    if ops is None or not 2 <= len(ops) <= 30 or not all(own_operand(o, here, own, real) for o in ops) or any(o.endswith("/") for o in ops):
+        return False
+    dst = ops[-1]
+    if not all(own_operand(posixpath.join(dst, posixpath.basename(o)), here, own, real) for o in ops[:-1]):
+        return False
+    if prog == "mv":
+        roots = {_root_of(o, here, own) for o in ops}
+        return len(roots) == 1 and "" not in roots
+    return True
+
+
+def _pip_ok(args: List[str], here: str, own: Sequence[str], real: Callable[[str], str]) -> bool:
+    """`<venv>/bin/pip install [-q …] (-r FILE | name | name==1.2)…`: the venv is the worktree's own (checked by the caller), the
+    flags exact (no `--target`, `--prefix`, `--root`, `--user`, `--index-url`, `--find-links`, `-e`, no URL or path operand)."""
+    if not args or args[0] != "install":
+        return False
+    rest, ops, i = args[1:], [], 0
+    while i < len(rest):
+        a = rest[i]
+        i += 1
+        if a == "-r":
+            if i >= len(rest) or not own_operand(rest[i], here, own, real):
+                return False
+            i += 1
+        elif a in PIP_FLAGS:
+            continue
+        elif a.startswith("-") or not _PIP_SPEC.match(a):
+            return False
+        else:
+            ops.append(a)
+    return len(ops) <= 30 and (any(x == "-r" for x in rest) or bool(ops))
+
+
+def _gradle_ok(args: List[str]) -> bool:
+    tasks, i = [], 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a in GRADLE_FLAGS:
+            continue
+        if a == "--tests":
+            if i >= len(args) or not _GRADLE_TEST.match(args[i]):
+                return False
+            i += 1
+        elif a.startswith("-") or not _GRADLE_TASK.match(a):
+            return False                                     # `-p`, `-I`, `-c`, `-D`, `-P`, init scripts, `--project-dir`: ask
+        else:
+            tasks.append(a)
+    return 1 <= len(tasks) <= 6
+
+
+def own_roots(root: str, session: str = "") -> Tuple[str, ...]:
+    """The places a session may change by itself: its worktree and its scratch folder (`/tmp/eri-code/<session>`, SPEC §744). With no
+    worktree there is no own place at all (the scratch alone is not a project). Runner and broker both call this."""
+    if not root:
+        return ()
+    from . import fullauto
+    sc = fullauto.scratch_dir(session)
+    return (root, sc) if sc else (root,)
 
 
 # ── the entry point shared by the runner and the broker ───────────────────────────────────────────────────────────────
@@ -419,6 +539,8 @@ def match_exec(cmd: str, cwd: str, own: Sequence[str], real: Optional[Callable[[
     from . import autorules
     if _basic(cmd) and _cleanup_shape(cmd) and autorules.host_own_rewrite(cmd, cwd, own, real=real):
         return "own_cleanup"
+    if len(own) > 1 and _basic(cmd) and _scratch_rm(cmd) and autorules.host_own_rewrite(cmd, own[1], (own[1],), real=real):
+        return "own_cleanup"                                 # `rm -rf /tmp/eri-code/<session>/x`: the session's scratch, absolute paths only
     parts = _tokens(cmd)
     if parts is None:
         return ""
@@ -438,6 +560,26 @@ def match_exec(cmd: str, cwd: str, own: Sequence[str], real: Optional[Callable[[
             continue
         if s.writes and prog not in WRITERS:
             return ""
+        if _PATH_PROG.match(prog):
+            if not own_operand(prog, here, own, real):        # the venv's own pip / the project's gradle wrapper, not a link elsewhere
+                return ""
+            if prog.endswith("gradlew"):
+                if not _gradle_ok(args):
+                    return ""
+            elif not _pip_ok(args, here, own, real):
+                return ""
+            kinds.add("own_tool")
+            continue
+        if prog in MOVERS:
+            if s.writes or not _mover_ok(prog, args, here, own, real):
+                return ""
+            kinds.add("own_move")
+            continue
+        if prog == "gradle":
+            if not _gradle_ok(args):
+                return ""
+            kinds.add("own_tool")
+            continue
         if prog in WRITERS:
             if not _writer_ok(prog, args, list(s.writes), here, own, real):
                 return ""
@@ -448,7 +590,11 @@ def match_exec(cmd: str, cwd: str, own: Sequence[str], real: Optional[Callable[[
                 return ""
             kinds.add("own_tool")
         elif prog in SCRIPT_RUNNERS:
-            if not (args == ["test"] or (len(args) == 2 and args[0] == "run" and args[1] in SCRIPTS)):
+            inst = INSTALLERS.get(prog)
+            if inst and args and args[0] in inst["verbs"]:
+                if not all(a in inst["flags"] for a in args[1:]):
+                    return ""
+            elif not (args == ["test"] or (len(args) == 2 and args[0] == "run" and args[1] in SCRIPTS)):
                 return ""
             kinds.add("own_tool")
         elif prog in PYTHON:
@@ -463,6 +609,8 @@ def match_exec(cmd: str, cwd: str, own: Sequence[str], real: Optional[Callable[[
             return ""                                        # an unknown binary: ask
     if not kinds:
         return ""                                            # only `cd`
+    if "own_move" in kinds:
+        return "own_move"                                    # asks for the snapshot first (an overwrite must be undoable)
     return "own_tool" if "own_tool" in kinds else "own_write"
 
 
@@ -535,14 +683,22 @@ def member_exec_category(cat: str, cmd: str, cwd: str, own: Sequence[str], real:
     (else `host_unchecked`, which asks); a cleanup is `host_own_rewrite` only when the form `own_cleanup` matches (and, on the
     broker, the runner said it took the snapshot); everything else keeps the category it had (the floors and the ask lists)."""
     form = match_exec(cmd, cwd, own, real)
+    if form == "own_move" and cat == A.HOST_EXEC:
+        return (A.HOST_OWN_REWRITE, form) if cleanup_snapshotted else (A.HOST_UNCHECKED, form)
+    if form == "own_move":
+        form = ""
+    if cat in (A.HOST_DESTRUCTIVE, A.HOST_EXEC) and form == "own_cleanup" and cleanup_snapshotted:
+        return A.HOST_OWN_REWRITE, form
+    if cat == A.HOST_NET_WRITE and form == "own_tool" and _VENV_PIP.search(cmd):
+        # the classifier calls every `pip install NAME` «for the whole machine»; the venv's own pip, in the exact form of `_pip_ok`
+        # (no --target/--user/--prefix/--root/index options, no URL, no path), installs into the worktree's venv only
+        return A.HOST_OWN, form
     if cat in (A.HOST_EXEC, A.HOST_FILE_WRITE):
         if form in ("own_tool", "own_write"):
             return A.HOST_OWN, form
         if form == "curl_get" and cat == A.HOST_EXEC:
             return A.NET_READ, form
         return A.HOST_UNCHECKED, form
-    if cat == A.HOST_DESTRUCTIVE and form == "own_cleanup" and cleanup_snapshotted:
-        return A.HOST_OWN_REWRITE, form
     return cat, form
 
 
@@ -568,4 +724,5 @@ def table() -> Dict:
     return plain({"version": VERSION, "non_admin_auto": NON_ADMIN_AUTO, "out_of_scope": OUT_OF_SCOPE,
                   "already_floored": ALREADY_FLOORED, "forms": FORMS, "tools": TOOLS, "py_modules": sorted(PY_MODULES),
                   "git": GIT, "writers": WRITERS, "curl": CURL, "curl_harden": CURL_HARDEN, "script_runners": SCRIPT_RUNNERS,
-                  "scripts": SCRIPTS, "make_targets": MAKE_TARGETS, "gh": [GH_READ_NOUNS, GH_READ_VERBS]})
+                  "scripts": SCRIPTS, "installers": INSTALLERS, "pip_flags": PIP_FLAGS, "gradle_flags": GRADLE_FLAGS, "movers": MOVERS,
+                  "remotes": REMOTES, "make_targets": MAKE_TARGETS, "gh": [GH_READ_NOUNS, GH_READ_VERBS]})

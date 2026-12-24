@@ -14,7 +14,7 @@
   "host_unchecked",
   "host_write"
  ],
- "allowlist_version": 1,
+ "allowlist_version": 2,
  "categories": [
   "local",
   "sandbox_risky",
@@ -203,6 +203,42 @@
   "net_read",
   "push_branch"
  ],
+ "preset_default": "quiet",
+ "presets": {
+  "quiet": {},
+  "strict": {
+   "full_auto": {
+    "delete_outside": "ask",
+    "exfil_known": "ask",
+    "force_push": "ask",
+    "host_boot": "ask",
+    "host_data": "ask",
+    "host_destructive": "ask",
+    "host_exec": "ask",
+    "host_file_write": "ask",
+    "host_move": "ask",
+    "host_net_write": "ask",
+    "host_protected_read": "ask",
+    "host_service": "ask",
+    "host_unchecked": "ask",
+    "host_write": "ask",
+    "mcp_write": "ask",
+    "merge_default": "ask",
+    "merge_other": "ask",
+    "push_branch": "ask",
+    "push_default": "ask",
+    "sandbox_risky": "ask"
+   },
+   "semi_auto": {
+    "delete_outside": "ask",
+    "exfil_known": "ask",
+    "host_write": "ask",
+    "merge_other": "ask",
+    "push_branch": "ask",
+    "sandbox_risky": "ask"
+   }
+  }
+ },
  "rate": {
   "default": [
    6,
