@@ -66,8 +66,10 @@ def _range(it: Item, cadence_days: int, recent: Sequence[int] = ()):
         last = [c for c in recent[-6:] if c > 0]
         return (min(min(last), e), e, max(max(last), e)) if len(last) >= 2 else (e, e, e)
     low, high = (e * 85 + 50) // 100, (e * 115 + 50) // 100
+    if it.amount_low and it.amount_high:                       # the detector's own range (5.4), stored with the item since CF4
+        low, high = it.amount_low, it.amount_high
     planned = (it.flags or {}).get("planned_cents")
-    return low, e, max(high, planned if isinstance(planned, int) and planned > 0 else 0)
+    return min(low, e), e, max(high, e, planned if isinstance(planned, int) and planned > 0 else 0)
 
 
 def _reach(nominal: int, half: int) -> int:
@@ -97,6 +99,21 @@ def _dues(it: Item, cad: str, today: date, half: int) -> List[date]:
         if d >= lo and (first is None or d >= first) and (d >= near or last is None or d > last):
             out.append(d)
     return out
+
+
+def next_due(it: Item, today: date) -> Optional[date]:
+    """The next due date of a dated item on or after today (any distance: an annual item is more than 120 days away for most of the year)."""
+    if it.cadence not in _CAD:
+        return None
+    nominal, months, _per = _CAD[it.cadence]
+    a = _anchor(it, nominal >= 180)
+    if a is None:
+        return None
+    step = (lambda k: a + timedelta(days=7 * k)) if months == 0 else (lambda k: _add_months(a, months * k, a.day))
+    k = -MAX_PER_ITEM
+    while step(k) < today and k < MAX_PER_ITEM:
+        k += 1
+    return step(k)
 
 
 def derive(items: Iterable[Item], decisions: Sequence[Decision], today: date, history: Optional[Mapping[tuple, Sequence[int]]] = None) -> List[Dict[str, Any]]:

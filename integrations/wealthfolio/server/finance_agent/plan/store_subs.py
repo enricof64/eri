@@ -63,6 +63,15 @@ class Item:
     confidence: float = 0.0
     trial_until: str = ""
     price_history: tuple = ()
+    # CF4 (docs/dev/eri-finance-cashflow.md 14.2): what the annual detector and the person's edits settle, in their own columns (cents, ISO months and days)
+    amount_low: Optional[int] = None
+    amount_high: Optional[int] = None
+    season_month: Optional[int] = None
+    season_day: Optional[int] = None
+    drift_bp: Optional[int] = None
+    annualised: Optional[int] = None
+    reserve_mode: str = "none"           # none | sinking | smoothed
+    kind_signal: str = ""
 
 
 class SubsStore(abc.ABC):
@@ -170,17 +179,23 @@ SQL_AL_DEL = stmt("DELETE FROM finance.merchant_alias WHERE id = %(id)s AND pers
 SQL_IT = stmt("SELECT sid, merchant_key, COALESCE(account_id, '') AS account_id, cadence, direction, state, user_label, flags, origin, "
               "COALESCE(merchant_id, 0) AS merchant_id, COALESCE(last_amount, 0)::float8 AS last_amount, COALESCE(first_seen::text, '') AS first_seen, "
               "COALESCE(last_seen::text, '') AS last_seen, COALESCE(next_due::text, '') AS next_due, COALESCE(confidence, 0)::float8 AS confidence, "
-              "COALESCE(trial_until::text, '') AS trial_until, price_history FROM finance.recurring_item WHERE person = %(person)s AND sid IS NOT NULL")
+              "COALESCE(trial_until::text, '') AS trial_until, price_history, amount_low, amount_high, season_month, season_day, drift_bp, annualised, "
+              "COALESCE(reserve_mode, 'none') AS reserve_mode, COALESCE(kind_signal, '') AS kind_signal "
+              "FROM finance.recurring_item WHERE person = %(person)s AND sid IS NOT NULL")
 SQL_IT_PUT = stmt("INSERT INTO finance.recurring_item (scope, person, sid, merchant_key, account_id, cadence, direction, expected_amount, last_amount, "
-                  "next_due, confidence, state, user_label, flags, origin, merchant_id, first_seen, last_seen, trial_until, price_history, updated_at) "
+                  "next_due, confidence, state, user_label, flags, origin, merchant_id, first_seen, last_seen, trial_until, price_history, amount_low, amount_high, "
+                  "season_month, season_day, drift_bp, annualised, reserve_mode, kind_signal, updated_at) "
                   "VALUES (%(scope)s, %(person)s, %(sid)s, %(key)s, %(account)s, %(cadence)s, %(direction)s, %(amount)s, %(amount)s, "
                   "NULLIF(%(next_due)s, '')::date, %(confidence)s, %(state)s, %(label)s, %(flags)s::jsonb, %(origin)s, NULLIF(%(mid)s, 0), "
-                  "NULLIF(%(first)s, '')::date, NULLIF(%(last)s, '')::date, NULLIF(%(trial)s, '')::date, %(ph)s::jsonb, now()) "
+                  "NULLIF(%(first)s, '')::date, NULLIF(%(last)s, '')::date, NULLIF(%(trial)s, '')::date, %(ph)s::jsonb, %(low)s, %(high)s, %(smonth)s, "
+                  "%(sday)s, %(drift)s, %(annual)s, %(rmode)s, NULLIF(%(ksig)s, ''), now()) "
                   "ON CONFLICT (person, sid) WHERE sid IS NOT NULL DO UPDATE SET state = EXCLUDED.state, user_label = EXCLUDED.user_label, "
                   "flags = EXCLUDED.flags, origin = EXCLUDED.origin, merchant_id = EXCLUDED.merchant_id, last_amount = EXCLUDED.last_amount, "
                   "expected_amount = EXCLUDED.expected_amount, next_due = EXCLUDED.next_due, confidence = EXCLUDED.confidence, "
                   "first_seen = EXCLUDED.first_seen, last_seen = EXCLUDED.last_seen, trial_until = EXCLUDED.trial_until, "
-                  "price_history = EXCLUDED.price_history, updated_at = now()")
+                  "price_history = EXCLUDED.price_history, amount_low = EXCLUDED.amount_low, amount_high = EXCLUDED.amount_high, "
+                  "season_month = EXCLUDED.season_month, season_day = EXCLUDED.season_day, drift_bp = EXCLUDED.drift_bp, annualised = EXCLUDED.annualised, "
+                  "reserve_mode = EXCLUDED.reserve_mode, kind_signal = EXCLUDED.kind_signal, updated_at = now()")
 SQL_C_GET = stmt("SELECT result, sources, fetched_at, expires_at FROM finance.merchant_lookup_cache WHERE key = %(key)s")
 SQL_C_PUT = stmt("INSERT INTO finance.merchant_lookup_cache (key, result, sources, fetched_at, expires_at) VALUES (%(key)s, %(result)s::jsonb, "
                  "%(sources)s::jsonb, %(fetched)s, %(expires)s) ON CONFLICT (key) DO UPDATE SET result = EXCLUDED.result, "
@@ -194,7 +209,7 @@ def _j(v: Any) -> Any:
 
 
 class PgSubsStore(PgBase, SubsStore):
-    schema_files = ("schema_plan_b4.sql",)
+    schema_files = ("schema_plan_b4.sql", "schema_plan_cf4.sql")
 
     async def profiles(self, person):
         return [Profile(r["id"], person, r["name"], r["kind"], r["what_it_is"], r["service_group"], r["category"], r["url"],
@@ -231,7 +246,8 @@ class PgSubsStore(PgBase, SubsStore):
     async def items(self, person):
         return [Item(r["sid"], person, r["merchant_key"], r["account_id"], r["cadence"], r["direction"], r["state"], r["user_label"],
                      _j(r["flags"]) or {}, r["origin"], r["merchant_id"], r["last_amount"], r["first_seen"], r["last_seen"], r["next_due"],
-                     r["confidence"], r["trial_until"], tuple(_j(r["price_history"]) or ()))
+                     r["confidence"], r["trial_until"], tuple(_j(r["price_history"]) or ()), r["amount_low"], r["amount_high"], r["season_month"], r["season_day"],
+                     r["drift_bp"], r["annualised"], r["reserve_mode"], r["kind_signal"])
                 for r in await self._run([(SQL_IT, {"person": person})], fetch=True)]
 
     async def put_item(self, person, item) -> None:
@@ -240,7 +256,9 @@ class PgSubsStore(PgBase, SubsStore):
                                        "next_due": item.next_due, "confidence": min(0.999, item.confidence), "state": item.state,
                                        "label": item.user_label, "flags": json.dumps(item.flags), "origin": item.origin,
                                        "mid": item.merchant_id, "first": item.first_seen, "last": item.last_seen, "trial": item.trial_until,
-                                       "ph": json.dumps(list(item.price_history))})])
+                                       "ph": json.dumps(list(item.price_history)), "low": item.amount_low, "high": item.amount_high, "smonth": item.season_month,
+                                       "sday": item.season_day, "drift": item.drift_bp, "annual": item.annualised, "rmode": item.reserve_mode or "none",
+                                       "ksig": item.kind_signal})])
 
     async def cache_get(self, key):
         rows = await self._run([(SQL_C_GET, {"key": key})], fetch=True)

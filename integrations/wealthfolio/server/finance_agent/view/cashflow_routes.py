@@ -208,3 +208,39 @@ async def occurrences(request: Request, who: Caller = Depends(_caller)) -> Dict[
     return {"capability": "cashflow", **got,
             "basis": "Derived from your active recurring items and the booked payments of your accounts (transfers between your own accounts left out). "
                      "A suggested payment waits for your confirmation unless automatic matching is on."}
+
+
+# ── CF4: the reserves and the cap on the irregular costs (docs/dev/eri-finance-cashflow.md 5.5, 6) ───────────────────────
+
+async def _reserve_facts(request: Request, who: Caller):
+    """(today, the person's rows after the own-transfer pairing over the last 4 months, the pay-period answer, the plan setting)."""
+    from datetime import timedelta
+    from ..plan import cashflow_match
+    from ..plan.types import to_plan_txs
+    A = R._A()
+    today = A.oggi()
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=400), today)
+    txs = to_plan_txs(rows)
+    from ..plan import loaders
+    accounts = await loaders.accounts_of(request, who.user)
+    st = await runtime.store(request, "roles", registry.FACTORIES["roles"])
+    s = await runtime.person_setting(request, who.user)
+    roles = await st.roles(who.user)
+    pick = next((x.stream_id for x in await st.schedules(who.user) if x.is_primary), "")
+    income = sorted({r.account_id for r in roles if r.role == "income"})
+    pay = await cashflow_match.pay_period(txs, list(accounts.values()), today, holidays=flags.holidays(), mode=s.period_mode, day=s.period_day, primary=pick, income=income)
+    return today, txs, pay, s
+
+
+@router.get("/cashflow/reserves", dependencies=[Depends(_on)])
+async def reserves(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The reserves the person switched on: per reserve the planned amount, the due date, what is earmarked and funded, what to set aside this payday, the status;
+    the irregular costs with their cap against discretionary spending. An estimate, read only: switching a reserve on is the approved op `reserve_set`, an earmark on a
+    savings account is `earmark_set`. Nothing is moved and no other number changes."""
+    from ..plan import cashflow_reserves as CRes
+    s = await _gate_reserves(request, who)
+    today, txs, pay, setting = await _reserve_facts(request, who)
+    items = await runtime.store(request, "subs", registry.FACTORIES["subs"])
+    res = await runtime.store(request, "reserve", registry.FACTORIES["reserve"])
+    got = await CRes.read(items, res, who.user, txs, today, pay, holidays=flags.holidays(), min_runway=s.min_runway_periods, cap_bp=s.irregular_cap_bp)
+    return {"capability": "cashflow", **got}

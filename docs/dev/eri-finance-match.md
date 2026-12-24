@@ -37,7 +37,7 @@ and `Account {id, name?, kind="bank", mask?, currency, is_card?, holders?[], per
 last four characters at most).
 
 Ops: `describe` (contract, ops and limits), `reconcile`, `subscriptions`, `classify`, `explain`, `rule_test`,
-`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (cash-flow layer, slice CF1), `own_pairs` (slice CF1b), `expected_match` (slice CF3; the contract lists 14 ops).
+`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (cash-flow layer, slice CF1), `own_pairs` (slice CF1b), `expected_match` (slice CF3), `cf_reserve_plan` (slice CF4; the contract lists 15 ops).
 
 ### `reconcile`
 
@@ -194,6 +194,12 @@ Out: `matches[{occ, item, tx, score_bp, state, auto, would_be?, delta_cents, day
 and `would_be` carries the state it would take; from 6000 to 8499 `review` (never automatic). Unmatched: `skipped`, `manual_paid` (until `decided_on` +
 grace + 7 days, then it falls back to what the dates say), `missing` (today > due + 1.6 cadences; annual, 300 days or more: due + 45 days), `late` (today >
 `to` + grace), else `expected`. Output is sorted by id. A bad value is `bad_request`.
+
+### `cf_reserve_plan` (cash-flow layer, CF4)
+
+The set-aside schedule of the annual reserves and the cap on the irregular ones (`docs/dev/eri-finance-cashflow.md` 6, 10.4). Python reference: `plan/cashflow_reserve.py`; Rust: `src/reserve.rs`; golden kind `reserve_plan`. **Placement:** 10.1 puts the future in `eri-finance-engine`; this op is deterministic arithmetic on facts the caller supplies (no randomness, no clock), is held to the match golden like the other cash-flow facts and keeps the contract `eri.finance.match/v1` (an additive op). It can move to the engine contract unchanged if 10.1 is applied to the letter. In: `today`, `params{paydays[] (ISO, increasing, at most 400), min_runway_periods (1-24, default 3), irregular_cap_bp (0-10000, default 1500), discretionary_monthly_cents (absent: no cap), reserves[{id, planned_cents, funded_cents (default 0), due}], buckets[{id, annualised_cents}]}` (at most 2000 reserves and buckets, ids unique). Out: `reserves[{id, planned_cents, funded_cents, need_cents, due, runway_periods, schedule[{payday, set_aside_cents}], accrued_target_by_period[{payday, accrued_target_cents}], per_month_cents, catch_up, status}]`, `buckets[{id, annualised_cents, per_month_cents, reserved, reason}]`, `irregular{total_cents, uncapped_total_cents, cap_cents, cap_bp, discretionary_monthly_cents, cap_applied, over_cap}`, `estimate: true`.
+
+`need = max(0, planned - funded)`. It is set aside on the paydays `p` with `today <= p < due` (a payday today counts, the due day does not), at least one (none: a single entry dated today): every payday gets `need / n` and the first `need % n` one cent more (largest remainder, so the schedule sums to the need to the cent). `accrued_target` after a payday is `min(funded, planned)` plus what was set aside up to it. `per_month_cents = ceil(need / months_left)`, whole calendar months to the due date, at least 1. `runway_periods` is the number of such paydays before the one-entry fallback; `catch_up` is a need with fewer than `min_runway_periods` of them (the whole need is spread to the due date, never past it) and the status is `behind`; no need is `ahead`; else `on_track`. A bucket sets aside `ceil(annualised / 12)` a month; with a discretionary figure the cap is `discretionary * irregular_cap_bp / 10000` (rounded down) and, while the reserved total is above it, the largest bucket (per month, then id) is `reserved: false, reason: over_cap`; exactly at the cap nothing is dropped. A bad value is `bad_request`.
 
 ### `classify`, `explain`, `rule_test`, `validate_rule`, `normalise`
 

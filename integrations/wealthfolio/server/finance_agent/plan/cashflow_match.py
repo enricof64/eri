@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
-from . import cashflow_annual as CA, cashflow_expected as CE, cashflow_period as CP, subscriptions as S
+from . import cashflow_annual as CA, cashflow_expected as CE, cashflow_period as CP, cashflow_reserve as CR, subscriptions as S
 from .types import PlanAccount, PlanTx
 
 log = logging.getLogger("finance-agent.plan.cashflow")
@@ -106,6 +106,18 @@ async def expected_match(occurrences: Sequence[Mapping[str, Any]], txs: Sequence
         if got is not None and isinstance(got.get("matches"), list):
             return {**got, "engine": "rust"}
     return {**CE.expected_match({"today": today, "occurrences": occs, "txs": list(txs), "params": params}), "engine": "python"}
+
+
+async def reserve_plan(today: date, params: Mapping[str, Any], *, env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+    """The reserve plan (6, 10.4): `{reserves[], buckets[], irregular{}, estimate, engine}`. A bad value is a ValueError. Arithmetic on what the caller supplies."""
+    p = dict(params)
+    CR.clean(p)                                                   # validates the same way on both engines
+    url = _url(env)
+    if url:
+        got = await _post(url, {"op": "cf_reserve_plan", "today": today.isoformat(), "params": p}, transport)
+        if got is not None and isinstance(got.get("reserves"), list):
+            return {**got, "engine": "rust"}
+    return {**CR.reserve_plan(today, p), "engine": "python"}
 
 
 def _info(info: Mapping[str, S.MerchantInfo]) -> Dict[str, Dict[str, Any]]:

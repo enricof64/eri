@@ -4,13 +4,13 @@
 //! `{"v":1,"error":{"code","message"}}` out. Money is integer cents, dates are ISO days.
 
 use crate::rules::{Context, Engine, RuleIn, Select};
-use crate::{attrib, expected, pairs, period, rules, subs, transfers};
+use crate::{attrib, expected, pairs, period, reserve, rules, subs, transfers};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const VERSION: u64 = 1;
-pub const OPS: [&str; 14] = [
+pub const OPS: [&str; 15] = [
     "describe",
     "reconcile",
     "subscriptions",
@@ -25,6 +25,7 @@ pub const OPS: [&str; 14] = [
     "account_roles",
     "own_pairs",
     "expected_match",
+    "cf_reserve_plan",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -252,6 +253,10 @@ fn run(op: &str, body: &Value, lim: &Limits) -> Result<Value, Failure> {
             let r: expected::Request = parse(body)?;
             check(r.txs.len(), lim.max_txs, "transactions")?;
             expected::expected_match(&r, &crate::text::Normaliser::default()).map_err(bad)
+        }
+        "cf_reserve_plan" => {
+            let r: reserve::Request = parse(body)?;
+            reserve::reserve_plan(&r).map_err(bad)
         }
         "family_view" => {
             let mut r: FamilyReq = parse(body)?;

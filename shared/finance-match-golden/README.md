@@ -24,6 +24,7 @@ is invented (card noise, weekends, fees, price steps, trials).
 
 | `own_pairs` | transfers between the person's own accounts (CF1b): a lone pair, two candidates, a 2x2 set, the window, the exclusions (same account, pending, already a transfer, real spend, another currency, linked, rejected), the pool class and the sweep kind from the roles | exact |
 | `expected_match` | expected occurrences against booked payments (CF3): paid, changed, early, review, suggested, duplicate, late, missing (monthly and annual), skipped, manual paid (live, expired, superseded), a tie, an assignment where greedy fails, confirmed and refused movements, an income occurrence, an anonymous standing order, the internal-transfer decoys, the grace parameter | exact |
+| `reserve_plan` | the reserve plan (CF4): the schedule by largest remainder, funded and fully funded reserves, catch-up, past due, no payday, months left, the runway parameter, irregular buckets under, at and one cent over the cap, drop order with ties, no figure, a zero cap | exact |
 
 Who runs it:
 

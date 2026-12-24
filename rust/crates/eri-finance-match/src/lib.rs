@@ -8,6 +8,7 @@
 //! * [`period`]: the pay period derived from the income account and the account-role suggestions (cash-flow layer).
 //! * [`pairs`]: the pairing of transfers between the person's own accounts (cash-flow layer, CF1b).
 //! * [`expected`]: expected occurrences of recurring items against the booked payments (cash-flow layer, CF3).
+//! * [`reserve`]: the reserve plan, the set-aside schedule of the annual reserves and the cap on irregular ones (cash-flow layer, CF4).
 //! * [`annual`]: annual and irregular recurring costs and the regularity profile (the `drift` mode of `subs`, cash-flow layer).
 //! * [`attrib`]: attribution of joint-account spending, shares in basis points that always add up.
 //! * [`contract`]: the versioned JSON contract `eri.finance.match/v1` over all of them.
@@ -26,6 +27,7 @@ pub mod hungarian;
 pub mod model;
 pub mod pairs;
 pub mod period;
+pub mod reserve;
 pub mod rules;
 pub mod sha1;
 pub mod subs;

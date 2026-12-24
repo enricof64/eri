@@ -36,6 +36,8 @@ class PlanSetting:
     notify_trend: bool = False            # trend alerts are OFF until the person turns them on (decided 2026-12-23)
     quiet_from: str = "21:00"
     quiet_to: str = "08:00"
+    min_runway_periods: int = 3           # CF4 (6.2): a reserve due in fewer paydays than this is «catch up»
+    irregular_cap_bp: int = 1500          # CF4 (5.5): the irregular set-asides never exceed this share of the monthly discretionary spend
 
 
 FIELDS = tuple(f for f in PlanSetting.__dataclass_fields__ if f != "person")
@@ -74,6 +76,14 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
         elif k in ("quiet_from", "quiet_to"):
             if not isinstance(v, str) or not _HHMM.match(v):
                 raise ValueError(f"{k} is a time as HH:MM")
+            out[k] = v
+        elif k == "min_runway_periods":
+            if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 24:
+                raise ValueError("min_runway_periods is a whole number from 1 to 24")
+            out[k] = v
+        elif k == "irregular_cap_bp":
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10000:
+                raise ValueError("irregular_cap_bp is a whole number from 0 to 10000 (basis points)")
             out[k] = v
         elif k == "week_start":
             if v not in (0, 1):
@@ -126,16 +136,18 @@ class MemorySettings(SettingsStore):
 
 SQL_GET = stmt("SELECT person, enabled, transfers_auto, buffer_mode, buffer_value::float8 AS buffer_value, afford_include_variable, "
                "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, "
-               "quiet_from, quiet_to FROM finance.plan_setting WHERE person = %(person)s")
+               "quiet_from, quiet_to, min_runway_periods::int AS min_runway_periods, irregular_cap_bp::int AS irregular_cap_bp "
+               "FROM finance.plan_setting WHERE person = %(person)s")
 SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_auto, buffer_mode, buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, quiet_from, quiet_to) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, quiet_from, quiet_to, min_runway_periods, irregular_cap_bp) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
                "%(buffer_mode)s, %(buffer_value)s, %(afford_include_variable)s, %(afford_include_reserve)s, %(week_start)s, "
-               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(period_day)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
+               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(period_day)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s, %(min_runway_periods)s, %(irregular_cap_bp)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
                "transfers_auto = EXCLUDED.transfers_auto, buffer_mode = EXCLUDED.buffer_mode, buffer_value = EXCLUDED.buffer_value, "
                "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
                "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
                "cashflow_enabled = EXCLUDED.cashflow_enabled, period_mode = EXCLUDED.period_mode, period_day = EXCLUDED.period_day, notify_trend = EXCLUDED.notify_trend, "
-               "quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, updated_at = now()")
+               "quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, min_runway_periods = EXCLUDED.min_runway_periods, "
+               "irregular_cap_bp = EXCLUDED.irregular_cap_bp, updated_at = now()")
 SQL_ENABLED = stmt("SELECT person FROM finance.plan_setting WHERE enabled ORDER BY person")
 SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
 
