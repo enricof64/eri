@@ -14,6 +14,10 @@ use std::time::Duration;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str).unwrap_or("serve") {
+        "--version" | "version" => {
+            println!("eri-search {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         "health" => load(&args).and_then(|c| health(&c)),
         "serve" => load(&args).and_then(serve),
         "token" => load(&args).and_then(|c| token(&c, &args)),

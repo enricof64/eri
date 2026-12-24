@@ -1,0 +1,5 @@
+# The configuration baked into the image: safe to start with nothing else. Every call needs a token (or an allow-listed network);
+# no provider has a key. Mount your own file at /etc/eri-search/config.toml (docs/operate/eri-search.md).
+[server]
+listen = "0.0.0.0:8811"
+data_dir = "/data"

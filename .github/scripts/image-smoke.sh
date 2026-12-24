@@ -256,6 +256,12 @@ case "$SVC" in
     start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ES_BUNDLES:/bundles:ro" \
       --tmpfs /state:uid=10002,gid=10003,mode=0750 -e ERI_SHARE_SELF_CHECK=enforce
     ;;
+  eri-search)
+    # Scratch image, no shell. It must start with its built-in configuration (no provider key, no token: every call is refused,
+    # /health is open), a read-only root, no capability, the state directory a tmpfs owned by its uid, and pass its own HEALTHCHECK.
+    cmd /eri-search --version
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /data:uid=10004,gid=10004,mode=0750
+    ;;
   eri-finance-engine)
     # Scratch image, pure compute: it must start with no network (the loopback
     # of the container is enough), a read-only root and no capability, and pass

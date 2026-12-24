@@ -175,3 +175,107 @@ answer: `no_key`, `page_unsupported`, `circuit_open`, `throttled`, `cap_daily`, 
 
 One JSON line per provider call: provider, HTTP status, latency; one per routing decision: type, rule, provider. Never the
 query, never a key.
+
+## Install
+
+The image is `eri-search` (built with the others, `scratch`, one static binary, non-root uid 10004). Nothing is on by default:
+without a configuration it starts, answers `/health`, and refuses everything else.
+
+```yaml
+# compose project "search"; not part of the default stack (profile)
+services:
+  eri-search:
+    image: ghcr.io/example/eri-search:<tag>      # your registry and a pinned tag
+    profiles: ["search"]
+    restart: unless-stopped
+    user: "10004:10004"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "/eri-search", "health"]
+      interval: 30s
+      timeout: 3s
+    volumes:
+      - ./config.toml:/etc/eri-search/config.toml:ro
+      - eri-search-data:/data
+    environment:
+      BRAVE_API_KEY_FILE: /run/secrets/brave
+      TAVILY_API_KEY_FILE: /run/secrets/tavily
+      EXA_API_KEY_FILE: /run/secrets/exa
+    secrets: [brave, tavily, exa]
+    networks:
+      search: {}                                # its own network: only the consumers and SearXNG join it
+    # no ports: a consumer reaches it by name on the shared network; publish one only to the address that needs it
+
+networks:
+  search:
+    driver: bridge
+    ipam:
+      config: [{ subnet: 192.0.2.0/24 }]        # an explicit subnet of your own; this one is a documentation example
+
+volumes:
+  eri-search-data: {}
+
+secrets:
+  brave: { file: ./secrets/brave }              # one file per key, never in the compose file or the image
+  tavily: { file: ./secrets/tavily }
+  exa: { file: ./secrets/exa }
+```
+
+Keys are read from the file named by `NAME_FILE` first, then from `NAME`; they are never logged and never in a response. The
+service holds no other credential and has no Docker socket. Put the consumers (and SearXNG, and the offline library) on the
+`search` network, and give the consumers no other route to it. `docker compose --profile search up -d`.
+
+## Switching a consumer from SearXNG
+
+A consumer that calls SearXNG with `GET <base>/search?q=...&format=json` only changes its base URL (`SEARXNG_URL`) to
+`http://eri-search:8811` and, outside the allow-listed network, adds `Authorization: Bearer ers_...`. It reads `results[]`
+(`url`, `title`, `content`), `answers`, `infoboxes` and `unresponsive_engines` as before. A consumer that wants more (the
+provider, the cache flag, a profile, the page fetcher) uses `POST /v1/search` and `POST /v1/fetch`.
+
+## An external service or chat
+
+1. `eri-search token add --name partner-chat --rate 30 --budget 200` on the host; give the token to the service.
+2. Publish it under a dedicated hostname behind your reverse proxy (`search.example.org`), with TLS, and a proxy rule that passes
+   only `/search`, `/v1/search`, `/v1/fetch` and `/health`. Do not add the proxy's address to `allow_cidrs`.
+3. The token is the identity: its rate and its monthly budget of quota calls bound what that service can spend, and `eri-search
+   token revoke --name partner-chat` cuts it off at once.
+
+## What the limits mean
+
+- A **cap** is yours: the number of calls you allow per day or month at one provider. The gateway stops there. The figures of a
+  provider's free tier, and whether a call is counted when it fails, are on **that provider's dashboard**: check them there and
+  set the caps below them. This page states none.
+- The **spend ceiling** is an estimate you give (`cost_per_call`); it is not read from any bill.
+- A **client budget** counts quota-provider calls made on that client's behalf. Cache hits and free providers do not count.
+- Counters are per UTC day and month, kept in the service's own SQLite file. Back that volume up if the counts matter.
+
+## Network and firewall
+
+The profile is the one of [public-exposure.md](../dev/public-exposure.md), with the allow-list the service really needs. The
+container's own network is shared only with its consumers and SearXNG. The host firewall (per container address or subnet)
+applies, in this order:
+
+| Direction | Allowed | Why |
+|---|---|---|
+| in | the consumers' addresses, tcp 8811 | the API |
+| out | the internal SearXNG address and port | the free provider |
+| out | the offline library's address and port | lookups |
+| out | the resolver, udp and tcp 53 | names of the hosted providers (and, with the fetcher, of any site) |
+| out | the provider hosts you use, tcp 443: `api.search.brave.com`, `api.tavily.com`, `api.exa.ai` | the APIs. Firewalls match addresses: resolve and refresh them, or use an egress proxy that matches names |
+| out | **everything else: drop** | |
+
+With the page fetcher **off** this is the whole profile, and it is the strict one. With it **on**, the service must reach any
+public site on tcp 80 and 443: allow those ports to the public internet and drop the private, loopback, link-local and shared
+ranges (the same refusals the fetcher applies itself, as a second line of defence), keep everything else dropped, and keep the
+fetcher's own limits low.
+
+Roll it out in two steps. First in **log mode**: a rule that logs (does not drop) new outgoing connections of the subnet that
+match none of the allowed rows, run for a few days of real use, and read the log for hosts you did not expect. Then in
+**enforce mode**: the same rule with `DROP`. Probe it afterwards from inside the container namespace with a throwaway, the way
+`scripts/public-exposure-check.sh` does for the public services: a provider host must connect, a LAN address must not.
