@@ -51,6 +51,12 @@ BATCH = 200
 #: a zip member that inflates more than this is refused (mail compresses ~10:1; a bomb is 1000:1 and up)
 MAX_ZIP_RATIO = 500
 MAX_ZIP_TOTAL = 200 * 1024 ** 3
+#: the longest chunk read at once: a «line» of an mbox with no newline is consumed in pieces of this size, never whole
+MAX_LINE = 1024 * 1024
+#: a zip member this small is never judged by its ratio (a zero-filled 1 MB member compresses 1000:1 and is harmless);
+#: every OTHER member is, whatever its name, and the streams are capped at the declared size
+RATIO_FLOOR = 1024 ** 2
+MAX_ZIP_MEMBERS = 50_000
 _FROM_LINE = re.compile(rb"^From \S+")
 _ESCAPED_FROM = re.compile(rb"^>(>*From )")
 #: Gmail system labels that carry no tag: they set a flag, or the message is not imported at all
@@ -106,7 +112,20 @@ def iter_mbox(fh: Any, *, max_bytes: int) -> Iterator[Raw]:
     def done() -> Raw:
         return Raw(b"" if over else b"".join(buf), size, over, fdate)
 
-    for line in fh:
+    cont = False                # the previous chunk was a piece of a line longer than MAX_LINE: this one is not a line start
+    while True:
+        line = fh.readline(MAX_LINE)
+        if not line:
+            break
+        was_cont, cont = cont, len(line) >= MAX_LINE and not line.endswith(b"\n")
+        if was_cont:
+            if started:
+                size += len(line)
+                if size > max_bytes:
+                    over, buf = True, []
+                elif not over:
+                    buf.append(line)
+            continue
         if prev_blank and _FROM_LINE.match(line):
             if started and (buf or over):
                 yield done()
@@ -115,9 +134,9 @@ def iter_mbox(fh: Any, *, max_bytes: int) -> Iterator[Raw]:
             prev_blank = False
             continue
         if not started:
-            prev_blank = line.strip() == b""
+            prev_blank = line.strip() == b"" and not cont
             continue            # junk before the first `From ` line
-        prev_blank = line.strip() == b""
+        prev_blank = line.strip() == b"" and not cont
         line = _ESCAPED_FROM.sub(rb"\1", line)
         size += len(line)
         if size > max_bytes:
@@ -144,7 +163,11 @@ def iter_eml_dir(root: str, *, max_bytes: int) -> Iterator[Raw]:
                     yield Raw(b"", n, True)
                     continue
                 with open(p, "rb") as fh:
-                    yield Raw(fh.read(), n)
+                    data = fh.read(max_bytes + 1)               # a file that grew since getsize cannot exceed the cap
+                if len(data) > max_bytes:
+                    yield Raw(b"", len(data), True)
+                    continue
+                yield Raw(data, len(data))
             except OSError:
                 yield Raw(b"", 0, False)       # unreadable: counted, never named
 
@@ -156,14 +179,34 @@ def iter_takeout(path: str, *, max_bytes: int) -> Iterator[Tuple[int, Iterator[R
     except (zipfile.BadZipFile, OSError):
         raise ImportError_("import.bad_archive", "the archive could not be read") from None
     with zf:
-        infos = [i for i in zf.infolist() if i.filename.lower().endswith(".mbox") and not i.is_dir()]
-        if sum(i.file_size for i in infos) > MAX_ZIP_TOTAL:
+        members = [i for i in zf.infolist() if not i.is_dir()]
+        if len(members) > MAX_ZIP_MEMBERS:
+            raise ImportError_("import.bad_archive", "the archive has too many entries")
+        if sum(i.file_size for i in members) > MAX_ZIP_TOTAL:
             raise ImportError_("import.archive_too_large", "the archive is too large")
-        for i in infos:
-            if i.compress_size and i.file_size / i.compress_size > MAX_ZIP_RATIO and i.file_size > 100 * 1024 ** 2:
+        for i in members:              # EVERY member, not only the mbox ones and not only the big ones
+            if i.file_size > RATIO_FLOOR and (not i.compress_size or i.file_size / i.compress_size > MAX_ZIP_RATIO):
                 raise ImportError_("import.bad_archive", "the archive looks like a decompression bomb")
+        for i in members:
+            if not i.filename.lower().endswith(".mbox"):
+                continue
             with zf.open(i) as fh:
-                yield 1, iter_mbox(fh, max_bytes=max_bytes)
+                yield 1, iter_mbox(_Capped(fh, i.file_size), max_bytes=max_bytes)
+
+
+class _Capped:
+    """A zip member stream that refuses to inflate past the size its header declared (a lying header is a bomb)."""
+
+    def __init__(self, fh: Any, limit: int):
+        self._fh, self._left = fh, int(limit) + 1
+
+    def readline(self, n: int = -1) -> bytes:
+        n = MAX_LINE if n is None or n < 0 else n
+        line = self._fh.readline(min(n, self._left))
+        self._left -= len(line)
+        if self._left <= 0:
+            raise ImportError_("import.bad_archive", "the archive looks like a decompression bomb")
+        return line
 
 
 def _is_pst(path: str) -> bool:
@@ -199,7 +242,8 @@ def iter_eml_dir_file(path: str, *, max_bytes: int) -> Iterator[Raw]:
         yield Raw(b"", n, True)
         return
     with open(path, "rb") as fh:
-        yield Raw(fh.read(), n)
+        data = fh.read(max_bytes + 1)
+    yield Raw(b"" if len(data) > max_bytes else data, len(data), len(data) > max_bytes)
 
 
 # ── one message → an Envelope ────────────────────────────────────────────────────────────────────────────────
