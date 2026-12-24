@@ -537,3 +537,39 @@ fn reserve_plan_matches_the_reference() {
     }
     assert!(catch >= 3 && dropped >= 3 && ahead >= 2);
 }
+
+/// The FX tolerance of a cross-currency transfer: a Saturday or a Sunday inside the booking range loosens it. The Python once tested
+/// Friday/Saturday; the cases (generated from the fixed Python) hold both sides to the same days.
+#[test]
+fn fx_transfers_match_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "fx_transfers")
+        .collect();
+    assert!(cs.len() >= 9);
+    let mut paired = 0;
+    for c in &cs {
+        let req = &c["request"];
+        let r = call(
+            json!({"v": 1, "op": "reconcile", "accounts": req["accounts"], "txs": req["txs"], "rates": req["rates"],
+                            "params": {"auto": true, "today": req["today"], "max_component": 12}}),
+        );
+        let mut got: Vec<Value> = Vec::new();
+        let mut push =
+            |p: &Value| got.push(json!([p["out"], p["in"], p["kind"], p["fx_cost_cents"]]));
+        r["auto"].as_array().unwrap().iter().for_each(&mut push);
+        for comp in r["review"].as_array().unwrap() {
+            if let Some(ps) = comp["pairs"].as_array() {
+                ps.iter().for_each(&mut push);
+            }
+            for o in comp["options"].as_array().into_iter().flatten() {
+                o.as_array().unwrap().iter().for_each(&mut push);
+            }
+        }
+        got.sort_by_key(|v| v.to_string());
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(Value::Array(got.clone()), c["expect"], "{name}\n{r}");
+        paired += got.len();
+    }
+    assert!(paired >= 4 && paired < cs.len());
+}

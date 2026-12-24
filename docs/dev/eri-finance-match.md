@@ -275,10 +275,10 @@ gets 429), `ERI_FINANCE_MATCH_TIMEOUT_SECS` (120). No database, no outgoing conn
 keys (byte for byte), transfer pairs and tiers, streams and events, and rule verdicts. Read by
 `cargo test -p eri-finance-match --test golden`. Deliberate differences from the Python:
 
-1. Reconcile solves any component exactly (Hungarian) instead of a bitmask DP; `max_component` keeps the spec's 12 as the default.
-2. The FX weekend test is "a Saturday or Sunday inside the range"; Python tests `toordinal() % 7 in (5, 6)`, which is a Friday or a Saturday. No golden case covers it.
-3. A rule's merchant leaf falls back to the merchant derived from the description when the transaction has no `merchant`.
-4. Subscription money is cents (Python floats); confidences agree to a thousandth. `duplicate_charge`, `status`, `totals`, `not` conditions, `scored` selection, tags, attribution overrides, conflicts, explanations, query plans, many-to-one, `cross_person`, pending legs and the whole attribution engine are new.
+1. Reconcile solves any component exactly (Hungarian) instead of a bitmask DP; `max_component` keeps the spec's 12 as the default. Held by `tests/divergences.rs` and `test_finance_match_divergences.py`.
+2. The FX weekend test is "a Saturday or Sunday inside the range" on both sides. The Python used to test `toordinal() % 7 in (5, 6)` (a Friday or a Saturday); fixed, and held by the `fx_transfers` golden cases.
+3. A rule's merchant leaf falls back to the merchant derived from the description when the transaction has no `merchant` (explicit test on both sides).
+4. Subscription money is cents (Python floats; an explicit test on both sides checks one cent); confidences agree to a thousandth. `duplicate_charge`, `status`, `totals`, `not` conditions, `scored` selection, tags, attribution overrides, conflicts, explanations, query plans, many-to-one, `cross_person`, pending legs and the whole attribution engine are new.
 
 ## Tests and numbers
 

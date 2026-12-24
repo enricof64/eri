@@ -11,8 +11,9 @@ The Python reference is `integrations/wealthfolio/server/finance_agent` (`cashfl
 Every transaction here is invented (noisy card descriptions, weekends, fees, price steps, trials).
 Floats are compared with a tolerance by the readers; money in the cases is integer cents.
 
-Known, documented difference (not in these cases): the FX weekend test. Python looks at
-`toordinal() % 7 in (5, 6)` (a Friday or a Saturday); Rust looks at a Saturday or a Sunday.
+The FX weekend test (a Saturday or a Sunday inside the booking range loosens the tolerance) is held by the
+`fx_transfers` cases. The other documented differences are covered by explicit tests, see
+"Held to Python" in docs/dev/eri-finance-match.md.
 """
 from __future__ import annotations
 
@@ -667,9 +668,34 @@ def appendix_cases() -> list[dict]:
     return out
 
 
+def fx_transfer_cases() -> list[dict]:
+    """The FX tolerance of an own-account transfer across two currencies: 1.5% on a weekday range, 3% when a Saturday or a Sunday is inside
+    the range (2026-12-03 is a Thursday). The Python once tested Friday/Saturday instead; these cases hold both sides to Saturday/Sunday."""
+    accts = [{"id": "eur", "name": "Everyday", "kind": "bank", "mask": "1111", "currency": "EUR", "is_card": False},
+             {"id": "usd", "name": "Dollar", "kind": "bank", "mask": "2222", "currency": "USD", "is_card": False}]
+    plan_accts = [PlanAccount("eur", "Everyday", "bank", "1111"), PlanAccount("usd", "Dollar", "bank", "2222")]
+    rate = 0.92
+    rate_fn = lambda day, ccy: 1.0 if ccy == "EUR" else rate   # noqa: E731
+    sc = [("thu-to-fri-two-percent", "2026-12-03", "2026-12-04", 10652), ("fri-to-mon-two-percent", "2026-12-04", "2026-12-07", 10652),
+          ("saturday-alone-two-percent", "2026-12-05", "2026-12-05", 10652), ("sunday-alone-two-percent", "2026-12-06", "2026-12-06", 10652),
+          ("fri-alone-two-percent", "2026-12-04", "2026-12-04", 10652), ("mon-to-tue-two-percent", "2026-12-07", "2026-12-08", 10652),
+          ("thu-to-fri-one-percent", "2026-12-03", "2026-12-04", 10761), ("fri-to-mon-four-percent", "2026-12-04", "2026-12-07", 10435),
+          ("sunday-to-monday-two-percent", "2026-12-06", "2026-12-07", 10652)]
+    out = []
+    for name, od, idy, ai in sc:
+        rows = [{"id": "o1", "date": od, "cents": -10000, "account": "eur", "desc": "VIR VERS 2222 TRANSFER", "currency": "EUR"},
+                {"id": "i1", "date": idy, "cents": ai, "account": "usd", "desc": "VIR DE 1111 TRANSFER", "currency": "USD"}]
+        today = date(2026, 12, 10)
+        txs = [PlanTx(r["id"], date.fromisoformat(r["date"]), r["cents"], r["account"], r["desc"], tipo="", currency=r["currency"]) for r in rows]
+        pairs = T.candidate_pairs(txs, {a.id: a for a in plan_accts}, today, T.Params(rate=rate_fn))
+        out.append({"kind": "fx_transfers", "name": name, "request": {"today": d(today), "accounts": accts, "txs": rows, "rates": [{"currency": "USD", "rate": rate}]},
+                    "expect": sorted([[p.out.id, p.inn.id, p.kind, p.fx_cost_cents] for p in pairs])})
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 
