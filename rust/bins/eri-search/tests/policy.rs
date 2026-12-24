@@ -535,3 +535,32 @@ async fn routing_decisions_match_the_golden_file() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_quota_provider_with_no_cap_is_not_asked_unless_the_operator_says_so() {
+    let r = rig().await;
+    // the rig's tables carry no cap here: write them by hand
+    let t = |brave_extra: &str| {
+        format!(
+            "[providers.searxng]\nbase_url = \"{}\"\n[providers.brave]\nbase_url = \"{}\"\n{brave_extra}\n",
+            r.searx.url(),
+            r.brave.url()
+        )
+    };
+    let gw = gateway(&t(""), KEYS).await;
+    let (_, v) = q(&gw, "an uncapped long question about things").await;
+    assert_eq!(v["provider"], "searxng", "no cap, no call to the API");
+    assert_eq!(r.brave.count(), 0);
+    assert_eq!(state(&gw.get("/v1/usage").await.1, "brave"), "no_cap");
+    // a cap, or an explicit flag, lets it work
+    let gw = gateway(&t("monthly_cap = 10"), KEYS).await;
+    assert_eq!(
+        q(&gw, "a capped long question about things").await.1["provider"],
+        "brave"
+    );
+    let gw = gateway(&t("allow_over_cap = true"), KEYS).await;
+    assert_eq!(
+        q(&gw, "an open long question about things").await.1["provider"],
+        "brave"
+    );
+}

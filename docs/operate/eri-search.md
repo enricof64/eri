@@ -51,8 +51,9 @@ its own order (`[routing.types.news] order = [...]`). Every routing decision is 
 ## Caps, spend, cache
 
 - **Caps** per provider, per UTC day and month (`daily_cap`, `monthly_cap`; 0 = none). Counters are persisted (SQLite in
-  `data_dir`) and the check and the increment are one transaction. A provider at its cap is skipped with the reason
-  `cap_daily` or `cap_monthly`; going over needs the explicit flag `allow_over_cap = true` on that provider. The state
+  `data_dir`) and the check and the increment are one transaction. A quota provider with **no cap at all** is not asked (reason `no_cap`, state `no_cap`): the gateway cannot know the
+  free tier, so you set a cap, or lift the rule on purpose with `allow_over_cap = true`. A provider at its cap is skipped
+  with the reason `cap_daily` or `cap_monthly`; going over needs the explicit flag `allow_over_cap = true` on that provider. The state
   becomes `alert` at 80% (`[budget] alert_at`). A call is counted when it is sent, whatever the answer. **Take the figures
   from your provider's dashboard**; this page does not state any provider's limits.
 - **Global spend ceiling**: `cost_per_call` on a quota provider (an estimate, in the unit you choose) and
@@ -128,7 +129,7 @@ Labels hold provider names and consumer names, never a query or a key.
 ## When nothing answers
 
 The error is `503` with `error: no_provider_available` and a `providers` list that names every provider and why it did not
-answer: `no_key`, `page_unsupported`, `circuit_open`, `throttled`, `cap_daily`, `cap_monthly`, `budget_reached`, `auth`,
+answer: `no_key`, `page_unsupported`, `circuit_open`, `throttled`, `cap_daily`, `cap_monthly`, `budget_reached`, `no_cap`, `client_budget`, `auth`,
 `rate_limited`, `quota`, `unavailable`.
 
 ## Logs
