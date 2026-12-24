@@ -37,6 +37,12 @@ function agentHtml(h, a, st, ctx) {
     `<span class="ma-muted">${escHtml(last)}</span><span class="ma-muted">${escHtml(counts)}</span></button></li>`;
 }
 
+/** The strip above a list that shows an agent's mailbox: it says it is read only and gives the way back. */
+export function agentBannerHtml(h, account) {
+  return `<p class="ma-banner ma-agb-banner" role="status">${icon('smart_toy')}<span>${escHtml(h.t('mail.app.ag.banner', { name: account.label || account.address || account.id }))}</span>` +
+    `<button type="button" class="ma-btn" data-act="reset-filters">${escHtml(h.t('mail.app.ag.back'))}</button></p>`;
+}
+
 function chipsHtml(h, st) {
   const btnsHtml = A.FILTERS.map(f => `<button type="button" class="ma-pill" data-agb="filter" data-value="${escHtml(f)}" aria-pressed="${String(f === st.filter)}">${escHtml(h.t(`mail.app.ag.filter.${f || 'all'}`))}</button>`).join('');
   return `<div class="ma-agb-chips" role="group" aria-label="${escHtml(h.t('mail.app.ag.filter_label'))}">${btnsHtml}</div>`;
@@ -100,9 +106,10 @@ function timelineHtml(h, st, ctx) {
       return `<h3 class="ma-agb-day">${escHtml(day.day)}</h3><ol class="ma-agb-tl">${rowsHtml}</ol>`;
     }).join('');
   }
+  const openHtml = ctx.canOpen && ctx.canOpen(a) ? `<div class="ma-prop-btns"><button type="button" class="ma-btn" data-agb="open-box">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.ag.open_mailbox'))}</span></button></div>` : '';
   const moreHtml = st.next ? `<button type="button" class="ma-btn ma-more" data-agb="more"${st.listLoading ? ' aria-disabled="true"' : ''}>${escHtml(h.t('mail.app.ag.more'))}</button>` : '';
   const chipRowHtml = chipsHtml(h, st);
-  return `<section class="ma-agb-main" aria-label="${escHtml(h.t('mail.app.ag.timeline'))}">${chipRowHtml}${dryHtml}${bodyHtml}${moreHtml}</section>`;
+  return `<section class="ma-agb-main" aria-label="${escHtml(h.t('mail.app.ag.timeline'))}">${openHtml}${chipRowHtml}${dryHtml}${bodyHtml}${moreHtml}</section>`;
 }
 
 function queueHtml(h, st, ctx) {
@@ -132,7 +139,8 @@ export function createAgentBoxes(host, d) {
   const { source, h } = d;
   const st = { loading: true, error: '', agents: [], agent: '', filter: '', items: [], next: null, listLoading: false, listError: false, open: null, queue: [] };
   let alive = true, gen = 0;
-  const ctx = () => ({ hidden: d.hidden(), now: new Date(), lang: d.lang || 'en' });
+  const boxOf = a => (a && d.accounts ? d.accounts().find(x => x.id === a.account && x.owner_kind === 'agent') : null) || null;
+  const ctx = () => ({ hidden: d.hidden(), now: new Date(), lang: d.lang || 'en', canOpen: a => !!d.openMailbox && !!boxOf(a) });
   const paint = () => { if (alive) host.innerHTML = agentBoxesHtml(h, st, ctx()); };
   const gone = e => !!e && (e.status === 404 || /no_agents/.test(String(e.code || e.message || '')));
 
@@ -199,6 +207,7 @@ export function createAgentBoxes(host, d) {
     if (a === 'agent') { st.agent = el.dataset.id; st.filter = ''; st.open = null; loadTimeline(); }
     else if (a === 'filter') { st.filter = el.dataset.value; st.open = null; loadTimeline(); }
     else if (a === 'more') loadTimeline(true);
+    else if (a === 'open-box') { const box = boxOf(st.agents.find(x => x.id === st.agent)); if (box && d.openMailbox) d.openMailbox(box.id); }
     else if (a === 'entry') openEntry(st.agent, el.dataset.id);
     else if (a === 'queue') openEntry(el.dataset.agent, el.dataset.id);
     else if (a === 'close') { st.open = null; paint(); }

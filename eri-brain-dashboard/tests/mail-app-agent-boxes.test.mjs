@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeH } from './_mail-app-h.mjs';
-import { agentBoxesHtml, createAgentBoxes } from '../js/mail-app/agent-boxes.js';
+import { agentBoxesHtml, createAgentBoxes, agentBannerHtml } from '../js/mail-app/agent-boxes.js';
 import { createSource } from '../js/mail-app/source.js';
 import { createClient } from '../js/mail/client.js';
 import { FILTERS } from '../js/mail/agents-model.js';
@@ -117,4 +117,30 @@ test('the live source: the timeline route, no switch needed (the AI features ans
   await source.agents.list(); await source.agents.timeline('assistant:eri', { outcome: 'replied', limit: 50 });
   assert.ok(seen.some(p => p.includes('/agents/assistant%3Aeri/timeline') && p.includes('outcome=replied')));
   assert.ok(!seen.some(p => p.includes('/ai/')));
+});
+
+test('an agent mailbox the person can open has an «open» button that hands the id to the page; with none it shows no button', async () => {
+  const opened = [];
+  const w = await setup(s => s, { openMailbox: id => opened.push(id) });
+  assert.ok(!w.host.innerHTML.includes('data-agb="open-box"'), 'the first agent (a profile) has no mailbox in the list');
+  assert.ok(w.host.innerHTML.includes('2 unread'), 'the unread count of the assistant mailbox comes from the account');
+  w.click({ agb: 'agent', id: 'assistant:demo-agent' }); await settle();
+  assert.ok(w.host.innerHTML.includes('data-agb="open-box"') && w.host.innerHTML.includes('Open the mailbox (read only)'));
+  w.click({ agb: 'open-box' });
+  assert.deepEqual(opened, ['demo-agent']);
+  const none = await setup(s => s);
+  assert.ok(!none.host.innerHTML.includes('data-agb="open-box"'), 'without a handler there is no button');
+});
+
+test('the banner over an agent mailbox says it is read only and the way back; the demo list shows the mailbox only when picked', async () => {
+  for (const lang of ['en', 'it']) {
+    const html = agentBannerHtml(makeH(lang), { id: 'demo-agent', label: EVIL });
+    assert.ok(html.includes('data-act="reset-filters"') && html.includes('role="status"') && !html.includes('<img'));
+  }
+  const src = createSource({ demo: true });
+  const all = await src.list({ folder: 'inbox' });
+  assert.ok(all.items.length && !all.items.some(r => r.mailbox === 'demo-agent'));
+  const one = await src.list({ folder: 'inbox', account: 'demo-agent' });
+  assert.ok(one.items.length === 2 && one.items.every(r => r.mailbox === 'demo-agent'));
+  assert.ok((await src.thread('demo-agent', 'tg1')).messages.length);
 });

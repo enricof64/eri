@@ -10381,6 +10381,8 @@
   "mail.app.ag.failed": "That did not work: the draft may have expired.",
   "mail.app.ag.can_not": "Only the owner of this agent can approve or reject.",
   "mail.app.ag.open_mailbox": "Open the mailbox (read only)",
+  "mail.app.ag.banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
+  "mail.app.ag.back": "Back to my mailboxes",
   "mail.app.ag.more": "Show more",
   "mail.app.explain.title": "Why did ERI do this?",
   "mail.app.explain.close": "Close",

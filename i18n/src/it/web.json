@@ -10512,6 +10512,8 @@
   "mail.app.ag.failed": "Non ha funzionato: la bozza potrebbe essere scaduta.",
   "mail.app.ag.can_not": "Solo il proprietario di questo agente può approvare o rifiutare.",
   "mail.app.ag.open_mailbox": "Apri la casella (sola lettura)",
+  "mail.app.ag.banner": "Stai guardando la casella dell'agente \"{name}\". È in sola lettura: da qui non si può spostare, eliminare o inviare nulla.",
+  "mail.app.ag.back": "Torna alle mie caselle",
   "mail.app.ag.more": "Mostra altro",
   "mail.app.explain.title": "Perché ERI l'ha fatto?",
   "mail.app.explain.close": "Chiudi",

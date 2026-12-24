@@ -47,7 +47,7 @@ test('prefs: look and behaviour words only, storage failures are harmless', () =
 
 test('model: one row per conversation, smart views, day groups', () => {
   const r = rows();
-  assert.equal(r.length, 16);
+  assert.equal(r.length, 18);
   assert.ok(r.every((x, i) => i === 0 || Date.parse(r[i - 1].date) >= Date.parse(x.date)));
   assert.deepEqual(M.filterRows(r, { account: 'demo-work' }).map(x => x.mailbox), r.filter(x => x.mailbox === 'demo-work').map(x => x.mailbox));
   assert.ok(M.filterRows(r, { view: 'fyi' }).every(x => ['transactional', 'notification'].includes(x.triage.label)));
