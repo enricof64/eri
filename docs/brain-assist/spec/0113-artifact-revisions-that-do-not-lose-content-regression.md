@@ -104,7 +104,7 @@ rules (five failures in a row, results already seen after five calls) are unchan
 
 
 
-### 113.6 Removal means removal (2026-12-24, branch `fix/artifact-removed-section`)
+### 113.7 Removal means removal (2026-12-24, branch `fix/artifact-removed-section`)
 
 Bug: asked to remove sections, the model said it had, but v2 ended with a section «Rimosso (da approvare)»
 restating them: the text was still in the document, moved to the bottom. Cause: the guard of §113.1/§113.2
