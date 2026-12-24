@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The network lives in ONE place. These tests keep the crates that can write to the database free of anything that can
-//! open a connection to a source, and keep the fetch binary free of anything but read verbs.
+//! open a connection to a source, and keep the transport from naming any verb of its own (the import verbs are the three read
+//! variants of `Method`; the sync verbs come from `eri-pim-sync`, whose write verbs need a grant: see its tests).
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -83,7 +84,7 @@ fn the_crates_that_write_the_database_cannot_reach_a_client_stack() {
 }
 
 #[test]
-fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
+fn the_transport_is_the_only_socket_and_names_no_verb_of_its_own() {
     let dir = rust_root().join("crates/eri-connect-http/src");
     let mut text = String::new();
     for e in std::fs::read_dir(&dir).unwrap().flatten() {
@@ -92,7 +93,8 @@ fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
         }
     }
     assert!(text.contains("TcpStream"), "the transport lives here");
-    // no write verb can be formed: the method comes from the closed enum, and no source line names one
+    // no write verb is named here: the import method comes from the closed read-only enum, the sync verb from eri-pim-sync (a
+    // write verb only with a grant), and no source line of the transport names one
     for verb in [
         "\"PUT\"",
         "\"POST\"",
@@ -123,8 +125,11 @@ fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
         .collect();
     assert_eq!(
         deps,
-        vec!["eri-pim-import.workspace = true"],
-        "the transport depends on the trait crate and the standard library only"
+        vec![
+            "eri-pim-import.workspace = true",
+            "eri-pim-sync.workspace = true"
+        ],
+        "the transport depends on the two trait crates and the standard library only"
     );
 }
 

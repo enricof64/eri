@@ -32,6 +32,7 @@ eri-pim-sched = { path = "crates/eri-pim-sched" }
 eri-pim-store = { path = "crates/eri-pim-store" }
 eri-finance-engine = { path = "crates/eri-finance-engine", default-features = false }
 eri-pim-import = { path = "crates/eri-pim-import" }
+eri-pim-sync = { path = "crates/eri-pim-sync" }
 eri-connect-http = { path = "crates/eri-connect-http" }
 eri-mail-core = { path = "crates/eri-mail-core" }
 eri-mail-send = { path = "crates/eri-mail-send" }

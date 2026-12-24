@@ -98,3 +98,85 @@ fn the_import_method_keeps_exactly_three_read_verbs() {
         .collect();
     assert_eq!(variants, vec!["Get,", "Propfind,", "Report,"]);
 }
+
+/// Who names the sync crate: only the transport that carries its requests. The importers' crates do not depend on it, and neither
+/// the importers' sources nor the fetch binary's sources name its grant or request types. (The fetch binary reaches the sync crate
+/// through the transport, and `WriteGrant::issue` is public; what stops an import from writing is that nothing in its path names
+/// those types, which the scan below pins, and that the importers' request type has no write verb.)
+#[test]
+fn only_the_transport_depends_on_the_sync_crate_and_the_importers_cannot_reach_it() {
+    let deps = lock_graph();
+    let dependents: Vec<&String> = deps
+        .iter()
+        .filter(|(n, d)| n.as_str() != "eri-pim-sync" && d.iter().any(|x| x == "eri-pim-sync"))
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(
+        dependents,
+        vec!["eri-connect-http"],
+        "who names eri-pim-sync"
+    );
+    for root in [
+        "eri-pim-import",
+        "eri-pim-store",
+        "eri-pim-core",
+        "eri-import-fetch",
+    ] {
+        let (mut seen, mut stack) = (BTreeSet::new(), vec![root.to_string()]);
+        while let Some(c) = stack.pop() {
+            if seen.insert(c.clone()) {
+                stack.extend(deps.get(&c).cloned().unwrap_or_default());
+            }
+        }
+        if root == "eri-import-fetch" {
+            let src = std::fs::read_to_string(rust_root().join("bins/eri-import-fetch/Cargo.toml"))
+                .unwrap();
+            assert!(
+                !src.contains("eri-pim-sync"),
+                "the fetch binary names the sync crate"
+            );
+        } else {
+            assert!(
+                !seen.contains("eri-pim-sync"),
+                "{root} reaches eri-pim-sync"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_import_path_sources_never_name_the_grant_or_the_sync_requests() {
+    let banned = [
+        "eri_pim_sync",
+        "WriteGrant",
+        "SyncRequest",
+        "SyncTransport",
+        "WriteVerb",
+    ];
+    for dir in [
+        "crates/eri-pim-import/src",
+        "bins/eri-import-fetch/src",
+        "crates/eri-pim-store/src",
+        "crates/eri-pim-core/src",
+    ] {
+        for e in std::fs::read_dir(rust_root().join(dir)).unwrap().flatten() {
+            if e.path().extension().is_none_or(|x| x != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(e.path()).unwrap();
+            for (n, line) in text.lines().enumerate() {
+                if line.trim_start().starts_with("//") {
+                    continue;
+                }
+                for b in banned {
+                    assert!(
+                        !line.contains(b),
+                        "{}:{} names {b}",
+                        e.path().display(),
+                        n + 1
+                    );
+                }
+            }
+        }
+    }
+}

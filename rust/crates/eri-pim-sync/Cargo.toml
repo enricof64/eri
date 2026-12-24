@@ -13,7 +13,10 @@ repository.workspace = true
 # side, and the local calendar is reached through the `LocalCalendar` port (the eri-pim API), so this manifest has no HTTP client,
 # no TLS stack, no database driver and no mail crate (tests/boundaries.rs and eri-pim-core/tests/no_send_paths.rs keep it so).
 [dependencies]
+eri-pim-core.workspace = true
 chrono.workspace = true
+quick-xml.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

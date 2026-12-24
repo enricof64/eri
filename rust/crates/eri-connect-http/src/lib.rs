@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A read-only HTTP/1.1 transport for the import connectors, over `std::net::TcpStream`.
 //!
-//! * **Only what the trait allows.** The verb comes from `eri_pim_import::transport::Method` (GET, PROPFIND, REPORT): this
-//!   file never builds any other request line.
+//! * **Only what the traits allow.** The import transport takes its verb from `eri_pim_import::transport::Method` (GET, PROPFIND,
+//!   REPORT). The sync transport takes it from `eri_pim_sync::transport::Verb`, whose write verbs can be put in a request only
+//!   with a `WriteGrant` (a calendar enabled for write, the global flag on): this file never names a verb of its own.
 //! * **Plain `http://` only.** The sources of an import are reached on the internal network. An `https://` URL is refused with a
 //!   clear code (`tls_not_supported`): terminate TLS in front of the source on a trusted network, or follow up with a TLS
 //!   transport; nothing is silently downgraded.
@@ -10,6 +11,7 @@
 //! * Errors are codes, never a URL, a header or a body.
 
 use eri_pim_import::transport::{Request, Response, Transport, TransportError};
+use eri_pim_sync::transport::{SyncRequest, SyncResponse, SyncTransport, SyncTransportError};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -56,12 +58,21 @@ fn split(url: &str) -> Result<(String, u16, String), TransportError> {
     Ok((host, port, path.to_string()))
 }
 
-impl Transport for HttpTransport {
-    fn send(&self, r: &Request) -> Result<Response, TransportError> {
-        let (host, port, path) = split(&r.url)?;
+type Headers = Vec<(String, String)>;
+
+impl HttpTransport {
+    /// One request on its own connection: (status, response headers, body).
+    fn exchange(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(String, String)],
+        body: &[u8],
+    ) -> Result<(u16, Headers, Vec<u8>), TransportError> {
+        let (host, port, path) = split(url)?;
         let mut head = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
-            r.method.as_str(),
+            method,
             path,
             if port == 80 {
                 host.clone()
@@ -69,7 +80,7 @@ impl Transport for HttpTransport {
                 format!("{host}:{port}")
             }
         );
-        for (k, v) in &r.headers {
+        for (k, v) in headers {
             if k.contains(['\r', '\n', ':'])
                 || v.contains(['\r', '\n'])
                 || k.eq_ignore_ascii_case("host")
@@ -79,8 +90,8 @@ impl Transport for HttpTransport {
             }
             head.push_str(&format!("{k}: {v}\r\n"));
         }
-        if !r.body.is_empty() {
-            head.push_str(&format!("Content-Length: {}\r\n", r.body.len()));
+        if !body.is_empty() {
+            head.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         head.push_str("\r\n");
         let addr = (host.as_str(), port)
@@ -93,8 +104,10 @@ impl Transport for HttpTransport {
             .map_err(|_| err("socket"))?;
         s.set_write_timeout(Some(self.timeout))
             .map_err(|_| err("socket"))?;
-        s.write_all(head.as_bytes()).map_err(|_| err("write"))?;
-        s.write_all(&r.body).map_err(|_| err("write"))?;
+        // one write: a server that answers before it has read the body must not reset the connection under us
+        let mut out = head.into_bytes();
+        out.extend_from_slice(body);
+        s.write_all(&out).map_err(|_| err("write"))?;
         let mut buf = Vec::new();
         let mut chunk = [0u8; 16 * 1024];
         loop {
@@ -113,11 +126,33 @@ impl Transport for HttpTransport {
     }
 }
 
+impl Transport for HttpTransport {
+    fn send(&self, r: &Request) -> Result<Response, TransportError> {
+        let (status, _, body) = self.exchange(r.method.as_str(), &r.url, &r.headers, &r.body)?;
+        Ok(Response { status, body })
+    }
+}
+
+/// The sync transport: the same wire code, with the response headers (an `ETag` answers a write) and the verbs of
+/// `eri_pim_sync::transport::Verb`.
+impl SyncTransport for HttpTransport {
+    fn send(&self, r: &SyncRequest) -> Result<SyncResponse, SyncTransportError> {
+        let (status, headers, body) = self
+            .exchange(r.verb().as_str(), r.url(), r.headers(), r.body())
+            .map_err(|e| SyncTransportError(e.0))?;
+        Ok(SyncResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+}
+
 fn find(b: &[u8], pat: &[u8]) -> Option<usize> {
     b.windows(pat.len()).position(|w| w == pat)
 }
 
-fn parse_response(buf: &[u8]) -> Result<Response, TransportError> {
+fn parse_response(buf: &[u8]) -> Result<(u16, Headers, Vec<u8>), TransportError> {
     let he = find(buf, b"\r\n\r\n").ok_or_else(|| err("bad_response"))?;
     if he > MAX_HEADER {
         return Err(err("bad_response"));
@@ -134,10 +169,12 @@ fn parse_response(buf: &[u8]) -> Result<Response, TransportError> {
     }
     let mut chunked = false;
     let mut len: Option<usize> = None;
+    let mut headers: Headers = vec![];
     for l in lines {
         let Some((k, v)) = l.split_once(':') else {
             continue;
         };
+        headers.push((k.trim().to_string(), v.trim().to_string()));
         match k.trim().to_ascii_lowercase().as_str() {
             "transfer-encoding" if v.to_ascii_lowercase().contains("chunked") => chunked = true,
             "content-length" => len = v.trim().parse().ok(),
@@ -160,7 +197,7 @@ fn parse_response(buf: &[u8]) -> Result<Response, TransportError> {
     if body.len() > MAX_RESPONSE {
         return Err(err("too_large"));
     }
-    Ok(Response { status, body })
+    Ok((status, headers, body))
 }
 
 fn dechunk(mut b: &[u8]) -> Result<Vec<u8>, TransportError> {

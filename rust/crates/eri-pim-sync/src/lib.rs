@@ -14,14 +14,20 @@
 //! What the importers (`eri-pim-import`) keep: their `Method` still has exactly three read verbs, and nothing here changes it.
 
 pub mod adapter;
+pub mod caldav;
+pub mod engine;
 pub mod grant;
 pub mod local;
+pub mod merge;
+pub mod msxml;
+pub mod transport;
 pub mod types;
 
 pub use adapter::{
     AdapterError, Capabilities, ChangesRequest, DeleteRequest, Notify, Precondition, PutRequest,
     RemoteCalendar, WriteAck,
 };
+pub use engine::{Env, Report, run_link};
 pub use grant::{Denied, WriteGrant};
 pub use local::{LocalCalendar, LocalChange, LocalChangeKind, LocalError, LocalSeq, Origin};
 pub use types::{

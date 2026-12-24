@@ -133,7 +133,15 @@ pub struct WriteAck {
 pub trait RemoteCalendar {
     fn capabilities(&self) -> Capabilities;
 
-    /// Read what changed. Never writes.
+    /// The remote id to use when the engine creates the object with this UID. Default: the UID itself; a CalDAV adapter returns
+    /// `<collection path><uid>.ics`.
+    fn new_id(&self, uid: &str) -> RemoteId {
+        RemoteId(uid.to_string())
+    }
+
+    /// Read what changed. Never writes. **`removed` is the adapter's job**: every id of `req.known` that the remote no longer has
+    /// (after a full read as well as after an incremental one) goes in `removed`; the engine never infers a deletion from absence.
+    /// `changed` holds the objects that are new or whose version differs from the one in `known`.
     fn changes(&self, req: &ChangesRequest<'_>) -> Result<RemoteDelta, AdapterError>;
 
     /// Create or replace one object. Needs a grant for this link.

@@ -32,7 +32,8 @@ brain-assist, ingest ── read-only SQL views ──────┘           
 | `eri-pim-store` | the Postgres access (reads and the one write path), change log and sync tokens, the mirror's reads and the restore. Never runs DDL: it refuses to start without `0033_pim_schema` in `schema_migrations`. ACL checks through `eri-authz` arrive with the signed actor | **P1** |
 | `eri-pim-dav` | the CardDAV/CalDAV subset (discovery, PROPFIND, multiget, query, `sync-collection`, PUT/DELETE with `If-Match`), written by hand, helpers shared with the vendored WebDAV engine only for XML | P1a (cards), P2 (calendar) |
 | `eri-pim-import` | the connector framework (DAV pull, CRM REST), transforms, reconciliation, report, verification. **No network, no mail**; reads through a `Transport` trait of three read verbs | **P4** |
-| `eri-connect-http` | the ONE socket: a plain-HTTP read-only transport (std only). Not a dependency of any crate that writes the database | **P4** |
+| `eri-connect-http` | the ONE socket: a plain-HTTP transport (std only) for the importers' read-only `Transport` and for the sync engine's grant-gated `SyncTransport`. Not a dependency of any crate that writes the database | **P4** |
+| `eri-pim-sync` | two-way calendar sync with external calendars (the engine, the CalDAV adapter, the write grant). **Pure: no socket, no database, no mail code.** See [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md) | **P9** |
 | `eri-import-fetch` | the fetch binary (`dav`, `crm`): writes a private bundle file | **P4** |
 | `eri-pim` (`rust/bins/eri-pim`, package `eri-pim-server`) | the service: two listeners (below), the `/v1/crm` routes, the mirror writer, `provision` / `export` / `rebuild` commands | **P1** |
 
@@ -429,7 +430,7 @@ Runbook: [operate/pim-migration.md](../operate/pim-migration.md). Migration `003
 
 - **Split by capability.** `eri-import-fetch` (socket, read verbs) writes a bundle; `eri-pim import` (database, no network) plans and applies.
   The no-send lint forbids sockets in every `eri-pim*` crate, so the transport lives in `eri-connect-http`; `tests/boundaries.rs` keeps
-  HTTP, TLS and mail crates unreachable from the crates that write, and the transport free of write verbs.
+  HTTP, TLS and mail crates unreachable from the crates that write, and the importers' request type free of write verbs. (Two-way calendar sync, a separate crate, changes the guarantee for calendars only: *write verbs exist only behind a grant issued for a calendar explicitly enabled for write, with the global flag on*; the importers never receive one. See [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md).)
 - **Plan = dry run.** `build_plan` is pure and deterministic (bundles + mapping + snapshot -> writes + report). `apply` runs it in one
   transaction under the single-writer lock, journaling every record and keeping an undo log; `verify` compares expected and stored `(UID, ETag)` per collection.
 - **Privacy.** Attendees are data; a `METHOD` line is stripped; the report has counts and hashes only (a test searches it for every
@@ -498,7 +499,7 @@ a device that syncs again mails every attendee of every old event". Everything i
    define (a Windows name keeps its own name as `TZID`); `itip::build` and `itip::reply` call it. A zone with one yearly rule gets a
    `STANDARD` and a `DAYLIGHT` observance with an `RRULE`; a zone without summer time gets one fixed observance; irregular zones get one
    observance per change in the year before, of and after the event. The stored object is never rewritten (its bytes stay the truth),
-   and the import/sync connectors have no write verb at all, so there is no server-side update there to protect with `If-Match`; the
+   and the import connectors have no write verb at all, so there is no server-side update there to protect with `If-Match` (the sync engine's writes are always conditional, see [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md)); the
    store's own CalDAV endpoint already honours `If-Match` / `If-None-Match: *`.
 
 **What may cause a message (the rules, in the order the gate checks them).** One person-initiated write, after go-live, to an event

@@ -836,6 +836,7 @@ name = "eri-connect-http"
 version = "0.1.0"
 dependencies = [
  "eri-pim-import",
+ "eri-pim-sync",
 ]
 
 [[package]]
@@ -1159,6 +1160,9 @@ name = "eri-pim-sync"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "eri-pim-core",
+ "quick-xml",
+ "sha2 0.10.9",
 ]
 
 [[package]]

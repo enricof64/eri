@@ -157,11 +157,12 @@ pub struct RemoteObject {
 pub struct RemoteDelta {
     /// the cursor to store for the next run
     pub cursor: RemoteCursor,
-    /// `true` when this is the whole calendar (no cursor was given, or the remote forgot it): objects the engine knows and that
-    /// are in neither list were deleted remotely
+    /// `true` when this answer came from a full read (no cursor was given, or the remote forgot it). Informational: the adapter
+    /// always fills `removed` itself, from the `known` map of the request
     pub full: bool,
+    /// objects that are new or whose version differs from the one in `known`
     pub changed: Vec<RemoteObject>,
-    /// deleted remotely (only meaningful with `full == false`; with `full == true` absence is the signal)
+    /// objects of `known` that no longer exist on the remote
     pub removed: Vec<RemoteId>,
 }
 
@@ -179,6 +180,8 @@ pub struct ObjectLink {
     /// the version the remote gave back for OUR last write, and the hash we wrote: the next delta that carries exactly this is
     /// an echo of ourselves and is ignored
     pub echo: Option<(RemoteVersion, String)>,
+    /// the object had attendees at the last agreement: deleting it may make the remote cancel, so it follows the invitation rules
+    pub has_attendees: bool,
     /// the object lies wholly before the window: remembered (so it is not fetched again and its absence is not read as a
     /// deletion) but neither applied locally nor ever written
     pub outside_window: bool,
@@ -195,4 +198,6 @@ pub struct LinkState {
     pub objects: BTreeMap<String, ObjectLink>,
     /// do not run again before this instant (rate limit or backoff)
     pub not_before: Option<DateTime<Utc>>,
+    /// consecutive failed runs (drives the backoff; reset by a run that reads the remote)
+    pub failures: u32,
 }
