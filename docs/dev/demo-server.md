@@ -1,5 +1,7 @@
 # A public demo server (app-store review, try-it-yourself)
 
+> The ready-made version of this checklist is `docker-compose.demo.yml` with the runbook [../operate/demo-server.md](../operate/demo-server.md).
+
 The owner may want a demo instance that anyone, and the App Store / Google Play reviewers in particular,
 can sign in to with **demo credentials**, holding no personal data. This page is the checklist for such
 an instance. **Nothing here is created by the repository**; do not run any of it on a production install.
