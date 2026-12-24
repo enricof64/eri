@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -693,9 +693,82 @@ def fx_transfer_cases() -> list[dict]:
     return out
 
 
+def coverage_cases() -> list[dict]:
+    """The deterministic core of `cf_coverage` (docs/dev/eri-finance-cashflow.md 9.4, 9.5, 10.7, CF7): `paths: 0`. A hand-checkable month (covered), a short one with
+    its levers (a later income that would cover it), a rising variable-spend trend over a year (the damped slope beyond three months), a flat trend, earmarks (an
+    expense's own funds and an earlier funded one), pools (the margin on the paying pool), an income below plan, paydays, an expense in the past or beyond the months,
+    a month that ends tomorrow, and requests both engines must refuse. Appended AFTER the forecast cases."""
+    def fl(i, a, b, exp, **k):
+        return {"id": i, "window": [a, b], "expected_cents": exp, **k}
+
+    def bg(i, a, b, low, exp, high, **k):
+        return {"id": i, "window": [a, b], "low_cents": low, "expected_cents": exp, "high_cents": high, **k}
+    base = {"today": "2027-01-10", "months": 12, "paths": 0, "seed": 3}
+    rising = [58000, 59000, 61000, 60000, 62000, 63000, 62000, 64000, 66000, 67000, 70000, 74000]
+    sc = [
+        ("a-hand-line-covered", {**base, "months": 1, "start_balance_cents": 10000, "incomes": [fl("pay", "2027-01-20", "2027-01-20", 5000)],
+                                 "fixed": [fl("phone", "2027-01-15", "2027-01-15", 2000)], "big": [bg("tax", "2027-01-25", "2027-01-25", 3000, 3000, 3000)]}),
+        ("short-with-a-later-income-that-would-cover-it", {**base, "months": 2, "start_balance_cents": 10000, "buffer_cents": 1000,
+                                                           "incomes": [fl("pay", "2027-01-20", "2027-01-20", 5000), fl("bonus", "2027-02-05", "2027-02-05", 30000)],
+                                                           "fixed": [fl("phone", "2027-01-15", "2027-01-15", 2000)], "paydays": ["2027-01-20", "2027-02-05"],
+                                                           "big": [bg("roof", "2027-01-25", "2027-01-28", 18000, 20000, 22000)]}),
+        ("watch-between-zero-and-twenty-percent", {**base, "months": 1, "start_balance_cents": 10000, "big": [bg("a", "2027-01-25", "2027-01-25", 9000, 9500, 9500)]}),
+        ("insurance-in-october-with-a-rising-trend", {**base, "start_balance_cents": 184000, "buffer_cents": 60000, "paydays": ["2027-01-26", "2027-02-26", "2027-03-26", "2027-04-26"],
+                                                      "incomes": [fl("salary", "2027-01-26", "2027-01-28", 240000, p=0.98, repeat={"every_months": 1})],
+                                                      "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1}), fl("phone", "2027-01-12", "2027-01-14", 4200, repeat={"every_months": 1})],
+                                                      "big": [bg("insurance", "2027-10-01", "2027-10-20", 56000, 61000, 66000, p=0.97), bg("holiday", "2027-07-10", "2027-07-20", 90000, 120000, 150000)],
+                                                      "variable": {"monthly_history_cents": rising}}),
+        ("the-same-with-a-flat-trend", {**base, "start_balance_cents": 184000, "buffer_cents": 60000,
+                                        "incomes": [fl("salary", "2027-01-26", "2027-01-28", 240000, p=0.98, repeat={"every_months": 1})],
+                                        "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1})],
+                                        "big": [bg("insurance", "2027-10-01", "2027-10-20", 56000, 61000, 66000, p=0.97)], "variable": {"monthly_history_cents": rising, "trend": "flat"}}),
+        ("eighteen-months-the-slope-damped-beyond-three", {**base, "months": 18, "start_balance_cents": 500000, "incomes": [fl("salary", "2027-01-26", "2027-01-26", 250000, repeat={"every_months": 1})],
+                                                          "big": [bg("car", "2028-06-10", "2028-06-30", 800000, 900000, 1000000)], "variable": {"monthly_history_cents": [100000, 110000, 120000]}}),
+        ("a-falling-trend-never-below-zero", {**base, "months": 6, "start_balance_cents": 1000, "big": [bg("x", "2027-06-15", "2027-06-15", 1, 1, 1)], "variable": {"monthly_history_cents": [30000, 10000, 1000]}}),
+        ("earmarks-pay-for-their-own-expense", {**base, "months": 6, "start_balance_cents": 50000, "earmarks": [{"reserve": "tax", "funded_cents": 40000}, {"reserve": "boiler", "funded_cents": 10000}],
+                                                "big": [bg("boiler", "2027-02-10", "2027-02-10", 30000, 30000, 30000), bg("tax", "2027-05-10", "2027-05-10", 60000, 70000, 80000)]}),
+        ("pools-the-margin-is-on-the-paying-pool", {**base, "months": 3, "pools": [{"id": "income", "kind": "personal", "start_balance_cents": 200000, "buffer_cents": 20000},
+                                                                                     {"id": "home", "kind": "household", "start_balance_cents": 30000, "buffer_cents": 10000}],
+                                                    "incomes": [fl("salary", "2027-01-25", "2027-01-25", 300000, repeat={"every_months": 1})],
+                                                    "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1}, pool="home")],
+                                                    "transfers": [{"id": "to-home", "from": "income", "to": "home", "window": ["2027-01-26", "2027-01-26"], "expected_cents": 80000, "repeat": {"every_months": 1}}],
+                                                    "big": [bg("roof", "2027-03-15", "2027-03-15", 100000, 110000, 120000, pool="home"), bg("car", "2027-03-20", "2027-03-20", 40000, 50000, 60000)],
+                                                    "variable": {"monthly_history_cents": [90000, 90000, 90000], "pool": "income"}}),
+        ("an-income-below-plan-and-an-earlier-expense", {**base, "months": 4, "start_balance_cents": 20000, "incomes": [fl("pay", "2027-01-25", "2027-01-25", 100000, p=0.8, repeat={"every_months": 1})],
+                                                         "big": [bg("a", "2027-02-10", "2027-02-10", 40000, 50000, 60000), bg("b", "2027-04-10", "2027-04-10", 40000, 45000, 50000)]}),
+        ("past-and-beyond-the-months-are-skipped", {**base, "months": 2, "start_balance_cents": 1000, "big": [bg("past", "2026-12-01", "2026-12-20", 1, 1, 1), bg("far", "2027-06-01", "2027-06-01", 1, 1, 1),
+                                                                                                             bg("straddle", "2027-01-05", "2027-01-15", 100, 100, 100)]}),
+        ("the-month-ends-tomorrow", {**base, "today": "2027-01-30", "months": 1, "start_balance_cents": 5000, "big": [bg("x", "2027-01-31", "2027-01-31", 100, 100, 100)], "variable": {"monthly_history_cents": [31000, 31000, 31000]}}),
+        ("a-window-that-starts-today-uses-the-opening-balance", {**base, "months": 1, "start_balance_cents": 7000, "buffer_cents": 500, "big": [bg("x", "2027-01-10", "2027-01-12", 6000, 6500, 7000)]}),
+    ]
+    bad = [
+        ("refused-no-months", {**base, "months": 0}),
+        ("refused-nineteen-months", {**base, "months": 19}),
+        ("refused-two-months-of-history", {**base, "variable": {"monthly_history_cents": [1, 2]}}),
+        ("refused-an-unknown-trend", {**base, "variable": {"monthly_history_cents": [1, 2, 3], "trend": "up"}}),
+        ("refused-an-earmark-for-no-expense", {**base, "earmarks": [{"reserve": "nope", "funded_cents": 5}], "big": [bg("a", "2027-02-10", "2027-02-10", 1, 1, 1)]}),
+        ("refused-an-unknown-field", {**base, "colour": "red"}),
+        ("refused-an-unknown-variable-pool", {**base, "variable": {"monthly_history_cents": [1, 2, 3], "pool": "nope"}}),
+        ("refused-low-above-expected", {**base, "big": [bg("a", "2027-02-10", "2027-02-10", 9, 1, 9)]}),
+        ("refused-two-expenses-with-one-id", {**base, "big": [bg("a", "2027-02-10", "2027-02-10", 1, 1, 1), bg("a", "2027-03-10", "2027-03-10", 1, 1, 1)]}),
+        ("refused-too-many-cells", {**base, "paths": 20000}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_coverage", "name": name, "request": {"params": p}, "expect": CV.coverage(p)})
+    for name, p in bad:
+        try:
+            CV.coverage(p)
+        except ValueError:
+            out.append({"kind": "cf_coverage", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

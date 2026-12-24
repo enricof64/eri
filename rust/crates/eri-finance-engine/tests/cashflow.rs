@@ -289,3 +289,132 @@ fn the_op_is_listed() {
             .contains("cf_forecast")
     );
 }
+
+// ── cf_coverage (slice CF7): the year view and the trend alerts ─────────────
+
+use eri_finance_engine::cashflow::coverage;
+
+fn coverage_golden() -> Vec<Value> {
+    let p = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../shared/finance-match-golden/cases.jsonl"
+    );
+    std::fs::read_to_string(p)
+        .expect("golden file")
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter(|c| c["kind"] == "cf_coverage")
+        .collect()
+}
+
+#[test]
+fn coverage_deterministic_line_matches_the_python_reference_to_the_cent() {
+    let cases = coverage_golden();
+    assert!(cases.len() >= 20, "the golden cases are there");
+    for c in cases {
+        let params = c["request"]["params"].clone();
+        if c["expect"]["error"] == true {
+            let (ok, v) = call("cf_coverage", params);
+            assert!(!ok, "{} should be refused: {v}", c["name"]);
+            continue;
+        }
+        assert_eq!(result("cf_coverage", params), c["expect"], "{}", c["name"]);
+    }
+}
+
+fn year() -> Value {
+    json!({"today": "2027-01-10", "months": 12, "seed": 21, "paths": 600, "start_balance_cents": 184000, "buffer_cents": 60000,
+           "paydays": ["2027-01-26", "2027-02-26"],
+           "incomes": [{"id": "salary", "window": ["2027-01-26", "2027-01-28"], "expected_cents": 240000, "p": 0.95, "repeat": {"every_months": 1}}],
+           "fixed": [{"id": "rent", "window": ["2027-02-01", "2027-02-01"], "expected_cents": 90000, "repeat": {"every_months": 1}}],
+           "big": [{"id": "insurance", "window": ["2027-10-01", "2027-10-20"], "low_cents": 56000, "expected_cents": 61000, "high_cents": 66000, "p": 0.97},
+                   {"id": "holiday", "window": ["2027-07-10", "2027-07-20"], "low_cents": 90000, "expected_cents": 120000, "high_cents": 150000}],
+           "variable": {"monthly_history_cents": [58000, 59000, 61000, 60000, 62000, 63000, 62000, 64000, 66000, 67000, 70000, 74000]}})
+}
+
+#[test]
+fn coverage_same_seed_same_bytes_whatever_the_threads_and_another_seed_differs() {
+    let p: coverage::Params = serde_json::from_value(year()).unwrap();
+    let run = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            serde_json::to_string(&coverage::run(&p, &ExecCtx::unlimited()).unwrap()).unwrap()
+        })
+    };
+    let one = run(1);
+    assert_eq!(one, run(3));
+    assert_eq!(one, run(8));
+    let mut other = year();
+    other["seed"] = json!(22);
+    assert_ne!(
+        result("cf_coverage", year())["big"],
+        result("cf_coverage", other)["big"]
+    );
+}
+
+#[test]
+fn coverage_percentiles_are_ordered_and_the_month_strip_covers_the_months() {
+    let r = result("cf_coverage", year());
+    let rows = r["pools"][0]["months"].as_array().unwrap();
+    assert_eq!(rows.len(), 12);
+    assert_eq!(rows[0]["month"], "2027-01");
+    assert_eq!(rows[11]["date"], "2027-12-31");
+    for row in rows {
+        let (a, b, c) = (
+            row["p10_cents"].as_i64().unwrap(),
+            row["p50_cents"].as_i64().unwrap(),
+            row["p90_cents"].as_i64().unwrap(),
+        );
+        assert!(a <= b && b <= c, "{row}");
+    }
+    for b in r["big"].as_array().unwrap() {
+        assert!(b["cash_before_p10_cents"].as_i64() <= b["cash_before_p50_cents"].as_i64());
+        assert!(b["margin_p10_cents"].as_i64() <= b["margin_p50_cents"].as_i64());
+    }
+    assert_eq!(r["estimate"], true);
+}
+
+#[test]
+fn coverage_nothing_uncertain_collapses_to_the_deterministic_line() {
+    let mut p = json!({"today": "2027-01-10", "months": 4, "seed": 5, "paths": 150, "start_balance_cents": 100000,
+                       "incomes": [{"id": "pay", "window": ["2027-01-25", "2027-01-25"], "expected_cents": 200000, "repeat": {"every_months": 1}}],
+                       "fixed": [{"id": "rent", "window": ["2027-02-01", "2027-02-01"], "expected_cents": 90000, "repeat": {"every_months": 1}}],
+                       "big": [{"id": "x", "window": ["2027-04-10", "2027-04-10"], "low_cents": 150000, "expected_cents": 150000, "high_cents": 150000}],
+                       "variable": {"monthly_history_cents": [50000, 50000, 50000]}});
+    let sampled = result("cf_coverage", p.clone());
+    p["paths"] = json!(0);
+    let line = result("cf_coverage", p);
+    assert_eq!(sampled["big"], line["big"]);
+    assert_eq!(sampled["pools"], line["pools"]);
+}
+
+#[test]
+fn coverage_a_funded_expense_is_covered_by_its_own_earmark() {
+    let mut p = json!({"today": "2027-01-10", "months": 3, "paths": 0, "start_balance_cents": 1000,
+                       "big": [{"id": "boiler", "window": ["2027-02-10", "2027-02-10"], "low_cents": 30000, "expected_cents": 30000, "high_cents": 30000}]});
+    let bare = result("cf_coverage", p.clone());
+    assert_eq!(bare["big"][0]["status"], "short");
+    p["earmarks"] = json!([{"reserve": "boiler", "funded_cents": 40000}]);
+    let funded = result("cf_coverage", p);
+    assert_eq!(funded["big"][0]["status"], "covered");
+    assert_eq!(funded["big"][0]["cash_before_p50_cents"], 41000);
+}
+
+#[test]
+fn coverage_limits_and_refusals() {
+    let mut p = year();
+    p["months"] = json!(19);
+    assert_eq!(error_code("cf_coverage", p), "limit_exceeded");
+    let mut p = year();
+    p["paths"] = json!(20000);
+    assert_eq!(error_code("cf_coverage", p), "limit_exceeded");
+    let mut p = year();
+    p["variable"]["monthly_history_cents"] = json!([1, 2]);
+    assert_eq!(error_code("cf_coverage", p), "invalid_input");
+    let mut p = year();
+    p["earmarks"] = json!([{"reserve": "nope", "funded_cents": 1}]);
+    assert_eq!(error_code("cf_coverage", p), "invalid_input");
+}

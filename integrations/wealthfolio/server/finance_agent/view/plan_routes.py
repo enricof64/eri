@@ -54,8 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW", "alert": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN", "alert": "ALERTS"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 OP_PART = {"debt_plan_set": "APPENDIX"}             # CF13: the debt what-if is its own part; it needs the person's switch and does not change `D`
@@ -147,6 +147,16 @@ class SettingIn(BaseModel):
     month_mode: str = None          # type: ignore[assignment]   # CF5b: calendar or pay_aligned
     split_personal: bool = None     # type: ignore[assignment]   # CF5b: income and spending accounts as two pools in the forecast
     activity_sweep_cents: int = None  # type: ignore[assignment]  # CF5b: the monthly amount expected from the side activity (0 = off)
+    tz: str = None                  # type: ignore[assignment]   # CF7 (9.5): the person's time zone for the quiet hours
+    reserve_lead_days: int = None   # type: ignore[assignment]   # CF7: days before its due date a reserve behind its plan is nudged
+    big_expense_ratio_bp: int = None  # type: ignore[assignment]  # CF7: the share of the monthly spendable above which an item is a big expense of the year view
+    notify_reserve: bool = None     # type: ignore[assignment]   # CF7: the reserve nudges, off until turned on
+    alert_short_days: int = None    # type: ignore[assignment]   # CF7: the thresholds of the trend alerts, the daily cap and the repeat delay
+    alert_watch_days: int = None    # type: ignore[assignment]
+    alert_final_days: int = None    # type: ignore[assignment]
+    alert_last_days: int = None     # type: ignore[assignment]
+    alert_daily_cap: int = None     # type: ignore[assignment]
+    alert_repeat_days: int = None   # type: ignore[assignment]
 
 
 @router.get("/native/plan/setting", dependencies=[Depends(_on)])
