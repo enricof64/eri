@@ -127,3 +127,17 @@ def test_a_persons_sync_links_go_through_and_the_runner_port_does_not(client, pi
     for path in ("/v1/pim/sync/runner/links", "/v1/pim/sync/runner/lnk-1/state", "/v1/pim/sync", "/v1/pim/sync/state"):
         assert client.get(path, headers=CALLERS["bob-token"]).status_code == 404, path
     assert len(pim.seen) == n, "a runner path never leaves the process"
+
+
+def test_the_dashboards_own_session_reaches_the_person_only_routes_and_a_token_does_not(client, pim):
+    """eri-pim's `person()` refuses a service, an impersonation and the `mcp-token` / `service-token` kinds: the sync links are for
+    the signed-in person (what the dashboard is), so what the stand receives for that session must not be one of those."""
+    refused_via = {"mcp-token", "impersonation", "service-token"}
+    r = client.get("/v1/pim/sync/links", headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200
+    a = pim.seen[-1]["actor"]
+    assert a["user_id"] == "bob" and a["via"] == "oidc", a
+    assert a["service"] is False and not a["impersonator"] and a["via"] not in refused_via, a
+    # a personal token is an agent's credential: it arrives as `mcp-token`, which eri-pim refuses for these routes
+    client.get("/v1/pim/sync/links", headers=CALLERS["bob-token"])
+    assert pim.seen[-1]["actor"]["via"] == "mcp-token"

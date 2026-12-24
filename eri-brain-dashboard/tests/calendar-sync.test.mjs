@@ -24,7 +24,8 @@ test('the card stays hidden while the feature is off, and shows any other failur
 test('the mode is what a person acts on: off, read, preview, write, both', () => {
   assert.equal(M.modeOf(link({ enabled: false })), 'off');
   assert.equal(M.modeOf(link({ dry_run: false })), 'read');
-  assert.equal(M.modeOf(link({ dry_run: true })), 'preview');
+  assert.equal(M.modeOf(link({ dry_run: true })), 'read', 'a read link in preview still only reads: it also keeps the plan of what two-way would do');
+  assert.equal(M.modeOf(link({ direction: 'write', dry_run: true })), 'preview');
   assert.equal(M.modeOf(link({ direction: 'both', dry_run: true })), 'preview');
   assert.equal(M.modeOf(link({ direction: 'both', dry_run: false })), 'both');
   assert.equal(M.modeOf(link({ direction: 'write', dry_run: false })), 'write');
@@ -52,6 +53,7 @@ test('a link view: the preview, why it does not write, errors as slugs, never a 
     runs: [run('2026-12-24T11:50:00Z', 'dry_run', { created: 2, updated: 1, deleted: 0, write_denied: 'dry_run', held_invited: 1 }, 'weird_code')] };
   const v = M.linkView(link({ direction: 'both' }), detail, NOW);
   assert.equal(v.mode, 'preview');
+  assert.equal(M.linkView(link(), detail, NOW).canGoLive, false, 'a read link has nothing to turn on for real');
   assert.deepEqual([v.plan.create, v.plan.update, v.plan.delete, v.plan.held], [2, 1, 0, 1]);
   assert.equal(v.hasPreview, true);
   assert.equal(v.denied, 'dry_run');

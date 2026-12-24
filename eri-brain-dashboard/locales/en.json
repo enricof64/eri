@@ -2454,16 +2454,16 @@
       },
       "calsync": {
         "title": "Calendar sync",
-        "intro": "Keep an ERI calendar and a calendar on another server the same, in both directions. Every link starts off, read only and in preview: you see what would be created, updated and deleted before anything is written on either side. Nothing is ever deleted when you switch a link off.",
+        "intro": "Keep an ERI calendar and a calendar on another server the same, in both directions. Every link starts off and read only. Once you switch it on, ERI brings in the other calendar's events; nothing is sent to the other calendar until you have seen a preview (what would be created, updated and deleted there) and turned the link on for real. Switching a link off deletes nothing.",
         "empty": "No calendar is linked yet.",
         "nothing_to_link": "No calendar to link yet: connect a CalDAV calendar or a Google account first.",
         "add": "Add a link",
         "add_kind": "Kind of calendar",
         "add_remote": "The calendar to link",
         "add_local": "ERI calendar (its short name; «calendar» is your main one)",
-        "add_note": "A new link is off, read only and in preview. Linking does not upload the events your ERI calendar already has.",
+        "add_note": "A new link is off and read only. Linking does not upload the events your ERI calendar already has.",
         "add_incomplete": "Pick the calendar to link first.",
-        "added": "Link added (off, read only, in preview).",
+        "added": "Link added (off, read only).",
         "kind": {
           "google": "Google",
           "caldav": "CalDAV"
@@ -2477,8 +2477,8 @@
         "enabled": "Sync this calendar",
         "state": {
           "off": "Off",
-          "read": "Reading only: nothing is sent",
-          "preview": "Preview: nothing is written anywhere",
+          "read": "Reading: ERI brings in the other calendar's events; nothing is sent to it",
+          "preview": "Preview: nothing is sent to the other calendar, and nothing changes in ERI",
           "write": "Sending ERI's changes",
           "both": "Two-way, live"
         },
@@ -2486,7 +2486,7 @@
         "never_ran": "Has not run yet",
         "backoff": "Waiting before the next try",
         "stale": "This link has not run for a while. The sync may be switched off by the administrator (the kill switch) or its service may be stopped. Nothing was lost; it resumes by itself.",
-        "no_preview": "Run a preview to see what would change.",
+        "no_preview": "Switch the link on and wait for a run: you will see what a two-way link would change before anything is sent.",
         "preview_of": "Preview {when}:",
         "plan": "would create {c}, update {u}, delete {d} on the other calendar",
         "plan_held": "{n} waiting for you (guests or a large deletion)",
@@ -2495,7 +2495,7 @@
         "save": "Save",
         "saved": "Saved.",
         "preview": "Run a preview",
-        "preview_queued": "Preview on: the next run computes what would change and writes nothing.",
+        "preview_queued": "Preview on: the next run works out what would change on the other calendar and sends nothing.",
         "go_live": "Turn on for real",
         "live_on": "On for real: the next run applies the changes.",
         "back_to_preview": "Back to preview",

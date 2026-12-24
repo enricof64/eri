@@ -3,9 +3,10 @@
  * Impostazioni → I miei collegamenti → «Calendar sync» (docs/dev/eri-pim-twoway-sync.md). For every person, about THEIR OWN links between
  * an ERI calendar and an external one (a CalDAV server or a Google calendar).
  *
- * Everything is off by default: while the feature is off on the server the card does not show at all. A new link starts off, read only
- * and in preview. «Run a preview» lists what would be created, updated and deleted (and what waits for the person) without touching
- * anything, on either side; only then can a link be switched to send ERI's changes («Send» or «Two-way») and turned on for real.
+ * Everything is off by default: while the feature is off on the server the card does not show at all. A new link starts off and read
+ * only. Once on, ERI brings in the other calendar's events; nothing is sent to the other calendar until a preview (what would be
+ * created, updated and deleted there, and what waits for the person) has run and the link, set to «Send» or «Two-way», is turned on for
+ * real. A link set to send or two-way that is still in preview touches nothing on either side.
  * When both sides changed the same event the later one wins and the other is kept as a visible «Conflict copy» in the same calendar.
  * No credential and no event text ever reaches this card: reports carry counts.
  */

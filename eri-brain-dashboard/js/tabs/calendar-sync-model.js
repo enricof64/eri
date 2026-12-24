@@ -47,12 +47,13 @@ export function latestRuns(runs) {
   return { last: list[0] || null, dry: list.find(r => r.mode === 'dry_run') || null, apply: list.find(r => r.mode === 'apply') || null };
 }
 
-/** The mode a link is in, in words a person acts on: `off`, `read` (pulls only), `preview` (computes, writes nothing), `write`
- *  (sends ERI's changes only), `both`. A link set to write or both but still in preview is `preview`. */
+/** The mode a link is in, in words a person acts on: `off`, `read` (ERI brings the other calendar's events in, nothing is sent: a
+ *  read link in preview also keeps the plan of what two-way would do), `preview` (a link set to send or two-way that is still in
+ *  preview: the run computes the plan and touches nothing, on either side), `write` (sends ERI's changes only), `both`. */
 export function modeOf(link) {
   if (!link || !link.enabled) return 'off';
   const d = directionOf(link.direction);
-  if (d === 'read') return link.dry_run ? 'preview' : 'read';
+  if (d === 'read') return 'read';
   return link.dry_run ? 'preview' : d;
 }
 
@@ -105,8 +106,8 @@ export function linkView(link, detail, nowMs) {
     plan, hasPreview: !!runs.dry, previewAt: runs.dry ? runs.dry.at : null,
     backoff, stale,
     conflictCopies: Array.isArray(detail && detail.conflict_copies) ? detail.conflict_copies.length : 0,
-    // «Turn on for real» needs a preview to have run (the server enforces it too)
-    canGoLive: !!(link && link.enabled) && !!runs.dry && !!link.dry_run,
+    // «Turn on for real» is for a link set to send or two-way that is still in preview, and needs a preview to have run (the server enforces it too)
+    canGoLive: !!(link && link.enabled) && !!runs.dry && !!link.dry_run && directionOf(link.direction) !== 'read',
   };
 }
 

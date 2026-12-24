@@ -2469,16 +2469,16 @@
       },
       "calsync": {
         "title": "Sincronizzazione calendari",
-        "intro": "Tieni uguali un calendario di ERI e un calendario su un altro server, in entrambe le direzioni. Ogni collegamento nasce spento, in sola lettura e in anteprima: vedi cosa verrebbe creato, aggiornato ed eliminato prima che qualcosa venga scritto da una parte o dall'altra. Spegnere un collegamento non elimina mai nulla.",
+        "intro": "Tieni uguali un calendario di ERI e un calendario su un altro server, in entrambe le direzioni. Ogni collegamento nasce spento e in sola lettura. Quando lo accendi, ERI porta dentro gli eventi dell'altro calendario; all'altro calendario non viene inviato nulla finché non hai visto un'anteprima (cosa verrebbe creato, aggiornato ed eliminato lì) e non hai attivato davvero il collegamento. Spegnere un collegamento non elimina nulla.",
         "empty": "Nessun calendario è ancora collegato.",
         "nothing_to_link": "Nessun calendario da collegare per ora: collega prima un calendario CalDAV o un account Google.",
         "add": "Aggiungi un collegamento",
         "add_kind": "Tipo di calendario",
         "add_remote": "Il calendario da collegare",
         "add_local": "Calendario di ERI (il suo nome breve; «calendar» è il tuo principale)",
-        "add_note": "Un nuovo collegamento è spento, in sola lettura e in anteprima. Collegare non carica gli eventi che il tuo calendario di ERI ha già.",
+        "add_note": "Un nuovo collegamento è spento e in sola lettura. Collegare non carica gli eventi che il tuo calendario di ERI ha già.",
         "add_incomplete": "Scegli prima il calendario da collegare.",
-        "added": "Collegamento aggiunto (spento, in sola lettura, in anteprima).",
+        "added": "Collegamento aggiunto (spento, in sola lettura).",
         "kind": {
           "google": "Google",
           "caldav": "CalDAV"
@@ -2492,8 +2492,8 @@
         "enabled": "Sincronizza questo calendario",
         "state": {
           "off": "Spento",
-          "read": "Solo lettura: non viene inviato nulla",
-          "preview": "Anteprima: non si scrive nulla da nessuna parte",
+          "read": "Lettura: ERI porta dentro gli eventi dell'altro calendario; a quello non viene inviato nulla",
+          "preview": "Anteprima: all'altro calendario non viene inviato nulla, e in ERI non cambia nulla",
           "write": "Invia le modifiche di ERI",
           "both": "Bidirezionale, attivo"
         },
@@ -2501,7 +2501,7 @@
         "never_ran": "Non è ancora partito",
         "backoff": "In attesa prima del prossimo tentativo",
         "stale": "Questo collegamento non gira da un po'. La sincronizzazione potrebbe essere stata fermata dall'amministratore (kill switch) o il suo servizio essere spento. Non si è perso nulla; riparte da sola.",
-        "no_preview": "Fai un'anteprima per vedere cosa cambierebbe.",
+        "no_preview": "Accendi il collegamento e aspetta un'esecuzione: vedrai cosa cambierebbe un collegamento bidirezionale prima che venga inviato qualcosa.",
         "preview_of": "Anteprima {when}:",
         "plan": "sull'altro calendario verrebbe creato {c}, aggiornato {u}, eliminato {d}",
         "plan_held": "{n} in attesa di te (invitati o cancellazione grande)",
@@ -2510,7 +2510,7 @@
         "save": "Salva",
         "saved": "Salvato.",
         "preview": "Fai un'anteprima",
-        "preview_queued": "Anteprima attiva: la prossima esecuzione calcola cosa cambierebbe e non scrive nulla.",
+        "preview_queued": "Anteprima attiva: la prossima esecuzione calcola cosa cambierebbe sull'altro calendario e non invia nulla.",
         "go_live": "Attiva davvero",
         "live_on": "Attivo davvero: la prossima esecuzione applica le modifiche.",
         "back_to_preview": "Torna all'anteprima",
