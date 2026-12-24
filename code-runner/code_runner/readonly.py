@@ -827,9 +827,19 @@ def _docker_compose(rest: List[str]) -> None:
     sub, tail = rest[i], rest[i + 1:]
     if sub == "ps":
         return
+    if sub == "logs":
+        # a bounded read: `-f` never ends, anything else is a flag of the log view (the lines are the container's own output,
+        # as `docker logs`) or a service name
+        for a in tail:
+            if a in ("-f", "--follow") or _short_hits(a, "f"):
+                raise Unsafe("docker compose logs -f never ends")
+            if a.startswith("-") and not re.fullmatch(r"--(?:tail|since|until)=[A-Za-z0-9:._-]{1,30}|--tail|--since|--until|-n|--no-color|"
+                                                      r"--no-log-prefix|-t|--timestamps|-[0-9]+", a):
+                raise Unsafe(f"docker compose logs {a}")
+        return
     if sub == "config":
-        # without one of these it prints the interpolated .env values
-        if not any(a in ("--services", "--volumes", "--images", "--profiles") for a in tail):
+        # without one of these it prints the interpolated .env values (`-q` prints nothing: it only validates)
+        if not any(a in ("--services", "--volumes", "--images", "--profiles", "-q", "--quiet") for a in tail):
             raise Unsafe("docker compose config prints interpolated secrets")
         return
     raise Unsafe(f"docker compose {sub}")

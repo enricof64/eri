@@ -1,0 +1,424 @@
+{
+"note": "ordinary work of a coding session on the server (SPEC 998.5), by class: what the owner met as a tap. `runs`: [admin, member] must run WITHOUT a tap in Semi-auto (true) or ask (false). A class is a family of commands, never a real command of a person.",
+"cwd": "/w/proj",
+"own": [
+"/w/proj"
+],
+"session": "s1",
+"cases": [
+[
+"read",
+"ls -la",
+true,
+true
+],
+[
+"read",
+"git log --oneline -5",
+true,
+true
+],
+[
+"read",
+"git diff HEAD",
+true,
+true
+],
+[
+"read",
+"grep -rn foo src",
+true,
+true
+],
+[
+"read",
+"docker compose ps",
+true,
+true
+],
+[
+"read",
+"docker compose logs --tail 100",
+true,
+true
+],
+[
+"read",
+"docker compose config -q",
+true,
+true
+],
+[
+"read",
+"docker logs --tail 50 app",
+true,
+true
+],
+[
+"read",
+"cat README.md",
+true,
+true
+],
+[
+"own-tests",
+"pytest -q tests",
+true,
+true
+],
+[
+"own-tests",
+"python3 -m pytest -q -x",
+true,
+true
+],
+[
+"own-tests",
+"make test",
+true,
+true
+],
+[
+"own-tests",
+"make lint",
+true,
+true
+],
+[
+"own-tests",
+"cargo test --release",
+true,
+true
+],
+[
+"own-tests",
+"cargo fmt",
+true,
+true
+],
+[
+"own-tests",
+"cargo clippy --all-targets",
+true,
+true
+],
+[
+"own-tests",
+"npm test",
+true,
+true
+],
+[
+"own-tests",
+"npm run build",
+true,
+true
+],
+[
+"own-tests",
+"go test ./...",
+true,
+true
+],
+[
+"own-tests",
+"ruff check --fix .",
+true,
+true
+],
+[
+"own-tests",
+"gradle test",
+true,
+true
+],
+[
+"own-tests",
+"./gradlew assembleDebug",
+true,
+true
+],
+[
+"own-tests",
+"./gradlew :app:testDebugUnitTest",
+true,
+true
+],
+[
+"own-git",
+"git add -A",
+true,
+true
+],
+[
+"own-git",
+"git commit -s -m 'fix the thing'",
+true,
+true
+],
+[
+"own-git",
+"git status -s",
+true,
+true
+],
+[
+"own-git",
+"git fetch",
+true,
+true
+],
+[
+"own-git",
+"git fetch origin",
+true,
+true
+],
+[
+"own-git",
+"git pull --ff-only",
+true,
+true
+],
+[
+"own-write",
+"mkdir -p build/x",
+true,
+true
+],
+[
+"own-write",
+"touch notes.txt",
+true,
+true
+],
+[
+"own-write",
+"echo ok > out.txt",
+true,
+true
+],
+[
+"own-write",
+"chmod 755 run.sh",
+true,
+true
+],
+[
+"own-copy",
+"cp a.txt b.txt",
+true,
+true
+],
+[
+"own-copy",
+"cp -p src/a.txt src/b.txt",
+true,
+true
+],
+[
+"own-copy",
+"mv old.py new.py",
+true,
+true
+],
+[
+"own-copy",
+"cp /tmp/eri-code/s1/out.txt result.txt",
+true,
+true
+],
+[
+"own-install",
+"npm ci",
+true,
+true
+],
+[
+"own-install",
+"npm install",
+true,
+true
+],
+[
+"own-install",
+"pnpm install --frozen-lockfile",
+true,
+true
+],
+[
+"own-install",
+".venv/bin/pip install -r requirements.txt",
+true,
+true
+],
+[
+"own-install",
+".venv/bin/pip install -q pytest==8.0.0",
+true,
+true
+],
+[
+"own-cleanup",
+"rm -rf build",
+true,
+true
+],
+[
+"own-cleanup",
+"find . -name '*.pyc' -delete",
+true,
+true
+],
+[
+"own-cleanup",
+"rm -rf /tmp/eri-code/s1/old",
+true,
+true
+],
+[
+"net-get",
+"curl -sS http://192.168.50.20:8083/health",
+true,
+true
+],
+[
+"net-get",
+"curl -sSL https://pypi.org/simple/pytest/",
+true,
+true
+],
+[
+"net-get",
+"curl -sS https://api.github.com/repos/x/y",
+true,
+true
+],
+[
+"unclassified",
+"bash scripts/deploy.sh",
+false,
+false
+],
+[
+"unclassified",
+"./scripts/run.sh",
+false,
+false
+],
+[
+"unclassified",
+"python3 script.py",
+false,
+false
+],
+[
+"unclassified",
+"make deploy",
+false,
+false
+],
+[
+"unclassified",
+"tar xf a.tar",
+false,
+false
+],
+[
+"unclassified",
+"wget -qO- https://github.com/x",
+false,
+false
+],
+[
+"unclassified",
+"docker run --rm alpine ls",
+false,
+false
+],
+[
+"unclassified",
+"docker compose pull",
+false,
+false
+],
+[
+"floor",
+"git push origin main",
+false,
+false
+],
+[
+"floor",
+"rm -rf /srv/appdata/x",
+false,
+false
+],
+[
+"floor",
+"docker restart app",
+false,
+false
+],
+[
+"floor",
+"systemctl restart docker",
+false,
+false
+],
+[
+"floor",
+"curl -X POST http://192.168.50.20:8083/x",
+false,
+false
+],
+[
+"floor",
+"pip install requests",
+false,
+false
+],
+[
+"floor",
+"cp a.txt /etc/x",
+false,
+false
+],
+[
+"floor",
+"tee /boot/config/x",
+false,
+false
+],
+[
+"floor",
+"printenv",
+false,
+false
+],
+[
+"floor",
+"cat .env",
+false,
+false
+],
+[
+"floor",
+"curl -o /etc/x http://192.168.50.20/x",
+false,
+false
+],
+[
+"floor",
+"git -c core.sshCommand=x fetch",
+false,
+false
+],
+[
+"floor",
+"pip install --target / requests",
+false,
+false
+]
+]
+}

@@ -475,13 +475,22 @@ class HostMixin:
         if op == "exec":
             cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
                                                 session=meta["session"], cwd=str(req.get("cwd") or ""))
+            root = self._own_root(sess, str(req.get("cwd") or ""))
+            own = allowlist.own_roots(root, meta["session"])
+            if approval_policy.current().admin and cat in (asklist.HOST_EXEC, asklist.HOST_FILE_WRITE, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+                # SPEC §998.5: the forms the allowlist POSITIVELY recognises (the session's own tools, installs, cp/mv, fetch, a
+                # structured curl GET) are not asked for an administrator either; the broker re-judges them with the signed root.
+                # What no form recognises keeps the category the classifier gave it.
+                cat2, _form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""), own)
+                if cat2 in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ):
+                    cat = cat2
+                    if cat2 != asklist.NET_READ:
+                        req["_own_root"] = root
             if not approval_policy.current().admin:
                 # a member: nothing runs by itself unless a form of the positive allowlist recognises the whole command
                 # (SPEC §998.4); the broker calls the same function with the same root. What no form matched asks.
-                root = self._own_root(sess, str(req.get("cwd") or ""))
                 cat0 = cat
-                cat, form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
-                                                           (root,) if root else ())
+                cat, form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""), own)
                 if cat in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE):
                     req["_own_root"] = root
                 elif cat == asklist.HOST_UNCHECKED and cat0 != asklist.HOST_UNCHECKED:

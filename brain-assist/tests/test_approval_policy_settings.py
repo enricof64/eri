@@ -216,3 +216,37 @@ def test_the_non_admin_floor_is_in_both_clamps():
     assert S.effective_level("full_auto", "host_unchecked", {}, False) == "ask"
     assert S.effective_level("full_auto", "host_unchecked", {}, True) == "allow"
     assert S.effective_level("semi_auto", "host_unchecked", {"semi_auto": {"host_unchecked": "allow"}}, False) == "ask"
+
+
+# ── presets (SPEC §998.5) ────────────────────────────────────────────────────
+def test_quiet_is_the_default_preset_and_only_an_administrator_notices(client, world):
+    a = client.get("/v1/app/settings/approvals", headers=A).json()
+    b = client.get("/v1/app/settings/approvals", headers=B).json()
+    assert a["preset"] == b["preset"] == "quiet" == a["preset_default"] and set(a["presets"]) == {"quiet", "strict"}
+    assert a["effective"]["semi_auto"]["host_file_write"] == "ask" and a["effective"]["semi_auto"]["host_move"] == "ask"     # the owner's call, not a default
+    assert a["effective"]["semi_auto"]["host_exec"] == "ask" and a["effective"]["semi_auto"]["host_unchecked"] == "ask"      # the unclassified
+    assert a["effective"]["semi_auto"]["push_default"] == "ask" and a["effective"]["semi_auto"]["host_net_write"] == "ask"   # the floor
+    assert S.runner_policy("alice", True)["overrides"] == {} == S.runner_policy("bob", False)["overrides"]
+
+
+def test_strict_asks_like_classic_and_a_choice_over_a_preset_is_kept(client, world):
+    r = client.put("/v1/app/settings/approvals", json={"preset": "strict"}, headers=A)
+    assert r.status_code == 200 and r.json()["preset"] == "strict"
+    e = r.json()["effective"]["semi_auto"]
+    assert e["sandbox_risky"] == "ask" and e["push_branch"] == "ask" and e["host_write"] == "ask" and e["host_own"] == "allow"
+    assert r.json()["effective"]["full_auto"]["mcp_write"] == "ask" and r.json()["audit"][-1]["changes"][0]["level"] == "preset:strict"
+    # a choice that differs from the preset's cell is stored and wins: Strict says «ask», the administrator keeps «allow» for one cell
+    r = client.put("/v1/app/settings/approvals", json={"overrides": {"semi_auto": {"push_branch": "allow"}}}, headers=A)
+    assert r.json()["overrides"] == {"semi_auto": {"push_branch": "allow"}} and r.json()["effective"]["semi_auto"]["push_branch"] == "allow"
+    assert S.runner_policy("alice", True)["overrides"]["semi_auto"]["push_branch"] == "allow"
+    assert S.runner_policy("alice", True)["overrides"]["semi_auto"]["host_write"] == "ask"
+    # back to quiet: the cell equals the default again, nothing is left over of Strict
+    r = client.put("/v1/app/settings/approvals", json={"preset": "quiet"}, headers=A)
+    assert r.json()["preset"] == "quiet" and S.runner_policy("alice", True)["overrides"] == {}
+
+
+def test_a_bad_preset_is_refused_and_a_corrupt_one_is_an_error(client, world):
+    assert client.put("/v1/app/settings/approvals", json={"preset": "loud"}, headers=B).status_code == 422
+    assert client.put("/v1/app/settings/approvals", json={"preset": 3}, headers=B).status_code == 422
+    (world / "policy.json").write_text(json.dumps({"bob": {"preset": "loud"}}))
+    assert client.get("/v1/app/settings/approvals", headers=B).status_code == 503
