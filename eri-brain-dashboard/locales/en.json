@@ -11753,7 +11753,8 @@
           "vacation": "Vacation reply",
           "appearance": "Appearance",
           "import": "Import from a file",
-          "attachments": "Attachments"
+          "attachments": "Attachments",
+          "templates": "Templates"
         },
         "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
         "add_account": "Add an account",
@@ -12321,6 +12322,31 @@
         "link_ip_host": "A link goes to a bare number address ({detail}) instead of a site name.",
         "attachment_runs": "An attachment is a program or a file that can run ({detail}).",
         "attachment_double_extension": "An attachment hides a program behind a document name ({detail})."
+      },
+      "tpl": {
+        "off": "Templates are not switched on on this server.",
+        "loading": "Loading...",
+        "intro": "Short texts you reuse in replies. Nothing is sent from here.",
+        "none": "No template yet.",
+        "no_subject": "(no subject)",
+        "edit": "Edit",
+        "delete": "Delete",
+        "delete_confirm": "Delete this template?",
+        "new": "New template",
+        "name": "Name",
+        "subject": "Subject (optional)",
+        "body": "Text",
+        "save": "Save",
+        "cancel": "Cancel",
+        "vars": "Variables ERI fills in: {name} the person you write to, {date} today, {me} your name. Anything else is left as written.",
+        "insert_later": "Inserting a template into a message arrives with writing from this client.",
+        "err": {
+          "generic": "The template could not be saved: try again.",
+          "template_limit": "You reached the limit of templates: delete one first.",
+          "template_name": "A template needs a name of up to 80 characters.",
+          "template_body": "A template needs a text of up to 8000 characters.",
+          "template_subject": "The subject is too long."
+        }
       }
     }
   },

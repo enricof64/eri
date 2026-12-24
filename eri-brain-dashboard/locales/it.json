@@ -11873,7 +11873,8 @@
           "vacation": "Risposta automatica",
           "appearance": "Aspetto",
           "import": "Importa da file",
-          "attachments": "Allegati"
+          "attachments": "Allegati",
+          "templates": "Modelli"
         },
         "accounts_intro": "Ogni account è tenuto in diretta, indicizzato o copiato per intero. ERI fa solo ciò che consenti su ciascuno.",
         "add_account": "Aggiungi un account",
@@ -12442,6 +12443,31 @@
         "link_ip_host": "Un link va a un indirizzo numerico ({detail}) invece che al nome di un sito.",
         "attachment_runs": "Un allegato è un programma o un file che può essere eseguito ({detail}).",
         "attachment_double_extension": "Un allegato nasconde un programma dietro il nome di un documento ({detail})."
+      },
+      "tpl": {
+        "off": "I modelli non sono attivi su questo server.",
+        "loading": "Caricamento...",
+        "intro": "Brevi testi da riusare nelle risposte. Da qui non parte nulla.",
+        "none": "Nessun modello per ora.",
+        "no_subject": "(senza oggetto)",
+        "edit": "Modifica",
+        "delete": "Elimina",
+        "delete_confirm": "Eliminare questo modello?",
+        "new": "Nuovo modello",
+        "name": "Nome",
+        "subject": "Oggetto (facoltativo)",
+        "body": "Testo",
+        "save": "Salva",
+        "cancel": "Annulla",
+        "vars": "Variabili che ERI riempie: {name} la persona a cui scrivi, {date} oggi, {me} il tuo nome. Il resto resta com'è scritto.",
+        "insert_later": "Inserire un modello in un messaggio arriva con la scrittura da questo client.",
+        "err": {
+          "generic": "Non è stato possibile salvare il modello: riprova.",
+          "template_limit": "Hai raggiunto il limite di modelli: eliminane uno prima.",
+          "template_name": "Un modello ha bisogno di un nome fino a 80 caratteri.",
+          "template_body": "Un modello ha bisogno di un testo fino a 8000 caratteri.",
+          "template_subject": "L'oggetto è troppo lungo."
+        }
       }
     }
   },
