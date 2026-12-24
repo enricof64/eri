@@ -109,6 +109,7 @@ internal fun FinanceSettingsScreen(lock: AppLockController, close: () -> Unit) {
             TextButton(close) { Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2) }
             Text(stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.semantics { heading() })
             PrivacySettings(lock)
+            io.github.enricof64.eri.ui.account.LegalLinksRow()
         }
     }
 }

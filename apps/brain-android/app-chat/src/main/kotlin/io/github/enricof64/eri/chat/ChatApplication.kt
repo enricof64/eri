@@ -58,7 +58,7 @@ class ChatContainer(private val context: Context) {
     val http = brainHttpClient(observer = session::observe, spaces = spaces::headerFor)
     val repository = BrainRepository(profiles, http, spaces)
     /** Change token, log out, switch/remove profiles (core:network, shared with ERI Note). */
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val accounts = AccountManager(profiles, repository::verify, session, revokeToken = { server, token -> repository.authApi().logout(server, token) }) { server, code -> repository.redeemPairing(server, code).token }
     val history = ApiHistorySource(repository)
 
     /** Work that outlives a screen or a broadcast (push registration, notification actions). */

@@ -258,4 +258,6 @@
     <string name="server_connect">Collega</string>
     <string name="server_connected">Collegato</string>
     <string name="server_need_token">Incolla il token per provare questo indirizzo.</string>
+    <string name="about_privacy_policy">Informativa sulla privacy</string>
+    <string name="about_support">Assistenza</string>
 </resources>

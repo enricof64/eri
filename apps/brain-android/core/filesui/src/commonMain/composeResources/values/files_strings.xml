@@ -258,4 +258,6 @@
     <string name="server_connect">Connect</string>
     <string name="server_connected">Connected</string>
     <string name="server_need_token">Paste the token to test this address.</string>
+    <string name="about_privacy_policy">Privacy policy</string>
+    <string name="about_support">Support</string>
 </resources>

@@ -200,6 +200,23 @@ class AccountTest {
         assertNull(c.state.value.logout)
     }
 
+    @Test fun logoutAsksTheServerToRevokeTheTokenBeforeWipingIt() = runTest {
+        alice()
+        val revoked = mutableListOf<Pair<String, String>>()
+        val mgr = AccountManager(store, { _, _ -> Me(userId = "alice") }, watch, revokeToken = { server, token -> revoked += server to token; true })
+        mgr.logout("p-alice")
+        assertEquals(listOf("https://brain.example" to "sbmcp_alice_old"), revoked)
+        assertNull(store.token("p-alice"))
+    }
+
+    @Test fun logoutStillWipesWhenTheRevokeFails() = runTest {
+        alice()
+        val mgr = AccountManager(store, { _, _ -> Me(userId = "alice") }, watch, revokeToken = { _, _ -> throw BrainApiException(0, "network", "down") })
+        mgr.logout("p-alice")
+        assertNull(store.token("p-alice"))
+        assertNull(store.state.value.active)
+    }
+
     @Test fun unsyncedDataIsNeverDeletedByAPlainConfirm() = runTest {
         alice()
         val hooks = FakeHooks(3, false, true)

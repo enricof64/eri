@@ -109,6 +109,7 @@ import io.github.enricof64.eri.shared.profile.ProfileInvites
 import io.github.enricof64.eri.ui.OnboardingViewModel
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.ui.account.LegalLinksRow
 
 /**
  * Aggiunta di un profilo: server + token. Il token si verifica subito con
@@ -441,6 +442,7 @@ fun OnboardingScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+            LegalLinksRow(Modifier.padding(top = Space.sm))
         }
     }
 }

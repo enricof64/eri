@@ -30,7 +30,7 @@ class AutoContainer(private val context: Context) {
     val session = SessionWatch(profiles) { System.currentTimeMillis() }
     val http = brainHttpClient(observer = session::observe)
     val repository = BrainRepository(profiles, http)
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val accounts = AccountManager(profiles, repository::verify, session, revokeToken = { server, token -> repository.authApi().logout(server, token) }) { server, code -> repository.redeemPairing(server, code).token }
     /** New conversation of the history: the car call is saved there, so ERI Chat shows it afterwards. */
     val history = ApiHistorySource(repository)
 
