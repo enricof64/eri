@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import io.github.enricof64.eri.shared.profile.Profile
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -174,11 +175,22 @@ private fun Onboarding(app: FilesContainer, firstProfile: Boolean, back: (() -> 
         firstProfileTitle = stringResource(R.string.shell_title),
         firstProfileSubtitle = stringResource(R.string.shell_body),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+        compact = true,
+        // way 3, first on the screen so that it needs no scrolling: look around with invented files
+        headerAction = if (tryDemo != null) ({
+            Button(tryDemo, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
+        }) else null,
+        // the other ways in, each with a line that says who it is for; the form above is the ERI server with its own token
         extraAction = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                if (canImport) OutlinedButton({ importProfile.launch(Unit) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_eri_profile)) }
+                HorizontalDivider()
+                Text(stringResource(R.string.other_ways), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                if (canImport) {
+                    OutlinedButton({ importProfile.launch(Unit) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_eri_profile)) }
+                    Text(stringResource(R.string.use_eri_profile_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 OutlinedButton({ paste = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
-                if (tryDemo != null) OutlinedButton(tryDemo, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
+                Text(stringResource(R.string.paste_open_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     )

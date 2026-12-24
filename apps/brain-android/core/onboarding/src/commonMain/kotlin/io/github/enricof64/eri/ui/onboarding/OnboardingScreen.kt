@@ -131,6 +131,10 @@ fun OnboardingScreen(
     defaultServerUrl: String,
     /** Optional extra action under the QR button (e.g. "use the Second Brain profile"). */
     extraAction: (@Composable () -> Unit)? = null,
+    /** Shorter header (small orb, tight spacing) for an app whose sign-in screen has several ways in; the default layout is unchanged. */
+    compact: Boolean = false,
+    /** An action shown right under the subtitle, above the form (e.g. "Try with demo data", so it needs no scrolling). */
+    headerAction: (@Composable () -> Unit)? = null,
     /**
      * «Accedi con <provider>» (SPEC §94.6): this app's id in its redirect
      * `eri://oauth/callback/<app>` (`brain`, `chat`, `notes`, `tasks`). Null =
@@ -243,15 +247,15 @@ fun OnboardingScreen(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Space.xl, vertical = Space.xxl),
+                .padding(horizontal = Space.xl, vertical = if (compact) Space.lg else Space.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(Space.xl))
-            EriOrb(size = 112.dp, active = ui.verifying)
-            Spacer(Modifier.height(Space.xl))
+            Spacer(Modifier.height(if (compact) Space.sm else Space.xl))
+            EriOrb(size = if (compact) 64.dp else 112.dp, active = ui.verifying)
+            Spacer(Modifier.height(if (compact) Space.md else Space.xl))
             Text(
                 if (isFirstProfile) firstProfileTitle else stringResource(Res.string.onboarding_new_profile),
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
             )
             Spacer(Modifier.height(Space.sm))
             Text(
@@ -261,7 +265,11 @@ fun OnboardingScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(Space.xxl))
+            if (headerAction != null) {
+                Spacer(Modifier.height(Space.md))
+                headerAction()
+            }
+            Spacer(Modifier.height(if (compact) Space.lg else Space.xxl))
 
             val fieldColors = OutlinedTextFieldDefaults.colors(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,

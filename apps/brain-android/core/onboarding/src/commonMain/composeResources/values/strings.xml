@@ -163,6 +163,7 @@
     <string name="onboarding_err_oidc_no_browser">No browser available to open the sign-in page.</string>
     <string name="onboarding_err_oidc_other">Sign-in failed: %1$s</string>
     <string name="onboarding_err_token_rejected">The server rejected the token. Check that it is valid and not revoked.</string>
+    <string name="onboarding_err_cleartext">This server needs https. This app does not send plain http (it is only allowed in development builds on a private network). Use the server's https address.</string>
     <string name="onboarding_err_network">Server not reachable. Are you on the LAN or connected to the VPN? (%1$s)</string>
     <string name="onboarding_err_pairing_invalid">The link code expired or was already used: generate a new QR from the dashboard (valid for 5 minutes, once).</string>
     <string name="onboarding_err_not_found">The server does not know this address (404): it may not be updated yet.</string>

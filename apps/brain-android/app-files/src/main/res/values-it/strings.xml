@@ -28,4 +28,7 @@
     <string name="paste_wrong_host">Questo indirizzo non è un server ERI Files.</string>
     <string name="paste_error">Il server ha risposto con un errore.</string>
     <string name="files_sign_out">Esci dall\'account</string>
+    <string name="other_ways">Altri modi per accedere</string>
+    <string name="use_eri_profile_hint">Riusa l\'accesso di ERI Brain su questo telefono.</string>
+    <string name="paste_open_hint">Per un server in self-hosting o un account di servizio.</string>
 </resources>

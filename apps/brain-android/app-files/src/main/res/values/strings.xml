@@ -29,4 +29,7 @@
     <string name="paste_wrong_host">This address is not an ERI Files server.</string>
     <string name="paste_error">The server answered with an error.</string>
     <string name="files_sign_out">Sign out</string>
+    <string name="other_ways">Other ways to sign in</string>
+    <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
+    <string name="paste_open_hint">For a self-hosted server or a service account.</string>
 </resources>
