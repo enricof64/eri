@@ -11453,6 +11453,7 @@
         "goals": "Obiettivi e previsioni",
         "analysis": "Analisi",
         "legacy": "Viste classiche",
+        "roles": "Conti e ruoli",
         "flows_short": "Budget"
       },
       "person": {
@@ -11604,6 +11605,102 @@
         "conc": "Concentrazione: {name} è il {top1} del portafoglio, i primi tre il {top3}.",
         "back": "Torna ai titoli",
         "in_accounts": "Detenuto in"
+      }
+    },
+    "roles": {
+      "back": "Torna a Budget e cassa",
+      "intro": "Ogni conto ha un lavoro. Il ruolo decide quali soldi entrano nello spendibile, nella previsione e negli avvisi. Un conto può avere più ruoli.",
+      "edit": "Modifica i ruoli",
+      "edit_for": "Modifica i ruoli di {name}",
+      "save": "Salva i ruoli",
+      "clear": "Togli tutti i ruoli",
+      "cancel": "Annulla",
+      "several": "Con più ruoli il conto conta in ogni pool dei suoi ruoli e vince la classe di cassa più prudente.",
+      "pick_role": "Scegli almeno un ruolo, oppure togli tutti i ruoli.",
+      "role": {
+        "income": "Reddito",
+        "spending": "Spese",
+        "shared_household": "Casa condivisa",
+        "side_activity": "Attività",
+        "savings": "Risparmio",
+        "other": "Altro"
+      },
+      "meaning": {
+        "income": "i suoi accrediti definiscono il tuo periodo di paga e conta nella tua cassa spendibile",
+        "spending": "conta nella tua cassa spendibile",
+        "shared_household": "solo la tua quota arriva ai tuoi numeri",
+        "side_activity": "resta fuori dalla cassa spendibile e ha un registro a parte",
+        "savings": "conta come riserva, non come cassa spendibile",
+        "other": "resta fuori dai tuoi numeri finché non lo segni come spendibile"
+      },
+      "accounts": {
+        "title": "Conti e ruoli",
+        "sub": "I ruoli che hai confermato sono mostrati come etichette. Un suggerimento non è applicato finché non lo confermi.",
+        "empty": "Non ci sono ancora conti da configurare.",
+        "confirmed": "scelto da te",
+        "suggested": "suggerito, non applicato",
+        "none": "nessun ruolo",
+        "note": "Cambiare un ruolo ricalcola i numeri derivati. Non riscrive mai un movimento o un saldo e puoi tornare indietro."
+      },
+      "sug": {
+        "title": "Configurazione guidata",
+        "count_one": "{count} suggerimento",
+        "count_other": "{count} suggerimenti",
+        "count_many": "{count} suggerimenti",
+        "none": "Nessun suggerimento: ogni conto ha già i suoi ruoli o non ha un segnale chiaro.",
+        "conf": {
+          "high": "confidenza alta",
+          "medium": "confidenza media",
+          "low": "confidenza bassa"
+        },
+        "why": "Perché: {reasons}.",
+        "confirm": "Conferma",
+        "confirm_for": "Conferma i ruoli suggeriti per {name}",
+        "change": "Cambia",
+        "note": "Solo segnali locali e generici: crediti regolari, carta collegata, più titolari. L'attività secondaria la indichi tu."
+      },
+      "period": {
+        "title": "Periodo di paga",
+        "none": "Non c'è ancora un periodo di paga: servono gli accrediti di un conto di reddito.",
+        "range": "Dal {start} al {end}",
+        "left_one": "resta {count} giorno",
+        "left_other": "restano {count} giorni",
+        "left_many": "restano {count} giorni",
+        "basis": {
+          "schedule": "Ricavato dagli accrediti regolari dei tuoi conti di reddito.",
+          "fallback": "Un ripiego: non è stata trovata una paga regolare, quindi il periodo è una stima.",
+          "fixed": "Una regola fissa scelta da te."
+        },
+        "primary": "principale",
+        "next": "prossima {date}"
+      },
+      "pairs": {
+        "title": "Trasferimenti tra i tuoi conti",
+        "sub": "Quando i soldi escono da un tuo conto e arrivano in un altro, non sono né spesa né entrata. ERI abbina i due movimenti quando è possibile un solo abbinamento e ti chiede quando ce n'è più d'uno.",
+        "empty": "Nessun trasferimento tra i tuoi conti da rivedere.",
+        "account": "un conto",
+        "queue_one": "{count} da decidere",
+        "queue_other": "{count} da decidere",
+        "queue_many": "{count} da decidere",
+        "ambiguous": "più opzioni",
+        "ambiguous_note_one": "{count} abbinamento possibile. Non è abbinato nulla al posto tuo.",
+        "ambiguous_note_other": "{count} abbinamenti possibili. Non è abbinato nulla al posto tuo: scegli quello giusto.",
+        "ambiguous_note_many": "{count} abbinamenti possibili. Non è abbinato nulla al posto tuo: scegli quello giusto.",
+        "truncated": "Sono mostrate solo le prime opzioni.",
+        "option": "Opzione {n}",
+        "days_one": "a {count} giorno di distanza",
+        "days_other": "a {count} giorni di distanza",
+        "days_many": "a {count} giorni di distanza",
+        "confirm": "Sono una coppia",
+        "confirm_option": "Opzione {n}: questi due movimenti sono una coppia",
+        "refuse": "Non è una coppia",
+        "auto_h": "Abbinati da ERI",
+        "auto": "abbinato",
+        "not_pair": "Non è una coppia",
+        "confirmed_h": "Confermati da te",
+        "confirmed": "confermato",
+        "undo": "Annulla",
+        "note": "I due movimenti di una coppia restano fuori da entrate, spese, spendibile, budget, flussi e riserve. Una coppia che rifiuti non viene riproposta."
       }
     },
     "cash": {

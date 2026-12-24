@@ -78,3 +78,22 @@
 .fa-check input { width: 18px; height: 18px; accent-color: var(--fa-gold-fill); }
 .fa-fields input, .fa-fields select { background: var(--s2); color: var(--t1); border: 1px solid var(--line2); border-radius: var(--r-btn); padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box; }
 .fa-scroll { overflow-x: auto; }
+
+/* accounts and roles, own-transfer pairs */
+.fa-tabrow-end { display: inline-flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: var(--fa-gap); }
+.fa-tabrow-end .fa-asof { margin-bottom: 0; }
+.fa-accs, .fa-options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fa-acc-row { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.fa-acc-row:last-child { border-bottom: 0; }
+.fa-acc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.fa-acc-head .fa-occ-main { flex: 1 1 180px; }
+.fa-tagset { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fa-role-ed { padding: 12px; border-radius: var(--r-list); background: var(--s2); }
+.fa-role-ed fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fa-sug { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.fa-sug:last-child { border-bottom: 0; }
+.fa-sug-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fa-queue { padding: 10px 12px; border: 1px solid var(--line2); border-radius: var(--r-list); display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; list-style: none; }
+.fa-queue-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.fa-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.fa-ids { font-family: var(--font-mono); font-size: 11.5px; }

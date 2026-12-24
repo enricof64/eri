@@ -12,7 +12,7 @@ const TODAY = '2026-12-11';
 
 const addDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
 
-const ROLES = ['income', 'spending', 'shared_home', 'side_activity', 'savings'];
+const ROLES = ['income', 'spending', 'shared_household', 'side_activity', 'savings', 'other'];
 const ACC = [
   { id: 'c1', name: 'Salary account', roles: ['income'], origin: 'person' },
   { id: 'c2', name: 'Card account', roles: ['spending'], origin: 'person' },
@@ -22,7 +22,7 @@ const ACC = [
   { id: 'c6', name: 'Old current account', roles: [], origin: '' },
 ];
 const SUGGESTED = {
-  c3: { roles: ['shared_home'], confidence: 0.91, reasons: ['two holders', 'regular transfers from two people'] },
+  c3: { roles: ['shared_household'], confidence: 0.91, reasons: ['two holders', 'regular transfers from two people'] },
   c2: { roles: ['spending'], confidence: 0.94, reasons: ['settles your card', 'many small payments'] },
 };
 
