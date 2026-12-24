@@ -159,12 +159,18 @@ impl HttpTransport {
             head.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         head.push_str("\r\n");
-        let addr = (host.as_str(), port)
+        // every address the name resolves to, in order: `localhost` is often `::1` first and the server only on IPv4
+        let addrs: Vec<_> = (host.as_str(), port)
             .to_socket_addrs()
             .map_err(|_| err("dns"))?
-            .next()
-            .ok_or_else(|| err("dns"))?;
-        let s = TcpStream::connect_timeout(&addr, self.timeout).map_err(|_| err("connect"))?;
+            .collect();
+        if addrs.is_empty() {
+            return Err(err("dns"));
+        }
+        let s = addrs
+            .iter()
+            .find_map(|a| TcpStream::connect_timeout(a, self.timeout).ok())
+            .ok_or_else(|| err("connect"))?;
         s.set_read_timeout(Some(self.timeout))
             .map_err(|_| err("socket"))?;
         s.set_write_timeout(Some(self.timeout))
