@@ -148,8 +148,13 @@ impl Store {
             std::fs::create_dir_all(p)?;
         }
         let mut conn = Connection::open(&db_path)?;
+        // the busy handler first: nothing below may fail at once because another process (a CLI command, a snapshot) holds the file
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(PRAGMAS)?;
         crate::db::migrate(&mut conn)?;
+        // every write transaction takes the write lock when it BEGINs, so SQLite waits for it (busy_timeout) instead of failing a
+        // read-then-write upgrade at once, which is a case the busy handler never covers
+        conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         let s = Store {
             vols,
             conn: Mutex::new(conn),

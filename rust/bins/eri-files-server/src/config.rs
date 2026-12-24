@@ -41,6 +41,16 @@ pub struct Config {
     /// that may be open at once, per person and on the whole server. Each one reserves its declared size against quota and disk.
     pub max_open_uploads_person: usize,
     pub max_open_uploads: usize,
+    /// `ERI_FILES_REQUEST_TIMEOUT_SECS` (default 120): the longest a request that carries no body upload (a listing, a search,
+    /// a PROPFIND, a DELETE) may take before it is answered 503. Uploads (PUT, PATCH, POST) are not cut by it: they have the idle limit.
+    pub request_timeout_secs: u64,
+    /// `ERI_FILES_BODY_IDLE_SECS` (default 60): a request body that sends nothing for this long is aborted, so a stalled or
+    /// deliberately slow client cannot hold a connection (and a staging file) for ever.
+    pub body_idle_secs: u64,
+    /// `ERI_FILES_RUNTIME_THREADS` (default: the CPUs, between 2 and 16) and `ERI_FILES_BLOCKING_THREADS` (default 32): the async
+    /// workers and the pool for the blocking work (SQLite, file system).
+    pub runtime_threads: usize,
+    pub blocking_threads: usize,
     /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
     /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
     pub external_report: bool,
@@ -183,6 +193,17 @@ impl Config {
             max_open_uploads: usize::try_from(num("ERI_FILES_MAX_OPEN_UPLOADS", 128)?)
                 .unwrap_or(128)
                 .max(1),
+            request_timeout_secs: num("ERI_FILES_REQUEST_TIMEOUT_SECS", 120)?.max(1),
+            body_idle_secs: num("ERI_FILES_BODY_IDLE_SECS", 60)?.max(1),
+            runtime_threads: usize::try_from(num(
+                "ERI_FILES_RUNTIME_THREADS",
+                std::thread::available_parallelism().map_or(2, |n| n.get() as u64),
+            )?)
+            .unwrap_or(2)
+            .clamp(2, 64),
+            blocking_threads: usize::try_from(num("ERI_FILES_BLOCKING_THREADS", 32)?)
+                .unwrap_or(32)
+                .clamp(8, 512),
             thumb_workers: usize::try_from(num("ERI_FILES_THUMB_WORKERS", 2)?)
                 .unwrap_or(2)
                 .clamp(1, 4),
