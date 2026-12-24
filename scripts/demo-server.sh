@@ -81,8 +81,8 @@ case "${1:-}" in
   reset)
     # NIGHTLY. Order matters: the module rows first (their routes need the accounts), then the data, then seed again.
     seed_stream reset
+    cat scripts/demo-reviewer.py | core python - wipe
     seed_stream seed
-    cat scripts/demo-reviewer.py | core python - wipe >/dev/null
     ;;
   hard-reset)
     dc down -v --remove-orphans

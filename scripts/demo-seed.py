@@ -65,6 +65,7 @@ DEMO_TAG = "demo-seed"
 DOC_PREFIX = "demo/"
 
 FAMILY, ALICE, BOB = "demo-family", "demo-alice", "demo-bob"
+REVIEWER = "demo-reviewer"      # made by scripts/demo-reviewer.py, never by this file; seeded here only when it exists
 # (user_id, display name, kind, member of)
 USERS = [
     (FAMILY, "Family (demo)", "shared", []),
@@ -322,9 +323,10 @@ def ensure_users(api, users, say):
             say(f"account {uid} already there")
 
 
-def ingest_docs(api, say):
+def ingest_docs(api, say, reviewer=False):
     total = 0
-    for uid, doc_id, title, text in DOCS:
+    docs = list(DOCS) + ([(REVIEWER, d.replace("alice/", "reviewer/", 1), t, x) for u, d, t, x in DOCS if u == ALICE] if reviewer else [])
+    for uid, doc_id, title, text in docs:
         full = DOC_PREFIX + doc_id
         body = {"text": text, "source": DEMO_SOURCE, "title": title, "doc_id": full, "file_type": "text",
                 "user_id": uid, "content_hash": hashlib.sha256(text.encode()).hexdigest(),
@@ -335,14 +337,17 @@ def ingest_docs(api, say):
     say(f"{total} documents indexed in source '{DEMO_SOURCE}'")
 
 
-def add_memories(api, say, anchor=None):
+def add_memories(api, say, anchor=None, reviewer=False):
     added = 0
     mems, journal = list(MEMORIES), list(JOURNAL)
     if "build_world" in globals():       # the larger household: more memories and journal lines, same marker
         extra_m, extra_j = build_world(anchor or datetime.date.today())["brain"].values()
         mems += extra_m
         journal += extra_j
-    for uid in (ALICE, BOB, FAMILY):
+    if reviewer:                         # the review account is Alice's twin
+        mems += [(REVIEWER,) + m[1:] for m in mems if m[0] == ALICE]
+        journal += [(REVIEWER,) + j[1:] for j in journal if j[0] == ALICE]
+    for uid in (ALICE, BOB, FAMILY) + ((REVIEWER,) if reviewer else ()):
         have = [(m.get("memory") or "") for m in memories_of(api, uid)]
         for scope, text, category, tags in mems:
             if scope != uid or any(text in h for h in have):
@@ -389,7 +394,6 @@ def verify(api, say):
 # "skipped: <why>" and never stops the run. Everything goes through the public routes of the apps, as the person.
 
 MODULES = ["brain", "tasks", "contacts", "calendar", "notes", "chats", "mail"]
-PEOPLE = (ALICE, BOB)            # the personal modules (notes, chats, mail) belong to the two people
 GONE = (404, 501, 503)
 
 
@@ -397,10 +401,16 @@ class Skip(Exception):
     """A module whose backend this install does not run: said once, never fatal."""
 
 
-def _world(anchor=None):
+def _world(anchor=None, reviewer=False):
     if "build_world" not in globals():
         raise Skip("scripts/demo_world.py is not next to this file")
-    return build_world(anchor or datetime.date.today())
+    return build_world(anchor or datetime.date.today(), with_reviewer=reviewer)
+
+
+def reviewer_present(users):
+    """The review account exists, is ours (the demo e-mail marker) and is active: only then does it get its twin of the data."""
+    rec = {u["user_id"]: u for u in users}.get(REVIEWER)
+    return bool(rec and rec.get("active") is not False and is_marked_user(rec))
 
 
 def _ok(st, body, what, ok=(200, 201, 202, 204)):
@@ -526,7 +536,7 @@ def _rows(body, key):
 
 def seed_notes(api, world, say):
     made = 0
-    for uid in PEOPLE:
+    for uid in world["people"]:
         with Person(api, uid) as me:
             st, body = me.call("GET", "/v1/notes")
             if st in GONE or st in (403, 409):
@@ -543,7 +553,7 @@ def seed_notes(api, world, say):
 
 def seed_chats(api, world, say):
     made = 0
-    for uid in PEOPLE:
+    for uid in world["people"]:
         with Person(api, uid) as me:
             st, body = me.call("GET", "/v1/history/conversations")
             if st in GONE or st in (403, 409):
@@ -576,7 +586,7 @@ def _wait_phase(me, jid, phase, tries=180):
 
 def seed_mail(api, world, say):
     made = 0
-    for uid in PEOPLE:
+    for uid in world["people"]:
         mbox = world["mail"][uid]
         with Person(api, uid) as me:
             st, body = me.call("GET", "/v1/mail/import")
@@ -629,13 +639,13 @@ def export_world(world, out):
     return n + 1
 
 
-def seed_modules(api, modules, anchor, export_dir, say):
+def seed_modules(api, modules, anchor, export_dir, say, reviewer=False):
     """Run the chosen modules. Returns how many FAILED (a module this install does not run is a skip, not a failure)."""
     wanted = [m for m in modules if m in RUNNERS]
     if not wanted and not export_dir:
         return 0
     try:
-        world = _world(anchor)
+        world = _world(anchor, reviewer)
     except Skip as e:
         say(f"the other modules are skipped: {e}", warn=True)
         return 0
@@ -653,17 +663,17 @@ def seed_modules(api, modules, anchor, export_dir, say):
     return failed
 
 
-def reset_modules(api, modules, dry_run, say):
+def reset_modules(api, modules, dry_run, say, reviewer=False):
     """Remove what the module seeders made, by title / uid (never by guess). Contacts and mail archives have no
     delete route: the nightly job wipes their volumes (docs/operate/demo-server.md)."""
     try:
-        world = _world()
+        world = _world(None, reviewer)
     except Skip as e:
         say(f"the other modules are not reset: {e}", warn=True)
         return
     if "tasks" in modules:
         gone = 0
-        for uid in (ALICE, BOB, FAMILY):
+        for uid in world["people"] + [FAMILY]:
             st, body = api.call("GET", "mem0", f"/v1/tasks/?user_id={q(uid)}&done=all")
             if st != 200 or not isinstance(body, dict):
                 continue
@@ -681,7 +691,7 @@ def reset_modules(api, modules, dry_run, say):
             if not dry_run:
                 api.call("DELETE", "mem0", f"/v1/calendar/events/{q(e['uid'])}?user_id={q(e['owner'])}")
         say(f"calendar: {gone} events {'would be ' if dry_run else ''}removed")
-    for uid in PEOPLE:
+    for uid in world["people"]:
         if dry_run or not ({"notes", "chats"} & set(modules)):
             break
         try:
@@ -724,10 +734,11 @@ def seed(api, force=False, dry_run=False, say=None, modules=None, anchor=None, e
             f"write {len(MEMORIES)} memories and {len(JOURNAL)} journal entries, then run the modules: {', '.join(modules)}")
         return 0
     ensure_users(api, users, say)
-    ingest_docs(api, say)
-    add_memories(api, say, anchor)
+    rv = reviewer_present(users)
+    ingest_docs(api, say, rv)
+    add_memories(api, say, anchor, rv)
     ok = verify(api, say)
-    if seed_modules(api, modules, anchor, export_dir, say):
+    if seed_modules(api, modules, anchor, export_dir, say, rv):
         ok = False
     say("")
     say("Try it, in the terminal (the search of each person's own scope, with its sources):")
@@ -748,7 +759,7 @@ def reset(api, dry_run=False, say=None, modules=None):
         say("nothing to remove: no demo accounts")
         return 0
     # the modules first: their routes need the accounts still active
-    reset_modules(api, list(MODULES if modules is None else modules), dry_run, say)
+    reset_modules(api, list(MODULES if modules is None else modules), dry_run, say, reviewer_present(users))
     docs = mems = 0
     for u in present:
         uid = u["user_id"]
