@@ -21,6 +21,7 @@ pub mod scope;
 pub mod session;
 pub mod share;
 pub mod sharelinks;
+pub mod uploads;
 
 use auth::{Auth, Cred, Principal};
 use axum::body::Body;
@@ -50,6 +51,7 @@ pub struct App {
     /// Searches and folder pages that run at once (each is a short read; the bound is for a flood).
     pub queries: tokio::sync::Semaphore,
     pub media: Arc<media::Media>,
+    pub uploads: Arc<uploads::UploadGate>,
 }
 
 impl App {
@@ -107,6 +109,7 @@ impl App {
             shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             queries: tokio::sync::Semaphore::new(16),
             media: Arc::new(media::Media::new(cfg_thumb_workers, cfg_thumb_cache)),
+            uploads: Arc::default(),
         }
     }
 }

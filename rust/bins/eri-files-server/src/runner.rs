@@ -176,22 +176,9 @@ pub fn maintenance(a: &App, day: i64) {
             "maintenance done"
         );
     }
-    // abandoned resumable uploads (older than a day)
-    for (name, _) in a.store.volumes() {
-        if let Some(m) = a.store.meta_dir(&name)
-            && let Ok(rd) = std::fs::read_dir(m.join("tmp"))
-        {
-            for e in rd.flatten() {
-                let old = e
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|d| d > Duration::from_secs(86_400));
-                if old && e.file_name().to_string_lossy().starts_with("upl-") {
-                    let _ = std::fs::remove_file(e.path());
-                }
-            }
-        }
+    // abandoned resumable uploads: no activity for a day, both files together
+    let n = crate::uploads::sweep(&a.store, &a.uploads);
+    if n > 0 {
+        eri_obs::tracing::info!(removed = n, "abandoned uploads removed");
     }
 }
