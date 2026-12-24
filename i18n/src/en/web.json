@@ -7680,6 +7680,8 @@
   "tab.files.link_err_quota": "There are too many active links, or too much data in them. Revoke one and try again.",
   "tab.files.link_err_changed": "A file changed while the link was being made. Try again.",
   "tab.files.link_err_blocked": "The virus scan refused a file, so no link was made.",
+  "tab.files.link_err_scan_unavailable": "The virus scan is not available, so no link was made. Try again later, or ask the administrator of this server.",
+  "tab.files.link_err_unscanned": "A file is too big to be scanned for viruses, so no link was made.",
   "tab.files.link_err_bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
   "tab.files.link_err_too_big": "This selection is too big or has too many files for one link.",
   "tab.files.link_err_forbidden": "Only a person who manages this space can make a public link.",
