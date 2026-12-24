@@ -12,6 +12,7 @@ followed and a session that points elsewhere is refused), and plain HTTP is acce
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import dataclass
@@ -106,6 +107,10 @@ class JmapAdapter:
         u = self.cfg.session_url
         if _origin(u)[0] != "https" and not self.cfg.allow_http:
             raise B.MailError("mail.tls_required", "a JMAP server must be reached over https")
+        if not self.cfg.allow_http:                    # the same host policy as IMAP, at every new session (not for the loopback tests)
+            from .. import hostpolicy
+            parts = urlsplit(u)
+            await asyncio.to_thread(hostpolicy.pin, parts.hostname or "", parts.port or 443)
         base = u
         try:
             for _hop in range(4):                      # RFC 8620 §2.2: `/.well-known/jmap` redirects to the session resource

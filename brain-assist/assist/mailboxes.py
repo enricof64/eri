@@ -265,6 +265,21 @@ def merge_same_address(boxes: List[himalaya.Account]) -> List[himalaya.Account]:
     return out
 
 
+async def _host_refused(c: Dict[str, Any]) -> bool:
+    """The saved IMAP/SMTP host is re-checked every time the accounts are built (= when a mailbox connects), with the
+    policy of the «Test» button: a name that now resolves to a private/loopback/metadata address is dropped, so
+    nothing connects to it and no per-port answer can be read. See `mailclient/hostpolicy.py`."""
+    from .mailclient import hostpolicy
+    for host, port in ((c.get("imap_host"), c.get("imap_port") or 993), (c.get("smtp_host"), c.get("smtp_port") or 465)):
+        try:
+            p = int(port)
+        except (TypeError, ValueError):
+            p = 993
+        if host and await asyncio.to_thread(hostpolicy.refused, str(host), p):
+            return True
+    return False
+
+
 async def for_user(user: str, *, twins: bool = False, microsoft: bool = False) -> List[himalaya.Account]:
     """The mailboxes `user` may use: their connector ones, plus the legacy
     ones when they are the legacy owner. Default first. A mailbox that is linked twice (Google and IMAP, same
@@ -280,6 +295,8 @@ async def for_user(user: str, *, twins: bool = False, microsoft: bool = False) -
         secret = credential_for(c)
         if not (c.get("address") and secret and c.get("imap_host") and c.get("smtp_host")):
             continue                         # incomplete or not usable: the settings page says why
+        if await _host_refused(c):
+            continue                         # a host that leads to the install's own network: never contacted (same as unreachable)
         var = f"SB_MAIL_PW_{i}"
         triples.append((iid, c, var))
         boxes.append(himalaya.Account(name=iid, email=str(c.get("address") or ""),

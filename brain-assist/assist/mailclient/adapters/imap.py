@@ -19,6 +19,7 @@ import base64
 import hashlib
 import imaplib
 import re
+import socket
 import ssl
 import threading
 import time
@@ -171,15 +172,38 @@ class ImapConfig:
     own: str = ""                              # the mailbox's own address
 
 
+class _PinnedIMAP(imaplib.IMAP4):
+    def __init__(self, host: str, ip: str, port: int, timeout: float):
+        self._ip = ip
+        super().__init__(host, port, timeout=timeout)
+
+    def _create_socket(self, timeout):
+        return socket.create_connection((self._ip, self.port), timeout)
+
+
+class _PinnedIMAPS(imaplib.IMAP4_SSL):
+    def __init__(self, host: str, ip: str, port: int, ctx: ssl.SSLContext, timeout: float):
+        self._ip = ip
+        super().__init__(host, port, ssl_context=ctx, timeout=timeout)
+
+    def _create_socket(self, timeout):
+        sock = socket.create_connection((self._ip, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)       # the certificate is checked against the NAME
+
+
 def default_connect(cfg: ImapConfig) -> Any:
-    """A verified-TLS imaplib client. `ssl.create_default_context()` checks the certificate chain AND the host name."""
+    """A verified-TLS imaplib client. `ssl.create_default_context()` checks the certificate chain AND the host name.
+    The host is checked against `hostpolicy` at EVERY connection and the socket goes to the address that was checked
+    (no second resolution: DNS rebinding after the check cannot redirect it)."""
     if cfg.security not in ("tls", "starttls"):
         raise B.MailError("mail.tls_required", "plaintext IMAP is never used")
+    from .. import hostpolicy
+    ip = hostpolicy.pin(cfg.host, cfg.port)
     ctx = ssl.create_default_context()
     if cfg.security == "tls":
-        c = imaplib.IMAP4_SSL(cfg.host, cfg.port, ssl_context=ctx, timeout=60)
+        c = _PinnedIMAPS(cfg.host, ip, cfg.port, ctx, 60)
     else:
-        c = imaplib.IMAP4(cfg.host, cfg.port, timeout=60)
+        c = _PinnedIMAP(cfg.host, ip, cfg.port, 60)
         c.starttls(ssl_context=ctx)
     c.login(cfg.login, cfg.password)
     return c
