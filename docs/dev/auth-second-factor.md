@@ -1,6 +1,6 @@
 # Second factor for ERI: design
 
-Design note, 2026-12-24. Status: **proposal, nothing built.** Input: [`auth-surfaces.md`](auth-surfaces.md), whose main finding is that
+Design note, 2026-12-24. Status: **decided 2026-12-24: options A + C; the pure module (`brain_core.auth.second_factor`) is built, flags off; wiring follows.** Input: [`auth-surfaces.md`](auth-surfaces.md), whose main finding is that
 ERI implements **no login of its own**: people are authenticated by an identity provider (IdP) and ERI reads the result. This note
 therefore asks two different questions and keeps them apart:
 
@@ -19,8 +19,7 @@ Everything below is a default-off addition; with no setting changed, today's beh
 2. **Trust the IdP's factor when it proves one; ask only when it did not.** No double prompt for a person who just used a passkey.
 3. **Fail open for the owner, closed for strangers.** Every new check ships `off`; enforcement is a setting with a grace period and a
    break-glass; a lock-out never applies to the break-glass path.
-4. **Secrets sealed with the existing mechanism** (`connector_crypto`: AES-GCM, key from `MCP_SECRET_KEY(_FILE)`, rotation through the
-   `*_PREVIOUS` variables). No new key, no new dependency.
+4. **Secrets sealed with the existing mechanism** (`connector_crypto`: AES-GCM, key from `CONNECTOR_KEY(_FILE)`, rotation by adding a key line to the keyring). No new key, no new dependency.
 5. **Ids only in logs and audit.** Never a code, a secret, a recovery code, an otpauth URI.
 
 ## 2. Factors
