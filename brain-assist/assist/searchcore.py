@@ -11,6 +11,7 @@ every consumer shares. The adapter (`websearch.py`) wires the assistant's settin
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -146,3 +147,108 @@ class CapTracker:
         names = sorted(set(counts) | set(caps))
         return {"month": month,
                 "providers": {n: {"used": counts.get(n, 0), "cap": caps.get(n, 0)} for n in names}}
+
+
+# ── result cache ────────────────────────────────────────────────────────────
+def cache_key(lang: str, query: str, n: int) -> str:
+    """Identical normalised searches share one key: language + query (whitespace collapsed,
+    lower-cased) + count. A hash, so a stored file never holds the query text."""
+    norm = " ".join((query or "").split()).lower()
+    return hashlib.sha256(f"{(lang or '').strip().lower()}\x00{norm}\x00{int(n)}".encode("utf-8")).hexdigest()[:32]
+
+
+class JsonCacheFile:
+    """The persisted half of the cache: `{key: {"t": epoch, "r": response}}`, one atomic file."""
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def load(self) -> Dict[str, dict]:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def save(self, data: Dict[str, dict]) -> bool:
+        try:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self.path)
+            return True
+        except OSError:
+            return False
+
+
+def _dump(r: SearchResponse) -> dict:
+    return {"results": [dict(x) for x in r.results], "answers": list(r.answers),
+            "infoboxes": [dict(x) for x in r.infoboxes], "provider": r.provider}
+
+
+def _load(d: object) -> Optional[SearchResponse]:
+    if not isinstance(d, dict) or not isinstance(d.get("results"), list) or not d["results"]:
+        return None
+    try:
+        return SearchResponse(results=[{str(k): str(v) for k, v in x.items()} for x in d["results"]],
+                              answers=[str(x) for x in d.get("answers") or []],
+                              infoboxes=[{str(k): str(v) for k, v in x.items()} for x in d.get("infoboxes") or []],
+                              provider=str(d.get("provider") or ""))
+    except (AttributeError, TypeError):
+        return None
+
+
+class ResultCache:
+    """In-memory result cache with a small persisted copy. Only responses WITH results are
+    kept (an empty one is what triggers a fallback; an error is never a response). Bounded:
+    the oldest entries go first. A hit hands out a copy, so callers may edit the rows."""
+
+    def __init__(self, ttl_s: float, file: Optional[JsonCacheFile] = None, max_entries: int = 100,
+                 now_fn: Optional[Callable[[], float]] = None):
+        self.ttl_s, self.file, self.max_entries = float(ttl_s), file, max_entries
+        self.now = now_fn or (lambda: time.time())
+        self.hits = self.misses = 0
+        self._mem: Dict[str, dict] = {}
+        self._loaded = False
+
+    def _ensure(self) -> None:
+        if not self._loaded:
+            self._loaded = True
+            if self.file is not None:
+                self._mem = {k: v for k, v in self.file.load().items()
+                             if isinstance(v, dict) and isinstance(v.get("t"), (int, float))}
+
+    def get(self, key: str) -> Optional[SearchResponse]:
+        if self.ttl_s <= 0:
+            return None
+        self._ensure()
+        e = self._mem.get(key)
+        resp = _load(e.get("r")) if e else None
+        if e is None or resp is None or self.now() - e["t"] > self.ttl_s or e["t"] > self.now() + 60:
+            if e is not None:
+                self._mem.pop(key, None)
+            self.misses += 1
+            return None
+        self.hits += 1
+        return resp
+
+    def put(self, key: str, resp: SearchResponse) -> None:
+        if self.ttl_s <= 0 or not resp.results:
+            return
+        self._ensure()
+        t = self.now()
+        self._mem.pop(key, None)
+        self._mem[key] = {"t": t, "r": _dump(resp)}
+        for k in [k for k, v in self._mem.items() if t - v["t"] > self.ttl_s]:
+            del self._mem[k]
+        while len(self._mem) > self.max_entries:
+            del self._mem[next(iter(self._mem))]
+        if self.file is not None:
+            self.file.save(self._mem)
+
+    def stats(self) -> Dict[str, object]:
+        total = self.hits + self.misses
+        return {"hits": self.hits, "misses": self.misses, "hit_rate": round(self.hits / total, 3) if total else 0.0,
+                "entries": len(self._mem), "ttl_s": int(self.ttl_s)}

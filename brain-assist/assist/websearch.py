@@ -256,10 +256,30 @@ _warned: set = set()          # one warning per distinct value / month, never pe
 
 
 def reset_fallback() -> None:
-    """Forget the negative cache, the per-turn counts and the logged-once flags (tests)."""
+    """Forget the negative cache, the per-turn counts, the logged-once flags and the result cache (tests)."""
+    global _cache
+    _cache = None
     _down_until.clear()
     _turn_calls.clear()
     _warned.clear()
+
+
+_cache: Optional["searchcore.ResultCache"] = None
+
+
+def _cache_path() -> str:
+    return os.getenv("WEB_SEARCH_CACHE_STORE") or os.path.join(os.path.dirname(_store_path()) or ".",
+                                                               "web_search_cache.json")
+
+
+def _result_cache(s: Any) -> "searchcore.ResultCache":
+    """The process-wide result cache (SPEC §931). Holds a query HASH and public results, nothing per person."""
+    global _cache
+    ttl = max(0, int(getattr(s, "web_search_cache_ttl_s", 1800) or 0))
+    if _cache is None or _cache.file.path != _cache_path():
+        _cache = searchcore.ResultCache(ttl, searchcore.JsonCacheFile(_cache_path()))
+    _cache.ttl_s = float(ttl)
+    return _cache
 
 
 def _store_path() -> str:
@@ -326,7 +346,11 @@ def status(s: Any = None) -> Dict[str, Any]:
             return {}
         names = {n: cap_for(n, s, "primary" if n == provider_name(s) else "fallback") for n in PROVIDERS}
         snap = _tracker().snapshot({n: c for n, c in names.items() if c})
-        return {"month": snap["month"], "providers": snap["providers"]}
+        out: Dict[str, Any] = {"month": snap["month"], "providers": snap["providers"]}
+        c = _result_cache(s)
+        if c.ttl_s > 0:
+            out["cache"] = c.stats()
+        return out
     except Exception:  # noqa: BLE001 - a status page must not fail on a counter
         return {}
 
@@ -396,6 +420,20 @@ async def search(query: str, *, language: str = "", n: int = 6,
         raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
+    ck, cache = "", None
+    if provider is None:      # an explicitly chosen provider is a different question: not cached
+        cache = _result_cache(s)
+        ck = searchcore.cache_key(lang, q, n)
+        hit = cache.get(ck)
+        if hit is not None:
+            return hit      # no provider call, no counter, no per-turn spend
+    resp = await _search_uncached(q, lang, n, s, name, turn)
+    if cache is not None and resp.results:
+        cache.put(ck, resp)
+    return resp
+
+
+async def _search_uncached(q: str, lang: str, n: int, s: Any, name: str, turn: str) -> SearchResponse:
     err: Optional[SearchError] = None
     pcap = cap_for(name, s, "primary")      # 0 unless WEB_SEARCH_CAPS names it (SPEC §931)
     try:
