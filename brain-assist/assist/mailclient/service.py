@@ -867,6 +867,10 @@ def _msg_json(m: B.Message, box: Box, *, text: bool = True, quotes: bool = False
     out["list_id"] = m.headers.get("list-id", e.list_id)
     if text:
         out["text"], out["links_changed"] = body_of(m, collapse=not quotes)
+    from . import unsub
+    if unsub.enabled():                                  # M9 4: only a flag, and only whether the message offers a way out
+        o = unsub.offer(m.headers)
+        out["unsubscribe"] = bool(o["methods"] or o["link_only"])
     return out
 
 
@@ -903,6 +907,8 @@ async def thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]
             full = _msg_json(m, box)
             j.update(text=full["text"], links_changed=full["links_changed"], attachments=full["attachments"],
                      has_att=full["has_att"], has_html=full["has_html"])
+            if "unsubscribe" in full:
+                j["unsubscribe"] = full["unsubscribe"]
         else:
             j.update(text=None)
     return {"messages": msgs, "truncated": truncated, "stale": stale}

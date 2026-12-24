@@ -12507,6 +12507,38 @@
         "unknown": "Non è nei tuoi contatti.",
         "last": "ultimo contatto {date}",
         "notes": "{n} note"
+      },
+      "unsub": {
+        "open": "Non ricevere più queste e-mail",
+        "close": "Chiudi",
+        "working": "Un momento...",
+        "do_one_click": "Annulla l'iscrizione ora ({host})",
+        "one_click_note": "ERI dice a quel sito di toglierti, con una sola richiesta. Non parte nulla di questo messaggio.",
+        "do_mailto": "Scrivi a {to}",
+        "mailto_note": "ERI prepara un messaggio che leggi e invii tu.",
+        "link_only": "Il mittente offre solo una pagina web ({host}). ERI non la apre per te.",
+        "none": "Questo messaggio non offre un modo di annullare l'iscrizione che ERI possa usare.",
+        "result_done": "Fatto: {host} ha accettato la richiesta. Può servire qualche giorno perché smetta.",
+        "result_redirect": "{host} non ha confermato: ha risposto con un reindirizzamento. Non è stato fatto altro.",
+        "result_refused": "{host} ha rifiutato la richiesta. Potrebbe servire la pagina del mittente.",
+        "result_error": "{host} non ha risposto correttamente. Riprova più tardi.",
+        "draft_to": "Il messaggio andrà a {to}. Non parte nulla finché non premi Invia.",
+        "send": "Invia",
+        "cancel": "Annulla",
+        "sent": "Messaggio inviato a {to}.",
+        "undo": "Annulla invio",
+        "undone": "Il messaggio è stato fermato prima di partire.",
+        "undo_late": "Troppo tardi per annullare.",
+        "err": {
+          "generic": "Non è stato possibile: riprova.",
+          "unsubscribe_unavailable": "Questo messaggio non offre quel modo di annullare l'iscrizione.",
+          "unsubscribe_blocked": "L'indirizzo non è pubblico, quindi non è stato inviato nulla.",
+          "unsubscribe_bad_url": "Si usano solo indirizzi sicuri, quindi non è stato inviato nulla.",
+          "unsubscribe_disabled": "L'assistente per annullare le iscrizioni non è attivo su questo server.",
+          "reply_not_enabled": "L'invio da questa casella non è attivo.",
+          "send_off": "L'invio è spento su questo server.",
+          "rate": "Troppe richieste: riprova più tardi."
+        }
       }
     }
   },

@@ -23,6 +23,7 @@ import { createSettings } from './settings-ui.js';
 import { createFiling } from './filing-ui.js';
 import { hasInvite } from './invite.js';
 import { createAnswers } from './invite-answer.js';
+import { createUnsubs } from './unsub-ui.js';
 import { createCards } from './sender-card.js';
 import { hashNav } from './nav.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
@@ -68,6 +69,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     return f;
   });
   (source.flags ? source.flags() : Promise.resolve({})).catch(() => ({})).then(f => {
+    if (f.unsubscribe && source.unsubscribe) S.caps = { ...S.caps, unsubscribe: true };
     if (f.contacts) { S.caps = { ...S.caps, contacts: true }; if (S.thread && S.thread.messages) cards.load(S.thread, true); }
     if (!f.invites) return;
     S.caps = { ...S.caps, invites: true, inviteAnswers: !!f.inviteAnswers && !!source.inviteAnswer };
@@ -76,6 +78,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────
   const answers = createAnswers({ source, repaint: () => paintReading(), toast, t, win });
+  const unsubs = createUnsubs({ source, repaint: () => paintReading(), toast, t });
   const cards = createCards({ source, repaint: () => paintReading() });
   const acct = id => S.accounts.find(a => a.id === id);
   const visible = () => filterRows(S.rows, { account: S.account, view: S.view, unread: S.unread });
@@ -161,7 +164,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (S.thread && S.thread.error) { read.innerHTML = errorHtml(h, S.thread.error); return; }
     if (S.thread) {
       const keep = read.scrollTop;
-      read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, invites: S.invites, answers: answers.state, cards: cards.cards, htmlUrl: (m, id) => source.htmlUrl(m, id) });
+      read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, invites: S.invites, answers: answers.state, unsubs: unsubs.state, cards: cards.cards, htmlUrl: (m, id) => source.htmlUrl(m, id) });
       read.scrollTop = keep;
       if (S.caps.filing && source.filing) { if (!filingCtl) filingCtl = createFiling(read, { source, h, toast, hidden }); filingCtl.mount(); }
     }
@@ -444,6 +447,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (risky) { if (!win.confirm(t('mail.app.read.risky_confirm', { name: risky.dataset.risky }))) { e.preventDefault(); return; } risky.setAttribute('href', `${risky.getAttribute('href')}${risky.getAttribute('href').includes('?') ? '&' : '?'}confirm=true`); return; }
     if (el.dataset.expand) { if (S.open.has(el.dataset.expand) && el.getAttribute('aria-expanded') === 'true') { S.open = new Set([...S.open].filter(x => x !== el.dataset.expand)); paintReading(); } else expand(el.dataset.expand); return; }
     if (answers.click(el, S.thread)) return;
+    if (unsubs.click(el, S.thread)) return;
     if (el.dataset.quotes) { showQuotes(el.dataset.quotes); return; }
     if (el.dataset.viewmode) { S.viewMode = { ...S.viewMode, [el.dataset.mid]: el.dataset.viewmode }; paintReading(); return; }
     if (el.dataset.remote) {
