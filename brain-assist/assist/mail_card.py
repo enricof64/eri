@@ -190,6 +190,11 @@ ALTER TABLE mail_cards ADD COLUMN draft_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE mail_cards ADD COLUMN draft_rev INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX ix_mail_cards_due ON mail_cards(state, due_utc)
 """),
+    # ERI Mail M9 (1b): the answer to a calendar invitation rides on the card as ONE iCalendar REPLY part, fixed when the card is made
+    # (the person edits the words, never the part) and added to the message when it is built
+    _sqlite_migrate.Migration(5, "ical_reply", sql="""
+ALTER TABLE mail_cards ADD COLUMN ical TEXT NOT NULL DEFAULT ''
+"""),
 ]
 EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id", "thread_id", "from_addr", "due_utc", "retry_at", "tries", "draft_id"),
           "mail_send_policy": ("person", "account", "policy"),
@@ -341,10 +346,10 @@ def _pick_from(person: str, acc: himalaya.Account, want: Any) -> str:
 async def person_boxes(person: str) -> List[himalaya.Account]:
     """The person's OWN mailboxes that can send: the assistant's own mailbox is never one, and a Gmail
     connected through «Connect Google» sends only when the operator released writes and the person switched SENDING on for
-    that mailbox (ERI Mail M5, `mailclient/send/factory.py`)."""
+    that mailbox (ERI Mail M5, `mailclient/send/factory.py`); a Microsoft one likewise, and only when Microsoft granted the send permission."""
     from .mailclient.send import factory as _snd
-    boxes = [a for a in await mailboxes.for_user(person, twins=True)
-             if not himalaya.is_autoreply(a) and (a.source != "google" or _snd.gmail_send_allowed(person, a))]
+    boxes = [a for a in await mailboxes.for_user(person, twins=True, microsoft=True)
+             if not himalaya.is_autoreply(a) and _snd.may_send_from(person, a)]
     # ONE Gmail address sends through ONE door: when its Gmail-API mailbox may send, the IMAP twin of the same address is not
     # offered next to it (the person turned «send» on for the API one; two From entries would make the choice invisible)
     api = {mailboxes.address_key(a.email) for a in boxes if a.source == "google" and a.email}
@@ -378,6 +383,8 @@ def _row_view(r: sqlite3.Row, boxes: Optional[List[himalaya.Account]] = None) ->
     items = mail_attachments.load(r["attach_json"])
     if items:
         v["attachments"] = mail_attachments.view(items, r["session_id"])
+    if r["ical"]:
+        v["answer"] = True                                  # carries an iCalendar REPLY part (the person sees it as an answer to an invitation)
     if r["state"] == "sending" and r["send_at"]:
         v["undo_left_s"] = max(0.0, round(r["send_at"] - now, 1))
     if r["due_utc"]:
@@ -424,7 +431,7 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
 def create(person: str, conversation: str, acc: himalaya.Account, to: List[str], subject: str, body: str,
            in_reply_to: str = "", refs: str = "", cc: Optional[List[str]] = None,
            attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "",
-           from_addr: str = "") -> Dict[str, Any]:
+           from_addr: str = "", ical: str = "") -> Dict[str, Any]:
     """Store a draft card and return what the CLIENT gets (with the nonce). The
     model gets only the text of the tool result, never the nonce."""
     now = time.time()
@@ -433,11 +440,11 @@ def create(person: str, conversation: str, acc: himalaya.Account, to: List[str],
     try:
         c.execute("DELETE FROM mail_cards WHERE expires<?", (now,))
         c.execute("INSERT INTO mail_cards(id, person, conversation, nonce, account, to_json, cc_json, subject,"
-                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id, from_addr)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id, from_addr, ical)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (cid, person, conversation or "", nonce, acc.name, json.dumps(to), json.dumps(list(cc or [])), subject, body,
                    in_reply_to, refs, "draft", now, now, now + CARD_TTL_S,
-                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64], str(from_addr or "")[:320]))
+                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64], str(from_addr or "")[:320], str(ical or "")[:8000]))
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (cid,)).fetchone()
     finally:
         c.close()
@@ -473,6 +480,8 @@ def _build(acc: himalaya.Account, r: sqlite3.Row, files=None):
                                cc=json.loads(r["cc_json"]), files=files)
     # the SAME Message-ID for the same card and attempt: a retry or a «did it leave?» lookup can recognise it
     m.replace_header("Message-ID", message_id_for(acc, r["id"], r["attempt"]))
+    if r["ical"]:                                           # an answer to an invitation: the part calendar programs act on (RFC 6047)
+        m.add_alternative(r["ical"], subtype="calendar", params={"method": "REPLY"})
     if r["from_addr"] and r["from_addr"].lower() != (acc.email or "").lower():
         m.replace_header("From", r["from_addr"])
     return m
@@ -645,6 +654,8 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
                     acc, msg, authority=himalaya.mint_authority(person, acc.name, "card"), draft_id=draft_id,
                     thread_id=r["thread_id"])
                 rev += 1
+            elif acc.source == "microsoft":
+                raise ApiError(409, "mail.draft", "saving to Drafts is not available for a Microsoft mailbox yet")
             else:
                 await himalaya.save_draft(acc, msg, himalaya.mint_authority(person, acc.name, "card"))
             idempotency.settle(key, idempotency.DONE)

@@ -150,11 +150,11 @@ def test_the_invite_route_shows_the_event_of_an_ics_attachment_and_of_an_inline_
     # the Gmail API lists only parts that have a file name, so an inline-only part is not seen there (Gmail itself also sends invite.ics)
     assert get(client, f"/mailboxes/{GM.name}/messages/g:i1/invite").json() == {"invite": None}
     assert get(client, f"/mailboxes/{GM.name}/messages/g:m1/invite").json() == {"invite": None}              # a plain mail: no invite
-    assert get(client, "/features").json() == {"invites": True}
+    assert get(client, "/features").json() == {"invites": True, "invite_answers": False}
 
 
 def test_the_features_route_says_off_by_default_and_is_the_persons_own(client, env):  # noqa: F811
-    assert get(client, "/features").json() == {"invites": False}
+    assert get(client, "/features").json() == {"invites": False, "invite_answers": False}
     assert get(client, "/features", "sbmcp_all").status_code == 403
 
 

@@ -37,12 +37,27 @@ The full list with defaults is in [`env/brain-api-and-core.md`](env/brain-api-an
 When `MICROSOFT_MAIL_ENABLED=1` and a client id is set, the Accounts page of the ERI Mail web client offers **Connect Outlook.com or
 Microsoft 365**. The person gets a short code and a link to Microsoft's own page; they open it on any device, type the code and
 approve. ERI polls until Microsoft says it is done, then the mailbox appears in the list and reading starts (IMAP, XOAUTH2, read
-only: sending from a Microsoft mailbox is a later slice and is never offered before it exists). A work or school account whose
+only until you also switch sending on, see below). A work or school account whose
 administrator has not approved the app gets the **administrator-approval message in words**, in English or Italian, and nothing is
 connected.
 
 IMAP is pinned to `outlook.office365.com:993` and SMTP to `smtp.office365.com:587` in code: a bearer token is never sent to a host
 read from a setting or a row.
+
+## Sending from a Microsoft mailbox
+
+Sending is its own switch, several keys all have to be on, and any one of them off leaves the mailbox read only:
+
+1. Microsoft granted `SMTP.Send` for the account (the permission is asked later, on its own, from an account that already reads mail).
+2. The operator released writes from ERI Mail (`MAIL_CLIENT_WRITES`) and set `ERI_MAIL_SEND=live`. Unset is **not** enough for a
+   Microsoft mailbox, as for a Gmail one: it needs an explicit `live`.
+3. The person switched sending on for that mailbox in ERI Mail settings.
+
+The sender connects to `smtp.office365.com:587` only (pinned in code), upgrades with STARTTLS, signs in with XOAUTH2 and a token
+that holds the send permission alone, and does nothing without the person's own send click on the card. A send whose answer is
+lost is treated as possibly sent and is never repeated by itself. If the tenant has SMTP AUTH switched off, the person is told in
+words to ask the administrator (Exchange Online: `Set-CASMailbox -SmtpClientAuthenticationDisabled $false`). Saving to Drafts on a
+Microsoft mailbox is not available yet; whether Exchange files a copy of a message sent this way in Sent Items is not verified here.
 
 ## Entra (Azure) app registration checklist
 

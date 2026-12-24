@@ -5,6 +5,7 @@
  */
 import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
+import { failText } from './invite-answer.js';
 
 /** Does this message carry a calendar part? (the server names an inline one `invite.ics`) */
 export function hasInvite(m) {
@@ -50,7 +51,37 @@ export function inviteHtml(h, inv, ctx = {}) {
   ].filter(Boolean);
   const dlHtml = rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
   const notesHtml = note.map(n => `<p class="ma-muted">${escHtml(n)}</p>`).join('');
+  const answerHtml = ctx.answerOn ? answerBlockHtml(h, inv, ctx) : `<p class="ma-muted">${escHtml(h.t('mail.app.invite.answer_soon'))}</p>`;
   return `<section class="ma-invite${cancelled ? ' ma-invite-off' : ''}" aria-label="${escHtml(h.t('mail.app.invite.title'))}">` +
     `<div class="ma-invite-head">${icon('event')}<div><span class="ma-muted">${escHtml(h.t('mail.app.invite.title'))}</span><h3>${escHtml(inv.title || h.t('mail.app.invite.untitled'))}</h3></div></div>` +
-    `<dl class="ma-invite-dl">${dlHtml}</dl>${notesHtml}<p class="ma-muted">${escHtml(h.t('mail.app.invite.answer_soon'))}</p></section>`;
+    `<dl class="ma-invite-dl">${dlHtml}</dl>${notesHtml}${answerHtml}</section>`;
+}
+
+const RESP = ['accept', 'tentative', 'decline'];
+
+/** The answer controls (M9 1b). Only a plain request can be answered; the draft is read by the person before anything is sent. */
+export function answerBlockHtml(h, inv, ctx) {
+  const midHtml = escHtml(ctx.mid || '');
+  const a = ctx.answer;
+  if (inv.cancelled || (inv.method && inv.method !== 'REQUEST')) return '';
+  if (!a || a.phase === 'error') {
+    const errHtml = a && a.phase === 'error' ? `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(failText(h, a.error))}</span></p>` : '';
+    const btnsHtml = RESP.map(r => `<button type="button" class="ma-btn" data-inv="answer" data-resp="${escHtml(r)}" data-mid="${midHtml}">${escHtml(h.t(`mail.app.invite.do_${r}`))}</button>`).join('');
+    return `${errHtml}<div class="ma-invite-answer" role="group" aria-label="${escHtml(h.t('mail.app.invite.answer_label'))}">${btnsHtml}</div>`;
+  }
+  if (a.phase === 'making') return `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.invite.making'))}</p>`;
+  const c = a.card || {};
+  const to = (c.to || []).join(', ');
+  if (a.phase === 'review' || a.phase === 'sending') {
+    const busyHtml = a.phase === 'sending' ? ' aria-disabled="true"' : '';
+    return `<div class="ma-invite-review" role="group" aria-label="${escHtml(h.t('mail.app.invite.review'))}">` +
+      `<p><b>${escHtml(h.t(`mail.app.invite.do_${a.response}`))}</b></p>` +
+      `<p class="ma-muted">${escHtml(h.t('mail.app.invite.review_to', { to }))}</p>` +
+      `<p class="ma-muted">${escHtml(c.subject || '')}</p>` +
+      `<p><button type="button" class="ma-btn ma-primary" data-inv="send" data-mid="${midHtml}"${busyHtml}>${escHtml(h.t('mail.app.invite.send'))}</button> ` +
+      `<button type="button" class="ma-btn" data-inv="cancel" data-mid="${midHtml}"${busyHtml}>${escHtml(h.t('mail.app.invite.cancel'))}</button></p></div>`;
+  }
+  return `<p role="status">${escHtml(h.t('mail.app.invite.sent', { to }))} ` +
+    `<button type="button" class="ma-btn" data-inv="undo" data-mid="${midHtml}">${escHtml(h.t('mail.app.invite.undo'))}</button> ` +
+    `<button type="button" class="ma-btn" data-inv="dismiss" data-mid="${midHtml}">${escHtml(h.t('mail.app.invite.done'))}</button></p>`;
 }

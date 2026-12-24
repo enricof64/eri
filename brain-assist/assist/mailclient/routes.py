@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import attachment_files as af
+from .. import attachment_files as af, mailboxes
 from .. import attachment_gate, mail_attachments, mail_card, share_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
@@ -56,7 +56,7 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
           "available": bool(W.operator_released() and box.supported and not box.is_agent)}
     send = {"operator": W.operator_released(), "enabled": sett["send_enabled"], "mode": _sw.mode(box.acc),
             "signature": sett["signature"], "aliases": sett["aliases"], "undo_s": sett["undo_s"],
-            "available": bool(box.acc.source not in ("google", "microsoft") or (box.acc.source == "google" and W.operator_released() and sett["send_enabled"])) and not box.is_agent and not box.is_file}
+            "available": bool(box.acc.source not in ("google", "microsoft") or (W.operator_released() and sett["send_enabled"] and (box.acc.source == "google" or "send" in mailboxes.microsoft_can(box.user, box.acc.ref)))) and not box.is_agent and not box.is_file}
     aud = box.audience
     out: Dict[str, Any] = {
         "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": "file" if box.is_file else box.kind,
@@ -150,7 +150,7 @@ async def features(p: Principal = Depends(require_principal)):
     """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
     uid = _person(p)
     _rate(uid, "features", 60)
-    return {"invites": V.invites_enabled()}
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled()}
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/invite")

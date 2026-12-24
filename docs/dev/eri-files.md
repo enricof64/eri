@@ -49,7 +49,7 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **Resumable uploads keep a time.** `POST /v1/files/{space}/uploads` takes `path`, `size`, optional `hash` (BLAKE3, hex),
   `op_id`, `create_only` or `base_content_rev`, and optional `mtime_ns` (nanoseconds since the epoch, 0 to one day ahead,
   else 400): the committed file keeps that modification time. The import tool (`eri-files-migrate`,
-  `docs/operate/files-migration.md`) uses it so a copied tree keeps the dates of the source.
+  [operate/files-migration.md](../operate/files-migration.md)) uses it so a copied tree keeps the dates of the source.
   The parent folder must exist (409 `parent_missing`).
 - **Was it applied?** `GET /v1/files/{space}/ops/{op_id}` reads the stored result (`item`, `content_rev`, `place_rev`,
   `hash`, `deleted`) or answers 404 `unknown_op` with the retention floor (`op_result_floor`, `X-Op-Floor`; results are kept

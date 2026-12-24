@@ -131,6 +131,15 @@ async def _microsoft_rows(user: str) -> List[Dict[str, Any]]:
     return [r for r in _M["users"].get(user, []) if isinstance(r, dict) and r.get("id")]
 
 
+def microsoft_can(user: str, account_id: str) -> List[str]:
+    """What Microsoft's grant lets the mail client do on this account beyond reading (`["send"]`), from the registry the last
+    `for_user(microsoft=True)` loaded; [] when unknown (the safe answer)."""
+    for r in _M["users"].get(user, []):
+        if isinstance(r, dict) and str(r.get("id")) == account_id:
+            return [str(x) for x in (r.get("can") or [])]
+    return []
+
+
 def microsoft_name(account_id: str) -> str:
     return MICROSOFT_NAME_PREFIX + hashlib.sha256(account_id.encode()).hexdigest()[:6]
 

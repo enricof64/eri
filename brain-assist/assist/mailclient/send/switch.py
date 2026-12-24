@@ -38,7 +38,7 @@ def mode(acc: Any = None) -> str:
         return v
     if v:                                        # unknown value: closed
         return OFF
-    return OFF if (acc is not None and getattr(acc, "source", "") == "google") else LIVE
+    return OFF if (acc is not None and getattr(acc, "source", "") in ("google", "microsoft")) else LIVE
 
 
 def check(acc: Any = None) -> str:
