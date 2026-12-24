@@ -308,6 +308,8 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             await asyncio.to_thread(_reindex_step, st)             # a search index the code dropped or fell behind on: refilled, bounded per sync
             from .ai import smart                                  # the live smart inbox: triage of the new mail, BEFORE the rules so `ai_label` sees it
             await smart.scan_new(box, st)                          # (off unless both switches are on; never raises; at most 10 messages per sync)
+            from .ai import semindex                               # the opt-in semantic index: new mail only, a few at a time (off unless both switches are on; never raises)
+            await semindex.scan_new(box, st)
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
                 from . import rules_run
                 await rules_run.run_new(box, st)
