@@ -14,6 +14,8 @@ import io.github.enricof64.eri.finance.AccountSummary
 import io.github.enricof64.eri.finance.FinanceSection
 import io.github.enricof64.eri.finance.FinanceStatus
 import io.github.enricof64.eri.finance.FinanceTab
+import io.github.enricof64.eri.finance.cashflowEditable
+import io.github.enricof64.eri.finance.cashflowLayerVisible
 import io.github.enricof64.eri.finance.envelopesVisible
 import io.github.enricof64.eri.finance.visibleTabs
 import io.github.enricof64.eri.financeui.resources.*
@@ -21,10 +23,10 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-private fun tabLabel(tab: FinanceTab): String = stringResource(
+private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResource(
     when (tab) {
         FinanceTab.OVERVIEW -> Res.string.tab_overview
-        FinanceTab.CASHFLOW -> Res.string.tab_cashflow
+        FinanceTab.CASHFLOW -> if (budgetOn) Res.string.bg_tab_budget else Res.string.tab_cashflow
         FinanceTab.SPENDING -> Res.string.tab_spending
         FinanceTab.BENI -> Res.string.tab_beni
         FinanceTab.TOTALS -> Res.string.tab_totals
@@ -39,13 +41,19 @@ private fun tabLabel(tab: FinanceTab): String = stringResource(
 @Composable
 internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit) {
     val tabs = visibleTabs(status, scope, demo = session.demo)
+    // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it. Off: the tab is the existing Flows screen, unchanged.
+    val budgetOn = scope == FinanceSection.HOME && (session.demo || status?.cashflowLayerVisible() == true)
     var sel by rememberSaveable(scope.name) { mutableStateOf(tabs.first().name) }
     val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it) }, { sel = it.name }, Modifier.fillMaxWidth())
+        if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name }, Modifier.fillMaxWidth())
         when (current) {
             FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, extra = { NetWorthHistoryCard(session) })
-            FinanceTab.CASHFLOW -> CashflowScreen(session, envelopes = session.demo || status?.envelopesVisible() == true)
+            FinanceTab.CASHFLOW -> {
+                val envelopes = session.demo || status?.envelopesVisible() == true
+                if (budgetOn) BudgetZone(session, envelopes, editable = session.demo || status?.cashflowEditable() == true)
+                else CashflowScreen(session, envelopes)
+            }
             FinanceTab.SPENDING -> SpendingScreen(session)
             FinanceTab.BENI -> BeniScreen(session)
             FinanceTab.TOTALS -> FamilyScreen(session)

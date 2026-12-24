@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Budget zone (cash-flow layer): tab and its three views -->
+    <string name="bg_tab_budget">Budget</string>
+    <string name="bg_zone_month">This month</string>
+    <string name="bg_zone_cash">Cash and year</string>
+    <string name="bg_zone_flows">Flows</string>
+    <string name="bg_back">Back</string>
+    <string name="bg_estimate">estimate</string>
+
+    <!-- This month -->
+    <string name="bg_until_payday">Available until payday</string>
+    <string name="bg_per_day">per day · %1$d days</string>
+    <string name="bg_period_elapsed">%1$s of the period</string>
+    <string name="bg_shortfall">Short by %1$s</string>
+    <string name="bg_until_missing">Not available yet: ERI has no balance for your spending accounts.</string>
+    <string name="bg_pace_usual">Your usual spending until payday is %1$s</string>
+    <string name="bg_pace_left">that would leave %1$s</string>
+    <string name="bg_pace_short">that would be %1$s short</string>
+    <string name="bg_fallback_period">The pay period is a fallback, not a detected payday.</string>
+    <string name="bg_month_pool">Spendable this month</string>
+    <string name="bg_month_income">Expected income</string>
+    <string name="bg_locked_fixed">Fixed and recurring (locked)</string>
+    <string name="bg_locked_household">Shared household share (locked)</string>
+    <string name="bg_locked_reserves">Reserves (locked)</string>
+    <string name="bg_locked_goals">Goals (locked)</string>
+    <string name="bg_locked_debts">Debts (locked)</string>
+    <string name="bg_month_note">This is the plan of the month. The available amount looks at today\'s cash.</string>
+    <string name="bg_month_missing">No confirmed income yet, so the plan of the month is not available.</string>
+    <string name="bg_alloc_title">Allocation</string>
+    <string name="bg_alloc_rest">%1$s left</string>
+    <string name="bg_alloc_over">%1$s over the pool</string>
+    <string name="bg_alloc_pool">Pool of the month %1$s, flexible envelopes %2$s</string>
+    <string name="bg_alloc_more">Other envelopes</string>
+    <string name="bg_reg_title">Regularity</string>
+    <string name="bg_reg_counts">%1$d regular · %2$d drifting · %3$d at risk</string>
+    <string name="bg_reg_late">late: %1$d</string>
+    <string name="bg_reg_missing">missing: %1$d</string>
+    <string name="bg_reg_none">Nothing to judge yet.</string>
+    <string name="bg_roles_link">Accounts and roles</string>
+    <string name="bg_roles_link_hint">Each account has a job that decides what counts as spendable.</string>
+
+    <!-- Cash and year: forecast -->
+    <string name="bg_cash_title">Projected cash</string>
+    <string name="bg_days">%1$d days</string>
+    <string name="bg_horizon_desc">Show %1$d days</string>
+    <string name="bg_leg_median">median</string>
+    <string name="bg_leg_band">10 to 90 range</string>
+    <string name="bg_leg_lowest">lowest day</string>
+    <string name="bg_chart_desc_band">Projected balance of your spending accounts from %1$s to %2$s, with a 10 to 90 percent range. It starts at %3$s and ends at about %4$s. Lowest day %5$s, about %6$s.</string>
+    <string name="bg_chart_desc_line">Projected balance of your spending accounts from %1$s to %2$s, a single line without a range. It starts at %3$s and ends at about %4$s. Lowest day %5$s, about %6$s.</string>
+    <string name="bg_lowest">Lowest day: %1$s, about %2$s.</string>
+    <string name="bg_lowest_worst">In the worst case %1$s.</string>
+    <string name="bg_warn_may_dip">Your lowest day may dip below your buffer on %1$s.</string>
+    <string name="bg_warn_below_buffer">Your lowest day is below your buffer on %1$s.</string>
+    <string name="bg_warn_below_zero">Your cash may go below zero on %1$s.</string>
+    <string name="bg_first_below">First day under the buffer: %1$s (%2$s of the simulated cases).</string>
+    <string name="bg_no_bands">Only the central line is available: no simulated range.</string>
+    <string name="bg_forecast_basis">A projection from your bills, income and usual spending, not a promise.</string>
+    <string name="bg_earmarked">Earmarked for reserves: %1$s</string>
+    <string name="bg_table_show">Show as a table</string>
+    <string name="bg_table_hide">Hide the table</string>
+    <string name="bg_table_date">Date</string>
+    <string name="bg_table_low">Low</string>
+    <string name="bg_table_expected">Expected</string>
+    <string name="bg_table_high">High</string>
+    <string name="bg_table_row">%1$s: low %2$s, expected %3$s, high %4$s</string>
+
+    <!-- Cash and year: coming up, occurrences -->
+    <string name="bg_upcoming">Coming up</string>
+    <string name="bg_upcoming_empty">Nothing expected in the next weeks.</string>
+    <string name="bg_range">%1$s to %2$s</string>
+    <string name="bg_days_late">%1$d days late</string>
+    <string name="bg_paid_by_you">marked as paid by you</string>
+    <string name="bg_match_found">A movement looks like this payment.</string>
+    <string name="bg_mark_paid">Mark paid</string>
+    <string name="bg_skip">Skip</string>
+    <string name="bg_confirm_match">Confirm</string>
+    <string name="bg_reject_match">Not this one</string>
+    <string name="bg_undo">Undo</string>
+    <string name="bg_state_expected">expected</string>
+    <string name="bg_state_paid">paid</string>
+    <string name="bg_state_changed">amount changed</string>
+    <string name="bg_state_early">early</string>
+    <string name="bg_state_late">late</string>
+    <string name="bg_state_missing">missing</string>
+    <string name="bg_state_duplicate">paid twice</string>
+    <string name="bg_state_skipped">skipped</string>
+    <string name="bg_state_manual_paid">marked paid</string>
+    <string name="bg_state_suggested">match found</string>
+    <string name="bg_state_review">to review</string>
+
+    <!-- Cash and year: reserves, detected costs -->
+    <string name="bg_res_title">Reserves</string>
+    <string name="bg_res_note">For yearly and irregular costs. ERI does not move money.</string>
+    <string name="bg_res_so_far_total">Set aside so far %1$s</string>
+    <string name="bg_res_due">due %1$s · %2$s</string>
+    <string name="bg_res_row">so far %1$s · this payday %2$s</string>
+    <string name="bg_res_ahead">ready</string>
+    <string name="bg_res_on_track">on plan</string>
+    <string name="bg_res_behind">catching up</string>
+    <string name="bg_res_irregular">Irregular costs: %1$s a month</string>
+    <string name="bg_res_cap">cap %1$s</string>
+    <string name="bg_res_over_cap">above the cap</string>
+    <string name="bg_res_clear">Remove reserve</string>
+    <string name="bg_res_empty">No reserve yet. Accept a yearly cost below and set one up.</string>
+    <string name="bg_rec_title">Detected costs</string>
+    <string name="bg_rec_hint">Listed, never counted until you accept them.</string>
+    <string name="bg_rec_accept">Accept</string>
+    <string name="bg_rec_ignore">Ignore</string>
+    <string name="bg_rec_reserve">Set a reserve</string>
+    <string name="bg_rec_accepted">accepted</string>
+    <string name="bg_rec_sure">%1$s sure</string>
+    <string name="bg_rec_year">about %1$s a year</string>
+    <string name="bg_rec_next">next %1$s · %2$s</string>
+    <string name="bg_rec_empty">Nothing detected.</string>
+
+    <!-- Accounts, roles, pairing -->
+    <string name="bg_roles_title">Accounts and roles</string>
+    <string name="bg_roles_intro">Each account has a job: it decides what counts as spendable.</string>
+    <string name="bg_role_income">Income</string>
+    <string name="bg_role_spending">Spending</string>
+    <string name="bg_role_shared_household">Shared home</string>
+    <string name="bg_role_side_activity">Activity</string>
+    <string name="bg_role_savings">Savings</string>
+    <string name="bg_role_other">Other</string>
+    <string name="bg_role_none">no role yet</string>
+    <string name="bg_roles_suggestion">Suggestion</string>
+    <string name="bg_conf_high">high</string>
+    <string name="bg_conf_medium">medium</string>
+    <string name="bg_conf_low">low</string>
+    <string name="bg_roles_confirm">Confirm</string>
+    <string name="bg_roles_change">Change</string>
+    <string name="bg_roles_unassigned">Without a role</string>
+    <string name="bg_roles_pick_title">Roles of %1$s</string>
+    <string name="bg_roles_pick_hint">An account can have several roles; the most cautious one decides what counts.</string>
+    <string name="bg_roles_save">Save</string>
+    <string name="bg_roles_empty">No accounts to show.</string>
+    <string name="bg_pairs_title">Transfers between your accounts</string>
+    <string name="bg_pairs_intro">Both legs of a pair are left out of income and spending.</string>
+    <string name="bg_pairs_auto">Paired by ERI: %1$d</string>
+    <string name="bg_pairs_queue">To confirm</string>
+    <string name="bg_pairs_queue_row">%1$s · option %2$d, %3$d days apart</string>
+    <string name="bg_pairs_queue_more">Some options are not shown.</string>
+    <string name="bg_pairs_confirm">Pair these</string>
+    <string name="bg_pairs_confirmed">Confirmed pairs</string>
+    <string name="bg_pairs_unpair">Undo pairing</string>
+    <string name="bg_pairs_row">%1$s to %2$s · %3$s</string>
+    <string name="bg_pairs_none">No transfers to review.</string>
+
+    <!-- Confirming an edit -->
+    <string name="bg_edit_title">Confirm the change</string>
+    <string name="bg_edit_confirm">Confirm</string>
+    <string name="bg_edit_cancel">Cancel</string>
+    <string name="bg_edit_stale">The data changed in the meantime. This is what would happen now.</string>
+    <string name="bg_edit_needs_card">This account asks you to approve every plan change from the chat with ERI.</string>
+    <string name="bg_edit_off">This change is not available right now.</string>
+    <string name="bg_edit_error">The change did not go through. Try again.</string>
+    <string name="bg_edit_invalid">Not accepted: %1$s</string>
+    <string name="bg_edit_saved">Saved</string>
+    <string name="bg_edit_dismiss">OK</string>
+    <string name="bg_earmark">Earmark on savings</string>
+    <string name="bg_earmark_title">Earmark for %1$s</string>
+    <string name="bg_earmark_amount">Amount (0 removes it)</string>
+    <string name="bg_earmark_account">Savings account</string>
+    <string name="bg_earmark_hint">Only a label: no money moves.</string>
+    <string name="bg_earmark_ok">Continue</string>
+</resources>
