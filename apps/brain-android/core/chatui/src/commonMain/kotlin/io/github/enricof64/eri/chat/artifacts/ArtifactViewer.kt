@@ -146,6 +146,7 @@ private fun ViewerBar(platform: ArtifactViewerPlatform, state: ArtifactViewerSta
             IconButton(onClick = onCopy, enabled = state.canExport) { Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.artifact_copy)) }
             IconButton(onClick = onShare, enabled = state.canExport) { Icon(Icons.Rounded.Share, stringResource(Res.string.artifact_share)) }
             IconButton(onClick = onSave, enabled = state.canExport) { Icon(Icons.Rounded.Download, stringResource(Res.string.artifact_save)) }
+            actions.share?.let { ArtifactShareAction(it, state) }
             actions.onSendToCode?.let { send ->
                 IconButton(onClick = send, enabled = state.ref != null) { Icon(Icons.Rounded.Terminal, stringResource(Res.string.artifact_to_code)) }
             }

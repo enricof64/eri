@@ -524,6 +524,7 @@ fun ChatHome(
         onPreviewCrashed = { artifacts.previewCrashed(crashedText) },
         fileBytes = artifacts::fileBytes,
         onSendToCode = sendToCode,
+        share = artifacts.share,
         // #354: a follow-up tapped in an OpenUI card is sent as if typed
         onCardMessage = { m ->
             when (m) {
