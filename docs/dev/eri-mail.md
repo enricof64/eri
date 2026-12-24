@@ -3,7 +3,7 @@
 The owner chose option B (2026-12-23): Rust owns the mail store and `/v1/mail`; Python stays for the AI only (triage, summaries, drafts,
 agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_plans/audit-20261219/eri-mail-rust-eval-20261223.md`,
 `eri-mail-rust-g1-20261223.md`. The HTTP contract and the golden fixtures are `docs/dev/eri-mail-core-contract.md` and
-`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` is only an optional cross-check).
+`shared/mail-golden/` (written by the M2a work; `materialise.py` is only an optional cross-check).
 
 ## State of this slice
 
@@ -12,11 +12,11 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 | `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
 | `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
 | writer | store creation, `upsert` with conversation grouping, `conv` maintenance, FTS index, schema migrations (invented copies only): in the library, not in `serve` |
-| not yet | sync adapters (IMAP/Gmail/JMAP), outbox, semantic search, `live` mailbox mode, rate limits, the writer behind HTTP |
+| not yet (in the mail store core) | sync adapters (IMAP/Gmail/JMAP), semantic search, `live` mailbox mode, the writer behind HTTP. The outbox and the rate limits exist, in the separate send crate (see [Sending](#sending-crateseri-mail-send-m5)) |
 | golden | `bins/eri-mail/tests/golden.rs` replays all 54 steps of `shared/mail-golden/expected.json` over HTTP: 54 pass. It works on a copy of the fixture stores because the pin steps write. |
 
 The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
-separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
+separate read-write connection. There is no DDL against a mailbox store in this slice (the outbox has its own `outbox.db`, created by the send crate, see below); the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
 and `fts.db` is attached `mode=ro`.
 
 The golden stores are now built **by the Rust writer** inside the test (`eri_mail_core::fixture::build_golden_stores` from
@@ -93,7 +93,7 @@ rule of `rust.md`.
 4. The migration numbers continue the Python ones (1 base, 2 conversations) and the format stays readable by the Python oracle until the
    Python store is removed.
 5. **No DDL against any real mailbox until the core is reviewed and the owner gives the go for the real stores.** Until then everything runs
-   on invented copies. This slice contains no DDL at all: the stores are opened with `SQLITE_OPEN_READ_ONLY`.
+   on invented copies. The mailbox stores are opened with `SQLITE_OPEN_READ_ONLY` and nothing here runs DDL on one; the only DDL that runs is on invented copies in tests and on the outbox's own `outbox.db`.
 
 ## Trust and placeholders
 

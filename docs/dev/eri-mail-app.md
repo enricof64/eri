@@ -2,7 +2,7 @@
 
 ERI Mail is a phone app for the mail that the ERI server already holds. This page is the architecture of the first phone slice
 (roadmap `docs/design/2026-12-eri-mail-roadmap.md`, row M4, part **a**: read and triage, Android first). It follows ERI Files and ERI Finance:
-a contract module, a shared UI module, an Android host, a catalog entry released as a dev pre-release (`mail-vX.Y.Z`, Obtainium `^eri-mail-`). Every name, address and message in the
+a contract module, a shared UI module, an Android host, a catalog entry released as a dev pre-release (tag `mail-vX.Y.Z`; the Obtainium filter `^eri-mail-` applies to the asset name, `eri-mail-<version>.apk`, not to the tag). Every name, address and message in the
 tests, the demo and the screenshots is invented (`alice`, `bob`, `example.org`).
 
 **State.** Android: built and tested against a fake backend. iOS: `:core:mail` and `:core:mailui` compile for `iosArm64` and
@@ -89,8 +89,7 @@ en and it keys in step. `:app-mail`: the lock default, the manifest, `FLAG_SECUR
 
 ## Catalog, CI and release
 
-`.github/android-apps.json` has the entry `eri-mail` with `release: false` and `github_release: false`: the PR builds and tests it (module `:app-mail`), `android-release.yml` does not plan it
-(no first release is cut by `apps=auto`), so it is available the day the owner flips `github_release` and does not run before. `ios-compile-linux.yml` lists `mail mailui` among the modules it compiles.
+`.github/android-apps.json` has the entry `eri-mail` with `release: true`: the PR builds and tests it (module `:app-mail`) and `android-release.yml` plans it. `mail-v0.1.0` exists as a **pre-release** (the dev channel: with «Include prereleases» off in Obtainium nobody receives it; the stable channel needs the promote workflow, `android-promote.yml`). `ios-compile-linux.yml` lists `mail mailui` among the modules it compiles.
 
 ## Not done (next, in order)
 
