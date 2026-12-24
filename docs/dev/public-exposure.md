@@ -169,6 +169,10 @@ ERI cannot enforce these alone; the operator does, and verifies with the script.
   no mounts, and tries a list of host:port targets you give it (a LAN host, the bridge gateway, the host's own address, the services
   of the private bus, an IPv6 target). It prints PASS or FAIL for each, a positive control for the proxy upstream, and exits
   non-zero on any FAIL; if nothing is reachable at all, including the control, it says INCONCLUSIVE rather than PASS.
+  **Host firewall rules are often per container (name or address), not per network.** To test a real policy, give the throwaway the
+  name that those rules already cover, the same as the service (`--name NAME`, alias `--container-name`; the script refuses if a
+  container with that name exists, and removes only its own, by exact name). Without `--name` the probe has a random name and may
+  fall outside the rules, which shows up as **false FAILs**.
 * **In CI**, the image smoke test runs the gateway the way the profile says (read-only root, a read-only bundle mount, no capabilities,
   no-new-privileges, no test switch) so a change that needs more fails before it ships.
 
