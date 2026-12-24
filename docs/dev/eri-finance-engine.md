@@ -515,9 +515,9 @@ python3 ../shared/finance-engine-golden/gen.py --check
 of [rust.md](rust.md): a pinned `rust:alpine` build stage, then `scratch` with a
 static musl binary, user `10001`, `HEALTHCHECK` on `--health`. Its entry in
 `.github/images.json` makes CI build and smoke-test the image (offline, read-only
-root, no capabilities); no compose file of a deployment references it.
+root, no capabilities); the repository compose has it as the `finance-engine` profile, see [the operator page](../operate/finance-engine.md).
 
-A sketch of the sidecar (placeholders, not a deployment; a real one pins the image
+The sidecar is in `docker-compose.yml` (profile `finance-engine`). A sketch with placeholders (a real deployment pins the image
 by digest, see [pinning.md](pinning.md)):
 
 ```yaml
