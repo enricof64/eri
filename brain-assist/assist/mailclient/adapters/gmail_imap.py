@@ -403,6 +403,7 @@ class GmailImapAdapter(ImapAdapter):
     # No "id_listing": the service would diff a whole folder's ids on every sync. Removals are found cheaper here: a label change
     # is a CONDSTORE `updated`, an expunge breaks the message count and makes `changes` ask for a reset (see `changes`).
     caps = B.CAPS_READ | {"labels", "meta_by_id"}
+    _idle_ok = False                                 # it reads one «All Mail» folder under a connection cap: no second, idle one
 
     def __init__(self, user: str, account_id: str, *, email: str = "", mechanism: str = "XOAUTH2",
                  rate_per_s: float = DEFAULT_RATE, token_provider: Optional[Callable[[bool], Awaitable[str]]] = None,

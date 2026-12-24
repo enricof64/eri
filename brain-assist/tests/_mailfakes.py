@@ -190,6 +190,18 @@ class FakeImap:
         self.slow_s = 0.0               # seconds each FETCH takes
         self.fetches = []               # the uid set of every FETCH, to count round trips
         self._n_fetch = self._n_status = 0
+        # "sync knobs" (M3): what a server may announce and do while a client waits. All off by default, so `capability()`
+        # still says `IMAP4rev1 UIDPLUS` and a client that never asks for more sees the server it always saw.
+        self.caps_extra = ()            # e.g. ("IDLE", "ENABLE", "CONDSTORE", "QRESYNC"): appended to CAPABILITY
+        self.idle_events = []           # what each IDLE answers, in order: True = «something changed», False = quiet timeout
+        self.idle_drop = 0              # the Nth IDLE (1-based) loses the connection (imaplib.IMAP4.abort)
+        self._n_idle = 0
+        self.idle_seconds = []          # the wait each IDLE was asked for
+        self.modseq = 1                 # the server-wide HIGHESTMODSEQ; every flag change or expunge made through the helpers bumps it
+        self.msg_modseq = {}            # (folder, uid) -> modseq of its last change
+        self.vanished_log = []          # (modseq, folder, uid) of expunges made through `expunge_msg`
+        self._pending_vanished = []
+        self.enabled = []               # what the client ENABLEd
 
     def add(self, folder, uid, raw, flags=("\\Seen",)):
         self.folders[folder]["msgs"][uid] = (raw, list(flags))
@@ -204,7 +216,39 @@ class FakeImap:
 
     def capability(self):
         self.log.append("CAPABILITY")
-        return "OK", [b"IMAP4rev1 UIDPLUS"]
+        return "OK", [" ".join(("IMAP4rev1", "UIDPLUS") + tuple(self.caps_extra)).encode()]
+
+    # ── server-side changes made «by someone else» (another client), and the CONDSTORE/QRESYNC/IDLE side of the server ──
+    def change_flags(self, folder, uid, flags):
+        raw, _old = self.folders[folder]["msgs"][uid]
+        self.folders[folder]["msgs"][uid] = (raw, list(flags))
+        self.modseq += 1
+        self.msg_modseq[(folder, uid)] = self.modseq
+
+    def expunge_msg(self, folder, uid):
+        del self.folders[folder]["msgs"][uid]
+        self.modseq += 1
+        self.vanished_log.append((self.modseq, folder, uid))
+
+    def enable(self, cap):
+        self.log.append("ENABLE " + cap)
+        self.enabled.append(cap)
+        return "OK", [b"ENABLED"]
+
+    def response(self, code):
+        if code.upper() == "VANISHED":
+            out, self._pending_vanished = self._pending_vanished, []
+            return code, ([("(EARLIER) " + ",".join(str(u) for u in out)).encode()] if out else [None])
+        return code, [None]
+
+    def idle_wait(self, seconds):
+        self.log.append("IDLE")
+        self._n_idle += 1
+        self.idle_seconds.append(seconds)
+        if self.idle_drop and self._n_idle == self.idle_drop:
+            import imaplib
+            raise imaplib.IMAP4.abort("socket error: EOF")
+        return bool(self.idle_events.pop(0)) if self.idle_events else False
 
     def noop(self):
         self.log.append("NOOP")
@@ -232,7 +276,8 @@ class FakeImap:
         n = len(f["msgs"])
         un = sum(1 for _r, fl in f["msgs"].values() if "\\Seen" not in fl)
         nxt = (max(f["msgs"]) + 1) if f["msgs"] else 1
-        return "OK", [f'"{name.strip(chr(34))}" (MESSAGES {n} UIDNEXT {nxt} UIDVALIDITY {f["uv"]} UNSEEN {un})'.encode()]
+        ms = f" HIGHESTMODSEQ {self.modseq}" if "HIGHESTMODSEQ" in items.upper() else ""
+        return "OK", [f'"{name.strip(chr(34))}" (MESSAGES {n} UIDNEXT {nxt} UIDVALIDITY {f["uv"]} UNSEEN {un}{ms})'.encode()]
 
     def select(self, name, readonly=False):
         self.log.append("EXAMINE" if readonly else "SELECT")
@@ -297,6 +342,18 @@ class FakeImap:
         if cmd == "SEARCH":
             hits = [str(u) for u, (raw, fl) in sorted(f["msgs"].items()) if self._match(list(args), raw, fl, u)]
             return "OK", [" ".join(hits).encode()]
+        if cmd == "FETCH" and "CHANGEDSINCE" in str(args[1]):
+            since = int(re.search(r"CHANGEDSINCE (\d+)", str(args[1])).group(1))
+            hi = int(str(args[0]).split(":")[-1])
+            self.fetches.append(["changedsince", since])
+            if "VANISHED" in str(args[1]):
+                self._pending_vanished = [u for ms, fo, u in self.vanished_log if fo == self.selected and ms > since]
+            out = []
+            for n, (u, (_raw, fl)) in enumerate(sorted(f["msgs"].items()), 1):
+                m = self.msg_modseq.get((self.selected, u), 0)
+                if u <= hi and m > since:
+                    out.append(f"{n} (UID {u} FLAGS ({' '.join(fl)}) MODSEQ ({m}))".encode())
+            return "OK", out
         if cmd == "FETCH":
             uids = [int(x) for x in str(args[0]).split(",") if x]
             spec = str(args[1])

@@ -27,7 +27,7 @@ placeholder people.
 | Agent side | tools `mail_accounts`, `mail_search`, `mail_read`, `mail_show`, `mail_triage`, `mail_send` (card only for a person's mailbox), attachment tools through the sandbox (§844); triage noise filter (§820); assistant mailbox profiles and auto-reply (§845); owner intake that files forwarded documents and proposes portfolio transactions (§858); scheduled mail delivery (§899) | `brain-assist/assist/mail_*.py`, `tools/mail*.py` |
 | Tests | 30 Python test files (~10k lines, ~620 test functions), golden files for rule compilers, node tests for the UI models | `brain-assist/tests/test_mail_*`, `eri-brain-dashboard/tests/` |
 
-**Not built.** Sending from a Gmail-API mailbox; Microsoft sign-in; JMAP; IMAP IDLE / CONDSTORE / QRESYNC; a server-sent event
+**Not built.** Sending from a Gmail-API mailbox; Microsoft sign-in; JMAP; (IMAP IDLE / CONDSTORE / QRESYNC: adapter built, M3 slice 1, wired to a watcher in slice 3); a server-sent event
 stream and push for new mail; a cross-mailbox unified inbox (the store is one per mailbox); full-text search over bodies; mail in
 the Brain RAG; calendar invites; CRM autocomplete; installing rules at a provider; the phone apps (§941 slice 4); a dedicated web
 host.
