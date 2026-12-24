@@ -154,6 +154,7 @@ const INDIRECT = {
   'js/people/source.js': [['/v1/pim', 'mem0'], ['/v1/people/', 'mem0']],   // the PIM pass-through and the photo routes of eri-brain-api
   'js/second-factor.js': [['/v1/auth/2fa', 'mem0']],       // the ERI-held second factor, eri-brain-api
   'js/chat/artifacts.js': [['/v1/artifacts/', 'samples']],
+  'js/chat/artifact-share-model.js': [['/v1/artifact-share/', 'assist'], ['/v1/artifacts/', 'assist']],   // «Condividi con link»: config, list, create, revoke
   'js/chat/automation.js': [['/v1/schedules', 'skip']],
   'js/chat/browser.js': [['/v1/browser/', 'assist']],
   'js/chat/citations.js': [['/v1/app/document', 'skip']], // a prefix check on a server-sent URL
