@@ -37,7 +37,7 @@ addresses appear as separate accounts with an «agent» badge, readable by their
 
 ## Who may use a mailbox, and the AI assistant
 
-Connecting a mailbox is one login. **Who may use it is a separate choice per mailbox** (SPEC §941.5D says a new mailbox starts as «only you, in the Mail tab»; **today no code writes that default and no screen edits it**, so every connected mailbox reads as «ERI Chat: read», see [below](#turning-it-on-slice-1)): ERI Chat can be allowed to `read` it (search, read) or to `read_write`
+Connecting a mailbox is one login. **Who may use it is a separate choice per mailbox** (by the owner's decision of 2026-12-24 ERI Chat may use ERI Mail: every mailbox reads as «ERI Chat: read» unless narrowed; **no screen edits it yet**, see [below](#turning-it-on-slice-1)): ERI Chat can be allowed to `read` it (search, read) or to `read_write`
 (prepare replies and drafts as cards that only your click sends); specific agents can be given their own level. It is never wider than what the provider granted, can be narrowed at any time without logging in
 again, and widening it may send you to Google once to allow only the extra permission. The writing assistant (draft, polish, translate, 2-3 options, summary, find the right attachments, dates and tasks as proposals)
 uses a local model by default; mail text goes to a cloud model only if you switch that on for that mailbox, and every answer says which model wrote it.
@@ -114,8 +114,7 @@ What each mailbox shows: the storage badge (`Live`, `Index`), the depth badge (*
 **What can and cannot be set in slice 1.** The audience, the mailbox kind (`personal`, `work`, `shared`), the mode, `index_window` and `search_index` are all **read from the
 mailbox's row** when it carries those keys, and nothing writes them yet: the e-mail connector's `resolve()` in `brain_core` returns a fixed set of fields and drops anything else, and there is
 no settings screen or `PUT …/audience` route in this slice. So today every connected mailbox behaves as: personal, `index` when the store works (else `live`), a one-year window, search index on, and
-audience «ERI Chat: read» (what the assistant's tools could already do, so nothing stops working). The «new mailbox starts as Only you» default of SPEC §941.5D needs the editor and the row fields,
-which come with a later slice; until then it is **not** applied. The `none`/`read` boundary for the assistant's tools is implemented and tested (`mailboxes.for_ctx`), and is simply never closed by anything yet.
+audience «ERI Chat: read» (what the assistant's tools could already do, so nothing stops working). The earlier idea that a new mailbox starts as «Only you» was dropped (owner's decision, 2026-12-24: ERI Chat may use ERI Mail); the editor and the row fields to narrow it come with a later slice. The `none`/`read` boundary for the assistant's tools is implemented and tested (`mailboxes.for_ctx`), and is simply never closed by anything yet.
 
 **Staying in step.** The first time a mailbox is opened in `index` mode the newest `MAIL_SYNC_FIRST_N` Inbox messages and up to 100 sent messages are read in the background (the first list is served live meanwhile).
 After that, every minute at most: Gmail's history says which messages were added, changed or deleted and each is re-read by id (so mail archived in another client leaves the stored Inbox); an IMAP server has no such feed in slice 1,

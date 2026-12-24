@@ -451,7 +451,7 @@ within 10 minutes parks it `failed` and notifies once; nothing retries forever.
    to my own server and to let ERI read it»). The record is shown in the mailbox settings and can be withdrawn (withdrawal behaves like `→ live`). ERI cannot know an employer's policy; it makes the person say it.
 3. **What the agent can and cannot do.** *Can* (read-only, unchanged tools): `mail_accounts`, `mail_search`, `mail_read`, `mail_show`, `mail_triage`, and, with a prepared card, `mail_send` (which only **prepares**,
    §263.1). When a mailbox has a store, `mail_search`/`mail_read` may read from it (faster, no provider quota) with the same untrusted-data wrapping (`wrap_untrusted`), the same §940 cleaner, the same attachment gate
-   (§844: the agent never receives attachment bytes). The per-mailbox **audience** (§941.5D: `none` by default for a new mailbox) decides which principals see the mailbox at all. *Cannot*: flag, move,
+   (§844: the agent never receives attachment bytes). The per-mailbox **audience** (§941.5D: `read` by default for ERI Chat, owner's decision of 2026-12-24) decides which principals see the mailbox at all. *Cannot*: flag, move,
    archive, label, trash, send, change a mode, start or stop a job, export, delete, read the key. Those are **person-only HTTP routes** (`require_person`); the AST/behaviour matrix of §263.2
    (`test_mail_card_matrix.py`) is extended so that no tool module can import the store's write API, `gmail_write`, the IMAP write connection or `SendAuthority`. A hostile message cannot cause a write: there is no
    path from model output to a write verb.
@@ -477,7 +477,7 @@ audience: {
   ai_cloud: false                              # §941.5E: may mail content go to a cloud/BYOK model (default false)
 }
 ```
-The **web client** (the Posta tab driven by the person) is always allowed for the owner and is not part of `audience`: it is the person himself. **Default for a new mailbox: `chat: none`, `agents: {}`**: the mailbox is usable from the web client only. This changes today's behaviour (every connected mailbox is visible to the mail tools through `mailboxes.for_user`, §32.4/§311); therefore a **migration rule**: an existing mailbox row without `audience` is read as `chat: read` (what the tools can do today; sending already requires the person's card click) so nothing the person relies on stops, and the Settings card shows «Currently shared with ERI Chat (read)» with a one-click narrowing; only **new** mailboxes start closed.
+The **web client** (the Posta tab driven by the person) is always allowed for the owner and is not part of `audience`: it is the person himself. **Decision (owner, 2026-12-24): the default for a mailbox, new or old, is `chat: read`: ERI Chat may use ERI Mail.** A row without `audience` is read as `chat: read` (what the tools can do today, §32.4/§311; sending already requires the person's card click) and no code writes a closed default for a new mailbox; the person narrows it in the audience editor when that exists. The earlier proposal (a new mailbox starting `chat: none`, `agents: {}`, usable from the web client only) is withdrawn. The rule for a row without `audience`: it is read as `chat: read` (what the tools can do today; sending already requires the person's card click) so nothing the person relies on stops, and the Settings card shows «Currently shared with ERI Chat (read)» with a one-click narrowing; only **new** mailboxes start closed.
 
 **What each level gives (the agent tools):**
 
