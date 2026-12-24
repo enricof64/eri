@@ -401,6 +401,13 @@ def _cal_write_error(e: Exception, name: str) -> HTTPException:
 def _refuse_guests_without_pim(req) -> None:
     """Guests, linked people and invitations exist only on the native calendar. On the suite server they would be dropped, or worse:
     that server schedules by itself and would send the invitations. So they are refused, not silently ignored."""
+    series = [getattr(req, k, None) for k in ("transparent", "rrule", "scope", "recurrence_id")]
+    if isinstance(req, CalendarEventUpdate) and any(v is not None for v in series):
+        raise HTTPException(422, "series edits (rule, free/busy, one occurrence) need the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.series_edit_needs_native"})
+    if isinstance(req, CalendarEventCreate) and req.rrule and ("BYDAY=" in req.rrule or "UNTIL=" in req.rrule):
+        raise HTTPException(422, "a repeat rule with weekdays or an end date needs the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.rrule_needs_native"})
     if req.attendees or req.linked_people or req.send_invitations or req.organizer:
         raise HTTPException(422, "guests, linked people and invitations need the native calendar (CALENDAR_BACKEND=pim)",
                             headers={"X-Error-Code": "calendar.guests_need_native"})
