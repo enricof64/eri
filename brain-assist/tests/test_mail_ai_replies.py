@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: MPL-2.0
 """Smart replies and the reply context (M6 2/4): flags off by default, per-feature cloud opt-in, the no-invented-commitment guard, the
 context strip (CRM, calendar, memories: read-only, busy times only), injection and privacy canaries. Invented mail only."""
-import asyncio
 import json
 import logging
-import os
 
 import pytest
 
 from assist.errors import ApiError
-from assist.mailclient.ai import context as CX, core, draft as DR, flags, port, vault
-from test_mail_ai_draft import Fake, box, m, run, world  # noqa: F401 - shared fixture and fakes
+from assist.mailclient.ai import context as CX, core, draft as DR, flags, vault
+import test_mail_ai_draft as _D
+from test_mail_ai_draft import Fake, box, m, run
+
+world = _D.world
 
 
 class Smart(Fake):
