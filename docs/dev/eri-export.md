@@ -46,7 +46,9 @@ A JSON file (`--config`, or `ERI_EXPORT_CONFIG`). Paths and commands live **only
 ```
 
 Module names are lower case (`a-z0-9_-`). Common keys: `scope` (below), `restore` (below), `version` (the module's
-own data-format version, a string, default `"1"`), `allow_empty` (a module with no files is an error unless true).
+own data-format version, a string, default `"1"`), `allow_empty` (a module with no files is an error unless true),
+`opaque` (a list of folders inside the module that hold a person's own files: they are hashed and sized but never parsed
+or scope-checked, because a person's own `.json` or `.jsonl` can be anything; the list is kept in the manifest).
 
 ## Exporter kinds
 
@@ -58,6 +60,9 @@ own data-format version, a string, default `"1"`), `allow_empty` (a module with 
 
 The value `records` is what the **source** says it exported. When present it must equal what was written, or the
 module fails: a silent truncation cannot pass.
+
+A `python` exporter may raise its own exception and set `eri_export_public = True` on it: its text (written by the
+exporter, never carrying data) then reaches the manifest; any other exception shows only its type.
 
 A failing module leaves nothing on disk, appears in the manifest as `status: "error"` with a short message (never
 data), and makes `run` and every later `verify` of that generation exit 1.
@@ -110,6 +115,26 @@ the manifest says `restore: "none"`. Add a hook only when there is a real import
 2. Add the entry to the config; run `run --module NAME` into a scratch folder with invented data.
 3. `verify` it, and write a test that runs the exporter on invented fixtures.
 4. If a re-importer exists, add the `restore` hook and test it with `ERI_EXPORT_APPLY=0` and `1`.
+
+## The module exporters (`scripts/export-modules/`)
+
+Five ready exporters, all `python` kind, standard library only, one module entry **per person** (or per shared scope).
+`scripts/export-modules/example-config.json` shows the five entries with invented paths. Secrets (tokens, service headers)
+are read from files named in the config, mode 0600 or stricter, and are never printed, put in the manifest or in an error;
+`http` is accepted only to loopback or private addresses; redirects are not followed; every answer is size-capped.
+
+| module file | source | what it writes | restore hook |
+|---|---|---|---|
+| `files.py` | the Files tree on disk (`<volume>/spaces/<space>`), for the spaces the config lists for that person | `spaces/<space>/...` (reflink-or-copy, **never a hardlink**), `files-index.jsonl` (space, path, bytes, sha256), `export-notes.json`; nothing named `.eri*` or `*.eri-part`, no symbolic links; use `"opaque": ["spaces"]` | copies missing files back under `--target`, never overwrites a file that differs (exit 1), then say `eri-files scan` |
+| `pim.py` | the plain-file mirror of eri-pim (`ERI_PIM_EXPORT_DIR`), one owner | `addressbooks/<owner>/`, `calendars/<owner>/` (`.vcf`, `.ics`), the owner's `brain-data`, a root `manifest.json` filtered to those collections, `contacts-calendar.zip` (deterministic). Fails when `_all.vcf` and the card files disagree (the mirror is behind) | `eri-pim rebuild <folder>` with `--dry-run` unless applied; only the closing count line is printed |
+| `finance.py` | the finance service's `portfolio/export` route, called as that person | the `eri.finance.portfolio.export/v1` files, checked against the package's own manifest (sha256, rows). Optional `age_recipients_file`: public recipients only, files written as `*.age` | validates in a dry run; applies only through an `--importer` the operator configured (no importer is assumed); `--identity` for encrypted files |
+| `mail.py` | brain-assist mail routes (`/v1/mail/mailboxes/{m}/export`), with the person's token | `mailboxes/<id>/mail.mbox` or `eml/NNNNNN.eml` (or `index.jsonl` for an index-only mailbox), `mailboxes.jsonl`; message counts are checked against the server's; `"dry_run": true` writes counts only, no mail | the import routes: upload, plan (counts); with apply, confirm into a new archive |
+| `brain.py` | `GET /v1/admin/export/{user\|space}/{id}` of eri-brain-api | the JSON Lines layers, `profile.json`, `settings.json`, `assist.json`; the archive's manifest and README as `source-*`. Fails when a layer could not be read (unless `allow_gaps`) or a row count differs | none: no importer for this format has been tried, the manifest says `restore: none` |
+
+Every one of them is tested on invented data and fake local services in `tests/test_eri_export_modules.py`. The Files
+server also has its own `eri-files export --space N --to DIR` (a copy checked by hash); it can be used as a `command`
+exporter instead of `files.py` when the tree is only reachable through the server. `age_recipients_file` is the only
+encryption: the private key must not live on the machine that makes the export.
 
 Not covered: scheduling (the operator's cron), encryption of copies leaving the machine (encrypt the generation
 folder with the tool you use for backups), and personal-data erasure: an export is another copy, so an erasure

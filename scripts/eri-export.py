@@ -131,13 +131,20 @@ def check_scope(path: str, rel: str, scope: dict) -> None:
                     raise ExportError(f"SCOPING: {rel}: line {i} belongs to another owner")
 
 
-def describe_module(root: str, mod_dir: str, scope: dict) -> tuple[list, dict]:
+def is_opaque(rel: str, opaque) -> bool:
+    """True for a file under one of the module's `opaque` folders: a person's own files, kept byte for byte. They are
+    hashed and counted in bytes, never parsed (a user's own .json or .jsonl may be anything) and never scope-checked."""
+    return any(rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in (opaque or ()))
+
+
+def describe_module(root: str, mod_dir: str, scope: dict, opaque=()) -> tuple[list, dict]:
     """Walk one written module folder -> (file entries, counts). Applies the format and scope checks."""
     entries, records, total = [], 0, 0
     for rel in walk_files(mod_dir):
         full = os.path.join(mod_dir, rel)
-        n = count_records(full, rel)
-        check_scope(full, rel, scope)
+        n = None if is_opaque(rel, opaque) else count_records(full, rel)
+        if not is_opaque(rel, opaque):
+            check_scope(full, rel, scope)
         size = os.path.getsize(full)
         entry = {"path": rel, "bytes": size, "sha256": sha256_file(full)}
         if n is not None:
@@ -241,9 +248,14 @@ def export_module(name: str, m: dict, tmp_gen: str) -> dict:
     scope = m.get("scope") or {}
     if scope:
         entry["scope"] = scope
+    opaque = m.get("opaque") or []
+    if not (isinstance(opaque, list) and all(isinstance(p, str) and safe_rel(p.rstrip("/")) for p in opaque)):
+        raise ExportError(f"module {name}: 'opaque' must be a list of relative folders")
+    if opaque:
+        entry["opaque"] = opaque
     try:
         info = KINDS[m["kind"]](mod_dir, m)
-        files, counts = describe_module(tmp_gen, mod_dir, scope)
+        files, counts = describe_module(tmp_gen, mod_dir, scope, opaque)
         if not files and not m.get("allow_empty"):
             raise ExportError("the exporter wrote no files")
         declared = info.get("records")
@@ -255,7 +267,9 @@ def export_module(name: str, m: dict, tmp_gen: str) -> dict:
                      counts=counts, files=files)
     except Exception as e:     # one module failing never blocks the others
         shutil.rmtree(mod_dir, ignore_errors=True)
-        msg = str(e) if isinstance(e, ExportError) else type(e).__name__
+        # a plugin may raise its own exception and mark it `eri_export_public = True`: its text is written by the plugin and
+        # never carries data (the same rule as ExportError)
+        msg = str(e) if isinstance(e, ExportError) or getattr(e, "eri_export_public", False) else type(e).__name__
         entry.update(status="error", error=msg[:300], files=[])
     return entry
 
@@ -360,8 +374,9 @@ def verify_generation(gen_dir: str, max_age_h: float | None = None) -> list:
                 problems.append(f"{name}/{rel}: size or sha256 differs")
                 continue
             try:
-                n = count_records(full, rel)
-                check_scope(full, rel, e.get("scope") or {})
+                n = None if is_opaque(rel, e.get("opaque")) else count_records(full, rel)
+                if not is_opaque(rel, e.get("opaque")):
+                    check_scope(full, rel, e.get("scope") or {})
             except ExportError as ex:
                 problems.append(f"{name}: {ex}")
                 continue
