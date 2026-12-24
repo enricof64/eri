@@ -54,3 +54,8 @@ Retention periods are set with `ATTACH_RETENTION_DAYS` and `ATTACH_AUDIT_RETENTI
 |---|---|---|
 | `CODE_PATH` | `second-brain` | Not read by the services. Used only by the manual script `code-runner/scripts/e2e_session.py` to pick the project folder name for a test session. |
 | `ASSIST_TOKEN_FILE` | none (required by the script) | Not read by the services. Used only by `code-runner/scripts/e2e_session.py`: path of a file holding a brain-assist app token. Treat that file as a secret and use a throwaway session, never production. |
+
+## Approval modes: what Semi-auto and Full-auto do with server commands
+
+- **Semi-auto** asks for a server command the classifier does not recognise as a read, as the session's own toolchain in its worktree, or as a snapshotted cleanup of that worktree. This holds for administrators too (spec 996.2d). Reads, own-worktree tests/builds/lint/git add-commit, snapshotted cleanups and a plain `curl` GET stay automatic.
+- **Full-auto** stays open to everyone, under the floor (push/merge to main, deletes outside the worktree, services, databases, secrets, data leaving). For a person who is not an administrator an unclassified server command (`host_exec`, `host_unchecked`) still asks, until the positive allowlist for non-admins lands. An administrator in explicit Full-auto is unchanged.

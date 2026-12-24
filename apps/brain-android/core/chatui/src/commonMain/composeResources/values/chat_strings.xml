@@ -206,7 +206,7 @@
     <string name="code_risky_cat_host_service">Service restart or stop</string>
     <string name="code_risky_cat_mcp_code_write">Coding MCP write</string>
     <string name="code_semi_auto_never">Never asks:\n• Reading, searching, listing, git log/diff/status, read-only commands and logs (also outside the project; secrets files excepted)\n• Edits, tests, builds and local git in its own worktree\n• Removing files in its own worktree: a snapshot is taken first, so it can be undone\n• GETs on your network, registries and forges\n• Coding tickets and journal</string>
-    <string name="code_semi_auto_asks">Asks for:\n• Push to main, force push, merge into main\n• Deleting or moving things outside its worktree, destructive server commands, /boot\n• Restarting or removing services, writing to databases\n• Secrets and credential files\n• Sending data out: POST, scp, publish, global installs, requests to unknown hosts\n• Writes to your memories, reminders and contacts\n• ERI Code's own services</string>
+    <string name="code_semi_auto_asks">Asks for:\n• Push to main, force push, merge into main\n• Deleting or moving things outside its worktree, destructive server commands, /boot\n• Restarting or removing services, writing to databases\n• Secrets and credential files\n• Sending data out: POST, scp, publish, global installs, requests to unknown hosts\n• Writes to your memories, reminders and contacts\n• ERI Code's own services\n• Any server command it cannot classify (unknown tools, installs, scripts)</string>
     <string name="code_risky_cat_exfil_known">Data sent to a known destination</string>
     <string name="code_risky_cat_exfil_unknown">Data sent to an unknown destination</string>
     <string name="code_risky_cat_force_push">Force push</string>
