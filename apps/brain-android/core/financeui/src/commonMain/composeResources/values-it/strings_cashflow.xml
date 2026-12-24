@@ -50,7 +50,7 @@
     <string name="bg_warn_below_buffer">Il giorno più basso è sotto il tuo cuscinetto il %1$s.</string>
     <string name="bg_warn_below_zero">La cassa potrebbe andare sotto zero il %1$s.</string>
     <string name="bg_first_below">Primo giorno sotto il cuscinetto: %1$s (%2$s dei casi simulati).</string>
-    <string name="bg_no_bands">C\'è solo la linea centrale: nessuna fascia simulata.</string>
+    <string name="bg_no_bands">C'è solo la linea centrale: nessuna fascia simulata.</string>
     <string name="bg_forecast_basis">Una proiezione da bollette, entrate e spesa abituale, non una promessa.</string>
     <string name="bg_earmarked">Vincolato alle riserve: %1$s</string>
     <string name="bg_table_show">Mostra come tabella</string>
@@ -102,7 +102,7 @@
     <string name="bg_rec_reserve">Metti da parte</string>
     <string name="bg_rec_accepted">accettato</string>
     <string name="bg_rec_sure">affidabilità %1$s</string>
-    <string name="bg_rec_year">circa %1$s all\'anno</string>
+    <string name="bg_rec_year">circa %1$s all'anno</string>
     <string name="bg_rec_next">prossimo %1$s · %2$s</string>
     <string name="bg_rec_empty">Niente di rilevato.</string>
     <string name="bg_roles_title">Conti e ruoli</string>
@@ -133,7 +133,7 @@
     <string name="bg_pairs_queue_more">Alcune opzioni non sono mostrate.</string>
     <string name="bg_pairs_confirm">Abbina questi</string>
     <string name="bg_pairs_confirmed">Coppie confermate</string>
-    <string name="bg_pairs_unpair">Annulla l\'abbinamento</string>
+    <string name="bg_pairs_unpair">Annulla l'abbinamento</string>
     <string name="bg_pairs_row">%1$s verso %2$s · %3$s</string>
     <string name="bg_pairs_none">Nessun giroconto da rivedere.</string>
     <string name="bg_edit_title">Conferma la modifica</string>
@@ -150,12 +150,12 @@
     <string name="bg_earmark_title">Vincolo per %1$s</string>
     <string name="bg_earmark_amount">Importo (0 lo toglie)</string>
     <string name="bg_earmark_account">Conto risparmio</string>
-    <string name="bg_earmark_hint">È solo un\'etichetta: nessun soldo si muove.</string>
+    <string name="bg_earmark_hint">È solo un'etichetta: nessun soldo si muove.</string>
     <string name="bg_earmark_ok">Continua</string>
     <string name="bg_h_role_set">Ruoli di %1$s: %2$s</string>
     <string name="bg_h_role_clear">Togli i ruoli di %1$s</string>
     <string name="bg_h_pair_confirm">Abbina i due movimenti come un unico giroconto tra i tuoi conti</string>
-    <string name="bg_h_pair_clear">Annulla l\'abbinamento dei due movimenti</string>
+    <string name="bg_h_pair_clear">Annulla l'abbinamento dei due movimenti</string>
     <string name="bg_h_occ_mark_paid">Segna come pagata: %1$s, %2$s</string>
     <string name="bg_h_occ_skip">Salta questa volta: %1$s</string>
     <string name="bg_h_occ_confirm">Conferma il movimento per %1$s</string>

@@ -25,7 +25,7 @@
     <string name="bg_locked_reserves">Reserves (locked)</string>
     <string name="bg_locked_goals">Goals (locked)</string>
     <string name="bg_locked_debts">Debts (locked)</string>
-    <string name="bg_month_note">This is the plan of the month. The available amount looks at today\'s cash.</string>
+    <string name="bg_month_note">This is the plan of the month. The available amount looks at today's cash.</string>
     <string name="bg_month_missing">No confirmed income yet, so the plan of the month is not available.</string>
     <string name="bg_alloc_title">Allocation</string>
     <string name="bg_alloc_rest">%1$s left</string>
