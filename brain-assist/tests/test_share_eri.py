@@ -309,3 +309,27 @@ def test_the_preview_card_never_fetches_an_eri_item(world):
     run(st._stage(_ctx(), ARGS))
     d = next(iter(ftools.DRAFTS.values()))
     assert run(share_card._original(d, d.params["items"][0])) is None
+
+
+# ── the real session, signed with the broker key, as the Files server verifies it ───────
+
+def test_a_tool_turn_gets_a_real_files_session_for_the_person(tmp_path, monkeypatch):
+    import base64
+    import time
+    from assist.mcp_client import broker
+    from brain_core import files_session as spec
+    monkeypatch.setenv("MCP_BROKER_KEY_FILE", str(tmp_path / "k.pem"))
+    broker.reset()
+    try:
+        p = Principal("erin", ("erin", "family"), "tok", "erin+family")
+        real = share_eri.__dict__["session_token"]            # the function itself, not the fixture's stand-in
+        tok = real(p)
+        jw = broker.jwks()["keys"][0]
+        keys = {jw["kid"]: base64.urlsafe_b64decode(jw["x"] + "=" * (-len(jw["x"]) % 4))}
+        c = spec.verify(tok, keys=keys, now=time.time())      # the reference verifier the Files server is held to
+        assert c["sub"] == "erin" and c["aud"] == "eri-files" and "erin" in c["wr"]
+        # a space-bound or service principal gets nothing: the tool says so instead of publishing
+        with pytest.raises(share_eri.ShareError):
+            real(Principal("svc", (), "tok", "", unrestricted=True))
+    finally:
+        broker.reset()

@@ -629,7 +629,7 @@ async def _stage_eri(ctx: ToolContext, args: Dict[str, Any]) -> str:
     elif pw_arg in (False,) or (isinstance(pw_arg, str) and pw_arg.strip().lower() in ("none", "no")):
         return "Every ERI Share link has a password: ask for one (password=\"ask\") or generate one (password=true)."
     if not ask_pw:
-        password = secrets.token_urlsafe(9)               # 12 characters: what the Files server asks of a password
+        password = secrets.token_urlsafe(12)              # 16 characters (the Files server asks for 12 at least)
     title = str(args.get("title") or "").strip()[:30]
     refs = _as_list(args.get("files"))
     if not refs:
@@ -675,7 +675,7 @@ async def _stage_eri(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return ("NOT DONE YET. A secure card asks the person for the link password: you cannot see it and must not ask "
                     "for it in the chat. Say in ONE line that they type it on the card, then stop: the outcome arrives as the "
                     f"next message, and then you call share_stage with confirm_id=\"{d.id}\" to show the approval card.")
-        d.params["password"] = secrets.token_urlsafe(9)         # no card could be drawn: a generated one
+        d.params["password"] = secrets.token_urlsafe(12)        # no card could be drawn: a generated one
         password = d.params["password"]
     ctx.confirm = _confirm_card(d, items)
     report(results=len(items), source="share:draft")
@@ -782,9 +782,16 @@ async def _revoke_eri(ctx: ToolContext, args: Dict[str, Any], cid: str) -> str:
 # ── registry ────────────────────────────────────────────────────────────────
 
 _TWO_STEP = ("Changes nothing on the first call; only if the user's NEXT message is a yes, call again with confirm_id.")
-TOOLS = [
-    ServerTool("share_stage",
-               "FIRST step of creating a public download link (Pingvin). Collects the files and shows the user a preview "
+_STAGE_PROPS: Dict[str, Any] = {
+    "nextcloud": {"type": "array", "items": {"type": "string"}, "description": "file paths in the user's Nextcloud"},
+    "attachments": {"type": "array", "items": {"type": "string"}, "description": "ids or names of attached files, or «all»"},
+    "paperless": {"type": "array", "items": {"type": "string"}, "description": "Paperless document ids"},
+    "expires_days": {"type": "integer"},
+    "password": {"description": "\"ask\" = the user types it on a secure card; true = generate one. Never the password text."},
+    "confirm_id": {"type": "string", "description": "an open draft: with it alone the approval is shown again; with expires_days, max_views, title or password the draft is UPDATED in place (the files stay)"},
+    "account": {"type": "string", "enum": ["eri", "me"], "description": "eri (default) = ERI's shared Pingvin account; me = the user's own linked Pingvin account"},
+    "max_views": {"type": "integer"}, "title": {"type": "string", "description": "3-30 characters, optional"}}
+_STAGE_DESC = ("FIRST step of creating a public download link (Pingvin). Collects the files and shows the user a preview "
                "card: nextcloud = paths in their Nextcloud, attachments = ids or names of the files attached to this "
                "chat («all» = every one), paperless = document ids. expires_days (default 7, no permanent links), "
                "password = true to generate one (or a text of 3-30 characters), max_views = optional limit. Nothing is "
@@ -792,17 +799,26 @@ TOOLS = [
                "the confirm_id. Never offer a link for private files unless the user asked for one. Ask the user whether "
                "they want a password: if yes call with password=\"ask\" (they type it on a secure card, you never see it; "
                "then call again with only confirm_id to show the approval card); never take a password from the chat. "
-               "The user can untick files on the card.",
-               {"type": "object", "properties": {
-                   "nextcloud": {"type": "array", "items": {"type": "string"}, "description": "file paths in the user's Nextcloud"},
-                   "attachments": {"type": "array", "items": {"type": "string"}, "description": "ids or names of attached files, or «all»"},
-                   "paperless": {"type": "array", "items": {"type": "string"}, "description": "Paperless document ids"},
-                   "files": {"type": "array", "items": {"type": "string"}, "description": "ERI Share only: items already in ERI Files, as <space>/<path> (a file or a folder); one space per link"},
-                   "expires_days": {"type": "integer"},
-                   "password": {"description": "\"ask\" = the user types it on a secure card; true = generate one. Never the password text."},
-                   "confirm_id": {"type": "string", "description": "an open draft: with it alone the approval is shown again; with expires_days, max_views, title or password the draft is UPDATED in place (the files stay)"},
-                   "account": {"type": "string", "enum": ["eri", "me"], "description": "eri (default) = ERI's shared Pingvin account; me = the user's own linked Pingvin account"},
-                   "max_views": {"type": "integer"}, "title": {"type": "string", "description": "3-30 characters, optional"}}},
+               "The user can untick files on the card.")
+if share_links.provider() == "eri":
+    # ERI Share: only what is already in ERI Files, always a password, 1 to 90 days. The options that do not apply are not offered.
+    _STAGE_PROPS = {k: v for k, v in _STAGE_PROPS.items() if k not in ("nextcloud", "attachments", "paperless", "account")}
+    _STAGE_PROPS["files"] = {"type": "array", "items": {"type": "string"},
+                             "description": "items already in ERI Files, as <space>/<path> (a file or a folder); one space per link"}
+    _STAGE_PROPS["max_views"] = {"type": "integer", "description": "optional limit on downloads"}
+    _STAGE_DESC = ("FIRST step of creating a public download link (ERI Share). Collects the items and shows the user a preview "
+                   "card: files = items that are ALREADY in ERI Files, as <space>/<path> (a file or a folder, one space per link; "
+                   "anything else must be saved to ERI Files first). expires_days 1 to 90 (default 7, no permanent links), "
+                   "max_views = optional limit on downloads. Every link has a password: ask the user whether they want to choose "
+                   "it: if yes call with password=\"ask\" (they type it, 12 characters or more, on a secure card, you never see it; "
+                   "then call again with only confirm_id to show the approval card), otherwise password=true generates one. "
+                   "Nothing is created. Read the preview to the user; only if their NEXT message is a yes, call share_create with "
+                   "the confirm_id. Never offer a link for private files unless the user asked for one; never take a password from "
+                   "the chat. The server scans every file for viruses and creates nothing if one cannot be scanned. "
+                   "The user can untick items on the card.")
+TOOLS = [
+    ServerTool("share_stage", _STAGE_DESC,
+               {"type": "object", "properties": _STAGE_PROPS},
                _stage, timeout_s=120, source="pingvin", allow=_offered, idempotency="natural",
                ability="create public download links for files, after showing a preview"),
     ServerTool(CREATE,

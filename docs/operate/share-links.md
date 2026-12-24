@@ -70,6 +70,8 @@ With `eri`:
 - **As the person.** Every call carries a short-lived Files session of the person who asked (the one the apps use), never a service
   credential: the Files server decides who owns the link, who may publish from a space (the owner of the space) and who may revoke.
   Listing shows only the person's own active links.
+  The Files server must therefore verify brain-assist's sessions: `ERI_FILES_SESSION_JWKS_URL` points at brain-assist's
+  `/v1/broker/jwks` (the same setting the apps need); without it every call answers 401 and the tool says the session was refused.
 - **What can be shared:** items already in ERI Files (a file or a folder of one space), named `files=["<space>/<path>"]`. A file attached to
   the chat, or kept in Nextcloud or Paperless, is not copied into Files by this tool: save it to Files first. One link holds one space.
 - **No bytes pass through the assistant.** The Files server takes the snapshot and scans every file with the attachment gate; if a file
