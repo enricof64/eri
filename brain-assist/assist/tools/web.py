@@ -62,6 +62,12 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # Configuration and quota problems say so (the model must not retry);
         # anything else is "the service does not answer" and is not asked again for a minute.
         report(err=e.kind)
+        skipped = websearch.skipped_text(e)
+        if skipped:       # SPEC §931: name who was skipped and why, so the answer can say it
+            if e.kind not in (websearch.NO_KEY, websearch.CAP):
+                _down_until = time.monotonic() + _DOWN_FOR_S
+            log.warning("web_search chain failed: %s", skipped)
+            return websearch.MESSAGES.get(e.kind, SEARCH_UNAVAILABLE) + " " + skipped
         if e.kind in websearch.MESSAGES:
             if e.kind not in (websearch.NO_KEY, websearch.CAP):
                 _down_until = time.monotonic() + _DOWN_FOR_S
