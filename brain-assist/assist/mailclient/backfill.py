@@ -179,7 +179,7 @@ class Runner:
         cap = int(lim.get("daily_byte_cap") or 0)
         today = date.fromtimestamp(self.clock()).isoformat()
         if self.p.get("day") != today:
-            self.p["day"], self.p["day_bytes"] = today, 0
+            self._save(day=today, day_bytes=0)             # persisted at once: `_save` reloads `self.p`, so a bare assignment here was lost and the cap never counted
         if cap and int(self.p.get("day_bytes") or 0) >= cap:
             raise jobs.JobError("daily_cap")
 
