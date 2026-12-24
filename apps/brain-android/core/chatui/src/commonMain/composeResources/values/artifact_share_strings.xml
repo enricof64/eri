@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artifact_share_link">Share with a link</string>
+    <string name="artifact_share_title">Share with a link</string>
+    <string name="artifact_share_saved_in">A copy is saved in your ERI Files, folder “%1$s”, and shared from there.</string>
+    <string name="artifact_share_version">Version %1$d</string>
+    <string name="artifact_share_expires">Expires after: %1$s</string>
+    <plurals name="artifact_share_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="artifact_share_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="artifact_share_password_own">Choose my own password</string>
+    <string name="artifact_share_password_generated">A strong password is made for you and shown once, after the link is created.</string>
+    <string name="artifact_share_password_label">Password (at least %1$d characters)</string>
+    <string name="artifact_share_limit">Download limit (optional)</string>
+    <string name="artifact_share_create">Create link</string>
+    <string name="artifact_share_ready">Link ready</string>
+    <string name="artifact_share_copy_link">Copy link</string>
+    <string name="artifact_share_copy_password">Copy password</string>
+    <string name="artifact_share_password_once">Password. It is shown only now: copy it before you close this.</string>
+    <string name="artifact_share_saved_as">Saved as %1$s</string>
+    <string name="artifact_share_no_pdf">The PDF version could not be made: the link carries the Markdown only.</string>
+    <string name="artifact_share_existing">Links for this artifact</string>
+    <string name="artifact_share_revoke">Revoke</string>
+    <string name="artifact_share_downloads">%1$d of %2$d downloads</string>
+    <string name="artifact_share_close">Close</string>
+    <string name="artifact_share_err_generic">The link could not be made. Try again.</string>
+    <string name="artifact_share_err_scan_unavailable">The virus scan is not available right now, so no link was created. Try again later.</string>
+    <string name="artifact_share_err_unscanned">The file is too big to be scanned for viruses, so no link was created.</string>
+    <string name="artifact_share_err_blocked">The virus scan refused the file, so no link was created.</string>
+    <string name="artifact_share_err_quota">You have reached the limit of active links: revoke one or wait for it to expire.</string>
+    <string name="artifact_share_err_too_large">This is bigger than the limit for one link.</string>
+    <string name="artifact_share_err_disabled">Public links are switched off on this server.</string>
+    <string name="artifact_share_err_not_allowed">You cannot make public links.</string>
+    <string name="artifact_share_err_not_configured">Public links are not set up on this server.</string>
+    <string name="artifact_share_err_days">Choose between 1 and 90 days.</string>
+    <string name="artifact_share_err_password">Use at least 12 characters for the password.</string>
+    <string name="artifact_share_err_ephemeral">A temporary chat keeps nothing, so it cannot be shared with a link.</string>
+    <string name="artifact_share_err_not_shareable">This kind of artifact cannot be shared with a link.</string>
+    <string name="artifact_share_err_no_space">The server has not enough free space right now.</string>
+    <string name="artifact_share_err_no_personal_space">You have no personal space in ERI Files to save the file in.</string>
+    <string name="artifact_share_err_name_taken">Too many files with this name in the folder: rename or remove some.</string>
+    <string name="artifact_share_err_unreachable">ERI Files did not answer. Try again.</string>
+    <string name="artifact_share_err_downloads">The download limit must be a whole number from 1.</string>
+    <string name="artifact_share_err_empty">There is nothing to share in this version.</string>
+</resources>

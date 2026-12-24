@@ -75,6 +75,9 @@ class ArtifactViewerModel(
     private val _inline = MutableStateFlow<Map<String, InlineCardState>>(emptyMap())
     val inline: StateFlow<Map<String, InlineCardState>> = _inline.asStateFlow()
 
+    /** The «Share with a link» sheet's state ([ArtifactShareModel]): one per viewer, built on first use. */
+    val share: ArtifactShareModel by lazy { ArtifactShareModel(scope, source) }
+
     private var contentJob: Job? = null
     private var renderJob: Job? = null
     private var othersJob: Job? = null
