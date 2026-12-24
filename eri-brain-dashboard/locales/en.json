@@ -12229,5 +12229,32 @@
         "answer_soon": "Answering from here is not available yet."
       }
     }
+  },
+  "secondfactor": {
+    "title": "Second factor",
+    "intro": "Protect your account with a code from an authenticator app. If your sign-in provider already asked for a passkey or a second step, ERI will not ask again.",
+    "start": "Set up",
+    "scan": "Scan the square with your authenticator app, or type the key, then enter the 6-digit code.",
+    "qr_alt": "QR code to add ERI to your authenticator app",
+    "code": "Code",
+    "confirm": "Confirm",
+    "recovery_title": "Recovery codes",
+    "recovery_note": "Keep these somewhere safe. Each works once, and they are shown only now.",
+    "verify": "Verify now",
+    "regen": "New recovery codes",
+    "disable": "Turn off",
+    "state_on": "Second factor is on. Recovery codes left: {left}.",
+    "state_off": "Second factor is off.",
+    "state_required": "Your administrator requires it.",
+    "verified": "Verified.",
+    "regenerated": "New codes issued.",
+    "disabled": "Turned off.",
+    "err_bad": "That code is not right.",
+    "err_locked": "Too many wrong codes. Wait a little and try again.",
+    "err_nokey": "This server has no encryption key set up, so the second factor cannot be enabled.",
+    "err_required": "Your administrator requires a second factor: it cannot be turned off.",
+    "err_enrolled": "Already set up.",
+    "err_pending": "Start the setup again.",
+    "err_generic": "Something went wrong. Reload and try again."
   }
 }

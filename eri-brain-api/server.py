@@ -53,7 +53,7 @@ from brain_api import (  # noqa: E402
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials, microsoft_connect, microsoft_mail,
     impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops, erase, export,
-    capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos,
+    capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos, second_factor,
 )
 
 # Registration order = the order of the routes in the single-file server.
@@ -63,7 +63,7 @@ ROUTERS = (
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials, microsoft_connect, microsoft_mail, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
-    secret_connect, ops, erase, export, capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos,
+    secret_connect, ops, erase, export, capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos, second_factor,
 )
 for _module in ROUTERS:
     app.include_router(_module.router)

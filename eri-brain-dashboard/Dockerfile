@@ -25,6 +25,8 @@ COPY eri-brain-dashboard/push-sw.js /usr/share/nginx/html/push-sw.js
 # index.html (try_files) and the chat would open as the whole dashboard.
 COPY eri-brain-dashboard/chat.html /usr/share/nginx/html/chat.html
 COPY eri-brain-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.html
+# Second factor enrolment page (docs/operate/second-factor.md); without this line /second-factor.html falls back to index.html
+COPY eri-brain-dashboard/second-factor.html /usr/share/nginx/html/second-factor.html
 # ERI Files page (nothing links to it until an eri-files server is installed: /files-api/ answers 403 or 502 without one)
 COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 # ERI Finance, the new web UI (finance.html + js/finance-app): without this line /finance.html falls back to index.html (try_files)

@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# Host break-glass for ERI. Usage (from the stack folder):  scripts/eri-admin 2fa-disable <user_id>
+# Runs inside the eri-brain-api container; needs docker access on the host, which is the authority here.
+exec docker compose exec -T eri-brain-api python -m brain_api.admin_cli "$@"

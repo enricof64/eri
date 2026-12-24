@@ -69,9 +69,31 @@ def refuse_source(headers: Mapping[str, str], peer: str = "", env: Optional[Mapp
     return source_class(headers, peer) == "public"
 
 
+_policy_provider = None
+
+
+def set_policy_provider(fn) -> None:
+    """The service that stores the policy (eri-brain-api) registers a callable returning off|admins|all."""
+    global _policy_provider
+    _policy_provider = fn
+
+
 def require_2fa_mode(env: Optional[Mapping[str, str]] = None) -> str:
-    """`off` | `admins` | `all`: the second-factor policy as far as this module needs to know (ERI_REQUIRE_2FA)."""
-    e = os.environ if env is None else env
+    """`off` | `admins` | `all`: the second-factor policy as far as this module needs to know. An explicit `env` mapping
+    is read as is (tests); with the process environment, `ERI_2FA_ENFORCE=0` is off, `ERI_REQUIRE_2FA` wins over the stored
+    setting that the owning service registers with `set_policy_provider`."""
+    if env is None:
+        e = os.environ
+        if (e.get("ERI_2FA_ENFORCE") or "").strip() == "0":
+            return "off"
+        if not (e.get("ERI_REQUIRE_2FA") or "").strip() and _policy_provider is not None:
+            try:
+                v = str(_policy_provider() or "off").strip().lower()
+                return v if v in ("off", "admins", "all") else "off"
+            except Exception:
+                return "off"
+    else:
+        e = env
     v = (e.get("ERI_REQUIRE_2FA") or "off").strip().lower()
     return v if v in ("off", "admins", "all") else "off"
 

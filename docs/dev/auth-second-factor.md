@@ -1,6 +1,6 @@
 # Second factor for ERI: design
 
-Design note, 2026-12-24. Status: **decided 2026-12-24: options A + C; the pure module (`brain_core.auth.second_factor`) is built, flags off; wiring follows.** Input: [`auth-surfaces.md`](auth-surfaces.md), whose main finding is that
+Design note, 2026-12-24. Status: **decided 2026-12-24: options A + C, built with every switch off (operator guide: `docs/operate/second-factor.md`).** Where this note and the code differ, the code and the guide win; known differences: the policy is stored in `brain_settings` (`auth_2fa`) and pinned by `ERI_REQUIRE_2FA`, the host command is `scripts/eri-admin`, the enrolment page is `/second-factor.html`. Input: [`auth-surfaces.md`](auth-surfaces.md), whose main finding is that
 ERI implements **no login of its own**: people are authenticated by an identity provider (IdP) and ERI reads the result. This note
 therefore asks two different questions and keeps them apart:
 

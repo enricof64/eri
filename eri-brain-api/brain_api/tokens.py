@@ -402,6 +402,8 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor), request:
         logging.getLogger("eri-brain-api.tokens").warning(
             "token %s with scope all minted without a fresh authentication (%s); ERI_TOKEN_REAUTH=enforce would refuse it",
             name, problem)
+    from . import second_factor as _sf2
+    _sf2.raise_if_gated(act, request)          # no-op unless a second-factor policy is on (default off)
     token = "sbmcp_" + secrets.token_hex(24)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     prefix = token[:14]

@@ -1,0 +1,18 @@
+/* second-factor.html: one centred card, the dashboard's tokens. */
+body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 16px; box-sizing: border-box; background: var(--bg); color: var(--t1); font-family: var(--font-ui); }
+.sf-card { width: min(100%, 460px); background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-card); padding: 28px 24px; box-sizing: border-box; }
+.sf-card h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 10px; }
+.sf-card h2 { font-size: 1rem; margin: 16px 0 6px; }
+.sf-card p { color: var(--t2); line-height: 1.5; margin: 0 0 14px; }
+.sf-card .sf-error { color: var(--rose); }
+.sf-card label { display: block; margin: 6px 0; color: var(--t2); }
+.sf-card input { font: inherit; width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--t1); letter-spacing: .12em; }
+.sf-card button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.sf-card button.sf-quiet { background: transparent; color: var(--t1); border: 1px solid var(--line2); }
+.sf-card button:disabled { opacity: .6; cursor: default; }
+.sf-card button:focus-visible, .sf-card input:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
+.sf-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.sf-qr { width: 200px; max-width: 100%; margin: 0 auto 12px; background: #fff; padding: 6px; border-radius: 8px; }
+.sf-qr svg { display: block; width: 100%; height: auto; }
+.sf-key, .sf-recovery { word-break: break-all; user-select: all; }
+.sf-recovery { white-space: pre-wrap; background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--line2); }

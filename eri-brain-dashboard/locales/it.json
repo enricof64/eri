@@ -12349,5 +12349,32 @@
         "answer_soon": "Rispondere da qui non è ancora disponibile."
       }
     }
+  },
+  "secondfactor": {
+    "title": "Secondo fattore",
+    "intro": "Proteggi l'account con un codice da un'app di autenticazione. Se il tuo provider di accesso ha già chiesto una passkey o un secondo passaggio, ERI non lo richiede di nuovo.",
+    "start": "Configura",
+    "scan": "Inquadra il quadrato con la tua app di autenticazione, oppure digita la chiave, poi inserisci il codice di 6 cifre.",
+    "qr_alt": "Codice QR per aggiungere ERI alla tua app di autenticazione",
+    "code": "Codice",
+    "confirm": "Conferma",
+    "recovery_title": "Codici di recupero",
+    "recovery_note": "Conservali in un posto sicuro. Ognuno vale una sola volta e si vedono solo adesso.",
+    "verify": "Verifica ora",
+    "regen": "Nuovi codici di recupero",
+    "disable": "Disattiva",
+    "state_on": "Il secondo fattore è attivo. Codici di recupero rimasti: {left}.",
+    "state_off": "Il secondo fattore è spento.",
+    "state_required": "L'amministratore lo richiede.",
+    "verified": "Verificato.",
+    "regenerated": "Nuovi codici emessi.",
+    "disabled": "Disattivato.",
+    "err_bad": "Il codice non è corretto.",
+    "err_locked": "Troppi codici errati. Attendi un po' e riprova.",
+    "err_nokey": "Questo server non ha una chiave di cifratura configurata, quindi il secondo fattore non si può attivare.",
+    "err_required": "L'amministratore richiede il secondo fattore: non si può disattivare.",
+    "err_enrolled": "Già configurato.",
+    "err_pending": "Riavvia la configurazione.",
+    "err_generic": "Qualcosa è andato storto. Ricarica e riprova."
   }
 }
