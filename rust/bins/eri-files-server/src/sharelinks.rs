@@ -141,7 +141,12 @@ fn bad(m: &str) -> ApiErr {
     err(StatusCode::BAD_REQUEST, "bad_request", m)
 }
 
-fn parse_req(b: &Value) -> Result<Req, ApiErr> {
+/// The longest life a link can ask for, in whole days (`ERI_FILES_SHARE_MAX_LIFE_DAYS`, at most 90).
+fn max_days(cfg: &crate::config::Config) -> i64 {
+    (cfg.share_max_life_secs / 86_400).clamp(1, crate::config::MAX_LIFE_DAYS)
+}
+
+fn parse_req(b: &Value, max_days: i64) -> Result<Req, ApiErr> {
     let space = b["space"]
         .as_str()
         .ok_or_else(|| bad("space is required"))?
@@ -161,11 +166,11 @@ fn parse_req(b: &Value) -> Result<Req, ApiErr> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let days = match b.get("days") {
-        None | Some(Value::Null) => 7,
+        None | Some(Value::Null) => 7.min(max_days),
         Some(v) => v
             .as_i64()
-            .filter(|d| (1..=30).contains(d))
-            .ok_or_else(|| bad("days must be 1 to 30"))?,
+            .filter(|d| (1..=max_days).contains(d))
+            .ok_or_else(|| bad(&format!("days must be 1 to {max_days}")))?,
     };
     let password = match b.get("password") {
         None | Some(Value::Null) => None,
@@ -307,13 +312,44 @@ struct ScanCfg {
     owner: String,
 }
 
-/// `Ok(true)` scanned and clean, `Ok(false)` not scanned (too big, or the gate does not answer), `Err` a verdict against it.
-fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<bool, ApiErr> {
+/// What the gate said about one file (a verdict against it is an `Err`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scan {
+    Clean,
+    /// Bigger than `SCAN_MAX`: never sent to the gate (it is read into memory).
+    TooBig,
+    /// The copy could not be read, the gate did not answer, or it answered without a verdict.
+    NoAnswer,
+}
+
+/// The refusal for a file that could not be scanned while the scan is required: the link is not created.
+fn unscannable(name: &str, why: Scan) -> ApiErr {
+    let leaf = names::leaf(name);
+    match why {
+        Scan::TooBig => err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unscanned",
+            &format!(
+                "`{leaf}` is too big to be scanned for viruses ({} MB at most), so no public link was created: send the file another way, or ask the administrator of this server to switch the public-link scan off",
+                SCAN_MAX / (1024 * 1024)
+            ),
+        ),
+        _ => err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "scan_unavailable",
+            &format!(
+                "`{leaf}` could not be scanned for viruses (the scanner did not answer), so no public link was created: try again later"
+            ),
+        ),
+    }
+}
+
+fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<Scan, ApiErr> {
     if size > SCAN_MAX {
-        return Ok(false);
+        return Ok(Scan::TooBig);
     }
     let Ok(body) = std::fs::read(path) else {
-        return Ok(false);
+        return Ok(Scan::NoAnswer);
     };
     let enc = |s: &str| {
         percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
@@ -342,16 +378,16 @@ fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<bool, A
         Ok(r) if r.status == 200 => {
             let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
             match v["verdict"].as_str() {
-                Some("delivered") => Ok(true),
+                Some("delivered") => Ok(Scan::Clean),
                 Some(_) => Err(err(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "blocked",
                     &format!("the scan refused `{}`", names::leaf(name)),
                 )),
-                None => Ok(false),
+                None => Ok(Scan::NoAnswer),
             }
         }
-        _ => Ok(false),
+        _ => Ok(Scan::NoAnswer),
     }
 }
 
@@ -378,16 +414,27 @@ fn build(
     let (n_active, bytes_active) = store
         .share_usage(owner, PRODUCER)
         .map_err(|e| from_core(e, store))?;
-    if n_active >= cfg.share_max_active {
+    let lim = cfg.share_limits(owner);
+    if lim.max_active.is_some_and(|m| n_active >= m) {
         return Err(err(
             StatusCode::CONFLICT,
             "quota",
             "too many active shares: revoke or wait for one to expire",
         ));
     }
-    let files = collect(store, sp, &metas, cfg.share_max_bytes)?;
+    if cfg.share_scan && cfg.share_scan_url.is_none() {
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "scan_unavailable",
+            "public links need the virus scan and no scanner is configured on this server: ask the administrator (ERI_FILES_SHARE_SCAN_URL, or ERI_FILES_SHARE_SCAN=0 to publish without a scan)",
+        ));
+    }
+    let files = collect(store, sp, &metas, lim.max_bytes.unwrap_or(u64::MAX))?;
     let total: u64 = files.iter().map(|f| f.meta.size).sum();
-    if bytes_active.saturating_add(total) > cfg.share_quota_bytes {
+    if lim
+        .quota_bytes
+        .is_some_and(|q| bytes_active.saturating_add(total) > q)
+    {
         return Err(err(
             StatusCode::CONFLICT,
             "quota",
@@ -454,7 +501,12 @@ fn build(
                 .map_err(io_err)?;
             let kind = names::sniff(&head[..got]);
             if let Some(sc) = &scan {
-                all_scanned &= scan_one(sc, &f.path, &dst, f.meta.size)?;
+                match scan_one(sc, &f.path, &dst, f.meta.size)? {
+                    Scan::Clean => {}
+                    // the scan is required (the default): a file that cannot be scanned fails the whole link, closed
+                    why if cfg.share_scan => return Err(unscannable(&f.path, why)),
+                    _ => all_scanned = false,
+                }
             }
             entries.push(Entry {
                 n: u32::try_from(n).unwrap_or(u32::MAX),
@@ -595,7 +647,7 @@ fn write_manifest(path: &FsPath, json: &[u8], fresh: bool) -> std::io::Result<()
 
 async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
     on(&app)?;
-    let req = parse_req(&b)?;
+    let req = parse_req(&b, max_days(&app.cfg))?;
     let sc = scope_for(&app, &pr, &req.space)?;
     if !create_allowed(sc.manage) {
         if sc.folder_only() {
@@ -871,11 +923,12 @@ async fn update(
         let mut what = Vec::new();
         let mut new_password = None;
         if let Some(d) = b.get("days") {
+            let maxd = max_days(&app.cfg);
             let d = d
                 .as_i64()
-                .filter(|d| (1..=30).contains(d))
-                .ok_or_else(|| bad("days must be 1 to 30"))?;
-            // each extension reaches at most 30 days ahead of NOW, and the total life has a hard cap counted from creation
+                .filter(|d| (1..=maxd).contains(d))
+                .ok_or_else(|| bad(&format!("days must be 1 to {maxd}")))?;
+            // each extension reaches at most the maximum life ahead of NOW, and the total life has the same cap counted from creation
             let wanted = now + d * 86_400;
             let capped = wanted.min(m.created + app.cfg.share_max_life_secs);
             if wanted > m.expires && capped <= m.expires {

@@ -8,6 +8,69 @@ use eri_files_core::StoreConfig;
 use eri_files_core::compat::Compat;
 use std::path::PathBuf;
 
+/// The longest life of a public link, in days: the ceiling of `ERI_FILES_SHARE_MAX_LIFE_DAYS` (the setting can only go lower).
+pub const MAX_LIFE_DAYS: i64 = 90;
+
+/// Limits of one person on public links (`ERI_FILES_SHARE_PERSON_LIMITS`). A field that is absent falls back to the instance value;
+/// `0` is "no limit for this person".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PersonLimits {
+    pub max_bytes: Option<u64>,
+    pub max_active: Option<u64>,
+    pub quota_bytes: Option<u64>,
+}
+
+/// What applies to one person after the instance values and the person's own overrides: `None` = no limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShareLimits {
+    pub max_bytes: Option<u64>,
+    pub max_active: Option<u64>,
+    pub quota_bytes: Option<u64>,
+}
+
+fn nz(v: u64) -> Option<u64> {
+    (v > 0).then_some(v)
+}
+
+/// `1/true/yes` on, `0/false/no/off` off, unset = on. Anything else stops the service: a typo must not silently turn the scan off.
+fn parse_flag_default_on(v: Option<&str>) -> Result<bool, String> {
+    match v.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "1" | "true" | "yes" | "on") => Ok(true),
+        Some("0" | "false" | "no" | "off") => Ok(false),
+        Some(_) => Err("ERI_FILES_SHARE_SCAN: expected 1 or 0".into()),
+    }
+}
+
+/// `{"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}`: the keys are the sign-in names (scopes).
+fn parse_person_limits(
+    v: Option<&str>,
+) -> Result<std::collections::HashMap<String, PersonLimits>, String> {
+    let Some(t) = v.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(Default::default());
+    };
+    let bad = || {
+        "ERI_FILES_SHARE_PERSON_LIMITS: expected {\"name\":{\"max_mb\":n,\"max_active\":n,\"quota_mb\":n}}".to_owned()
+    };
+    let j: serde_json::Value = serde_json::from_str(t).map_err(|_| bad())?;
+    let obj = j.as_object().ok_or_else(bad)?;
+    let mut out = std::collections::HashMap::new();
+    for (who, lim) in obj {
+        let lim = lim.as_object().ok_or_else(bad)?;
+        let mut pl = PersonLimits::default();
+        for (k, v) in lim {
+            let n = v.as_u64().ok_or_else(bad)?;
+            match k.as_str() {
+                "max_mb" => pl.max_bytes = Some(n.saturating_mul(1024 * 1024)),
+                "max_active" => pl.max_active = Some(n),
+                "quota_mb" => pl.quota_bytes = Some(n.saturating_mul(1024 * 1024)),
+                _ => return Err(bad()),
+            }
+        }
+        out.insert(who.clone(), pl);
+    }
+    Ok(out)
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     /// `ERI_FILES_VOLUMES=main=/srv/files,fast=/srv/fast`: the first volume holds the index.
@@ -59,11 +122,17 @@ pub struct Config {
     pub share_scan_token: Option<String>,
     /// Public base of the gateway (`https://share.example`, no trailing slash): the answers then carry the full `url` of a link.
     pub share_public_url: Option<String>,
-    /// Largest snapshot, active snapshots per person, and bytes of active snapshots per person.
+    /// `ERI_FILES_SHARE_SCAN` (default ON): a public link is created only when every file went through the gate and came back clean;
+    /// a file that cannot be scanned (no gate configured, the gate does not answer, too big to scan) refuses the link.
+    pub share_scan: bool,
+    /// Instance limits: largest snapshot, active snapshots per person, bytes of active snapshots per person. 0 = no limit, and 0 is
+    /// the default: these are policy, set only when the owner of the installation wants them.
     pub share_max_bytes: u64,
     pub share_max_active: u64,
     pub share_quota_bytes: u64,
-    /// The longest total life of a link (creation plus extensions), in seconds: 30 to 180 days, default 180.
+    /// The same three limits for one person (`ERI_FILES_SHARE_PERSON_LIMITS`), over the instance values (0 = no limit for that person).
+    pub share_person: std::collections::HashMap<String, PersonLimits>,
+    /// The longest total life of a link (creation plus extensions), in seconds: 1 to 90 days, default 90.
     pub share_max_life_secs: i64,
     /// Where the creator is told that somebody else extended a link (best effort): `POST` of a small JSON, optional bearer.
     pub share_notify_url: Option<String>,
@@ -151,15 +220,22 @@ impl Config {
             share_public_url: get(src, "ERI_FILES_SHARE_PUBLIC_URL")
                 .map(|u| u.trim_end_matches('/').to_owned())
                 .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
-            share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 2048)? * 1024 * 1024,
-            share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 20)?,
-            share_max_life_secs: i64::try_from(num("ERI_FILES_SHARE_MAX_LIFE_DAYS", 180)?)
-                .unwrap_or(180)
-                .clamp(30, 180)
+            share_scan: parse_flag_default_on(get(src, "ERI_FILES_SHARE_SCAN").as_deref())?,
+            share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
+            share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
+            share_person: parse_person_limits(
+                get(src, "ERI_FILES_SHARE_PERSON_LIMITS").as_deref(),
+            )?,
+            share_max_life_secs: i64::try_from(num(
+                "ERI_FILES_SHARE_MAX_LIFE_DAYS",
+                MAX_LIFE_DAYS as u64,
+            )?)
+            .unwrap_or(MAX_LIFE_DAYS)
+            .clamp(1, MAX_LIFE_DAYS)
                 * 86_400,
             share_notify_url: get(src, "ERI_FILES_SHARE_NOTIFY_URL"),
             share_notify_token: sec("ERI_FILES_SHARE_NOTIFY_TOKEN")?,
-            share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 20 * 1024)? * 1024 * 1024,
+            share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 0)?.saturating_mul(1024 * 1024),
             notify: crate::notify::Notifier {
                 base: get(src, "ERI_FILES_NOTIFY_URL"),
                 secrets: get(src, "ERI_FILES_NOTIFY_SECRETS_FILE").map(PathBuf::from),
@@ -204,6 +280,16 @@ impl Config {
         })
     }
 
+    /// The share limits of one person: their own override, else the instance value; 0 anywhere means "no limit".
+    pub fn share_limits(&self, person: &str) -> ShareLimits {
+        let p = self.share_person.get(person).copied().unwrap_or_default();
+        ShareLimits {
+            max_bytes: nz(p.max_bytes.unwrap_or(self.share_max_bytes)),
+            max_active: nz(p.max_active.unwrap_or(self.share_max_active)),
+            quota_bytes: nz(p.quota_bytes.unwrap_or(self.share_quota_bytes)),
+        }
+    }
+
     pub fn compat(&self) -> Result<Compat, String> {
         match &self.compat_file {
             Some(p) => {
@@ -233,5 +319,71 @@ mod tests {
         )
         .unwrap();
         assert!(on.folder_sharing);
+    }
+
+    #[test]
+    fn share_limits_are_off_by_default_and_a_person_can_override() {
+        let base = [("ERI_FILES_VOLUMES", "main=/srv/x")];
+        let c = Config::from_source(&base[..]).unwrap();
+        assert_eq!(
+            c.share_limits("alice"),
+            ShareLimits {
+                max_bytes: None,
+                max_active: None,
+                quota_bytes: None
+            }
+        );
+        assert!(c.share_scan, "the scan is on unless switched off");
+        assert_eq!(c.share_max_life_secs, 90 * 86_400);
+        let c = Config::from_source(
+            &[
+                ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                ("ERI_FILES_SHARE_MAX_ACTIVE", "10"),
+                ("ERI_FILES_SHARE_QUOTA_MB", "100"),
+                ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "400"),
+                (
+                    "ERI_FILES_SHARE_PERSON_LIMITS",
+                    r#"{"alice":{"max_active":2,"max_mb":5},"bob":{"max_active":0}}"#,
+                ),
+            ][..],
+        )
+        .unwrap();
+        assert_eq!(c.share_max_life_secs, 90 * 86_400, "never above 90 days");
+        let a = c.share_limits("alice");
+        assert_eq!(
+            (a.max_active, a.max_bytes, a.quota_bytes),
+            (Some(2), Some(5 << 20), Some(100 << 20))
+        );
+        let b = c.share_limits("bob");
+        assert_eq!(
+            (b.max_active, b.quota_bytes),
+            (None, Some(100 << 20)),
+            "0 is no limit for him"
+        );
+        assert_eq!(c.share_limits("carol").max_active, Some(10));
+        for bad in ["[]", "{\"a\":{\"x\":1}}", "{\"a\":{\"max_mb\":-1}}", "nope"] {
+            let r = Config::from_source(
+                &[
+                    ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                    ("ERI_FILES_SHARE_PERSON_LIMITS", bad),
+                ][..],
+            );
+            assert!(r.is_err(), "{bad}");
+        }
+        let r = Config::from_source(
+            &[
+                ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                ("ERI_FILES_SHARE_SCAN", "maybe"),
+            ][..],
+        );
+        assert!(r.is_err());
+        let off = Config::from_source(
+            &[
+                ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                ("ERI_FILES_SHARE_SCAN", "off"),
+            ][..],
+        )
+        .unwrap();
+        assert!(!off.share_scan);
     }
 }
