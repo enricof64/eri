@@ -66,7 +66,7 @@ pub(crate) enum When {
     Zoned(NaiveDateTime, Tz),
 }
 
-fn zone_of(label: &str) -> Option<Tz> {
+pub(crate) fn zone_of(label: &str) -> Option<Tz> {
     label
         .parse::<Tz>()
         .ok()
@@ -190,7 +190,7 @@ impl When {
     }
 }
 
-fn parse_duration(v: &str) -> Option<Duration> {
+pub(crate) fn parse_duration(v: &str) -> Option<Duration> {
     let v = v.trim();
     let (neg, v) = match v.strip_prefix('-') {
         Some(r) => (true, r),
@@ -220,7 +220,7 @@ fn parse_duration(v: &str) -> Option<Duration> {
     Some(Duration::seconds(if neg { -secs } else { secs }))
 }
 
-fn shift(w: &When, d: Duration) -> When {
+pub(crate) fn shift(w: &When, d: Duration) -> When {
     match w {
         When::Date(x) => When::Date(*x + d),
         When::Utc(n) => When::Utc(*n + d),
@@ -241,7 +241,7 @@ fn shift(w: &When, d: Duration) -> When {
     }
 }
 
-fn stamp(s: &str) -> Option<String> {
+pub(crate) fn stamp(s: &str) -> Option<String> {
     DateTime::parse_from_rfc3339(s)
         .ok()
         .map(|d| d.with_timezone(&Utc).format("%Y%m%dT%H%M%SZ").to_string())
@@ -249,17 +249,17 @@ fn stamp(s: &str) -> Option<String> {
 
 // ------------------------------------------------------------------------------------------------------------------ Google -> iCalendar
 
-fn s<'a>(ev: &'a Value, k: &str) -> Option<&'a str> {
+pub(crate) fn s<'a>(ev: &'a Value, k: &str) -> Option<&'a str> {
     ev.get(k).and_then(Value::as_str).filter(|x| !x.is_empty())
 }
 
-fn text_line(out: &mut Vec<Line>, name: &str, v: Option<&str>) {
+pub(crate) fn text_line(out: &mut Vec<Line>, name: &str, v: Option<&str>) {
     if let Some(v) = v {
         out.push(Line::new(name, &content::escape_text(v)));
     }
 }
 
-fn line_string(l: &Line) -> String {
+pub(crate) fn line_string(l: &Line) -> String {
     let mut o = l.name.clone();
     for (n, vs) in &l.params {
         o.push(';');
@@ -458,7 +458,7 @@ fn component(
     })
 }
 
-fn quote(v: &str) -> String {
+pub(crate) fn quote(v: &str) -> String {
     format!("\"{}\"", v.replace('"', "'"))
 }
 
@@ -668,7 +668,7 @@ pub(crate) fn body_of(c: &Component, uid: &str, master: bool) -> Result<Value, &
     Ok(Value::Object(b))
 }
 
-fn chunk(s: &str, n: usize) -> Vec<String> {
+pub(crate) fn chunk(s: &str, n: usize) -> Vec<String> {
     let cs: Vec<char> = s.chars().collect();
     cs.chunks(n).map(|c| c.iter().collect()).collect()
 }

@@ -5,7 +5,7 @@ Design and guarantees: [eri-pim-twoway-sync.md](../dev/eri-pim-twoway-sync.md). 
 
 **State of this release.** The engine, the CalDAV adapter, the Google Calendar API adapter and the runner (with its change journal and a TLS
 transport) are built and tested against fake servers (in memory, invented data). CalDAV links now run: the runner takes the credentials
-from the CalDAV connector and finds the person's calendars itself. The Microsoft Graph adapter and the web screens for links come after:
+from the CalDAV connector and finds the person's calendars itself. The Microsoft Graph adapter is built (its link kind is not selectable yet: it waits for the Microsoft account route); the web screens for links come after:
 **nothing here is switched on or deployed, and no real calendar was touched.** This page tells you what the switches mean so that the first
 real link is made carefully.
 
@@ -65,6 +65,9 @@ the dry run has been read: a write there can make that server send invitations.
   defaults such a write is **held**: the report counts it (`held_invited`) and it waits for the person to confirm that very change.
   `invited = pass_through` or `notify = remote_schedules` say "this remote may notify the guests" for that calendar.
 * Deleting an event that had guests is held the same way (a delete can send a cancellation).
+* **Microsoft Graph cannot be told to stay quiet** either: unlike Google, it has no "do not notify" switch, and it sends the invitations and
+  updates of an event with guests as part of the write. The same rule applies as for a plain CalDAV server: such an event waits for you to
+  confirm that change. Events without guests are written without any notification.
 * A conflict copy never has guests and is never synced.
 
 ## Conflicts, deletions, limits

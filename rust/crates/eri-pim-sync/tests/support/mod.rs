@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod google;
+pub mod graph;
 
 use chrono::{DateTime, TimeZone, Utc};
 use eri_pim_sync::local::{

@@ -16,7 +16,7 @@
 //!   asks for a fresh one once, then stops the link (`Auth`).
 //! * Errors are codes: never a URL, a header, a token or a body.
 
-mod convert;
+pub(crate) mod convert;
 
 use crate::adapter::{
     AdapterError, Capabilities, ChangesRequest, DeleteRequest, Notify, Precondition, PutRequest,
