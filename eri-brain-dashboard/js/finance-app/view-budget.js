@@ -11,27 +11,11 @@ import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
 import { routeHref } from './router.js';
 import { spendableModel, monthBar, envelopeSplit, regularityModel, REG_CLASSES } from './cash-model.js';
-import { amtHtml, cardHtml, barHtml, partMissingHtml, basisHtml } from './parts.js';
+import { amtHtml, cardHtml, barHtml, partMissingHtml } from './parts.js';
 import { messageHtml } from './states.js';
 import { tableHtml } from './chart.js';
 import { loadCash, cashHtml, cashAfter } from './view-cash.js';
-
-const kindOf = e => (e && e.kind) || 'error';
-export const settled = async p => { try { return { ok: await p }; } catch (e) { if (e && e.name === 'AbortError') throw e; return { error: kindOf(e) }; } };
-
-/** The quiet line of a part that failed: switched off for this person, or a real error (retry is the page's). */
-export function missingHtml(h, part) {
-  return partMissingHtml(h, part && part.error && (part.error === 'disabled' || part.error === 'not_found' || part.error === 'unavailable') ? 'finance.cash.part_off' : 'finance.cash.part_error');
-}
-
-/** The tabs of the zone as links (back button and bookmarks work); «Flussi» goes to the classic history view. */
-export function tabsHtml(h, current, asOf = '') {
-  const link = (id, label, href) => `<a class="fa-tab" href="${escHtml(href)}"${current === id ? ' aria-current="page"' : ''}>${escHtml(label)}</a>`;
-  const when = asOf ? `<span class="fa-muted fa-asof">${escHtml(h.t('finance.cash.as_of', { date: h.f.day(asOf) }))}</span>` : '';
-  return `<div class="fa-tabrow"><nav class="fa-tabs" aria-label="${escHtml(h.t('finance.cash.tabs_label'))}">` +
-    link('month', h.t('finance.cash.tab.month'), routeHref('flows', 'month')) + link('cash', h.t('finance.cash.tab.cash'), routeHref('flows', 'cash')) +
-    link('flows', h.t('finance.cash.tab.flows'), routeHref('legacy')) + `</nav>${when}</div>`;
-}
+import { settled, missingHtml, tabsHtml } from './cash-parts.js';
 
 const termLabel = (h, key) => h.t(`finance.cash.until.term.${key}`);
 
@@ -164,4 +148,3 @@ export const flows = {
   },
 };
 
-export { basisHtml };

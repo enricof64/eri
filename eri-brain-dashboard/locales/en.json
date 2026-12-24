@@ -11384,10 +11384,6 @@
         "next": {
           "title": "This screen arrives in the next step",
           "body": "The new overview, accounts and holdings are being built on the routes that exist today. The classic views have all of it meanwhile."
-        },
-        "cash": {
-          "title": "Cash and year arrives in the next step",
-          "body": "The projected cash, the reserves, the recurring costs and the year view are being built. The classic views have the history meanwhile."
         }
       },
       "open_new": "Try the new Finance page",
@@ -11480,6 +11476,179 @@
       }
     },
     "cash": {
+      "fc": {
+        "title": "Projected cash",
+        "horizon": "How far ahead",
+        "days_one": "{count} day",
+        "days_other": "{count} days",
+        "days_many": "{count} days",
+        "empty": "There is not enough history to project your cash yet.",
+        "chart": "Expected balance of your spendable accounts over the next {days} days, with the range from the 10th to the 90th percentile. {lowest}",
+        "chart_nav": "Projected cash. Use the left and right arrow keys to read each day.",
+        "tip": "{date}: about {mid} (10% of cases {low} or less, 90% of cases {high} or less)",
+        "lowest": "Lowest day: {date}, about {amount}.",
+        "lowest_p10": "In 1 case in 10 it goes down to {amount}.",
+        "lowest_mark": "lowest day, {date}",
+        "lowest_legend": "lowest day",
+        "level": {
+          "negative": "Your cash may go below zero on {date}.",
+          "under": "Your lowest day, {date}, is below your buffer.",
+          "dip": "Your lowest day, {date}, may dip below your buffer."
+        },
+        "first_below": "First day below the buffer: {date}, with a probability of {pct}.",
+        "median": "median",
+        "band": "range from the 10th to the 90th percentile",
+        "band_none": "no range: only the central line is available",
+        "table": "The projection as a table",
+        "table_caption": "Projected balance by day: low case, median and high case",
+        "col": {
+          "date": "Date",
+          "low": "Low (10th percentile)",
+          "mid": "Median",
+          "high": "High (90th percentile)"
+        },
+        "calendar": "Calendar by week",
+        "week": "Week of {date}",
+        "week_end": "Expected balance at the end of the week: {amount}",
+        "probable": "{pct} likely",
+        "assumptions": "Assumptions:",
+        "assume_income": "income is counted here (not in the spendable amount)",
+        "assume_variable": "variable spending is the median of the last {days} days",
+        "assume_paths": "{count} simulations",
+        "assume_line": "one central line, no simulations",
+        "assume_reserves": "reserves are set-asides, not outflows",
+        "assume_promise": "it is a projection, not a promise."
+      },
+      "occ": {
+        "title": "Coming up",
+        "window": "next 30 days",
+        "empty": "No payments are expected in the next 30 days.",
+        "note": "A payment you mark by hand counts once: when the bank movement arrives it is matched on its own.",
+        "manual_note": "paid by you, not yet in the bank",
+        "days_late_one": "{count} day late",
+        "days_late_other": "{count} days late",
+        "days_late_many": "{count} days late",
+        "state": {
+          "expected": "expected",
+          "paid": "paid",
+          "changed": "paid, amount changed",
+          "early": "paid early",
+          "late": "late",
+          "missing": "not seen",
+          "duplicate": "paid twice",
+          "skipped": "skipped",
+          "manual_paid": "marked as paid",
+          "suggested": "a movement looks like it",
+          "review": "to review"
+        },
+        "act": {
+          "mark_paid": "Mark as paid",
+          "skip": "Skip this time",
+          "undo": "Undo",
+          "confirm": "It is this one",
+          "reject": "Not this one"
+        }
+      },
+      "res": {
+        "title": "Reserves",
+        "sub": "How much to keep aside for what comes once a year or at irregular times. ERI does not move money: it is an accounting reminder.",
+        "empty": "No reserves yet. Accept a yearly or irregular cost below and set a reserve up for it.",
+        "caption": "Reserves: planned amount, set aside so far and set aside at this payday",
+        "col": {
+          "name": "Reserve",
+          "planned": "Planned",
+          "earmarked": "Set aside so far",
+          "payday": "At this payday",
+          "status": "Status",
+          "actions": "Actions"
+        },
+        "total": "Total",
+        "status": {
+          "ahead": "ready",
+          "on_track": "on track",
+          "behind": "behind the plan"
+        },
+        "catch_up": "due soon",
+        "remove": "Remove",
+        "remove_for": "Remove the reserve for {name}",
+        "two": {
+          "q": "Two different numbers.",
+          "a": "«Set aside so far» is the stock you should already have put aside; «at this payday» is the flow of this period. The stock is taken out of the available amount; the flow is your next move."
+        },
+        "irregular": "Irregular costs",
+        "per_month": "{amount} a month",
+        "cap": "Together {total} a month, within the cap of {cap} against your discretionary spending.",
+        "cap_over": "Together {total} a month, above the cap of {cap} against your discretionary spending: the set-asides are cut to the cap."
+      },
+      "earmark": {
+        "title": "Earmark part of a savings account",
+        "sub": "You move the money yourself; ERI only remembers that this part of the account is for the reserve. Use 0 to remove an earmark.",
+        "reserve": "Reserve",
+        "account": "Savings account",
+        "amount": "Amount",
+        "save": "Save the earmark"
+      },
+      "rev": {
+        "title": "Recurring costs to review",
+        "sub": "ERI found these yearly and irregular costs in your payments. A cost is only counted after you accept it.",
+        "empty": "Nothing to review: no yearly or irregular costs were found.",
+        "waiting": "Waiting for you",
+        "accepted": "Accepted",
+        "accept": "Accept",
+        "accept_for": "Accept {name}",
+        "ignore": "Ignore",
+        "ignore_for": "Ignore {name}",
+        "reserve": "Set a reserve up",
+        "reserve_for": "Set a reserve up for {name}",
+        "has_reserve": "has a reserve",
+        "cadence": {
+          "annual": "yearly",
+          "semiannual": "twice a year",
+          "quarterly": "every quarter",
+          "irregular": "irregular"
+        },
+        "per_year": "about {amount} a year",
+        "season": "usually in {month}",
+        "drift": "{pct} a year",
+        "seen_one": "seen {count} time",
+        "seen_other": "seen {count} times",
+        "seen_many": "seen {count} times",
+        "note": "Accepting lists the cost and plans for it. Nothing is changed at the merchant or the bank."
+      },
+      "year": {
+        "title": "The year ahead",
+        "empty": "No big yearly expenses are planned in the next 12 months. Accept a yearly cost above and it appears here.",
+        "sub": "Big expenses planned in the next 12 months: {amount} in total.",
+        "chart": "Planned big expenses by month, next 12 months",
+        "table": "The year as a table",
+        "caption": "Planned big expenses with their date and amount",
+        "col": {
+          "date": "Date",
+          "name": "Expense",
+          "amount": "Planned"
+        }
+      },
+      "alert": {
+        "title": "Trend alerts",
+        "sub": "When on, ERI tells you if, keeping the current trend, your cash would not reach what is coming. They are off until you turn them on.",
+        "on": "Warn me about the cash trend",
+        "quiet_from": "Quiet from",
+        "quiet_to": "until",
+        "save": "Save",
+        "note": "No alert is sent in the quiet hours. ERI states what the numbers show; it never advises what to buy or sell."
+      },
+      "msg": {
+        "working": "Working…",
+        "done": "Done.",
+        "saved": "Saved.",
+        "fail": {
+          "cards": "Not done: you asked to approve every change on your phone.",
+          "stale": "Not done: the data changed in the meantime. It was read again, try once more.",
+          "invalid": "Not done: the value is not valid.",
+          "off": "Not done: this is not turned on for you.",
+          "error": "Not done: something went wrong. Nothing was changed."
+        }
+      },
       "tabs_label": "Budget and cash sections",
       "tab": {
         "month": "This month",

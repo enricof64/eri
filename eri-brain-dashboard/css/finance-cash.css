@@ -47,3 +47,34 @@
 .fa-live-msg { min-height: 1.4em; font-size: 12.5px; color: var(--t2); }
 .fa-live-msg[data-kind="error"] { color: var(--fa-dn); }
 @media (max-width: 860px) { .fa-big { font-size: 34px; } }
+
+/* projected cash: the p10-p90 band, the lowest-day ring (a ring and a word, never colour alone), the year strip */
+.fa-band { fill: var(--fa-lav); fill-opacity: .22; stroke: none; }
+.fa-zero { stroke: var(--fa-dn); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.fa-low { fill: var(--s1); stroke: var(--fa-dn); stroke-width: 2.5; }
+.fa-low-stem { stroke: var(--fa-dn); stroke-width: 1.2; }
+.fa-low-t { fill: var(--t1); font: 600 12px var(--font-ui); paint-order: stroke; stroke: var(--s1); stroke-width: 3px; stroke-linejoin: round; }
+.fa-sw-line { background: var(--fa-gold); height: 3px !important; border-radius: 2px; }
+.fa-sw-band { background: var(--fa-lav); opacity: .45; }
+.fa-sw-ring { background: transparent; border: 2px solid var(--fa-dn); border-radius: 50%; }
+
+.fa-lowline { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.fa-lowline .ms { font-size: 18px; color: var(--t2); }
+.fa-h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--t1); }
+.fa-occs { gap: 0; }
+.fa-occ { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.fa-occ:last-child { border-bottom: 0; }
+.fa-occ-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
+.fa-occ-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.fa-chip-plain { color: var(--t2); }
+.fa-weeks { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.fa-restable th[scope="row"] { white-space: normal; font-weight: 500; }
+.fa-restable th[scope="row"] .fa-muted { display: block; font-weight: 400; }
+.fa-restable tfoot th, .fa-restable tfoot td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--line2); }
+.fa-form { display: flex; flex-direction: column; gap: 10px; }
+.fa-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.fa-fields label, .fa-check { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--t2); }
+.fa-check { flex-direction: row; align-items: center; gap: 10px; font-size: 14px; color: var(--t1); }
+.fa-check input { width: 18px; height: 18px; accent-color: var(--fa-gold-fill); }
+.fa-fields input, .fa-fields select { background: var(--s2); color: var(--t1); border: 1px solid var(--line2); border-radius: var(--r-btn); padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box; }
+.fa-scroll { overflow-x: auto; }

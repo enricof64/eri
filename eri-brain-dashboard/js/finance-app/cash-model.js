@@ -143,3 +143,97 @@ export function addDays(iso, n) {
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n));
   return d.toISOString().slice(0, 10);
 }
+
+/* ═════════ «Cassa e anno» ═════════ */
+
+/**
+ * `cashflow/forecast` → the personal pool as rows in cents (low = p10, mid = p50, high = p90), the lowest day with its words, the first day under the buffer,
+ * the assumptions and the calendar by week. `bands: false` means the engine only had the central line (low = mid = high): the screen says so.
+ */
+export function forecastModel(fc) {
+  if (!fc || !Array.isArray(fc.pools)) return null;
+  const pool = fc.pools.find(p => p.id === 'personal') || fc.pools[0];
+  if (!pool || !Array.isArray(pool.series) || pool.series.length < 2) return { asOf: fc.as_of || '', empty: true };
+  const rows = pool.series.map(r => ({ date: r.date, low: r.low_cents, mid: r.expected_cents, high: r.high_cents })).filter(r => isNum(r.low) && isNum(r.mid) && isNum(r.high));
+  const low = pool.lowest_day || null;
+  const w = pool.warning || { level: 'none' };
+  const fb = pool.first_below_buffer;
+  const a = fc.assumptions || {};
+  return {
+    asOf: fc.as_of || '', rows, bands: fc.bands !== false && num(a.paths) !== 0,
+    lowest: low ? { date: low.date, mid: num(low.p50_cents), low: num(low.p10_cents) } : null,
+    level: ['below_zero', 'below_buffer', 'may_dip'].includes(w.level) ? w.level : 'none',
+    firstBelow: fb && fb.date ? { date: fb.date, probabilityBp: num(fb.probability_bp) } : null,
+    end: pool.end ? { date: pool.end.date, mid: num(pool.end.expected_cents) } : null,
+    assumptions: { paths: num(a.paths), seed: num(a.seed), historyDays: num(a.variable_history_days), horizon: num(a.horizon_days) },
+    earmarked: num(fc.earmarked_cents), notes: Array.isArray(fc.notes) ? fc.notes : [], stale: Array.isArray(fc.stale) ? fc.stale : [], gaps: Array.isArray(fc.data_gaps) ? fc.data_gaps : [],
+    weeks: (fc.calendar || []).map(wk => ({ start: wk.week_start, balanceAfter: num(wk.balance_after_cents), items: (wk.items || []).map(i => ({
+      date: i.date, label: i.label || '', kind: i.kind || 'transfer', state: i.state || 'expected', expected: num(i.expected_cents), low: num(i.low_cents), high: num(i.high_cents), probabilityBp: num(i.probability_bp) })) })),
+  };
+}
+
+/** The rows of the forecast table: every `step`-th day plus the first, the last and the lowest day (so the table never skips the one that matters). */
+export function tableRows(model, step = 7) {
+  if (!model || !model.rows) return [];
+  const keep = new Set([model.rows[0].date, model.rows[model.rows.length - 1].date]);
+  if (model.lowest) keep.add(model.lowest.date);
+  return model.rows.filter((r, i) => i % step === 0 || keep.has(r.date));
+}
+
+/** `cashflow/reserves` (euros) → rows in cents, with the earmarked stock and the set-aside of this payday, the irregular buckets and their cap. */
+export function reservesModel(rs) {
+  if (!rs || !Array.isArray(rs.reserves)) return null;
+  const t = rs.totals || {};
+  return {
+    rows: rs.reserves.map(r => ({ sid: r.sid, label: r.label || '', due: r.due, planned: cents(r.planned), funded: cents(r.funded), need: cents(r.need), thisPayday: cents(r.set_aside_this_payday),
+      earmarked: cents(r.earmarked_so_far), perMonth: cents(r.per_month), status: ['ahead', 'on_track', 'behind'].includes(r.status) ? r.status : 'on_track', catchUp: !!r.catch_up, runway: num(r.runway_periods) })),
+    buckets: (rs.buckets || []).map(b => ({ sid: b.sid, label: b.label || '', annualised: cents(b.annualised), perMonth: cents(b.per_month), reserved: !!b.reserved })),
+    totals: { thisPayday: cents(t.set_aside_this_payday), earmarked: cents(t.earmarked_so_far), irregularPerMonth: cents(t.irregular_per_month), cap: cents(t.irregular_cap), overCap: !!t.over_cap },
+    paydays: Array.isArray(rs.paydays) ? rs.paydays : [],
+  };
+}
+
+/** What the person decides in the recurring review: the candidates not accepted yet, split into annual/semiannual and irregular; the accepted ones are listed apart. */
+export function reviewModel(rec, reserves) {
+  if (!rec || !Array.isArray(rec.candidates)) return null;
+  const withReserve = new Set(((reserves && reserves.rows) || []).map(r => r.sid).concat(((reserves && reserves.buckets) || []).map(b => b.sid)));
+  const dated = rec.candidates.map(c => ({
+    sid: c.sid, label: c.display || '', cadence: c.cadence || '', kind: c.kind || '', accepted: !!c.accepted, confidenceBp: num(c.confidence_bp), driftBp: num(c.drift_bp),
+    expected: num(c.range && c.range.expected_cents), low: num(c.range && c.range.low_cents), high: num(c.range && c.range.high_cents), planned: num(c.planned_cents), yearly: num(c.yearly_cents),
+    month: num(c.season && c.season.month), day: num(c.season && c.season.day), next: c.next_due || '', seen: Array.isArray(c.occurrences) ? c.occurrences.length : 0, hasReserve: withReserve.has(c.sid),
+  }));
+  const irregular = (rec.irregular || []).map(c => ({ sid: c.sid, label: c.display || '', cadence: 'irregular', kind: c.kind || '', accepted: !!c.accepted, annualised: num(c.annualised_cents), perMonth: num(c.per_month_cents),
+    seen: Array.isArray(c.occurrences) ? c.occurrences.length : 0, hasReserve: withReserve.has(c.sid) }));
+  return { waiting: [...dated.filter(c => !c.accepted), ...irregular.filter(c => !c.accepted)], accepted: [...dated.filter(c => c.accepted), ...irregular.filter(c => c.accepted)] };
+}
+
+/**
+ * The year of big expenses: reserves (their due date and planned amount) and accepted recurring items that are not a reserve, in the 12 months from `asOf`.
+ * Months with nothing are kept at zero so the strip is a full year. Amounts in cents.
+ */
+export function yearModel(reserves, review, asOf) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(asOf || ''));
+  if (!m) return null;
+  const y0 = Number(m[1]), m0 = Number(m[2]) - 1;
+  const months = Array.from({ length: 12 }, (_, i) => { const t = y0 * 12 + m0 + i; return { key: `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`, value: 0 }; });
+  const items = [];
+  const put = (date, label, value, source) => {
+    const k = String(date || '').slice(0, 7);
+    const slot = months.find(x => x.key === k);
+    if (slot && isNum(value) && value > 0) { slot.value += value; items.push({ date, label, value, source }); }
+  };
+  for (const r of (reserves && reserves.rows) || []) put(r.due, r.label, r.planned, 'reserve');
+  const seen = new Set(((reserves && reserves.rows) || []).map(r => r.sid));
+  for (const c of (review && review.accepted) || []) if (!seen.has(c.sid) && c.cadence !== 'irregular') put(c.next, c.label, c.planned, 'recurring');
+  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return { months, items, total: months.reduce((a, x) => a + x.value, 0) };
+}
+
+/** The person's own switches for the trend alerts (`native/plan/setting`). Quiet hours are `HH:MM`. */
+export function alertsModel(setting) {
+  if (!setting || typeof setting !== 'object') return null;
+  const hhmm = v => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '');
+  return { on: setting.notify_trend === true, from: hhmm(setting.quiet_from) || '21:00', to: hhmm(setting.quiet_to) || '07:00' };
+}
+
+export const isHHMM = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);

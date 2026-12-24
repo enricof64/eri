@@ -31,7 +31,7 @@ const state = {
   pairsRefused: new Set(),
   pairsConfirmed: [],
   decisions: {},                  // `${sid}|${due}` → action
-  accepted: new Set(['s-gym', 's-power']),
+  accepted: new Set(['a-insur', 'a-tax', 'i-garage']),
   ignored: new Set(),
   reserves: { 'a-insur': { on: true, earmark: 0 }, 'a-tax': { on: true, earmark: 190 }, 'i-garage': { on: true, earmark: 0 } },
   goalContribution: 150,
