@@ -14,7 +14,13 @@ export function flatCatalog(lang = 'en') {
 }
 export function makeH(lang = 'en') {
   const cat = flatCatalog(lang);
+  const plural = new Intl.PluralRules(lang);
   const t = (key, vars) => {
+    // like the page's t(): a numeric `count` picks `key_one` / `key_other`
+    if (vars && typeof vars.count === 'number') {
+      const k = `${key}_${plural.select(vars.count)}`;
+      key = k in cat ? k : (`${key}_other` in cat ? `${key}_other` : key);
+    }
     if (!(key in cat)) throw new Error('missing i18n key ' + key);
     return String(cat[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : '{' + k + '}'));
   };

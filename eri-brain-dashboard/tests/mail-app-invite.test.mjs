@@ -38,6 +38,10 @@ test('inviteHtml: the facts, the person\'s answer, notes; nothing from the invit
   assert.equal(inviteHtml(h, null, {}), '');
   const it = inviteHtml(makeH('it'), INV, { lang: 'it', tz: 'UTC' });
   assert.ok(it.includes('Invito al calendario') && it.includes('Forse'));
+  // one invitee is "1 person", not "1 people" (plural forms by count)
+  const one = { ...INV, attendees: [{ addr: 'a@example.org' }] };
+  assert.ok(inviteHtml(h, one, { lang: 'en', tz: 'UTC' }).includes('1 person') && !inviteHtml(h, one, { lang: 'en', tz: 'UTC' }).includes('1 people'));
+  assert.ok(inviteHtml(makeH('it'), one, { lang: 'it', tz: 'UTC' }).includes('1 persona'));
 });
 
 test('the reading pane shows the card inside the open message, and hides it when the content is hidden', () => {

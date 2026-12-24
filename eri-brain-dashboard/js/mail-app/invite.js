@@ -45,7 +45,7 @@ export function inviteHtml(h, inv, ctx = {}) {
     [h.t('mail.app.invite.when'), when.text],
     inv.place ? [h.t('mail.app.invite.where'), inv.place] : null,
     org ? [h.t('mail.app.invite.organizer'), org] : null,
-    (inv.attendees || []).length ? [h.t('mail.app.invite.invited'), h.t('mail.app.invite.invited_n', { n: inv.attendees.length })] : null,
+    (inv.attendees || []).length ? [h.t('mail.app.invite.invited'), h.t('mail.app.invite.invited_n', { count: inv.attendees.length })] : null,
     inv.me && ME[inv.me] ? [h.t('mail.app.invite.you'), h.t(`mail.app.invite.you_${ME[inv.me]}`)] : null,
   ].filter(Boolean);
   const dlHtml = rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
