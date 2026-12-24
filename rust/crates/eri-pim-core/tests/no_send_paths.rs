@@ -73,7 +73,25 @@ fn scan_text(text: &str) -> Vec<String> {
     scan(text, true)
 }
 
+/// The Google adapter maps a guest's answer (`responseStatus`) to the iCalendar property and back, as DATA; it has no scheduling
+/// code and no transport of its own. That file, and only it, may name the property.
+fn data_only_names(path: &Path) -> &'static [&'static str] {
+    if path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .ends_with("/eri-pim-sync/src/google/convert.rs")
+    {
+        &["partstat"]
+    } else {
+        &[]
+    }
+}
+
 fn scan(text: &str, scheduling_too: bool) -> Vec<String> {
+    scan_skipping(text, scheduling_too, &[])
+}
+
+fn scan_skipping(text: &str, scheduling_too: bool, skip: &[&str]) -> Vec<String> {
     let mut hits = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let t = line.trim_start();
@@ -83,7 +101,8 @@ fn scan(text: &str, scheduling_too: bool) -> Vec<String> {
         let low = t.to_ascii_lowercase();
         let toks = NETWORK_TOKENS
             .iter()
-            .chain(SCHEDULING_TOKENS.iter().filter(|_| scheduling_too));
+            .chain(SCHEDULING_TOKENS.iter().filter(|_| scheduling_too))
+            .filter(|t| !skip.contains(t));
         for tok in toks {
             if low.contains(tok) {
                 hits.push(format!("line {}: `{tok}`", n + 1));
@@ -158,9 +177,10 @@ fn no_pim_source_can_send() {
     assert!(!files.is_empty());
     let mut bad = Vec::new();
     for f in files {
-        for h in scan(
+        for h in scan_skipping(
             &std::fs::read_to_string(&f).unwrap(),
             !allowed_for_scheduling(&f),
+            data_only_names(&f),
         ) {
             bad.push(format!("{}: {h}", f.display()));
         }

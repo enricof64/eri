@@ -1,0 +1,28 @@
+## first sync: reads only
+GET /calendars/work@group.example.test/events?maxResults=250&showDeleted=true&singleEvents=false&timeMin=2026-11-24T10:00:00Z
+GET /calendars/work@group.example.test/events?iCalUID=s1@google.example.test&maxResults=250&showDeleted=true
+## a local edit and a local create
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S3
+GET /users/me/calendarList/work@group.example.test
+GET /calendars/work@group.example.test/events/e1
+GET /calendars/work@group.example.test/events?iCalUID=e1@google.example.test&maxResults=250&showDeleted=true
+PATCH /calendars/work@group.example.test/events/e1?sendUpdates=none if-match="1" grant=lnk-1
+GET /calendars/work@group.example.test/events/e1
+GET /calendars/work@group.example.test/events?iCalUID=e1@google.example.test&maxResults=250&showDeleted=true
+POST /calendars/work@group.example.test/events?sendUpdates=none grant=lnk-1
+GET /calendars/work@group.example.test/events/eritvnjqpjimd8ai8f3qditptumerp24cku5gaucrvs
+GET /calendars/work@group.example.test/events?iCalUID=eritvnjqpjimd8ai8f3qditptumerp24cku5gaucrvs@google.example.test&maxResults=250&showDeleted=true
+## quiet: our own writes come back as echoes
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S3
+GET /calendars/work@group.example.test/events?iCalUID=e1@google.example.test&maxResults=250&showDeleted=true
+GET /calendars/work@group.example.test/events?iCalUID=eritvnjqpjimd8ai8f3qditptumerp24cku5gaucrvs@google.example.test&maxResults=250&showDeleted=true
+## a remote delete
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S5
+## a local delete of a series
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S6
+GET /users/me/calendarList/work@group.example.test
+DELETE /calendars/work@group.example.test/events/s1?sendUpdates=none if-match="2" grant=lnk-1
+## the token is gone: a full read
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S6
+GET /calendars/work@group.example.test/events?maxResults=250&showDeleted=true&singleEvents=false&timeMin=2026-11-24T15:00:00Z
+GET /calendars/work@group.example.test/events/s1

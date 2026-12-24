@@ -1160,8 +1160,10 @@ name = "eri-pim-sync"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "eri-pim-core",
  "quick-xml",
+ "serde_json",
  "sha2 0.10.9",
 ]
 
