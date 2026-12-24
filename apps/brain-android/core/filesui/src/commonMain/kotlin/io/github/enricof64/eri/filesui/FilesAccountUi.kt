@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.Capability
+import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.Avatar
+import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * Keeps a full-screen page clear of the status bar, the navigation bar and the keyboard. The pages drawn over the [androidx.compose.material3.Scaffold]
+ * (preview, server, settings, dialogs) have no Scaffold of their own to do it: on Android 15 the window is edge to edge and a title would sit under the clock.
+ * Where the window already fits the system bars the insets are consumed and this adds nothing.
+ */
+internal fun Modifier.screenInsets(): Modifier = safeDrawingPadding()
+
+/** The account the menu shows: the host's, or for the demo a fixed "Demo data" one. */
+@Composable
+private fun accountOf(env: FilesEnv): FilesAccount =
+    env.account ?: FilesAccount(
+        name = if (env.demo) stringResource(Res.string.profile_demo_name) else "ERI Files",
+        detail = if (env.demo) stringResource(Res.string.profile_demo_detail) else "",
+        initials = if (env.demo) "D" else "E",
+    )
+
+/**
+ * The profile control at the top right of the Spaces screen: the person's initial, and a menu with who is signed in, the other
+ * profiles, Settings, About and Sign out (or Exit demo mode in the demo).
+ */
+@Composable
+internal fun ProfileButton(env: FilesEnv, openSettings: () -> Unit, openAbout: () -> Unit) {
+    val account = accountOf(env)
+    var open by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
+    val menuLabel = stringResource(Res.string.profile_menu)
+    Box {
+        IconButton({ open = true }, Modifier.semantics { contentDescription = menuLabel }) { Avatar(account.initials.ifBlank { "?" }, size = 32.dp, highlighted = true) }
+        DropdownMenu(open, { open = false }) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(account.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (account.detail.isNotBlank()) Text(account.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val others = account.profiles.filter { !it.active }
+            if (others.isNotEmpty()) {
+                HorizontalDivider()
+                Text(stringResource(Res.string.profile_switch), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                for (p in others) DropdownMenuItem(
+                    { Column { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (p.detail.isNotBlank()) Text(p.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                    { open = false; account.onSwitch(p.id) },
+                    leadingIcon = { Avatar(p.initials, size = 28.dp) },
+                )
+            }
+            account.onAddProfile?.let { add -> DropdownMenuItem({ Text(stringResource(Res.string.profile_add)) }, { open = false; add() }) }
+            HorizontalDivider()
+            DropdownMenuItem({ Text(stringResource(Res.string.settings_open)) }, { open = false; openSettings() })
+            DropdownMenuItem({ Text(stringResource(Res.string.settings_about)) }, { open = false; openAbout() })
+            env.onExitDemo?.let { exit -> if (env.demo) DropdownMenuItem({ Text(stringResource(Res.string.exit_demo)) }, { open = false; exit() }) }
+            if (!env.demo) account.onSignOut?.let { DropdownMenuItem({ Text(stringResource(Res.string.sign_out)) }, { open = false; confirmSignOut = true }) }
+        }
+    }
+    if (confirmSignOut) AlertDialog(
+        onDismissRequest = { confirmSignOut = false },
+        text = { Text(stringResource(Res.string.sign_out_confirm)) },
+        confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
+        dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
+    )
+}
+
+@Composable
+internal fun AboutDialog(env: FilesEnv, close: () -> Unit) {
+    val v = env.account?.version.orEmpty()
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(Res.string.settings_about)) },
+        text = { Text(stringResource(Res.string.about_version, v.ifBlank { "-" })) },
+        confirmButton = { TextButton(close) { Text(stringResource(Res.string.close)) } },
+    )
+}
+
+/** Settings: the server, the person's devices, public links and offers (as the server has them), and leaving the demo or signing out. */
+@Composable
+internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevices: () -> Unit, openInvitations: () -> Unit, openLinks: () -> Unit, openAbout: () -> Unit, close: () -> Unit) {
+    FileBrowserBackHandler(true, close)
+    val account = accountOf(env)
+    val hasInvitations = rememberHasInvitations(env)
+    val hasLinks = Capability.EXTERNAL_LINKS in env.backend.capabilities
+    var confirmSignOut by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
+                Text(stringResource(Res.string.settings_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ListItem(
+                    headlineContent = { Text(account.name) },
+                    supportingContent = if (account.detail.isNotBlank()) ({ Text(account.detail) }) else null,
+                    leadingContent = { Avatar(account.initials.ifBlank { "?" }, size = 44.dp, highlighted = true) },
+                )
+                if (env.demo) {
+                    Text(stringResource(Res.string.demo_exit_hint), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    env.onExitDemo?.let { OutlinedButton(it, Modifier.padding(16.dp)) { Text(stringResource(Res.string.exit_demo)) } }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text(stringResource(Res.string.settings_files), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(headlineContent = { Text(stringResource(Res.string.server_title)) }, leadingContent = { Icon(Icons.Default.Settings, null) }, modifier = Modifier.clickable(onClick = openServer))
+                if (hasInvitations) {
+                    ListItem(headlineContent = { Text(stringResource(Res.string.invitations_open)) }, leadingContent = { Icon(Icons.Default.People, null) }, modifier = Modifier.clickable(onClick = openInvitations))
+                    ListItem(headlineContent = { Text(stringResource(Res.string.devices_open)) }, leadingContent = { Icon(Icons.Default.Phone, null) }, modifier = Modifier.clickable(onClick = openDevices))
+                }
+                if (hasLinks) ListItem(headlineContent = { Text(stringResource(Res.string.action_my_links)) }, leadingContent = { Icon(Icons.Default.Link, null) }, modifier = Modifier.clickable(onClick = openLinks))
+                ListItem(headlineContent = { Text(stringResource(Res.string.settings_about)) }, leadingContent = { Icon(Icons.Default.Info, null) }, modifier = Modifier.clickable(onClick = openAbout))
+                if (!env.demo && account.onSignOut != null) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    TextButton({ confirmSignOut = true }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.sign_out), color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+    if (confirmSignOut) AlertDialog(
+        onDismissRequest = { confirmSignOut = false },
+        text = { Text(stringResource(Res.string.sign_out_confirm)) },
+        confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
+        dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
+    )
+}

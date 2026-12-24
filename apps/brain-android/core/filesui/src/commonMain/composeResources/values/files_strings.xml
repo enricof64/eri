@@ -236,4 +236,26 @@
     <string name="link_err_unreachable">The server cannot be reached. Public links need a connection: try again when you are online.</string>
     <string name="link_list_failed">The list of links could not be loaded.</string>
     <string name="link_valid_until">Valid until %1$s</string>
+    <!-- profile menu, settings, demo exit, token connect -->
+    <string name="profile_menu">Profile and settings</string>
+    <string name="profile_demo_name">Demo data</string>
+    <string name="profile_demo_detail">Invented files, nothing is saved</string>
+    <string name="profile_switch">Switch profile</string>
+    <string name="profile_add">Add a profile</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_open">Settings</string>
+    <string name="settings_about">About</string>
+    <string name="about_version">ERI Files %1$s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_confirm">Sign out of this profile? The files on the server stay where they are.</string>
+    <string name="exit_demo">Exit demo mode</string>
+    <string name="demo_exit_hint">To see your own files, exit the demo and connect to your server.</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_files">Files</string>
+    <string name="server_token">ERI Files token (erif_…)</string>
+    <string name="server_token_hint">Optional. A device token from the owner of the server: the app then keeps a separate profile for it. Without a token, the token of your current profile is used.</string>
+    <string name="server_token_bad">This is not an ERI Files token. It starts with erif_ and has only letters and digits.</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_connected">Connected</string>
+    <string name="server_need_token">Paste the token to test this address.</string>
 </resources>

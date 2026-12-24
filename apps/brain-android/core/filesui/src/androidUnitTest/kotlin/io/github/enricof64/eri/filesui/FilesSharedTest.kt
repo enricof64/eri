@@ -93,13 +93,20 @@ class FilesSharedTest {
         assertTrue(rule.onAllNodesWithText("carla-docs").fetchSemanticsNodes().isEmpty())
     }
 
+    /** Avatar -> Settings -> Files server. */
+    private fun openServerScreen() {
+        rule.onNodeWithContentDescription("Profile and settings").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Files server").performClick()
+    }
+
     @Test fun theServerScreenTestsBeforeItSavesAndRefusesAWrongHost() {
         val store = Store(answer = ConnectionResult.WrongHost)
         rule.setContent { BrainTheme { FilesRoot(env(withFolders, store)) } }
         waitText("alice")
-        rule.onNodeWithContentDescription("Files server").performClick()
+        openServerScreen()
         waitText("Files server address")
-        rule.onNode(hasSetTextAction()).performTextInput("my-files.example.test")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("my-files.example.test")
         waitText("Address in use: https://my-files.example.test")
         // not tested yet: no way to save
         assertTrue(rule.onAllNodesWithText("Save").fetchSemanticsNodes().isNotEmpty())
@@ -116,8 +123,8 @@ class FilesSharedTest {
         val store = Store()
         rule.setContent { BrainTheme { FilesRoot(env(withFolders, store)) } }
         waitText("alice")
-        rule.onNodeWithContentDescription("Files server").performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("my-files.example.test")
+        openServerScreen()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("my-files.example.test")
         rule.onNodeWithText("Test connection").performClick()
         waitText("Connected: this is an ERI Files server and it accepted your token (2 spaces).")
         rule.onNodeWithText("Save").performClick()
@@ -129,8 +136,8 @@ class FilesSharedTest {
         val store = Store()
         rule.setContent { BrainTheme { FilesRoot(env(withFolders, store)) } }
         waitText("alice")
-        rule.onNodeWithContentDescription("Files server").performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("http://files.example.test")
+        openServerScreen()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("http://files.example.test")
         waitText("Plain http:// is allowed only on a home network or VPN. Use https://.")
     }
 
@@ -138,7 +145,7 @@ class FilesSharedTest {
         val store = Store(filesUrl = "https://my-files.example.test")
         rule.setContent { BrainTheme { FilesRoot(env(withFolders, store)) } }
         waitText("alice")
-        rule.onNodeWithContentDescription("Files server").performClick()
+        openServerScreen()
         waitText("Use the address from my account")
         rule.onNodeWithText("Use the address from my account").performClick()
         rule.waitUntil(5_000) { store.saved.isNotEmpty() }

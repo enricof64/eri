@@ -70,7 +70,7 @@ internal fun InvitationsScreen(env: FilesEnv, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(ctl) { ctl.refresh() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
                 Text(stringResource(Res.string.invitations_title), style = MaterialTheme.typography.titleMedium)
@@ -129,7 +129,7 @@ internal fun DevicesScreen(env: FilesEnv, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(ctl) { ctl.refresh() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
                 Text(stringResource(Res.string.devices_title), style = MaterialTheme.typography.titleMedium)

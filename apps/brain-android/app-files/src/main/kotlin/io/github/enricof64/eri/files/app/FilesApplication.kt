@@ -26,7 +26,15 @@ import io.github.enricof64.eri.files.SqlFilesCache
 import io.github.enricof64.eri.files.SqlPinStore
 import io.github.enricof64.eri.filesui.AndroidIncomingFiles
 import io.github.enricof64.eri.filesui.AndroidLocalFileHost
+import io.github.enricof64.eri.files.FilesTokenSignIn
+import io.github.enricof64.eri.filesui.FilesAccount
+import io.github.enricof64.eri.filesui.FilesConnect
 import io.github.enricof64.eri.filesui.FilesEnv
+import io.github.enricof64.eri.filesui.FilesProfileEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
@@ -98,12 +106,43 @@ class FilesContainer(private val context: Context) {
     /** Files sent from another app are copied here first (the sender's grant ends with the receiving screen). */
     val incoming = AndroidIncomingFiles(context)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** The device-token sign-in the "Files server" screen offers: asks the server, and on Ok stores a Files-only profile and makes it the active one. */
+    val connect = object : FilesConnect {
+        private val signIn = FilesTokenSignIn(http)
+        override suspend fun check(address: String, token: String) = signIn.check(address, token)
+        override suspend fun connect(url: String, token: String) = addFilesTokenProfile(url, token)
+    }
+
+    /** What the profile menu shows: who is signed in, the other profiles, and the doors to add one or sign out. */
+    private fun accountFor(active: Profile?, onAddProfile: () -> Unit): FilesAccount {
+        val all = profiles.state.value.profiles
+        fun detail(p: Profile) = p.serverUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
+        return FilesAccount(
+            name = active?.let { it.displayName?.takeIf(String::isNotBlank) ?: it.name } ?: "ERI Files",
+            detail = active?.let(::detail).orEmpty(),
+            initials = active?.initials?.takeIf { it.isNotBlank() } ?: "E",
+            profiles = all.map { FilesProfileEntry(it.id, it.displayName?.takeIf(String::isNotBlank) ?: it.name, detail(it), it.initials.ifBlank { "?" }, it.id == active?.id) },
+            onSwitch = { id -> scope.launch { profiles.setActive(id) } },
+            onAddProfile = onAddProfile,
+            onSignOut = active?.let { a -> { scope.launch { signOut(a.id) } } },
+            version = BuildConfig.VERSION_NAME,
+        )
+    }
+
+    /** Forgets the profile on this phone (its token goes with it); the files on the server are not touched. */
+    suspend fun signOut(id: String) {
+        synchronized(sessions) { sessions.remove(id) }
+        profiles.remove(id)
+    }
+
     /** The screens' environment for [profile]; null when its files server address cannot be worked out. */
-    fun envFor(profile: Profile): FilesEnv? {
+    fun envFor(profile: Profile, onAddProfile: () -> Unit = {}): FilesEnv? {
         val s = sessionFor(profile) ?: return null
         // the public address of the share page: the profile's own, else paired with the files host; a person can type it once
         val shareBase = ShareUrl.clean(profile.shareUrl) ?: ShareUrl.derive(FilesEndpoint.resolve(profile))
-        return build(s.backend, profile.id, demo = false, uploads = s.uploads, kick = { UploadWork.kick(context, profile.id) }, address = addressStore(profile), shareBase = shareBase, persist = { v -> profiles.save(profile.copy(shareUrl = v), null) })
+        return build(s.backend, profile.id, demo = false, uploads = s.uploads, kick = { UploadWork.kick(context, profile.id) }, address = addressStore(profile), shareBase = shareBase, persist = { v -> profiles.save(profile.copy(shareUrl = v), null) }, account = accountFor(profile, onAddProfile), connect = connect)
     }
 
     /**
@@ -122,18 +161,19 @@ class FilesContainer(private val context: Context) {
     }
 
     /** Invented files for a first look: nothing is stored or sent. Everything is switched on so every screen can be tried. */
-    fun demoEnv(): FilesEnv = build(
+    fun demoEnv(onExit: () -> Unit): FilesEnv = build(
         GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER + Capability.INVITATIONS + Capability.EXTERNAL_LINKS), folderOnlyDemo = true)),
-        "demo", demo = true, uploads = null, kick = null, address = null, shareBase = "https://share.example",
+        "demo", demo = true, uploads = null, kick = null, address = null, shareBase = "https://share.example", onExitDemo = onExit,
     )
 
-    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?, address: FilesAddressStore?, shareBase: String? = null, persist: (suspend (String) -> Unit)? = null): FilesEnv {
+    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?, address: FilesAddressStore?, shareBase: String? = null, persist: (suspend (String) -> Unit)? = null, account: FilesAccount? = null, connect: FilesConnect? = null, onExitDemo: (() -> Unit)? = null): FilesEnv {
         val pins = SqlPinStore(db, owner)
         val now = { System.currentTimeMillis() }
         // a demo owner has its own cache key space, so demo answers never reach a real profile
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
             pins, host(owner), now, demo, uploads, kick, address, shareBase = kotlinx.coroutines.flow.MutableStateFlow(shareBase), persistShareBase = persist,
+            account = account, onExitDemo = onExitDemo, connect = connect ?: this.connect,
         )
     }
 }

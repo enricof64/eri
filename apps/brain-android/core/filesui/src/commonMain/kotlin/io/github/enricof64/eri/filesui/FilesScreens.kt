@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -64,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,8 +115,11 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
     var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
-    // reset with the environment: a saved address rebuilds it, and the screen closes by itself
+    // reset with the environment: a saved address rebuilds it, and the screens close by themselves
+    var server by remember(env) { mutableStateOf(false) }
     var settings by remember(env) { mutableStateOf(false) }
+    var about by remember(env) { mutableStateOf(false) }
+    var links by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
     // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
     LaunchedEffect(openAt) { if (openAt != null) openDevPath(env, ctl, openAt) { preview = it } }
@@ -131,16 +135,19 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (env.demo) Banner(stringResource(Res.string.demo_banner))
+                if (env.demo) Banner(stringResource(Res.string.demo_banner), env.onExitDemo?.let { stringResource(Res.string.exit_demo) to it })
                 when (tab) {
-                    Tab.FILES -> FilesTab(env, ctl, { settings = true }) { preview = it }
+                    Tab.FILES -> FilesTab(env, ctl, { server = true }, { settings = true }, { about = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env) { preview = it }
                     Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
                 }
             }
         }
         preview?.let { PreviewScreen(env, it) { preview = null } }
-        if (settings) FilesServerScreen(env) { settings = false }
+        if (settings) FilesSettingsScreen(env, { server = true }, { devices = true }, { inbox = true }, { links = true }, { about = true }) { settings = false }
+        if (server) FilesServerScreen(env) { server = false }
+        if (links) MyLinksScreen(env) { links = false }
+        if (about) AboutDialog(env) { about = false }
         if (inbox) InvitationsScreen(env) { inbox = false }
         if (devices) DevicesScreen(env) { devices = false }
     }
@@ -160,11 +167,11 @@ private suspend fun openDevPath(env: FilesEnv, ctl: BrowseController, path: Stri
 }
 
 @Composable
-internal fun Banner(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 8.dp),
-    )
+internal fun Banner(text: String, action: Pair<String, () -> Unit>? = null) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 16.dp, end = if (action != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        if (action != null) TextButton(action.second) { Text(action.first) }
+    }
 }
 
 @Composable
@@ -190,7 +197,7 @@ internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
 // ---------------------------------------------------------------------------------------------- board 1: browse
 
 @Composable
-private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> Unit, open: (PreviewRequest) -> Unit) {
+private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Unit, openSettings: () -> Unit, openAbout: () -> Unit, open: (PreviewRequest) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by ctl.state.collectAsState()
     var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
@@ -215,8 +222,9 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
     var linksOpen by remember { mutableStateOf(false) }
     if (state.crumbs.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
-            SpacesList(spaces, { reload++ }, openSettings) { s -> scope.launch { ctl.openSpace(s) } }
+            SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
+                if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
+            }) { s -> scope.launch { ctl.openSpace(s) } }
         }
         if (linksOpen) MyLinksScreen(env) { linksOpen = false }
         return
@@ -345,30 +353,34 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
 }
 
 @Composable
-private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSettings: () -> Unit, open: (Space) -> Unit) {
-    when (load) {
-        null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        is FilesLoad.Failed -> Column {
-            ErrorBox(load.error, retry)
-            // a 404 or an answer that is not the server's JSON is the signature of a wrong address: say so, and offer the setting
-            if (load.error is FilesError.NotFound || load.error is FilesError.Decode) Text(stringResource(Res.string.wrong_host_hint), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(openSettings, Modifier.padding(horizontal = 16.dp)) { Text(stringResource(Res.string.server_settings)) }
+private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openServer: () -> Unit, profile: @Composable () -> Unit, belowHeader: @Composable () -> Unit, open: (Space) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        // the title and the profile control are there in every state: also when the server cannot be reached, the way out is one tap away
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.spaces_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(16.dp).semantics { heading() })
+            profile()
         }
-        is FilesLoad.Ready -> Column {
-            load.offline?.let { Banner(offlineText(it)) }
-            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.spaces_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(16.dp))
-                IconButton(openSettings) { Icon(Icons.Default.Settings, stringResource(Res.string.server_settings)) }
+        belowHeader()
+        when (load) {
+            null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            is FilesLoad.Failed -> Column {
+                ErrorBox(load.error, retry)
+                // a 404 or an answer that is not the server's JSON is the signature of a wrong address: say so, and offer the setting
+                if (load.error is FilesError.NotFound || load.error is FilesError.Decode) Text(stringResource(Res.string.wrong_host_hint), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(openServer, Modifier.padding(horizontal = 16.dp)) { Text(stringResource(Res.string.server_settings)) }
             }
-            LazyColumn {
-                // a space seen only through shared folders has no root to open: its folders are in the Shared tab
-                items(load.data.filter { !it.folderOnly }, key = { it.name }) { s ->
-                    ListItem(
-                        headlineContent = { Text(s.name) },
-                        supportingContent = { Text(roleText(s.spaceRole)) },
-                        leadingContent = { Icon(Icons.Default.Folder, null) },
-                        modifier = Modifier.clickable { open(s) },
-                    )
+            is FilesLoad.Ready -> Column {
+                load.offline?.let { Banner(offlineText(it)) }
+                LazyColumn {
+                    // a space seen only through shared folders has no root to open: its folders are in the Shared tab
+                    items(load.data.filter { !it.folderOnly }, key = { it.name }) { s ->
+                        ListItem(
+                            headlineContent = { Text(s.name) },
+                            supportingContent = { Text(roleText(s.spaceRole)) },
+                            leadingContent = { Icon(Icons.Default.Folder, null) },
+                            modifier = Modifier.clickable { open(s) },
+                        )
+                    }
                 }
             }
         }
@@ -461,7 +473,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
     var pinTick by remember { mutableStateOf(0) }
     val pinned = remember(pinTick, current) { current != null && env.pins.all().any { it.space == req.space && it.itemId == current.id } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
                 Text(current?.name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -124,7 +124,7 @@ internal fun MoveDialog(env: FilesEnv, space: String, item: FileItem, fromPath: 
     }
     Dialog(onDismiss, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
-            Column {
+            Column(Modifier.screenInsets()) {
                 Text(stringResource(Res.string.move_title, item.name), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
                 FolderPickerContent(picker, stringResource(Res.string.move_here), onDismiss, onChosen)
             }
@@ -160,7 +160,7 @@ internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose:
     val canEmpty = FilesGate.allowed(FilesAction.EMPTY_TRASH, caps, role)
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(stringResource(Res.string.trash_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -229,7 +229,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
     var note by remember { mutableStateOf<String?>(null) }
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(stringResource(Res.string.share_folder_title, folder.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -317,7 +317,7 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
     val demoText = stringResource(Res.string.share_in_demo)
     val startedText = stringResource(Res.string.share_in_started)
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             Text(stringResource(Res.string.share_in_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
             Text(stringResource(Res.string.share_in_count, files.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             if (files.isEmpty()) { Text(stringResource(Res.string.share_in_none), Modifier.padding(24.dp)); TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }; return@Column }

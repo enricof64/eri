@@ -2,7 +2,7 @@
 <resources>
     <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.files.appName). -->
     <string name="shell_title">ERI Files</string>
-    <string name="shell_body">Your files, also offline. Connect a profile to start.</string>
+    <string name="shell_body">Sign in to see your files, also offline.</string>
     <string name="use_demo">Try with demo data</string>
     <string name="not_configured">The files server is not configured for this profile.</string>
     <string name="share_sign_in">Open ERI Files and sign in first, then send the files again.</string>
@@ -28,4 +28,5 @@
     <string name="paste_unreachable">The server did not answer.</string>
     <string name="paste_wrong_host">This address is not an ERI Files server.</string>
     <string name="paste_error">The server answered with an error.</string>
+    <string name="files_sign_out">Sign out</string>
 </resources>
