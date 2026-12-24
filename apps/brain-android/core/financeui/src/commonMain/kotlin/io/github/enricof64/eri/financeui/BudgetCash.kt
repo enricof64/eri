@@ -290,7 +290,8 @@ private fun ReservesCard(r: Reserves, ui: CashflowUi, cur: String, style: Number
                     )
                 }
                 Text(stringResource(Res.string.bg_res_due, BudgetMath.shortDate(x.due, months), FinanceFormat.money(x.planned, cur, style)), style = BrainType.meta, color = c.t3)
-                Text(stringResource(Res.string.bg_res_row, FinanceFormat.money(x.earmarkedSoFar + x.funded, cur, style), FinanceFormat.money(x.setAsideThisPayday, cur, style)), style = BrainType.meta, color = c.t2)
+                Text(stringResource(Res.string.bg_res_row, FinanceFormat.money(x.earmarkedSoFar, cur, style), FinanceFormat.money(x.setAsideThisPayday, cur, style)), style = BrainType.meta, color = c.t2)
+                if (x.funded > 0.0) Text(stringResource(Res.string.bg_res_funded, FinanceFormat.money(x.funded, cur, style)), style = BrainType.meta, color = c.t2)
                 ShareBar(if (x.planned <= 0.0) 0f else ((x.earmarkedSoFar + x.funded) / x.planned).toFloat(), c.amber, Modifier.padding(top = Space.xs))
                 if (editable) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     if (savings.isNotEmpty() && x.planned > 0.0) BrainButton(stringResource(Res.string.bg_earmark), { earmarking = x }, filled = false, height = 34.dp)
@@ -329,10 +330,11 @@ private fun RecurringCard(q: RecurringQueue, reserves: io.github.enricof64.eri.f
             if (i > 0) HorizontalDivider(color = c.line)
             Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(x.title, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(x.title.ifBlank { stringResource(Res.string.bg_rec_unnamed) }, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (x.accepted) Text(stringResource(Res.string.bg_rec_accepted), style = BrainType.label, color = c.aqua)
                 }
-                val amount = if (x.annualisedCents > 0) stringResource(Res.string.bg_rec_year, FinanceFormat.money(x.annualisedCents.centsToUnits(), cur, style))
+                val yearly = maxOf(x.annualisedCents, x.yearlyCents)
+                val amount = if (yearly > 0) stringResource(Res.string.bg_rec_year, FinanceFormat.money(yearly.centsToUnits(), cur, style))
                 else FinanceFormat.money(x.plannedCents.centsToUnits(), cur, style)
                 val next = x.nextDue?.let { stringResource(Res.string.bg_rec_next, BudgetMath.shortDate(it, months), amount) } ?: amount
                 Text(next, style = BrainType.meta, color = c.t3)

@@ -15,7 +15,8 @@ import io.github.enricof64.eri.finance.FinanceSection
 import io.github.enricof64.eri.finance.FinanceStatus
 import io.github.enricof64.eri.finance.FinanceTab
 import io.github.enricof64.eri.finance.cashflowEditable
-import io.github.enricof64.eri.finance.cashflowLayerVisible
+import io.github.enricof64.eri.finance.CashTabMode
+import io.github.enricof64.eri.finance.cashTabMode
 import io.github.enricof64.eri.finance.envelopesVisible
 import io.github.enricof64.eri.finance.visibleTabs
 import io.github.enricof64.eri.financeui.resources.*
@@ -42,7 +43,7 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
 internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit) {
     val tabs = visibleTabs(status, scope, demo = session.demo)
     // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it. Off: the tab is the existing Flows screen, unchanged.
-    val budgetOn = scope == FinanceSection.HOME && (session.demo || status?.cashflowLayerVisible() == true)
+    val budgetOn = cashTabMode(status, scope, session.demo) == CashTabMode.BUDGET
     var sel by rememberSaveable(scope.name) { mutableStateOf(tabs.first().name) }
     val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {

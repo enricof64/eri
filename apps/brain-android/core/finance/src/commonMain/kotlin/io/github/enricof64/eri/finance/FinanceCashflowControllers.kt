@@ -30,6 +30,8 @@ data class CashflowUi(
     val occurrences: FinanceLoad<Occurrences> = FinanceLoad.Loading,
     val roles: FinanceLoad<CashflowRoles> = FinanceLoad.Loading,
     val transfers: FinanceLoad<CashflowTransfers> = FinanceLoad.Loading,
+    /** The person's accounts, for the names of those that have no role yet (the roles route lists them by id only). */
+    val accounts: FinanceLoad<Accounts> = FinanceLoad.Loading,
     /** The edit waiting for «Confirm», if any. */
     val pending: PendingEdit? = null,
     val busy: Boolean = false,
@@ -57,6 +59,9 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
     }
 
     fun reload() { job?.cancel(); _state.update { it.copy(status = FinanceLoad.Loading) }; load() }
+
+    /** Reads everything again WITHOUT blanking the screen: the old figures stay until each new read lands (after an edit the zone must not flash or scroll away). */
+    fun refresh() { job?.cancel(); load() }
     fun stop() { job?.cancel(); job = null }
 
     /** The horizon of the forecast chart (30, 60 or 90 days); reads only the forecast again. */
@@ -76,7 +81,7 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
             val off = FinanceLoad.Unavailable(FinanceReason.NOT_FOUND, "part_off")
             if (parts == null) {
                 // no status, no layer: everything stays hidden and the tab shows the plain Flussi
-                _state.update { it.copy(spendable = off, envelopes = off, forecast = off, reserves = off, recurring = off, occurrences = off, roles = off, transfers = off) }
+                _state.update { it.copy(spendable = off, envelopes = off, forecast = off, reserves = off, recurring = off, occurrences = off, roles = off, transfers = off, accounts = off) }
                 return@launch
             }
             val days = _state.value.days
@@ -89,6 +94,7 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.occurrences() }) { s, r -> s.copy(occurrences = r) },
                 launchPart(parts.has(CashflowStatus.ROLES), { repo.cashflowRoles() }) { s, r -> s.copy(roles = r) },
                 launchPart(parts.has(CashflowStatus.ROLES), { repo.cashflowTransfers() }) { s, r -> s.copy(transfers = r) },
+                launchPart(parts.has(CashflowStatus.ROLES), { repo.accounts() }) { s, r -> s.copy(accounts = r) },
             )
             jobs.forEach { it.join() }
         }
@@ -128,10 +134,10 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, failure = null) }
         scope.launch {
-            when (val r = repo.writeEdit(p.prepared)) {
+            when (val r = repo.writeEdit(p.edit, p.prepared)) {
                 is EditResult.Ok -> {
                     _state.update { it.copy(busy = false, pending = null, saved = it.saved + 1) }
-                    reload()
+                    refresh()
                 }
                 is EditResult.Failed -> if (r.failure == EditFailure.Stale) {
                     // the data moved since the preview: prepare the same edit again, the person sees what it would do NOW

@@ -43,11 +43,11 @@ class FinanceDemoCashflow {
     private var queue = RecurringQueue(
         asOf = AS_OF,
         candidates = listOf(
-            RecurringCandidate("c-ins", "Car insurance", "", "annual", "2027-10-12", RecurringRange(62700, 66000, 72600), 69300, 0, 8800, "active", "candidate", true, false, listOf("same_month_each_year")),
-            RecurringCandidate("c-tax", "Car tax", "", "annual", "2027-02-03", RecurringRange(19000, 19000, 20900), 19000, 0, 9100, "active", "candidate", true, true, listOf("same_month_each_year")),
+            RecurringCandidate("c-ins", "", "", "Car insurance", "annual", "2027-10-12", RecurringRange(62700, 66000, 72600), 69300, 0, 66000 * 1, 8800, "active", "candidate", true, false, listOf("same_month_each_year")),
+            RecurringCandidate("c-tax", "", "", "Car tax", "annual", "2027-02-03", RecurringRange(19000, 19000, 20900), 19000, 0, 19000, 9100, "active", "candidate", true, true, listOf("same_month_each_year")),
         ),
         irregular = listOf(
-            RecurringCandidate("c-service", "Car service and tyres", "", "irregular", null, null, 0, 39600, 5500, "maybe", "candidate", false, false, listOf("irregular_gaps")),
+            RecurringCandidate("c-service", "", "", "Car service and tyres", "irregular", null, null, 0, 39600, 0, 5500, "maybe", "candidate", false, false, listOf("irregular_gaps")),
         ),
         regularity = List(18) { i ->
             RegularityProfile("r$i", when { i < 14 -> "regular"; i < 17 -> "drifting"; else -> "at_risk" }, lateN = if (i == 17) 2 else 0, states = if (i == 17) RegularityStates(late = 1) else null)

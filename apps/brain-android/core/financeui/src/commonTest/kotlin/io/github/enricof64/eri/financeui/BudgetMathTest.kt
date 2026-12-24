@@ -124,8 +124,9 @@ class BudgetMathTest {
     @Test fun upcomingPutsWhatIsLateFirstAndLeavesHistoryOut() {
         val rows = listOf(occ("paid", due = "2026-12-01"), occ("expected", due = "2026-12-30"), occ("late", due = "2026-12-15"), occ("skipped"), occ("expected", due = "2026-12-24"), occ("early"))
         val u = BudgetMath.upcoming(rows)
-        assertEquals(listOf("late", "expected", "expected"), u.map { it.state })
-        assertEquals(listOf("2026-12-15", "2026-12-24", "2026-12-30"), u.map { it.due })
+        // what the person skipped stays, last, so the skip can be undone
+        assertEquals(listOf("late", "expected", "expected", "skipped"), u.map { it.state })
+        assertEquals(listOf("2026-12-15", "2026-12-24", "2026-12-30", "2026-12-24"), u.map { it.due })
         assertEquals(2, BudgetMath.upcoming(rows, limit = 2).size)
     }
 
@@ -144,5 +145,38 @@ class BudgetMathTest {
         assertEquals(1_000_000L, BudgetMath.parseCents("1 0000"))
         assertEquals(50L, BudgetMath.parseCents(".5"))
         for (bad in listOf("", " ", "-5", "1.234", "1.2.3", "abc", "12e3", "1,5,5", ".", "9999999999")) assertNull(BudgetMath.parseCents(bad), bad)
+    }
+
+    // ── the headline of an edit, in words ──
+
+    private fun loaded(): io.github.enricof64.eri.finance.CashflowUi {
+        val d = FinanceDemoCashflow()
+        fun <T> dec(r: String, s: kotlinx.serialization.KSerializer<T>) = io.github.enricof64.eri.finance.FinanceLoad.Ready(io.github.enricof64.eri.shared.model.BrainJson.decodeFromString(s, d.body(r)!!))
+        return io.github.enricof64.eri.finance.CashflowUi(
+            spendable = io.github.enricof64.eri.finance.FinanceLoad.Ready(FinanceDemoCashflow.spendable()),
+            roles = dec("roles", io.github.enricof64.eri.finance.CashflowRoles.serializer()),
+            occurrences = dec("occurrences", io.github.enricof64.eri.finance.Occurrences.serializer()),
+            recurring = dec("recurring", RecurringQueue.serializer()),
+            reserves = io.github.enricof64.eri.finance.FinanceLoad.Ready(FinanceDemoCashflow.reserves()),
+        )
+    }
+
+    @Test fun anEditIsNamedByItsSubjectFromWhatIsOnScreen() {
+        val ui = loaded()
+        assertEquals(BudgetMath.EditSummary("role_set", "Home account", roles = listOf("shared_household")), BudgetMath.describe(CashflowEdit.RoleSet("a-home", listOf("shared_household")), ui))
+        assertEquals("Salary account", BudgetMath.describe(CashflowEdit.RoleClear("a-salary"), ui).subject)
+        assertEquals(BudgetMath.EditSummary("occ_mark_paid", "Streaming", 4_800), BudgetMath.describe(CashflowEdit.OccurrenceSet("s-stream", "2026-12-24", "mark_paid"), ui))
+        assertEquals("occ_reject", BudgetMath.describe(CashflowEdit.OccurrenceSet("s-home", "2026-12-26", "reject", tx = "tx-8841"), ui).kind)
+        assertEquals(BudgetMath.EditSummary("rec_accept", "Car insurance"), BudgetMath.describe(CashflowEdit.RecurringSet("c-ins", "accept"), ui))
+        assertEquals("Car tax", BudgetMath.describe(CashflowEdit.ReserveSet("c-tax", "clear"), ui).subject)
+        assertEquals(BudgetMath.EditSummary("earmark_set", "Car insurance", 16_500), BudgetMath.describe(CashflowEdit.EarmarkSet("c-ins", "a-save", 16_500), ui))
+        assertEquals("earmark_clear", BudgetMath.describe(CashflowEdit.EarmarkSet("c-ins", "a-save", 0), ui).kind)
+        assertEquals(BudgetMath.EditSummary("goal_set", "Summer holiday", 14_000), BudgetMath.describe(CashflowEdit.GoalContributionSet("g-holiday", 14_000), ui))
+        assertEquals("goal_clear", BudgetMath.describe(CashflowEdit.GoalContributionSet("g-holiday", 0), ui).kind)
+        assertEquals(BudgetMath.EditSummary("debt_close", "Car loan"), BudgetMath.describe(CashflowEdit.DebtTermsSet(action = "close", id = "d-car"), ui))
+        assertEquals(BudgetMath.EditSummary("debt_set", "Phone", 3_000), BudgetMath.describe(CashflowEdit.DebtTermsSet(label = "Phone", kind = "consumer", minPaymentCents = 3_000), ui))
+        assertEquals("pair_confirm", BudgetMath.describe(CashflowEdit.PairConfirm("o", "i"), ui).kind)
+        // nothing loaded yet: a blank subject, never a crash
+        assertEquals("", BudgetMath.describe(CashflowEdit.RecurringSet("zzz", "ignore"), io.github.enricof64.eri.finance.CashflowUi()).subject)
     }
 }

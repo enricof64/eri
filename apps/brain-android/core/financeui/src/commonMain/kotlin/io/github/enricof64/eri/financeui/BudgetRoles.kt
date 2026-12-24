@@ -77,7 +77,7 @@ internal fun RolesScreen(session: FinanceSession, ui: CashflowUi, editable: Bool
         SubHeader(stringResource(Res.string.bg_roles_title), onBack)
         Text(stringResource(Res.string.bg_roles_intro), style = BrainType.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(horizontal = Space.xs))
         LoadBox(ui.roles, onRetry = session.cashflow::reload) { r: CashflowRoles ->
-            AccountsCard(r, editable) { acc, current -> picking = acc to current }
+            AccountsCard(r, accountNames(ui), editable) { acc, current -> picking = acc to current }
             r.suggestions.forEach { s ->
                 SuggestionCard(s, editable, onConfirm = { session.cashflow.propose(CashflowEdit.RoleSet(s.account, s.roles.ifEmpty { listOf(s.role) })) }, onChange = { picking = s.account to s.roles.ifEmpty { listOf(s.role) } })
             }
@@ -85,13 +85,13 @@ internal fun RolesScreen(session: FinanceSession, ui: CashflowUi, editable: Bool
         if (!ui.transfers.isHidden()) LoadBox(ui.transfers, onRetry = session.cashflow::reload) { t: CashflowTransfers -> PairsCard(t, cur, style, editable, session) }
     }
     picking?.let { (acc, current) ->
-        val name = (ui.roles as? io.github.enricof64.eri.finance.FinanceLoad.Ready)?.data?.let { r -> r.roles.firstOrNull { it.account == acc }?.name ?: r.suggestions.firstOrNull { it.account == acc }?.name }.orEmpty()
+        val name = accountNames(ui)[acc] ?: acc
         RolePickerDialog(name, current, onDismiss = { picking = null }) { chosen -> picking = null; session.cashflow.propose(CashflowEdit.RoleSet(acc, chosen)) }
     }
 }
 
 @Composable
-private fun AccountsCard(r: CashflowRoles, editable: Boolean, onChange: (String, List<String>) -> Unit) {
+private fun AccountsCard(r: CashflowRoles, names: Map<String, String>, editable: Boolean, onChange: (String, List<String>) -> Unit) {
     val c = BrainTheme.colors
     BrainCard {
         if (r.roles.isEmpty()) Text(stringResource(Res.string.bg_roles_empty), style = BrainType.bodySmall, color = c.t2)
@@ -105,7 +105,15 @@ private fun AccountsCard(r: CashflowRoles, editable: Boolean, onChange: (String,
                 if (editable) TextButton(onClick = { onChange(a.account, a.roles.ifEmpty { listOf(a.role).filter { it.isNotEmpty() } }) }) { Text(stringResource(Res.string.bg_roles_change)) }
             }
         }
-        if (r.unassigned.isNotEmpty()) Text(stringResource(Res.string.bg_roles_unassigned) + ": " + r.unassigned.size, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
+        if (r.unassigned.isNotEmpty()) {
+            Text(stringResource(Res.string.bg_roles_unassigned), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+            r.unassigned.forEach { id ->
+                Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(names[id] ?: id, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                    if (editable) TextButton(onClick = { onChange(id, emptyList()) }) { Text(stringResource(Res.string.bg_roles_set)) }
+                }
+            }
+        }
     }
 }
 
@@ -238,4 +246,15 @@ internal fun EarmarkDialog(reserve: Reserve, savings: List<AccountRole>, cur: St
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.bg_edit_cancel)) } },
         containerColor = c.s1,
     )
+}
+
+/** Account id to name: the roles route names the accounts that have a role or a suggestion, the accounts read names the rest. */
+private fun accountNames(ui: CashflowUi): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    (ui.accounts as? io.github.enricof64.eri.finance.FinanceLoad.Ready)?.data?.accounts?.forEach { out[it.id] = it.name }
+    (ui.roles as? io.github.enricof64.eri.finance.FinanceLoad.Ready)?.data?.let { r ->
+        r.suggestions.forEach { if (it.name.isNotBlank()) out[it.account] = it.name }
+        r.roles.forEach { if (it.name.isNotBlank()) out[it.account] = it.name }
+    }
+    return out
 }

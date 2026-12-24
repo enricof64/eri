@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.financeui
 
 import io.github.enricof64.eri.finance.CashflowEdit
+import io.github.enricof64.eri.finance.CashflowUi
+import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.ForecastPoint
 import io.github.enricof64.eri.finance.ForecastPool
 import io.github.enricof64.eri.finance.Occurrence
@@ -91,10 +93,10 @@ internal object BudgetMath {
     /** The states that still need a look, or that the person decided and may undo; the rest (paid, early, duplicate, changed) are history. */
     private val OPEN = setOf("expected", "late", "missing", "suggested", "review", "manual_paid", "skipped")
 
-    /** Late and missing first, then by date; at most [limit]. */
+    /** Late and missing first, then by date, and what the person skipped last (it stays so the skip can be undone); at most [limit]. */
     fun upcoming(rows: List<Occurrence>, limit: Int = 8): List<Occurrence> =
-        rows.filter { it.state in OPEN && it.state != "skipped" }
-            .sortedWith(compareBy({ if (it.state == "late" || it.state == "missing") 0 else 1 }, { it.due }))
+        rows.filter { it.state in OPEN }
+            .sortedWith(compareBy({ if (it.state == "late" || it.state == "missing") 0 else if (it.state == "skipped") 2 else 1 }, { it.due }))
             .take(limit)
 
     /** A bill can be marked paid or skipped; a suggested movement confirmed or refused; a decision undone. Income is only skipped. */
@@ -129,5 +131,42 @@ internal object BudgetMath {
         if (whole.isEmpty() && frac.isEmpty()) return null
         if (!whole.all { it.isDigit() } || !frac.all { it.isDigit() } || frac.length > 2 || whole.length > 9) return null
         return (whole.ifEmpty { "0" }.toLong() * 100) + frac.padEnd(2, '0').ifEmpty { "0" }.toLong()
+    }
+
+    // ── what an edit says, in the person's language ──
+
+    /** [kind] names the headline string (`bg_h_<kind>`); [subject] is the account, bill, cost or goal it is about; [amountCents] and [roles] fill the sentence when there is one. */
+    data class EditSummary(val kind: String, val subject: String, val amountCents: Long? = null, val roles: List<String> = emptyList())
+
+    fun describe(edit: CashflowEdit, ui: CashflowUi): EditSummary {
+        val roles = (ui.roles as? FinanceLoad.Ready)?.data
+        val accounts = (ui.accounts as? FinanceLoad.Ready)?.data?.accounts.orEmpty()
+        fun account(id: String): String =
+            roles?.roles?.firstOrNull { it.account == id }?.name?.takeIf { it.isNotBlank() }
+                ?: roles?.suggestions?.firstOrNull { it.account == id }?.name?.takeIf { it.isNotBlank() }
+                ?: accounts.firstOrNull { it.id == id }?.name ?: id
+        val queue = (ui.recurring as? FinanceLoad.Ready)?.data
+        val reserves = (ui.reserves as? FinanceLoad.Ready)?.data
+        fun cost(sid: String): String =
+            (queue?.let { it.candidates + it.irregular })?.firstOrNull { it.sid == sid }?.title?.takeIf { it.isNotBlank() }
+                ?: reserves?.reserves?.firstOrNull { it.sid == sid }?.label ?: reserves?.buckets?.firstOrNull { it.sid == sid }?.label ?: ""
+        val spend = (ui.spendable as? FinanceLoad.Ready)?.data
+        return when (edit) {
+            is CashflowEdit.RoleSet -> EditSummary("role_set", account(edit.account), roles = edit.roles)
+            is CashflowEdit.RoleClear -> EditSummary("role_clear", account(edit.account))
+            is CashflowEdit.PairConfirm -> EditSummary("pair_confirm", "")
+            is CashflowEdit.PairClear -> EditSummary("pair_clear", "")
+            is CashflowEdit.OccurrenceSet -> {
+                val o = (ui.occurrences as? FinanceLoad.Ready)?.data?.occurrences?.firstOrNull { it.sid == edit.sid && it.due == edit.due }
+                EditSummary("occ_" + edit.action, o?.label.orEmpty(), o?.let { kotlin.math.round(it.expected * 100).toLong() })
+            }
+            is CashflowEdit.RecurringSet -> EditSummary("rec_" + edit.action, cost(edit.sid))
+            is CashflowEdit.ReserveSet -> EditSummary("reserve_" + edit.action, cost(edit.sid))
+            is CashflowEdit.EarmarkSet -> EditSummary(if (edit.amountCents == 0L) "earmark_clear" else "earmark_set", cost(edit.sid), edit.amountCents)
+            is CashflowEdit.GoalContributionSet -> EditSummary(if (edit.amountCents == 0L) "goal_clear" else "goal_set", spend?.lines?.g?.firstOrNull { it.id == edit.goal }?.name.orEmpty(), edit.amountCents)
+            is CashflowEdit.DebtTermsSet ->
+                if (edit.action == "close") EditSummary("debt_close", spend?.lines?.d?.firstOrNull { it.id == edit.id }?.label.orEmpty())
+                else EditSummary("debt_set", edit.label, edit.minPaymentCents)
+        }
     }
 }

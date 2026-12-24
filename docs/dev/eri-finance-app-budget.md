@@ -175,7 +175,7 @@ JVM: models against the real response shapes, the client against a mock server (
 tests (month change, tab gating, a failed read keeps the screen), golden demo fixtures, and the chart scale helpers. The iOS klibs
 compile on Linux in CI (`ios-compile-linux.yml`).
 
-## 5. The Budget tab: cash flow and cash forecast (slice R-app 2, 2026-12-24)
+## 7. The Budget tab: cash flow and cash forecast (slice R-app 2, 2026-12-24)
 
 The phone slot «Flussi» becomes **Budget** («Budget e cassa», `docs/dev/eri-finance-cashflow.md` 0.1) when the server says the cash-flow layer is on
 (`status.capabilities.cashflow`); with it off the tab is the Flows screen exactly as before (label and content). Inside the tab a segmented control holds
@@ -199,6 +199,11 @@ Android and iOS share all of it (`:core:finance` for the data, `:core:financeui`
   preview, then `plan/write` carrying the revision of the prepare; then everything is read again. 409 prepares the same edit again and says the data changed; 403
   says this person approves plan changes from the chat; 404 says it is not available. Screens offer: mark paid, skip, confirm or refuse a suggested match, undo
   (occurrences); accept, ignore and set a reserve (detected costs); clear a reserve and earmark it on a savings account (reserves); confirm or change a role;
-  confirm or undo an own-transfer pair. `goal_contribution_set` and `debt_terms_set` are implemented and tested in the data layer but have no screen yet (no read
-  route lists the goals and debts to edit).
+  confirm or undo an own-transfer pair; change or remove a goal's standing contribution and add or close a debt (from the goals and debts card of Questo mese,
+  which lists `lines.G` and `lines.D` of the spendable). The goals read of the contract carries no id, so a goal that has no contribution yet cannot be picked from
+  the app. The write sends the client's own arguments and the prepare's revision, never the server's cleaned-up arguments (a new debt comes back with `id: ""`, which
+  its own validator refuses).
+- **Proxy status codes.** `_raise` in `brain-assist/assist/finance/view.py` has no case for the service's 409 and 403 on a plan write: a stale write reaches the app as
+  502 `finance.provider_error` with «the data changed since the request», and a person who approves plan changes from the chat as 409 `finance.no_bank_accounts`. The
+  client reads both from the status and the detail (and also understands `finance.stale` and a plain 403). Mapping them to their own codes in the proxy is a follow-up.
 - **Not built here.** The year view and the trend alert (CF7, no route yet), the allocation editor (CF8), activity accounts, income model and tax (CF14 and later).

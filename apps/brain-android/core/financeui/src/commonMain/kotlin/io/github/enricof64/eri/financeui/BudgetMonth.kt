@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** «Questo mese»: what can be spent until payday, the plan of the month with what is already locked, the envelopes' allocation, and how regular the recurring costs are. */
 @Composable
-internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, onRoles: () -> Unit) {
+internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Boolean, onRoles: () -> Unit) {
     val style = rememberNumberStyle()
     val cur = rememberBudgetCurrency(session)
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
@@ -38,6 +38,7 @@ internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, onRoles: () ->
             LoadBox(ui.spendable, onRetry = session.cashflow::reload) { s: Spendable ->
                 HeroCard(s, cur, style)
                 MonthPlanCard(s, cur, style)
+                GoalsDebtsCard(s, cur, style, editable, session)
             }
         }
         val pool = (ui.envelopes as? FinanceLoad.Ready<EnvelopesStatus>)?.data

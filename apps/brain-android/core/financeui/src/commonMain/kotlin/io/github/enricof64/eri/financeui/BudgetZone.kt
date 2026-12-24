@@ -57,7 +57,7 @@ internal fun BudgetZone(session: FinanceSession, envelopes: Boolean, editable: B
                 val zone = ZoneView.valueOf(view)
                 Segmented(ZoneView.entries, zone, { zoneLabel(it) }, { view = it.name }, Modifier.fillMaxWidth())
                 when (zone) {
-                    ZoneView.MONTH -> MonthScreen(session, ui, onRoles = { roles = true })
+                    ZoneView.MONTH -> MonthScreen(session, ui, editable, onRoles = { roles = true })
                     ZoneView.CASH -> CashScreen(session, ui, editable)
                     ZoneView.FLOWS -> CashflowScreen(session, envelopes)
                 }
@@ -92,7 +92,7 @@ internal fun SubHeader(title: String, onBack: () -> Unit) {
 @Composable
 internal fun EditHost(ui: CashflowUi, session: FinanceSession) {
     val c = BrainTheme.colors
-    ui.pending?.let { p -> ConfirmDialog(p, ui.busy, stale = ui.failure == EditFailure.Stale, onConfirm = session.cashflow::confirm, onCancel = session.cashflow::cancel) }
+    ui.pending?.let { p -> ConfirmDialog(p, BudgetMath.describe(p.edit, ui), rememberBudgetCurrency(session), ui.busy, stale = ui.failure == EditFailure.Stale, onConfirm = session.cashflow::confirm, onCancel = session.cashflow::cancel) }
     val f = ui.failure
     if (f != null && f != EditFailure.Stale && ui.pending == null) {
         val text = when (f) {
@@ -111,15 +111,21 @@ internal fun EditHost(ui: CashflowUi, session: FinanceSession) {
 }
 
 @Composable
-private fun ConfirmDialog(p: PendingEdit, busy: Boolean, stale: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
+private fun ConfirmDialog(p: PendingEdit, summary: BudgetMath.EditSummary, cur: String, busy: Boolean, stale: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
     val c = BrainTheme.colors
+    val style = rememberNumberStyle()
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
         title = { Text(stringResource(Res.string.bg_edit_title), style = BrainType.cardTitle, color = c.t1) },
         text = {
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (stale) Text(stringResource(Res.string.bg_edit_stale), style = BrainType.bodySmall, color = c.amber)
-                Text(p.prepared.preview, style = BrainType.body, color = c.t1)
+                Text(editHeadline(summary, cur, style), style = BrainType.body, color = c.t1)
+                // the server's own sentence (English) says exactly what changes behind the headline; it is the only description of which movements a pair means
+                if (p.prepared.preview.isNotBlank()) {
+                    Text(stringResource(Res.string.bg_edit_detail), style = BrainType.overline, color = c.t3)
+                    Text(p.prepared.preview, style = BrainType.meta, color = c.t2)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = !busy) { Text(stringResource(Res.string.bg_edit_confirm)) } },
@@ -133,4 +139,34 @@ private fun ConfirmDialog(p: PendingEdit, busy: Boolean, stale: Boolean, onConfi
 internal fun rememberBudgetCurrency(session: FinanceSession): String {
     val ov by session.today.state.collectAsState()
     return (ov.overview as? FinanceLoad.Ready)?.data?.meta?.currency ?: "EUR"
+}
+
+/** The one-line headline of an edit in the language of the screen, from [BudgetMath.describe]. */
+@Composable
+private fun editHeadline(e: BudgetMath.EditSummary, cur: String, style: NumberStyle): String {
+    val money = e.amountCents?.let { FinanceFormat.money(it / 100.0, cur, style, cents = it % 100L != 0L) }.orEmpty()
+    val roles = e.roles.map { roleLabel(it) }.joinToString(" · ")
+    val res = when (e.kind) {
+        "role_set" -> Res.string.bg_h_role_set
+        "role_clear" -> Res.string.bg_h_role_clear
+        "pair_confirm" -> Res.string.bg_h_pair_confirm
+        "pair_clear" -> Res.string.bg_h_pair_clear
+        "occ_mark_paid" -> Res.string.bg_h_occ_mark_paid
+        "occ_skip" -> Res.string.bg_h_occ_skip
+        "occ_confirm" -> Res.string.bg_h_occ_confirm
+        "occ_reject" -> Res.string.bg_h_occ_reject
+        "occ_undo" -> Res.string.bg_h_occ_undo
+        "rec_accept" -> Res.string.bg_h_rec_accept
+        "rec_ignore" -> Res.string.bg_h_rec_ignore
+        "rec_edit" -> Res.string.bg_h_rec_edit
+        "reserve_set" -> Res.string.bg_h_reserve_set
+        "reserve_clear" -> Res.string.bg_h_reserve_clear
+        "earmark_set" -> Res.string.bg_h_earmark_set
+        "earmark_clear" -> Res.string.bg_h_earmark_clear
+        "goal_set" -> Res.string.bg_h_goal_set
+        "goal_clear" -> Res.string.bg_h_goal_clear
+        "debt_set" -> Res.string.bg_h_debt_set
+        else -> Res.string.bg_h_debt_close
+    }
+    return stringResource(res, e.subject, if (e.kind == "role_set") roles else money)
 }
