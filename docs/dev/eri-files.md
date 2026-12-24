@@ -196,6 +196,7 @@ cutover (F3).
 
 ## F2: browsing (filename search, folder pages, thumbnails, previews)
 
+- **Stage 6 also takes documents out.** Each document it writes is recorded (a `job` row with stage `indexed`, the RAG doc id in `hash`); about once a minute an idle worker removes from the RAG the documents whose file was deleted, or now sits under a `.nobrain` (a marker beside it or above it, or the policy on the file). A removal that fails is retried. A plain move or rename is not handled yet: the old doc id stays until the file is deleted.
 - **Filename search.** `item.search_key` (schema v3) is `names::search_key(name)`: NFKD, combining marks dropped,
   lower-cased, `ß` -> `ss`. It is written by every statement that writes `name_key`, in the same transaction as the
   journal row, so it cannot drift; rows from before v3 are filled at start (and `eri-files reindex-names` recomputes
