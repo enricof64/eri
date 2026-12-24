@@ -14,6 +14,7 @@ import { filingSlotHtml } from './filing-ui.js';
 import { inviteHtml } from './invite.js';
 import { unsubHtml } from './unsub-ui.js';
 import { senderCardHtml, keyOf } from './sender-card.js';
+import { signalsHtml } from './signals.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -119,12 +120,13 @@ function messageHtml(h, m, open, ctx) {
   const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], { ...ctx, mid: m.id, answer: ctx.answers && ctx.answers[m.id], answerOn: !!(ctx.caps && ctx.caps.inviteAnswers) });
   const cardHtml = ctx.hidden ? '' : senderCardHtml(h, ctx.cards && ctx.cards[keyOf(m.from && m.from.addr)]);
   const unsubBlockHtml = ctx.hidden ? '' : unsubHtml(h, m, { unsubOn: !!(ctx.caps && ctx.caps.unsubscribe), unsubs: ctx.unsubs });
+  const sigHtml = ctx.hidden ? '' : signalsHtml(h, ctx.signals && ctx.signals[m.id]);
   const verifyHtml = verifiedHtml(h, m);
   const recv = receivedNote(h, m, ctx);
   const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
   return `<article class="ma-msg-item ma-open" data-mid="${escHtml(m.id)}">${headHtml}` +
     `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${recvHtml}${verifyHtml}${toggleHtml}</div>` +
-    `${cardHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
+    `${cardHtml}${sigHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
 }
 
 const KIND_ICON = { task: 'task_alt', event: 'event', document: 'description', order: 'description' };

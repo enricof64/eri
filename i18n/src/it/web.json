@@ -10303,5 +10303,19 @@
   "mail.app.unsub.err.unsubscribe_disabled": "L'assistente per annullare le iscrizioni non è attivo su questo server.",
   "mail.app.unsub.err.reply_not_enabled": "L'invio da questa casella non è attivo.",
   "mail.app.unsub.err.send_off": "L'invio è spento su questo server.",
-  "mail.app.unsub.err.rate": "Troppe richieste: riprova più tardi."
+  "mail.app.unsub.err.rate": "Troppe richieste: riprova più tardi.",
+  "mail.app.sig.title": "Da controllare",
+  "mail.app.sig.title_warn": "Attenzione con questo messaggio",
+  "mail.app.sig.note": "Sono fatti sul messaggio, non un verdetto. Nessun segnale non vuol dire che il messaggio sia sicuro.",
+  "mail.app.sig.name_has_other_address": "Il nome del mittente mostra un indirizzo e-mail ({detail}) diverso da quello da cui è partito.",
+  "mail.app.sig.reply_to_differs": "Le risposte andrebbero a un indirizzo diverso ({detail}) da quello del mittente.",
+  "mail.app.sig.auth_failed": "I controlli del mittente sono falliti ({detail}): il messaggio potrebbe non venire da chi dice.",
+  "mail.app.sig.auth_absent": "Questo messaggio non porta i controlli del mittente.",
+  "mail.app.sig.link_punycode": "Un link usa un indirizzo web camuffato ({detail}) che può imitare un altro sito.",
+  "mail.app.sig.link_mixed_script": "Un link mescola alfabeti nell'indirizzo ({detail}), un trucco comune per imitare un sito.",
+  "mail.app.sig.link_lookalike": "Un link va a un indirizzo che somiglia a quello del mittente ({detail}) ma non lo è.",
+  "mail.app.sig.link_text_differs": "Un link dice un indirizzo ma ne apre un altro ({detail}).",
+  "mail.app.sig.link_ip_host": "Un link va a un indirizzo numerico ({detail}) invece che al nome di un sito.",
+  "mail.app.sig.attachment_runs": "Un allegato è un programma o un file che può essere eseguito ({detail}).",
+  "mail.app.sig.attachment_double_extension": "Un allegato nasconde un programma dietro il nome di un documento ({detail})."
 }

@@ -123,7 +123,7 @@ function liveSource(client) {
       return f;
     },
     /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
-    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false }; } },
+    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true, signals: f.signals === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false, signals: false }; } },
     /** Answering an invitation (M9 1b): `prepare` makes a draft card, `send` is the person's own click on it, `undo` stops it inside the window. */
     inviteAnswer: {
       prepare: (mailbox, mid, response, opts) => client.inviteAnswer(mailbox, mid, response, opts),
@@ -142,6 +142,8 @@ function liveSource(client) {
     /** What the person's own address book says about a sender (M9 2), and recipient suggestions from it (M9 3, for the composer to come). */
     senderCard: address => client.senderCard(address),
     suggestContacts: q => client.suggestContacts(q).then(d => (d && d.contacts) || []),
+    /** The safety signals of a message (M9 6): facts with stable codes, `[]` when there is nothing to say. */
+    async signals(mailbox, mid) { const d = await client.signals(mailbox, mid); return (d && d.signals) || []; },
     /** The calendar invitation a message carries, for display (M9). `null` when there is none. */
     async invite(mailbox, mid, opts) { const d = await client.invite(mailbox, mid, opts); return d && d.invite ? d.invite : null; },
     /** Attachment text in the search index, per mailbox (off by default on the server and for the person). */
@@ -217,7 +219,7 @@ function demoSource() {
     importer: demoImporter(wait),
     deleteArchive: async () => ({ deleted_messages: 0 }),
     async features() { return { agentsPage: true, explain: true, filing: true }; },
-    async flags() { return { invites: true, inviteAnswers: true, contacts: true, unsubscribe: true }; },
+    async flags() { return { invites: true, inviteAnswers: true, contacts: true, unsubscribe: true, signals: true }; },
     unsubscribe: {
       offer: async () => { await wait(20); return { methods: [{ method: 'one_click', host: 'lists.example.net' }, { method: 'mailto', to: 'leave@lists.example.net' }], link_only: false, host: 'lists.example.net' }; },
       run: async (_m, _mid, method) => { await wait(20); return method === 'mailto' ? { method, card_id: 'mc_u', nonce: 'demo-nonce-2', card: { id: 'mc_u', account: 'demo-gmail', state: 'draft', to: ['leave@lists.example.net'], subject: 'unsubscribe', body: '' } } : { method, host: 'lists.example.net', status: 'done' }; },
@@ -233,6 +235,7 @@ function demoSource() {
     },
     async senderCard(address) { await wait(20); return address === 'ada@example.org' ? { address, known: true, contact: { id: 1, name: 'Ada Example', company: 'Example Org', job: 'Engineer', last_interaction: '2026-11-02', notes: 2, tags: [] } } : { address, known: false }; },
     async suggestContacts(q) { await wait(20); return /^ad/i.test(q) ? [{ id: 1, name: 'Ada Example', addresses: ['ada@example.org'] }] : []; },
+    async signals(_mailbox, mid) { await wait(20); return mid === 'm3' ? [{ code: 'reply_to_differs', level: 'warn', detail: 'other.example.net' }, { code: 'link_text_differs', level: 'warn', detail: 'www.example.org -> evil.badhost.net' }] : []; },
     async invite(_mailbox, mid) { await wait(20); return mid === 'm1' ? DEMO_INVITE : null; },
     attText: {
       get: async mailbox => { await wait(20); return { ...dAtt(mailbox) }; },
