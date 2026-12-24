@@ -28,10 +28,13 @@ NAME_RE = re.compile(r"[^A-Za-z0-9._-]")
 class ExporterError(Exception):
     """An error whose text is safe to show (no data in it): scripts/eri-export.py prints it in the manifest."""
     eri_export_public = True
+    status = None            # the HTTP status when the service answered with one
 
 
-def fail(msg: str) -> "ExporterError":
-    return ExporterError(msg)
+def fail(msg: str, status: int | None = None) -> "ExporterError":
+    e = ExporterError(msg)
+    e.status = status
+    return e
 
 
 def safe_name(s: str, limit: int = 80) -> str:
@@ -111,9 +114,9 @@ def http_json(method: str, url: str, headers: dict, payload=None, timeout: int =
     if status in (404, 501):
         raise fail("the export route is not present on this server")
     if status in (401, 403):
-        raise fail(f"the service refused the credential (HTTP {status})")
+        raise fail(f"the service refused the credential (HTTP {status})", status)
     if status >= 400:
-        raise fail(f"the service answered HTTP {status}")
+        raise fail(f"the service answered HTTP {status}", status)
     try:
         return json.loads(data) if data else {}
     except ValueError:
@@ -192,37 +195,22 @@ def check_recipients(path: str) -> str:
     return path
 
 
-def encrypt_tree(root: str, recipients: str, age: str = "") -> int:
-    """Replace every file under `root` by `<name>.age` (age, to the public recipients). Returns the number of files."""
+def write_encrypted(path: str, data: bytes, recipients: str, age: str = "") -> None:
+    """Write `data` as `path` (age, to the public recipients) WITHOUT a plain copy ever touching the disk: the bytes go to
+    age on stdin and age writes only the encrypted file."""
     age = age or shutil.which("age") or ""
     if not age or not os.path.isfile(age):
         raise fail("age binary not found")
     check_recipients(recipients)
-    n = 0
-    for dirpath, _dirs, files in os.walk(root):
-        for name in files:
-            if name.endswith(".age"):
-                continue
-            src = os.path.join(dirpath, name)
-            r = subprocess.run([age, "-R", recipients, "-o", src + ".age", src], stdin=subprocess.DEVNULL,
-                               capture_output=True)
-            if r.returncode != 0:
-                raise fail("age failed to encrypt a file")
-            os.chmod(src + ".age", 0o600)
-            os.remove(src)
-            n += 1
-    return n
-
-
-def finish(out: str, options: dict, info: dict) -> dict:
-    """Optional encryption at rest (`age_recipients_file`). Encrypted content can no longer be counted by the host, so the
-    source's own `records` figure is dropped from `info` (the exporter has already checked it)."""
-    rec = options.get("age_recipients_file")
-    if rec:
-        encrypt_tree(out, rec, options.get("age", ""))
-        info = {k: v for k, v in info.items() if k != "records"}
-        info["encrypted"] = True
-    return info
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    r = subprocess.run([age, "-R", recipients, "-o", path], input=data, capture_output=True)
+    if r.returncode != 0:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise fail("age failed to encrypt a file")
+    os.chmod(path, 0o600)
 
 
 # ------------------------------------------------------------------ restore hooks

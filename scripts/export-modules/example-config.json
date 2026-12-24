@@ -27,7 +27,7 @@
                   "--token-file", "/etc/eri-export/alice.token"]
     },
     "brain-alice": {
-      "kind": "python", "path": "/opt/eri-export/brain.py", "scope": {"owner": "alice"},
+      "kind": "python", "path": "/opt/eri-export/brain.py",
       "options": {"base_url": "http://eri-brain-api:8000", "token_file": "/etc/eri-export/brain-admin.token",
                   "kind": "user", "id": "alice"}
     }

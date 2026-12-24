@@ -16,8 +16,8 @@ service credential headers, mode 0600, never printed.
 What is checked before anything is kept: the format, that every file of the package matches the package's own manifest (sha256
 and row count), and that the answer holds nothing outside the documented file names. The files are written as the service
 named them (`manifest.json`, `settings.json`, `instruments.ndjson`, `splits.ndjson`, `activities.ndjson`, `prices.csv`).
-`age_recipients_file` (public recipients only) encrypts each file at rest as `<name>.age`; the server then cannot read its own
-export, which is the point: keep the private key elsewhere. A route that is absent (HTTP 404/501) is a clear module error.
+`age_recipients_file` (public recipients only) encrypts each file at rest as `<name>.age`, straight from memory into age: no
+plain copy is ever written; the server then cannot read its own export, which is the point: keep the private key elsewhere. A route that is absent (HTTP 404/501) is a clear module error.
 
 Restore hook (`finance.py restore [--importer CMD] [--identity KEYFILE]`): dry run validates the package and prints counts. With
 ERI_EXPORT_APPLY=1 it runs the operator's importer (an executable that reads the folder in ERI_EXPORT_MODULE_DIR, normally a
@@ -126,10 +126,16 @@ def export(out: str, options: dict) -> dict:
         raise H.fail("the answer's zip_base64 is not base64") from None
     files = unpack(zbytes)
     counts = validate(files)
+    rec = options.get("age_recipients_file")
     for name, data in sorted(files.items()):
-        H.write_private(os.path.join(out, name), data)
+        if rec:
+            H.write_encrypted(os.path.join(out, name + ".age"), data, rec, options.get("age", ""))
+        else:
+            H.write_private(os.path.join(out, name), data)
     info = {"version": "1", "rows": sum(counts.values())}
-    return H.finish(out, options, info)
+    if rec:
+        info["encrypted"] = True
+    return info
 
 
 # ------------------------------------------------------------------ restore hook

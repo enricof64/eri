@@ -19,6 +19,11 @@ has no copy on the server and is listed as not exported.
 
 `dry_run: true` writes ONLY `mailboxes.jsonl` with the counts from the usage route: no message leaves the server, nothing is
 created on it. Every export is checked: the number of messages in the file must equal what the server says it exported.
+The export route allows 3 exports a minute per person: a 429 is waited out (`rate_wait_s`, default 21, up to `rate_retries`, default 4
+times). Each real export also leaves a plaintext copy in the person's mail store on the server for 24 hours (there is no delete
+route); `dry_run` creates none. As built, the mail routes accept only the person's OWN interactive session (`require_person`: never a
+token an agent holds, never the LAN break-glass), so a bearer token that is not that session is answered 403 and the module reports
+it: an unattended run needs a decision (see docs/dev/eri-export.md).
 The restore hook uploads the mbox files to the import routes and plans (a dry run on the server, counts only); with
 ERI_EXPORT_APPLY=1 it confirms the import into a NEW archive (idempotent: a mail already stored is skipped).
 """
@@ -74,6 +79,18 @@ def count_mbox(path: str) -> int:
         return sum(1 for line in f if SEP.match(line))
 
 
+def _start_export(base: str, hdr: dict, mid: str, kind: str, retries: int, wait: float) -> dict:
+    """POST the export. The route allows 3 exports a minute per person (a 429 `mail.rate`): wait a window and try again."""
+    for attempt in range(retries + 1):
+        try:
+            return H.http_json("POST", f"{base}{EXPORT_PATH}/{mid}/export", hdr, {"format": kind})
+        except H.ExporterError as e:
+            if e.status != 429 or attempt >= retries:
+                raise
+            time.sleep(wait)
+    raise H.fail("export rate limit")
+
+
 def export(out: str, options: dict) -> dict:
     person = str(options.get("person") or "")
     if not person:
@@ -82,8 +99,6 @@ def export(out: str, options: dict) -> dict:
     if fmt not in ("mbox", "eml"):
         raise H.fail("format must be mbox or eml")
     base, hdr = _auth(options)
-    if options.get("age_recipients_file"):
-        H.check_recipients(options["age_recipients_file"])
     dry = bool(options.get("dry_run"))
     only = options.get("mailboxes")
     listing = H.http_json("GET", base + EXPORT_PATH, hdr)
@@ -103,7 +118,7 @@ def export(out: str, options: dict) -> dict:
         row = {"owner": person, "mailbox": mid, "folder": folder, "mode": mode, "messages": count, "format": "none", "exported": False}
         if not dry and mode in ("index", "full") and count > 0:
             kind = "mbox" if mode == "full" else "ndjson"
-            job = H.http_json("POST", f"{base}{EXPORT_PATH}/{mid}/export", hdr, {"format": kind})
+            job = _start_export(base, hdr, mid, kind, int(options.get("rate_retries", 4)), float(options.get("rate_wait_s", 21)))
             eid, said = str(job.get("export_id", "")), job.get("messages")
             if not re.fullmatch(r"x[0-9a-f]{16}", eid) or not isinstance(said, int):
                 raise H.fail("the export answer is not what was expected")
@@ -123,8 +138,7 @@ def export(out: str, options: dict) -> dict:
     with open(os.path.join(out, "mailboxes.jsonl"), "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
-    info = {"records": len(rows), "version": "1", "dry_run": dry}
-    return H.finish(out, options, info)
+    return {"records": len(rows), "version": "1", "dry_run": dry}
 
 
 # ------------------------------------------------------------------ restore hook

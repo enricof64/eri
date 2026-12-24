@@ -14,7 +14,8 @@ copied, never regenerated, and nothing of another person is read.
 
 The export fails (and leaves nothing) when an address book's `_all.vcf` does not hold as many cards as the book has card files:
 that is a mirror still catching up with its database, and an incomplete copy must not look complete.
-The same file runs as the restore hook: `pim.py restore --pim-bin eri-pim` calls `eri-pim rebuild <module folder>`, with
+The same file runs as the restore hook: `pim.py restore --pim-bin eri-pim` calls `eri-pim rebuild contacts-calendar.zip` (the module folder when there is no zip: the zip would
+be an unlisted orphan file for it), with
 `--dry-run` unless ERI_EXPORT_APPLY=1. `rebuild` only fills an EMPTY database and reads its connection from the service's own
 environment.
 """
@@ -134,7 +135,10 @@ def export(out: str, options: dict) -> dict:
 
 # ------------------------------------------------------------------ restore hook
 def restore(pim_bin: str, apply: bool, module_dir: str) -> int:
-    argv = [pim_bin, "rebuild", module_dir] + ([] if apply else ["--dry-run"])
+    # the zip when there is one: the folder also holds contacts-calendar.zip, which rebuild would report as an orphan file
+    # (a file its manifest does not list) and answer exit 3 "needs attention" every time
+    zp = os.path.join(module_dir, "contacts-calendar.zip")
+    argv = [pim_bin, "rebuild", zp if os.path.isfile(zp) else module_dir] + ([] if apply else ["--dry-run"])
     print(f"pim restore ({'APPLY' if apply else 'dry run'}): eri-pim rebuild")
     r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     # only the closing count line is shown: the report lines may name collections or contacts

@@ -38,7 +38,7 @@ fin_mod = _load("exp_finance", MODS / "finance.py")
 mail_mod = _load("exp_mail", MODS / "mail.py")
 brain_mod = _load("exp_brain", MODS / "brain.py")
 
-AGE = shutil.which("age") or ("/mnt/cache/appdata/cli-tools/bin/age" if os.path.exists("/mnt/cache/appdata/cli-tools/bin/age") else "")
+AGE = os.environ.get("AGE_BIN") or shutil.which("age") or ""          # tests that need age are skipped without it
 AGE_KEYGEN = (os.path.join(os.path.dirname(AGE), "age-keygen") if AGE else "")
 
 
@@ -306,6 +306,7 @@ def test_pim_restore_calls_rebuild_dry_run_unless_applied_and_prints_only_the_co
     assert ex.main(["restore", str(gen), "--config", str(cfg), "--module", "cc-alice", "--apply"]) == 0
     calls = log.read_text().splitlines()
     assert calls[0].endswith("--dry-run") and calls[0].startswith("rebuild ") and not calls[1].endswith("--dry-run")
+    assert calls[0].split()[1].endswith("/contacts-calendar.zip")      # the zip, not the folder: rebuild reports the zip as an orphan file
 
 
 # ----------------------------------------------------------------------------- finance
@@ -450,6 +451,34 @@ def test_mail_exports_each_mailbox_checks_the_counts_and_skips_agents_and_live_o
         svc.close()
 
 
+def test_mail_waits_out_the_export_rate_limit_and_reports_a_refused_credential(tmp_path):
+    routes = mail_routes()
+    hits = {"n": 0}
+    ok_export = routes[("POST", "/v1/mail/mailboxes/inbox-1/export")]
+
+    def limited(h, b):
+        hits["n"] += 1
+        return (429, b"{}", "application/json") if hits["n"] <= 2 else ok_export(h, b)
+    routes[("POST", "/v1/mail/mailboxes/inbox-1/export")] = limited
+    svc = Svc(routes)
+    try:
+        rc, gen, _ = run_export(tmp_path, {"m": mail_cfg(tmp_path, svc, mailboxes=["inbox-1"], rate_wait_s=0)})
+        assert rc == 0 and hits["n"] == 3
+        hits["n"] = -99                                                                    # always limited
+        rc, gen, _ = run_export(tmp_path, {"m": mail_cfg(tmp_path, svc, mailboxes=["inbox-1"], rate_wait_s=0, rate_retries=1)})
+        assert rc == 1 and "HTTP 429" in manifest(gen)["modules"]["m"]["error"]
+    finally:
+        svc.close()
+    routes = mail_routes()
+    routes[("GET", "/v1/mail/mailboxes")] = js({"error": {"code": "mail.person_only"}}, 403)   # a token that is not the person's own session
+    svc = Svc(routes)
+    try:
+        rc, gen, _ = run_export(tmp_path, {"m": mail_cfg(tmp_path, svc)})
+        assert rc == 1 and "refused the credential (HTTP 403)" in manifest(gen)["modules"]["m"]["error"]
+    finally:
+        svc.close()
+
+
 def test_mail_eml_bundle_unescapes_mboxrd_and_matches_the_message_count(tmp_path):
     svc = Svc(mail_routes())
     try:
@@ -526,19 +555,20 @@ def test_mail_restore_plans_then_only_imports_when_applied(tmp_path, capfd):
 
 
 # ----------------------------------------------------------------------------- brain
-def brain_zip(errors=None, rows=2, declared=2):
+def brain_zip(errors=None, rows=2, declared=2, extra_rows=(), scopes=("alice", "agent-alice")):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("README.txt", "readme")
-        z.writestr("memories.jsonl", "".join(json.dumps({"user_id": "alice", "text": f"m{i}"}) + "\n" for i in range(rows)))
+        z.writestr("memories.jsonl", "".join(json.dumps({"user_id": "alice", "text": f"m{i}"}) + "\n" for i in range(rows))
+                   + "".join(json.dumps(r) + "\n" for r in extra_rows))
         z.writestr("profile.json", "[]")
-        z.writestr("MANIFEST.json", json.dumps({"person": "alice", "files": {"memories.jsonl": declared, "profile.json": 1},
+        z.writestr("MANIFEST.json", json.dumps({"person": "alice", "scopes": list(scopes), "files": {"memories.jsonl": declared, "profile.json": 1},
                                                 "errors": errors or {}, "skipped": {}}))
     return buf.getvalue()
 
 
 def brain_cfg(tmp, svc, **opt):
-    return {"kind": "python", "path": str(MODS / "brain.py"), "scope": {"owner": "alice"},
+    return {"kind": "python", "path": str(MODS / "brain.py"),
             "options": {"base_url": svc.url, "token_file": secret(tmp, "adm", "ADMIN-TOKEN-1"), "kind": "user", "id": "alice", **opt}}
 
 
@@ -552,6 +582,23 @@ def test_brain_unpacks_the_admin_export_and_declares_the_row_count(tmp_path):
         c = manifest(gen)["modules"]["brain-alice"]
         assert c["counts"]["records"] == 2 and c["counts"]["records_declared"] == 2 and c["restore"] == "none"
         assert svc.seen[0]["auth"] == "Bearer ADMIN-TOKEN-1" and not (d / ".download.zip").exists()
+    finally:
+        svc.close()
+
+
+def test_brain_accepts_the_persons_own_agents_but_refuses_a_row_of_anybody_else(tmp_path):
+    agent = {"user_id": "agent-alice", "text": "agent fact"}
+    svc = Svc({("GET", "/v1/admin/export/user/alice"): lambda h, b: (200, brain_zip(rows=2, declared=3, extra_rows=[agent]), "application/zip")})
+    try:
+        rc, gen, _ = run_export(tmp_path, {"b": brain_cfg(tmp_path, svc)})
+        assert rc == 0 and ex.verify_generation(str(gen)) == []
+    finally:
+        svc.close()
+    other = {"user_id": "bob", "text": "not alice"}
+    svc = Svc({("GET", "/v1/admin/export/user/alice"): lambda h, b: (200, brain_zip(rows=2, declared=3, extra_rows=[other]), "application/zip")})
+    try:
+        rc, gen, _ = run_export(tmp_path, {"b": brain_cfg(tmp_path, svc)})
+        assert rc == 1 and "SCOPING" in manifest(gen)["modules"]["b"]["error"] and not (gen / "b").exists()
     finally:
         svc.close()
 
