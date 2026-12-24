@@ -22,7 +22,7 @@ benchmark corpus, eri-brain-api/tests/bench/corpus.py, so there is ONE fictional
   * ten documents in the source `demo` (a contract, a utility bill, appliance
     manuals, notes), each in exactly one scope: Alice's contract is invisible to Bob;
   * a few memories (verbatim, tagged `demo-seed`, no LLM call) and a journal entry each;
-  * the other modules, from scripts/demo_world.py (a pure generator: the same household for the same --anchor day):
+  * with `--modules all` (the demo server; the default is `brain`) the other modules, from scripts/demo_world.py (a pure generator: the same household for the same --anchor day):
     tasks, contacts (+ notes, interactions, yearly birthday reminders), a calendar (recurring dinner and bins, birthdays,
     one-off events), notes, chat history, and ~320 invented mail messages imported through the mail import route.
     Each runs through the public routes as the person; a module whose backend the install lacks is skipped, with the
@@ -202,9 +202,10 @@ class Api:
         self.admin = admin if admin is not None else os.environ.get("BRAIN_ADMIN_TOKEN", "")
         self.rest = rest if rest is not None else os.environ.get("BRAIN_REST_TOKEN", "")
 
-    def call(self, method, base, path, body=None, timeout=120, token=None, raw=None):
+    def call(self, method, base, path, body=None, timeout=120, token=None, raw=None, service=False):
         """(status, parsed json or text). `base` is 'mem0', 'rag' or 'assist' (brain-assist: the routes of the apps, which
-        need the person's own `token`). `raw` sends bytes as they are (a mail chunk)."""
+        need the person's own `token`). `raw` sends bytes as they are (a mail chunk). `service=True` sends the service
+        bearer ALONE: with an admin header beside it the admin wins, and the service-only routes (/v1/app-login/*) refuse it."""
         url = {"mem0": self.mem0, "rag": self.rag, "assist": self.assist}[base] + path
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         req = urllib.request.Request(url, data=data, method=method)
@@ -212,7 +213,7 @@ class Api:
             req.add_header("Content-Type", "application/octet-stream" if raw is not None else "application/json")
         # REST_AUTH_MODE=enforce wants the bearer; admin routes also want the admin header.
         req.add_header("Authorization", "Bearer " + (token or self.rest))
-        if token is None:
+        if token is None and not service:
             req.add_header("X-Admin-Token", self.admin)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -435,7 +436,7 @@ class Person:
         for i in range(1, 6):
             name = f"app-{self.uid}-seed" + ("" if i == 1 else f"-{i}")
             st, body = self.api.call("POST", "mem0", "/v1/app-login/mint",
-                                     {"user_id": self.uid, "name": name, "provider": "demo-seed", "expires_days": 1})
+                                     {"user_id": self.uid, "name": name, "provider": "demo-seed", "expires_days": 1}, service=True)
             if st == 409:
                 continue
             if st in GONE or st == 403:
@@ -447,7 +448,7 @@ class Person:
     def __exit__(self, *a):
         if self.token:
             h = hashlib.sha256(self.token.encode()).hexdigest()
-            self.api.call("POST", "mem0", "/v1/app-login/revoke", {"token_hash": h})
+            self.api.call("POST", "mem0", "/v1/app-login/revoke", {"token_hash": h}, service=True)
         return False
 
     def call(self, method, path, body=None, **kw):
@@ -593,6 +594,9 @@ def seed_mail(api, world, say):
             if st in GONE or st in (403, 409):
                 raise Skip(f"mail import is off (MAIL_CLIENT_ENABLED and MAIL_IMPORT_ENABLED): HTTP {st}")
             info = need(st, body, "the mail import overview")
+            st, boxes = me.call("GET", "/v1/mail/mailboxes")
+            if st == 200 and any(isinstance(b, dict) and b.get("kind") == "file" for b in _rows(boxes, "mailboxes")):
+                continue          # the archive is there: an import would add a second one (new dates, new ids)
             chunk = int(((info.get("limits") or {}).get("chunk_bytes")) or 1_000_000)
             job = need(*me.call("POST", "/v1/mail/import/uploads", {"filename": "demo.mbox", "size": len(mbox)}), "opening the upload")
             jid = job.get("id") or job.get("upload")
@@ -607,7 +611,7 @@ def seed_mail(api, world, say):
                           {"confirm_token": tok, "label": f"Demo archive ({uid[5:].capitalize()})"}), "starting the import")
             _wait_phase(me, jid, "done")
             made += 1
-    return f"{made} mail archives imported from invented mbox files (read-only 'file' mailboxes, same message ids every night)"
+    return f"{made} new mail archives imported from invented mbox files (read-only 'file' mailboxes; a person who has one is skipped)"
 
 
 RUNNERS = {"tasks": seed_tasks, "contacts": seed_contacts, "calendar": seed_calendar, "notes": seed_notes,
@@ -818,8 +822,9 @@ def main(argv=None, api=None):
     ap.add_argument("--force-demo", action="store_true",
                     help="seed even when other accounts already hold data (still touches only the demo accounts)")
     ap.add_argument("--dry-run", action="store_true", help="say what would happen, change nothing")
-    ap.add_argument("--modules", default="all",
-                    help="comma list of: " + ", ".join(MODULES) + " (default all; a module whose backend is absent is skipped)")
+    ap.add_argument("--modules", default="brain",
+                    help="comma list of: " + ", ".join(MODULES) + ", or `all` (default brain, what `./install.sh --demo` seeds and "
+                         "`--demo-reset` can fully remove; the demo server passes `all`; a module whose backend is absent is skipped)")
     ap.add_argument("--anchor", help="YYYY-MM-DD: the day the data is dated around (default today; tests pin it)")
     ap.add_argument("--export-dir", help="also write the files tree, the finance statements and the phone data here")
     args = ap.parse_args(argv)

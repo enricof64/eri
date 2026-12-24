@@ -38,6 +38,7 @@ import urllib.request
 
 REVIEWER = "demo-reviewer"
 FAMILY = "demo-family"
+DEMO_TAG = "demo-seed"
 EMAIL = f"{REVIEWER}@eri-demo.example"
 TOKEN_NAME = f"app-{REVIEWER}-review"
 MAX_DAYS = 90
@@ -69,14 +70,14 @@ class Api:
         self.admin = os.environ.get("BRAIN_ADMIN_TOKEN", "")
         self.rest = os.environ.get("BRAIN_REST_TOKEN", "")
 
-    def call(self, method, base, path, body=None, token=None, timeout=60):
+    def call(self, method, base, path, body=None, token=None, timeout=60, service=False):
         url = {"brain": self.brain, "rag": self.rag, "assist": self.assist}[base] + path
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         req.add_header("Authorization", "Bearer " + (token or self.rest))
-        if token is None:
+        if token is None and not service:      # an admin header beside the service bearer wins, and /v1/app-login/* is service-only
             req.add_header("X-Admin-Token", self.admin)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -146,7 +147,7 @@ def revoke_all(api):
 
 def mint(api, days):
     st, body = api.call("POST", "brain", "/v1/app-login/mint",
-                        {"user_id": REVIEWER, "name": TOKEN_NAME, "provider": "demo-review", "expires_days": days})
+                        {"user_id": REVIEWER, "name": TOKEN_NAME, "provider": "demo-review", "expires_days": days}, service=True)
     if st == 409:
         raise Stop("a review token already exists: run `rotate` to replace it (its value cannot be shown again).", 4)
     return need(st, body, "minting the review token")
@@ -160,7 +161,7 @@ def credentials(server, token, days, exp):
         "Account        : %s (a member of demo-family; not an administrator)" % REVIEWER,
         "Token          : %s" % token,
         "",
-        "In every ERI app: choose «Connect with a token» (or paste a token), enter the server address and the token above.",
+        "In every ERI app: open «New profile», fill Profile name (anything), Server (the address above, https://) and Token, tap Connect.",
         "Files app: the same address for the account, and the Files address given in the review notes.",
         "This account holds only invented data and is reset every night. Delete this file after copying it.",
     ]
@@ -192,19 +193,19 @@ class Me:
 
     def __enter__(self):
         st, body = self.api.call("POST", "brain", "/v1/app-login/mint",
-                                 {"user_id": REVIEWER, "name": f"app-{REVIEWER}-wipe", "provider": "demo-review", "expires_days": 1})
+                                 {"user_id": REVIEWER, "name": f"app-{REVIEWER}-wipe", "provider": "demo-review", "expires_days": 1}, service=True)
         if st == 409:                      # a leftover of a crashed run: remove and retry once
             for t in tokens(self.api):
                 if t["name"] == f"app-{REVIEWER}-wipe":
                     self.api.call("DELETE", "brain", f"/v1/mcp-tokens/{int(t['id'])}")
             st, body = self.api.call("POST", "brain", "/v1/app-login/mint",
-                                     {"user_id": REVIEWER, "name": f"app-{REVIEWER}-wipe", "provider": "demo-review", "expires_days": 1})
+                                     {"user_id": REVIEWER, "name": f"app-{REVIEWER}-wipe", "provider": "demo-review", "expires_days": 1}, service=True)
         self.token = (body or {}).get("token", "") if st == 200 else ""
         return self
 
     def __exit__(self, *a):
         if self.token:
-            self.api.call("POST", "brain", "/v1/app-login/revoke", {"token_hash": hashlib.sha256(self.token.encode()).hexdigest()})
+            self.api.call("POST", "brain", "/v1/app-login/revoke", {"token_hash": hashlib.sha256(self.token.encode()).hexdigest()}, service=True)
         return False
 
     def call(self, method, path, body=None):
@@ -226,7 +227,7 @@ def cmd_wipe(api, args):
         return 0
     if not is_ours(rec):
         raise Stop(f"an account '{REVIEWER}' exists that this script did not create. Nothing was changed.", 3)
-    c = {"memories": 0, "documents": 0, "tasks": 0, "notes": 0, "chats": 0}
+    c = {"memories": 0, "documents": 0, "family rows": 0, "tasks": 0, "notes": 0, "chats": 0}
     st, body = api.call("GET", "brain", f"/v1/memories/?user_id={q(REVIEWER)}&limit=1000")
     for m in _rows(need(st, body, "listing memories"), "results"):
         need(*api.call("DELETE", "brain", f"/v1/memories/{q(m['id'])}?skip_trail=true"), "deleting a memory")
@@ -236,6 +237,19 @@ def cmd_wipe(api, args):
         path = f"/v1/source/{urllib.parse.quote(str(s['doc_id']), safe='/')}?source={q(s['source'])}&user_id={q(REVIEWER)}"
         need(*api.call("DELETE", "rag", path), "deleting a document")
         c["documents"] += 1
+    # The review token also writes `demo-family`. A row there that the seeder did not put there would stop every later
+    # reset (the seeder refuses a demo scope that holds foreign rows): remove what lacks the demo marker.
+    st, body = api.call("GET", "brain", f"/v1/memories/?user_id={q(FAMILY)}&limit=1000")
+    for m in _rows(need(st, body, "listing the family memories"), "results"):
+        if DEMO_TAG not in {str(t) for t in ((m.get("metadata") or {}).get("tags") or [])}:
+            need(*api.call("DELETE", "brain", f"/v1/memories/{q(m['id'])}?skip_trail=true"), "deleting a family memory")
+            c["family rows"] += 1
+    st, body = api.call("GET", "rag", f"/v1/sources?user_id={q(FAMILY)}")
+    for s in _rows(need(st, body, "listing the family documents"), "sources"):
+        if not (s.get("source") == "demo" and str(s.get("doc_id", "")).startswith("demo/")):
+            path = f"/v1/source/{urllib.parse.quote(str(s['doc_id']), safe='/')}?source={q(s['source'])}&user_id={q(FAMILY)}"
+            need(*api.call("DELETE", "rag", path), "deleting a family document")
+            c["family rows"] += 1
     st, body = api.call("GET", "brain", f"/v1/tasks/?user_id={q(REVIEWER)}&done=all")
     if st == 200:
         for t in _rows(body, "tasks"):

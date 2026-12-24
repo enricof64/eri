@@ -26,8 +26,11 @@ GOOD = {
     "/v1/notes": {"notes": [{"title": "Gift ideas"}]},
     "/v1/history/conversations": {"conversations": [{"title": "Summarise my week"}]},
     "/v1/mail/mailboxes": {"mailboxes": [{"id": "file-1"}]},
+    "/v1/app/birthdays": {"count": 1, "birthdays": [{"name": "Carla Verdana"}]},
+    "/v1/agenda/widget": {"events": [{"title": "Family dinner"}]},
     "/v1/finance/view/status": {"enabled": True},
     "/v1/files/session": {"token": "eyJ.x.y"},
+    "/v1/files/spaces": {"spaces": [{"name": "demo-reviewer"}]},
 }
 
 
@@ -39,7 +42,7 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
     def _do(self):
-        if self.headers.get("Authorization") != "Bearer sbmcp_test":
+        if self.headers.get("Authorization") not in ("Bearer sbmcp_test", "Bearer eyJ.x.y"):
             self.send_response(401)
             self.end_headers()
             return
@@ -61,15 +64,15 @@ def server():
     srv.shutdown()
 
 
-def check(url, token="sbmcp_test", require=()):
+def check(url, token="sbmcp_test", require=(), files=True):
     out = []
-    return chk.run(chk.Http(url, token), require, say=out.append), out
+    return chk.run(chk.Http(url, token), require, say=out.append, files_http=chk.Http(url, "") if files else None), out
 
 
 def test_all_modules_answering_is_a_pass(server):
     _h, url = server
     fails, out = check(url)
-    assert fails == 0 and "8 passed, 0 skipped, 0 failed" in out[-1]
+    assert fails == 0 and "10 passed, 0 skipped, 0 failed" in out[-1]
 
 
 def test_a_missing_backend_is_a_skip_unless_required(server):
@@ -80,6 +83,17 @@ def test_a_missing_backend_is_a_skip_unless_required(server):
     assert fails == 0 and "2 skipped" in out[-1]
     fails, out = check(url, require=["mail", "tasks"])
     assert fails == 2 and sum("required, but skipped" in l for l in out) == 2
+
+
+def test_files_needs_the_session_and_the_files_host(server):
+    h, url = server
+    fails, out = check(url, files=False)
+    assert fails == 0 and any("files" in l and "skip" in l for l in out)
+    fails, _ = check(url, files=False, require=["files"])
+    assert fails == 1
+    h.status["/v1/files/session"] = 403
+    fails, out = check(url, require=["files"])
+    assert fails == 1
 
 
 def test_an_empty_module_is_a_skip_and_a_server_error_a_failure(server):
@@ -121,6 +135,7 @@ def test_script_syntax_and_opt_in_notice():
     assert subprocess.run(["sh", "-n", str(sh)]).returncode == 0
     text = sh.read_text(encoding="utf-8")
     assert "OPT-IN" in text and "HEAVY_LOCK" in text and "trap cleanup EXIT" in text
+    assert "must=\"identity,brain,tasks,notes,chat,mail" in text, "what the boot enables must pass, not skip"
     assert "docker compose down -v" in text, "the throwaway stack is always removed"
 
 

@@ -13,7 +13,6 @@ Everything is invented. People are alice, bob and their circle; addresses are `@
 `@eri-demo.example` domain stays the ownership marker of the two accounts); phone numbers are the reserved
 `+1 555 01xx` range; money is in EUR with no IBAN; images are generated gradients. No real name, host, address or file.
 """
-import base64
 import csv
 import datetime as dt
 import hashlib
@@ -414,7 +413,8 @@ def _files(rng, anchor):
 
 # ── finance: accounts, 18 months of movements, recurring items, reserves, a forecast ──
 
-def _finance(rng, anchor):
+def _finance(seed_base, anchor):
+    rng = random.Random(seed_base)
     first = _add_months(anchor.replace(day=1), -18)
     accounts = [
         {"key": "alice-current", "person": ALICE, "name": "Alice Current account", "kind": "bank", "tipo": "personale", "titolari": [ALICE], "opening": 2100.0},
@@ -432,18 +432,19 @@ def _finance(rng, anchor):
     while d <= anchor.replace(day=1):
         months.append(d)
         d = _add_months(d, 1)
-    for mi, m in enumerate(months):
+    for m in months:
+        rng = random.Random(seed_base + m.year * 12 + m.month)       # per month: sliding the window never changes an old amount
         def day(n):
             return min(m + dt.timedelta(days=n - 1), anchor)
         # payslip-like income: gross, contributions and net, with a raise after a year
-        gross = 3400 if mi < 12 else 3550
+        gross = 3400 if m < dt.date(2026, 1, 1) else 3550       # a calendar date, not an index: the window slides
         net = round(gross * 0.74, 2)
         tx("alice-current", day(27), net, f"PAYSLIP Nordwick Labs {m.year}-{m.month:02d} gross {gross:.2f} net {net:.2f}")
         tx("bob-current", day(26), round(3100 * 0.75, 2), f"PAYSLIP Quarzo Systems {m.year}-{m.month:02d} gross 3100.00")
         # recurring items
         tx("alice-current", day(1), -780.00, "Rent Lindenmoor")
         tx("alice-current", day(5), -rng.randint(55, 95) - 0.35, "Voltara electricity")
-        tx("bob-current", day(8), -29.90 if mi < 12 else -39.90, "Wavecrest Fibre internet")
+        tx("bob-current", day(8), -29.90 if m < dt.date(2026, 1, 1) else -39.90, "Wavecrest Fibre internet")
         tx("bob-current", day(9), -0.92 * rng.randint(30, 70), "Aerolux gas")
         tx("alice-current", day(12), -11.99, "Cinevela streaming")
         tx("joint", day(2), -rng.randint(180, 260) - 0.4, "Borea Market groceries")
@@ -558,7 +559,6 @@ def _add_reviewer(w: dict, anchor: dt.date, seed: int) -> None:
 def build_world(anchor: dt.date, seed: int = SEED, with_reviewer: bool = False) -> dict:
     """The whole demo household as of `anchor` (a date), deterministic for (anchor, seed). With `with_reviewer` the
     review account gets a twin of Alice's data (only when that account exists)."""
-    rng = random.Random(seed)
     contacts = _contacts(anchor)
     notes_c, acts, reminders = _interactions(random.Random(seed + 1), anchor, contacts)
     mem, journal = _brain_extra(anchor)
@@ -572,7 +572,7 @@ def build_world(anchor: dt.date, seed: int = SEED, with_reviewer: bool = False) 
         "calendar": _events(random.Random(seed + 2), anchor, contacts),
         "mail": {ALICE: _mail(random.Random(seed + 3), anchor, ALICE), BOB: _mail(random.Random(seed + 4), anchor, BOB, 120)},
         "files": _files(random.Random(seed + 5), anchor),
-        "finance": _finance(random.Random(seed + 6), anchor),
+        "finance": _finance(seed * 7 + 6, anchor),
         "phone": _phone(random.Random(seed + 7), anchor),
         "people": [ALICE, BOB],
     }

@@ -148,8 +148,11 @@ class ModFake(Fake):
         self.tasks, self.contacts, self.cnotes, self.acts, self.rems, self.events = [], [], [], [], [], {}
         self.notes, self.convs, self.turns, self.jobs, self.imported = [], [], [], {}, []
         self.minted, self.revoked, self.n = 0, 0, 0
+        self.tokuser, self.boxes = {}, set()
 
-    def call(self, method, base, path, body=None, timeout=0, token=None, raw=None):
+    def call(self, method, base, path, body=None, timeout=0, token=None, raw=None, service=False):
+        if path.startswith("/v1/app-login/"):
+            assert service, "the service-only routes must be called without the admin header"
         self.calls.append((method, base, path))
         u = urlparse(path)
         p, qs = unquote(u.path), {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -164,7 +167,9 @@ class ModFake(Fake):
     def _brainapi(self, method, p, qs, body):
         if p == "/v1/app-login/mint":
             self.minted += 1
-            return (200, {"token": f"sbmcp_{self.minted:040d}", "name": body["name"]}) if "assist" in self.b else (404, "no")
+            tok = f"sbmcp_{self.minted:040d}"
+            self.tokuser[tok] = body["user_id"]
+            return (200, {"token": tok, "name": body["name"]}) if "assist" in self.b else (404, "no")
         if p == "/v1/app-login/revoke":
             self.revoked += 1
             return 200, {}
@@ -220,6 +225,8 @@ class ModFake(Fake):
         if p.endswith("/offline-turns"):
             self.turns.extend(body["messages"])
             return 200, {}
+        if p == "/v1/mail/mailboxes":
+            return 200, {"mailboxes": [{"id": "file-x", "kind": "file"}] if self.tokuser[token] in self.boxes else []}
         if p == "/v1/mail/import" and method == "GET":
             return 200, {"enabled": True, "limits": {"chunk_bytes": 262144}, "imports": []}
         if p == "/v1/mail/import/uploads" and method == "POST":
@@ -241,6 +248,7 @@ class ModFake(Fake):
                 assert body["confirm_token"] == "ct"
                 job["phase"] = "done"
                 self.imported.append(bytes(job["got"]))
+                self.boxes.add(self.tokuser[token])
                 return 200, {}
             return 200, {"phase": job["phase"], "confirm_token": "ct"}
         return 404, "no route"
@@ -248,21 +256,21 @@ class ModFake(Fake):
 
 def test_all_modules_seed_and_a_second_run_adds_nothing():
     f = ModFake()
-    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
     n = (len(f.tasks), len(f.contacts), len(f.cnotes), len(f.acts), len(f.rems), len(f.events), len(f.notes), len(f.convs), len(f.turns), len(f.imported))
     assert n[0] >= 20 and n[1] >= 10 and n[2] == n[1] and n[3] >= n[1] and n[4] == n[1] and n[5] >= 30
     assert n[6] >= 10 and n[7] >= 6 and n[8] >= 12 and n[9] == 2
     assert len(f.imported[0]) > 100_000
     assert f.minted == f.revoked and f.minted > 0, "every seeding token is revoked"
-    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
     n2 = (len(f.tasks), len(f.contacts), len(f.cnotes), len(f.acts), len(f.rems), len(f.events), len(f.notes), len(f.convs), len(f.turns))
     assert n2 == n[:9], "idempotent"
-    assert len(f.imported) == 4, "the mail import re-sends the file (its own message ids make it a no-op there)"
+    assert len(f.imported) == 2, "a person who has a mail archive is not imported again (a second import would add a second archive)"
 
 
 def test_a_missing_backend_is_a_skip_not_a_failure(capsys):
     f = ModFake(backends=("tasks",))
-    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
     out = capsys.readouterr().out
     assert "contacts: skipped" in out and "calendar: skipped" in out and "mail: skipped" in out and "tasks: " in out
     assert f.tasks and not f.contacts and not f.events
@@ -281,14 +289,14 @@ def test_modules_flag_and_export(tmp_path, capsys):
 
 def test_dry_run_touches_no_module():
     f = ModFake()
-    assert run(f, "seed", "--dry-run") == 0
+    assert run(f, "seed", "--modules", "all", "--dry-run") == 0
     assert not [c for c in f.calls if c[0] != "GET"]
 
 
 def test_reset_removes_module_rows_before_deactivating():
     f = ModFake()
-    run(f, "seed", "--anchor", ANCHOR.isoformat())
-    assert run(f, "reset") == 0
+    run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat())
+    assert run(f, "reset", "--modules", "all") == 0
     assert not f.tasks and not f.events
     assert all(f.users[i]["active"] is False for i in ds.DEMO_IDS)
 
@@ -324,10 +332,26 @@ def test_the_review_account_gets_a_twin_when_it_exists_and_is_ours():
     f = ModFake()
     f.users["demo-reviewer"] = {"user_id": "demo-reviewer", "kind": "human", "active": True, "memberships": ["demo-family"],
                                 "emails": ["demo-reviewer@eri-demo.example"]}
-    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
     assert any(t["user"] == "demo-reviewer" for t in f.tasks) and any(c["user"] == "demo-reviewer" for c in f.contacts)
     assert any(d["user_id"] == "demo-reviewer" for d in f.docs) and any(m["user_id"] == "demo-reviewer" for m in f.mem.values())
     g = ModFake()
     g.users["demo-reviewer"] = {"user_id": "demo-reviewer", "kind": "human", "active": True, "emails": ["x@example.com"]}
-    assert run(g, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert run(g, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
     assert not any(t["user"] == "demo-reviewer" for t in g.tasks), "a foreign account of that name gets nothing"
+
+
+def test_the_default_seeds_the_brain_only_so_the_installer_demo_stays_removable():
+    f = ModFake()
+    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert f.docs and not (f.tasks or f.contacts or f.events or f.notes or f.convs or f.imported)
+    assert not any(c[2].startswith(("/v1/tasks", "/v1/crm", "/v1/calendar", "/v1/mail")) for c in f.calls)
+
+
+def test_finance_history_does_not_change_when_the_window_slides():
+    a = dw.build_world(ANCHOR)["finance"]["csv"]
+    b = dw.build_world(ANCHOR + dt.timedelta(days=45))["finance"]["csv"]
+    for key in a:
+        lo = min(r.split(",")[0] for r in b[key].splitlines()[1:])
+        old = [r for r in a[key].splitlines()[1:] if lo <= r.split(",")[0] < "2026-12-01"]
+        assert old and all(r in b[key] for r in old), key

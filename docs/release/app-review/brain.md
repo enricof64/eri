@@ -6,7 +6,7 @@
 
 ## Where to type the server address and the credentials
 
-On the first screen choose *Connect with a token*, type the server address `<DEMO_ADDRESS>`, paste the token `<REVIEW_TOKEN>`, give the profile any name, continue. The *QR* option is not used in the review (the code expires in five minutes).
+On the first screen open *New profile* and fill the three fields: *Profile name* (anything), *Server* `<DEMO_ADDRESS>` (it must start with `https://`: the app accepts plain `http://` only for a LAN or VPN address) and *Token* (type it or use *Paste*: `<REVIEW_TOKEN>`), then tap *Connect*. The *QR* option is not used in the review (the code expires in five minutes).
 
 Credentials: the block of the [review pack](README.md#the-credentials-block-the-same-in-every-app) (address `<DEMO_ADDRESS>`, token `<REVIEW_TOKEN>`).
 
@@ -15,7 +15,7 @@ Credentials: the block of the [review pack](README.md#the-credentials-block-the-
 1. **Today**: the first screen shows the day: tasks due, the next calendar events, birthdays of contacts and the weekly Sunday dinner (contacts and calendar appear when the demo has those backends, see the [runbook](../../operate/demo-server.md)).
 2. **Search**: search for `boiler`. The memories and the document *Boiler maintenance contract* appear with their source. Open the document and read the clause on cancellation.
 3. **Ask**: ask *What does the boiler contract say about cancellation?* The sources of the answer are listed; the wording of the reply is the demo model's fixed text (see the note below).
-4. **Memories and Journal**: open the memories list and the journal; add one memory (it is removed by the nightly reset).
+4. **Memories and Journal**: open the memories list and the journal; add one memory in your own space (not in the shared *Family* one); it is removed by the nightly reset.
 5. **Tasks, Calendar, Contacts**: open each section; one task is overdue on purpose; open a contact to see notes and past interactions.
 6. **Settings**: the connected devices list shows this phone; *Sign out* removes it (the token is revoked on the server).
 

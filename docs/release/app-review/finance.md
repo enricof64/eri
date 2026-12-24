@@ -6,7 +6,7 @@
 
 ## Where to type the server address and the credentials
 
-On the first screen choose *Connect with a token*, type the server address `<DEMO_ADDRESS>`, paste the token `<REVIEW_TOKEN>`, give the profile any name, continue. The app has an **app lock** (biometrics or the device passcode): set it up or skip it when asked; the demo opens behind the lock like real data. **There is a demo mode with invented figures** (*Try the demo* on the first screen, and *Leave the demo* in the profile menu); it needs no server.
+On the first screen open *New profile* and fill the three fields: *Profile name* (anything), *Server* `<DEMO_ADDRESS>` (it must start with `https://`: the app accepts plain `http://` only for a LAN or VPN address) and *Token* (type it or use *Paste*: `<REVIEW_TOKEN>`), then tap *Connect*. The app has an **app lock** (biometrics or the device passcode): set it up or skip it when asked; the demo opens behind the lock like real data. **There is a demo mode with invented figures** (*Try the demo* on the first screen, and *Leave the demo* in the profile menu); it needs no server.
 
 Credentials: the block of the [review pack](README.md#the-credentials-block-the-same-in-every-app) (address `<DEMO_ADDRESS>`, token `<REVIEW_TOKEN>`).
 

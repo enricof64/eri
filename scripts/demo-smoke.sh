@@ -10,16 +10,17 @@
 # Boot mode copies the TRACKED files of this checkout into a temporary folder, writes a .env there with fresh random secrets,
 # a project name `eri_demosmoke<pid>`, its own network names and subnet, ports on 127.0.0.1 only, and removes everything
 # (containers, volumes, networks, the folder) on exit, success or not. It never reads or writes the checkout's own .env.
-# Options: --keep (leave the stack up and print how to stop it), --require tasks,notes (modules that must pass, not skip),
+# Options: --keep (leave the stack up and print how to stop it), --require contacts,calendar (more modules that must pass, not skip),
 #          --profile files|calendar (add a profile to the boot; Files builds a Rust binary: slow).
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/.." && pwd)
-url= tokenfile= keep=0 require= profiles=
+url= tokenfile= keep=0 require= profiles= filesurl=
 while [ $# -gt 0 ]; do
   case "$1" in
     --url) url=$2; shift 2 ;;
     --token-file) tokenfile=$2; shift 2 ;;
+    --files-url) filesurl=$2; shift 2 ;;
     --keep) keep=1; shift ;;
     --require) require=$2; shift 2 ;;
     --profile) profiles="$profiles,$2"; shift 2 ;;
@@ -30,7 +31,7 @@ done
 
 if [ -n "$url" ]; then
   [ -n "$tokenfile" ] || { echo "demo-smoke: --url needs --token-file" >&2; exit 2; }
-  exec python3 "$here/demo_smoke_check.py" --url "$url" --token-file "$tokenfile" ${require:+--require "$require"}
+  exec python3 "$here/demo_smoke_check.py" --url "$url" --token-file "$tokenfile" ${require:+--require "$require"} ${filesurl:+--files-url "$filesurl"}
 fi
 
 command -v docker >/dev/null || { echo "demo-smoke: docker is needed (or use --url against a running demo)" >&2; exit 2; }
@@ -52,11 +53,12 @@ trap cleanup EXIT INT TERM
 
 git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | tar -C "$stack" -xf -
 port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
-pub=$(port); adm=$(port)
+pub=$(port); adm=$(port); fpub=$(port)
 oct=$(( ($$ % 100) + 100 ))
 {
   sed -e "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$proj|" -e "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=calendar$profiles|" \
-      -e "s|^DEMO_PUBLIC_BIND=.*|DEMO_PUBLIC_BIND=127.0.0.1:$pub|" -e "s|^DEMO_ADMIN_PORT=.*|DEMO_ADMIN_PORT=$adm|" "$stack/demo/env.demo.example"
+      -e "s|^DEMO_PUBLIC_BIND=.*|DEMO_PUBLIC_BIND=127.0.0.1:$pub|" -e "s|^#\{0,1\}DEMO_FILES_BIND=.*|DEMO_FILES_BIND=127.0.0.1:$fpub|" -e "s|^DEMO_ADMIN_PORT=.*|DEMO_ADMIN_PORT=$adm|" "$stack/demo/env.demo.example"
+  grep -q '^DEMO_FILES_BIND=' "$stack/demo/env.demo.example" || echo "DEMO_FILES_BIND=127.0.0.1:$fpub"
   echo "DEMO_NET_PREFIX=$proj"
   echo "DEMO_SUBNET=172.29.$oct.0/24"
   echo "DEMO_EDGE_IP=172.29.$oct.10"
@@ -69,11 +71,11 @@ echo "==> boot ($proj, 127.0.0.1:$pub): building and starting"
 dc up -d --build --wait
 core() { dc exec -T eri-core "$@"; }
 echo "==> seed the invented household"
-{ cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed
+{ cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed --modules all
 echo "==> review account"
 core python - create --server "http://127.0.0.1:$pub" < "$stack/scripts/demo-reviewer.py" > "$tmp/credentials" 2>/dev/null
 echo "==> seed again for the review account's twin (and prove it is idempotent)"
-{ cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed
+{ cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed --modules all
 echo "==> the isolation promises, on the running stack"
 code=$(python3 - "$pub" <<'PY'
 import sys, urllib.request, urllib.error
@@ -97,5 +99,9 @@ published=$(dc ps --format '{{.Ports}}' | grep -o '[0-9.]*:[0-9]*->' | grep -vc 
 [ "$published" = 0 ] || { echo "FAIL a port is published beyond 127.0.0.1" >&2; exit 1; }
 echo "  pass ports  every published port is on 127.0.0.1"
 echo "==> the key read route of each module, as the review account"
-python3 "$here/demo_smoke_check.py" --url "http://127.0.0.1:$pub" --token-file "$tmp/credentials" ${require:+--require "$require"}
+# What this boot enables MUST answer: a skip here would hide a broken module. Contacts, calendar, Finance need backends the boot
+# does not start (see the runbook): they stay skips. Files is required only when the files profile was asked for.
+must="identity,brain,tasks,notes,chat,mail${require:+,$require}"
+case "$profiles" in *files*) must="$must,files"; filesarg="--files-url http://127.0.0.1:$fpub" ;; *) filesarg="" ;; esac
+python3 "$here/demo_smoke_check.py" --url "http://127.0.0.1:$pub" --token-file "$tmp/credentials" --require "$must" $filesarg
 ok=1

@@ -6,7 +6,7 @@
 
 ## Where to type the server address and the credentials
 
-Choose *Connect with a token*, type the server address `<DEMO_ADDRESS>` and paste the token. The Files app also needs the **Files address** `<DEMO_FILES_ADDRESS>` if it asks for one (the demo has the Files server on its own address). **A demo with invented files is one tap away on the first screen** (*Try the demo*): it needs no server and shows the same screens; use it first if the server is not reachable.
+Use the app's *Connect* screen (it has an address field and a token field, the same pair as the other apps; the address must start with `https://`): type `<DEMO_ADDRESS>` and paste the token `<REVIEW_TOKEN>`. The Files app also needs the **Files address** `<DEMO_FILES_ADDRESS>` if it asks for one (the demo has the Files server on its own address). **A demo with invented files is one tap away on the first screen** (*Try the demo*): it needs no server and shows the same screens; use it first if the server is not reachable.
 
 Credentials: the block of the [review pack](README.md#the-credentials-block-the-same-in-every-app) (address `<DEMO_ADDRESS>`, token `<REVIEW_TOKEN>`).
 

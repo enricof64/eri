@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """demo_smoke_check: does each module of the demo server answer its key read route for the review account?
 
-    python3 scripts/demo_smoke_check.py --url https://demo.example --token-file creds.txt [--files-url ...] [--require tasks,notes,mail]
+    python3 scripts/demo_smoke_check.py --url https://demo.example --token-file creds.txt [--files-url https://demo-files.example] [--require tasks,notes,mail]
 
 Asks, as the review account and only with GET (plus the Files session POST), the route each app opens first, through the
 public door. A module whose backend the stack does not run answers 404/501/503 or `configured: false`: that is `skipped`, and
@@ -76,8 +76,10 @@ CHECKS = [
     ("notes", "notes", "GET", "/v1/notes", "main", _nonempty("notes", "notes")),
     ("chat", "conversations", "GET", "/v1/history/conversations", "main", _nonempty("conversations", "conversations")),
     ("mail", "mailboxes", "GET", "/v1/mail/mailboxes", "main", _nonempty("mailboxes", "mailboxes")),
+    ("contacts", "birthdays (contacts)", "GET", "/v1/app/birthdays", "main", lambda b: None if b else "empty answer"),
+    ("calendar", "the day (calendar)", "GET", "/v1/agenda/widget", "main", lambda b: None if b else "empty answer"),
     ("finance", "finance status", "GET", "/v1/finance/view/status", "main", lambda b: None if b else "empty answer"),
-    ("files", "a Files session", "POST", "/v1/files/session", "main", lambda b: None if isinstance(b, dict) and (b.get("token") or b.get("session")) else "no session token"),
+    ("files", "Files session, then the spaces on the Files host", "FILES", "/v1/files/spaces", "files", _nonempty("spaces", "spaces")),
 ]
 
 
@@ -91,10 +93,24 @@ def scan(body, problems):
             problems.append("a non-invented phone number")
 
 
-def run(http, require=(), say=print):
+def files_call(http, files_http, path):
+    """The Files app's way in: an ERI token buys a short session on the main door, the session opens the Files host."""
+    if files_http is None:
+        return 404, "no --files-url given"
+    st, body = http.call("POST", "/v1/files/session", {})
+    if st != 200 or not isinstance(body, dict) or not body.get("token"):
+        return st or 0, body
+    files_http.token = body["token"]
+    return files_http.call("GET", path)
+
+
+def run(http, require=(), say=print, files_http=None):
     fails = skips = passes = 0
     for module, label, method, path, _host, test in CHECKS:
-        st, body = http.call(method, path, {} if method == "POST" else None)
+        if method == "FILES":
+            st, body = files_call(http, files_http, path)
+        else:
+            st, body = http.call(method, path, {} if method == "POST" else None)
         problems = []
         scan(body, problems)
         if st == 0:
@@ -124,6 +140,7 @@ def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog="demo_smoke_check", description=__doc__.split("\n")[0])
     ap.add_argument("--url", required=False)
     ap.add_argument("--token-file", required=False)
+    ap.add_argument("--files-url", default="", help="the Files host (the Files app talks to its own address)")
     ap.add_argument("--require", default="", help="comma list of modules that must pass, not skip")
     ap.add_argument("--insecure", action="store_true", help="accept a self-signed certificate (a local boot only)")
     a = ap.parse_args(argv)
@@ -131,7 +148,8 @@ def main(argv=None, http=None):
         if not (a.url and a.token_file):
             ap.error("--url and --token-file are needed")
         http = Http(a.url, read_token(a.token_file), a.insecure)
-    return 1 if run(http, [m for m in a.require.split(",") if m]) else 0
+    files = Http(a.files_url, "", a.insecure) if a.files_url else None
+    return 1 if run(http, [m for m in a.require.split(",") if m], files_http=files) else 0
 
 
 if __name__ == "__main__":

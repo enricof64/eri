@@ -32,7 +32,7 @@ reviewer's phone ──HTTPS──> your TLS proxy ──> 127.0.0.1:8443 ──
 | Own Compose project and volumes | `name: eri_demo` in `docker-compose.demo.yml`; `scripts/demo-server.sh` refuses to run if `.env` says otherwise |
 | No egress | `default` is an `internal` network. The model is a local stub, so nothing needs the Internet. The only container with a second network is `demo-edge`, and it holds no secret |
 | One door, one published port | `demo-edge` publishes `127.0.0.1:8443` (and `8444` for the Files host); every other port of the normal stack is removed except the dashboard on `127.0.0.1:18769` for the operator (SSH tunnel) |
-| No real folders, no connectors | no bind mount of host data; `eri-brain-ingest` (the connector puller) is switched off; no Monica, no Nextcloud, no mail account, no Home Assistant |
+| No real folders, no connectors | no bind mount of host data; `eri-brain-ingest` (the connector puller) is switched off; no contacts or cloud-storage connector, no mail account, no home-automation link |
 | Dangerous features off | `WEB_SEARCH_PROVIDER` and `SEARXNG_URL` empty, `MODEL_BYOK=off`, `CLOUD_MODELS` empty, `CODE_OWNERS` and `OPS_OWNERS` empty, the code overlay not loaded, no `whatsapp` profile. The mailboxes are read-only archives: nothing in the stack can send mail |
 | A model with nothing to leak | `demo/llm-stub`: a fixed reply that says it is a demo, and deterministic embeddings (a document is found again by its own words). No spending cap is needed because there is no spend |
 | Limits | per-person and per-address request budgets (`ASSIST_RATE_USER`, `ASSIST_RATE_EXPENSIVE`, `ASSIST_RATE_IP`), a body cap at the door (8 MB, 12 MB for files), a 20 MB notes quota, `ERI_FILES_MAX_UPLOAD_MB=10`, a memory limit per container |
@@ -120,9 +120,9 @@ Said plainly, so the review notes do not promise more than the server does:
 | Generator, seeder, loaders, reviewer script | unit-tested against fakes of the routes (`tests/test_demo_world.py`, `tests/test_demo_reviewer.py`) |
 | The overlay | `docker compose config` resolves it; a test checks its isolation properties (internal network, one published port, no connector, flags) |
 | A full boot with every module | **not run in CI**; `scripts/demo-smoke.sh` is the means, run by the maintainer before each submission |
-| Contacts | need a contacts backend. The native contacts service is not deployable yet; the CRM connector (Monica) needs its own bootstrap and is not in this overlay. Without one the Contacts screens of the apps are empty and the seeder says `skipped` |
+| Contacts | need a contacts backend. The native contacts service is not deployable yet; a personal-CRM connector needs its own bootstrap and is not in this overlay. Without one the Contacts screens of the apps are empty and the seeder says `skipped` |
 | ERI Files | the `files` profile builds the server from source; **not exercised by CI**. The shared folder and the public link need the share gateway (`eri-share`), which this overlay does not include: that part of the data is listed in `shares.json` and not created |
-| Finance | needs the `finance` profile and its native store (`DEMO_FINANCE=1`, the role of `integrations/wealthfolio/sql/finance-native-role.sql`, the scopes file); `scripts/demo-seed-finance.py` loads the accounts and 18 months of movements through the statement import. Declared reserves, recurring items and a forecast have no write path: the engine derives recurrences from the movements |
+| Finance | needs the `finance` profile and its native store (`DEMO_FINANCE=1`, the database role of `finance-native-role.sql` under `integrations/`, the scopes file); `scripts/demo-seed-finance.py` loads the accounts and 18 months of movements through the statement import. Declared reserves, recurring items and a forecast have no write path: the engine derives recurrences from the movements |
 | Phone, Message | the apps read the phone's own call log and messages, or a Matrix home server; there is no server-side store. See the review pack for the in-app demo modes and what a reviewer can and cannot see |
 
 ## 7. Rollback and teardown

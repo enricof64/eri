@@ -39,8 +39,7 @@ Account        : demo-reviewer             (a fictional person; not an administr
 Token          : <REVIEW_TOKEN>            (valid until <DATE>)
 ```
 
-How to sign in, in every app: on the first screen choose *Connect with a token* (or *Paste a token*), type the **server
-address**, paste the **token**, continue. There is no username and password: the token is the credential (the same kind
+How to sign in, in every app: open *New profile* on the first screen, fill *Profile name* (anything), *Server* (the **address**, which must start with `https://`) and *Token*, tap *Connect*. There is no username and password: the token is the credential (the same kind
 a phone gets from the server's *Connect an app* page, which is a single-use QR code that expires in five minutes, which
 is why the review uses a pasted token instead). The ERI Files app asks for the same address for the account and, if it
 shows a second field, the *Files address* (`<DEMO_FILES_ADDRESS>`, given in its page).
