@@ -11582,7 +11582,8 @@
           "signatures": "Signatures",
           "vacation": "Vacation reply",
           "appearance": "Appearance",
-          "import": "Import from a file"
+          "import": "Import from a file",
+          "attachments": "Attachments"
         },
         "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
         "add_account": "Add an account",
@@ -11942,6 +11943,100 @@
           "network": "The connection dropped. Choose the same file again to continue.",
           "wrong_file": "This is not the file that was being sent: it has another size.",
           "generic": "That did not work. Try again."
+        }
+      },
+      "att": {
+        "title": "Search inside attachments",
+        "intro": "Off by default. When you switch it on for a mailbox, ERI reads the text of new PDF, Office and OpenDocument attachments on this server (in a sandbox, never in the cloud), keeps it encrypted with the mailbox, and lets you search it with attachment:word. Only you can search it: the assistant and agents cannot.",
+        "no_boxes": "No mailbox keeps a copy on the server yet. Switch a mailbox to the index or full copy first.",
+        "operator_off": "The server's administrator has not turned this on.",
+        "existing": "Also read the attachments of mail already stored",
+        "counts": "Read: {indexed} · waiting: {pending} · skipped: {skipped} · failed: {failed}",
+        "why": "{reason}: {n}",
+        "run": "Read some now",
+        "retry": "Try the failed ones again",
+        "off_confirm": "Switching this off deletes the attachment text kept for this mailbox. Continue?",
+        "state": {
+          "off": "Off",
+          "unavailable": "Switched on, but not available",
+          "indexing": "Reading attachments…",
+          "waiting": "Waiting to read attachments",
+          "ready": "Up to date"
+        },
+        "reason": {
+          "too_large": "too large",
+          "unsupported_type": "not a document",
+          "ocr_off": "scan, text recognition is off",
+          "no_text": "no text found",
+          "empty": "empty file",
+          "malware": "blocked by the antivirus",
+          "fetch_failed": "could not be fetched",
+          "gate_unavailable": "the attachment gate did not answer",
+          "gate_not_configured": "the attachment gate is not set up",
+          "operator_off": "turned off by the administrator",
+          "other": "other reason"
+        }
+      },
+      "file": {
+        "title": "File to ERI Files",
+        "intro": "ERI can suggest the folder of your ERI Files where this attachment belongs. Nothing is saved until you tap a folder.",
+        "find": "Find the right folder",
+        "loading": "Looking at your folders…",
+        "nothing": "No attachment here looks like a document worth filing.",
+        "none": "No folder seems right. You can pick one yourself.",
+        "weak": "The model is not available: these are guesses from the folder names only.",
+        "save_to": "Save to {path}",
+        "save": "Save",
+        "other": "Another folder…",
+        "not_now": "Not now",
+        "again": "Propose again",
+        "undo": "Undo",
+        "saved": "Saved to {where}",
+        "toast_saved": "Saved to ERI Files",
+        "sensitive": "This looks like a {kind} document, so only folders in your own space are offered.",
+        "note": "Chosen on this server with a local model; the file is scanned before it is saved.",
+        "kind": {
+          "health": "health",
+          "legal": "legal",
+          "finance": "financial"
+        },
+        "conf": {
+          "high": "Confident",
+          "medium": "Fairly sure",
+          "low": "A guess"
+        },
+        "reason": {
+          "rule": "as you did before",
+          "name_match": "matches the folder name",
+          "content": "from the content"
+        },
+        "state": {
+          "dismissed": "Not filed.",
+          "undone": "Removed from the folder."
+        },
+        "err": {
+          "generic": "ERI Files did not answer. Try again in a moment.",
+          "forbidden": "You cannot write to that folder.",
+          "offline": "No connection."
+        },
+        "set": {
+          "title": "File attachments into ERI Files",
+          "intro": "ERI proposes a folder for the useful attachments you open; you approve each one. It learns from your choices and never files anything by itself.",
+          "off": "Not available: the server's administrator has not turned this on.",
+          "rules": "What ERI learned from your choices",
+          "no_rules": "Nothing yet.",
+          "rule": "{domain}, .{ext} files go to {path} (chosen {n} times)",
+          "stale": "a folder that no longer exists",
+          "forget": "Forget",
+          "folders": "Your folders",
+          "folders_note": "Write a few words to tell ERI what belongs in a folder. Hints follow a folder when you move it.",
+          "no_folders": "No folder you can write to was found.",
+          "hint": "What belongs in {path}",
+          "hint_ph": "for example: home insurance, policy, claims",
+          "never": "Never propose",
+          "sensitive_ok": "Fine for sensitive documents",
+          "refresh": "Reload the folders",
+          "saved": "Saved"
         }
       }
     }
