@@ -32,12 +32,47 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_VOLUME` | the first volume | the volume that holds `.eri/shares` (reflinks need the same filesystem as the files) |
 | `ERI_FILES_SHARE_EVENTS_DIR` | unset | the gateway's `/state/events`, mounted read-only here: the source of the owner's access report |
 | `ERI_FILES_SHARE_PUBLIC_URL` | unset | the gateway's public address (`https://share.example`): the Files server then returns the full `url` of every link, so clients need no setting of their own |
-| `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate; every file of a snapshot is scanned when set |
-| `ERI_FILES_SHARE_MAX_MB` | 2048 | largest snapshot |
-| `ERI_FILES_SHARE_MAX_ACTIVE` | 20 | active links per person |
-| `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 180 | total life of a link, creation plus extensions (30 to 180) |
+| `ERI_FILES_SHARE_SCAN` | on | the virus scan of every file of a public link is **required**: see section 2.1. `0` turns it off |
+| `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate (the `clamav` stack's `attachment-gate`); needed while the scan is on |
+| `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 90 | total life of a link, creation plus extensions: 1 to 90. It can only be lowered. A link lasts 7 days unless the creator asks for another number |
+| `ERI_FILES_SHARE_MAX_MB` | 0 (no limit) | largest snapshot of one link, in MB |
+| `ERI_FILES_SHARE_MAX_ACTIVE` | 0 (no limit) | active links per person |
+| `ERI_FILES_SHARE_QUOTA_MB` | 0 (no limit) | bytes of active snapshots per person, in MB |
+| `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the three limits above for one person, as JSON over the instance values (section 2.1) |
 | `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
-| `ERI_FILES_SHARE_QUOTA_MB` | 20480 | bytes of active snapshots per person |
+
+### 2.1 Limits are policy, off by default; the scan is on
+
+**No size or count limit applies unless you set one.** `ERI_FILES_SHARE_MAX_MB`, `ERI_FILES_SHARE_MAX_ACTIVE` and
+`ERI_FILES_SHARE_QUOTA_MB` are `0` (no limit) by default, and a value of `0` always means "no limit". To give one person other values than
+the instance, list them (the keys are the sign-in names):
+
+```
+ERI_FILES_SHARE_PERSON_LIMITS={"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}
+```
+
+A field a person does not have falls back to the instance value; `0` for a person means no limit for that person, whatever the instance
+says. An unknown key or a wrong type stops the service at start.
+
+**What stays fixed, because it is not policy:** the free-space reserve (a new link is refused while it would leave less than 10% of the
+volume free: 507 `no_space`), 2000 files and 16 levels per link, the longest life of 90 days, and the gateway's own protection: ZIP
+archives are built in "stored" mode from the files of the manifest and the gateway never extracts anything, so a ZIP bomb cannot be
+inflated by it; time-outs on headers, body and stalled downloads; the bounds on connections, downloads, archives and password checks
+(table below). Files bigger than 64 MB cannot be scanned (the gate takes the file in memory): while the scan is on, a link with such a
+file is refused.
+
+**The scan.** `ERI_FILES_SHARE_SCAN` is on unless you switch it off. A public link is created only when every file went through the gate
+(`ERI_FILES_SHARE_SCAN_URL`) and came back clean. A link whose files cannot be scanned **fails closed** and nothing is published:
+
+| Case | Answer |
+|---|---|
+| no scanner is configured | 503 `scan_unavailable`: the message names `ERI_FILES_SHARE_SCAN_URL` |
+| the scanner does not answer, or answers without a verdict | 503 `scan_unavailable`, "try again later" |
+| a file is bigger than 64 MB | 422 `unscanned`, with the file name |
+| the scanner refuses a file | 422 `blocked`, with the file name |
+
+With `ERI_FILES_SHARE_SCAN=0` the link is made without a scan (the gate, if configured, is still tried) and carries the label "not scanned"
+that the recipient sees too. Do that only on a server where the files are yours and trusted.
 
 Make the areas group-readable for the gateway. Give **both** `<volume>/.eri/shares` and `<volume>/.eri/shares-work` the gateway's group and
 the setgid bit (`chgrp 10003 shares shares-work && chmod 2750 shares shares-work`, owner = the Files uid). Both, because the Files server
@@ -190,7 +225,7 @@ The hostname you want (`share.example`) is probably in use by the service this r
 2. **Do not move live links.** Let the last live share of the old service expire (its own list shows the date), or create it again here
    and send the new link and password. Create nothing new on the old service from now on.
 3. **Switch the assistant**: its existing share-link provider (the operate page about external link providers) must create links with
-   `POST /v1/share-links` instead of the old service, and a link it makes must open on the temporary hostname. Until this is done the
+   `POST /v1/share-links` instead of the old service (`SHARE_PROVIDER=eri`, see [`share-links.md`](share-links.md)), and a link it makes must open on the temporary hostname. Until this is done the
    old service stays.
 4. **Move the name** only when 2 and 3 are done: remove the old service's block from the public edge and from the private reverse proxy, and
    put the site block of section 4 on `share.example`. Links made with the temporary name stop working then: do it when none is live.
@@ -217,6 +252,6 @@ Nothing in this repository names the real hosts: the names above are the invente
 * **Suspected compromise of the gateway:** stop the container, delete `/state`, revoke the live links and re-issue them with new passwords.
   Nothing else needs rotating: the gateway held no secret.
 * **Disk:** snapshots are reflinks on a copy-on-write filesystem (almost free) or full copies elsewhere. The Files server refuses a new
-  link under 10% free space, and the limits above bound each person.
+  link under 10% free space, the free-space reserve applies even with no limit set, and the limits you set bound each person.
 * **Backups:** snapshots are not backed up (short-lived, reproducible). The index (`share_link`, `share_audit`) is part of the Files index.
 * **Logs:** JSON lines on stdout, with a short hash of the link, never the link or the password. Keep the container log rotation on.
