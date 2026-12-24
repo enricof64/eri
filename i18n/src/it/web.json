@@ -10108,5 +10108,16 @@
   "secondfactor.err_required": "L'amministratore richiede il secondo fattore: non si può disattivare.",
   "secondfactor.err_enrolled": "Già configurato.",
   "secondfactor.err_pending": "Riavvia la configurazione.",
-  "secondfactor.err_generic": "Qualcosa è andato storto. Ricarica e riprova."
+  "secondfactor.err_generic": "Qualcosa è andato storto. Ricarica e riprova.",
+  "mail.app.ms.title": "Outlook.com / Microsoft 365",
+  "mail.app.ms.intro": "Accedi con un codice breve: lo scrivi in una pagina di Microsoft, su qualsiasi dispositivo. ERI non vede mai la tua password.",
+  "mail.app.ms.start": "Collega Outlook.com o Microsoft 365",
+  "mail.app.ms.step": "Apri la pagina di Microsoft e scrivi questo codice:",
+  "mail.app.ms.open": "Apri la pagina di Microsoft",
+  "mail.app.ms.cancel": "Annulla",
+  "mail.app.ms.waiting": "In attesa che tu finisca nella pagina di Microsoft...",
+  "mail.app.ms.linked": "Collegato: {email}. La lettura parte tra un attimo.",
+  "mail.app.ms.work_note": "Account di lavoro o scuola? Se la tua organizzazione non ha ancora autorizzato ERI, Microsoft lo dirà e ERI ti dirà di chiedere all'amministratore di approvare l'app. Finché non lo fa non viene collegato nulla.",
+  "mail.app.ms.err_generic": "Non è stato possibile completare l'accesso: riprova.",
+  "mail.app.ms.open_by_name": "Apri microsoft.com/devicelogin su qualsiasi dispositivo."
 }

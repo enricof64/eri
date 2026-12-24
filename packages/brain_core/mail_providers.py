@@ -190,9 +190,9 @@ PROVIDERS: List[Dict[str, Any]] = [
         "sent_folder": "Sent", "drafts_folder": "Drafts",
         "link": "", "help_url": "https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth",
         "steps": {
-            "it": ["Outlook.com e Microsoft 365 non accettano più le password per le app per IMAP/SMTP: serve l'accesso con OAuth. Non è ancora disponibile in ERI."],
-            "en": ["Outlook.com and Microsoft 365 no longer accept app passwords for IMAP/SMTP: OAuth sign-in is required. It is not available in ERI yet."]},
-        "verified": "NOT verified against Microsoft in this change; see the operator guide for what is needed.",
+            "it": ["Outlook.com e Microsoft 365 non accettano più le password per le app per IMAP/SMTP: serve l'accesso con OAuth. Si collega da ERI Mail > Impostazioni > Account > Collega Outlook.com o Microsoft 365 (codice di accesso), se chi gestisce il server l'ha attivato. Qui non serve nessuna password."],
+            "en": ["Outlook.com and Microsoft 365 no longer accept app passwords for IMAP/SMTP: OAuth sign-in is required. Connect it from ERI Mail > Settings > Accounts > Connect Outlook.com or Microsoft 365 (code sign-in), if the server's operator has switched it on. No password is needed here."]},
+        "verified": "NOT verified against a live Microsoft account yet; the operator guide (docs/operate/microsoft-mail.md) lists what is needed. `available` stays False on purpose: it means «cannot be linked with a password here», and Microsoft has its own sign-in.",
         "hints": {},
     },
     {
