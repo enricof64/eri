@@ -15,7 +15,8 @@ import { amtHtml, cardHtml, barHtml, partMissingHtml } from './parts.js';
 import { messageHtml } from './states.js';
 import { tableHtml } from './chart.js';
 import { loadCash, cashHtml, cashAfter } from './view-cash.js';
-import { settled, missingHtml, tabsHtml } from './cash-parts.js';
+import { settled, missingHtml, tabsHtml, field, toCents } from './cash-parts.js';
+import { planWrite } from './cash-write.js';
 
 const termLabel = (h, key) => h.t(`finance.cash.until.term.${key}`);
 
@@ -110,7 +111,32 @@ export function regularityCardHtml(h, reg, part) {
   return cardHtml({ id: 'fa-cash-reg', title, bodyHtml });
 }
 
+/** Goals and debts of the plan: what each takes this period, and the standing amount for a goal (the one number the person sets here: `goal_contribution_set`). */
+export function goalsCardHtml(h, m) {
+  const title = h.t('finance.cash.gd.title');
+  if (!m || (!m.goals.length && !m.debts.length)) return cardHtml({ id: 'fa-cash-gd', title, bodyHtml: partMissingHtml(h, 'finance.cash.gd.empty') });
+  const goals = m.goals.map(g => `<li class="fa-gd"><div class="fa-gd-h"><b>${escHtml(g.name || h.t('finance.cash.gd.goal'))}</b><span class="fa-muted">${escHtml(h.t('finance.cash.gd.this_period'))} ${String(amtHtml(h, g.cents === null ? null : g.cents / 100))}</span></div>` +
+    `<form class="fa-form" data-cash-form="goal" data-goal="${escHtml(g.id)}"><div class="fa-fields"><label>${escHtml(h.t('finance.cash.gd.amount'))}<input name="amount" inputmode="decimal" autocomplete="off" pattern="[0-9]+([.,][0-9]{1,2})?" required></label>` +
+    `<label>${escHtml(h.t('finance.cash.gd.kind'))}<select name="kind"><option value="per_month"${g.kind === 'per_month' ? ' selected' : ''}>${escHtml(h.t('finance.cash.gd.per_month'))}</option><option value="per_payday"${g.kind === 'per_payday' ? ' selected' : ''}>${escHtml(h.t('finance.cash.gd.per_payday'))}</option></select></label>` +
+    `<button type="submit" class="fa-btn fa-btn-s fa-btn-primary" aria-label="${escHtml(h.t('finance.cash.gd.save_for', { name: g.name }))}">${escHtml(h.t('finance.cash.gd.save'))}</button></div></form></li>`).join('');
+  const debts = m.debts.map(d => `<li class="fa-line"><span>${escHtml(d.label || h.t('finance.cash.gd.debt'))}${d.due ? ` <span class="fa-muted">${escHtml(h.t('finance.cash.gd.due', { date: h.f.day(d.due, 'short') }))}</span>` : ''}</span><span>${String(amtHtml(h, d.cents === null ? null : d.cents / 100))}</span></li>`).join('');
+  const bodyHtml = (goals ? `<h3 class="fa-h3">${escHtml(h.t('finance.cash.gd.goals'))}</h3><p class="fa-muted">${escHtml(h.t('finance.cash.gd.goals_sub'))}</p><ul class="fa-list">${String(goals)}</ul>` : '') +
+    (debts ? `<h3 class="fa-h3">${escHtml(h.t('finance.cash.gd.debts'))}</h3><ul class="fa-lines">${String(debts)}</ul><p class="fa-note">${escHtml(h.t('finance.cash.gd.debts_note'))}</p>` : '');
+  return cardHtml({ id: 'fa-cash-gd', title, bodyHtml });
+}
+
 /* ═════════ the screen ═════════ */
+
+/** The reads of «Questo mese». Each one settles on its own: a part that fails does not take the others with it. */
+async function loadMonth({ client, signal }) {
+  const [spendable, envelopes, recurring, occurrences] = await Promise.all([
+    settled(client.get('cashflow/spendable', {}, { signal })),
+    settled(client.get('envelopes', {}, { signal })),
+    settled(client.get('cashflow/recurring', {}, { signal })),
+    settled(client.get('cashflow/occurrences', {}, { signal })),
+  ]);
+  return { spendable, envelopes, recurring, occurrences };
+}
 
 export const flows = {
   async load(ctx) {
@@ -119,15 +145,10 @@ export const flows = {
     if (caps.cashflow !== true) return { off: true };
     const tab = route.id === 'cash' ? 'cash' : 'month';
     if (tab === 'cash') return { tab, ...(await loadCash(ctx)) };
-    const [spendable, envelopes, recurring, occurrences] = await Promise.all([
-      settled(client.get('cashflow/spendable', {}, { signal })),
-      settled(client.get('envelopes', {}, { signal })),
-      settled(client.get('cashflow/recurring', {}, { signal })),
-      settled(client.get('cashflow/occurrences', {}, { signal })),
-    ]);
+    const month = await loadMonth(ctx);
     // nothing at all answered with the layer's own "off" word: the zone is not turned on for this person
-    if (spendable.error === 'disabled' && recurring.error === 'disabled' && occurrences.error === 'disabled') return { off: true };
-    return { tab, spendable, envelopes, recurring, occurrences };
+    if (month.spendable.error === 'disabled' && month.recurring.error === 'disabled' && month.occurrences.error === 'disabled') return { off: true };
+    return { tab, ...month, msg: null };
   },
 
   render(data, ctx) {
@@ -139,12 +160,28 @@ export const flows = {
     const split = data.envelopes.ok ? envelopeSplit(data.envelopes.ok, m && m.month) : null;
     const reg = data.recurring.ok ? regularityModel(data.recurring.ok, data.occurrences.ok) : null;
     const basis = data.spendable.ok && data.spendable.ok.basis ? `<p class="fa-basis">${escHtml(data.spendable.ok.basis)}</p>` : '';
-    return `${String(tabsHtml(h, 'month', m && m.asOf))}<div class="fa-grid-ov">${String(monthCardHtml(h, m, data.spendable))}${String(untilCardHtml(h, m, data.spendable))}` +
-      `${splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}</div>${basis}`;
+    const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;
+    return `${String(tabsHtml(h, 'month', m && m.asOf))}${String(msg)}<div class="fa-grid-ov">${String(monthCardHtml(h, m, data.spendable))}${String(untilCardHtml(h, m, data.spendable))}` +
+      `${splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}${m && data.spendable.ok ? goalsCardHtml(h, m) : ''}</div>${basis}`;
   },
 
   after(el, data, ctx) {
-    if (data.tab === 'cash' && !data.off && !data.family) cashAfter(el, data, ctx);
+    if (data.off || data.family) return;
+    if (data.tab === 'cash') { cashAfter(el, data, ctx); return; }
+    const { h } = ctx;
+    el.querySelectorAll('[data-cash-form="goal"]').forEach(form => form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const c = toCents(field(form, 'amount'));
+      const kind = field(form, 'kind') === 'per_payday' ? 'per_payday' : 'per_month';
+      if (c === null) { data.msg = { kind: 'error', key: 'finance.cash.msg.fail.invalid' }; ctx.rerender(); return; }
+      el.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const live = el.querySelector('#fa-cash-msg'); if (live) live.textContent = h.t('finance.cash.msg.working');
+      const res = await planWrite(ctx.client, 'goal_contribution_set', { goal: form.dataset.goal, amount_cents: c, kind });
+      const msg = res.ok ? { kind: 'ok', key: 'finance.cash.msg.done' } : { kind: 'error', key: `finance.cash.msg.fail.${res.failure}` };
+      Object.assign(data, await loadMonth(ctx), { msg });
+      ctx.rerender();
+      const head = ctx.main.querySelector('#fa-cash-gd-h'); if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+    }));
   },
 };
 

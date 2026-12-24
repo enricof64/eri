@@ -10,7 +10,7 @@
 import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
 import { forecastModel, tableRows, occurrencesModel, reservesModel, reviewModel, yearModel, alertsModel, isHHMM } from './cash-model.js';
-import { settled, missingHtml } from './cash-parts.js';
+import { settled, missingHtml, field, toCents } from './cash-parts.js';
 import { amtHtml, cardHtml, chartFigureHtml, partMissingHtml, segmentHtml, chartWidth } from './parts.js';
 import { bandChart, bandLegendHtml, yearBars } from './chart-cash.js';
 import { attachCrosshair } from './interact.js';
@@ -228,11 +228,6 @@ export function cashHtml(data, ctx) {
     `${reservesCardHtml(h, data.reserves, data.roles)}${yearCardHtml(h, data.reserves, data.recurring, ctx, data.asOf)}${alertsCardHtml(h, data.setting)}</div>`;
 }
 
-const toCents = text => {
-  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(String(text || '').trim());
-  return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0') || 0) : null;
-};
-
 /** Wires the controls of the tab. Every write reads the tab again and says the result in the live line; focus returns to the card that was acted on. */
 export function cashAfter(el, data, ctx) {
   if (data.off) return;
@@ -280,19 +275,17 @@ export function cashAfter(el, data, ctx) {
   const earmark = el.querySelector('[data-cash-form="earmark"]');
   if (earmark) earmark.addEventListener('submit', async e => {
     e.preventDefault();
-    const f = new FormData(earmark);
-    const c = toCents(f.get('amount'));
+    const c = toCents(field(earmark, 'amount'));
     if (c === null) { data.msg = { kind: 'error', key: 'finance.cash.msg.fail.invalid' }; ctx.rerender(); return; }
     busy();
-    await finish(await planWrite(ctx.client, 'earmark_set', { sid: String(f.get('sid')), account: String(f.get('account')), amount_cents: c }), 'fa-cash-res', 'finance.cash.msg.done');
+    await finish(await planWrite(ctx.client, 'earmark_set', { sid: field(earmark, 'sid'), account: field(earmark, 'account'), amount_cents: c }), 'fa-cash-res', 'finance.cash.msg.done');
   });
   const alerts = el.querySelector('[data-cash-form="alerts"]');
   if (alerts) alerts.addEventListener('submit', async e => {
     e.preventDefault();
-    const f = new FormData(alerts);
-    const from = String(f.get('from')), to = String(f.get('to'));
+    const from = field(alerts, 'from'), to = field(alerts, 'to');
     if (!isHHMM(from) || !isHHMM(to)) { data.msg = { kind: 'error', key: 'finance.cash.msg.fail.invalid' }; ctx.rerender(); return; }
     busy();
-    await finish(await settingWrite(ctx.client, { notify_trend: f.get('on') === 'on', quiet_from: from, quiet_to: to }), 'fa-cash-alert', 'finance.cash.msg.saved');
+    await finish(await settingWrite(ctx.client, { notify_trend: field(alerts, 'on') === true, quiet_from: from, quiet_to: to }), 'fa-cash-alert', 'finance.cash.msg.saved');
   });
 }
