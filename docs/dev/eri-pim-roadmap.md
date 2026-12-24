@@ -166,6 +166,30 @@ service that ignored the filter could never hand us anybody's photos.
 - **Not done here:** a client that shows any of it, the same link for other photo services (`provider` is checked against a list of one),
   a periodic sync (the sync is a call; a cron line can make it nightly).
 
+## Merging two people (`POST /v1/pim/people/merge`, off until `pim.relations` is on)
+
+Two cards of one human become one. `{winner_id, loser_id, confirm?, user_id?}`: **without `confirm: true` it is a preview** (`dry_run: true`):
+the whole merge is run in one transaction and rolled back, so what it counts is exactly what a real one does. With `confirm: true` it is
+done, once, in one transaction. A person's act (`403 pim.person_required` for an agent, a service or an impersonation; a work space is
+`403 pim.space_not_allowed`). Both people must be live people of the scope (`404 pim.person_not_found`), different (`422 pim.merge_same_person`);
+the account's own person and the members of a shared scope can be the survivor, never the merged one (`409 pim.merge_protected`).
+Through the Brain it is the pass-through `POST /v1/pim/people/merge`.
+
+- **Re-pointed to the survivor:** notes, interactions, commitments, reminders, tags, special dates, aliases (the merged person's name
+  becomes a `former_name` alias, unless it is a kinship word), relations (both ends), the photo-service link, the events linked to the
+  person. The merged person is **soft-deleted** (`deleted_at`), never dropped, so nothing that was missed can cascade away.
+- **Collisions are counted in `dropped`, never hidden:** a relation between the two people (it would be a loop), an edge, tag, alias, photo
+  link, event link or special date the survivor already has, and an interaction with the same source pointer (`source`, `external_ref`).
+- **The card.** A card of the merged person in a book where the survivor has one is deleted through the DAV path (a `delete` row in the change
+  log: a phone sees the tombstone); one in a book where the survivor has none moves over. The survivor's card gets
+  `X-ERI-MERGED-UID:<old card uid>` (the **redirect**) and the e-mail addresses and numbers it lacked. An event that names the old card in
+  `X-ERI-LINKED-PERSON` keeps resolving to the survivor, also after a rebuild or a re-index: the bytes of an event are never rewritten.
+- **The heatmap** of the survivor is made again from its interactions and linked events (an event linked to both people is one meeting);
+  photo days take the larger count per day and the next photo sync makes them exact.
+- **No undo.** The store keeps no copy of the deleted card and no record of the moved rows, and this phase adds no table for it: the
+  answer says `undo: {supported: false}`. A re-import of the external CRM may bring the old card back; remove it at the source first.
+- **Plain files.** `rebuild(export(t)) == t` holds after a merge (tested).
+
 ## C1 routes (`/v1/pim/...`, off until `pim.relations` is on)
 
 | Route | What it does |

@@ -66,7 +66,8 @@ def test_heatmap_goes_through_signed_with_the_resolved_user(client, pim):
 @pytest.mark.parametrize("method,path", [
     ("POST", "/v1/pim/relations"), ("PATCH", "/v1/pim/relations/3"), ("DELETE", "/v1/pim/relations/3"),
     ("GET", "/v1/pim/people/7/tree"), ("POST", "/v1/pim/people/7/interactions"),
-    ("PATCH", "/v1/pim/interactions/9"), ("POST", "/v1/pim/people/7/commitments"), ("GET", "/v1/pim/commitments")])
+    ("PATCH", "/v1/pim/interactions/9"), ("POST", "/v1/pim/people/7/commitments"), ("GET", "/v1/pim/commitments"),
+    ("POST", "/v1/pim/people/merge")])
 def test_every_method_reaches_the_service(client, pim, method, path):
     kw = {"json": {"summary": "coffee"}} if method in ("POST", "PATCH") else {}
     r = client.request(method, path, headers=CALLERS["bob-token"], **kw)
@@ -141,3 +142,17 @@ def test_the_dashboards_own_session_reaches_the_person_only_routes_and_a_token_d
     # a personal token is an agent's credential: it arrives as `mcp-token`, which eri-pim refuses for these routes
     client.get("/v1/pim/sync/links", headers=CALLERS["bob-token"])
     assert pim.seen[-1]["actor"]["via"] == "mcp-token"
+
+
+def test_a_people_merge_reaches_the_service_with_the_resolved_user_and_its_error_codes_come_back(client, pim):
+    body = {"winner_id": 7, "loser_id": 9, "confirm": True, "user_id": "bob"}
+    pim.reply = lambda req: httpx.Response(200, json={"dry_run": False, "merged": True, "winner_id": 7, "loser_id": 9})
+    r = client.post("/v1/pim/people/merge", headers=CALLERS["bob-token"], json=body)
+    assert r.status_code == 200 and r.json()["merged"] is True
+    (s,) = pim.seen
+    assert (s["method"], s["path"]) == ("POST", "/v1/pim/people/merge")
+    assert s["body"] == body and s["query"] == {"user_id": "bob"}
+    # an agent token is refused by the service (a person's act); its answer comes back untouched
+    pim.reply = lambda req: httpx.Response(403, json={"detail": "pim.person_required"})
+    r = client.post("/v1/pim/people/merge", headers=CALLERS["bob-token"], json={"winner_id": 7, "loser_id": 9})
+    assert r.status_code == 403 and r.json()["detail"] == "pim.person_required"
