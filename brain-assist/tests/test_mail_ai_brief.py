@@ -5,7 +5,10 @@ from types import SimpleNamespace
 from assist.agenda import brief
 from assist.mailclient import service as V
 from assist.mailclient.ai import brief as MB, vault
-from test_mail_ai_draft import run, world  # noqa: F401
+import test_mail_ai_draft as _D
+from test_mail_ai_draft import run
+
+world = _D.world
 
 
 def test_off_by_default(world, monkeypatch):

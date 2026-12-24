@@ -6,7 +6,10 @@ import pytest
 
 from assist.errors import ApiError
 from assist.mailclient.ai import core, flags, semindex as SI, vault
-from test_mail_ai_draft import box, run, world  # noqa: F401
+import test_mail_ai_draft as _D
+from test_mail_ai_draft import box, run
+
+world = _D.world
 
 MAILS = [{"id": "a", "subject": "Dinner on Friday", "from": {"name": "Alice Example"}, "snippet": "are you free for dinner"},
          {"id": "b", "subject": "Invoice 2026-12", "from": {"name": "Shop"}, "snippet": "your invoice is attached"}]

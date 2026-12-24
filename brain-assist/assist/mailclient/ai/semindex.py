@@ -18,7 +18,7 @@ import logging
 import math
 import os
 import struct
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from ... import http
 from ...config import settings
