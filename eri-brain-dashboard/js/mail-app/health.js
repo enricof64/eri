@@ -33,14 +33,14 @@ export function healthText(h, a, hl, { hidden = false, now = Date.now() } = {}) 
 export function healthLineHtml(h, a, opts = {}) {
   const hl = healthOf(a);
   if (!hl) return '';
-  const ic = hl.level === 'info' ? 'info' : 'warning';
-  const fix = opts.link && (hl.code === 'reauth' || hl.code === 'login_failed')
+  const iconHtml = icon(hl.level === 'info' ? 'info' : 'warning');
+  const fixHtml = opts.link && (hl.code === 'reauth' || hl.code === 'login_failed')
     ? `<a class="ma-btn" href="${escHtml(h.href('settings', 'accounts'))}">${escHtml(h.t('mail.app.open_accounts'))}</a>` : '';
-  return `<p class="ma-banner ma-health ma-health-${escHtml(hl.level)}" role="status" data-health="${escHtml(hl.code)}" data-health-account="${escHtml(a.id)}">${icon(ic)}<span>${escHtml(healthText(h, a, hl, opts))}</span>${fix}</p>`;
+  return `<p class="ma-banner ma-health ma-health-${escHtml(hl.level)}" role="status" data-health="${escHtml(hl.code)}" data-health-account="${escHtml(a.id)}">${iconHtml}<span>${escHtml(healthText(h, a, hl, opts))}</span>${fixHtml}</p>`;
 }
 
 /** The banner block above the list: one line per mailbox of the person that is not healthy (agent mailboxes are not theirs to fix). */
 export function healthBarHtml(h, accounts, opts = {}) {
-  const lines = accounts.filter(a => a.owner_kind !== 'agent').map(a => healthLineHtml(h, a, { ...opts, link: true })).filter(Boolean);
-  return lines.length ? `<div class="ma-healthbar">${lines.join('')}</div>` : '';
+  const linesHtml = accounts.filter(a => a.owner_kind !== 'agent').map(a => healthLineHtml(h, a, { ...opts, link: true })).filter(Boolean);
+  return linesHtml.length ? `<div class="ma-healthbar">${linesHtml.join('')}</div>` : '';
 }
