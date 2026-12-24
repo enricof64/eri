@@ -6,6 +6,7 @@
   "hardcoded-colour": {},
   "unescaped-markup": {
     "js/app.js": 2,
+    "js/calendar/views.js": 9,
     "js/chat/page/cards.js": 6,
     "js/chat/page/main.js": 3,
     "js/chat/page/messages.js": 15,

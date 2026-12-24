@@ -14,54 +14,15 @@ import { api, errMessage } from '../api.js';
 import { state } from '../app.js';
 import { escHtml, toast, spinner, empty, modal, icon, orb } from '../ui.js';
 import { t, d } from '../i18n.js';
+import * as CM from '../calendar/model.js';
+import * as CV from '../calendar/views.js';
+import { createSource, demoAllowed } from '../calendar/source.js';
+import { attachDrag } from '../calendar/drag.js';
+const { DAY_MS, isoDate, parseCalDate, daySpan } = CM;
 
 let root;
-let calendars = [];     // [{name,url,owner}] cache for the modal's select
+let calendars = [];     // [{name,owner,writable,read_only_reason}] cache for the modal's select and the legend
 let calendarsUser = ''; // WHICH user the cache above belongs to
-
-const DAY_MS = 86400e3;
-const isoDate = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-
-/**
- * Date of a CalDAV event, read as a LOCAL date when it carries no time.
- *
- * TRAP MEASURED on real data: all-day events arrive as
- * `"2026-07-30"`, and `new Date('2026-07-30')` is midnight UTC per the ECMAScript
- * spec. In a timezone west of Greenwich the event would appear the day
- * before; to the east, an hour of offset on the boundary is enough to do the same.
- */
-function parseCalDate(value) {
-  const s = String(value || '');
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
-  const dt = new Date(s);
-  return Number.isNaN(dt.getTime()) ? null : dt;
-}
-
-/**
- * The days (ISO) covered by an event.
- *
- * It is needed because a multi-day event must appear in EVERY cell it occupies:
- * filtering on `start` alone — as the list view did — «Gers, 30/07 →
- * 04/08» was visible only on the 30th and the week looked free.
- *
- * For all-day events DTEND is EXCLUSIVE (RFC 5545 §3.8.2.2): that
- * 04/08 means «up to and including the 3rd». Without the -1 day every holiday
- * would occupy one day too many.
- */
-function daySpan(ev) {
-  const start = parseCalDate(ev.start);
-  if (!start) return [];
-  let last = parseCalDate(ev.end) || start;
-  if (ev.all_day) last = new Date(last.getTime() - DAY_MS);
-  if (last < start) last = start;
-  const days = [];
-  // The cap is not decorative: an event with a corrupt start date and a very
-  // distant end would make this loop run forever inside a render.
-  for (let x = new Date(start); x <= last && days.length < 400; x.setDate(x.getDate() + 1))
-    days.push(isoDate(x));
-  return days;
-}
 
 /**
  * Color class of a calendar.
@@ -99,12 +60,33 @@ function mondayOf(x) {
 // column, 48px per hour, an all-day row, weekends on --s2, a rose now-line);
 // the month is a 6×7 grid. A phone opens on the day.
 const HOUR_PX = 48;
-const VIEWS = ['day', 'week', 'month'];
+const VIEWS = CM.VIEWS;
 const OFF_KEY = 'sb-cal-off';
+const AGENDA_DAYS = 30;
 let view = 'week';
 let anchor = new Date();            // a day inside the shown range
 let off = new Set();                // calendars hidden by their chip
 let lastEvents = [];                // the range's events, for the chips
+
+/* The one place the tab talks to the server: the live calls it always made, or the invented calendar of `?cal-demo=1`. */
+let src = null;
+let drag = null;
+let panes = { inbox: false, tasks: false };
+let inboxItems = [];
+let inboxError = '';
+let inboxBusy = null;
+let tasksAll = [];
+let paneProbe = { inbox: true, tasks: true };    // a pane the server does not have is not offered
+let peopleCache = null;
+const calH = () => ({ t, d });
+const uq = () => `user_id=${encodeURIComponent(state.user)}`;
+const evApi = {
+  calendars: () => (src.mode === 'demo' ? src.calendars() : api(`/v1/calendar/calendars?${uq()}`)),
+  events: (start, end) => (src.mode === 'demo' ? src.events({ start, end }) : api(`/v1/calendar/events?start=${start}&end=${end}&${uq()}`)),
+  create: (body) => (src.mode === 'demo' ? src.createEvent(body) : api('/v1/calendar/events', { body })),
+  update: (uid, body) => (src.mode === 'demo' ? src.updateEvent(uid, body) : api(`/v1/calendar/events/${encodeURIComponent(uid)}`, { method: 'PATCH', body })),
+  remove: (uid) => (src.mode === 'demo' ? src.deleteEvent(uid) : api(`/v1/calendar/events/${encodeURIComponent(uid)}?${uq()}`, { method: 'DELETE' })),
+};
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -117,6 +99,7 @@ function range() {
     return { start: s, days: 1 };
   }
   if (view === 'week') return { start: mondayOf(anchor), days: 7 };
+  if (view === 'agenda') return { start: new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate()), days: AGENDA_DAYS };
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   return { start: mondayOf(first), days: 42, month: anchor.getMonth() };
 }
@@ -125,12 +108,15 @@ function shift(dir) {
   const a = new Date(anchor);
   if (view === 'day') a.setDate(a.getDate() + dir);
   else if (view === 'week') a.setDate(a.getDate() + 7 * dir);
+  else if (view === 'agenda') a.setDate(a.getDate() + 14 * dir);
   else a.setMonth(a.getMonth() + dir, 1);
   anchor = a;
 }
 
 export async function init(el) {
   root = el;
+  src = createSource({ demo: demoAllowed(), call: (path, o) => api(path, { space: false, ...o }), user: () => state.user });
+  paneProbe = { inbox: true, tasks: true };
   try { off = new Set(JSON.parse(store.get(OFF_KEY) || '[]')); } catch { off = new Set(); }
   const saved = store.get('sb-cal-view');
   view = VIEWS.includes(saved) ? saved : (matchMedia('(max-width: 899.98px)').matches ? 'day' : 'week');
@@ -146,6 +132,8 @@ export async function init(el) {
         <span id="cal-range" class="cal-range" aria-live="polite"></span>
         <div class="cal-seg" role="group" aria-label="${escHtml(t('tab.calendario.view_label'))}">${VIEWS.map(v =>
           `<button type="button" class="cal-seg-item" data-view="${escHtml(v)}">${escHtml(t(`tab.calendario.view.${v}`))}</button>`).join('')}</div>
+        <button type="button" class="cal-seg-item" data-action="pane-inbox" id="cal-btn-inbox" aria-pressed="false" hidden></button>
+        <button type="button" class="cal-seg-item" data-action="pane-tasks" id="cal-btn-tasks" aria-pressed="false" hidden>${escHtml(t('tab.calendario.x_tasks'))}</button>
         <button type="button" class="cal-seg-item" data-action="booking">${escHtml(t('tab.calendario.booking'))}</button>
         <button type="button" class="cal-new" data-action="new">${icon('add', { size: 18 })}${escHtml(t('tab.calendario.new_event_short'))}</button>
       </div>
@@ -157,7 +145,8 @@ export async function init(el) {
         <button type="button" class="cal-eri-chip" data-action="eri-week">${escHtml(t('tab.calendario.eri_week'))}</button>
         <button type="submit" class="cal-eri-go" aria-label="${escHtml(t('tab.calendario.eri_send'))}">${icon('arrow_upward', { size: 18 })}</button>
       </form>
-      <div id="cal-grid">${spinner()}</div>
+      <div class="cal-body"><div id="cal-grid">${spinner()}</div><aside id="cal-panes" class="cal-panes" aria-label="${escHtml(t('tab.calendario.x_panes'))}" hidden></aside></div>
+      <div id="cal-live" class="visually-hidden" role="status" aria-live="polite"></div>
     </section>`;
   el.addEventListener('click', handleClick);
   el.querySelector('#cal-eri').addEventListener('submit', e => {
@@ -170,6 +159,7 @@ export async function init(el) {
     import('../dock.js').then(m => { if (m.askDock(t('tab.calendario.eri_prompt', { text: q }))) inp.value = ''; });
   });
   await load();
+  loadPanes();
 }
 
 export async function refresh() { if (root) await load(); }
@@ -182,7 +172,7 @@ async function loadCalendars() {
   /* `user_id`: without the parameter the endpoint answers for the default
    * user, i.e. with someone else's agenda. */
   try {
-    calendars = (await api(`/v1/calendar/calendars?user_id=${encodeURIComponent(state.user)}`)).calendars || [];
+    calendars = (await evApi.calendars()).calendars || [];
     calendarsUser = state.user;
   } catch {}
   return calendars;
@@ -211,9 +201,10 @@ async function load() {
   });
   if (grid) grid.innerHTML = spinner();
   try {
-    const res = await api(`/v1/calendar/events?start=${isoDate(r.start)}T00:00&end=${isoDate(end)}T00:00&user_id=${encodeURIComponent(state.user)}`);
+    const [res] = await Promise.all([evApi.events(`${isoDate(r.start)}T00:00`, `${isoDate(end)}T00:00`), loadCalendars()]);
     lastEvents = res.events || [];
     render();
+    renderPanes();
   } catch (e) {
     if (grid) grid.innerHTML = empty(t('tab.calendario.error', { message: e.message }));
     lastEvents = [];
@@ -226,7 +217,16 @@ function render() {
   const r = range();
   const events = lastEvents.filter(ev => !off.has(ev.calendar)).map(ev => ({ ev, days: daySpan(ev) }));
   const todayIso = isoDate(new Date());
-  if (grid) grid.innerHTML = view === 'month' ? monthHtml(r, events, todayIso) : timeGridHtml(r, events, todayIso);
+  if (grid) {
+    if (drag) { drag.destroy(); drag = null; }
+    grid.innerHTML = view === 'month' ? monthHtml(r, events, todayIso)
+      : view === 'agenda' ? CV.agendaHtml(calH(), { groups: CM.agendaView(lastEvents, isoDate(r.start), r.days, off), tone: calTone, today: todayIso })
+        : timeGridHtml(r, events, todayIso);
+    if (view === 'day' || view === 'week') {
+      drag = attachDrag(grid, { hourPx: HOUR_PX, canDrag: ev => CM.canDrag(ev, calendars, lastEvents), onCommit: moveEvent,
+        onAnnounce: ch => { const l = root.querySelector('#cal-live'); if (l) l.textContent = t('tab.calendario.x_moving', { start: ch.start.replace('T', ' ') }); } });
+    }
+  }
   renderLegend();
   // Scroll the time grid to the first event of the range (and never past
   // «now − 1h» when today is shown), not to midnight.
@@ -333,9 +333,11 @@ function eventButton(ev, cls, style) {
     const fmt = { hour: '2-digit', minute: '2-digit' };
     time = !s ? '' : (e && e.getTime() !== s.getTime()) ? `${d(s, fmt)}–${d(e, fmt)}` : d(s, fmt);
   }
-  return `<button type="button" class="${escHtml(cls)} ${escHtml(calTone(ev.calendar))}"${style ? ` style="${escHtml(style)}"` : ''}
-      title="${escHtml([ev.summary, ev.calendar].filter(Boolean).join(' · '))}"
-      data-action="edit" data-ev="${escHtml(JSON.stringify(ev))}">
+  const movable = cls.includes('--block') && CM.canDrag(ev, calendars, lastEvents);
+  const ro = !CM.isWritable(CM.calendarOf(calendars, ev.calendar));
+  return `<button type="button" class="${escHtml(cls)} ${escHtml(calTone(ev.calendar))}${movable ? ' is-movable' : ''}${ro ? ' is-readonly' : ''}"${style ? ` style="${escHtml(style)}"` : ''}
+      title="${escHtml([ev.summary, ev.calendar].filter(Boolean).join(' · '))}"${movable ? ` aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" aria-description="${escHtml(t('tab.calendario.x_move_hint'))}"` : ''}
+      data-action="edit" data-ev="${escHtml(JSON.stringify(ev))}">${movable ? '<span class="cal-ev-grip" data-grip aria-hidden="true"></span>' : ''}
       <span class="cal-ev-title">${escHtml(ev.summary || t('tab.calendario.untitled'))}</span>
       ${time ? `<span class="cal-ev-time">${escHtml(time)}</span>` : ''}
       ${ev.location ? `<span class="cal-ev-loc">${escHtml(ev.location)}</span>` : ''}
@@ -365,21 +367,35 @@ function monthHtml(r, events, todayIso) {
 function renderLegend() {
   const box = root.querySelector('#cal-legend');
   if (!box) return;
-  const names = [...new Set([...lastEvents.map(e => e.calendar).filter(Boolean), ...off])].sort();
-  box.innerHTML = names.map(name => {
-    const on = !off.has(name);
-    return `<button type="button" class="cal-chip ${escHtml(calTone(name))}${on ? ' active' : ''}" data-cal="${escHtml(name)}" aria-pressed="${String(on)}">
-      <i class="cal-legend-dot" aria-hidden="true"></i>${escHtml(name)}</button>`;
-  }).join('');
+  box.innerHTML = CV.legendHtml(calH(), CM.legendItems(calendars, lastEvents, off), calTone);
+}
+
+/** An event moved or resized (by pointer or keys): one PATCH, then the grid is read again. A guest hears about it, so the person is asked. */
+async function moveEvent(ev, change) {
+  if (Array.isArray(ev.attendees) && ev.attendees.length && !confirm(t('tab.calendario.x_move_guests', { count: ev.attendees.length }))) { render(); return; }
+  try {
+    await evApi.update(ev.uid, { ...change, all_day: false, user_id: state.user });
+    toast(t('tab.calendario.toast.updated'));
+  } catch (err) { toast(t('tab.calendario.error', { message: errMessage(err) })); }
+  await load();
 }
 
 // ── Modal crea/modifica ──────────────────────────────────────────────────────
 export async function openEventModal(ev = null, onSaved = null) {
   const cals = await loadCalendars();
   const isEdit = !!ev;
+  if (!src) src = createSource({ demo: demoAllowed(), call: (path, o) => api(path, { space: false, ...o }), user: () => state.user });
+  // Guests and linked people exist when the service says an event can carry them (an event with an `attendees` list) or in the demo.
+  const people = src.mode === 'demo' || lastEvents.some(e => Array.isArray(e.attendees)) || (isEdit && Array.isArray(ev.attendees));
+  const had = isEdit && Array.isArray(ev.attendees) ? ev.attendees.map(a => a.email).filter(Boolean) : [];
+  const linked = (isEdit && Array.isArray(ev.linked_people) ? ev.linked_people : []).map(l => ({ id: l.id, name: l.name }));
+  let known = [];
+  if (people) { try { known = ((await src.people()).contacts || []).map(c => ({ id: c.id, name: c.name || c.complete_name || '' })); } catch { known = []; } }
+  const peopleHtml = () => CV.peopleFieldsHtml(calH(), { guests: had.join(', '), linked, people: known, bad: [], summary: CM.inviteSummary({ guests: had, linked, existing: isEdit, had }) });
   const start = ev?.start || '';
   const end = ev?.end || '';
   const allDay = ev?.all_day || false;
+  const recurrenceHtml = CV.recurrenceHtml(calH(), { existing: isEdit, transparent: !!ev?.transparent, freq: '', interval: 1, days: [CM.weekdayOf(start.slice(0, 10) || isoDate(new Date()))] });
   const bk = modal(`
     <h2 id="cal-modal-title" class="cal-modal-h">${escHtml(t(isEdit ? 'tab.calendario.modal.edit' : 'tab.calendario.modal.new'))}</h2>
     <div class="cal-form">
@@ -406,6 +422,8 @@ export async function openEventModal(ev = null, onSaved = null) {
              value="${escHtml(ev?.location || '')}" aria-label="${escHtml(t('tab.calendario.field.location'))}">
       <textarea id="ev-desc" rows="3" placeholder="${escHtml(t('tab.calendario.field.description'))}"
                 aria-label="${escHtml(t('tab.calendario.field.description'))}">${escHtml(ev?.description || '')}</textarea>
+      ${recurrenceHtml}
+      ${people ? `<div id="ev-people">${peopleHtml()}</div>` : ''}
       ${isEdit
         ? `<div class="cal-form-cal">${escHtml(t('tab.calendario.field.calendar_fixed', { name: ev.calendar || '' }))}</div>`
         : `<select id="ev-cal" aria-label="${escHtml(t('tab.calendario.field.calendar'))}"></select>`}
@@ -420,22 +438,59 @@ export async function openEventModal(ev = null, onSaved = null) {
    * markup doesn't go through escHtml() — and the calendar names come from
    * Nextcloud, i.e. from outside. */
   const calSel = bk.querySelector('#ev-cal');
-  if (calSel) calSel.innerHTML = cals.map(c =>
+  if (calSel) calSel.innerHTML = cals.filter(CM.isWritable).map(c =>
     `<option value="${escHtml(c.name)}">${escHtml(c.name)}</option>`).join('');
   setTimeout(() => bk.querySelector('#ev-summary').focus(), 50);
 
+  /* An all-day event is free time unless the person says otherwise (a birthday, a holiday, a trip do not block the day). */
+  let transpTouched = false;
+  bk.querySelector('#ev-transp')?.addEventListener('change', () => { transpTouched = true; });
   bk.querySelector('#ev-allday').addEventListener('change', e => {
     bk.querySelector('#ev-start-t').hidden = e.target.checked;
     bk.querySelector('#ev-end-t').hidden = e.target.checked;
+    const tr = bk.querySelector('#ev-transp');
+    if (tr && !isEdit && !transpTouched) tr.value = e.target.checked ? 'free' : 'busy';
   });
+  bk.querySelector('#ev-freq')?.addEventListener('change', e => {
+    bk.querySelector('#ev-rep').hidden = !e.target.value;
+    bk.querySelector('#ev-days').hidden = e.target.value !== 'WEEKLY';
+  });
+  /* The sentence about invitations is said BEFORE saving and follows what is typed; the button says it too. */
+  const guestsNow = () => CM.parseGuests(bk.querySelector('#ev-guests')?.value || '');
+  const refreshInvite = () => {
+    const box = bk.querySelector('#ev-invite-status');
+    if (!box) return;
+    const sum = CM.inviteSummary({ guests: guestsNow().ok, linked, existing: isEdit, had });
+    box.innerHTML = CV.inviteStatusHtml(calH(), sum);
+    const save = bk.querySelector('[data-action="ev-save"]');
+    if (save) save.textContent = sum.count ? t('tab.calendario.x_save_send', { count: sum.count }) : t('common.save');
+  };
+  bk.querySelector('#ev-guests')?.addEventListener('input', refreshInvite);
+  bk.querySelector('#ev-link-add')?.addEventListener('change', e => {
+    const p = known.find(k => String(k.id) === e.target.value);
+    if (p && !linked.some(l => l.id === p.id)) linked.push(p);
+    const guests = bk.querySelector('#ev-guests').value;
+    bk.querySelector('#ev-people').innerHTML = CV.peopleFieldsHtml(calH(), { guests, linked, people: known, bad: [], summary: CM.inviteSummary({ guests: CM.parseGuests(guests).ok, linked, existing: isEdit, had }) });
+    refreshInvite();
+    bk.querySelector('#ev-link-add')?.focus();
+  });
+  refreshInvite();
 
   bk.addEventListener('click', async e => {
     const act = e.target.dataset.action;
+    if (act === 'unlink') {
+      const i = linked.findIndex(l => String(l.id) === e.target.dataset.id);
+      if (i >= 0) linked.splice(i, 1);
+      const guests = bk.querySelector('#ev-guests').value;
+      bk.querySelector('#ev-people').innerHTML = CV.peopleFieldsHtml(calH(), { guests, linked, people: known, bad: [], summary: CM.inviteSummary({ guests: CM.parseGuests(guests).ok, linked, existing: isEdit, had }) });
+      refreshInvite();
+      return;
+    }
     if (act === 'ev-cancel') { bk.remove(); return; }
     if (act === 'ev-delete') {
       if (!confirm(t('tab.calendario.confirm_delete'))) return;
       try {
-        await api(`/v1/calendar/events/${encodeURIComponent(ev.uid)}?user_id=${encodeURIComponent(state.user)}`, { method: 'DELETE' });
+        await evApi.remove(ev.uid);
         bk.remove(); toast(t('tab.calendario.toast.deleted')); (onSaved || load)();
       } catch (err) { toast(t('tab.calendario.error', { message: errMessage(err) })); }
       return;
@@ -458,12 +513,24 @@ export async function openEventModal(ev = null, onSaved = null) {
     };
     if (allD) { if (ed) body.end = ed; }
     else if (ed || et) body.end = `${ed || sd}T${et || st || '10:00'}`;
+    if (!isEdit) {
+      body.transparent = bk.querySelector('#ev-transp')?.value === 'free';
+      const rr = CM.buildRrule({ freq: bk.querySelector('#ev-freq')?.value || '', interval: bk.querySelector('#ev-interval')?.value,
+        days: [...bk.querySelectorAll('#ev-days input:checked')].map(x => x.value), until: bk.querySelector('#ev-until')?.value, count: bk.querySelector('#ev-count')?.value });
+      if (rr) body.rrule = rr;
+    }
+    if (people) {
+      const g = guestsNow();
+      if (g.bad.length) { toast(t('tab.calendario.x_guests_bad', { list: g.bad.join(', ') })); return; }
+      body.attendees = g.ok.map(email => ({ email }));
+      body.linked_people = linked.map(l => ({ id: l.id, name: l.name }));
+    }
     try {
       if (isEdit) {
-        await api(`/v1/calendar/events/${encodeURIComponent(ev.uid)}`, { method: 'PATCH', body });
+        await evApi.update(ev.uid, body);
       } else {
         body.calendar = bk.querySelector('#ev-cal')?.value || null;
-        await api('/v1/calendar/events', { body });
+        await evApi.create(body);
       }
       bk.remove();
       toast(t(isEdit ? 'tab.calendario.toast.updated' : 'tab.calendario.toast.created'));
@@ -496,8 +563,69 @@ function handleClick(e) {
     import('../dock.js').then(m => m.askDock(t('tab.calendario.eri_week_prompt')));
     return;
   }
+  if (act === 'pane-inbox' || act === 'pane-tasks') {
+    const k = act === 'pane-inbox' ? 'inbox' : 'tasks';
+    panes[k] = !panes[k];
+    renderPanes();
+    return;
+  }
+  if (act === 'inbox-accept' || act === 'inbox-dismiss') { answerInvite(e.target.closest('[data-id]').dataset.id, act === 'inbox-accept'); return; }
+  if (act === 'task-done') { completeTask(e.target.closest('[data-ref]').dataset.ref); return; }
   if (act === 'edit') {
     const card = e.target.closest('[data-ev]');
-    try { openEventModal(JSON.parse(card.dataset.ev)); } catch {}
+    let ev;
+    try { ev = JSON.parse(card.dataset.ev); } catch { return; }
+    const cal = CM.calendarOf(calendars, ev.calendar);
+    // A subscribed or derived calendar (the birthdays) cannot be changed here: say what it is instead of failing on save.
+    if (cal && !CM.isWritable(cal)) {
+      const bk = modal(CV.readOnlyHtml(calH(), ev, CM.isDerived(cal)));
+      bk.querySelector('.modal').setAttribute('aria-labelledby', 'cal-modal-title');
+      bk.addEventListener('click', x => { if (x.target.dataset.action === 'ev-cancel') bk.remove(); });
+      return;
+    }
+    openEventModal(ev);
   }
+}
+
+// ── the invitation inbox and the tasks pane ──────────────────────────────────
+/** The panes are read once per visit; one the server does not have (404) is not offered. */
+async function loadPanes() {
+  const [inb, tk] = await Promise.allSettled([src.inbox(), src.tasks()]);
+  if (inb.status === 'fulfilled') { inboxItems = CM.inboxView(inb.value.items); inboxError = ''; } else { paneProbe.inbox = false; }
+  if (tk.status === 'fulfilled' && tk.value && tk.value.configured !== false) tasksAll = tk.value.tasks || []; else paneProbe.tasks = false;
+  renderPanes();
+}
+
+function renderPanes() {
+  if (!root) return;
+  const bi = root.querySelector('#cal-btn-inbox'), bt = root.querySelector('#cal-btn-tasks'), box = root.querySelector('#cal-panes');
+  if (!bi || !box) return;
+  bi.hidden = !paneProbe.inbox; bt.hidden = !paneProbe.tasks;
+  bi.textContent = t('tab.calendario.x_inbox_btn', { count: inboxItems.length });
+  bi.setAttribute('aria-pressed', String(panes.inbox)); bt.setAttribute('aria-pressed', String(panes.tasks));
+  bi.classList.toggle('active', panes.inbox); bt.classList.toggle('active', panes.tasks);
+  const r = range();
+  const today = isoDate(new Date());
+  const html = (panes.inbox && paneProbe.inbox ? CV.inboxHtml(calH(), { items: inboxItems, busy: inboxBusy, error: inboxError }) : '')
+    + (panes.tasks && paneProbe.tasks ? CV.tasksHtml(calH(), { view: CM.tasksView(tasksAll, today, isoDate(r.start), isoDate(new Date(r.start.getTime() + r.days * DAY_MS))) }) : '');
+  box.hidden = !html;
+  box.innerHTML = html;
+  root.querySelector('.cal-body')?.classList.toggle('has-panes', !!html);
+}
+
+/** Accepting adds the event to the calendar and sends nothing (not even an answer to the organizer); dismissing just closes the item. */
+async function answerInvite(id, accept) {
+  inboxBusy = Number(id); inboxError = ''; renderPanes();
+  try {
+    await (accept ? src.accept(id) : src.dismiss(id));
+    inboxItems = inboxItems.filter(i => String(i.id) !== String(id));
+    toast(t(accept ? 'tab.calendario.x_inbox_accepted' : 'tab.calendario.x_inbox_dismissed'));
+    inboxBusy = null; renderPanes();
+    if (accept) await load();
+  } catch (err) { inboxBusy = null; inboxError = errMessage(err); renderPanes(); }
+}
+
+async function completeTask(ref) {
+  try { await src.completeTask(ref); tasksAll = tasksAll.filter(x => x.ref !== ref); renderPanes(); }
+  catch (err) { toast(t('tab.calendario.error', { message: errMessage(err) })); }
 }
