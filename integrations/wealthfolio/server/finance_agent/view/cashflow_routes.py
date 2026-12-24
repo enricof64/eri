@@ -244,3 +244,61 @@ async def reserves(request: Request, who: Caller = Depends(_caller)) -> Dict[str
     res = await runtime.store(request, "reserve", registry.FACTORIES["reserve"])
     got = await CRes.read(items, res, who.user, txs, today, pay, holidays=flags.holidays(), min_runway=s.min_runway_periods, cap_bp=s.irregular_cap_bp)
     return {"capability": "cashflow", **got}
+
+
+# ── CF5: the spendable amount (docs/dev/eri-finance-cashflow.md 3.2, 3.8, 3.9) ────────────────────────────────────────────
+
+async def _gate_plan(request: Request, who: Caller):
+    """404 unless the master flag, `FINANCE_PLAN_CASHFLOW`, `FINANCE_PLAN_CASHFLOW_PLAN` and the person's own cash-flow switch are on."""
+    s = await runtime.gate(request, who.user, "CASHFLOW")
+    if not (s.cashflow_enabled and flags.cashflow_part("PLAN")):
+        raise HTTPException(404, "the cash-flow layer is not turned on for this person")
+    return s
+
+
+async def spendable_for(request: Request, who: Caller, s) -> Dict[str, Any]:
+    """The spendable amount of the person: ONE computation, read by the route, by the budget's envelope status and by whatever comes next (the Allocation). Read only."""
+    from datetime import timedelta
+    from ..books import attribution
+    from ..plan import cashflow_pairs, cashflow_spendable as CS, cashflow_spendable_read as CSR, loaders, store_goal  # noqa: F401  (registers the `goalsrc` store)
+    from ..plan import envelopes as ev
+    from . import plan_env_routes as PE
+    today, txs, pay, setting = await _reserve_facts(request, who)
+    accounts = await loaders.accounts_of(request, who.user)
+    _accts, bal, last = await PE._accounts(request, who)
+    bal = await attribution.scale_balances(request, who.user, bal, today)
+    st = await runtime.store(request, "roles", registry.FACTORIES["roles"])
+    roles = [(r.account_id, r.role, r.activity_id) for r in await st.roles(who.user) if r.account_id in accounts] if flags.cashflow_part("ROLES") else []
+    schedules = await st.schedules(who.user)
+    A = R._A()
+    raw, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CSR.FLOW_BACK_DAYS), today, pairs=False)
+    links = await loaders.link_store(request)
+    found = await cashflow_pairs.propose(links, st, who.user, raw, accounts, today)
+    pairs = list(found.get("pairs", ()))
+    pairs += [{"out_account": l.out_account, "in_account": l.in_account, "amount_cents": l.amount_cents, "out_day": l.out_day.isoformat()}
+              for l in await links.links(who.user, ("confirmed",)) if "cashflow_pair" in l.reason and l.out_day]
+    env_rows = []
+    if await runtime.is_on(request, who.user, "ENVELOPES"):
+        defs, ov = await PE._envs(request, who)
+        env_rows = ev.month_view(defs, await PE._txs(request, who, today.strftime("%Y-%m")), today.strftime("%Y-%m"), today, ov)
+    got = await CSR.assemble(person=who.user, today=today, pay=pay, txs=txs, accounts=accounts, balances=bal, last_booked=last, roles=roles, schedules=schedules,
+                             items_store=await runtime.store(request, "subs", registry.FACTORIES["subs"]), occ_store=await runtime.store(request, "occ", registry.FACTORIES["occ"]),
+                             reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]), goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]),
+                             pairs=pairs, env_rows=env_rows, auto=bool(s.transfers_auto), holidays=flags.holidays(), min_runway=s.min_runway_periods, cap_bp=s.irregular_cap_bp,
+                             stale_days=flags.stale_days())
+    out = CS.spendable(got["inputs"])
+    out["notes"] = out["notes"] + got["notes"]
+    out["engine"] = got["engine"]
+    out["as_of"] = today.isoformat()
+    return out
+
+
+@router.get("/cashflow/spendable", dependencies=[Depends(_on)])
+async def spendable(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The spendable amount: «available until payday» (cash, with the daily allowance) and «spendable this month» (the income plan), with every term and the bills,
+    reserves, goals and debts behind them. Money is whole cents. An estimate, read only: nothing is moved and no other number changes; the terms come from the personal pool
+    (the roles you confirmed), the occurrences of your recurring items, your reserves, a goal's standing contribution (`goal_contribution_set`) and a debt's minimum (`debt_terms_set`)."""
+    s = await _gate_plan(request, who)
+    return {"capability": "cashflow", "unit": "cents", **await spendable_for(request, who, s),
+            "basis": "Computed once, on the cash side, from the accounts of your personal pool. The buffer and your usual variable spending are not in the headline. "
+                     "Transfers between your own accounts are neither income nor spending."}
