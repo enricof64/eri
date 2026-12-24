@@ -143,6 +143,10 @@ class SettingIn(BaseModel):
     quiet_to: str = None            # type: ignore[assignment]
     min_runway_periods: int = None  # type: ignore[assignment]   # CF4: paydays a reserve needs not to be «catch up»
     irregular_cap_bp: int = None    # type: ignore[assignment]   # CF4: the share of the monthly discretionary spend the irregular set-asides may take
+    forecast_horizon_days: int = None  # type: ignore[assignment]   # CF5b: the default horizon of the forecast, 7 to 120
+    month_mode: str = None          # type: ignore[assignment]   # CF5b: calendar or pay_aligned
+    split_personal: bool = None     # type: ignore[assignment]   # CF5b: income and spending accounts as two pools in the forecast
+    activity_sweep_cents: int = None  # type: ignore[assignment]  # CF5b: the monthly amount expected from the side activity (0 = off)
 
 
 @router.get("/native/plan/setting", dependencies=[Depends(_on)])
