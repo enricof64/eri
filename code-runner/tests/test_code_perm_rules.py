@@ -593,7 +593,7 @@ def test_hostd_rechecks_the_new_categories(host_root):  # noqa: F811
     # the same session's scratch: the broker lets the runner's «auto» through
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s1"}})
-    assert "refused by code-hostd" not in str(r.get("error"))
+    assert "refused by code-hostd" in str(r.get("error"))      # option A: an unclassified command (the own scratch cleanup too) asks
     # and another session's is not
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s2"}})
@@ -677,15 +677,11 @@ def test_plain_reads_do_not_pad_the_risky_summary(env, host_root):  # noqa: F811
 
 
 def test_commands_with_an_effect_stay_in_the_risky_summary(env, host_root):  # noqa: F811
-    m = Manager()
-    ran = []
-    sess = _session_with(m, "semi_auto", [], ran)
-
-    async def go():
-        await m._host(sess, {"req": {"op": "exec", "command": "docker compose pull"}})
-        await m._host(sess, {"req": {"op": "exec", "command": "docker run --rm alpine true"}})
-    asyncio.run(go())
-    assert [r["what"].split()[0] for r in sess.meta["risky_run"]] == ["docker", "docker"]
+    # Option A (SPEC 996.2d): `docker compose pull` / `docker run` are unclassified commands, so Semi-auto no longer runs them by
+    # itself (they used to land in the risky summary); they ask.
+    for cmd in ("docker compose pull", "docker run --rm alpine true"):
+        cat, _ = fullauto.host_exec_class(cmd)
+        assert asklist.verdict("semi_auto", cat) == "ask", cmd
     assert fullauto.plain_read("sqlite3 -readonly db 'select 1'") and not fullauto.plain_read("docker run x")
     assert not fullauto.plain_read("sqlite3 db 'delete from t'") and not fullauto.plain_read("echo x > /tmp/y")
 

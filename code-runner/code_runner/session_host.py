@@ -455,12 +455,15 @@ class HostMixin:
             return {"ok": False, "error": prev.get("error") or "host preview failed"}
         reason = prev["reason"]
         mode = modes.code_mode_of(sess)
+        own_exec = False
         if op == "exec":
             cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
                                                 session=meta["session"], cwd=str(req.get("cwd") or ""))
-            if cat == asklist.HOST_EXEC and autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
-                                                                    self._own_paths(sess)):
-                cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855)
+            if cat == asklist.HOST_EXEC and (autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
+                                                                     self._own_paths(sess))
+                                             or fullauto.plain_read(str(req.get("command") or ""))):
+                cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855), a plain read
+                own_exec = True                 # signed as `:own:` so code-hostd judges it the same way (an unclassified command asks)
             elif cat == asklist.HOST_FILE_WRITE and autorules.host_own_file_write(
                     str(req.get("command") or ""), str(req.get("cwd") or ""), self._own_paths(sess)):
                 cat = asklist.HOST_OWN          # `sed -i` / `tee` / `>` on files of the session's own worktree
@@ -483,6 +486,8 @@ class HostMixin:
         if op == "write" and prev.get("target"):
             req["_approved_target"] = prev["target"]
         approval = self._mode_approval(mode)
+        if v == "auto" and own_exec:
+            approval = approval.replace(":", ":own:", 1)
         if v == "auto" and asklist.verdict_default(mode, cat) != "auto":
             approval = self._mode_approval(mode, policy=True)   # the person's own policy lets it through: code-hostd checks the floor
         safety: Dict[str, Any] = {}
