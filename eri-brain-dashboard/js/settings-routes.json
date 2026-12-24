@@ -119,6 +119,17 @@
         "notice": "admin_only"
       }
     },
+    "ricerca": {
+      "legacy": "ricerca",
+      "admin": {
+        "page": "admin-services",
+        "card": "search"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
     "moduli": {
       "legacy": "moduli",
       "admin": {

@@ -35,6 +35,7 @@ export const ROUTES = {
   servizi:       { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
   connettori:    { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
   sorgenti:      { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
+  ricerca:       { legacy: 'ricerca',      admin: m('admin-services', 'search'),      member: n('me-profile') },
   moduli:        { legacy: 'moduli',        admin: m('admin-services', 'modules'),    member: n('me-profile') },
   automazioni:   { legacy: 'automazioni',  admin: m('admin-services', 'automations'), member: n('me-profile') },
   utenti:        { legacy: 'utenti',       admin: m('admin-people', 'people'),     member: n('me-profile') },

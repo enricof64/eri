@@ -21,6 +21,7 @@ import { renderInterview } from './interview.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
+import { renderSearchAdmin } from './search-admin.js';
 import { mountSetupChat } from '../chat/setup-chat.js';
 import { renderIstanza } from './istanza.js';
 import { renderModuli } from '../settings/moduli.js';
@@ -101,6 +102,8 @@ const SECTIONS = [
   { id: 'visibilita',   admin: true,  group: 'admin' },
   { id: 'accessi',      admin: true,  group: 'admin' },
   { id: 'automazioni',  admin: true,  group: 'admin' },
+  // The web search gateway (eri-search): routing, caps, cache, clients (js/tabs/search-admin.js), via brain-assist
+  { id: 'ricerca',      admin: true,  group: 'admin' },
   // Which server containers are behind (host snapshot, see
   // scripts/container_updates.py). Server internals: administrators only, and
   // eri-brain-api answers 403 to anyone else (GET /v1/system/updates).
@@ -237,6 +240,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'visibilita')  await renderVisibilita(body);
     else if (id === 'accessi')     await renderAccessi(body);
     else if (id === 'automazioni') renderAutomazioni(body);
+    else if (id === 'ricerca')     await renderSearchAdmin(body);
     else if (id === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
     else if (id === 'istanza')     await renderIstanza(body);
     else if (id === 'moduli')      await renderModuli(body);

@@ -312,3 +312,23 @@ that secret must already be in the container's environment or files, put there b
 The stored overrides are applied at start on top of the file; if they no longer validate (a provider removed from the file, a
 key name that went away), the file alone is used and `config_error` says why. Failed token guesses on the admin listener are
 slowed down on a shared bucket.
+
+## The settings page (dashboard)
+
+In the dashboard, **Settings, Admin, Services, Web search** (administrators only) edits the same things as the admin API: policy and
+order, the order per kind of query, the classifier's extra words, each provider (on or off, the name of its secret and whether
+it is configured, caps per day and month, cost per call, the explicit "allow over cap" switch), the spend ceiling and alert level,
+the profiles (cache time, result count, order), the clients' defaults, the loop guard, the clients' tokens (a new token is shown
+once on the page), the usage of each provider and client, and the version history with a rollback. Strings are in English and
+Italian. A save is validated by the gateway itself; an invalid value comes back as a sentence and nothing is stored.
+
+The browser never talks to the admin API and never sees its token. The dashboard calls brain-assist as the signed-in person
+(`/assist/v1/app/search-admin/...`); brain-assist checks that she is an administrator and forwards only the admin API's own paths
+to the gateway with the admin token, which lives only in brain-assist's environment:
+
+| Variable (brain-assist) | Meaning |
+|---|---|
+| `SEARCH_ADMIN_URL` | the admin listener of the gateway, for example `http://eri-search:8812` (empty = the page says it is not set up) |
+| `SEARCH_ADMIN_TOKEN` or `SEARCH_ADMIN_TOKEN_FILE` | the same value as the gateway's `ERI_SEARCH_ADMIN_TOKEN` |
+
+Put the gateway's admin listener on a network that only brain-assist shares with it (not the consumers' `search` network).
