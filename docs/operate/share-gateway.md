@@ -39,8 +39,16 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
 | `ERI_FILES_SHARE_QUOTA_MB` | 20480 | bytes of active snapshots per person |
 
-Make the area group-readable for the gateway: give `<volume>/.eri/shares` the gateway's group and the setgid bit
-(`chgrp 10003 shares && chmod 2750 shares`), so every bundle the Files server creates is readable by the gateway's uid and by nobody else.
+Make the areas group-readable for the gateway. Give **both** `<volume>/.eri/shares` and `<volume>/.eri/shares-work` the gateway's group and
+the setgid bit (`chgrp 10003 shares shares-work && chmod 2750 shares shares-work`, owner = the Files uid). Both, because the Files server
+builds a bundle in `shares-work/stage-<id>` and then **renames** it into `shares/<id>`: setgid makes a new entry inherit the group when it
+is *created*, not when it is renamed, so a staging area without the group delivers bundles the gateway cannot read, and a link that cannot
+be read looks exactly like a link that does not exist. Check with a throwaway link: `stat -c %g shares/<id>` must print `10003`.
+
+The gateway's `/state` is created `0750` for uid 10002, group 10003 (`events/` and `counters/` too). The Files server reads
+`ERI_FILES_SHARE_EVENTS_DIR` from `/state` mounted read-only, so give the **Files container** the same group
+(`group_add: ["10003"]`); without it the owner's access report is empty and says `available: false`. Add no other group to the Files
+container, and none to the gateway.
 
 ### Gateway settings (all optional)
 
