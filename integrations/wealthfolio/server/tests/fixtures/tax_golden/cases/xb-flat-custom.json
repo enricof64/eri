@@ -1,0 +1,236 @@
+{
+ "engine_result": {
+  "advance_vs_due": {
+   "advanced_cents": 500000,
+   "difference_cents": 100000,
+   "direction": "owed",
+   "due_cents": 600000,
+   "informational": true,
+   "paid_cents": 0,
+   "withheld_cents": 500000
+  },
+  "at_risk_rules": [],
+  "balance_cents": {
+   "expected": 100000,
+   "high": 100000,
+   "low": 100000
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 600000,
+    "confidence": "unverified",
+    "effect": "tax",
+    "primitive": "flat_tax",
+    "rule": "flat_tax"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [],
+  "currency": "XTS",
+  "deductions_applied": [],
+  "disclaimer": "estimate, not tax advice",
+  "estimate": true,
+  "liability_cents": {
+   "expected": 600000,
+   "high": 600000,
+   "low": 600000
+  },
+  "not_modelled": [],
+  "pack": {
+   "as_of": "2026-12-24",
+   "country": "XB",
+   "label": "custom, unverified",
+   "origin": "custom",
+   "tax_year": 2026,
+   "used": "custom",
+   "version": 1
+  },
+  "proposals_ignored": [],
+  "proposals_only": true,
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "flat_tax"
+   }
+  ],
+  "reserve": {
+   "months_left": 0,
+   "planned_cents": 100000
+  },
+  "schedule": [],
+  "skipped_unknown": [],
+  "warnings": [
+   "custom, unverified: the person's own parameters, not reviewed"
+  ]
+ },
+ "expect": {
+  "advance_note": "Advance paid against tax due, from the withholdings you entered and the payments you recorded. Informational.",
+  "advance_vs_due": {
+   "advanced_cents": 500000,
+   "difference_cents": 100000,
+   "direction": "owed",
+   "due_cents": 600000,
+   "informational": true,
+   "paid_cents": 0,
+   "withheld_cents": 500000
+  },
+  "at_risk_rules": [],
+  "balance_cents": {
+   "expected": 100000,
+   "high": 100000,
+   "low": 100000
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 600000,
+    "confidence": "unverified",
+    "effect": "tax",
+    "primitive": "flat_tax",
+    "rule": "flat_tax"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [],
+  "currency": "XTS",
+  "custom": {
+   "label": "custom, unverified",
+   "used": true
+  },
+  "deductions_applied": [],
+  "disclaimer": "estimate, not tax advice",
+  "dismissed": 0,
+  "engine": "rust",
+  "estimate": true,
+  "informational": true,
+  "items": [],
+  "known_kinds": [],
+  "liability_cents": {
+   "expected": 600000,
+   "high": 600000,
+   "low": 600000
+  },
+  "not_modelled": [],
+  "overrides": [
+   {
+    "applied": true,
+    "field": "allowance_cents",
+    "rule": "*flat_tax"
+   },
+   {
+    "applied": true,
+    "field": "rate_bp",
+    "rule": "*flat_tax"
+   }
+  ],
+  "pack": {
+   "as_of": "2026-12-24",
+   "country": "XB",
+   "label": "custom, unverified",
+   "origin": "custom",
+   "tax_year": 2026,
+   "used": "custom",
+   "version": 1
+  },
+  "profile": {
+   "country": "XB",
+   "filing_mode": "individual",
+   "members": 1,
+   "situation": "single"
+  },
+  "proposals_ignored": [],
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "flat_tax"
+   }
+  ],
+  "reserve": {
+   "months_left": 0,
+   "planned_cents": 100000
+  },
+  "reserve_note": "The reserve is what to set aside for the balance; it is an estimate and changes no other number here.",
+  "schedule": [],
+  "skipped_unknown": [],
+  "state": "ok",
+  "tax_year": 2026,
+  "warnings": [
+   "custom, unverified: the person's own parameters, not reviewed"
+  ]
+ },
+ "input": {
+  "incomes": [
+   {
+    "gross_cents": 4000000,
+    "id": "i1",
+    "kind": "employment",
+    "tax_year": 2026,
+    "withheld_cents": 500000
+   }
+  ],
+  "items": [],
+  "overrides": [
+   {
+    "field": "rate_bp",
+    "rule": "*flat_tax",
+    "text": "XTS",
+    "value": 2000
+   },
+   {
+    "field": "allowance_cents",
+    "rule": "*flat_tax",
+    "text": "XTS",
+    "value": 1000000
+   }
+  ],
+  "payments": [],
+  "profile": {
+   "country": "XB"
+  },
+  "tax_year": 2026,
+  "today": "2026-12-24"
+ },
+ "name": "A country with no shipped pack: the person's own flat-tax set is used, labelled custom, unverified, never a guess",
+ "request": {
+  "country": "XB",
+  "custom_owner": "p-7ba11bb47e7eb35c4773",
+  "declared": [],
+  "household": {
+   "members": 1,
+   "situation": "single"
+  },
+  "incomes": [
+   {
+    "costs_cents": 0,
+    "gross_cents": 4000000,
+    "kind": "employment",
+    "withheld_cents": 500000
+   }
+  ],
+  "packs": [
+   {
+    "country": "XB",
+    "currency": "XTS",
+    "flat_tax": {
+     "allowance_cents": 1000000,
+     "rate_bp": 2000
+    },
+    "mode": "flat_tax",
+    "origin": "custom",
+    "owner": "p-7ba11bb47e7eb35c4773",
+    "rules_changed": [],
+    "tax_year": 2026,
+    "unverified_only": true,
+    "version": 1
+   }
+  ],
+  "payments": [],
+  "residence": {},
+  "tax_year": 2026,
+  "today": "2026-12-24",
+  "use_custom": true
+ }
+}

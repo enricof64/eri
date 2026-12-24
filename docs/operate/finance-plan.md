@@ -49,6 +49,26 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
    and freeze a revision, then put a phone card in front of the person; the effect runs only on approval, with exactly the frozen arguments, and is refused
    if the data moved since. The person's own screens edit directly (audited, undoable) unless `require_cards` is set in their settings.
 
+## ERI Fiscale: turning it on (an estimate, not tax advice)
+
+`FINANCE_PLAN_CASHFLOW_TAX` is off by default. Nothing in this section is deployed by a merge: it is the order to follow when you choose to.
+
+1. **The engine.** The calculation is the Rust `eri-finance-engine` and nothing else (no Python port). Run it as a sidecar that shares the network namespace of the finance
+   agent (`network_mode: "service:finance-agent"`, sketch in [eri-finance-engine.md](../dev/eri-finance-engine.md) section 9), then set `FINANCE_ENGINE_URL=http://127.0.0.1:8802`
+   in the finance agent's environment file. With the variable empty or the engine down, `/cashflow/tax` answers `state: unavailable` and shows **no figure**.
+2. **The packs.** The finance-agent image carries `tax-packs/` (parameter packs and the tax agents' catalogues); `FINANCE_TAX_PACKS_DIR` only moves the folder. A country or year
+   with no pack answers `no_pack`: the person can write a flat rate and an allowance of their own (labelled custom, unverified). A new pack year is a file, not a deploy of code.
+3. **The flags.** The master `FINANCE_PLAN_ENABLED`, `FINANCE_PLAN_CASHFLOW` and `FINANCE_PLAN_CASHFLOW_TAX`, plus each person's own plan and cash-flow switches. Until all are on, the
+   routes answer 404 and are not in the OpenAPI document.
+4. **Schema.** `schema_plan_tax.sql` (applied by the tax store itself the first time a tax route is used, additive, idempotent; it is not in the list of the other plan files); rollback `schema_plan_tax_rollback.sql` drops only the five `finance.tax_*` tables
+   (the person's profile, income lines, payments, declared items and overrides). The packs are files and are not touched. Take a dump first if those must be kept.
+5. **What it does and does not do.** It estimates the tax of an income year (low, expected, high), the reserve to set aside, and the tax already advanced against the tax due
+   (from the withholding the person enters with each income and the payments they record: informational). The tax agents **only propose**: an agent card may add a
+   possible deduction or credit of the country catalogue to the list, it counts for nothing until the person confirms it on their own screen, and nothing is ever filed or sent to
+   an authority. A person's own numbers (an override) replace the whole shipped set for that person and say so.
+6. **Privacy.** Everything is per person; the person's key never reaches the engine (a custom set carries an opaque owner key), and no amount, kind or reference is written to a log line.
+   A second person never sees, confirms or changes another's items.
+
 ## Privacy
 
 Nothing about a person leaves the server except, if the person allowed it, the *name* of a merchant in a web lookup (never an amount, date, account or person).
