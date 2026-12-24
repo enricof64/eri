@@ -98,3 +98,28 @@ drafting guard). Otherwise `summary` is `null` and `warnings` says why (`no_cita
 evidence stands without it. A model that is not local is never asked, even if the mailbox allows cloud AI (`warnings: [model_not_local]`).
 For a screening proposal the answer is deterministic: counts, message ids, the rule, and `relationship_not_wired` (contacts and earlier replies are not
 known to the server yet, which is why every rule is previewed before it can run).
+
+## The live smart inbox (a switch of the operator and one of the mailbox, both off by default)
+
+`MAIL_AI_TRIAGE_LIVE=1` (operator) and `PUT /mailboxes/{m}/ai {triage_live: true}` (the person). Without the operator's switch the setting is refused
+(`404 mail.feature_off`) and the routes below answer the same. Needs the copy mode `index` or `full`: the labels live in ERI's own store.
+
+After each sync the NEW mail (never the backlog: the first pass only sets a mark) is triaged in the background lane, at most 10 messages per sync,
+budgeted, no retries. Each verdict is a proposal. A proposal changes nothing until the person accepts it, or until a rule the person created, previewed
+and enabled acts on it. Labels and priorities are tags only ERI knows: **nothing is written to the provider, nothing is moved, archived, deleted,
+marked read or answered**.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /mailboxes/{m}/ai/smart` | `proposals [{id, label, name, priority, tags, confidence, reason, from_name, domain}]`, `applied`, `live`; reads the vault only |
+| `POST /mailboxes/{m}/ai/smart` | `{accept: [ids], dismiss: [ids]}`: accepting adds the tags `ai:<label>` and `prio:high|low` |
+| `POST /mailboxes/{m}/ai/smart/rollback` | removes exactly the tags the AI added (kept in a ledger of ids and tag names); the person's own labels and a priority they set themselves stay |
+
+Mapping: `needs_reply` Needs reply, high; `important` Important, high; `phishing_suspected` Suspected phishing, high; `newsletter`, `updates`,
+`promotions` low; `fyi` no priority. Switching the setting off, or `DELETE /ai/cache`, rolls the tags back first and forgets the proposals.
+
+Rules: the condition `ai_label is <label>` (verdicts of confidence 0.7 or more, only while the smart inbox is live). It cannot be compiled to a provider
+filter. A rule is created disabled and enabled only after its current text was previewed, like every rule. Rule actions stay the existing safe ones.
+
+Gate: `python scripts/mail_ai_bench/bench.py --fake --gate` runs the invented corpus through this path and exits 1 when a threshold of `evalset.GATE`
+fails (accuracy, phishing recall and precision, no injected promotion, no `prio:high` for a message that deserves none, attention recall).
