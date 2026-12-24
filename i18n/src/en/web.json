@@ -10025,5 +10025,8 @@
   "mail.app.invite.err.reply_not_enabled": "Sending from this mailbox is not switched on.",
   "mail.app.invite.err.invites_disabled": "Answering invitations is not switched on on this server.",
   "mail.app.invite.err.send_off": "Sending is switched off on this server.",
-  "mail.app.invite.err.rate": "Too many messages in a short time: try again later."
+  "mail.app.invite.err.rate": "Too many messages in a short time: try again later.",
+  "mail.app.sender.unknown": "Not in your contacts.",
+  "mail.app.sender.last": "last contact {date}",
+  "mail.app.sender.notes": "{n} notes"
 }
