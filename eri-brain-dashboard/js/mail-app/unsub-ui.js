@@ -19,7 +19,7 @@ export function unsubHtml(h, m, ctx) {
   if (!ctx.unsubOn || !m.unsubscribe) return '';
   const a = ctx.unsubs && ctx.unsubs[m.id];
   const midHtml = escHtml(m.id);
-  if (!a) return `<p class="ma-unsub"><button type="button" class="ma-btn" data-unsub="open" data-mid="${midHtml}">${icon('unsubscribe')}<span>${escHtml(h.t('mail.app.unsub.open'))}</span></button></p>`;
+  if (!a) return `<p class="ma-unsub"><button type="button" class="ma-btn" data-unsub="open" data-mid="${midHtml}">${icon('block')}<span>${escHtml(h.t('mail.app.unsub.open'))}</span></button></p>`;
   const closeHtml = `<button type="button" class="ma-btn" data-unsub="close" data-mid="${midHtml}">${escHtml(h.t('mail.app.unsub.close'))}</button>`;
   let bodyHtml;
   if (a.phase === 'loading' || a.phase === 'working') bodyHtml = `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.unsub.working'))}</p>`;
