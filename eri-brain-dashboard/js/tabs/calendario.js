@@ -22,6 +22,7 @@ const { DAY_MS, isoDate, parseCalDate, daySpan } = CM;
 
 let root;
 let calendars = [];     // [{name,owner,writable,read_only_reason}] cache for the modal's select and the legend
+let caps = {};          // `capabilities` of GET /v1/calendar/calendars: what this server edits by itself (one occurrence, guests)
 let calendarsUser = ''; // WHICH user the cache above belongs to
 
 /**
@@ -172,7 +173,9 @@ async function loadCalendars() {
   /* `user_id`: without the parameter the endpoint answers for the default
    * user, i.e. with someone else's agenda. */
   try {
-    calendars = (await evApi.calendars()).calendars || [];
+    const got = await evApi.calendars();
+    calendars = got.calendars || [];
+    caps = got.capabilities || {};     // what this server can do (older servers declare nothing: nothing extra is offered)
     calendarsUser = state.user;
   } catch {}
   return calendars;
@@ -223,7 +226,7 @@ function render() {
       : view === 'agenda' ? CV.agendaHtml(calH(), { groups: CM.agendaView(lastEvents, isoDate(r.start), r.days, off), tone: calTone, today: todayIso })
         : timeGridHtml(r, events, todayIso);
     if (view === 'day' || view === 'week') {
-      drag = attachDrag(grid, { hourPx: HOUR_PX, canDrag: ev => CM.canDrag(ev, calendars, lastEvents), onCommit: moveEvent,
+      drag = attachDrag(grid, { hourPx: HOUR_PX, canDrag: ev => CM.canDrag(ev, calendars, lastEvents, caps), onCommit: moveEvent,
         onAnnounce: ch => { const l = root.querySelector('#cal-live'); if (l) l.textContent = t('tab.calendario.x_moving', { start: ch.start.replace('T', ' ') }); } });
     }
   }
@@ -333,7 +336,7 @@ function eventButton(ev, cls, style) {
     const fmt = { hour: '2-digit', minute: '2-digit' };
     time = !s ? '' : (e && e.getTime() !== s.getTime()) ? `${d(s, fmt)}–${d(e, fmt)}` : d(s, fmt);
   }
-  const movable = cls.includes('--block') && CM.canDrag(ev, calendars, lastEvents);
+  const movable = cls.includes('--block') && CM.canDrag(ev, calendars, lastEvents, caps);
   const ro = !CM.isWritable(CM.calendarOf(calendars, ev.calendar));
   return `<button type="button" class="${escHtml(cls)} ${escHtml(calTone(ev.calendar))}${movable ? ' is-movable' : ''}${ro ? ' is-readonly' : ''}"${style ? ` style="${escHtml(style)}"` : ''}
       title="${escHtml([ev.summary, ev.calendar].filter(Boolean).join(' · '))}"${movable ? ` aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" aria-description="${escHtml(t('tab.calendario.x_move_hint'))}"` : ''}
@@ -372,9 +375,11 @@ function renderLegend() {
 
 /** An event moved or resized (by pointer or keys): one PATCH, then the grid is read again. A guest hears about it, so the person is asked. */
 async function moveEvent(ev, change) {
-  if (Array.isArray(ev.attendees) && ev.attendees.length && !confirm(t('tab.calendario.x_move_guests', { count: ev.attendees.length }))) { render(); return; }
+  const guests = Array.isArray(ev.attendees) && ev.attendees.length;
+  if (guests && !confirm(t('tab.calendario.x_move_guests', { count: ev.attendees.length }))) { render(); return; }
   try {
-    await evApi.update(ev.uid, { ...change, all_day: false, user_id: state.user });
+    // one occurrence of a repeating event is written as that occurrence; guests are told only because the person just agreed to it
+    await evApi.update(ev.uid, CM.moveBody(ev, change, { user: state.user, events: lastEvents, guestsTold: !!guests }));
     toast(t('tab.calendario.toast.updated'));
   } catch (err) { toast(t('tab.calendario.error', { message: errMessage(err) })); }
   await load();
@@ -524,6 +529,8 @@ export async function openEventModal(ev = null, onSaved = null) {
       if (g.bad.length) { toast(t('tab.calendario.x_guests_bad', { list: g.bad.join(', ') })); return; }
       body.attendees = g.ok.map(email => ({ email }));
       body.linked_people = linked.map(l => ({ id: l.id, name: l.name }));
+      // the screen said «saving sends invitations»: only then does the server get to send them (it holds new guests otherwise)
+      if (CM.sendsOnSave(CM.inviteSummary({ guests: g.ok, linked, existing: isEdit, had }))) body.send_invitations = true;
     }
     try {
       if (isEdit) {

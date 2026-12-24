@@ -114,13 +114,50 @@ export function dragApply(ev, { mode, minutes = 0, days = 0 }, step = 15) {
   return out.start === localIso(s) && out.end === localIso(e) ? null : out;
 }
 
-/** May this event be dragged? Timed, in a writable calendar, and not one occurrence of a repeating event (the change would hit them all). */
-export function canDrag(ev, calendars, events) {
+/**
+ * Is this event one occurrence of a repeating event? The server says so (`recurring`), or the same uid shows more than once in what
+ * is loaded (an older server).
+ */
+export function isOccurrence(ev, events) {
+  return !!ev && (ev.recurring === true || (events || []).filter((x) => x.uid === ev.uid).length > 1);
+}
+
+/**
+ * What the server declared it can do (`capabilities` of `GET /v1/calendar/calendars`). Nothing declared (an older server, the suite
+ * backend, a failed read) means nothing is offered: a feature appears only when it is read there.
+ */
+export function canEditOccurrence(caps) {
+  return !!(caps && caps.occurrence_edit === true && Array.isArray(caps.series_scopes) && caps.series_scopes.includes('this'));
+}
+
+/**
+ * May this event be dragged? Timed, in a writable calendar, and not derived. One occurrence of a repeating event only when the server
+ * declared it edits one occurrence by itself AND the occurrence carries the id to name it by; otherwise the change would hit them all.
+ */
+export function canDrag(ev, calendars, events, caps) {
   if (!ev || ev.all_day || !ev.uid) return false;
   const cal = calendarOf(calendars, ev.calendar);
   if (cal && !isWritable(cal)) return false;
   if (String(ev.uid).startsWith('birthday-')) return false;
-  return (events || []).filter((x) => x.uid === ev.uid).length <= 1;
+  if (!isOccurrence(ev, events)) return true;
+  return canEditOccurrence(caps) && !!ev.recurrence_id;
+}
+
+/**
+ * The PATCH body of a moved or resized event. One occurrence of a repeating event is written as THAT occurrence (`scope: "this"` and
+ * its `recurrence_id`), never as the series. `guestsTold` is true when the person agreed to the update their guests get (the server
+ * invites or updates only when asked).
+ */
+export function moveBody(ev, change, { user = '', events = [], guestsTold = false } = {}) {
+  const body = { ...change, all_day: false, user_id: user };
+  if (isOccurrence(ev, events)) { body.scope = 'this'; body.recurrence_id = ev.recurrence_id; }
+  if (guestsTold) body.send_invitations = true;
+  return body;
+}
+
+/** Saving an event the person has just been told will send invitations or updates must ask the server to send them (and only then). */
+export function sendsOnSave(summary) {
+  return !!summary && (summary.mode === 'send' || summary.mode === 'update' || summary.mode === 'removed');
 }
 
 // ── attendees, linked person, the invitation safeguard ───────────────────────

@@ -56,8 +56,8 @@ export function demoSource({ today = isoDate(new Date()) } = {}) {
     ev('Personal', 'Pottery class', at(iso, wd(3), '18:30'), at(iso, wd(3), '20:00')),
     ev('Town council (subscribed)', 'Bin collection', iso(wd(2)), iso(wd(3)), { all_day: true, transparent: true }),
     ev('Birthdays (from contacts)', 'Birthday: Fiona Marchetti', iso(wd(4)), iso(wd(5)), { uid: 'birthday-7', all_day: true, transparent: true }),
-    ev('Personal', 'Weekly run', at(iso, wd(5), '08:00'), at(iso, wd(5), '09:00')),
-    ev('Personal', 'Weekly run', at(iso, wd(12), '08:00'), at(iso, wd(12), '09:00'), { uid: 'demo-9' }),   // the same uid: one repeating event, two occurrences
+    ev('Personal', 'Weekly run', at(iso, wd(5), '08:00'), at(iso, wd(5), '09:00'), { uid: 'demo-9', recurring: true, rrule: 'FREQ=WEEKLY;COUNT=2', recurrence_id: `${iso(wd(5))}T08:00` }),
+    ev('Personal', 'Weekly run', at(iso, wd(12), '08:00'), at(iso, wd(12), '09:00'), { uid: 'demo-9', recurring: true, rrule: 'FREQ=WEEKLY;COUNT=2', recurrence_id: `${iso(wd(12))}T08:00` }),   // the same uid: one repeating event, two occurrences
   ];
   let inbox = [
     { id: 1, uid: 'inv-1', method: 'REQUEST', sender: 'hana@kestrel.example', status: 'new', received_at: `${today}T08:10:00Z`, organizer_is_sender: true, component: 'VEVENT', title: 'Rooftop planning', start: `${iso(day(9)).replace(/-/g, '')}T150000Z` },
@@ -72,10 +72,16 @@ export function demoSource({ today = isoDate(new Date()) } = {}) {
   return {
     mode: 'demo',
     today,
-    calendars: async () => ({ calendars }),
+    calendars: async () => ({ calendars, capabilities: { guests: true, series_scopes: ['all', 'this'], occurrence_edit: true } }),
     events: async ({ start, end }) => ({ events: events.filter((e) => String(e.end || e.start).slice(0, 10) >= start.slice(0, 10) && String(e.start).slice(0, 10) < end.slice(0, 10)) }),
     createEvent: async (b) => { const e = ev(b.calendar || 'Personal', b.summary, b.start, b.end || b.start, { all_day: !!b.all_day, location: b.location || '', description: b.description || '', transparent: !!b.transparent, rrule: b.rrule || '', attendees: b.attendees || [], linked_people: b.linked_people || [] }); events.push(e); return e; },
-    updateEvent: async (uid, b) => { const e = events.find((x) => x.uid === uid); if (!e) throw Object.assign(new Error('not found'), { status: 404 }); Object.assign(e, b); return e; },
+    updateEvent: async (uid, b) => {
+      // `scope: "this"` edits ONE occurrence of a repeating event, found by the id the list printed
+      const { scope, recurrence_id: rid, send_invitations: _s, user_id: _u, ...fields } = b;
+      const e = events.find((x) => x.uid === uid && (scope !== 'this' || x.recurrence_id === rid));
+      if (!e) throw Object.assign(new Error('not found'), { status: 404 });
+      Object.assign(e, fields); return e;
+    },
     deleteEvent: async (uid) => { events = events.filter((x) => x.uid !== uid); return { deleted: uid }; },
     inbox: async () => ({ items: inbox.filter((i) => i.status === 'new') }),
     accept: async (id) => { const i = inbox.find((x) => x.id === Number(id)); if (!i) throw Object.assign(new Error('inbox item not found'), { status: 404 }); i.status = 'accepted'; if (i.method === 'REQUEST') events.push(ev('Personal', i.title, `${i.start.slice(0, 4)}-${i.start.slice(4, 6)}-${i.start.slice(6, 8)}T15:00`, `${i.start.slice(0, 4)}-${i.start.slice(4, 6)}-${i.start.slice(6, 8)}T16:00`)); return { accepted: i.id, sent: 0 }; },
