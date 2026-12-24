@@ -242,6 +242,25 @@ impl Store {
         Ok(rows.iter().map(link_of).collect())
     }
 
+    /// The enabled link that WRITES to a remote from this calendar (direction `write` or `both`), if any. Without the sync table (a database
+    /// that has not run that migration) there is none.
+    pub async fn calendar_write_link(&self, cal: i64) -> Result<Option<LinkRow>> {
+        let c = self.conn().await?;
+        if !c
+            .query_one("SELECT to_regclass('pim.sync_link') IS NOT NULL", &[])
+            .await?
+            .get::<_, bool>(0)
+        {
+            return Ok(None);
+        }
+        Ok(c.query_opt(
+            &format!("SELECT {LINK_COLS} FROM pim.sync_link WHERE calendar_id = $1 AND enabled AND direction IN ('write', 'both') ORDER BY id LIMIT 1"),
+            &[&cal],
+        )
+        .await?
+        .map(|r| link_of(&r)))
+    }
+
     pub async fn sync_link(&self, id: &str) -> Result<Option<LinkRow>> {
         let c = self.conn().await?;
         Ok(c.query_opt(

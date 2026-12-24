@@ -161,6 +161,16 @@ class TaskUpdateRequest(BaseModel):
 class KnowledgeDocUpdateRequest(BaseModel):
     markdown: str
 
+class CalendarGuest(BaseModel):
+    """One guest of an event. A guest is data until `send_invitations` says otherwise (docs/dev/eri-pim-contract.md, 3.2)."""
+    email: str = Field(..., max_length=254)
+    name: Optional[str] = Field(None, max_length=120)
+
+class CalendarLinkedPerson(BaseModel):
+    """A contact the event is ABOUT ("lunch with Dora"). Never invited: the name is ignored, the contact is looked up by id."""
+    id: int
+    name: Optional[str] = Field(None, max_length=200)
+
 class CalendarEventCreate(BaseModel):
     summary: str
     start: str                      # ISO: YYYY-MM-DD (all-day) o YYYY-MM-DDTHH:MM
@@ -185,6 +195,12 @@ class CalendarEventCreate(BaseModel):
     # The VEVENT UID, when the caller needs to know it before the write (idempotent retries, an .ics that must carry the
     # same UID). Absent = a fresh one, as before. A UID that already exists in the calendar is refused (409), never overwritten.
     uid: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9@._-]{8,200}$")
+    # Guests and linked people (the native calendar only, CALENDAR_BACKEND=pim). Absent: none. New guests are written HELD and are
+    # invited only when `send_invitations` is true; the answer echoes it. `organizer` is the address invitations come from.
+    attendees: Optional[List[CalendarGuest]] = Field(None, max_length=200)
+    linked_people: Optional[List[CalendarLinkedPerson]] = Field(None, max_length=100)
+    send_invitations: Optional[bool] = None
+    organizer: Optional[str] = Field(None, max_length=254)
 
 class CalendarEventUpdate(BaseModel):
     summary: Optional[str] = None
@@ -194,6 +210,11 @@ class CalendarEventUpdate(BaseModel):
     location: Optional[str] = None
     description: Optional[str] = None
     user_id: str = ""
+    # A list REPLACES the guests (or the linked people); [] clears them; absent leaves them alone. See CalendarEventCreate.
+    attendees: Optional[List[CalendarGuest]] = Field(None, max_length=200)
+    linked_people: Optional[List[CalendarLinkedPerson]] = Field(None, max_length=100)
+    send_invitations: Optional[bool] = None
+    organizer: Optional[str] = Field(None, max_length=254)
 
 def _build_metadata(req: AddRequest) -> Dict[str, Any]:
     meta = dict(req.metadata or {})

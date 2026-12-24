@@ -6,6 +6,7 @@
 //! the write succeeded. Nothing here is driven by the change log, the mirror writer, a startup scan, `rebuild`, import or restore:
 //! those never see this module (docs/dev/eri-pim.md, "Scheduling and invitations").
 
+pub mod guests;
 pub mod routes;
 
 use chrono::{DateTime, Utc};

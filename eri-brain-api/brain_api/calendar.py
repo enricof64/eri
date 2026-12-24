@@ -398,8 +398,18 @@ def _cal_write_error(e: Exception, name: str) -> HTTPException:
                          headers={"X-Error-Code": "calendar.write_failed"})
 
 
+def _refuse_guests_without_pim(req) -> None:
+    """Guests, linked people and invitations exist only on the native calendar. On the suite server they would be dropped, or worse:
+    that server schedules by itself and would send the invitations. So they are refused, not silently ignored."""
+    if req.attendees or req.linked_people or req.send_invitations or req.organizer:
+        raise HTTPException(422, "guests, linked people and invitations need the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.guests_need_native"})
+
+
 @router.post("/v1/calendar/events")
 def calendar_create_event(req: CalendarEventCreate):
+    if not _pim.on("calendar"):
+        _refuse_guests_without_pim(req)
     if _pim.on("calendar"):
         req.user_id = norm_user(req.user_id)
         out = _pim.call_sync(_actor(), "POST", "/v1/calendar/events", body=req.model_dump(exclude_none=True))
@@ -469,6 +479,8 @@ def calendar_get_event(uid: str, user_id: str = ""):
 
 @router.patch("/v1/calendar/events/{uid}")
 def calendar_update_event(uid: str, req: CalendarEventUpdate):
+    if not _pim.on("calendar"):
+        _refuse_guests_without_pim(req)
     if _pim.on("calendar"):
         req.user_id = norm_user(req.user_id)
         out = _pim.call_sync(_actor(), "PATCH", f"/v1/calendar/events/{_pim.seg(uid)}", body=req.model_dump(exclude_none=True))

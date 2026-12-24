@@ -341,6 +341,29 @@ fn invited_events_never_make_google_notify_unless_the_link_says_so() {
 }
 
 #[test]
+fn a_guest_written_held_by_the_calendar_api_reaches_google_without_a_notification() {
+    // what `POST /v1/calendar/events` writes without `send_invitations`: SCHEDULE-AGENT=CLIENT and the private X-ERI-HELD
+    let held = "ATTENDEE;CN=\"Ada\";PARTSTAT=NEEDS-ACTION;RSVP=TRUE;SCHEDULE-AGENT=CLIENT;X-ERI-HELD=TRUE:mailto:ada@example.test\r\n";
+    let mut r = Rig::synced(Direction::Both);
+    r.local.person_put(
+        "h@example.test",
+        &ev("h@example.test", "Planning", 3, "20261224T101000Z", held),
+    );
+    let rep = r.run();
+    assert_eq!((rep.created, rep.held_invited), (1, 0), "{rep:?}");
+    assert_eq!(
+        r.g.0.borrow().would_notify,
+        0,
+        "Google was never asked to notify"
+    );
+    for l in r.g.writes() {
+        assert!(l.contains("sendUpdates=none"), "{l}");
+    }
+    let (_, body) = r.g.0.borrow().bodies.last().cloned().unwrap();
+    assert_eq!(body["attendees"][0]["email"], "ada@example.test");
+}
+
+#[test]
 fn every_write_line_says_what_google_does_about_guests() {
     let mut r = Rig::with(
         Direction::Both,
