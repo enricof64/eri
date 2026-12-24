@@ -16,7 +16,7 @@ Set these in the app's additional options when you add it (or later, from its pa
 | Version regex | `\d+\.\d+\.\d+` | reads the tag `chat-v1.1.24` as `1.1.24`, the installed version name |
 | Reconcile with installed app | **ON** | compares the release with the version Android reports, no false updates (older builds: *Reconcile version string with version detected from OS*) |
 | Attempt to filter APKs by CPU architecture if possible | **ON** | harmless: the APK is universal, so one file is left either way |
-| Include prereleases | **OFF** = stable (default). **ON** = dev builds | dev releases are GitHub pre-releases of the same app; the owner's own phone follows dev |
+| Include prereleases | **OFF** = stable (default). **ON** = dev builds, and **required for an app that has no stable release yet** (today ERI Files) | dev releases are GitHub pre-releases of the same app; the owner's own phone follows dev |
 | Verify the 'latest' tag | **OFF** | our per-app releases are created with `latest=false`, so there is no "latest" to verify |
 
 Every other per-app option: **leave default**. For completeness, the list in the current Obtainium:
@@ -69,6 +69,8 @@ up to date is not offered again. **Verify the 'latest' tag** would ask GitHub fo
 none of ours is.
 
 ## Stable and dev
+
+**An app with only pre-releases** (ERI Files until its first stable release): with **Include prereleases OFF** Obtainium finds no release and reports no suitable release. Turn **Include prereleases** ON for that entry, keep **Filter links by regex** `^eri-files-` and **Fallback to older releases** ON, and turn prereleases OFF again once a stable release exists. Turning it ON also shows pre-releases of that app only: the filter keeps the entry on its own APK.
 
 Stable is the default. To receive **dev** builds turn **Include prereleases** ON for that app; turn it off again to
 go back to stable only. Versions rise across both channels (one tag sequence per app), so moving between them is a

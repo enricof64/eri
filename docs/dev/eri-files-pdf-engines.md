@@ -16,7 +16,7 @@ carries). Sizes are for **one ABI, arm64-v8a**; an APK without ABI splits carrie
 | Uncompressed, arm64-v8a | 0 | 5.1 MB | 10.4 MB |
 | Library file, all four ABIs | 0 | 9.8 MB | 21.6 MB |
 | Licence | Android platform | Apache-2.0 (wrapper); PDFium itself is permissively licensed | **AGPL-3.0** (a commercial licence exists for others) |
-| Licence fit with ERI (AGPL-3.0-only) | yes | yes | compatible; the obligations of the AGPL apply to the combined app, and the exact terms must be read before adoption |
+| Licence fit with ERI (MPL-2.0) | yes | yes | **conflict to resolve**: the AGPL applies to the combined app, which is stricter than ERI's MPL-2.0 (file-level copyleft); a commercial licence or a separate process would be needed |
 | Pages as pictures | yes | yes | yes |
 | Text selection, live search | no (an extension API exists only on the newest Android versions) | text layer available; the viewer is ours to build | text layer and search available; the viewer is ours to build |
 | Annotations, forms, signing | no | forms and annotations to be checked in the wrapper | annotations and forms in the library |
@@ -34,7 +34,8 @@ carries). Sizes are for **one ABI, arm64-v8a**; an APK without ABI splits carrie
 
 - The platform renderer is enough to **read**; it cannot select text, search or annotate. It is what S1 ships.
 - PDFium costs about half of MuPDF in size and has a licence with no obligations beyond a notice. Its binding line is younger.
-- MuPDF is the richest and the largest, and it carries the AGPL, which ERI already uses; the combined work must be offered
-  under it, and a licence check of the whole APK is needed.
+- MuPDF is the richest and the largest, and it carries the AGPL. ERI is MPL-2.0, so linking MuPDF into the app would pull the
+  whole combined app under the AGPL (or require MuPDF's commercial licence): not a drop-in choice, and a licence check of the
+  whole APK is needed before any adoption.
 - The plan's "complete PDF" level (annotate, forms, search, sign) needs PDFium or MuPDF. The step that adds one is a separate
   PR with its own size, licence and 16 KB check.
