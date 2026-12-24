@@ -11125,10 +11125,11 @@
         "overview": "Overview",
         "accounts": "Accounts and holdings",
         "holdings": "Holdings",
-        "flows": "Cash flow and budget",
+        "flows": "Budget and cash",
         "goals": "Goals and forecasts",
         "analysis": "Analysis",
-        "legacy": "Classic views"
+        "legacy": "Classic views",
+        "flows_short": "Budget"
       },
       "person": {
         "label": "Whose finances",
@@ -11190,6 +11191,10 @@
         "next": {
           "title": "This screen arrives in the next step",
           "body": "The new overview, accounts and holdings are being built on the routes that exist today. The classic views have all of it meanwhile."
+        },
+        "cash": {
+          "title": "Cash and year arrives in the next step",
+          "body": "The projected cash, the reserves, the recurring costs and the year view are being built. The classic views have the history meanwhile."
         }
       },
       "open_new": "Try the new Finance page",
@@ -11279,6 +11284,110 @@
         "conc": "Concentration: {name} is {top1} of the portfolio, the top three are {top3}.",
         "back": "Back to holdings",
         "in_accounts": "Held in"
+      }
+    },
+    "cash": {
+      "tabs_label": "Budget and cash sections",
+      "tab": {
+        "month": "This month",
+        "cash": "Cash and year",
+        "flows": "Flows"
+      },
+      "as_of": "Updated {date}",
+      "estimate": "estimate",
+      "part_off": "This part is not turned on for you yet.",
+      "part_error": "This part could not be loaded. Nothing was changed.",
+      "off": {
+        "title": "Budget and cash is not turned on here",
+        "body": "This server does not have the cash-flow layer switched on for you. The classic views still show the budget and the flows."
+      },
+      "family": {
+        "title": "Budget and cash is personal",
+        "body": "Spendable, projected cash and reserves are computed for one person. Switch back to Me to see them."
+      },
+      "stale": "Out of date: {what}",
+      "month": {
+        "title": "Spendable this month",
+        "chip": "Month plan, based on income",
+        "formula": "Expected income minus what is already committed. It does not depend on today's balance.",
+        "bar": "How the expected income splits: committed lines and what is left to spend",
+        "missing": "There is no income-based plan yet: it needs a detected payday and an income account.",
+        "locked": "Already taken out of the spendable amount",
+        "locked_note": "Lines with a lock are already taken out of the spendable amount: they are not envelopes to draw from.",
+        "line": {
+          "income": "Expected income",
+          "fixed_recurring": "Fixed and recurring costs",
+          "household_contribution": "Share of the shared home",
+          "reserve_set_aside": "Reserves, set aside each month",
+          "goals": "Goals",
+          "debt_minimums": "Debts, minimum payments"
+        }
+      },
+      "until": {
+        "title": "Available until payday",
+        "missing": "There is no cash figure yet: it needs the balance of your personal accounts.",
+        "per_day_one": "a day, {count} day left",
+        "per_day_other": "a day, {count} days left",
+        "period_used": "{pct} of the pay period has passed",
+        "shortfall": "Shortfall: what is already decided is more than the cash you have until payday.",
+        "table": "How the available amount is worked out from today's balance",
+        "balance": "Balance of your spendable accounts",
+        "result": "Available",
+        "term": {
+          "R": "Coming up until payday (bills)",
+          "S": "Set aside so far (reserves)",
+          "G": "Goals of this period",
+          "D": "Debts of this period",
+          "E": "Envelopes already allocated",
+          "C": "Card payments still pending",
+          "P": "Paid by you, not yet in the bank"
+        },
+        "set_aside": "To set aside at this payday: {amount}",
+        "pace": "Your usual variable spending until payday is {usual}. Left or short against it: {diff}."
+      },
+      "why": {
+        "q": "Why two numbers?",
+        "a": "«Spendable this month» is the plan (income minus commitments). «Available until payday» looks at the real balance and what you already spent. The buffer is not subtracted: you find it in the projected cash."
+      },
+      "split": {
+        "title": "Split of the month",
+        "empty": "There are no envelopes yet. Set them up in the classic Budget view and they appear here.",
+        "assigned": "Assigned {amount}",
+        "over": "{amount} over the spendable amount",
+        "under": "{amount} still unassigned",
+        "over_note": "The split is more than the spendable amount. Reserves, goals and debts are not touched: choose where to cut.",
+        "over_limit": "over the limit",
+        "table": "The split as a table",
+        "caption": "Monthly limit, spent and left, by envelope",
+        "col": {
+          "env": "Envelope",
+          "limit": "Limit",
+          "spent": "Spent",
+          "left": "Left"
+        },
+        "note": "The monthly amounts are set in one place, the classic Budget view.",
+        "open": "Open the classic views"
+      },
+      "reg": {
+        "title": "Regularity of recurring costs",
+        "sub_one": "{count} active item, last 12 months",
+        "sub_other": "{count} active items, last 12 months",
+        "none": "There are no recurring items to judge yet.",
+        "unnamed": "An item",
+        "class": {
+          "regular": "Regular",
+          "drifting": "Drifting",
+          "irregular_timing": "Irregular dates",
+          "at_risk": "At risk",
+          "new": "New",
+          "stopped": "Stopped"
+        },
+        "drift": "{pct} a year",
+        "late_one": "late {count} time",
+        "late_other": "late {count} times",
+        "missing_one": "{count} missed",
+        "missing_other": "{count} missed",
+        "note": "ERI shows facts. It never tells you to cancel anything."
       }
     }
   },
