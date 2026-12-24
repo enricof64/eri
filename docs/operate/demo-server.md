@@ -68,8 +68,9 @@ updates, SSH by key only.
    ```
    The addresses are examples; use your own. Keep the usual rate limit of your proxy in front of the stack's own.
 6. **The data.** `scripts/demo-server.sh seed` (every module; each says what it did or why it skipped).
-   For Files: `scripts/demo-server.sh files`. For the calendar: `COMPOSE_PROFILES=calendar` is already in the example
-   `.env`; the calendar accounts of the demo people are provisioned as for any install (`install/calendar_provision.py`).
+   For Files: `scripts/demo-server.sh files` (profile `files`). For Finance: `scripts/demo-server.sh finance` (profile `finance`, native store,
+   section 6). **Calendar accounts are not provisioned by these scripts**: the profile starts the CalDAV server, and the demo people's
+   calendars are created as on any install (`install/calendar_provision.py`); until then the calendar module reports `skipped`.
 7. **The review account.** `scripts/demo-server.sh reviewer create` (the next page). Copy the file's content into the
    store review notes and delete the file.
 8. **Check from outside.** `scripts/demo-smoke.sh` (section 5), then a phone: the server address, the review
