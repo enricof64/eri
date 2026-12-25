@@ -425,7 +425,7 @@
     <string name="work_eri_r_closed">Il ticket è chiuso</string>
     <string name="work_eri_r_no_checkout">Il repository non è sul server né raggiungibile da una connessione dello spazio</string>
     <string name="work_eri_r_no_code">Non puoi usare ERI Code in questo progetto</string>
-    <string name="work_eri_r_no_repo">Serve un repository: il progetto non ne ha</string>
+    <string name="work_eri_r_no_repo">Per %1$s serve un repository: il progetto non ne ha</string>
     <string name="work_eri_r_not_configured">ERI Code non è configurato su questo server</string>
     <string name="work_eri_r_read_only">Non puoi modificare questo ticket</string>
     <string name="work_eri_r_unavailable">ERI Code non risponde in questo momento</string>
