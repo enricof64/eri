@@ -1405,3 +1405,58 @@ fn no_cross_origin_door_and_no_directory_listing() {
         assert!(!t.contains("Index of"), "{p}");
     }
 }
+
+// ---- the abuse page --------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_abuse_page_names_the_reported_link_and_trusts_nothing_in_the_query() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    // both link pages carry the report link, with the link's own reference
+    let want = format!("href=\"/legal?ref=files/{id}\"");
+    assert!(
+        get(&g, &format!("/files/{id}"), None, &[])
+            .text()
+            .contains(&want)
+    );
+    assert!(
+        get(&g, &format!("/files/{id}"), Some(&c), &[])
+            .text()
+            .contains(&want)
+    );
+    // the legal page turns the reference into a mail already addressed, and shows it
+    let r = get(&g, &format!("/legal?ref=files/{id}"), None, &[]);
+    assert_eq!(r.status, 200);
+    assert!(r.text().contains(&format!(
+        "mailto:abuse@example.org?subject=Report%20files/{id}"
+    )));
+    assert!(r.text().contains(&format!("<code>files/{id}</code>")));
+    // a reference that is not canonical is ignored, and nothing from the query is echoed
+    for bad in [
+        "files/short",
+        "FILES/aaaaaaaaaaaaaaaaaaaaaA",
+        "files/%3Cscript%3E",
+        "../../etc/passwd",
+        "files/%22onmouseover%3D1",
+    ] {
+        let r = get(&g, &format!("/legal?ref={bad}"), None, &[]);
+        assert_eq!(r.status, 200, "{bad}");
+        let t = r.text();
+        assert!(!t.contains("<code>") && !t.contains("subject="), "{bad}");
+        assert!(!t.contains("<script") && !t.contains("passwd"), "{bad}");
+    }
+}
+
+#[test]
+fn a_contact_that_is_not_a_plain_address_is_text_not_a_link() {
+    let g = start(|c| c.contact = "post box 7, \"quoted\" <x@y>".into());
+    let t = get(&g, "/legal", None, &[]).text();
+    assert!(!t.contains("mailto:") && t.contains("&quot;quoted&quot; &lt;x@y&gt;"));
+    let g = start(|c| c.contact = "a@b.example".into());
+    assert!(
+        get(&g, "/legal", None, &[])
+            .text()
+            .contains("mailto:a@b.example")
+    );
+}

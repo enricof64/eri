@@ -205,10 +205,18 @@ async fn home(headers: HeaderMap) -> Response {
     html(StatusCode::OK, page::home(lang(&headers)))
 }
 
-async fn legal(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+async fn legal(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
     html(
         StatusCode::OK,
-        page::legal(lang(&headers), &app.cfg.contact),
+        page::legal(
+            lang(&headers),
+            &app.cfg.contact,
+            q.get("ref").map(String::as_str),
+        ),
     )
 }
 
