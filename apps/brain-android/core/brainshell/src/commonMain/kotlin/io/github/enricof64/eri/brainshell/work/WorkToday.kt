@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,7 +96,7 @@ fun WorkToday(
                         Text(parts.joinToString(" "), style = BrainType.body, color = c.t1)
                     }
                 }
-                BrainButton(stringResource(Res.string.work_ask_eri), onEri, filled = false, height = 44.dp)
+                BrainButton(stringResource(Res.string.work_ask_eri, assistantLabel()), onEri, filled = false, height = 44.dp)
             }
         }
         item {

@@ -104,7 +104,7 @@ fun PlanCard(
                 }
             }
             val body = when (state.phase) {
-                PlanPhase.IDLE -> stringResource(Res.string.plan_idle_text, overdue, today, assistantName)
+                PlanPhase.IDLE -> stringResource(Res.string.plan_idle_text, overdue, today, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))
                 PlanPhase.THINKING -> stringResource(Res.string.plan_thinking_text)
                 PlanPhase.DONE -> state.plan?.text.orEmpty()
                 PlanPhase.ERROR -> stringResource(if (state.error == "network") Res.string.plan_offline else Res.string.plan_error)

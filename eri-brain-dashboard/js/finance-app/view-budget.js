@@ -13,6 +13,7 @@ import { routeHref } from './router.js';
 import { spendableModel, monthBar, envelopeSplit, regularityModel, REG_CLASSES } from './cash-model.js';
 import { amtHtml, cardHtml, barHtml, partMissingHtml } from './parts.js';
 import { messageHtml } from './states.js';
+import { layerOffHtml, offReason } from './layer-off.js';
 import { tableHtml } from './chart.js';
 import { loadCash, cashHtml, cashAfter } from './view-cash.js';
 import { settled, missingHtml, tabsHtml, field, toCents } from './cash-parts.js';
@@ -146,19 +147,19 @@ export const flows = {
   async load(ctx) {
     const { client, route, prefs, signal, caps } = ctx;
     if (prefs.person === 'family') return { family: true };
-    if (caps.cashflow !== true) return { off: true };
+    if (caps.cashflow !== true) return { off: true, why: await offReason(ctx) };
     const tab = route.id === 'cash' ? 'cash' : 'month';
     if (tab === 'cash') return { tab, ...(await loadCash(ctx)) };
     const month = await loadMonth(ctx);
     // nothing at all answered with the layer's own "off" word: the zone is not turned on for this person
-    if (month.spendable.error === 'disabled' && month.recurring.error === 'disabled' && month.occurrences.error === 'disabled') return { off: true };
+    if (month.spendable.error === 'disabled' && month.recurring.error === 'disabled' && month.occurrences.error === 'disabled') return { off: true, why: await offReason(ctx) };
     return { tab, ...month, msg: null };
   },
 
   render(data, ctx) {
     const { h } = ctx;
     if (data.family) return messageHtml(h, { kind: 'info', title: h.t('finance.cash.family.title'), body: h.t('finance.cash.family.body') });
-    if (data.off) return messageHtml(h, { kind: 'empty', title: h.t('finance.cash.off.title'), body: h.t('finance.cash.off.body'), action: { href: h.href('legacy'), label: h.t('finance.app.open_legacy') } });
+    if (data.off) return layerOffHtml(h, data);
     if (data.tab === 'cash') return `${tabsHtml(h, 'cash', data.asOf)}${cashHtml(data, ctx)}`;
     const m = data.spendable.ok ? spendableModel(data.spendable.ok) : null;
     const split = data.envelopes.ok ? envelopeSplit(data.envelopes.ok, m && m.month) : null;

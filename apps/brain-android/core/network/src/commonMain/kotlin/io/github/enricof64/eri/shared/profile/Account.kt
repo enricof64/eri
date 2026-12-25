@@ -177,6 +177,8 @@ class AccountManager(
             userId = me.userId,
             displayName = me.displayName ?: profile.displayName,
             scope = me.scopeUsers.ifEmpty { profile.scope },
+            assistantName = me.assistantName?.trim()?.takeIf { it.isNotEmpty() } ?: profile.assistantName,
+            assistantNameSource = me.assistantNameSource ?: profile.assistantNameSource,
         )
         profiles.save(updated, token)
         watch?.tokenReplaced(profileId)
