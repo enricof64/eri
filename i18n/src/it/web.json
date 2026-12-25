@@ -7748,6 +7748,7 @@
   "tab.files.link_limit_size": "Un link può contenere al massimo {size} in tutto.",
   "tab.files.link_limit_active_one": "Puoi avere {n} link attivo alla volta ({used} in uso).",
   "tab.files.link_limit_active_other": "Puoi avere {n} link attivi alla volta ({used} in uso).",
+  "tab.files.link_limit_active_many": "Puoi avere {n} di link attivi alla volta ({used} in uso).",
   "tab.files.link_limit_quota": "Tutti i tuoi link attivi insieme possono occupare fino a {size}.",
   "tab.files.link_expires_after": "Scade dopo",
   "tab.files.link_password_own": "Scelgo io la password",
