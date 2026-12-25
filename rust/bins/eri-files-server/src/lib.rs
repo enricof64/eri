@@ -24,6 +24,7 @@ pub mod scope;
 pub mod session;
 pub mod share;
 pub mod sharelinks;
+pub mod sharesettings;
 pub mod uploads;
 
 use auth::{Auth, Cred, Principal};
@@ -46,6 +47,8 @@ pub struct App {
     pub store: Arc<Store>,
     pub auth: Arc<Auth>,
     pub cfg: Config,
+    /// Public-link settings stored by the administrator, over the environment values in `cfg` (`sharesettings.rs`).
+    pub share_settings: sharesettings::ShareSettings,
     pub bridge: Bridge,
     pub dav_native: DavHandler<Ctx>,
     pub dav_compat: DavHandler<Ctx>,
@@ -101,6 +104,11 @@ impl App {
                 .build_handler()
         };
         store.set_folder_sharing(cfg.folder_sharing);
+        let share_settings = sharesettings::ShareSettings::load(
+            store
+                .meta_dir(&cfg.share_volume)
+                .map(|d| d.join("share-settings.json")),
+        );
         let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
         App {
             dav_native: mk("/dav"),
@@ -108,6 +116,7 @@ impl App {
             store,
             auth,
             cfg,
+            share_settings,
             bridge,
             started: Instant::now(),
             shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
