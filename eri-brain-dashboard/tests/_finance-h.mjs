@@ -20,7 +20,7 @@ export function makeH(lang = 'en', currency = 'EUR') {
   const cat = catalog(lang);
   const t = (key, vars) => {
     if (!(key in cat)) throw new Error('missing i18n key ' + key);
-    return String(cat[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : '{' + k + '}'));
+    return String(cat[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : k === 'assistantName' ? 'ERI' : '{' + k + '}'));
   };
   return {
     t, has: k => k in cat, loc: lang, esc, orb: size => `<eri-orb size="${size}"></eri-orb>`,
