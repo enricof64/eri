@@ -12,6 +12,7 @@
 //!     eri-files verify --space N [--fraction 0.02]
 //!     eri-files snapshot                       the daily snapshot, now
 //!     eri-files device-add --name N --scope S  a device token (shown once)
+//!     eri-files identity-import --file FILE [--apply]   attach the identities an import wrote (dry run without --apply)
 //!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
 //!     eri-files eval-classify --dir DIR --labels-template CSV        the sheet to fill in (one row per file)
@@ -366,6 +367,16 @@ fn run_store(a: &Args) -> Result<(), String> {
         "snapshot" => {
             let s = open(&cfg)?;
             println!("{}", s.snapshot(14).map_err(|e| e.to_string())?.display());
+            Ok(())
+        }
+        "identity-import" => {
+            let s = open(&cfg)?;
+            let text = std::fs::read_to_string(a.get("file")?).map_err(|_| "file unreadable")?;
+            let apply = a.flag("apply");
+            println!("mode={}", if apply { "apply" } else { "dry-run" });
+            for (k, v) in eri_files_server::identity_import::run(&s, &text, apply) {
+                println!("{k}={v}");
+            }
             Ok(())
         }
         "device-add" => {

@@ -13,6 +13,7 @@ pub mod config;
 pub mod corpus;
 pub mod dav;
 pub mod golden;
+pub mod identity_import;
 pub mod lockcap;
 pub mod media;
 pub mod notify;
