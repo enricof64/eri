@@ -54,6 +54,7 @@ from ..lang import default_lang, localize, person_language
 from ..calls import lookup, match_key, phone_index
 from ..config import settings
 from ..errors import ApiError
+from ..speaker import fill
 from ..untrusted import wrap_untrusted
 from . import client as mx
 from brain_core import llm_guard
@@ -916,13 +917,13 @@ async def _accept_owner_invites(c: mx.MatrixClient, db: sqlite3.Connection, self
 # ── job entrypoint ───────────────────────────────────────────────────────────
 
 REPORT = {   # the daily report to the owner, in their language (counts only)
-    "it": {"dry": "Prova a vuoto", "live": "Oggi", "title": "ERI · Fatti dai contatti",
+    "it": {"dry": "Prova a vuoto", "live": "Oggi", "title": "{name} · Fatti dai contatti",
            "body": "{lead}: {new} fatti nuovi, {tagged} sensibili, {queued} in coda, {blocked} bloccati ({rooms} chat).",
            "failed": " Qualche chat non letta."},
-    "en": {"dry": "Dry run", "live": "Today", "title": "ERI · Facts from contacts",
+    "en": {"dry": "Dry run", "live": "Today", "title": "{name} · Facts from contacts",
            "body": "{lead}: {new} new facts, {tagged} sensitive, {queued} queued, {blocked} blocked ({rooms} chats).",
            "failed": " Some chats could not be read."},
-    "fr": {"dry": "À blanc", "live": "Aujourd'hui", "title": "ERI · Faits des contacts",
+    "fr": {"dry": "À blanc", "live": "Aujourd'hui", "title": "{name} · Faits des contacts",
            "body": "{lead} : {new} nouveaux faits, {tagged} sensibles, {queued} en attente, {blocked} bloqués ({rooms} chats).",
            "failed": " Certaines conversations n'ont pas pu être lues."},
 }
@@ -1003,7 +1004,7 @@ async def _notify_report(totals: Dict[str, int], dry_run: bool, rooms: int, fail
         plang = person_language(owner.user_id())
         r = REPORT.get(plang, REPORT["en"])
         body = _report_text(totals, dry_run, rooms, plang) + (r["failed"] if failed else "")
-        res = await notify.notify(owner.user_id(), {"title": r["title"], "body": body,
+        res = await notify.notify(owner.user_id(), {"title": fill(r["title"], owner.user_id()), "body": body,
                                                     "deep_link": "brain://contacts"},
                                   category="job", source="job:matrix-monica",
                                   dedupe_key="matrix-monica:" + time.strftime("%Y-%m-%d"))

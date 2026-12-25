@@ -129,7 +129,7 @@ def done_notification(r: Dict[str, Any], ev: Dict[str, Any], check: Optional[Dic
     status = str(ev.get("status") or "error")
     text = str(ev.get("text") or "").strip()
     files = ev.get("files") or []
-    a = assistant()
+    a = assistant(r.get("owner"))
     plan = ev.get("plan") or {}
     pstate = plan.get("state") if status == "ok" else None
     if pstate == "proposed" and plan.get("revision"):
