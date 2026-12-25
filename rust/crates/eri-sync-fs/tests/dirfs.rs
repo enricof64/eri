@@ -291,8 +291,11 @@ fn a_state_folder_on_another_volume_still_gets_what_the_sync_removes() {
     }
     assert!(found, "kept across volumes");
     // another folder at the same path is not this folder
-    std::fs::remove_dir_all(&d).unwrap();
+    // (the old one stays until the new one exists, so the inode cannot be handed out again)
+    let aside = d.with_extension("aside");
+    std::fs::rename(&d, &aside).unwrap();
     std::fs::create_dir_all(&d).unwrap();
+    std::fs::remove_dir_all(&aside).unwrap();
     assert_eq!(fs.scan().unwrap_err(), FsErr::RootMissing);
     let _ = std::fs::remove_dir_all(&other);
 }
