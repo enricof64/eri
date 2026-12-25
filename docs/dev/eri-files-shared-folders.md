@@ -162,7 +162,7 @@ ordinary new file. The list is data in the folder's configuration, not a hard-co
 | E4 | **Settle**: the quiet guard compares size and mtime over two scans (configurable, default 10 s), not only mtime newer than 2 s | `dirfs.rs`, `plan.rs` | S | stalled downloads |
 | E5 | **Left vs deleted** in the mass-delete guard | planner | S | filing batches |
 | E6 | **Direction**: `two-way` (default), `upload-only` (mirror), `download-only` | planner + CLI + status | M | Desktop mirror; read-only partner folders |
-| E7 | **Android build** of the engine behind a C ABI `eri_sync_pass(config) -> status` (crate `eri-sync-ffi`, JNI in the app); `ring` and rustls build for the Android targets | new crate + CI | L | ERI Archive A6 |
+| E7 | **Android build** of the engine behind a C ABI `eri_sync_pass(config) -> status` (crate `eri-sync-ffi`, JNI in the app); `ring` and rustls build for the Android targets | new crate + CI | L | ERI Archive A6. **Crate built and tested on the host (2026-12-25)**, including the `jni` feature (clippy); the cross-build for `aarch64-linux-android` and the CI job that packs the `.so` are **not done** (no NDK on the build server yet) |
 | E8 | **Filing policy**: `roles.inbox` as a list, `transit` flag (not indexed, free to leave) | §999 policy schema, `watcher.py`, pipeline stage 6 | M | section 3 |
 | E9 | **Device size cap** with rows «on the server»: a file absent by choice is *not wanted*, neither deleted nor missing; the quiescence invariant (5) gets a third exemption «declared unwanted» | engine + simulation | L | phones with little room |
 | E10 | **`adopt_since`**: adopt only files newer than a date at first sync | `init --adopt` | S | first import |
