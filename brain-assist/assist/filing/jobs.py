@@ -48,7 +48,7 @@ async def _context(person: str, with_samples: bool = False):
 
 
 async def job_scan(params: Dict[str, Any]) -> Dict[str, Any]:
-    seen = cards = 0
+    seen = cards = filed = 0
     errors: List[str] = []
     for who in _people(params):
         try:
@@ -59,8 +59,9 @@ async def job_scan(params: Dict[str, Any]) -> Dict[str, Any]:
             continue
         seen += res.seen
         cards += res.cards
+        filed += res.filed
         errors += [f"{who}:{x}" for x in res.errors]
-    return {"status": "error" if errors and not seen else "ok", "delivered": cards, "detail": f"{seen} seen, {cards} cards" + (f", errors: {len(errors)}" if errors else "")}
+    return {"status": "error" if errors and not seen else "ok", "delivered": cards + filed, "detail": f"{seen} seen, {cards} cards, {filed} filed" + (f", errors: {len(errors)}" if errors else "")}
 
 
 async def run_breaker(person: str, store: C.CardStore, now: float, *, notifier=None, lang: str = "en") -> List[str]:
@@ -83,6 +84,12 @@ async def job_digest(params: Dict[str, Any]) -> Dict[str, Any]:
         store = C.CardStore(log=R._log())
         st = S.settings_of(who)
         lang = _lang(who)
+        if G.auto_spaces(st):                                           # people who moved a filed document back count against the space (SPEC §999.7)
+            try:
+                port, _ctx, _st = await _context(who)
+                await A.detect_human_moves(port, store, who, now)
+            except ApiError:
+                pass
         tripped += len(await run_breaker(who, store, now, lang=lang))
         st = S.settings_of(who)
         r = await DG.run(who, st, store, local, now, lang=lang)

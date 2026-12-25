@@ -99,8 +99,8 @@ def _writer(request: Request, p: Principal):
 async def answer_session(sid: str, request: Request, body: Dict[str, Any] = Body(...), p: Principal = Depends(require_principal)):
     who = R._person(p)
     strong_caller.names_ok(p, "filing.not_allowed", "answer the weekly session")
-    if set(body) - {"step", "action", "items"} or body.get("action") not in ("yes", "no", "skip", "stop") or not isinstance(body.get("step"), str):
-        raise ApiError(422, "filing.body", "body: {step, action: yes|no|skip|stop, items?: [{id, fp}]}")
+    if set(body) - {"step", "action", "items", "anyway"} or body.get("action") not in ("yes", "no", "skip", "stop") or not isinstance(body.get("step"), str):
+        raise ApiError(422, "filing.body", "body: {step, action: yes|no|skip|stop, items?: [{id, fp}], anyway?}")
     items = body.get("items") or []
     if not isinstance(items, list) or len(items) > 50 or not all(isinstance(i, dict) and isinstance(i.get("id"), str) and isinstance(i.get("fp"), str) for i in items):
         raise ApiError(422, "filing.body", "items: at most 50 of {id, fp}")
@@ -109,7 +109,8 @@ async def answer_session(sid: str, request: Request, body: Dict[str, Any] = Body
     if sess is None:
         raise ApiError(404, "filing.no_such_session", "no such session")
     ctx, ex = await _ctx(who, st)
-    out = await SS.answer(st, ctx, ex, who, sess, body["step"], body["action"], {i["id"]: i["fp"] for i in items}, rule_writer=_writer(request, p))
+    out = await SS.answer(st, ctx, ex, who, sess, body["step"], body["action"], {i["id"]: i["fp"] for i in items}, rule_writer=_writer(request, p),
+                          anyway=body.get("anyway") is True)
     fresh = SS._sess_row(st, who, sid)
     return {"done": out.done, "refused": out.refused, "detail": out.detail, "session": SS.next_step(st, ctx, who, fresh, lang=_lang(p)) if fresh else None}   # type: ignore[arg-type]
 

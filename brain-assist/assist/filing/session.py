@@ -133,13 +133,15 @@ def next_step(store: C.CardStore, ctx: PR.Context, person: str, sess: Dict[str, 
     # groups: the same sender domain, type and destination, at least two of them; everything else is a single
     keyed: Dict[tuple, List[Dict[str, Any]]] = {}
     for c in cards:
+        if "sensitive_shared" in c["must_ask"]:
+            continue                                  # a document that needs the shared-space warning is never part of a group: it is one step, with its warning
         keyed.setdefault((c["domain"], c["doc_type"], c["payload"]["folder"]["uid"]), []).append(c)
     in_group = {c["id"] for k, v in keyed.items() if k[0] and k[1] and len(v) >= GROUP_MIN for c in v}
     singles = [c for c in cards if c["id"] not in in_group]
     done_singles = sum(1 for a in asked if not a.startswith(("g:", "r:", "a:")))
     if singles and done_singles < MAX_SINGLES:
         return {**base, "kind": "card", "id": singles[0]["id"], "items": [_card_item(singles[0])], "folder": singles[0]["payload"]["folder"]["path"],
-                "reason": singles[0]["payload"]["reason"], "warning": singles[0]["payload"]["warning"]}
+                "reason": singles[0]["payload"]["reason"], "warning": singles[0]["payload"]["warning"], "default": "keep" if singles[0]["payload"]["warning"] else "folder"}
     for k, v in keyed.items():
         if k[0] and k[1] and len(v) >= GROUP_MIN:
             members = sorted(v, key=lambda c: c["ts"])[:BATCH_MAX]
@@ -156,7 +158,7 @@ def next_step(store: C.CardStore, ctx: PR.Context, person: str, sess: Dict[str, 
             if fo is None:
                 store.close_candidate(person, cand, "gone")
                 continue
-            return {**base, "kind": "rule", "id": _rule_id(cand), "domain": cand["domain"], "doc_type": cand["doc_type"], "correspondent": cand["correspondent_key"],
+            return {**base, "kind": "rule", "id": _rule_id(cand), "domain": cand["domain"], "doc_type": cand["doc_type"], "correspondent": cand["correspondent"],
                     "space": cand["space"], "folder": list(fo.path)}
     audit = [a for a in store.audit_open(person) if a["id"] not in asked]
     if audit and not any(a.startswith("a:") for a in asked):
@@ -166,7 +168,7 @@ def next_step(store: C.CardStore, ctx: PR.Context, person: str, sess: Dict[str, 
 
 
 def _card_item(c: Dict[str, Any]) -> Dict[str, Any]:
-    return {"id": c["id"], "name": c["payload"]["name"], "fp": item_fp(c)}
+    return {"id": c["id"], "name": c["payload"]["name"], "fp": item_fp(c), "needs_anyway": "sensitive_shared" in c["must_ask"]}
 
 
 def _audit_item(a: Dict[str, Any]) -> Dict[str, Any]:
@@ -182,7 +184,7 @@ class Outcome:
 
 
 async def answer(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: str, sess: Dict[str, Any], step_id: str, action: str,
-                 fps: Optional[Dict[str, str]] = None, *, now: Optional[float] = None, rule_writer: Any = None) -> Outcome:
+                 fps: Optional[Dict[str, str]] = None, *, now: Optional[float] = None, rule_writer: Any = None, anyway: bool = False) -> Outcome:
     """`yes` does what the step says, for the listed items whose fingerprint still matches; `no` / `skip` change nothing (the step is not asked
     again this session); `stop` ends the session. A rule needs `rule_writer` (the space OWNER's write of the policy)."""
     out = Outcome()
@@ -248,7 +250,9 @@ async def answer(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: st
         if fps.get(c["id"]) != item_fp(c):
             out.refused += 1
             continue
-        r = await PR.answer(c, "approve", ctx, ex, store, now=t0)
+        r = await PR.answer(c, "approve", ctx, ex, store, anyway=anyway, now=t0)
+        if r.code == "sensitive_shared":
+            out.detail = "sensitive_shared"                            # the step carried the warning: a «yes» without `anyway` moves nothing
         out.done += int(r.ok)
         out.refused += int(not r.ok)
     _mark(store, sess, step_id)
@@ -276,8 +280,8 @@ def learned_rule(cand: Dict[str, Any], person: str, folder_uid: str, today: str,
     when: Dict[str, Any] = {"doc_type": [cand["doc_type"]]}
     if cand["domain"]:
         when["sender_domain"] = [cand["domain"]]
-    elif cand["correspondent_key"]:
-        when["correspondent"] = [cand["correspondent_key"]]
+    elif cand.get("correspondent"):
+        when["correspondent"] = [cand["correspondent"]]
     n = 1
     while f"learned-{n}" in existing:
         n += 1

@@ -124,3 +124,33 @@ def test_clean_name_follows_the_policy_and_keeps_the_extension():
     assert A.clean_name("Report copy.pdf", f) == "Report.pdf" and A.clean_name("Normal name.pdf", f) == "Normal name.pdf"
     assert A.clean_name("Report (2).pdf", []) == "Report (2).pdf", "only what the policy forbids"
     assert A.clean_name("123.pdf", f) == "123.pdf", "never an empty name"
+
+
+def test_pictures_are_not_the_audits_business(world):
+    ff, st = world
+    for name in ("IMG_0001.JPG", "001 Holiday.jpg", "CLIP.MP4"):
+        u = ff.add("houses", BILLS, name, name.encode())
+        ff.items["houses"][u].update(mtime=OLD, mime="image/jpeg" if name.endswith("jpg") or name.endswith("JPG") else "video/mp4",
+                                     doc={"doc_type": "photo", "correspondent": "Energy Example", "text": "gas electricity"})
+    res, _ = audit(ff, st)
+    assert res["found"]["renames"] == 0 and res["found"]["moves"] == 0, "no rename of IMG_0001.JPG, no move of a holiday photo"
+
+
+def test_a_filing_a_person_moved_back_counts_against_the_space(world, monkeypatch):
+    from assist.filing import gate as G
+    ff, st = world
+    rows = []
+    for i in range(12):
+        u = ff.add("houses", BILLS, f"Bill {i}.pdf", b"b%d" % i)
+        rid = st.log.plan("alice", kind="move", source="inbox", space_from="houses", parent_from_uid=INB, name_from=f"Bill {i}.pdf", space_to="houses", parent_to_uid=BILLS,
+                          name_to=f"Bill {i}.pdf", item_uid=u, content_hash="", op_ids=[f"o{i}"], mode="auto", decided_by="rule:r1", confidence=0.95, evidence=["rule:r1"], now=NOW - DAY)
+        st.log.settle(rid, "done")
+        rows.append((u, rid))
+    assert G.tripped(st.log, "alice", "houses", NOW) is None
+    for u, _ in rows[:3]:
+        ff.items["houses"][u]["parent"] = WORKS                      # the person took them out of Bills themselves
+    ctx = run(PR.load_context(ff, "alice", st.log, now=NOW))
+    assert run(A.detect_human_moves(ff, st, "alice", NOW)) == 3
+    assert run(A.detect_human_moves(ff, st, "alice", NOW)) == 0, "marked once"
+    assert G.tripped(st.log, "alice", "houses", NOW) == {"filings": 12, "bad": 3}, "3 of 12 = 25%"
+    assert ctx.person == "alice"

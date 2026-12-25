@@ -161,7 +161,7 @@ async def audit_space(port: FilesPort, ctx: Context, space: D.SpaceCtx, store: C
                 f.reports.append({"kind": "empty_folder", "space": space.name, "item_uid": e.uid, "payload": {"path": list(e.path)}})
             continue
         new = clean_name(e.name, forbid)
-        if new != e.name and not SRC.skip_reason(e.name):
+        if new != e.name and not SRC.skip_reason(e.name, doc_known=False) and not SRC.is_image(e.name):      # pictures belong to the photo service
             f.renames.append({"kind": "rename", "space": space.name, "item_uid": e.uid, "payload": {"path": list(e.path), "to": new}})
     seen: Dict[str, Entry] = {}
     for e in entries:                                                             # duplicates: report only, the person's own client removes one
@@ -201,6 +201,8 @@ async def _misplaced(port: FilesPort, ctx: Context, space: D.SpaceCtx, store: Ca
         except FilesError:
             continue
         item = SRC.item_from_files({**full, "id": e.uid, "name": e.name, "parent": e.parent}, space.name, full.get("doc") or {}, source="audit")
+        if SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type):       # a holiday photo is never «misplaced»: only documents, receipts, scans
+            continue
         scored, conflict = D.score(item, space, folders, habits=ctx.habits, samples=ctx.samples)
         if conflict or not scored:
             continue
@@ -223,7 +225,7 @@ async def _rotation(port: FilesPort, ctx: Context, space: D.SpaceCtx, entries: L
         if src is None:
             continue
         files = sorted((e for e in entries if not e.is_dir and e.parent.lower() == src.uid.lower()), key=lambda e: e.mtime, reverse=True)
-        old = [e for e in files[r["keep_last"]:] if e.mtime and now - e.mtime > r["older_than_months"] * 30.44 * DAY]
+        old = [e for e in files[r["keep_last"]:] if e.mtime and now - e.mtime > r["older_than_months"] * 30.44 * DAY and not SRC.is_image(e.name)]
         dest = arch_children.get(src.path[0].casefold())
         if not old:
             continue
@@ -242,9 +244,28 @@ def batch(f: Findings) -> List[Dict[str, Any]]:
     return out
 
 
+async def detect_human_moves(port: FilesPort, store: CardStore, person: str, now: float, days: int = 7, limit: int = 100) -> int:
+    """The other half of the breaker's «undone or moved back»: a file the filer put away that a PERSON then moved elsewhere. Marks the log row; never
+    touches the file. A file that is gone or unreachable says nothing."""
+    n = 0
+    for row in store.log.done_since(person, now - days * DAY, auto_only=True)[:limit]:
+        full = store.log.get(row["id"])
+        if not full or full["note"] or full["kind"] != "move":
+            continue
+        try:
+            cur = await port.item(full["space_to"], full["item_uid"])
+        except FilesError:
+            continue
+        if cur is not None and (cur.get("parent") != full["parent_to_uid"]):
+            store.log.mark_human_moved(full["id"])
+            n += 1
+    return n
+
+
 async def run(port: FilesPort, ctx: Context, store: CardStore, week: str, now: Optional[float] = None) -> Dict[str, Any]:
     """The audit of every allowed space, and ONE batch stored for `week` (none if the week already has one or nothing was found)."""
     t = float(now if now is not None else time.time())
+    moved = await detect_human_moves(port, store, ctx.person, t)
     total = Findings()
     for sp in ctx.spaces:
         got = await audit_space(port, ctx, sp, store, t)
@@ -256,5 +277,5 @@ async def run(port: FilesPort, ctx: Context, store: CardStore, week: str, now: O
         total.complete = total.complete and got.complete
     items = batch(total)
     stored = store.audit_add(ctx.person, week, items, t) if items else 0
-    return {"stored": stored, "found": {"moves": len(total.moves), "renames": len(total.renames), "reports": len(total.reports)}, "stale_inbox": total.stale_inbox,
+    return {"stored": stored, "human_moves": moved, "found": {"moves": len(total.moves), "renames": len(total.renames), "reports": len(total.reports)}, "stale_inbox": total.stale_inbox,
             "walked": total.walked, "complete": total.complete}

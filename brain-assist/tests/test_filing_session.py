@@ -7,7 +7,7 @@ nothing, rule candidates written only by the space owner, and renames only here.
 from assist.filing import audit as A, decide as D, executor as X, policy as P, proposer as PR, session as SS
 from conftest import bearer
 from test_filing_audit import seed as seed_tree
-from test_filing_cards import BILLS, NOW, WORKS, gas, run, web, world  # noqa: F401  (world and web are fixtures shared from the cards tests)
+from test_filing_cards import BILLS, INB, NOW, WORKS, gas, run, web, world  # noqa: F401  (world and web are fixtures shared from the cards tests)
 
 
 
@@ -219,3 +219,46 @@ def test_a_rule_in_a_space_the_person_does_not_own_is_a_403_and_the_candidate_st
     r = client.post(f"/v1/filing/session/{sid['session']}/answer", json={"step": sid["id"], "action": "yes"}, headers=A_)
     assert r.status_code == 403 and r.json()["error"]["code"] == "filing.owner_only"
     assert len(st.rule_candidates("alice")) == 1 and not [c for c in ff.calls if c[0] == "put" and c[3] == P.FILE_NAME]
+
+
+# ── after review: a warned document is never part of a group ────────────────
+
+def test_legal_letters_are_never_grouped_and_need_an_explicit_anyway(world):
+    ff, st = world
+    ctx = run(PR.load_context(ff, "alice", st.log, now=NOW))
+    cards = []
+    for i in range(3):
+        u = ff.add("houses", INB, f"Letter {i} from the lawyer.pdf", b"l%d" % i)
+        item = D.Item(source="inbox", name=f"Letter {i} from the lawyer.pdf", space_from="houses", doc_type="lawyer_letter", sender="office@lawfirm.example.org",
+                      text="lawyer court dispute family documents", uid=u)
+        _d, card = run(PR.propose(item, ctx, st, now=NOW))
+        assert "sensitive_shared" in card["must_ask"]
+        st.set_state("alice", card["id"], "later", now=NOW)
+        cards.append(card)
+    sess = session(st)
+    seen = []
+    for _ in range(3):
+        s, ctx2 = step(ff, st, sess)
+        assert s["kind"] == "card" and s["warning"] and s["default"] == "keep" and s["items"][0]["needs_anyway"] is True, "one step each, with its warning"
+        seen.append(s["id"])
+        out = answer(ff, st, sess, s, ctx2, "yes")
+        assert out.done == 0 and out.detail == "sensitive_shared", "a plain yes moves nothing"
+        assert st.get("alice", s["id"])["state"] == "later"
+        out = answer(ff, st, sess, s, ctx2, "yes", anyway=True)
+        assert out.done == 1
+        sess = SS._sess_row(st, "alice", sess["id"])
+    assert len(set(seen)) == 3
+
+
+def test_the_session_route_passes_anyway_only_when_it_is_a_real_true(client, web):
+    ff, st = web
+    ctx = run(PR.load_context(ff, "alice", st.log, now=NOW))
+    u = ff.add("houses", INB, "Letter from the lawyer.pdf", b"l")
+    item = D.Item(source="inbox", name="Letter from the lawyer.pdf", space_from="houses", doc_type="lawyer_letter", text="lawyer court dispute family documents", uid=u)
+    _d, card = run(PR.propose(item, ctx, st, now=NOW))
+    sess = client.post("/v1/filing/session/start", headers=A_).json()["session"]
+    body = {"step": sess["id"], "action": "yes", "items": sess["items"]}
+    r = client.post(f"/v1/filing/session/{sess['session']}/answer", json={**body, "anyway": "true"}, headers=A_).json()
+    assert r["done"] == 0 and ff.items["houses"][u]["parent"] == INB
+    r = client.post(f"/v1/filing/session/{sess['session']}/answer", json={**body, "anyway": True}, headers=A_).json()
+    assert r["done"] == 1 and st.get("alice", card["id"])["state"] == "approved"

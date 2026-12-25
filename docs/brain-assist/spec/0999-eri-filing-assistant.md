@@ -643,7 +643,8 @@ Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both 
 - **`filing/gate.py`**: a space opens `auto`/`silent` only with >= 50 answered shadow decisions at >= 95% and `FILING_SHADOW_DAYS` of shadow. `store.gate_passed` is the
   one question (it was a constant `False` in slice 1); the PUT of the settings still answers `409 filing.gate_not_passed`; `GET /v1/filing/status` carries the numbers per
   space. The default auto threshold stays 0.92 and the model alone never reaches it (slice 3).
-- **Breaker**: for a space on `auto`/`silent`, the filer's own acts of the last 7 days with more than 10% undone or moved back by the person (at least 10 acts) put the
+- **Breaker**: for a space on `auto`/`silent`, the filer's own acts of the last 7 days with more than 10% undone or moved back by the person (at least 10 acts; «moved back» is
+  found by `audit.detect_human_moves`, run by the weekly audit and by the daily job, which marks the log row and touches no file) put the
   space back to `ask` (`store.force_ask`, a settings audit line `by: breaker`), once, with a push if `FILING_DIGEST` is on. It never undoes anything.
 - **`filing/digest.py`**: the one line at `digest.time` (18:30): counts only, `channel=push`, `fallback=False` (never WhatsApp), category `job`
   (the notification categories are a closed set shared with other jobs), `dedupe_key=filing:digest:<person>:<day>`, nothing on a quiet day, once a day. The weekly
@@ -654,7 +655,8 @@ Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both 
   `archive_rotation` rule (none by default), moves only into an existing `Archive/<a>/<b>`, never deeper than three levels, never across spaces; a missing target is reported, never created.
   The walk is bounded (`FILING_AUDIT_CALLS`, `FILING_AUDIT_FILES`); a partial walk never says «empty» or «gone».
 - **`filing/session.py`, `session_routes.py`**: the weekly «sistemiamo» session. Order: waiting cards, groups (one tap, every item by name and `approval_batch` fingerprint, a changed
-  fingerprint refuses that item), at most two rule candidates, at most one audit batch. **Renames only here** (`Executor.rename_item`, undoable, never over another file). A timer the
+  fingerprint refuses that item), at most two rule candidates, at most one audit batch. **Renames only here** (`Executor.rename_item`, undoable, never over another file). A card that carries the shared-space warning is never grouped, shows its warning and
+  default `keep`, and a «yes» moves it only with `anyway: true`. A timer the
   person sees; at the limit a sentence and a count, never a list; «stop» ends it; skipping changes nothing. A «yes» on a rule writes `origin: learned, approved_by` into the space
   policy through the person's OWN session and only if they own the space (`403 filing.owner_only` otherwise: the candidate stays). `POST /v1/filing/stop` and
   `is_stop_phrase` implement the kill switch phrase: the filer is turned off, nothing is undone.
