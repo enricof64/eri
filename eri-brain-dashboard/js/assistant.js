@@ -7,19 +7,29 @@
  * A single request per page; if the chat is unreachable the product
  * default stays.
  */
-export const DEFAULT_ASSISTANT_NAME = 'ERI';
+import { DEFAULT_ASSISTANT_NAME, cleanAssistantName, isolateName } from './i18n.js';
+
+export { DEFAULT_ASSISTANT_NAME, cleanAssistantName, isolateName };
 
 let pending = null;
+
+/** The cleaned name, or the product default. */
+export function cleanName(raw) {
+  return cleanAssistantName(raw) || DEFAULT_ASSISTANT_NAME;
+}
 
 export function assistantName() {
   if (!pending) {
     pending = fetch('/assist/v1/me', { headers: { Accept: 'application/json' } })
       .then(r => (r.ok ? r.json() : {}))
-      .then(d => String(d?.assistant_name || '').trim().slice(0, 40) || DEFAULT_ASSISTANT_NAME)
+      .then(d => cleanName(d?.assistant_name))
       .catch(() => DEFAULT_ASSISTANT_NAME);
   }
   return pending;
 }
+
+/** Forget the cached name (after the person renamed their assistant). */
+export function resetAssistantName() { pending = null; }
 
 // Model-facing text is English (rule of 2026-10-29). The language the model
 // answers in is decided by the page's locale (`lang`, from i18n.js), never by

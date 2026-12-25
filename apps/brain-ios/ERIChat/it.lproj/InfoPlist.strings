@@ -1,5 +1,5 @@
 /* Testi dei permessi di ERI Chat (variante italiana). */
-"NSMicrophoneUsageDescription" = "ERI Chat ascolta quando parli con ERI in una conversazione vocale e quando detti un messaggio.";
+"NSMicrophoneUsageDescription" = "ERI Chat ascolta quando parli con il tuo assistente in una conversazione vocale e quando detti un messaggio.";
 "NSCameraUsageDescription" = "ERI Chat usa la fotocamera per scattare una foto da inviare in un messaggio e per inquadrare il codice QR di un invito e collegarsi al tuo server.";
 "NSLocationWhenInUseUsageDescription" = "ERI Chat legge la tua posizione solo quando chiedi qualcosa che la richiede (per esempio il meteo qui o i luoghi vicini), e solo mentre l'app è aperta.";
 "NSFaceIDUsageDescription" = "ERI Chat usa Face ID per confermare che sei tu prima di approvare un'azione richiesta da ERI Code.";

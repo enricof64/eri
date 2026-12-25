@@ -188,3 +188,49 @@ file ingest is the pipeline of the Files server (read, OCR, classify, deadlines,
 10. **When.** Which night, how fast (`--rate-mbit`), which hours are quiet, and who is told to stop writing to the old server for the last run?
 11. **Retention of the old server.** How long does it stay read-only after the cutover, and who decides when it goes?
 12. **Where the bytes live.** The default volume of the archive (a large disk under parity) or another volume for some spaces (`space-add --volume`)? Quotas per space?
+
+## Importing a document manager
+
+Contract and what is (and is not) promised about the Second Brain index: [eri-files-docmanager-import.md](../dev/eri-files-docmanager-import.md).
+Same tool, other source: `scripts/eri-files-migrate paperless <run|verify>`. It copies the **originals** and carries the metadata
+(correspondent, type, tags, date, amount, notes) into the per-file `doc` record, so the Info sheet and the filters work from the first day.
+The source is read with `GET` only: use a read-only account. Dry run unless `--apply`.
+
+```
+export ERI_MIGRATE_PAPERLESS_URL=... ERI_MIGRATE_PAPERLESS_TOKEN_FILE=/private/token
+export ERI_MIGRATE_DEST_URL=... ERI_MIGRATE_DEST_TOKEN_FILE=/private/dest-token
+scripts/eri-files-migrate paperless run --config import.json --state state.jsonl                       # inventory, nothing written
+scripts/eri-files-migrate paperless run --config import.json --state state.jsonl --apply \
+  --identities-out identities.jsonl --spool /mnt/cache/appdata/migrate/spool --quiet-hours 07:00-23:00 --rate-mbit 200
+scripts/eri-files-migrate paperless verify --config import.json --state state.jsonl --sample 100
+eri-files identity-import --file identities.jsonl            # on the Files host; add --apply to write
+```
+
+```json
+{
+  "version": 1,
+  "owners": [
+    {"user": "*", "tags": ["family"], "space": "family", "owner": "family"},
+    {"user": "alice", "space": "personal-alice", "owner": "alice"}
+  ],
+  "folder": "Archive/{year}/{correspondent}",
+  "name": "{date} {title}",
+  "amount_field": "Amount",
+  "skip_tags": ["inbox"],
+  "exclude_tags": ["do-not-copy"]
+}
+```
+
+- `owners`: the first rule that matches wins. `user` is the source account (`""`: documents without an owner, `*`: any); `tags` (optional)
+  must include one of the document's tags; `space` is where the file goes; `owner` is the user the **Second Brain ingest** routes the
+  document to (it goes into the identity, so it must be what the ingest does, not what the space is called). A document no rule covers is
+  **skipped and counted** (`skipped_unmapped_owner`), never sent to a default space.
+- Templates: `{year} {month} {date} {correspondent} {type} {title} {id}`. `no_correspondent`, `no_type` and `undated` set the fallback words.
+- `amount_field`: the name of the monetary custom field that becomes `amount` and `currency`; `no_amount` counts the documents without it.
+- Counters worth reading in the dry run: `skipped_unmapped_owner`, `skipped_excluded_tag`, `no_correspondent`, `no_date`, `renamed_collision`,
+  `custom_fields_not_carried`, `notes_truncated`. After `--apply`: `problem_checksum_mismatch` (the bytes did not match the source's own
+  checksum, nothing was stored; run again), `meta_updated` (a later edit in the source re-sent as metadata: the file is never moved).
+- **Keep the document pipeline's stage 6 off** (no indexer configured) until the cutover: otherwise every file is indexed again under `/files/...`.
+  The Python ingest stays authoritative, and the import never writes to the index.
+- Do the pilot with `--max-files 20` into a throwaway space, open it in the web app, check one Info sheet, then run the rest.
+

@@ -76,6 +76,7 @@ router.include_router(_onboarding.make_router(get_pg_conn=get_pg_conn, any_actor
 # migration 0006 executed as is (spaces.ensure_spaces_tables), only
 # if the database does not already have it.
 import spaces as _spaces_api  # noqa: E402
+import project_storage_sync as _pss  # noqa: E402
 
 def _list_space_memories(scope: str, limit: int) -> List[Dict[str, Any]]:
     res = memory.get_all(filters={"user_id": scope}, top_k=limit)
@@ -89,7 +90,9 @@ def _list_space_memories(scope: str, limit: int) -> List[Dict[str, Any]]:
 _spaces_router = _spaces_api.make_router(
     get_store=lambda: _space_store, any_actor=any_actor, admin_only=admin_only,
     get_registry=lambda: registry(), refresh=lambda: _refresh_registry(),
-    list_memories=_list_space_memories, require_service=require_service)
+    list_memories=_list_space_memories, require_service=require_service,
+    # SPEC 1001 P2: a member change re-derives the Files grants of the project's linked folders (flag PROJECT_STORAGE_REFS, off)
+    members_changed=_pss.make_hook(lambda: _space_store))
 router.include_router(_spaces_router)
 
 # First-class projects (SPEC §51): a container in a space, optional

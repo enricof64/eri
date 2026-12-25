@@ -147,6 +147,7 @@ function expand(lit) {
 // in another. Key: file → [literal prefix, side]. A new indirect literal must
 // be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
 const INDIRECT = {
+  'js/settings/search-gateway.js': [['/v1/app/search/gateway', 'assist']],   // ERI Search settings: administrator, proxied by brain-assist
   'js/finance/client.js': [['/v1/app/approvals/', 'assist']],      // SPEC §919: the approval the Data tab waits for
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
@@ -206,6 +207,8 @@ const SAMPLES = {
   'js/finance/contract.js': ['status', 'overview', 'net-worth', 'allocation', 'accounts', 'accounts/0b1f3c9a-1234-4abc-8def-0123456789ab/investment',
     'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget',
     'envelopes', 'daily-spend', 'waterfall', 'transfers', 'subscriptions', 'affordability', 'daily-spend/day', 'plan/prepare', 'plan/write', 'plan/setting',
+    // the cash-flow reads, the person's own plan switches and the household split: the 2026-12-25 `part_off` bug (404 at nginx, never reached brain-assist)
+    'native/plan/setting', 'native/institutions', 'household/split', ...['status', 'spendable', 'forecast', 'reserves', 'recurring', 'occurrences', 'roles', 'transfers', 'period', 'allocation', 'report'].map(c => `cashflow/${c}`),
     // SPEC 922 and 926: the assets, the stakes and the entities (reads), and the person's own direct edits (POST)
     'liabilities', 'assets', 'assets/ast_1', 'assets/ast_1/valuations', 'assets/ast_1/profitability', 'assets/ast_1/transactions', 'assets/ast_1/documents', 'assets/ast_1/stake',
     'assets/ast_1/shareholder-loans', 'assets/reconciliation', 'assets/providers', 'assets/resolve', 'assets/household', 'assets/prepare', 'assets/write',
@@ -483,4 +486,53 @@ test('SPEC §863: the share card routes pass nginx, nothing next to them does', 
     'share/drafts/0123abcd/files/0/original', 'share/drafts/0123abcd/files/x/thumb', 'share/drafts/0123abcd/select/x']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
+});
+
+test('2026-12-25: EVERY read of the Finance contract passes nginx (the generic check above needs only one sample per file to pass)', () => {
+  const re = allowRegex();
+  const src = readFileSync(join(DASH, 'js/finance/contract.js'), 'utf8');
+  const block = /const ALLOWED = \{([\s\S]*?)\n\};/.exec(src);
+  assert.ok(block, 'the ALLOWED table of contract.js moved: update this test');
+  const names = [...block[1].matchAll(/^\s*(?:'([^']+)'|([a-z-]+)):/gm)].map(m => m[1] || m[2]);
+  assert.ok(names.includes('native/plan/setting') && names.length > 30, `only ${names.length} reads found: the extractor is broken`);
+  const blocked = names.filter(n => !re.test('/assist/v1/finance/view/' + n) || !nginxFinance('GET', '/assist/v1/finance/view/' + n));
+  assert.deepEqual(blocked, [], 'blocked by nginx.conf (the screen would show «part not active», a 404 that never reaches brain-assist):\n' + blocked.join('\n'));
+});
+
+// nginx picks an exact `location =` first, then the FIRST matching regex location in file order; `limit_except M { deny all; }` lets ONLY M (and HEAD with GET) through.
+function finLocations() {
+  const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
+  const out = [];
+  for (const m of conf.matchAll(/location (=|~) (?:"([^"]*)"|(\/assist\/v1\/finance\/view\/\S*)) \{([\s\S]*?)\n    \}/g)) {
+    const pat = m[2] || m[3];
+    if (!pat.includes('/assist/v1/') || !pat.includes('finance/view')) continue;
+    const lim = /limit_except ([A-Z ]+)\{/.exec(m[4]);
+    out.push({ exact: m[1] === '=', pat, rx: m[1] === '=' ? null : new RegExp(m[2]), allow: lim ? new Set([...lim[1].trim().split(/\s+/), ...(lim[1].includes('GET') ? ['HEAD'] : [])]) : null, body: /client_max_body_size (\S+);/.exec(m[4])?.[1] });
+  }
+  return out;
+}
+function nginxFinance(method, path) {
+  const locs = finLocations();
+  const hit = locs.find(l => l.exact && l.pat === path) || locs.find(l => !l.exact && l.rx.test(path));
+  return hit && (!hit.allow || hit.allow.has(method)) ? hit : null;
+}
+
+test('2026-12-25: EVERY write of the Finance contract passes nginx with its own method (bank link, sync, connections, statement, household, plan, assets)', () => {
+  const src = readFileSync(join(DASH, 'js/finance/contract.js'), 'utf8');
+  const posts = /export const POSTS = \{([\s\S]*?)\};/.exec(src)[1];
+  const writes = /export const WRITES = \{([^}]*)\}/.exec(src)[1];
+  const keys = t => [...t.matchAll(/(?:'([^']+)'|\b([a-z-]+)):\s*\[/g)].map(m => m[1] || m[2]);
+  const calls = [
+    ...keys(posts).map(k => ['POST', k]), ...keys(writes).map(k => ['PUT', k]),
+    ...['prepare', 'write'].map(k => ['POST', 'assets/' + k]),
+    ['GET', 'link/0123456789abcdef0123456789abcdef'],
+    ['PUT', 'household/split/settings'], ['POST', 'household/split/settings/agree'], ['PUT', 'household/split/income'], ['POST', 'household/common'],
+    ['DELETE', 'household/common/12'], ['POST', 'household/split/settle'], ['DELETE', 'household/split/settle/7'], ['PUT', 'household/consent'],
+  ];
+  assert.ok(calls.some(c => c[1] === 'connections/remove') && calls.some(c => c[1] === 'statement') && calls.some(c => c[1] === 'plan/setting'), 'the extractor lost a write: update this test');
+  const blocked = calls.filter(([m, p]) => !nginxFinance(m, '/assist/v1/finance/view/' + p)).map(([m, p]) => `${m} ${p}`);
+  assert.deepEqual(blocked, [], 'blocked by nginx.conf (404/405 before brain-assist):\n' + blocked.join('\n'));
+  assert.equal(nginxFinance('POST', '/assist/v1/finance/view/statement').body, '6m');
+  assert.equal(nginxFinance('POST', '/assist/v1/finance/view/overview'), null, 'a read path must not accept writes');
+  assert.equal(nginxFinance('POST', '/assist/v1/finance/view/portfolio/activities'), null, 'not part of the contract: stays closed');
 });

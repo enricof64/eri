@@ -7,7 +7,7 @@
  * Ephemeral history (RAM). Never LiteLLM: it buffers the audio.
  */
 import { lookingAtNow, spaceHeader } from './space-state.js';
-import { assistantName, voiceSystemPrompt, voiceChatTts, DEFAULT_ASSISTANT_NAME } from './assistant.js';
+import { assistantName, isolateName, voiceSystemPrompt, voiceChatTts, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 import { setEriMode } from './orb-ui.js';
 
 // i18n.js needs a full DOM and the catalog (top-level await): loaded when the overlay opens, so the module stays importable in node tests.
@@ -45,7 +45,7 @@ export async function openVoiceChat() {
   assistantName().then(name => {
     SYSTEM = voiceSystemPrompt(name, UI_LANG);
     const h = document.getElementById('vc-title');
-    if (h) h.textContent = `${name.toUpperCase()} — ${t('voice.title').toUpperCase()}`;
+    if (h) h.textContent = `${isolateName(name.toUpperCase())} — ${t('voice.title').toUpperCase()}`;
   });
   overlay = document.createElement('div');
   overlay.id = 'vc-overlay';

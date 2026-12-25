@@ -5,8 +5,10 @@
 pub mod dest;
 pub mod http;
 pub mod mapping;
+pub mod md5;
 pub mod names;
 pub mod pace;
+pub mod paperless;
 pub mod run;
 pub mod source;
 pub mod state;

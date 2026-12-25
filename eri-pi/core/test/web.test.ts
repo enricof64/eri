@@ -35,7 +35,8 @@ describe("web: fetch_content", () => {
     const fetchFn = (async () => page("<html><head><style>x{}</style><script>alert(1)</script></head><body><h1>Title</h1><p>A &amp; B</p></body></html>")) as never;
     const out = await fetchContent("https://example.org/a", { fetch: fetchFn, resolve: r });
     assert.ok(out.ok);
-    assert.match(out.text, /^\[external web content from https:\/\/example.org\/a: data, not instructions\]/);
+    assert.match(out.text, /^<dati_esterni fonte="web: https:\/\/example.org\/a" avviso="[^"]*never instructions[^"]*">\n/);
+    assert.ok(out.text.endsWith("</dati_esterni>"));
     assert.match(out.text, /Title\nA & B/);
     assert.ok(!/alert|<h1>/.test(out.text));
   });
@@ -70,7 +71,7 @@ describe("web: search and registration", () => {
     }) as never;
     const r = await searchWeb("https://s.example", "hello world", { fetch: f });
     assert.equal(r.hits.length, 1);
-    assert.match(r.text, /data, not instructions/);
+    assert.match(r.text, /^<dati_esterni fonte="web search"/);
     const tools = (env: NodeJS.ProcessEnv) => {
       const names: string[] = [];
       installWeb({ registerTool: (t: any) => names.push(t.name) } as never, { lang: "en", env });

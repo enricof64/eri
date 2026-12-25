@@ -146,6 +146,11 @@ class Settings:
     # bearer (CODE_MCP_TOKEN_FILE on the proxy, never on the runner side)
     mcp_brain_url: str = ""
     mcp_coding_url: str = ""
+    # Brain MCP in sandbox sessions (docs/operate/code-brain-mcp.md). True = as always; False = only the sessions of
+    # the host projects (CODE_HOST_PROJECTS) get it, every other session is written the Coding MCP alone
+    brain_mcp_in_sandbox: bool = True
+    # Coding MCP scoped to the session's own project (docs/operate/code-coding-scope.md): the project goes into the token
+    coding_scope: bool = False
     pi_extra_dir: str = ""
     # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
     auto_max_wall_s: float = 0.0        # total agent time per session
@@ -208,8 +213,8 @@ class Settings:
     # SPEC §25.22: the server tools are on from the start in every personal
     # session of a person who may turn them on (0 = the §27.9 on-request flow)
     host_default_on: bool = True
-    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-docker-proxy",
-                                             "brain-assist", "llama-swap", "litellm")
+    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-gateway",
+                                             "code-docker-proxy", "brain-assist", "llama-swap", "litellm")
     # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
     # in it (mounted at the same path in the runner); the age of an
     # «abbandonato» fork; the wait after the last activity before a git-only
@@ -347,6 +352,8 @@ class Settings:
             full_access_owner=e.get("CODE_FULL_ACCESS_OWNER", "owner").strip() or "owner",
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
+            coding_scope=e.get("CODE_CODING_MCP_SCOPE", "") in ("1", "true", "yes"),
+            brain_mcp_in_sandbox=e.get("CODE_BRAIN_MCP_IN_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
             auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
             auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 0),
@@ -381,7 +388,7 @@ class Settings:
             known_hosts=tuple(x.strip().lower() for x in e.get("CODE_KNOWN_HOSTS", "").split(",") if x.strip()),
             exfil_download_hosts=netguard.parse_hosts(e.get("CODE_EXFIL_DOWNLOAD_HOSTS")),
             protected_containers=tuple(x.strip() for x in e.get(
-                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-docker-proxy,brain-assist,"
+                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-gateway,code-docker-proxy,brain-assist,"
                 "llama-swap,litellm").split(",") if x.strip()),
             forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
                                     if x.strip().startswith("/")),

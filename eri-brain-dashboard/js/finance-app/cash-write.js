@@ -9,7 +9,7 @@
 
 /** The operations this layer may call (the proxy knows the same list; an unknown name is refused before any request). */
 export const CASH_OPS = ['role_set', 'role_clear', 'income_confirm', 'income_clear', 'pair_confirm', 'pair_clear', 'occurrence_set', 'recurring_set', 'reserve_set',
-  'earmark_set', 'goal_contribution_set', 'debt_terms_set'];
+  'earmark_set', 'goal_contribution_set', 'debt_terms_set', 'allocation_set', 'allocation_reduce'];
 
 /** What went wrong, as a stable word: `cards` (the person asked for a phone approval for every change), `stale` (the data moved), `invalid`, `off`, `error`. */
 export function writeFailure(e) {
