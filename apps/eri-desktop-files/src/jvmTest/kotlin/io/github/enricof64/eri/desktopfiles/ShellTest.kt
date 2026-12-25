@@ -94,10 +94,10 @@ class ShellTest {
         val t = MacTexts.ENGLISH
         val bin = File(d, "eri-sync").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
         val ok = SyncEngine(SyncRegistry(File(d, "f.json"))) { bin }
-        assertNull(syncBlocker(MacConfig("http://h:1", null, "erif_x"), t, ok))
+        assertNull(syncBlocker(MacConfig("https://h:1", null, "erif_x"), t, ok))
         assertNull(syncBlocker(MacConfig("https://h", null, "erif_x"), t, ok), "https is fine now")
-        assertEquals(t.needsDeviceToken, syncBlocker(MacConfig("http://h:1", null, "eri-token"), t, ok))
-        assertEquals(t.engineMissing, syncBlocker(MacConfig("http://h:1", null, "erif_x"), t, SyncEngine(SyncRegistry(File(d, "g.json"))) { null }))
+        assertEquals(t.needsDeviceToken, syncBlocker(MacConfig("https://h:1", null, "eri-token"), t, ok))
+        assertEquals(t.engineMissing, syncBlocker(MacConfig("https://h:1", null, "erif_x"), t, SyncEngine(SyncRegistry(File(d, "g.json"))) { null }))
         assertEquals(t.demoNoSync, syncBlocker(null, t, ok))
         assertNotNull(MacTexts.forLocale(java.util.Locale.ITALY).title)
         d.deleteRecursively()

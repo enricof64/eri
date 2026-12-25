@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `eri-sync`: keep ONE local folder in step with a space of a running eri-files-server.
 //!
-//!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
+//!     eri-sync init   --dir D --url https://host:8795 --space NAME --token-file F | --token-keychain-account A [--token-keychain-service S] [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
 //!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
@@ -15,7 +15,9 @@
 //! `--confirm-mass-delete`.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
-use eri_sync_fs::app::{Config, Session, init, load_config, read_status, wait};
+use eri_sync_fs::app::{
+    Config, KeychainRef, Session, init, keychain_token, load_config, read_status, wait,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -65,18 +67,34 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
     match cmd {
         "init" => {
             let d = dir(a)?;
-            let token = std::fs::read_to_string(arg(a, "token-file").ok_or(
-                "--token-file is required (the token is never taken from the command line)",
-            )?)
-            .map_err(|e| e.to_string())?
-            .trim()
-            .to_owned();
+            let keychain = arg(a, "token-keychain-account").map(|account| KeychainRef {
+                service: arg(a, "token-keychain-service").unwrap_or_else(|| "ERI Files".into()),
+                account,
+            });
+            let token = match &keychain {
+                // the secret stays in the Keychain: the file holds only where to find it (and it must be readable now)
+                Some(r) => {
+                    keychain_token(r)?;
+                    String::new()
+                }
+                None => std::fs::read_to_string(arg(a, "token-file").ok_or(
+                    "--token-file is required (the token is never taken from the command line)",
+                )?)
+                .map_err(|e| e.to_string())?
+                .trim()
+                .to_owned(),
+            };
             let device = arg(a, "device")
                 .unwrap_or_else(|| std::env::var("HOSTNAME").unwrap_or_else(|_| "device".into()));
+            let url = arg(a, "url").ok_or("--url is required")?;
+            if let Some(why) = eri_sync_fs::http::plain_http_refused(&url) {
+                return Err(why);
+            }
             let c = Config {
-                url: arg(a, "url").ok_or("--url is required")?,
+                url,
                 space: arg(a, "space").ok_or("--space is required")?,
                 token,
+                token_keychain: keychain,
                 device,
                 first_sync: flag(a, "adopt"),
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),

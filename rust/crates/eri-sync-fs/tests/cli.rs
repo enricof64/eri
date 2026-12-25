@@ -691,3 +691,69 @@ fn a_file_still_being_written_waits_and_goes_up_once_it_has_been_quiet() {
         Some(&Some(b"still arriving".to_vec()))
     );
 }
+
+#[test]
+fn a_token_from_the_keychain_is_used_and_never_written_back_into_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Server::start();
+    let work = tmp("kc");
+    // a stand-in for /usr/bin/security that knows the one account
+    let sec = work.join("security");
+    std::fs::write(
+        &sec,
+        format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -a ] && a=\"$2\"; shift; done\n[ \"$a\" = sync-1 ] && echo '{}' && exit 0\nexit 44\n",
+            s.token
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&sec, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = work.join("folder");
+    let o = Command::new(SYNC)
+        .args(["init", "--dir"])
+        .arg(&dir)
+        .args([
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+            "--device",
+            "dev",
+            "--adopt",
+        ])
+        .args(["--token-keychain-account", "sync-1"])
+        .env("ERI_SYNC_SECURITY_BIN", &sec)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let f = Folder { dir: dir.clone() };
+    f.write("a.txt", "from the keychain");
+    for i in 0..30 {
+        let o = Command::new(SYNC)
+            .args(["once", "--dir"])
+            .arg(&dir)
+            .env("ERI_SYNC_SECURITY_BIN", &sec)
+            .output()
+            .unwrap();
+        if o.status.code() == Some(0) {
+            break;
+        }
+        assert!(
+            i < 29,
+            "never converged: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(
+        s.tree(),
+        f.tree(),
+        "the server accepted the token the Keychain gave"
+    );
+    // the first sync cleared `first_sync` by saving the configuration again: the token must not have come back into it
+    let cfg = std::fs::read_to_string(dir.join(".eri-sync/config.json")).unwrap();
+    assert!(!cfg.contains(&s.token), "{cfg}");
+    assert!(cfg.contains("\"first_sync\": false"), "{cfg}");
+    assert!(cfg.contains("sync-1"), "{cfg}");
+    let _ = std::fs::remove_dir_all(&work);
+}
