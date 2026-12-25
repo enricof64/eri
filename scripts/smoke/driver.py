@@ -119,7 +119,10 @@ s, hd, d = req("GET", f"{SHARE}/files/{lid}/zip", ck)
 step("gateway: zip download", s == 200 and d[:2] == b"PK", f"status {s}")
 
 s, hd, d = req("POST", f"{SHARE}/files/{lid}/unlock", {"Content-Type": "application/x-www-form-urlencoded"}, b"password=wrong-guess-000000")
-step("gateway: a wrong password does not open it", s != 303 and "set-cookie" not in hd, f"status {s}")
+# a wrong password is answered with a redirect back to the form (Post/Redirect/Get) or an error page: never with a session cookie
+step("gateway: a wrong password does not open it", s in (200, 303, 401, 403, 429) and "set-cookie" not in hd, f"status {s}")
+s, hd, d = req("GET", f"{SHARE}/files/{lid}/f/0")
+step("gateway: and the file still does not download without the session", s != 200, f"status {s}")
 
 # ---- Report -> hold -> release --------------------------------------------------------------------------------------
 s, hd, d = req("POST", f"{SHARE}/files/{lid}/report", {"Content-Type": "application/x-www-form-urlencoded"}, b"")
