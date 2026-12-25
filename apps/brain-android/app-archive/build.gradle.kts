@@ -68,6 +68,10 @@ dependencies {
     implementation(project(":core:network"))
 
     implementation(libs.kotlinx.coroutines.android)
+    // the periodic sync pass (SyncWorker)
+    implementation(libs.androidx.work.runtime.ktx)
+    // the pass config and the status are JSON (its `api` comes through :core:files, named here because this module uses it directly)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
