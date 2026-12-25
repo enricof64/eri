@@ -26,6 +26,7 @@ All three return `ok` and do nothing while `FILING_MODE=off`, or for a person wh
   nothing on a quiet day. At most 3 cards a day are open; the rest wait for the weekly session.
 * **The weekly session** (Sunday morning by default, 5 minutes with a timer): waiting cards, then groups of the same kind (one tap, every item listed with its
   fingerprint), at most two rule questions, at most one audit batch. **Renames happen only here.** It stops at the limit with a sentence and a count.
+* **On the web** (Files > *To tidy*, shown only where the filer is on): the cards one at a time (*Yes, put it there*, *Another place* with the folders of the policy only, *Never move it* = the server's `keep`, *Later*) and the weekly session with its timer. A warned document needs the explicit *anyway* tick before anything moves.
 * **Stop**: `POST /v1/filing/stop` (the phrase «smetti di archiviare» in chat or voice, after a one-line confirmation) turns the filer off. It never undoes.
 
 ## On the phone

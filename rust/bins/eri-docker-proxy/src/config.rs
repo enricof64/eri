@@ -20,6 +20,8 @@ pub struct Config {
     /// any digest); otherwise an exact match.
     pub images: Vec<String>,
     pub networks: Vec<String>,
+    /// DNS server addresses a create may name (`--dns`): exactly one of them, or none. Empty = `Dns` is refused.
+    pub dns: Vec<String>,
     pub bind_roots: Vec<String>,
     pub label: String,
     pub max_memory: i128,
@@ -49,6 +51,7 @@ impl Default for Config {
             socket_gid: None,
             images: vec![],
             networks: vec!["code-sandbox".into()],
+            dns: vec![],
             bind_roots: vec![],
             label: "eri.code.session".into(),
             max_memory: 8 * 1024 * 1024 * 1024,
@@ -346,6 +349,7 @@ impl Config {
                 "DOCKER_PROXY_NETWORKS",
                 if isolated { "" } else { "code-sandbox" },
             )),
+            dns: csv(&get("DOCKER_PROXY_DNS", "")),
             bind_roots: csv(&get("DOCKER_PROXY_BIND_ROOTS", ""))
                 .into_iter()
                 .map(|r| r.trim_end_matches('/').to_string())

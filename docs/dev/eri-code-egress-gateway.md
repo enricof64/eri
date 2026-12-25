@@ -44,6 +44,8 @@ second, independent layer); changing what the egress proxy does for model and MC
 
 - **Network `code-sandbox-gw`**: `internal`, fixed subnet. Peers: the sandboxes, `code-gateway`, `code-egress`.
   A new network, not a flip of `code-sandbox`: rollback is a setting, not network surgery.
+- **Control network `code-gateway-ctl`**: internal, peers: the runner and the gateway only. The runner asks
+  `/health` there at every sandbox start. The sandboxes are not on it.
 - **`code-gateway`** (own image, standard library only, no capability, read-only root, own HMAC key):
   1. *CONNECT-only HTTP proxy.* Plain-HTTP forwarding is refused. For `CONNECT host:port`: the name must be a DNS
      name (IP literals in any spelling are refused), in the allowlist, on an allowed port (443 by default); it is
@@ -81,7 +83,8 @@ the rest.
 With the flag on, for a full-access session the runner: starts the sandbox on `code-sandbox-gw`; mints a gateway token
 for the session (same lifetime as the session's egress token); sets `HTTPS_PROXY`/`https_proxy` to the gateway with the
 token, and `NO_PROXY` to the egress proxy so model and MCP traffic stays direct; points the sandbox's DNS at the
-gateway address. Tools that honour the proxy variables (git, pip, npm, cargo, go, curl) work for allowlisted hosts.
+gateway address. The egress proxy is referred to by address on that network (the sandbox's DNS server answers
+allowlisted names only, so the proxy's name would not resolve). Tools that honour the proxy variables (git, pip, npm, cargo, go, curl) work for allowlisted hosts.
 Everything else (a script opening a raw socket, a tool that ignores the variables) finds no route.
 
 ## 6. Runner behaviour (PR 2)
@@ -94,7 +97,8 @@ Everything else (a script opening a raw socket, a tool that ignores the variable
 | full access, `CODE_GATEWAY` off | not internal (unchanged) |
 | full access, `CODE_GATEWAY` on | the gateway network is internal **and** the gateway answers `/health` |
 
-It fails closed with its own error code and never falls back to the open network. The egress self-test flips in
+It fails closed (the existing «sandbox network» error of the apps, with a message that names the gateway) and never
+falls back to the open network. The egress self-test flips in
 gateway mode: direct internet must be unreachable, a tunnel to an allowlisted host must open, a tunnel to an unlisted
 host and to a private address must be denied. The docker proxy gains one permitted `HostConfig.Dns` value: exactly the
 configured gateway address (nothing else).

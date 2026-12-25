@@ -75,7 +75,7 @@ Connect a profile to start.</string>
     <string name="chat_voice_speaking">Speaking</string>
     <string name="chat_voice_error">The voice is not available right now.</string>
     <string name="chat_voice_interrupted">Paused: the phone is using the audio.</string>
-    <string name="chat_voice_denied">Allow the microphone in Settings to talk to ERI.</string>
+    <string name="chat_voice_denied">Allow the microphone in Settings to talk to %1$s.</string>
     <string name="chat_voice_talk">Talk</string>
     <string name="chat_voice_mute">Mute the microphone</string>
     <string name="chat_voice_unmute">Unmute the microphone</string>

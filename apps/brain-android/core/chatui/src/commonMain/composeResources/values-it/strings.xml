@@ -75,7 +75,7 @@ Collega un profilo per iniziare.</string>
     <string name="chat_voice_speaking">Sto parlando</string>
     <string name="chat_voice_error">La voce non è disponibile in questo momento.</string>
     <string name="chat_voice_interrupted">In pausa: il telefono sta usando l'audio.</string>
-    <string name="chat_voice_denied">Consenti il microfono nelle Impostazioni per parlare con ERI.</string>
+    <string name="chat_voice_denied">Consenti il microfono nelle Impostazioni per parlare con %1$s.</string>
     <string name="chat_voice_talk">Parla</string>
     <string name="chat_voice_mute">Silenzia il microfono</string>
     <string name="chat_voice_unmute">Riattiva il microfono</string>

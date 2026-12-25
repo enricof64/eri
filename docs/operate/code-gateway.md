@@ -31,6 +31,12 @@ normal network and rely on the approval policy alone.
 4. Apply the network block and switch the runner over together (see "Rollout and rollback" in the design document; the block belongs to whoever owns the host firewall, and is applied with the owner's go). Switch the runner over (needs the runner release that supports it): set `CODE_GATEWAY=1` in `.env` and recreate
    `code-runner`. Run the egress self-test of the runner, then open a session and try a clone and a package install.
 
+## Existing installations: one check before pulling the compose file
+
+The overlay now also defines the internal `code-sandbox-gw` network and attaches `code-egress` to it (fixed
+address), even when the gateway profile is off. If the default subnet (`172.29.240.0/24`) is already used on your host, set `CODE_GATEWAY_SUBNET`, <!-- privacy-guard: allow (example default) -->
+`CODE_GATEWAY_IP` and `CODE_GATEWAY_EGRESS_IP` in `.env` first, or compose will fail to create the network.
+
 ## Turn it off (rollback)
 
 Set `CODE_GATEWAY=0` (or remove it) and recreate `code-runner`. New sessions use the previous network again. The

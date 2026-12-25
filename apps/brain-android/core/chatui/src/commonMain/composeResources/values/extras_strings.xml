@@ -13,7 +13,7 @@
     <string name="feedback_title">What is wrong with this answer?</string>
     <string name="feedback_note_label">What is wrong? (optional)</string>
     <string name="feedback_note_placeholder">E.g.: the value is not the document's</string>
-    <string name="feedback_intro">ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket.</string>
+    <string name="feedback_intro">%1$s re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket.</string>
     <string name="feedback_send">Send</string>
     <string name="feedback_pending">Analysing: this can take a minute. Close this and open it again later to read the diagnosis.</string>
     <string name="feedback_failed">The diagnosis failed: send it again.</string>
