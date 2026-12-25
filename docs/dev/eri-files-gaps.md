@@ -32,7 +32,7 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Dry-run-first WebDAV import, modification times kept | done | needs a server newer than #398 |
 | A remote href ending in `/..` | in review | #510 (skipped, depth cap 64) |
 | A future or negative remote mtime | in review | #510 (clamped) |
-| Plain `http://` with Basic auth | missing | should warn or refuse unless told |
+| Plain `http://` with Basic auth | done | refused off this machine unless `--allow-plain-http`; `localhost` and loopback stay fine |
 
 ## Sync engine and clients
 
@@ -42,9 +42,9 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Mac app (folder sync, no Finder integration) | partial | a File Provider (M3) has no Swift code; needs a Mac session |
 | Mac token also stored in `.eri-sync/config.json` | partial | mode 0600; documented trade-off, the agent should read the Keychain |
 | Desktop: Windows and Linux clients | missing | the engine is portable, no shell exists |
-| Pull: a list of 50 files or fewer that comes back empty deletes the local mirror | missing | only unmodified files, the server keeps them |
-| Two concurrent fetches to one target share one part file | missing | hash check keeps it safe, the second fails |
-| Mac and the Rust transport accept `http://` anywhere | partial | iOS and Android do not |
+| Pull: an empty list never wipes the mirror | done | the mass-delete guard now also trips when the server lists nothing; `--confirm-mass-delete` to go on |
+| Concurrent fetches to one target | done | each fetch has its own `.eri-part` file, created exclusively |
+| Mac and the Rust transport accept `http://` anywhere | done | `HttpTransport::new` takes `http://` only for localhost and loopback addresses |
 
 ## Apps
 

@@ -34,6 +34,7 @@ const USAGE: &str = "usage: eri-files-migrate <run|verify> --mapping FILE --stat
   --sample N | --full     verify: how many copied files to read back (default 50) or all
   --report-file FILE      per-path detail (names!), mode 0600
   --ca-file FILE          an extra certificate authority (PEM) for https
+  --allow-plain-http      send the source password over http:// to another machine (refused by default; https or localhost needed)
 
 Secrets only through the environment or a file: ERI_MIGRATE_SOURCE_USER, ERI_MIGRATE_SOURCE_PASSWORD[_FILE],
 ERI_MIGRATE_DEST_TOKEN[_FILE] (a device token, erif_...), ERI_MIGRATE_CA_FILE.";
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
     let mut opts = Options::default();
     let mut excludes: Vec<String> = Vec::new();
     let mut quiet = None;
+    let mut allow_plain = false;
     while let Some(a) = args.next() {
         let mut val = |name: &str| args.next().ok_or_else(|| format!("missing_value_{name}"));
         let r: Result<(), String> = (|| {
@@ -70,6 +72,7 @@ fn main() -> ExitCode {
                 "--report-file" => report_file = Some(PathBuf::from(val("report")?)),
                 "--ca-file" => ca = Some(PathBuf::from(val("ca")?)),
                 "--apply" => opts.apply = true,
+                "--allow-plain-http" => allow_plain = true,
                 "--update" => opts.update = true,
                 "--full" => opts.full = true,
                 "--keep-reserved" => opts.rules.portable = false,
@@ -133,7 +136,7 @@ fn main() -> ExitCode {
         (None, Ok(None)) => Auth::None,
         _ => return fail("source_user_and_password_go_together"),
     };
-    let src = match Client::new(&source, auth, &ca_pem) {
+    let src = match Client::new_allowing_plain(&source, auth, &ca_pem, allow_plain) {
         Ok(c) => Source::new(c),
         Err(e) => return fail(&format!("source_{}", e.0)),
     };
@@ -143,10 +146,12 @@ fn main() -> ExitCode {
         eri_config::secret(&env, "ERI_MIGRATE_DEST_TOKEN"),
     ) {
         (_, Err(e)) => return fail(&format!("{}_unreadable", e.key.to_lowercase())),
-        (Some(u), Ok(Some(t))) => match Client::new(u, Auth::bearer(&t), &ca_pem) {
-            Ok(c) => Some(Dest::new(c)),
-            Err(e) => return fail(&format!("dest_{}", e.0)),
-        },
+        (Some(u), Ok(Some(t))) => {
+            match Client::new_allowing_plain(u, Auth::bearer(&t), &ca_pem, allow_plain) {
+                Ok(c) => Some(Dest::new(c)),
+                Err(e) => return fail(&format!("dest_{}", e.0)),
+            }
+        }
         (None, _) | (_, Ok(None)) => None,
     };
     let write_state = cmd == "run" && opts.apply;

@@ -49,6 +49,8 @@ Only through the environment or files, never on the command line:
 | `ERI_MIGRATE_DEST_TOKEN` or `ERI_MIGRATE_DEST_TOKEN_FILE` | a device token made for this job: `eri-files device-add --name migration --scope <scope>`; revoke it at the end (`DELETE /v1/files/devices/<id>`) |
 | `ERI_MIGRATE_CA_FILE` | a PEM file with an extra certificate authority, for a source behind a private CA |
 
+The source password is never sent over plain `http://` to another machine: use `https://`, or pass `--allow-plain-http` knowing the password then crosses the network readable. `localhost` is always fine.
+
 The same `NAME` / `NAME_FILE` convention as every ERI service. `https://` goes through rustls with the built-in public roots; the certificate name is always checked.
 
 ## The mapping file
