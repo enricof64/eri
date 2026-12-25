@@ -173,7 +173,7 @@ fn folder_of(
 ) -> Result<eri_files_core::Meta, ApiErr> {
     uid_of(uid)
         .and_then(|u| st.get_uid(&u).ok().flatten())
-        .filter(|m| m.space == space && m.is_dir && m.parent != 0)
+        .filter(|m| m.space == space && m.parent != 0)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))
 }
 
@@ -390,7 +390,7 @@ async fn shared(State(app): A, axum::Extension(pr): Pr) -> R {
                         .rights((acc.read, acc.write), &grants, g.item)
                         .unwrap_or((false, false));
                     let admin = st.can_manage_folder(false, &grants, g.item).unwrap_or(false);
-                    with_me.push(json!({"kind": "folder", "space": sp.name, "item": m.uid_string(), "name": m.name,
+                    with_me.push(json!({"kind": if m.is_dir { "folder" } else { "file" }, "space": sp.name, "item": m.uid_string(), "name": m.name,
                         "role": if admin { "admin" } else { role_of(r, w) }, "owner": sp.scope}));
                 }
             }
@@ -401,17 +401,20 @@ async fn shared(State(app): A, axum::Extension(pr): Pr) -> R {
                     by_me.push(json!({"kind": "space", "space": sp.name, "item": Value::Null, "name": sp.name,
                         "members": members.iter().map(|m| json!({"member": m.member, "role": m.role.as_str()})).collect::<Vec<_>>()}));
                 }
-                let mut folders: Vec<(String, String, Vec<Value>)> = Vec::new();
+                let mut folders: Vec<(String, String, Vec<Value>, bool)> = Vec::new();
                 for f in st.folder_shares(sp.id).unwrap_or_default() {
                     let uid = crate::api::uuid_str(&f.uid);
                     let entry = json!({"member": f.member.member, "role": f.member.role.as_str()});
-                    match folders.iter_mut().find(|(u, _, _)| *u == uid) {
-                        Some((_, _, v)) => v.push(entry),
-                        None => folders.push((uid, f.name.clone(), vec![entry])),
+                    match folders.iter_mut().find(|(u, _, _, _)| *u == uid) {
+                        Some((_, _, v, _)) => v.push(entry),
+                        None => {
+                            let dir = st.get(f.item).ok().flatten().map(|m| m.is_dir).unwrap_or(true);
+                            folders.push((uid, f.name.clone(), vec![entry], dir))
+                        }
                     }
                 }
-                for (uid, name, members) in folders {
-                    by_me.push(json!({"kind": "folder", "space": sp.name, "item": uid, "name": name, "members": members}));
+                for (uid, name, members, dir) in folders {
+                    by_me.push(json!({"kind": if dir { "folder" } else { "file" }, "space": sp.name, "item": uid, "name": name, "members": members}));
                 }
             }
         }
