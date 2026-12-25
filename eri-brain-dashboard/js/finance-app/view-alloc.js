@@ -132,7 +132,7 @@ export function reportCardHtml(h, rep, part, ctx, windowMonths) {
   const best = rep.best
     ? `<p class="fa-report-best"><span class="fa-chip">${icon('check_circle')}${escHtml(h.t('finance.cash.report.best'))}</span> <b>${escHtml(monthLabel(h, rep.best.month))}</b> ${escHtml(h.t('finance.cash.report.best_kept', { amount: money(h, rep.best.kept) }))}</p>`
     : `<p class="fa-muted">${escHtml(h.t('finance.cash.report.no_best'))}</p>`;
-  const groups = rep.months.map(m => ({ label: h.f.monthYear(`${m.month}-01`).slice(0, 3), values: [m.income, m.bills + m.spending] }));
+  const groups = rep.months.map(m => ({ label: h.f.monthYear(`${m.month}-01`).slice(0, 3), values: [m.income / 100, (m.bills + m.spending) / 100] }));   // the model is in cents, the chart and its axis in currency units
   const svg = bars(groups, { width: chartWidth(ctx, true), height: 210, label: h.t('finance.cash.report.chart'), fmtY: v => axisLabel(h.f, v), ticks: 3 });
   const legend = legendHtml([{ label: h.t('finance.cash.report.col.in') }, { label: h.t('finance.cash.report.out') }], 'fa-b');
   const flag = m => (m.current ? h.t('finance.cash.report.current') : !m.full ? h.t('finance.cash.report.partial') : '');

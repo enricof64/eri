@@ -218,6 +218,16 @@ test('screen: the report names the best month, flags the partial ones, keeps the
   assert.ok(!/\d[\d.,]*\s?€|€\s?\d/.test(hidden), 'hidden amounts reach neither the text, the table nor the legend');
 });
 
+test('screen: the report chart axis is in currency units, not in cents', () => {
+  const part = { ok: { as_of: '2026-12-20', months: [{ month: '2026-11', full: true, current: false, in_cents: 25000000, bills_cents: 6000000, spending_cents: 9000000, kept_cents: 10000000, recurring_share_bp: 2400, set_aside_cents: null, by_envelope: [] }],
+    best_month: { month: '2026-11', kept_cents: 10000000 }, donut: { total_cents: 15000000, parts: [] } } };
+  const html = reportCardHtml(rc('en').h, reportModel(part.ok), part, rc('en'), 12);
+  const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>'));
+  const ticks = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(x => x[1]).join(' ');
+  assert.ok(ticks, 'the axis has labels');
+  assert.ok(!/\d\s?(M|Mln|Mio)\b/.test(ticks), `250 000 is not millions: ${ticks}`);
+});
+
 test('the report window is a read of its own and the demo window changes the months', async () => {
   const calls = [];
   const data = await flows.load(lc(mk(calls)));
