@@ -7,13 +7,19 @@
 //!   fsynced, and installed with one atomic `rename`; whatever it replaces is first hard-linked into
 //!   the sync trash (`.eri-sync/trash`), so a download never destroys a local byte;
 //! * `trash` moves into the same trash; nothing here ever unlinks user content;
+//! * a file is read only when it has settled: its mtime is older than `settle_secs` AND (size, mtime, inode) are the same as
+//!   the last time a scan saw it, in this process or an earlier one (`.eri-sync/seen.json`), so a download that stalls, or a
+//!   file copied in with an old preserved mtime that is still growing, is not read half-written;
+//! * names that match the ignore rules are listed (so the planner can tell an ignored file from a deleted one) but never
+//!   hashed;
 //! * a periodic scan is the truth; file system events (FSEvents, inotify) are only ever a hint that a
 //!   scan is due and are not used here at all.
 
+use eri_sync_core::ignore::IgnoreRules;
 use eri_sync_core::names::is_hidden;
 use eri_sync_core::transport::{FResult, FsErr, LocalFs, Staged};
 use eri_sync_core::types::{Hash, LocalEntry};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -22,11 +28,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SENTINEL: &str = ".eri-root";
 pub const AREA: &str = ".eri-sync";
+/// How long a file must have been quiet before it is read (see the module comment).
+pub const DEFAULT_SETTLE_SECS: i64 = 10;
+
+/// What a scan saw of a file: (size, mtime in ns, inode).
+type Seen = (u64, i64, u64);
 
 pub struct DirFs {
     pub root: PathBuf,
     /// A file whose mtime is newer than this many seconds is "still being written": not read yet.
     pub settle_secs: i64,
+    /// Names the sync never reads, uploads or deletes.
+    pub ignore: IgnoreRules,
+    /// What the previous scan saw (loaded from `.eri-sync/seen.json` by the first one).
+    seen: Option<BTreeMap<String, Seen>>,
+    /// Files the engine installed itself, as they were then (also across processes: `.eri-sync/seen.json`): not "being
+    /// written" by anybody else, so a download is not waited for as if somebody were still writing it.
+    own: BTreeSet<Seen>,
+    /// `own` as last saved.
+    own_saved: BTreeSet<Seen>,
     /// (path, size, mtime_ns, inode) -> hash, so a rescan of 10,000 unchanged files reads none of them.
     cache: BTreeMap<String, (u64, i64, u64, Hash)>,
     trash_n: u64,
@@ -66,7 +86,11 @@ impl DirFs {
     pub fn new(root: &Path) -> DirFs {
         DirFs {
             root: root.to_owned(),
-            settle_secs: 2,
+            settle_secs: DEFAULT_SETTLE_SECS,
+            ignore: IgnoreRules::default(),
+            seen: None,
+            own: BTreeSet::new(),
+            own_saved: BTreeSet::new(),
             cache: BTreeMap::new(),
             trash_n: 0,
         }
@@ -87,10 +111,22 @@ impl DirFs {
     fn entry(&mut self, rel: &str, md: &fs::Metadata, now: i64) -> FResult<LocalEntry> {
         let is_dir = md.is_dir();
         let mtime = md.mtime() * 1_000_000_000 + md.mtime_nsec();
+        if !is_dir && self.ignore.matches(rel) {
+            // listed, never read: what stalls or churns under an ignored name costs nothing
+            return Ok(LocalEntry {
+                path: rel.to_owned(),
+                is_dir,
+                hash: None,
+                size: md.len(),
+                mtime_ns: mtime,
+                fid: Some(md.ino()),
+                stable: true,
+            });
+        }
+        let key = (md.len(), mtime, md.ino());
         let (hash, size) = if is_dir {
             (None, 0)
         } else {
-            let key = (md.len(), mtime, md.ino());
             let hit = self
                 .cache
                 .get(rel)
@@ -106,7 +142,7 @@ impl DirFs {
             };
             (Some(h), md.len())
         };
-        let stable = is_dir || now - mtime > self.settle_secs * 1_000_000_000;
+        let stable = is_dir || self.settled(rel, key, now);
         Ok(LocalEntry {
             path: rel.to_owned(),
             is_dir,
@@ -116,6 +152,72 @@ impl DirFs {
             fid: Some(md.ino()),
             stable,
         })
+    }
+
+    /// Quiet for long enough, and the same as the last scan saw it (or put there by this process).
+    fn settled(&self, rel: &str, key: Seen, now: i64) -> bool {
+        // (by identity, not by name: a folder renamed after the download does not make its files "being written")
+        if self.own.contains(&key) {
+            return true;
+        }
+        now - key.1 > self.settle_secs * 1_000_000_000
+            && self.seen.as_ref().is_some_and(|m| m.get(rel) == Some(&key))
+    }
+
+    fn seen_path(&self) -> PathBuf {
+        self.area().join("seen.json")
+    }
+
+    /// The previous scan's observations: in memory, else the file an earlier process left.
+    fn load_seen(&mut self) {
+        if self.seen.is_none() {
+            type Saved = (BTreeMap<String, Seen>, BTreeSet<Seen>);
+            let (seen, own): Saved = fs::read(self.seen_path())
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
+                .unwrap_or_default();
+            self.seen = Some(seen);
+            self.own.extend(own);
+            // installs made since the last save (a pass cut short by the network never reached its next scan)
+            for line in fs::read_to_string(self.own_log())
+                .unwrap_or_default()
+                .lines()
+            {
+                let mut f = line.split(' ').map(str::parse::<i64>);
+                if let (Some(Ok(a)), Some(Ok(b)), Some(Ok(c))) = (f.next(), f.next(), f.next()) {
+                    self.own.insert((a as u64, b, c as u64));
+                }
+            }
+            self.own_saved = self.own.clone();
+        }
+    }
+
+    fn own_log(&self) -> PathBuf {
+        self.area().join("own.log")
+    }
+
+    /// One line per install, appended at once: cheap, and survives a process that ends before its next scan.
+    fn note_own(&self, k: Seen) {
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.own_log())
+        {
+            let _ = writeln!(f, "{} {} {}", k.0, k.1, k.2);
+        }
+    }
+
+    fn save_seen(&self, now_seen: &BTreeMap<String, Seen>) {
+        let p = self.seen_path();
+        let tmp = p.with_extension("json.tmp");
+        // best effort: a write that fails only costs one more scan before a file counts as settled
+        if let Ok(b) = serde_json::to_vec(&(now_seen, &self.own))
+            && fs::create_dir_all(self.area()).is_ok()
+            && fs::write(&tmp, b).is_ok()
+        {
+            let _ = fs::rename(tmp, p);
+            let _ = fs::remove_file(self.own_log());
+        }
     }
 
     fn trash_slot(&mut self) -> PathBuf {
@@ -205,6 +307,13 @@ impl Staged for DirStaged<'_> {
         }
         let md = fs::symlink_metadata(self.fs.abs(&self.rel)).map_err(|e| map_io(&e))?;
         let (rel, now) = (self.rel.clone(), now_ns());
+        let k = (
+            md.len(),
+            md.mtime() * 1_000_000_000 + md.mtime_nsec(),
+            md.ino(),
+        );
+        self.fs.own.insert(k);
+        self.fs.note_own(k);
         self.fs.entry(&rel, &md, now)
     }
 
@@ -218,10 +327,12 @@ impl LocalFs for DirFs {
         if !self.root.join(SENTINEL).is_file() {
             return Err(FsErr::RootMissing);
         }
+        self.load_seen();
         let now = now_ns();
         let mut out = Vec::new();
         let mut stack = vec![String::new()];
         let mut seen = std::collections::BTreeSet::new();
+        let mut observed: BTreeMap<String, Seen> = BTreeMap::new();
         while let Some(dir) = stack.pop() {
             let rd = match fs::read_dir(self.abs(&dir)) {
                 Ok(r) => r,
@@ -252,12 +363,22 @@ impl LocalFs for DirFs {
                     continue;
                 }
                 if let Ok(le) = self.entry(&rel, &md, now) {
+                    if !le.is_dir {
+                        observed.insert(rel.clone(), (le.size, le.mtime_ns, md.ino()));
+                    }
                     seen.insert(rel);
                     out.push(le);
                 }
             }
         }
         self.cache.retain(|k, _| seen.contains(k));
+        let live: BTreeSet<Seen> = observed.values().copied().collect();
+        self.own.retain(|k| live.contains(k));
+        if self.seen.as_ref() != Some(&observed) || self.own != self.own_saved {
+            self.save_seen(&observed);
+            self.seen = Some(observed);
+            self.own_saved = self.own.clone();
+        }
         out.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(out)
     }

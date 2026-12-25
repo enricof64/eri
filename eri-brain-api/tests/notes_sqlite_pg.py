@@ -23,6 +23,10 @@ def _ddl() -> str:
     sql = "\n".join(ln for ln in MIGRATION.read_text(encoding="utf-8").splitlines()
                     if not ln.lstrip().startswith("--"))
     sql = re.sub(r"\bbigserial PRIMARY KEY\b", "INTEGER PRIMARY KEY AUTOINCREMENT", sql)
+    # 0041 widens the CHECK on `brain_notes_backend.backend` (ALTER ... DROP CONSTRAINT is not SQLite): mirror it here
+    old = "CHECK (backend IN ('internal', 'nextcloud'))"
+    assert old in sql
+    sql = sql.replace(old, "CHECK (backend IN ('internal', 'nextcloud', 'files'))")
     return sql.replace("bytea", "BLOB")
 
 

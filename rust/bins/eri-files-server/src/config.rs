@@ -18,6 +18,8 @@ pub struct PersonLimits {
     pub max_bytes: Option<u64>,
     pub max_active: Option<u64>,
     pub quota_bytes: Option<u64>,
+    /// Links this person may create per hour (`rate_per_hour`).
+    pub rate_per_hour: Option<u64>,
 }
 
 /// What applies to one person after the instance values and the person's own overrides: `None` = no limit.
@@ -66,7 +68,7 @@ fn parse_person_limits(
         return Ok(Default::default());
     };
     let bad = || {
-        "ERI_FILES_SHARE_PERSON_LIMITS: expected {\"name\":{\"max_mb\":n,\"max_active\":n,\"quota_mb\":n}}".to_owned()
+        "ERI_FILES_SHARE_PERSON_LIMITS: expected {\"name\":{\"max_mb\":n,\"max_active\":n,\"quota_mb\":n,\"rate_per_hour\":n}}".to_owned()
     };
     let j: serde_json::Value = serde_json::from_str(t).map_err(|_| bad())?;
     let obj = j.as_object().ok_or_else(bad)?;
@@ -80,6 +82,7 @@ fn parse_person_limits(
                 "max_mb" => pl.max_bytes = Some(n.saturating_mul(1024 * 1024)),
                 "max_active" => pl.max_active = Some(n),
                 "quota_mb" => pl.quota_bytes = Some(n.saturating_mul(1024 * 1024)),
+                "rate_per_hour" => pl.rate_per_hour = Some(n),
                 _ => return Err(bad()),
             }
         }
@@ -151,6 +154,9 @@ pub struct Config {
     /// the default: these are policy, set only when the owner of the installation wants them.
     pub share_max_bytes: u64,
     pub share_max_active: u64,
+    /// `ERI_FILES_SHARE_RATE_PER_HOUR` (default 120, 0 = no limit): links one person may create per hour. Generous on purpose: it
+    /// only stops a loop, never a person.
+    pub share_rate_per_hour: u64,
     pub share_quota_bytes: u64,
     /// The same three limits for one person (`ERI_FILES_SHARE_PERSON_LIMITS`), over the instance values (0 = no limit for that person).
     pub share_person: std::collections::HashMap<String, PersonLimits>,
@@ -250,6 +256,7 @@ impl Config {
                 .saturating_mul(1024 * 1024),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
+            share_rate_per_hour: num("ERI_FILES_SHARE_RATE_PER_HOUR", 120)?,
             share_person: parse_person_limits(
                 get(src, "ERI_FILES_SHARE_PERSON_LIMITS").as_deref(),
             )?,
@@ -315,6 +322,12 @@ impl Config {
             max_active: nz(p.max_active.unwrap_or(self.share_max_active)),
             quota_bytes: nz(p.quota_bytes.unwrap_or(self.share_quota_bytes)),
         }
+    }
+
+    /// Links per hour one person may create: their own override, else the instance value; `None` = no limit.
+    pub fn share_rate(&self, person: &str) -> Option<u64> {
+        let p = self.share_person.get(person).copied().unwrap_or_default();
+        nz(p.rate_per_hour.unwrap_or(self.share_rate_per_hour))
     }
 
     pub fn compat(&self) -> Result<Compat, String> {

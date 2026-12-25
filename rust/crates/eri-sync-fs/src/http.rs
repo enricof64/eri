@@ -135,10 +135,33 @@ pub fn is_loopback_host(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
+/// A plain `http://` address to a host that is not this machine would carry the device token in the clear: refused
+/// (`Some(reason)`). `https://` and `http://` to loopback (`localhost`, `127.0.0.0/8`, `::1`) are fine.
+pub fn plain_http_refused(base: &str) -> Option<String> {
+    let rest = base.strip_prefix("http://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let loopback = host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    (!loopback).then(|| {
+        "a plain http:// address is only allowed for this machine (localhost): use https:// so the token is not sent in the clear".to_owned()
+    })
+}
+
 impl HttpTransport {
     /// `base`: `https://host[:port]`, or `http://host[:port]` when the host is this machine (loopback): a token sent over plain
     /// HTTP to another machine is readable by anyone on the path, so that address is refused.
     pub fn new(base: &str, space: &str, token: &str) -> Result<HttpTransport, String> {
+        if let Some(why) = plain_http_refused(base) {
+            return Err(why);
+        }
         let (secure, rest) = match (base.strip_prefix("http://"), base.strip_prefix("https://")) {
             (Some(r), _) => (false, r),
             (_, Some(r)) => (true, r),

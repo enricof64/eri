@@ -36,6 +36,7 @@ Phase 3.
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
@@ -86,7 +87,14 @@ class ProjectPatch(BaseModel):
     status: Optional[str] = None
 
 
+def storage_refs_on() -> bool:
+    """SPEC 1001: `PROJECT_STORAGE_REFS=1` lets a project link its ERI Files / Notes / Wiki storage. Off by default."""
+    return str(os.getenv("PROJECT_STORAGE_REFS", "")).strip().lower() in ("1", "true", "yes", "on")
+
+
 def _link(body: Mapping[str, Any]) -> Dict[str, Any]:
+    if str(body.get("kind") or "").strip().lower() in sp.STORAGE_REF_KINDS and not storage_refs_on():
+        raise _err(422, "project.storage_refs_off", "linking Files, notes or wiki storage is not enabled on this server")
     try:
         k, r, role, mo = sp.validate_link(body.get("kind"), body.get("ref"), body.get("role"),
                                           body.get("mirror_of"))
@@ -353,6 +361,9 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         lk = _link(req.model_dump())
         after = [x for x in get_store().links(p["id"])
                  if (x["kind"], x["ref"]) != (lk["kind"], lk["ref"])] + [lk]
+        if lk["kind"] in sp.STORAGE_REF_SINGLE and sum(1 for x in after if x["kind"] == lk["kind"]) > 1:
+            raise _err(409, "project.storage_ref_exists",
+                       f"this project already has a {lk['kind']}: remove it first")
         # SPEC §68: issues are synced from the PRIMARY repo, never a mirror
         if lk["kind"] == "tracker" and _ts.tracker_problem(lk["ref"], after):
             raise _err(422, "project.tracker_on_mirror",

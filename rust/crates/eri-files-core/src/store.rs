@@ -109,6 +109,12 @@ impl Drop for Store {
     }
 }
 
+/// Limits of the WebDAV dead properties of one item.
+pub const DEAD_PROP_MAX_VALUE: usize = 16 * 1024;
+pub const DEAD_PROP_MAX_NAME: usize = 512;
+pub const DEAD_PROP_MAX_COUNT: i64 = 64;
+pub const DEAD_PROP_MAX_TOTAL: i64 = 128 * 1024;
+
 impl Store {
     /// Open (and create) the store. `volumes`: (name, directory); the first is the primary one and
     /// holds `.eri/meta.sqlite`. Refuses a volume that cannot do `RENAME_NOREPLACE` (shfs).
@@ -1049,16 +1055,25 @@ impl Store {
         let c = self.writer()?;
         match xml {
             Some(x) => {
-                if x.len() > 64 * 1024 {
+                if x.len() > DEAD_PROP_MAX_VALUE
+                    || ns.len() > DEAD_PROP_MAX_NAME
+                    || name.len() > DEAD_PROP_MAX_NAME
+                {
                     return Err(Error::Other("property too large".into()));
                 }
-                let n: i64 = c.query_row(
-                    "SELECT count(*) FROM dead_prop WHERE item=?1",
-                    [item],
-                    |r| r.get(0),
+                // what this item holds already, not counting the one this call replaces
+                let (n, bytes): (i64, i64) = c.query_row(
+                    "SELECT count(*), coalesce(sum(length(xml)+length(ns)+length(name)),0) FROM dead_prop \
+                     WHERE item=?1 AND NOT (ns=?2 AND name=?3)",
+                    params![item, ns, name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
-                if n >= 100 {
+                if n >= DEAD_PROP_MAX_COUNT {
                     return Err(Error::Other("too many properties".into()));
+                }
+                let add = i64::try_from(x.len() + ns.len() + name.len()).unwrap_or(i64::MAX);
+                if bytes.saturating_add(add) > DEAD_PROP_MAX_TOTAL {
+                    return Err(Error::Other("properties of this item too large".into()));
                 }
                 c.execute(
                     "INSERT OR REPLACE INTO dead_prop(item,ns,name,xml) VALUES(?1,?2,?3,?4)",
