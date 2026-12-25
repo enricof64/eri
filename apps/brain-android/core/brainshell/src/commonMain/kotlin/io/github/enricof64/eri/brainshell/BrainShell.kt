@@ -451,7 +451,13 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                         wiki = { WikiScreen(sections.wiki) },
                         graph = { GraphScreen(sections.graph) },
                         calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },
-                        files = { FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId) },
+                        files = {
+                            // SPEC §999.5: the filing assistant's cards and weekly session, a row in Documenti that draws nothing while the filer is off
+                            val filing = remember(profileId) { io.github.enricof64.eri.brainshell.sections.FilingController(io.github.enricof64.eri.brainshell.sections.ApiFilingBackend { env.repository.filing() }, scope) }
+                            LaunchedEffect(filing) { filing.load() }
+                            FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId,
+                                extra = { io.github.enricof64.eri.brainshell.sections.FilingPanel(filing) })
+                        },
                         system = { SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri) },
                     ), Modifier.fillMaxSize())
                 }

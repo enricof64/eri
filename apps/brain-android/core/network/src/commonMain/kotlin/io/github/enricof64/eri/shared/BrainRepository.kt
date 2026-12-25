@@ -5,6 +5,7 @@ import io.github.enricof64.eri.shared.model.Me
 import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.AgentsApi
 import io.github.enricof64.eri.shared.net.CrewsApi
+import io.github.enricof64.eri.shared.net.FilingApi
 import io.github.enricof64.eri.shared.net.SafetyApi
 import io.github.enricof64.eri.shared.net.AssistSocket
 import io.github.enricof64.eri.shared.net.AutomationApi
@@ -214,6 +215,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SafetyApi(p.serverUrl, token, http)
+    }
+
+    /** The filing assistant's decision cards and weekly session (brain-assist SPEC §999.5) of the active profile. */
+    suspend fun filing(): FilingApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return FilingApi(p.serverUrl, token, http)
     }
 
     /** Crews (brain-assist SPEC §854) of the active profile. */
