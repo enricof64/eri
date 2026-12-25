@@ -16,6 +16,7 @@ import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.j
 import { createClient, htmlUrl } from '../mail/client.js';
 import { parse, matches, serialize } from './query.js';
 import { toRows } from './model.js';
+import { outcomeOf } from './sync.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
   if (!loc) return false;
@@ -53,7 +54,12 @@ function liveSource(client) {
         id: m.id, label: m.label || m.address || m.id, letter: String(m.label || m.address || '?').slice(0, 1).toUpperCase(), color: (i % 4) + 1,
         kind: m.kind || m.provider || 'imap', address: m.address || '', mode: m.mode || 'live', unread: m.unread || 0, state: m.state || 'ok',
         owner_kind: m.owner_kind, health: (m.status && m.status.health) || null, write: m.write || {}, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
-        audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note }));
+        audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note,
+        lastSync: (m.status && m.status.last_sync) || 0, index: (m.status && m.status.index) || null }));
+    },
+    /** «Sync now»: ask the provider for what is new, one call per mailbox that keeps a copy. Never throws: one outcome per id. */
+    async sync(ids, opts) {
+      return Promise.all(ids.map(async id => { try { return { id, outcome: outcomeOf((await client.sync(id, opts)).status) }; } catch (e) { return { id, outcome: outcomeOf(null, e) }; } }));
     },
     async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {
       // an archive imported from a file (kind `file`) is looked at on purpose, by picking it: years of old mail never bury today's in the all-accounts list
@@ -193,6 +199,12 @@ function demoSource() {
   let n = 0;
   const snaps = new Map();
   const accts = ACCOUNTS.map(a => ({ ...a, copy_modes: a.owner_kind === 'agent' ? ['live'] : ['live', 'index', 'full'] }));
+  // invented sync state: the work mailbox is still preparing its search index (12,000 of 41,649), each demo sync moves it on
+  for (const a of accts) {
+    if (a.mode === 'live') continue;
+    a.lastSync = Math.floor(now / 1000) - 600;
+    a.index = a.id === 'demo-work' ? { state: 'rebuilding', done: 12000, total: 41649 } : { state: 'ready' };
+  }
   const jobs = {};
   const ruleList = [
     { id: 'r1', name: 'Receipts get the Finance label', when: { field: 'sender_domain', op: 'is', value: 'northwind.example' }, then: [{ action: 'label', target: 'Finance' }], stop: false, target: 'eri', enabled: true, previewed: true },
@@ -300,6 +312,16 @@ function demoSource() {
     },
     htmlUrl: () => 'js/mail-app/demo/message.html',
     capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: true, compose: false, ai: false }),
+    async sync(ids) {
+      await wait(700);
+      return ids.map(id => {
+        const a = accts.find(x => x.id === id);
+        if (!a) return { id, outcome: 'error' };
+        a.lastSync = Math.floor(Date.now() / 1000);
+        if (a.index && a.index.state === 'rebuilding') { a.index = { ...a.index, done: Math.min(a.index.total, a.index.done + 14000) }; if (a.index.done >= a.index.total) a.index = { state: 'ready' }; }
+        return { id, outcome: 'ok' };
+      });
+    },
     async accounts() { await wait(30); return accts.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
     async list({ folder = 'inbox', account = '', unread = false } = {}) {
       await wait(40);
