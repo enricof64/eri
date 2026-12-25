@@ -1460,3 +1460,97 @@ fn a_contact_that_is_not_a_plain_address_is_text_not_a_link() {
             .contains("mailto:a@b.example")
     );
 }
+
+// ---- the automatic hold of a reported link (G8) ---------------------------------------------------------------------------
+
+fn report(g: &Gw, path_id: &str, ip: &str) -> Resp {
+    req(
+        g,
+        "POST",
+        &format!("/files/{path_id}/report"),
+        &[("X-Client-Ip", ip)],
+        b"",
+    )
+}
+
+#[test]
+fn a_reported_link_serves_nothing_until_its_owner_releases_it() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    let page = format!("/files/{id}");
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 200);
+
+    // anyone holding the link can report it, with no password and no session
+    let r = report(&g, &id, "203.0.113.9");
+    assert_eq!(r.status, 200);
+    // the same answer for a link that does not exist
+    let nothing = report(&g, &ids::new_id().unwrap(), "203.0.113.10");
+    assert_eq!(
+        (nothing.status, nothing.body.clone()),
+        (200, r.body.clone())
+    );
+
+    // an open session gets no file, no zip, no list; a new password attempt gets the same notice, not a session
+    for p in [format!("{page}/f/1"), format!("{page}/zip"), page.clone()] {
+        let h = get(&g, &p, Some(&c), &[]);
+        assert_eq!(h.status, 403, "{p}");
+        assert!(h.text().contains("on hold"), "{p}");
+        assert!(!h.text().contains("hello b"), "{p}");
+    }
+    let (u, cookie) = unlock(&g, &id, PW, "198.51.100.7");
+    assert_eq!(u.status, 403);
+    assert!(cookie.is_none());
+    // the Italian reader gets the Italian notice
+    let it = get(&g, &page, Some(&c), &[("Accept-Language", "it")]);
+    assert!(it.text().contains("sospeso"), "{}", it.text());
+
+    // the event says it, without a full address
+    let ev = std::fs::read_to_string(g.state().join("events").join(event::file_name(&id))).unwrap();
+    assert!(
+        ev.contains("\"report\"") && ev.contains("203.0.113.0/24") && !ev.contains("203.0.113.9")
+    );
+
+    // a release older than the report does not lift it; a hostile or unreadable release does not either
+    let rel = g.bundles().join(&id).join("released");
+    std::fs::write(&rel, (now() - 100).to_string()).unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 403);
+    std::fs::write(&rel, "soon").unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 403);
+    // the owner's release (a stamp as recent as the report) opens it again, with the same session
+    std::fs::write(&rel, (now() + 5).to_string()).unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 200);
+    assert_eq!(get(&g, &page, Some(&c), &[]).status, 200);
+}
+
+#[test]
+fn a_report_survives_a_restart_and_a_revoke_removes_the_hold_with_the_bundle() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    assert_eq!(report(&g, &id, "203.0.113.9").status, 200);
+    assert!(g.app.events.hold_load(&id).is_some());
+    // a fresh process over the same state reads the same hold
+    let again = eri_share::events::Events::new(&g.state(), 1 << 20).unwrap();
+    assert!(again.hold_load(&id).is_some());
+    // revoked: the bundle is gone, every answer is the plain "no such link"
+    std::fs::remove_dir_all(g.bundles().join(&id)).unwrap();
+    let r = get(&g, &format!("/files/{id}"), None, &[]);
+    assert!(!r.text().contains("on hold"));
+}
+
+#[test]
+fn reports_are_limited_per_network_and_cost_the_link_nothing_when_repeated() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    for _ in 0..10 {
+        assert_eq!(report(&g, &id, "203.0.113.9").status, 200);
+    }
+    let over = report(&g, &id, "203.0.113.9");
+    assert_eq!(over.status, 429);
+    assert_eq!(over.h("retry-after"), Some("3600"));
+    // another client is not affected
+    assert_eq!(report(&g, &id, "198.51.100.4").status, 200);
+    // only the first report of a held link is logged
+    let ev = std::fs::read_to_string(g.state().join("events").join(event::file_name(&id))).unwrap();
+    assert_eq!(ev.matches("\"report\"").count(), 1);
+}

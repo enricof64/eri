@@ -426,6 +426,59 @@ pub fn display_name(path: &str) -> &str {
     names::leaf(path)
 }
 
+/// Which notice: the link is on hold after a report, or a report was just taken. Neutral on purpose: no word on who reported or why.
+pub enum Notice {
+    Held,
+    Reported,
+    Busy,
+}
+
+pub fn notice(l: Lang, n: &Notice) -> String {
+    let (title, body) = match (l, n) {
+        (Lang::It, Notice::Held) => (
+            "Link sospeso",
+            "Questo link e' temporaneamente sospeso. Riprova piu' tardi o chiedi a chi te l'ha inviato.",
+        ),
+        (Lang::Fr, Notice::Held) => (
+            "Lien suspendu",
+            "Ce lien est temporairement suspendu. Reessayez plus tard ou demandez a la personne qui vous l'a envoye.",
+        ),
+        (_, Notice::Held) => (
+            "Link on hold",
+            "This link is on hold for now. Try again later, or ask whoever sent it to you.",
+        ),
+        (Lang::It, Notice::Reported) => (
+            "Segnalazione ricevuta",
+            "Grazie. Il link e' stato sospeso in attesa di una verifica da parte di chi lo ha creato.",
+        ),
+        (Lang::Fr, Notice::Reported) => (
+            "Signalement recu",
+            "Merci. Le lien est suspendu en attendant la verification de la personne qui l'a cree.",
+        ),
+        (_, Notice::Reported) => (
+            "Report received",
+            "Thank you. The link is on hold until the person who created it has looked at it.",
+        ),
+        (Lang::It, Notice::Busy) => (
+            "Riprova",
+            "Troppe segnalazioni da questa rete. Riprova piu' tardi.",
+        ),
+        (Lang::Fr, Notice::Busy) => (
+            "Reessayez",
+            "Trop de signalements depuis ce reseau. Reessayez plus tard.",
+        ),
+        (_, Notice::Busy) => (
+            "Try again later",
+            "Too many reports from this network. Try again later.",
+        ),
+    };
+    shell(
+        l,
+        title,
+        &format!("<h1>{title}</h1><section class=\"card\"><p>{body}</p></section>"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
