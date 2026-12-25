@@ -1066,7 +1066,14 @@ class MailStore:
             return {"state": "off", "schema": FTS_SCHEMA}
         state = "rebuilding" if self.get_state("fts_rcpt") != "1" else "ready"   # `fts_rcpt` = 1: built at schema 2 or later
         if not detail:
-            return {"state": state, "schema": FTS_SCHEMA}
+            if state == "ready":
+                return {"state": state, "schema": FTS_SCHEMA}
+            try:                                                   # progress of the rebuild only (additive): done of total rows, for the client's one-line banner
+                total = int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
+                done = min(total, int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))
+            except sqlite3.Error:
+                return {"state": state, "schema": FTS_SCHEMA}
+            return {"state": state, "schema": FTS_SCHEMA, "done": done, "total": total}
         try:
             missing = max(0, int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
                           - int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))

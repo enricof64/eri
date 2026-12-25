@@ -1619,7 +1619,27 @@ async fn version_restore(
     Ok(Json(v).into_response())
 }
 
-async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+/// Default and largest page of the trash list.
+const TRASH_PAGE_DEFAULT: i64 = 200;
+const TRASH_PAGE_MAX: i64 = 1000;
+
+/// `GET /v1/files/{space}/trash[?limit=&offset=]`: one page, newest first. `next_offset` is present when more rows follow.
+async fn trash(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(TRASH_PAGE_DEFAULT)
+        .clamp(1, TRASH_PAGE_MAX);
+    let offset = q
+        .get("offset")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(0)
+        .max(0);
     let sc = scope_for(&app, &pr, &space)?;
     if sc.folder_only() {
         // only what used to be inside the granted folders, with its path below the folder (decided from the deleted item's own
@@ -1627,16 +1647,39 @@ async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>
         let v = blocking!(app, |s| s
             .trash_scoped(sc.sp.id, &sc.roots)
             .map_err(|e| from_core(e, &s)))?;
+        let total = v.len();
+        let skip = usize::try_from(offset).unwrap_or(usize::MAX);
+        let take = usize::try_from(limit).unwrap_or(usize::MAX);
         let out: Vec<Value> = v
             .into_iter()
+            .skip(skip)
+            .take(take)
             .map(|(id, root, rel, size, d, ts)| json!({"id": id, "root": uuid_str(&root), "path": rel.join("/"), "size": size, "is_dir": d, "ts": ts}))
             .collect();
-        return Ok(Json(json!({ "trash": out })).into_response());
+        let more = skip.saturating_add(out.len()) < total;
+        return Ok(trash_json(out, more, offset).into_response());
     }
     let sp = sc.sp.clone();
-    let v = blocking!(app, |s| s.trash_list(sp.id).map_err(|e| from_core(e, &s)))?;
-    let out: Vec<Value> = v.into_iter().map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts})).collect();
-    Ok(Json(json!({ "trash": out })).into_response())
+    // one row more than asked tells whether another page follows
+    let v = blocking!(app, |s| s
+        .trash_page(sp.id, limit + 1, offset)
+        .map_err(|e| from_core(e, &s)))?;
+    let more = i64::try_from(v.len()).unwrap_or(i64::MAX) > limit;
+    let out: Vec<Value> = v
+        .into_iter()
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts}))
+        .collect();
+    Ok(trash_json(out, more, offset).into_response())
+}
+
+fn trash_json(out: Vec<Value>, more: bool, offset: i64) -> Json<Value> {
+    let n = i64::try_from(out.len()).unwrap_or(0);
+    if more {
+        Json(json!({ "trash": out, "next_offset": offset + n }))
+    } else {
+        Json(json!({ "trash": out }))
+    }
 }
 
 async fn trash_restore(

@@ -87,7 +87,7 @@ def test_status_names_the_provider_and_what_it_can_do(client, env):
     assert a["capabilities"]["trash"] is True and a["capabilities"]["nobrain"] == "tag"
     b = client.get("/v1/notes/status", headers=B).json()
     assert b["provider"]["slug"] == "internal" and b["capabilities"]["nobrain"] == "folder"
-    assert [p["slug"] for p in b["providers"]] == ["internal", "nextcloud", "webdav-markdown"]
+    assert [p["slug"] for p in b["providers"]] == ["internal", "nextcloud", "files", "webdav-markdown"]
     assert {p["slug"]: p["available"] for p in b["providers"]}["webdav-markdown"] is False
     t = client.get("/v1/notes/status", headers=T).json()
     assert t["provider"] is None and t["capabilities"] is None

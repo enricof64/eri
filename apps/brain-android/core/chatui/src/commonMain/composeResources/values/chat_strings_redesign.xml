@@ -45,4 +45,13 @@
     </plurals>
     <string name="voice_route_to_earpiece">Switch to the earpiece (hold the phone to your ear)</string>
     <string name="voice_route_to_speaker">Switch to the loudspeaker</string>
+    <string name="settings_assistant_name_title">Assistant name</string>
+    <string name="settings_assistant_name_body">What you call your assistant. ERI stays the name of the app.</string>
+    <string name="settings_assistant_name_save">Save</string>
+    <string name="settings_assistant_name_reset">Use the default</string>
+    <string name="settings_assistant_name_too_long">Up to %1$d characters.</string>
+    <string name="settings_assistant_name_no_letter">Use at least one letter.</string>
+    <string name="settings_assistant_name_bad_char">Letters, numbers, spaces, hyphens and apostrophes only.</string>
+    <string name="settings_assistant_name_refused">This name cannot be used. Try another one.</string>
+    <string name="empty_intro">I'm %1$s.</string>
 </resources>

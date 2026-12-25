@@ -17,6 +17,7 @@
 
 import { createRequire } from "node:module";
 import { installContextFit } from "../context.ts";
+import { installUntrusted, withUntrustedRule } from "../untrusted.ts";
 import { detectLang } from "../i18n.ts";
 
 const MAX = 65536;
@@ -77,6 +78,9 @@ function query(tool: string, input: any): string {
 export default function (pi: any) {
   // SPEC §141: every request fits the model's context, compaction included
   installContextFit(pi, { lang: detectLang(process.env) });
+  // after the length cap (so a cut result is wrapped, never left open): web and MCP text is delimited data (untrusted.ts)
+  installUntrusted(pi);
+  pi.on("before_agent_start", (e: { systemPrompt: string }) => ({ systemPrompt: withUntrustedRule(e.systemPrompt) }));
   pi.on("tool_call", async (event: any, ctx: any) => {
     let raw: string | undefined;
     try {

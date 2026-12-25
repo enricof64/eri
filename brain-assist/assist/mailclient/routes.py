@@ -84,6 +84,10 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
     out = []
     for box in await V.boxes_of(uid):
         j = _box_json(box)
+        if box.is_agent:                                                                      # additive and read only: the agents page shows it
+            n = await V.agent_unread(box)
+            if n is not None:
+                j["unread"] = n
         st = V._STORES.get((uid, box.id)) if j["mode"] in ("index", "full") else None     # never opens (or creates) a store just to list
         if st is not None:
             j["status"] = V.status_of(st)
