@@ -16,6 +16,7 @@ The runner starts the coding sandboxes through the restricted Docker proxy and t
 | `CODE_SANDBOX_CPUS` | `6` | CPU limit of each coding sandbox (decimal, as accepted by `docker run --cpus`). Compose passes the same value to the runner and, as `DOCKER_PROXY_MAX_CPUS`, to the proxy, so the proxy never refuses what the runner asks for. Pairs with `CODE_SANDBOX_MEM`. |
 | `CODE_HOSTD_KEY` | unset: mutating host operations are refused | Shared signing key (hex, at least 32 bytes, for example the output of `openssl rand -hex 32`) used to sign the phone approval of host writes and host commands. Set the same value on `code-runner` and `code-hostd` and nowhere else. |
 | `CODE_HOSTD_KEY_FILE` | unset | Alternative to `CODE_HOSTD_KEY`: path of a file holding the key. Read only when `CODE_HOSTD_KEY` is empty. The file must be a regular file, not a symlink, with no group or other permissions (mode 600). Otherwise the key counts as missing. |
+| `CODE_HOST_READ_ROOTS` | unset: only the read denylist applies | Comma-separated absolute paths; set the same value on `code-runner` and `code-hostd` (hostd reads the files). When set, `host_read`, `host_ls` and read-only server commands may read only below these roots without the owner's approval; any other path (a file nobody has listed yet) asks. The denylist still applies inside the roots. |
 | `CODE_HOST_OWNERS` | unset: only administrators and the full-access owner | Comma-separated list of people (case-insensitive) who may use the server's tools from ERI Code at all, whatever the project, grant or defaults say. Unset or empty does not mean everybody: only an administrator (decided by brain-assist from its own roles) or the full-access owner is allowed, and a session without a valid policy gets no server tools. Set it on `code-runner`. |
 | `ERI_PY_WORK` | `/work` | Inside the Python sandbox: the working folder that holds `inputs/`. The runner sets it to `/work` for each launch; do not change it. |
 | `ERI_PY_OUT` | `/tmp/eri-py` | Inside the Python sandbox: where generated figures and output files are written. Nothing in the runner sets it, so the default always applies; tests override it. |
@@ -57,6 +58,14 @@ The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gate
 | `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
 | `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |
 | `CODE_GATEWAY_IP` | `172.29.240.2` | Fixed address of the gateway on that network (read by compose); the sandboxes will use it as their DNS server. | <!-- privacy-guard: allow (example default) -->
+## Host facts (code-hostd)
+
+A typed, read-only tool set for sessions that need to know about the server ([design](../../dev/eri-code-host-facts.md)). Set on `code-hostd`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_HOST_FACTS` | unset: the broker answers «not enabled» | `1` enables the fixed operations: container status, listening ports, folder listings, size and mode of a path, free disk space. No file contents, no environment, no command lines. |
+| `CODE_FACTS_ROOTS` | unset: path operations refuse everything | Comma-separated absolute folders (on the server) under which listings and stats are allowed, after resolving links. Secret-bearing names are omitted from listings whatever the folder. |
 
 ### On the runner
 

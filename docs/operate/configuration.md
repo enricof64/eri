@@ -252,7 +252,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
 | `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS`; takes `{"preset":"qwen4"}`; the levels it declares are the ones the apps show (SPEC §839) |
-| `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
+| `ASSISTANT_NAME` | no | (empty) | Default name of the assistant (instance setting, up to 24 characters: letters, digits, space, hyphen, apostrophe). Each person may choose their own (Settings, or `PUT /v1/me/assistant-name`); theirs wins, then this one, then `ERI` |
 
 ## Instance settings (dashboard: System, Instance)
 
@@ -473,6 +473,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_GITHUB_USER_EMAIL` | no | (empty) | Git author e-mail for those commits |
 | `CODE_MCP_BRAIN_URL` | no | (empty) | Brain MCP upstream as seen by code-egress |
 | `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
+| `CODE_BRAIN_MCP_IN_SANDBOX` | no | `1` | `0` = only host-project sessions get the Brain MCP; project sandboxes get the Coding MCP alone ([doc](code-brain-mcp.md)) |
+| `CODE_EGRESS_BRAIN_REQUIRES_CLAIM` | no | off | code-egress: refuse Brain MCP traffic from tokens without the `brain` claim |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |

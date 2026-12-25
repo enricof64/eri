@@ -186,6 +186,10 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
     meta = msg.get("meta") if isinstance(msg.get("meta"), dict) else {}
     if action == "ping":
         return {"ok": True, "mode": hostops.EXEC_MODE, "root": hostops.HOST_ROOT}
+    if action == "facts":
+        # typed read-only host facts (docs/dev/eri-code-host-facts.md): fixed operations, off unless CODE_HOST_FACTS=1
+        from . import hostfacts
+        return hostfacts.handle(req)
     if action == "preview":
         return hostops.approval_preview(req)
     if action == "execute":

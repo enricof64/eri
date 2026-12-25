@@ -160,6 +160,9 @@ class Settings:
     # bearer (CODE_MCP_TOKEN_FILE on the proxy, never on the runner side)
     mcp_brain_url: str = ""
     mcp_coding_url: str = ""
+    # Brain MCP in sandbox sessions (docs/operate/code-brain-mcp.md). True = as always; False = only the sessions of
+    # the host projects (CODE_HOST_PROJECTS) get it, every other session is written the Coding MCP alone
+    brain_mcp_in_sandbox: bool = True
     pi_extra_dir: str = ""
     # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
     auto_max_wall_s: float = 0.0        # total agent time per session
@@ -369,6 +372,7 @@ class Settings:
             gateway_key=read_secret(e.get("CODE_GATEWAY_KEY_FILE", "")) or e.get("CODE_GATEWAY_KEY", ""),
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
+            brain_mcp_in_sandbox=e.get("CODE_BRAIN_MCP_IN_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
             auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
             auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 0),

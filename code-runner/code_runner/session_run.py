@@ -131,6 +131,13 @@ class RunMixin:
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
+    def _sandbox_brain(self, sess: Session, kid: bool) -> bool:
+        """May this run's sandbox use the Brain MCP (personal data)? Never a board child; else the default (flag on) or
+        a session of a host project, which is outside the sandbox by design."""
+        if kid or not self.s.mcp_brain_url:
+            return False
+        return bool(self.s.brain_mcp_in_sandbox or self.host_always(sess))
+
     # ── the run loop ────────────────────────────────────────────────────────
     async def _docker_engine(self, sess: Session, run_no: int, model: str):
         cls = engines.engine_class(sess.engine)
@@ -152,8 +159,12 @@ class RunMixin:
         run_models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
         if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
             run_models.append(adv["spec"])
+        # the Brain MCP holds personal data: a sandbox session gets it only if CODE_BRAIN_MCP_IN_SANDBOX (default) or
+        # it is a session of a host project; otherwise neither the config nor the token carries it
+        brain = self._sandbox_brain(sess, bool(kid))
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
-                          registries=registries, mcp=remote_mcp, routes=model_routes(run_models))
+                          registries=registries, mcp=remote_mcp, brain=brain and remote_mcp,
+                          routes=model_routes(run_models))
         # egress gateway regime: the session's token for the gateway (its own key; none for children, which get no
         # internet at all on that network)
         gw_tok = (gateway.mint_token(self.s.gateway_key, sess.id, ttl)
@@ -167,7 +178,7 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), tok)
+            mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), tok, brain=brain)
         files = dict(cls.config_files(run_models, sandbox.egress_url_for(self.s), tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval

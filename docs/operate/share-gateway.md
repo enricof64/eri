@@ -42,6 +42,8 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_QUOTA_MB` | 0 (no limit) | bytes of active snapshots per person, in MB |
 | `ERI_FILES_SHARE_RATE_PER_HOUR` | 120 (0 = no limit) | links one person may create per hour, revoked ones counted. Generous: it stops a loop, not a person. Answer 429 `rate_limited` |
 | `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the limits above for one person (`max_mb`, `max_active`, `quota_mb`, `rate_per_hour`), as JSON over the instance values (section 2.1) |
+| `ERI_FILES_SHARE_SHOW_SHARER_NAME` | 1 (on) | the link page says "<first name> shared files with you" (EN/IT/FR) instead of the neutral title. Off: always neutral. A link can also ask for no name (`"show_name": false` when creating) |
+| `ERI_FILES_SHARE_SHARER_NAMES` | unset | `{"alice":"Alice"}`: the name shown for a sign-in name. The Files identity has no display name of its own; without an entry the sign-in name is used when it is a plain first name (letters only), capitalised, otherwise the title stays neutral |
 | `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link): an extension by somebody else, and a report that put a link on hold |
 
 ### 2.1 Limits are policy, off by default; the scan is on
@@ -108,6 +110,7 @@ container, and none to the gateway.
 | `ERI_SHARE_HEADER_TIMEOUT_SECS` | 10 | time a client has to send its request head; also the idle time of a kept-alive connection |
 | `ERI_SHARE_BODY_TIMEOUT_SECS` | 10 | time to receive the (at most 4 KiB) body of the password form |
 | `ERI_SHARE_WRITE_STALL_SECS` | 30 | a download that makes no progress for this long (the client stopped reading) is cut and its slot freed |
+| `ERI_SHARE_LOCKOUT_ATTEMPTS`, `ERI_SHARE_LOCKOUT_SECS` | 10, 3600 | wrong passwords from one client address on one link before that client is blocked for that link, and for how long (0 attempts = off). The block answers 429 with `Retry-After` and a neutral "try again later" page, is the same for a link that does not exist, and is also written under `<state>/locks/` so it survives a restart. It comes on top of the growing delay after the third wrong password |
 | `ERI_SHARE_MAX_CONNS` | 512 | open connections, in all |
 | `ERI_SHARE_MAX_STREAMS`, `ERI_SHARE_MAX_ZIPS`, `ERI_SHARE_VERIFY_SLOTS` | 32, 4, 2 | concurrent downloads, archives and password checks |
 
@@ -335,3 +338,15 @@ an abuse complaint rarely has the password) puts the link **on hold** at once:
 
 A hold is deliberately cheap to ask for and to undo: it costs the owner one tap, and it keeps something harmful from being served while
 nobody has looked.
+
+## 11. What the person sees
+
+* **Language.** `Accept-Language` decides, by `q` value (`q=0` excludes a language): Italian, English or French, any other language is
+  English. The legal page follows the same rule.
+* **Name of the sharer.** The manifest may carry `sharer_label` (plain text, at most 60 characters, no control or bidi characters). The
+  gateway escapes it. It shows on the password page and the list of a link that exists; this tells somebody who already holds the
+  (unguessable) address that the link is live, which the neutral page did not. Set `ERI_FILES_SHARE_SHOW_SHARER_NAME=0` to keep every page
+  neutral. A gateway older than this field refuses such a manifest: update the gateway before the Files server.
+* **Wrong passwords** are answered with a redirect back to the form (`/<producer>/<id>?e=wrong`), never with a page that is the answer of a
+  POST: the Back button of a phone cannot show such a page again without sending the password a second time, and says it cannot.
+* **Legal page** carries a "Back" link to the link it was opened from (or to the start page).

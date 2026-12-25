@@ -26,12 +26,14 @@ def _unb64(s: str) -> bytes:
 
 
 def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[float] = None,
-         registries: bool = False, mcp: bool = False,
+         registries: bool = False, mcp: bool = False, brain: bool = False,
          routes: Optional[Dict[str, Dict[str, Any]]] = None) -> str:
     """`registries`: the session may also use the package-registry routes of
     the egress proxy (Auto mode with CODE_AUTO_REGISTRY_EGRESS, SPEC §25.16).
     `mcp`: the session may reach the owner's MCP servers through the proxy,
     which adds their bearer itself (full access, SPEC §83.3).
+    `brain`: the session may use the Brain MCP (personal data); a proxy with CODE_EGRESS_BRAIN_REQUIRES_CLAIM=1
+    refuses it without this claim, whatever the session asks.
     `routes`: {session model id: {"model": upstream, "kw": chat_template_kwargs}}
     for the ids that name a model + reasoning choice (SPEC §125): the proxy
     sends the upstream model with those parameters, the sandbox cannot change
@@ -43,6 +45,8 @@ def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[floa
         claims["reg"] = 1
     if mcp:
         claims["mcp"] = 1
+    if brain:
+        claims["brain"] = 1     # may use the Brain MCP when the proxy requires the claim
     if routes:
         claims["routes"] = {k: v for k, v in routes.items() if k in claims["models"]}
     body = _b64(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode())

@@ -54,7 +54,7 @@ def main(argv: list[str]) -> int:
     c.cursor().execute(f"GRANT ALL ON SCHEMA public TO {role}")
     c.close()
     admin_url = bool(urlsplit(admin).hostname)        # the raw-ledger tests parse a URL; pgserver's socket URI has no host
-    env = dict(os.environ, FINANCE_PLAN_PG_TEST_DSN=owner, BOOKS_TEST_PG_DSN=owner, ASSETS_TEST_PG_DSN=owner, SHARES_TEST_PG_DSN=owner,
+    env = dict(os.environ, FINANCE_PLAN_PG_TEST_DSN=owner, FINANCE_DERIVE_PG_TEST_DSN=owner, BOOKS_TEST_PG_DSN=owner, ASSETS_TEST_PG_DSN=owner, SHARES_TEST_PG_DSN=owner,
                **({"ERI_TEST_FINANCE_PG_ADMIN_DSN": admin} if admin_url else {}))
     try:
         return subprocess.call([sys.executable, "-m", "pytest", "-q", "-ra", "--tb=short", "-p", "no:cacheprovider", *argv], cwd=SERVER, env=env)

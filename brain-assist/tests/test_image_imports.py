@@ -32,6 +32,7 @@ IMAGE_CORE += ("compat_env",)    # and this one (SPEC 947.2.1: old env names, st
 IMAGE_CORE += ("categories", "modules", "addons")   # SPEC 950: the category list, the module table, the add-on manifest reader (stdlib only)
 IMAGE_CORE += ("sqlite_migrate",)   # the versioned SQLite runner of the per-feature stores (own COPY line, stdlib only)
 IMAGE_CORE += ("files_session",)   # the short-lived ERI Files session token reference (own COPY line, stdlib only)
+IMAGE_CORE += ("assistant_name",)  # the assistant-name validator instance.py imports (stdlib only, in the instance.py COPY line)
 IMAGE_CORE_PACKAGES = ("files",)     # whole directories the Dockerfile copies (`COPY packages/brain_core/files/ ...`)
 
 
