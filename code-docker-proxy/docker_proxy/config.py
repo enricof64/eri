@@ -50,6 +50,9 @@ class Config:
     networks: Tuple[str, ...] = ("code-sandbox",)
     # Host directories under which bind mounts are allowed (strictly below).
     bind_roots: Tuple[str, ...] = ()
+    # DNS server addresses a create may name (`--dns`): exactly one of these, or none. Empty = `Dns` is refused.
+    # Used to point a sandbox at the egress gateway's DNS forwarder (docs/dev/eri-code-egress-gateway.md).
+    dns: Tuple[str, ...] = ()
     label: str = "eri.code.session"
     max_memory: int = 8 * 1024 ** 3
     max_pids: int = 1024
@@ -87,6 +90,7 @@ class Config:
             images=tuple(_csv(e.get("DOCKER_PROXY_IMAGES", ""))),
             networks=tuple(_csv(e.get("DOCKER_PROXY_NETWORKS", "" if isolated else "code-sandbox"))),
             bind_roots=tuple(r.rstrip("/") for r in _csv(e.get("DOCKER_PROXY_BIND_ROOTS", ""))),
+            dns=tuple(_csv(e.get("DOCKER_PROXY_DNS", ""))),
             label=e.get("DOCKER_PROXY_LABEL", Config.label).strip(),
             max_memory=parse_size(e.get("DOCKER_PROXY_MAX_MEMORY", "8g")),
             max_pids=int(e.get("DOCKER_PROXY_MAX_PIDS", "1024")),

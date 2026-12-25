@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.secretcard
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,7 +119,7 @@ fun SecretCardPanel(c: SecretCardController, modifier: Modifier = Modifier) {
                 return@Column
             }
             when (view.phase) {
-                SecretCardPhase.EXPIRED -> Text(stringResource(Res.string.secret_card_expired), style = MaterialTheme.typography.bodyMedium)
+                SecretCardPhase.EXPIRED -> Text(stringResource(Res.string.secret_card_expired, assistantLabel()), style = MaterialTheme.typography.bodyMedium)
                 SecretCardPhase.READONLY -> Text(stringResource(Res.string.secret_card_readonly), style = MaterialTheme.typography.bodyMedium)
                 else -> Unit
             }
@@ -148,7 +149,7 @@ fun SecretCardPanel(c: SecretCardController, modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Text(stringResource(Res.string.secret_card_note), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(Res.string.secret_card_note, assistantLabel()), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (view.tries > 0) Text(stringResource(Res.string.secret_card_attempt, view.tries + 1, view.maxTries),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

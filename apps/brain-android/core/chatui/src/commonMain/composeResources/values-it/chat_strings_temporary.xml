@@ -12,7 +12,7 @@
     <string name="temp_chat_new">Nuova chat temporanea</string>
     <string name="temp_chat_close">Chiudi</string>
     <string name="temp_chat_refused">Non è stato possibile aprire la chat: il server l'ha rifiutata.</string>
-    <string name="temp_chat_phone_title">ERI vuole usare il tuo telefono</string>
+    <string name="temp_chat_phone_title">%1$s vuole usare il tuo telefono</string>
     <string name="temp_chat_phone_allow">Consenti</string>
     <string name="temp_chat_phone_deny">Non ora</string>
 </resources>

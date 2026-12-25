@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -271,7 +272,7 @@ fun CliRemoteBar(
             )
         }
         if (driven) remote.requests.forEach { r ->
-            val title = stringResource(Res.string.codecli_remote_asks)
+            val title = stringResource(Res.string.codecli_remote_asks, assistantLabel())
             val label = stringResource(Res.string.codecli_remote_allow_session)
             InlineApprovalCard(
                 card = CodeRemote.toCard(r.request, r.receivedAt, title, label), sending = false, error = null,
