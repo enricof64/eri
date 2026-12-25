@@ -69,8 +69,8 @@ New key = decide on the spot; there is no third option.
 |---|---|---|
 | A. Chat, dock, voice, work, push, projects, memories, today | 110 | 110 |
 | B. Settings (Sistema, settings2) | 47 | 47 |
-| C. Mail, finance, connectors | 45 | 0 |
-| **Total** | **202** | **157** |
+| C. Mail, finance, connectors | 45 | 45 |
+| **Total** | **202** | **202** |
 
 All 121 platform keys are tagged. Keys with a bare `ERI` in the catalogs before the work: 473 (322 after masking module names: 202 speaker + 120 platform).
 

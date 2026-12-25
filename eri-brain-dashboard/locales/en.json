@@ -8348,8 +8348,8 @@
         "host": "Hosted"
       },
       "depth_hint": {
-        "connect": "ERI can read this mailbox here; it cannot change anything in it",
-        "organize": "ERI may organise this mailbox from here (archive, star, trash); you can undo each action"
+        "connect": "{assistantName} can read this mailbox here; it cannot change anything in it",
+        "organize": "{assistantName} may organise this mailbox from here (archive, star, trash); you can undo each action"
       },
       "aud": {
         "only_you": "Only you",
@@ -8572,7 +8572,7 @@
         "why": {
           "unsupported": "This mailbox cannot be organised from here.",
           "operator": "Organising mail from ERI is switched off on this server.",
-          "off": "Turn on «let ERI organise this mailbox» to archive, star or trash from here."
+          "off": "Turn on «let {assistantName} organise this mailbox» to archive, star or trash from here."
         },
         "error": {
           "generic": "That did not work. Try again in a moment.",
@@ -9176,7 +9176,7 @@
       "unlocks": "ERI Chef: recipes, menus and shopping list in chat."
     },
     "email": {
-      "unlocks": "ERI reads and sorts your mail and answers questions about it."
+      "unlocks": "{assistantName} reads and sorts your mail and answers questions about it."
     },
     "home_assistant": {
       "unlocks": "Lights, climate, sensors and cameras from chat and by voice."
@@ -11009,7 +11009,7 @@
     },
     "split": {
       "title": "Shared expenses",
-      "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. ERI records who owes whom; it never moves money.",
+      "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. {assistantName} records who owes whom; it never moves money.",
       "bucketname": "Bucket",
       "bucket": {
         "groceries": "Groceries",
@@ -11067,7 +11067,7 @@
         "due": "Settle-up is due",
         "period": "Current period: {from} to {to}",
         "settle": "Mark as settled",
-        "note": "Mark it as settled after the transfer has been made: ERI records it and does not move any money."
+        "note": "Mark it as settled after the transfer has been made: {assistantName} records it and does not move any money."
       },
       "hist": {
         "title": "Settled",
@@ -11085,11 +11085,11 @@
       "excludes_links": "Transfers between your own accounts that you linked are left out.",
       "write_done": "Done. You can undo it from this list.",
       "write_failed": "Could not save the change.",
-      "needs_card": "Your settings require a phone approval for every change: ask ERI in the chat.",
+      "needs_card": "Your settings require a phone approval for every change: ask {assistantName} in the chat.",
       "stale": "The data changed in the meantime: the screen was reloaded, try again.",
       "limits": {
         "title": "Limits for the month",
-        "none": "No limits yet. Ask ERI to set a limit for a category, or accept a suggestion below.",
+        "none": "No limits yet. Ask {assistantName} to set a limit for a category, or accept a suggestion below.",
         "hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar."
       },
       "kind": {
@@ -11209,7 +11209,7 @@
           "title": "Link sure matches automatically",
           "on": "On",
           "off": "Off",
-          "hint": "When on, ERI links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
+          "hint": "When on, {assistantName} links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
           "offer": "There are pairs waiting: you can turn this on to save the taps."
         }
       },
@@ -11229,7 +11229,7 @@
         },
         "events": "Worth a look",
         "maybe": "Maybe recurring ({n})",
-        "note": "ERI reports what it sees. It never cancels, pauses or contacts anyone.",
+        "note": "{assistantName} reports what it sees. It never cancels, pauses or contacts anyone.",
         "cad": {
           "weekly": "weekly",
           "biweekly": "every two weeks",
@@ -11290,7 +11290,7 @@
       },
       "roll": {
         "title": "Rollover and sinking funds",
-        "none": "No limit carries over yet. Ask ERI to set a rollover on a limit.",
+        "none": "No limit carries over yet. Ask {assistantName} to set a rollover on a limit.",
         "hint": "Top bar: what was carried in, then this month's limit. Bottom bar: what you spent. A hatched start means last month's overspend is already used.",
         "label": "{name}: carried in {carried}, limit {target}, spent {spent}",
         "carried": "carried in",
@@ -11606,7 +11606,7 @@
         "save_for": "Set the standing amount for {name}",
         "debts": "Debts",
         "due": "due {date}",
-        "debts_note": "The minimum payment of a debt is part of the debt's own record. ERI uses it here and never pays anything."
+        "debts_note": "The minimum payment of a debt is part of the debt's own record. {assistantName} uses it here and never pays anything."
       },
       "fc": {
         "title": "Projected cash",
@@ -11683,7 +11683,7 @@
       },
       "res": {
         "title": "Reserves",
-        "sub": "How much to keep aside for what comes once a year or at irregular times. ERI does not move money: it is an accounting reminder.",
+        "sub": "How much to keep aside for what comes once a year or at irregular times. {assistantName} does not move money: it is an accounting reminder.",
         "empty": "No reserves yet. Accept a yearly or irregular cost below and set a reserve up for it.",
         "caption": "Reserves: planned amount, set aside so far and set aside at this payday",
         "col": {
@@ -11714,7 +11714,7 @@
       },
       "earmark": {
         "title": "Earmark part of a savings account",
-        "sub": "You move the money yourself; ERI only remembers that this part of the account is for the reserve. Use 0 to remove an earmark.",
+        "sub": "You move the money yourself; {assistantName} only remembers that this part of the account is for the reserve. Use 0 to remove an earmark.",
         "reserve": "Reserve",
         "account": "Savings account",
         "amount": "Amount",
@@ -11722,7 +11722,7 @@
       },
       "rev": {
         "title": "Recurring costs to review",
-        "sub": "ERI found these yearly and irregular costs in your payments. A cost is only counted after you accept it.",
+        "sub": "{assistantName} found these yearly and irregular costs in your payments. A cost is only counted after you accept it.",
         "empty": "Nothing to review: no yearly or irregular costs were found.",
         "waiting": "Waiting for you",
         "accepted": "Accepted",
@@ -11762,12 +11762,12 @@
       },
       "alert": {
         "title": "Trend alerts",
-        "sub": "When on, ERI tells you if, keeping the current trend, your cash would not reach what is coming. They are off until you turn them on.",
+        "sub": "When on, {assistantName} tells you if, keeping the current trend, your cash would not reach what is coming. They are off until you turn them on.",
         "on": "Warn me about the cash trend",
         "quiet_from": "Quiet from",
         "quiet_to": "until",
         "save": "Save",
-        "note": "No alert is sent in the quiet hours. ERI states what the numbers show; it never advises what to buy or sell."
+        "note": "No alert is sent in the quiet hours. {assistantName} states what the numbers show; it never advises what to buy or sell."
       },
       "msg": {
         "working": "Working…",
@@ -11948,7 +11948,7 @@
         "missing_one": "{count} missed",
         "missing_other": "{count} missed",
         "missing_many": "{count} missed",
-        "note": "ERI shows facts. It never tells you to cancel anything."
+        "note": "{assistantName} shows facts. It never tells you to cancel anything."
       }
     },
     "roles": {
@@ -12228,8 +12228,8 @@
         "quoted": "Quoted text ({n} lines)",
         "messages": "{n} messages",
         "tools": "Actions on this conversation",
-        "ask": "Ask ERI about this message",
-        "ask_soon": "Asking ERI about a message arrives in a later release.",
+        "ask": "Ask {assistantName} about this message",
+        "ask_soon": "Asking {assistantName} about a message arrives in a later release.",
         "explain": "Explain why",
         "view": "View",
         "clean": "Clean text",
@@ -12243,7 +12243,7 @@
         "preview": "Preview",
         "risky": "This type of file can run programs. Only open it if you expected it.",
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
-        "extract_title": "ERI found {n} things in this conversation",
+        "extract_title": "{assistantName} found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
         "extract_soon": "Sending this to the Brain arrives in a later release."
       },
@@ -12567,7 +12567,7 @@
           "attachments": "Attachments",
           "templates": "Templates"
         },
-        "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
+        "accounts_intro": "Each account is kept live, indexed or copied in full. {assistantName} does only what you allow on each one.",
         "add_account": "Add an account",
         "reconnect": "Reconnect",
         "copy_tools": "Export and delete the copy, limits and the plan before changing the mode are in the",
@@ -12594,7 +12594,7 @@
         "pause": "Pause",
         "resume": "Resume",
         "used": "{size} used on the server",
-        "perms": "What ERI may do on this account",
+        "perms": "What {assistantName} may do on this account",
         "aud": {
           "only_you": "Only you",
           "chat_read": "ERI Chat: read",
@@ -12615,7 +12615,7 @@
           "ai_cloud": "Cloud AI"
         },
         "perm_on": "Allowed",
-        "perm_send_soon": "Arrives with writing. ERI never sends on its own.",
+        "perm_send_soon": "Arrives with writing. {assistantName} never sends on its own.",
         "perm_ai_off": "Off. The model runs on your server.",
         "kind": {
           "gmail": "Gmail",
@@ -12645,7 +12645,7 @@
       },
       "thread_truncated": "Only the most recent messages of this conversation are shown.",
       "rule": {
-        "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
+        "intro": "If a message matches the conditions, {assistantName} applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
         "account": "Mailbox",
         "none": "No rules yet.",
         "new": "New rule",
@@ -12729,7 +12729,7 @@
       },
       "agents": {
         "title": "Agents and suggestions",
-        "intro": "ERI only proposes. Nothing here sends, moves or deletes mail until you decide.",
+        "intro": "{assistantName} only proposes. Nothing here sends, moves or deletes mail until you decide.",
         "mailbox": "Mailbox",
         "scan": "Look at the latest messages",
         "scanning": "Looking...",
@@ -12757,7 +12757,7 @@
           "none": "No sender qualifies yet (at least 3 bulk messages, never answered).",
           "line": "{n} messages, all {label}, never answered",
           "create": "Create rule (stays off until you preview it)",
-          "note": "ERI does not yet know your contacts or who you replied to: check the sender before you turn the rule on.",
+          "note": "{assistantName} does not yet know your contacts or who you replied to: check the sender before you turn the rule on.",
           "created": "Rule created, switched off. Preview it in Settings, Rules.",
           "open_rules": "Open rules",
           "failed": "The rule could not be created."
@@ -12953,12 +12953,12 @@
         "more": "Show more"
       },
       "explain": {
-        "title": "Why did ERI do this?",
+        "title": "Why did {assistantName} do this?",
         "close": "Close",
         "loading": "Working it out...",
         "error": "Explain is not available right now.",
-        "verdict": "ERI called this «{label}» ({pct}% sure).",
-        "no_verdict": "ERI has not given this message a label yet.",
+        "verdict": "{assistantName} called this «{label}» ({pct}% sure).",
+        "no_verdict": "{assistantName} has not given this message a label yet.",
         "by_headers": "Decided by the message headers alone.",
         "by_model": "Decided by reading the text with the local model: {reason}",
         "factors": "What it looked at",
@@ -12993,18 +12993,18 @@
         },
         "summary": "In plain words",
         "citations": "Quoted from the message",
-        "no_summary": "No sentence is shown: ERI shows one only when it quotes your message and adds no figure that is not in it.",
+        "no_summary": "No sentence is shown: {assistantName} shows one only when it quotes your message and adds no figure that is not in it.",
         "warn": {
-          "model_not_local": "The model for this mailbox is not local, so ERI did not ask it.",
+          "model_not_local": "The model for this mailbox is not local, so {assistantName} did not ask it.",
           "ai_off": "AI is off for this mailbox.",
           "model_unavailable": "The model did not answer.",
           "no_citation": "The sentence had no quotation that is really in the message.",
           "quote_not_in_message": "A quotation was not in the message and was left out.",
           "unverified": "A figure in the sentence is not in the message: {token}.",
-          "relationship_not_wired": "ERI does not know your contacts or replies yet."
+          "relationship_not_wired": "{assistantName} does not know your contacts or replies yet."
         },
         "evidence": "Based on {n} messages.",
-        "nothing": "ERI did nothing with this message. Explain only reads it."
+        "nothing": "{assistantName} did nothing with this message. Explain only reads it."
       },
       "file_tag": "Archive",
       "import": {
@@ -13094,7 +13094,7 @@
       },
       "att": {
         "title": "Search inside attachments",
-        "intro": "Off by default. When you switch it on for a mailbox, ERI reads the text of new PDF, Office and OpenDocument attachments on this server (in a sandbox, never in the cloud), keeps it encrypted with the mailbox, and lets you search it with attachment:word. Only you can search it: the assistant and agents cannot.",
+        "intro": "Off by default. When you switch it on for a mailbox, {assistantName} reads the text of new PDF, Office and OpenDocument attachments on this server (in a sandbox, never in the cloud), keeps it encrypted with the mailbox, and lets you search it with attachment:word. Only you can search it: the assistant and agents cannot.",
         "no_boxes": "No mailbox keeps a copy on the server yet. Switch a mailbox to the index or full copy first.",
         "operator_off": "The server's administrator has not turned this on.",
         "existing": "Also read the attachments of mail already stored",
@@ -13126,7 +13126,7 @@
       },
       "file": {
         "title": "File to ERI Files",
-        "intro": "ERI can suggest the folder of your ERI Files where this attachment belongs. Nothing is saved until you tap a folder.",
+        "intro": "{assistantName} can suggest the folder of your ERI Files where this attachment belongs. Nothing is saved until you tap a folder.",
         "find": "Find the right folder",
         "loading": "Looking at your folders…",
         "nothing": "No attachment here looks like a document worth filing.",
@@ -13168,15 +13168,15 @@
         },
         "set": {
           "title": "File attachments into ERI Files",
-          "intro": "ERI proposes a folder for the useful attachments you open; you approve each one. It learns from your choices and never files anything by itself.",
+          "intro": "{assistantName} proposes a folder for the useful attachments you open; you approve each one. It learns from your choices and never files anything by itself.",
           "off": "Not available: the server's administrator has not turned this on.",
-          "rules": "What ERI learned from your choices",
+          "rules": "What {assistantName} learned from your choices",
           "no_rules": "Nothing yet.",
           "rule": "{domain}, .{ext} files go to {path} (chosen {n} times)",
           "stale": "a folder that no longer exists",
           "forget": "Forget",
           "folders": "Your folders",
-          "folders_note": "Write a few words to tell ERI what belongs in a folder. Hints follow a folder when you move it.",
+          "folders_note": "Write a few words to tell {assistantName} what belongs in a folder. Hints follow a folder when you move it.",
           "no_folders": "No folder you can write to was found.",
           "hint": "What belongs in {path}",
           "hint_ph": "for example: home insurance, policy, claims",
@@ -13223,7 +13223,7 @@
           "generic": "The answer could not be prepared: try again.",
           "invite_cancelled": "This event was cancelled: there is nothing to answer.",
           "invite_not_invited": "This mailbox is not on the list of guests (the invitation may have been forwarded to you), so it cannot answer.",
-          "invite_organizer_differs": "The organiser of this invitation is not who sent the message, so ERI does not answer on its own: answer it from your calendar.",
+          "invite_organizer_differs": "The organiser of this invitation is not who sent the message, so {assistantName} does not answer on its own: answer it from your calendar.",
           "invite_occurrence": "This answer would apply to one date of a repeating event: answer it in your calendar.",
           "invite_not_request": "This message does not ask for an answer.",
           "invite_no_organizer": "The invitation names no one to answer to.",
@@ -13257,11 +13257,11 @@
         "close": "Close",
         "working": "Working...",
         "do_one_click": "Unsubscribe now ({host})",
-        "one_click_note": "ERI tells that site to remove you, with one request. Nothing from this message is sent.",
+        "one_click_note": "{assistantName} tells that site to remove you, with one request. Nothing from this message is sent.",
         "do_mailto": "Write to {to}",
-        "mailto_note": "ERI prepares a message for you to read and send.",
-        "link_only": "The sender only offers a web page ({host}). ERI does not open it for you.",
-        "none": "This message offers no way to unsubscribe that ERI can use.",
+        "mailto_note": "{assistantName} prepares a message for you to read and send.",
+        "link_only": "The sender only offers a web page ({host}). {assistantName} does not open it for you.",
+        "none": "This message offers no way to unsubscribe that {assistantName} can use.",
         "result_done": "Done: {host} accepted the request. It may take a few days to stop.",
         "result_redirect": "{host} did not confirm: it answered with a redirect. Nothing else was done.",
         "result_refused": "{host} refused the request. You may need to use the sender's own page.",
@@ -13315,7 +13315,7 @@
         "body": "Text",
         "save": "Save",
         "cancel": "Cancel",
-        "vars": "Variables ERI fills in: {name} the person you write to, {date} today, {me} your name. Anything else is left as written.",
+        "vars": "Variables {assistantName} fills in: {name} the person you write to, {date} today, {me} your name. Anything else is left as written.",
         "insert_later": "Inserting a template into a message arrives with writing from this client.",
         "err": {
           "generic": "The template could not be saved: try again.",

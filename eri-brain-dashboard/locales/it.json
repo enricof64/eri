@@ -8464,8 +8464,8 @@
         "host": "Ospitata"
       },
       "depth_hint": {
-        "connect": "ERI può leggere questa casella qui; non può cambiare nulla al suo interno",
-        "organize": "ERI può organizzare questa casella da qui (archiviare, stella, cestino); ogni azione si può annullare"
+        "connect": "{assistantName} può leggere questa casella qui; non può cambiare nulla al suo interno",
+        "organize": "{assistantName} può organizzare questa casella da qui (archiviare, stella, cestino); ogni azione si può annullare"
       },
       "aud": {
         "only_you": "Solo tu",
@@ -8688,7 +8688,7 @@
         "why": {
           "unsupported": "Questa casella non si può organizzare da qui.",
           "operator": "L'organizzazione della posta da ERI è spenta su questo server.",
-          "off": "Attiva «lascia che ERI organizzi questa casella» per archiviare, mettere la stella o cestinare da qui."
+          "off": "Attiva «lascia che {assistantName} organizzi questa casella» per archiviare, mettere la stella o cestinare da qui."
         },
         "error": {
           "generic": "Non ha funzionato. Riprova tra poco.",
@@ -9293,7 +9293,7 @@
       "unlocks": "ERI Chef: ricette, menu e lista della spesa in chat."
     },
     "email": {
-      "unlocks": "ERI legge e smista la tua posta e risponde alle domande su di essa."
+      "unlocks": "{assistantName} legge e smista la tua posta e risponde alle domande su di essa."
     },
     "home_assistant": {
       "unlocks": "Luci, clima, sensori e telecamere dalla chat e a voce."
@@ -11140,7 +11140,7 @@
     },
     "split": {
       "title": "Spese comuni",
-      "privacy": "Qui ci sono solo le spese che qualcuno ha scelto di condividere: giorno, importo, una voce e una nota. Nessuno vede conti, spese o categorie di un altro adulto. ERI registra chi deve cosa a chi; non muove mai denaro.",
+      "privacy": "Qui ci sono solo le spese che qualcuno ha scelto di condividere: giorno, importo, una voce e una nota. Nessuno vede conti, spese o categorie di un altro adulto. {assistantName} registra chi deve cosa a chi; non muove mai denaro.",
       "bucketname": "Voce",
       "bucket": {
         "groceries": "Spesa alimentare",
@@ -11198,7 +11198,7 @@
         "due": "Il saldo è dovuto",
         "period": "Periodo in corso: dal {from} al {to}",
         "settle": "Segna come saldato",
-        "note": "Segnalalo come saldato dopo aver fatto il bonifico: ERI lo registra e non muove denaro."
+        "note": "Segnalalo come saldato dopo aver fatto il bonifico: {assistantName} lo registra e non muove denaro."
       },
       "hist": {
         "title": "Saldati",
@@ -11216,11 +11216,11 @@
       "excludes_links": "I giroconti tra i tuoi conti che hai collegato sono esclusi.",
       "write_done": "Fatto. Puoi annullare da questo elenco.",
       "write_failed": "Non sono riuscito a salvare la modifica.",
-      "needs_card": "Le tue impostazioni richiedono l'approvazione dal telefono per ogni modifica: chiedilo a ERI in chat.",
+      "needs_card": "Le tue impostazioni richiedono l'approvazione dal telefono per ogni modifica: chiedilo a {assistantName} in chat.",
       "stale": "I dati sono cambiati nel frattempo: la schermata è stata ricaricata, riprova.",
       "limits": {
         "title": "Limiti del mese",
-        "none": "Nessun limite per ora. Chiedi a ERI di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
+        "none": "Nessun limite per ora. Chiedi a {assistantName} di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
         "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario."
       },
       "kind": {
@@ -11340,7 +11340,7 @@
           "title": "Collega da solo gli abbinamenti sicuri",
           "on": "Attivo",
           "off": "Spento",
-          "hint": "Se attivo, ERI collega solo le coppie di cui è molto sicura e le elenca qui con un annulla. Quelle incerte aspettano sempre te.",
+          "hint": "Se attivo, {assistantName} collega solo le coppie sulle quali non ha dubbi e le elenca qui con un annulla. Quelle incerte aspettano sempre te.",
           "offer": "Ci sono coppie in attesa: puoi attivarlo per risparmiare i tocchi."
         }
       },
@@ -11360,7 +11360,7 @@
         },
         "events": "Da guardare",
         "maybe": "Forse ricorrenti ({n})",
-        "note": "ERI riferisce quello che vede. Non disdice, non sospende e non contatta nessuno.",
+        "note": "{assistantName} riferisce quello che vede. Non disdice, non sospende e non contatta nessuno.",
         "cad": {
           "weekly": "settimanale",
           "biweekly": "ogni due settimane",
@@ -11421,7 +11421,7 @@
       },
       "roll": {
         "title": "Riporto e fondi accantonati",
-        "none": "Nessun limite si riporta per ora. Chiedi a ERI di impostare un riporto su un limite.",
+        "none": "Nessun limite si riporta per ora. Chiedi a {assistantName} di impostare un riporto su un limite.",
         "hint": "Barra in alto: quanto è stato riportato, poi il limite di questo mese. Barra in basso: quanto hai speso. Un inizio tratteggiato significa che lo sforamento del mese scorso è già usato.",
         "label": "{name}: riportato {carried}, limite {target}, speso {spent}",
         "carried": "riportato",
@@ -11737,7 +11737,7 @@
         "save_for": "Imposta l'importo fisso per {name}",
         "debts": "Debiti",
         "due": "scade il {date}",
-        "debts_note": "La rata minima di un debito fa parte della scheda del debito. ERI la usa qui e non paga mai nulla."
+        "debts_note": "La rata minima di un debito fa parte della scheda del debito. {assistantName} la usa qui e non paga mai nulla."
       },
       "fc": {
         "title": "Cassa prevista",
@@ -11814,7 +11814,7 @@
       },
       "res": {
         "title": "Riserve",
-        "sub": "Quanto tenere da parte per ciò che arriva una volta l'anno o a intervalli irregolari. ERI non muove soldi: è un promemoria contabile.",
+        "sub": "Quanto tenere da parte per ciò che arriva una volta l'anno o a intervalli irregolari. {assistantName} non muove soldi: è un promemoria contabile.",
         "empty": "Nessuna riserva per ora. Accetta qui sotto un costo annuale o irregolare e impostane la riserva.",
         "caption": "Riserve: importo previsto, accantonato finora e da accantonare a questa paga",
         "col": {
@@ -11845,7 +11845,7 @@
       },
       "earmark": {
         "title": "Vincola una parte di un conto risparmio",
-        "sub": "I soldi li sposti tu; ERI ricorda soltanto che questa parte del conto è per la riserva. Con 0 togli il vincolo.",
+        "sub": "I soldi li sposti tu; {assistantName} ricorda soltanto che questa parte del conto è per la riserva. Con 0 togli il vincolo.",
         "reserve": "Riserva",
         "account": "Conto risparmio",
         "amount": "Importo",
@@ -11853,7 +11853,7 @@
       },
       "rev": {
         "title": "Costi ricorrenti da rivedere",
-        "sub": "ERI ha trovato questi costi annuali e irregolari nei tuoi pagamenti. Un costo conta solo dopo che lo accetti.",
+        "sub": "{assistantName} ha trovato questi costi annuali e irregolari nei tuoi pagamenti. Un costo conta solo dopo che lo accetti.",
         "empty": "Niente da rivedere: non sono stati trovati costi annuali o irregolari.",
         "waiting": "In attesa di te",
         "accepted": "Accettati",
@@ -11893,12 +11893,12 @@
       },
       "alert": {
         "title": "Avvisi sull'andamento",
-        "sub": "Quando sono attivi, ERI ti avvisa se, mantenendo l'andamento attuale, la cassa non basterebbe per ciò che sta arrivando. Restano spenti finché non li accendi.",
+        "sub": "Quando sono attivi, {assistantName} ti avvisa se, mantenendo l'andamento attuale, la cassa non basterebbe per ciò che sta arrivando. Restano spenti finché non li accendi.",
         "on": "Avvisami sull'andamento della cassa",
         "quiet_from": "Silenzio dalle",
         "quiet_to": "fino alle",
         "save": "Salva",
-        "note": "Nelle ore di silenzio non parte nessun avviso. ERI dice cosa mostrano i numeri; non consiglia mai cosa comprare o vendere."
+        "note": "Nelle ore di silenzio non parte nessun avviso. {assistantName} dice cosa mostrano i numeri; non consiglia mai cosa comprare o vendere."
       },
       "msg": {
         "working": "Un momento…",
@@ -12079,7 +12079,7 @@
         "missing_one": "{count} saltato",
         "missing_other": "{count} saltati",
         "missing_many": "{count} saltati",
-        "note": "ERI mostra i fatti. Non ti dice mai di disdire nulla."
+        "note": "{assistantName} mostra i fatti. Non ti dice mai di disdire nulla."
       }
     },
     "roles": {
@@ -12359,8 +12359,8 @@
         "quoted": "Testo citato ({n} righe)",
         "messages": "{n} messaggi",
         "tools": "Azioni su questa conversazione",
-        "ask": "Chiedi a ERI su questo messaggio",
-        "ask_soon": "Chiedere a ERI su un messaggio arriva in una prossima versione.",
+        "ask": "Chiedi a {assistantName} su questo messaggio",
+        "ask_soon": "Chiedere a {assistantName} su un messaggio arriva in una prossima versione.",
         "explain": "Spiega perché",
         "view": "Vista",
         "clean": "Testo pulito",
@@ -12374,7 +12374,7 @@
         "preview": "Anteprima",
         "risky": "Questo tipo di file può eseguire programmi. Aprilo solo se te lo aspettavi.",
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
-        "extract_title": "ERI ha trovato {n} cose in questa conversazione",
+        "extract_title": "{assistantName} ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
         "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
       },
@@ -12701,7 +12701,7 @@
           "attachments": "Allegati",
           "templates": "Modelli"
         },
-        "accounts_intro": "Ogni account è tenuto in diretta, indicizzato o copiato per intero. ERI fa solo ciò che consenti su ciascuno.",
+        "accounts_intro": "Ogni account è tenuto in diretta, indicizzato o copiato per intero. {assistantName} fa solo ciò che consenti su ciascuno.",
         "add_account": "Aggiungi un account",
         "reconnect": "Ricollega",
         "copy_tools": "Esporta ed elimina la copia, i limiti e il piano prima di cambiare modalità sono nella",
@@ -12728,7 +12728,7 @@
         "pause": "Metti in pausa",
         "resume": "Riprendi",
         "used": "{size} usati sul server",
-        "perms": "Cosa può fare ERI su questo account",
+        "perms": "Cosa può fare {assistantName} su questo account",
         "aud": {
           "only_you": "Solo tu",
           "chat_read": "ERI Chat: legge",
@@ -12749,7 +12749,7 @@
           "ai_cloud": "IA in cloud"
         },
         "perm_on": "Consentito",
-        "perm_send_soon": "Arriva con la scrittura. ERI non invia mai da sola.",
+        "perm_send_soon": "Arriva con la scrittura. {assistantName} non invia mai in autonomia.",
         "perm_ai_off": "Spenta. Il modello gira sul tuo server.",
         "kind": {
           "gmail": "Gmail",
@@ -12779,7 +12779,7 @@
       },
       "thread_truncated": "Sono mostrati solo i messaggi più recenti di questa conversazione.",
       "rule": {
-        "intro": "Se un messaggio corrisponde alle condizioni, ERI applica le azioni. Ogni regola si prova in anteprima prima di attivarla e nessuna regola può eliminare posta.",
+        "intro": "Se un messaggio corrisponde alle condizioni, {assistantName} applica le azioni. Ogni regola si prova in anteprima prima di attivarla e nessuna regola può eliminare posta.",
         "account": "Casella",
         "none": "Ancora nessuna regola.",
         "new": "Nuova regola",
@@ -12863,7 +12863,7 @@
       },
       "agents": {
         "title": "Agenti e suggerimenti",
-        "intro": "ERI si limita a proporre. Qui niente invia, sposta o cancella posta finché non decidi tu.",
+        "intro": "{assistantName} si limita a proporre. Qui niente invia, sposta o cancella posta finché non decidi tu.",
         "mailbox": "Casella",
         "scan": "Guarda gli ultimi messaggi",
         "scanning": "Sto guardando...",
@@ -12891,7 +12891,7 @@
           "none": "Nessun mittente ha i requisiti (almeno 3 messaggi in massa, mai risposti).",
           "line": "{n} messaggi, tutti {label}, mai risposti",
           "create": "Crea regola (resta spenta finché non la provi)",
-          "note": "ERI non conosce ancora i tuoi contatti né a chi hai risposto: controlla il mittente prima di accendere la regola.",
+          "note": "{assistantName} non conosce ancora i tuoi contatti né a chi hai risposto: controlla il mittente prima di accendere la regola.",
           "created": "Regola creata, spenta. Provala in Impostazioni, Regole.",
           "open_rules": "Apri le regole",
           "failed": "Non sono riuscito a creare la regola."
@@ -13087,12 +13087,12 @@
         "more": "Mostra altro"
       },
       "explain": {
-        "title": "Perché ERI l'ha fatto?",
+        "title": "Perché {assistantName} l'ha fatto?",
         "close": "Chiudi",
         "loading": "Sto ragionando...",
         "error": "Spiega non è disponibile in questo momento.",
-        "verdict": "ERI l'ha classificato «{label}» (sicuro al {pct}%).",
-        "no_verdict": "ERI non ha ancora dato un'etichetta a questo messaggio.",
+        "verdict": "{assistantName} l'ha classificato «{label}» (certezza {pct}%).",
+        "no_verdict": "{assistantName} non ha ancora dato un'etichetta a questo messaggio.",
         "by_headers": "Deciso solo dalle intestazioni del messaggio.",
         "by_model": "Deciso leggendo il testo con il modello locale: {reason}",
         "factors": "Cosa ha guardato",
@@ -13127,18 +13127,18 @@
         },
         "summary": "In parole semplici",
         "citations": "Citato dal messaggio",
-        "no_summary": "Nessuna frase mostrata: ERI ne mostra una solo se cita il tuo messaggio e non aggiunge cifre che non ci sono.",
+        "no_summary": "Nessuna frase mostrata: {assistantName} ne mostra una solo se cita il tuo messaggio e non aggiunge cifre che non ci sono.",
         "warn": {
-          "model_not_local": "Il modello di questa casella non è locale, quindi ERI non l'ha interpellato.",
+          "model_not_local": "Il modello di questa casella non è locale, quindi {assistantName} non l'ha interpellato.",
           "ai_off": "L'IA è spenta per questa casella.",
           "model_unavailable": "Il modello non ha risposto.",
           "no_citation": "La frase non aveva citazioni davvero presenti nel messaggio.",
           "quote_not_in_message": "Una citazione non era nel messaggio ed è stata esclusa.",
           "unverified": "Una cifra della frase non è nel messaggio: {token}.",
-          "relationship_not_wired": "ERI non conosce ancora i tuoi contatti e le tue risposte."
+          "relationship_not_wired": "{assistantName} non conosce ancora i tuoi contatti e le tue risposte."
         },
         "evidence": "Basato su {n} messaggi.",
-        "nothing": "ERI non ha fatto nulla con questo messaggio. Spiega si limita a leggerlo."
+        "nothing": "{assistantName} non ha fatto nulla con questo messaggio. Spiega si limita a leggerlo."
       },
       "file_tag": "Archivio",
       "import": {
@@ -13228,7 +13228,7 @@
       },
       "att": {
         "title": "Cerca dentro gli allegati",
-        "intro": "Spento di default. Se lo accendi per una casella, ERI legge su questo server il testo dei nuovi allegati PDF, Office e OpenDocument (in un ambiente isolato, mai nel cloud), lo conserva cifrato con la casella e lo rende cercabile con attachment:parola. Lo cerchi solo tu: l'assistente e gli agenti no.",
+        "intro": "Spento di default. Se lo accendi per una casella, {assistantName} legge su questo server il testo dei nuovi allegati PDF, Office e OpenDocument (in un ambiente isolato, mai nel cloud), lo conserva cifrato con la casella e lo rende cercabile con attachment:parola. Lo cerchi solo tu: l'assistente e gli agenti no.",
         "no_boxes": "Nessuna casella tiene una copia sul server. Passa prima una casella alla copia a indice o completa.",
         "operator_off": "L'amministratore del server non l'ha attivato.",
         "existing": "Leggi anche gli allegati della posta già salvata",
@@ -13260,7 +13260,7 @@
       },
       "file": {
         "title": "Archivia in ERI Files",
-        "intro": "ERI può suggerire la cartella di ERI Files dove sta questo allegato. Non viene salvato niente finché non tocchi una cartella.",
+        "intro": "{assistantName} può suggerire la cartella di ERI Files dove sta questo allegato. Non viene salvato niente finché non tocchi una cartella.",
         "find": "Trova la cartella giusta",
         "loading": "Guardo le tue cartelle…",
         "nothing": "Nessun allegato qui sembra un documento da archiviare.",
@@ -13302,15 +13302,15 @@
         },
         "set": {
           "title": "Archivia gli allegati in ERI Files",
-          "intro": "ERI propone una cartella per gli allegati utili che apri; approvi tu, uno per uno. Impara dalle tue scelte e non archivia mai da solo.",
+          "intro": "{assistantName} propone una cartella per gli allegati utili che apri; approvi tu, uno per uno. Impara dalle tue scelte e non archivia mai in autonomia.",
           "off": "Non disponibile: l'amministratore del server non l'ha attivato.",
-          "rules": "Cosa ERI ha imparato dalle tue scelte",
+          "rules": "Cosa {assistantName} ha imparato dalle tue scelte",
           "no_rules": "Ancora niente.",
           "rule": "{domain}, file .{ext} vanno in {path} (scelto {n} volte)",
           "stale": "una cartella che non esiste più",
           "forget": "Dimentica",
           "folders": "Le tue cartelle",
-          "folders_note": "Scrivi qualche parola per dire a ERI cosa va in una cartella. Il suggerimento segue la cartella se la sposti.",
+          "folders_note": "Scrivi qualche parola per dire a {assistantName} cosa va in una cartella. Il suggerimento segue la cartella se la sposti.",
           "no_folders": "Non ho trovato cartelle dove puoi scrivere.",
           "hint": "Cosa va in {path}",
           "hint_ph": "per esempio: assicurazione casa, polizza, sinistri",
@@ -13358,7 +13358,7 @@
           "generic": "Non è stato possibile preparare la risposta: riprova.",
           "invite_cancelled": "L'evento è stato annullato: non c'è nulla a cui rispondere.",
           "invite_not_invited": "Questa casella non è nell'elenco degli invitati (l'invito potrebbe esserti stato inoltrato), quindi non può rispondere.",
-          "invite_organizer_differs": "L'organizzatore di questo invito non è chi ha inviato il messaggio, quindi ERI non risponde da sola: rispondi dal tuo calendario.",
+          "invite_organizer_differs": "L'organizzatore di questo invito non è chi ha inviato il messaggio, quindi {assistantName} non risponde in autonomia: rispondi dal tuo calendario.",
           "invite_occurrence": "Questa risposta varrebbe per una sola data di un evento che si ripete: rispondi dal tuo calendario.",
           "invite_not_request": "Questo messaggio non chiede una risposta.",
           "invite_no_organizer": "L'invito non indica a chi rispondere.",
@@ -13392,11 +13392,11 @@
         "close": "Chiudi",
         "working": "Un momento...",
         "do_one_click": "Annulla l'iscrizione ora ({host})",
-        "one_click_note": "ERI dice a quel sito di toglierti, con una sola richiesta. Non parte nulla di questo messaggio.",
+        "one_click_note": "{assistantName} dice a quel sito di toglierti, con una sola richiesta. Non parte nulla di questo messaggio.",
         "do_mailto": "Scrivi a {to}",
-        "mailto_note": "ERI prepara un messaggio che leggi e invii tu.",
-        "link_only": "Il mittente offre solo una pagina web ({host}). ERI non la apre per te.",
-        "none": "Questo messaggio non offre un modo di annullare l'iscrizione che ERI possa usare.",
+        "mailto_note": "{assistantName} prepara un messaggio che leggi e invii tu.",
+        "link_only": "Il mittente offre solo una pagina web ({host}). {assistantName} non la apre per te.",
+        "none": "Questo messaggio non offre un modo di annullare l'iscrizione che {assistantName} possa usare.",
         "result_done": "Fatto: {host} ha accettato la richiesta. Può servire qualche giorno perché smetta.",
         "result_redirect": "{host} non ha confermato: ha risposto con un reindirizzamento. Non è stato fatto altro.",
         "result_refused": "{host} ha rifiutato la richiesta. Potrebbe servire la pagina del mittente.",
@@ -13450,7 +13450,7 @@
         "body": "Testo",
         "save": "Salva",
         "cancel": "Annulla",
-        "vars": "Variabili che ERI riempie: {name} la persona a cui scrivi, {date} oggi, {me} il tuo nome. Il resto resta com'è scritto.",
+        "vars": "Variabili che {assistantName} riempie: {name} la persona a cui scrivi, {date} oggi, {me} il tuo nome. Il resto resta com'è scritto.",
         "insert_later": "Inserire un modello in un messaggio arriva con la scrittura da questo client.",
         "err": {
           "generic": "Non è stato possibile salvare il modello: riprova.",
