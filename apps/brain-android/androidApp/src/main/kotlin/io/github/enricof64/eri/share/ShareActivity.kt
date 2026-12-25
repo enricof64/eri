@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.share
 
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -228,7 +231,7 @@ private fun ShareSheet(vm: ShareViewModel, onClose: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()
                 .padding(horizontal = Space.xl).padding(bottom = Space.lg),
         ) {
-            Text("Condividi con ERI", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.share_title, assistantLabel()), style = MaterialTheme.typography.titleLarge)
             Text(
                 listOfNotNull(ShareMessage.summary(p), s.profileName?.let { "profilo $it" }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -297,7 +300,7 @@ private fun ShareSheet(vm: ShareViewModel, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = Space.sm)) {
                 OutlinedTextField(
                     value = field, onValueChange = { field = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (s.sent) "Rispondi a ERI…" else "Che cosa ne faccio?") },
+                    placeholder = { Text(if (s.sent) stringResource(R.string.share_reply_hint, assistantLabel()) else "Che cosa ne faccio?") },
                     maxLines = 4, enabled = !s.sending,
                 )
                 Spacer(Modifier.width(Space.sm))

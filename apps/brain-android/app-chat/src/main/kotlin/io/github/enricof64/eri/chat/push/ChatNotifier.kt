@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.push
 
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.chat.chatContainer
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -146,7 +148,7 @@ object ChatNotifier {
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
     private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
-        val eri = androidx.core.app.Person.Builder().setName("ERI").setIcon(orbIcon(context)).setBot(true).build()
+        val eri = androidx.core.app.Person.Builder().setName(context.chatContainer.profiles.assistantName()).setIcon(orbIcon(context)).setBot(true).build()
         val me = androidx.core.app.Person.Builder().setName(context.getString(R.string.notif_you)).build()
         return NotificationCompat.MessagingStyle(me)
             .setConversationTitle(msg.title.ifBlank { null })

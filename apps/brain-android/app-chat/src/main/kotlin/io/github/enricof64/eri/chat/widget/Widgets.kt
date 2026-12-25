@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.widget
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -155,6 +156,8 @@ private const val SECOND_BRAIN_ASSIST = "io.github.enricof64.eri.assist.AssistLa
 @Composable
 private fun QuickContent(agents: List<WidgetAgent>, mic: Action) {
     val context = LocalContext.current
+    // Glance has no CompositionLocal of ours: the name is read from the profile (per person, cached from /v1/me)
+    val aName = context.chatContainer.profiles.assistantSentenceName()
     val size = LocalSize.current
     val ask = actionStartActivity(MainActivity.newChatIntent(context).setIdentifier("widget:ask"))
     Column(
@@ -168,7 +171,7 @@ private fun QuickContent(agents: List<WidgetAgent>, mic: Action) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    context.getString(if (size.width < QuickWidget.WIDE.width) R.string.widget_ask_short else R.string.widget_ask),
+                    context.getString(if (size.width < QuickWidget.WIDE.width) R.string.widget_ask_short else R.string.widget_ask, aName),
                     maxLines = 1,
                     style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 15.sp),
                 )
@@ -184,7 +187,7 @@ private fun QuickContent(agents: List<WidgetAgent>, mic: Action) {
                 GlanceModifier.size(44.dp).cornerRadius(22.dp).background(GlanceTheme.colors.primary).clickable(mic),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(ImageProvider(R.drawable.ic_widget_mic), context.getString(R.string.widget_mic),
+                Image(ImageProvider(R.drawable.ic_widget_mic), context.getString(R.string.widget_mic, aName),
                     colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary), modifier = GlanceModifier.size(24.dp))
             }
         }

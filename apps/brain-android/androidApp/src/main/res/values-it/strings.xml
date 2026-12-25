@@ -28,7 +28,7 @@
     <!-- SPEC §179: Android Auto lives only in ERI Chat -->
     <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
     <!-- Approval screen and outcome notifications -->
-    <string name="approval_title">ERI chiede il permesso</string>
+    <string name="approval_title">%1$s chiede il permesso</string>
     <string name="approval_close">Chiudi</string>
     <string name="approval_retry">Riprova</string>
     <string name="approval_deny">Nega</string>
@@ -47,7 +47,7 @@
     <string name="approval_need_lock">Per approvare serve un blocco schermo (PIN, sequenza o password). Impostalo nelle impostazioni di Android.</string>
     <string name="approval_the_action">l\'azione richiesta</string>
     <string name="approval_prompt_title">Approva: %1$s</string>
-    <string name="approval_prompt_sub">ERI chiede di agire sul server</string>
+    <string name="approval_prompt_sub">%1$s chiede di agire sul server</string>
     <string name="approval_prompt_sub_pin">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
     <string name="approval_not_approved">Non approvata: %1$s</string>
     <string name="approval_profile_missing">Profilo non trovato</string>
@@ -78,8 +78,8 @@
     <string name="qr_no_camera">Senza fotocamera: incolla nel campo token il contenuto del QR o il token.</string>
     <string name="first_profile_title">ERI Brain</string>
     <string name="first_profile_subtitle">Il tuo archivio personale ed ERI, in tasca.\nCollega il primo profilo per iniziare.</string>
-    <string name="mic_title">Per parlare con ERI serve il microfono</string>
-    <string name="mic_rationale">ERI ascolta solo mentre l\'Assist o la chat vocale sono aperti. Il telefono capisce da solo quando hai finito di parlare e manda l\'audio della domanda al TUO server ERI Brain, per la trascrizione: niente registrazioni in background, niente servizi di terzi. Puoi togliere il permesso quando vuoi dalle impostazioni.</string>
+    <string name="mic_title">Per parlare con %1$s serve il microfono</string>
+    <string name="mic_rationale">%1$s ascolta solo mentre l\'Assist o la chat vocale sono aperti. Il telefono capisce da solo quando hai finito di parlare e manda l\'audio della domanda al TUO server ERI Brain, per la trascrizione: niente registrazioni in background, niente servizi di terzi. Puoi togliere il permesso quando vuoi dalle impostazioni.</string>
     <string name="mic_denied_hint">Android non mostra più la richiesta: il permesso va attivato a mano in Impostazioni → Permessi → Microfono.</string>
     <string name="mic_later">Non ora · scrivo</string>
     <string name="mic_open_settings">Apri impostazioni</string>
@@ -93,22 +93,22 @@
     <string name="lock_unlock_cancelled">Sblocco annullato.</string>
     <string name="lock_unlock_failed">Non riesco a chiedere lo sblocco.</string>
     <string name="lock_title">ERI · telefono bloccato</string>
-    <string name="lock_asking">Chiedo a ERI…</string>
+    <string name="lock_asking">Chiedo a %1$s…</string>
     <string name="lock_answered_here">Risposto da bloccato · voce riconosciuta</string>
     <string name="lock_chip_time">Ora</string>
     <string name="lock_chip_date">Data</string>
     <string name="lock_chip_weather">Meteo</string>
     <string name="lock_chip_timer">Timer</string>
     <string name="lock_chip_alarm">Sveglia</string>
-    <string name="lock_unlock_ask">Sblocca e chiedi a ERI</string>
+    <string name="lock_unlock_ask">Sblocca e chiedi a %1$s</string>
     <string name="lock_close">Chiudi</string>
     <string name="lock_send">Invia</string>
     <string name="lock_mic">Parla</string>
     <string name="lock_mic_stop">Smetti di ascoltare</string>
     <string name="lock_input_hint">Scrivi una domanda</string>
     <string name="lock_transcribing">Trascrivo…</string>
-    <string name="lock_orb_desc">ERI</string>
-    <string name="lock_answer_desc">Risposta di ERI</string>
+    <string name="lock_orb_desc">%1$s</string>
+    <string name="lock_answer_desc">Risposta di %1$s</string>
     <string name="voice_volume_title">Volume della voce</string>
     <string name="voice_volume_body">A quale volume risponde la voce della pillola: il saluto e le risposte parlate usano sempre lo stesso. Vale dalla prossima apertura della pillola.</string>
     <string name="voice_volume_assistant">Volume dell\'assistente (predefinito)</string>
@@ -157,4 +157,10 @@
     <string name="wakename_prob_clip">Troppo forte: allontana un po’ il telefono.</string>
     <string name="wakename_prob_none">Non sento niente: controlla il microfono e riprova.</string>
     <string name="wake_builtin_note">Per ora la parola è sentita meno bene: il modello del telefono è inglese e «%1$s» la riconosce circa una volta su tre; se non risponde, ripetila. Qui sotto puoi creare una parola dal nome del tuo assistente.</string>
+    <!-- the assistant speaking: its name is per person (/v1/me), passed as %1$s -->
+    <string name="overlay_stop_assistant">Interrompi %1$s</string>
+    <string name="overlay_empty_hint">Scrivi a %1$s: la conversazione resta qui.</string>
+    <string name="share_title">Condividi con %1$s</string>
+    <string name="share_reply_hint">Rispondi a %1$s…</string>
+    <string name="pill_notif_title">%1$s ti ascolta</string>
 </resources>
