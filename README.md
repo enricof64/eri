@@ -58,7 +58,7 @@ image). This is the short version:
 > **Already use Hermes, Claude Code, Cursor or Open WebUI? Keep them.** Use ERI Brain only as the memory and
 > document layer: point any MCP client at `http://<host>:8767/mcp` (memory, documents) and `:8768/mcp` (coding
 > sessions) with a token from the dashboard ([how](docs/guide/authentication.md#connecting-an-ai-client)); Hermes has a
-> native provider in [`integrations/hermes`](integrations/hermes/README.md); the assistant is also an
+> native provider ([Hermes as a memory layer](docs/install/hermes-memory-layer.md)); the assistant is also an
 > OpenAI-compatible API (`/v1/chat/completions`).
 
 <p align="center">
