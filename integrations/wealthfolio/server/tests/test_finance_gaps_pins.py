@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
+# ruff: noqa: F811  (the `cf` fixture is imported and used as an argument)
 """Pins that close two gaps of docs/dev/finance-gaps.md: the weekend tolerance of the FX own-transfer match (exact day boundaries), and the replay
 and stale-revision behaviour of the cash-flow writes. Invented data only."""
 from datetime import date
