@@ -29,6 +29,8 @@
 # finance=:app-finance (ERI Finance), mail=:app-mail (ERI Mail).
 # ERI Mail (:app-mail, prefix `mail`) is in the catalog with release:true (see .github/android-apps.json for the current flags): it is built and tested on
 # pull requests and planned here; `mail-v0.1.0` is a pre-release.
+# ERI Archive (:app-archive, prefix `archive`, tag `archive-vX.Y.Z`, APK `eri-archive-<ver>.apk`, Obtainium regex `eri-archive-([0-9.]+)`) is in the catalog with release:false and
+# github_release:false (spec 1000, skeleton): built and tested on pull requests, NOT in this plan (not even by `apps=auto` or `all`); `apps=archive` is refused until the owner flips `github_release`.
 # The plain `vX.Y.Z` tag is never created by this workflow.
 #
 # Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the

@@ -5,7 +5,7 @@
 use crate::bundle::{self, Bundle};
 use crate::config::Config;
 use crate::events::Events;
-use crate::limits::{Counters, Reserve, Throttle, ZIP_UNIT};
+use crate::limits::{Counters, ReportLimit, Reserve, Throttle, ZIP_UNIT};
 use crate::page::{self, Lang};
 use crate::policy;
 use crate::session::{Session, Sessions};
@@ -35,6 +35,7 @@ pub struct App {
     pub sessions: Sessions,
     pub throttle: Throttle,
     pub counters: Counters,
+    pub reports: ReportLimit,
     pub events: Events,
     pub verify: Arc<Semaphore>,
     pub zips: Arc<Semaphore>,
@@ -52,6 +53,7 @@ impl App {
             sessions: Sessions::new().map_err(|e| e.to_string())?,
             throttle: Throttle::default(),
             counters: Counters::default(),
+            reports: ReportLimit::default(),
             events,
             verify: Arc::new(Semaphore::new(cfg.verify_slots)),
             zips: Arc::new(Semaphore::new(cfg.max_zips)),
@@ -91,6 +93,7 @@ pub fn router(app: Arc<App>) -> axum::Router {
         )
         .route("/{producer}/{id}", get(share_page))
         .route("/{producer}/{id}/unlock", post(unlock))
+        .route("/{producer}/{id}/report", post(report))
         .route("/{producer}/{id}/f/{n}", get(file))
         .route("/{producer}/{id}/zip", get(zip))
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
@@ -179,10 +182,68 @@ fn pw_page(l: Lang, producer: &str, id: &str, status: StatusCode, msg: Option<&s
 
 async fn load(app: &Arc<App>, producer: &str, id: &str) -> Option<Bundle> {
     let (root, id, producer) = (app.cfg.bundles.clone(), id.to_owned(), producer.to_owned());
-    tokio::task::spawn_blocking(move || bundle::load(&root, &producer, &id, now()))
+    let events = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut b = bundle::load(&root, &producer, &id, now())?;
+        // a reported link stays held until the owner's release is as recent as the report
+        b.held = eri_share_core::hold::is_held(
+            events.events.hold_load(&id),
+            bundle::released(&root, &id),
+        );
+        Some(b)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+fn held_page(l: Lang) -> Response {
+    html(StatusCode::FORBIDDEN, page::notice(l, &page::Notice::Held))
+}
+
+/// Anyone holding the link may report it, without the password (the person who receives an abuse complaint rarely has it). The
+/// effect is only a HOLD: nothing is deleted, the owner releases or revokes. Every answer is the same for a link that does not exist.
+async fn report(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path((producer, id)): Path<(String, String)>,
+) -> Response {
+    let l = lang(&headers);
+    let ip = client_ip(&app.cfg, peer.ip(), &headers);
+    if !app.reports.allow(ip, Instant::now()) {
+        let mut r = html(
+            StatusCode::TOO_MANY_REQUESTS,
+            page::notice(l, &page::Notice::Busy),
+        );
+        r.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("3600"));
+        return r;
+    }
+    let done = || html(StatusCode::OK, page::notice(l, &page::Notice::Reported));
+    let Some(b) = load(&app, &producer, &id).await else {
+        return done();
+    };
+    if b.held {
+        return done();
+    }
+    let now_s = now();
+    let a = app.clone();
+    let stored = tokio::task::spawn_blocking(move || a.events.hold_store(&id, now_s).map(|()| id))
         .await
         .ok()
-        .flatten()
+        .and_then(Result::ok);
+    match stored {
+        Some(id) => {
+            app.events.log(&id, "report", None, ip, now_s);
+            done()
+        }
+        // the hold could not be recorded: say so, do not pretend
+        None => html(
+            StatusCode::SERVICE_UNAVAILABLE,
+            page::notice(l, &page::Notice::Busy),
+        ),
+    }
 }
 
 fn cookie_name(id: &str) -> String {
@@ -219,17 +280,20 @@ async fn share_page(
     Path((producer, id)): Path<(String, String)>,
 ) -> Response {
     let l = lang(&headers);
-    if let Some(b) = load(&app, &producer, &id).await
-        && session_of(&app, &headers, &b).is_some()
-    {
-        app.events.log(
-            &id,
-            "view",
-            None,
-            client_ip(&app.cfg, peer.ip(), &headers),
-            now(),
-        );
-        return html(StatusCode::OK, page::listing(l, &b.m, b.policy, now()));
+    if let Some(b) = load(&app, &producer, &id).await {
+        if b.held {
+            return held_page(l);
+        }
+        if session_of(&app, &headers, &b).is_some() {
+            app.events.log(
+                &id,
+                "view",
+                None,
+                client_ip(&app.cfg, peer.ip(), &headers),
+                now(),
+            );
+            return html(StatusCode::OK, page::listing(l, &b.m, b.policy, now()));
+        }
     }
     pw_page(l, &producer, &id, StatusCode::OK, None)
 }
@@ -308,6 +372,9 @@ async fn unlock(
         );
     };
     let b = load(&app, &producer, &id).await;
+    if b.as_ref().is_some_and(|b| b.held) {
+        return held_page(l);
+    }
     let given = form_password(&body).unwrap_or_default();
     // an unknown id costs the same as a wrong password
     let target = b
@@ -373,6 +440,7 @@ async fn gate(
 ) -> Result<(Bundle, Session), Response> {
     let l = lang(headers);
     match load(app, producer, id).await {
+        Some(b) if b.held => Err(held_page(l)),
         Some(b) => match session_of(app, headers, &b) {
             Some(s) => Ok((b, s)),
             None => Err(pw_page(l, producer, id, StatusCode::UNAUTHORIZED, None)),

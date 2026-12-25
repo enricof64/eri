@@ -324,3 +324,49 @@ mod tests {
         );
     }
 }
+
+/// Reports per client network: a hold is cheap for the reporter and a nuisance for the owner, so one network gets a few an hour.
+#[derive(Default)]
+pub struct ReportLimit {
+    m: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+}
+
+const REPORTS_PER_HOUR: u32 = 10;
+
+impl ReportLimit {
+    /// Count one report from this client; `false` when it is over its hourly allowance.
+    pub fn allow(&self, ip: IpAddr, now: Instant) -> bool {
+        let mut m = self
+            .m
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if m.len() >= CAP {
+            m.retain(|_, (_, t)| now.duration_since(*t) < Duration::from_secs(3600));
+            if m.len() >= CAP {
+                m.clear();
+            }
+        }
+        let e = m.entry(bucket(ip)).or_insert((0, now));
+        if now.duration_since(e.1) >= Duration::from_secs(3600) {
+            *e = (0, now);
+        }
+        e.0 += 1;
+        e.0 <= REPORTS_PER_HOUR
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_network_gets_a_few_reports_an_hour() {
+        let r = ReportLimit::default();
+        let ip: IpAddr = "203.0.113.5".parse().unwrap();
+        let t = Instant::now();
+        assert!((0..10).all(|_| r.allow(ip, t)));
+        assert!(!r.allow(ip, t));
+        assert!(r.allow("198.51.100.1".parse().unwrap(), t));
+        assert!(r.allow(ip, t + Duration::from_secs(3601)));
+    }
+}
