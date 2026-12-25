@@ -23,3 +23,13 @@ test('the answer language follows the locale, not the language of the prompt', (
   assert.match(dockSystemPrompt('Nova', 'it'), /use Italian/);
   assert.doesNotMatch(dockSystemPrompt('Nova', 'it') + voiceSystemPrompt('Nova', 'it'), /\b(Sei|Rispondi)\b/);
 });
+
+test('the name is cleaned on read and isolated for display (invented names)', async () => {
+  const { cleanName, isolateName } = await import('../js/assistant.js');
+  assert.equal(cleanName('  Luna  '), 'Luna');
+  assert.equal(cleanName(undefined), 'ERI');
+  assert.equal(cleanName('‮ ⁦'), 'ERI');
+  assert.equal(cleanName('Lu‮na\n'), 'Luna');
+  assert.equal(cleanName('x'.repeat(80)).length, 40);
+  assert.equal(isolateName('Nova'), '⁨Nova⁩');
+});

@@ -11,11 +11,37 @@ export const DEFAULT_ASSISTANT_NAME = 'ERI';
 
 let pending = null;
 
+/**
+ * The single name cleaner of the web client (i18n.js re-exports it): the same
+ * alphabet the server accepts (letters, marks, digits, space, hyphen,
+ * apostrophes), so control, format and bidi characters never survive. Returns ''
+ * when nothing usable is left; use cleanName() for "or the product default".
+ */
+export function cleanAssistantName(raw) {
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '\u2019-]/gu, '').trim().slice(0, 40);
+  return /\p{L}/u.test(s) ? s : '';
+}
+
+/** The cleaned name, or the product default. */
+export function cleanName(raw) {
+  return cleanAssistantName(raw) || DEFAULT_ASSISTANT_NAME;
+}
+
+/**
+ * The name for display next to text in another direction: wrapped in
+ * first-strong isolate / pop (U+2068 ... U+2069) so an Arabic or Hebrew name
+ * cannot reorder the surrounding sentence, nor the other way round. Use for
+ * rendering only: search, comparisons and prompts take the plain name.
+ */
+export function isolateName(name) {
+  return `\u2068${name}\u2069`;
+}
+
 export function assistantName() {
   if (!pending) {
     pending = fetch('/assist/v1/me', { headers: { Accept: 'application/json' } })
       .then(r => (r.ok ? r.json() : {}))
-      .then(d => String(d?.assistant_name || '').trim().slice(0, 40) || DEFAULT_ASSISTANT_NAME)
+      .then(d => cleanName(d?.assistant_name))
       .catch(() => DEFAULT_ASSISTANT_NAME);
   }
   return pending;
