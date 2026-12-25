@@ -35,6 +35,23 @@ class FilesWithGrants(FakeFiles):
         self.grants = {}                                   # (uid, member) -> {role, granted_by}
 
     def handler(self, req):
+        sm = re.search(r"/items/(.+?)/service-members/([^/]+)$", req.url.path)
+        if sm:                                             # the Files service route: tagged, never replaces another tag
+            uid, member = sm.group(1), sm.group(2)
+            cur = self.grants.get((uid, member))
+            if req.method == "PUT":
+                b = json.loads(req.content)
+                if cur and cur["granted_by"] != b["granted_by"]:
+                    return httpx.Response(409, json={"error": "held_by_other"})
+                self.grants[(uid, member)] = {"role": b["role"], "granted_by": b["granted_by"]}
+                return httpx.Response(200, json={})
+            tag = req.url.params.get("granted_by")
+            if cur is None:
+                return httpx.Response(404)
+            if cur["granted_by"] != tag:
+                return httpx.Response(409, json={"error": "held_by_other"})
+            del self.grants[(uid, member)]
+            return httpx.Response(204)
         m = re.search(r"/items/(.+?)/members(?:/([^/]+))?$", req.url.path)
         if m:
             uid, member = m.group(1), m.group(2)
@@ -120,7 +137,7 @@ def test_recipient_sees_and_edits_through_the_wiki_api_only_while_granted(world)
     moved(world)
     assert world.svc.list_wikis(BOB) == []
     world.sh.grant(ALICE, SPACE, "kitchen", "bob", "read")
-    world.state["with_me"] = [{"space": "wiki", "item": "u1", "name": "kitchen", "role": "read", "owner": "alice"}]
+    world.state["with_me"] = [{"space": "wiki", "item": "d:kitchen", "name": "kitchen", "role": "read", "owner": "alice"}]
     w = world.svc.list_wikis(BOB)
     assert [(x["slug"], x["writable"], x["store"]) for x in w] == [("kitchen", False, "files")]
     assert err(world.svc.create_page, BOB, {"space": SPACE, "wiki": "kitchen", "title": "Sink"}).status == 403
@@ -132,7 +149,7 @@ def test_recipient_sees_and_edits_through_the_wiki_api_only_while_granted(world)
 
 def test_a_grant_does_not_open_a_vault_wiki(world):
     world.svc.create_wiki(ALICE, SPACE, "garden", "Garden")
-    world.state["with_me"] = [{"space": "wiki", "item": "u1", "name": "garden", "role": "write", "owner": "alice"}]
+    world.state["with_me"] = [{"space": "wiki", "item": "d:garden", "name": "garden", "role": "write", "owner": "alice"}]
     assert world.svc.list_wikis(BOB) == []
 
 
@@ -185,3 +202,52 @@ def test_routes(world):
     assert c.put(P + "/members/bob", json={"role": "nope"}).status_code == 422
     assert c.delete(P + "/members/bob").json()["people"] == []
     assert c.post(P + "/reconcile").json()["error"]["code"] == "wiki.no_project"
+
+
+def test_a_grant_on_a_same_named_folder_opens_nothing(world):
+    """M3: the match is on the folder id recorded for the wiki, never on the name."""
+    moved(world)
+    world.state["with_me"] = [{"space": "wiki", "item": "d:other/kitchen", "name": "kitchen", "role": "write", "owner": "alice"}]
+    assert world.svc.list_wikis(BOB) == []
+    assert err(world.svc.get_wiki, BOB, SPACE, "kitchen").status == 404
+    world.state["with_me"] = [{"space": "wiki", "item": "d:kitchen", "name": "kitchen", "role": "read", "owner": "alice"}]
+    assert [x["slug"] for x in world.svc.list_wikis(BOB)] == ["kitchen"]
+    # the same id from another owner's space is not this wiki either
+    world.state["with_me"][0]["owner"] = "carol"
+    assert world.svc.list_wikis(BOB) == []
+
+
+def test_a_wiki_without_a_recorded_id_is_closed_then_healed_by_the_sheet(world):
+    moved(world)
+    from wikilib.stores import with_record, record_of
+    w = world.idx.get_wiki(SPACE, "kitchen")
+    world.idx.put_wiki(with_record(w, {k: v for k, v in record_of(w).items() if k != "item_uid"}))
+    world.state["with_me"] = [{"space": "wiki", "item": "d:kitchen", "name": "kitchen", "role": "read", "owner": "alice"}]
+    assert world.svc.list_wikis(BOB) == []                       # fail closed
+    world.sh.view(ALICE, SPACE, "kitchen")
+    assert record_of(world.idx.get_wiki(SPACE, "kitchen"))["item_uid"] == "d:kitchen"
+    assert len(world.svc.list_wikis(BOB)) == 1
+
+
+def test_project_grants_use_the_service_route_and_leave_with_the_member(world):
+    """M2: project-derived grants carry the project tag (so the planner sees them as ours) and go when the person leaves."""
+    moved(world, project=PROJ, pslug="acme-kitchen")
+    world.sh.reconcile(ALICE, SPACE, "kitchen")
+    tags = {k[1]: v["granted_by"] for k, v in world.fake.grants.items()}
+    assert tags == {"bob": f"project:{PROJ}", "carol": f"project:{PROJ}"}
+    world.members[PROJ] = {"bob": "member"}                              # carol leaves the project
+    r = world.sh.reconcile(ALICE, SPACE, "kitchen")
+    assert r["removed"] == ["carol"] and {k[1] for k in world.fake.grants} == {"bob"}
+
+
+def test_a_manual_grant_survives_project_removal_and_is_not_overwritten(world):
+    moved(world, project=PROJ, pslug="acme-kitchen")
+    uid = "d:Projects/acme-kitchen/kitchen"
+    world.fake.grants[(uid, "carol")] = {"role": "read", "granted_by": "alice"}   # manual, weaker than the project's write
+    world.members[PROJ] = {"carol": "member"}
+    world.sh.reconcile(ALICE, SPACE, "kitchen")
+    assert world.fake.grants[(uid, "carol")] == {"role": "read", "granted_by": "alice"}
+    g = FilesGrants(FilesClient("http://files.example.org", "t", "wiki", transport=httpx.MockTransport(world.fake.handler)))
+    assert g.put(uid, "carol", "write", granted_by=f"project:{PROJ}") is False     # 409 held_by_other, reported not raised
+    assert g.delete(uid, "carol", granted_by=f"project:{PROJ}") is False
+    assert (uid, "carol") in world.fake.grants

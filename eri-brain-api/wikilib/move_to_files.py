@@ -113,7 +113,8 @@ def move_wiki(*, space: str, slug: str, src, make_dst, index, apply: bool = Fals
     if rep.conflicts:
         rep.note = "refused: targets exist with other content"
         return rep
-    rec = {"kind": KIND_FILES, "files_space": files_space, "dir": base, "moved_at": clock()}
+    rec = {"kind": KIND_FILES, "files_space": files_space, "dir": base, "moved_at": clock(),
+           "item_uid": client.folder_uid(f"{base}/{slug}" if base else slug) or ""}   # grants are matched on this id, never on a name
     index.put_wiki(with_record(w, rec))
     rep.flipped = True
     # the CLI cannot take the server's write lock: re-copy what the server wrote to the old folder in between

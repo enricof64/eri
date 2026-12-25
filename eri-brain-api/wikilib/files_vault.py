@@ -66,6 +66,16 @@ class FilesClient:
             acc = f"{acc}/{part}" if acc else part
             self.ops([{"op": "mkdir", "path": acc}])        # an existing folder is not an error worth stopping for
 
+    def folder_uid(self, path: str) -> Optional[str]:
+        """The Files id of the folder at `path` (names, from the space root), or None."""
+        uid: Optional[str] = None
+        for part in [p for p in path.split("/") if p]:
+            hit = next((i for i in self.tree(uid) if i.get("name") == part and i.get("is_dir")), None)
+            if hit is None:
+                return None
+            uid = hit["id"]
+        return uid
+
     def tree(self, parent: Optional[str]) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         after: Optional[str] = None
