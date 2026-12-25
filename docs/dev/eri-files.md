@@ -193,7 +193,7 @@ already there with the same size and mtime are skipped (`resumed`), debris and e
 on volume").
 
 **Rollback** (before the old tree is deleted by hand): stop the server and put the old location back, e.g.
-`UPDATE space SET volume='<old volume>', root_path=<old root_path or NULL> WHERE name='<space>';`
+`UPDATE space SET volume='<old volume>', root_path=<old root_path or NULL> WHERE name='<space>';` on
 `meta.sqlite` (note the old values and take a `snapshot` before the move). Writes made after the move are only in the new
 tree: copy them back first if there were any. `dev`/`ino` of the old tree are then re-read by one `scan --space N`. After a few
 quiet days remove the old `spaces/<name>` and `.eri/{versions,trash}/<name>` by hand; nothing deletes them for you.
