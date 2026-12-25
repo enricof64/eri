@@ -148,6 +148,30 @@ class FilingLog:
         finally:
             c.close()
 
+    def find_name(self, person: str, query: str, limit: int = 8) -> List[Dict[str, Any]]:
+        """«Where did you put it?»: the person's own `done` rows whose (sealed) final name contains every word of `query`, newest first.
+        Names are opened here and nowhere else; the caller shows them to the same person only."""
+        words = [w for w in query.casefold().split() if len(w) >= 2][:6]
+        if not words or not os.path.exists(self.path):
+            return []
+        c = self._c()
+        out: List[Dict[str, Any]] = []
+        try:
+            for r in c.execute("SELECT * FROM move_log WHERE person=? AND state='done' AND undo_of IS NULL AND kind IN ('move','save','copy_delete') "
+                               "ORDER BY ts DESC, rowid DESC LIMIT 2000", (person,)):
+                name = self.unseal(person, r["id"], r["name_to"]) or ""
+                if name and all(w in name.casefold() for w in words):
+                    d = self._row(r)
+                    d["name"] = name
+                    d.pop("name_from", None)
+                    d.pop("name_to", None)
+                    out.append(d)
+                    if len(out) >= limit:
+                        break
+            return out
+        finally:
+            c.close()
+
     def count_since(self, person: str, since: float) -> int:
         if not os.path.exists(self.path):
             return 0

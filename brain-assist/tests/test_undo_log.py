@@ -12,6 +12,7 @@ import pytest
 
 from assist import orchestrator, undo_log
 from assist.finance import entity_tools as finance_entity_tools
+from assist.filing import custodian as filing_custodian
 from assist.auth import Principal
 from assist.tools import REGISTRY, ServerTool, ToolContext, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, report, valhalla, share
 from conftest import bearer
@@ -94,6 +95,7 @@ def full_registry():
     ops.register_all()
     ops_azione.register_all()
     finance_entity_tools.register_all()               # SPEC 926.4: registered only with FINANCE_ENTITIES_ENABLED
+    filing_custodian.register_tools()                 # SPEC §999.9b: registered only with FILING_CUSTODIAN
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
         REGISTRY.setdefault(t.name, t)
     yield REGISTRY

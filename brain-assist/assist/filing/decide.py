@@ -174,6 +174,15 @@ def folders_of(space: SpaceCtx) -> List[Folder]:
     return out
 
 
+def shared_warn(space: SpaceCtx, sens: Sequence[str]) -> bool:
+    """A sensitive item into a space that other people see ALWAYS warns. `legal` is never excused, whatever `sensitive_ok` says (the schema
+    refuses it there too: this is the second lock, so a policy file edited by hand cannot open it)."""
+    if not space.shared_with:
+        return False
+    ok = set(space.policy.get("sensitive_ok") or []) - P.NEVER_OK
+    return any(c not in ok for c in sens)
+
+
 def _allowed(space: SpaceCtx, person: str) -> bool:
     return not space.policy.get("filers") or person in space.policy["filers"]
 
@@ -312,10 +321,10 @@ def _shape(name: str) -> str:
 REASONS: Dict[str, Dict[str, str]] = {
     "en": {"rule": "Your rule for this sender and type.", "habit": "You filed the same kind there before.", "neighbours": "Like the {n} similar ones already there.",
            "key": "It mentions {k}.", "words": "It matches what this folder is for.", "pattern": "Named like the other files there.",
-           "none": "Nothing points clearly to one folder.", "join": " "},
+           "model": "Its content looks like what goes there.", "none": "Nothing points clearly to one folder.", "join": " "},
     "it": {"rule": "La tua regola per questo mittente e tipo.", "habit": "Prima hai archiviato qui lo stesso tipo.", "neighbours": "Come i {n} simili già lì.",
            "key": "Parla di {k}.", "words": "Corrisponde a ciò che va in questa cartella.", "pattern": "Si chiama come gli altri file lì.",
-           "none": "Niente indica chiaramente una cartella.", "join": " "},
+           "model": "Il contenuto sembra quello di questa cartella.", "none": "Niente indica chiaramente una cartella.", "join": " "},
 }
 
 
@@ -324,24 +333,28 @@ def reason_line(s: Optional[Scored], locale: str) -> str:
     t = REASONS.get(locale.split("-")[0], REASONS["en"])
     if s is None or not s.evidence:
         return t["none"]
-    order = ["rule", "habit", "neighbours", "key", "words", "pattern"]
+    order = ["rule", "habit", "neighbours", "key", "words", "pattern", "model"]
     parts: List[str] = []
     for kind in order:
         for ev in s.evidence:
             head, _, arg = ev.partition(":")
             if head == kind and len(parts) < 2:
                 parts.append(t[kind].format(n=arg, k=arg.split(":")[-1].replace("-", " ")))
-    return " ".join(parts)[:90]
+    return " ".join(parts)[:90] or t["none"]
 
 
 def decide(item: Item, person: str, spaces: Sequence[SpaceCtx], settings: Mapping[str, Any], *, locale: str = "en",
            habits: Sequence[Habit] = (), neighbours: Optional[Mapping[Tuple[str, str], Mapping[str, int]]] = None,
            samples: Optional[Mapping[str, Sequence[str]]] = None, shadow_spaces: FrozenSet[str] = frozenset(),
-           used_folders: FrozenSet[str] = frozenset(), only_space: Optional[str] = None) -> Decision:
+           used_folders: FrozenSet[str] = frozenset(), only_space: Optional[str] = None,
+           prefer: Optional[Tuple[str, float]] = None, raise_sensitive: Sequence[str] = ()) -> Decision:
     """The decision for one item. `spaces`: the spaces the person allowed (the caller already dropped every other one).
-    `only_space`: the space the cross-space router chose (or the item's own space for an inbox item), narrowing the candidates."""
+    `only_space`: the space the cross-space router chose (or the item's own space for an inbox item), narrowing the candidates.
+    `prefer` = (folder ident, calibrated score) and `raise_sensitive`: what the local model of layer 2 contributed (`filing.model.pick`). A
+    preferred folder that is not among the candidates is ignored; the model can move a folder to the top of the candidates the policy
+    allows and can only RAISE the sensitivity. Every «must ask» reason is recomputed for the folder that ends up on top."""
     thr = settings.get("thresholds") or {"auto": 0.92, "propose": 0.55}
-    sens = sensitivity(item)
+    sens = sorted(set(sensitivity(item)) | set(raise_sensitive))
     scored_all: List[Scored] = []
     blocked: List[Scored] = []
     conflict = False
@@ -352,15 +365,19 @@ def decide(item: Item, person: str, spaces: Sequence[SpaceCtx], settings: Mappin
             continue
         sc_list, cf = score(item, sp, folders_of(sp), habits=habits, neighbours=neighbours, samples=samples)
         conflict = conflict or cf
-        shared = bool(sp.shared_with)
-        ok_classes = set(sp.policy.get("sensitive_ok") or [])
+        warn = shared_warn(sp, sens)
         for s in sc_list:
-            if shared and any(c not in ok_classes for c in sens):
+            if warn:
                 blocked.append(s)                    # comes back only as an explicit «move it there anyway»
             else:
                 scored_all.append(s)
     scored_all.sort(key=lambda s: (-s.score, s.folder.ident))
     cands = scored_all[:CANDIDATES]
+    if prefer is not None:
+        hit = next((s for s in cands if s.folder.ident == prefer[0]), None)
+        if hit is not None:
+            lifted = Scored(hit.folder, round(max(hit.score, prefer[1]), 3), hit.evidence + ["model"], dict(hit.signals))
+            cands = sorted([lifted] + [s for s in cands if s is not hit], key=lambda s: (-s.score, s.folder.ident))   # the model can out-rank, never override
     top = cands[0] if cands else None
     second = cands[1].score if len(cands) > 1 else 0.0
     must: List[str] = []
@@ -378,7 +395,7 @@ def decide(item: Item, person: str, spaces: Sequence[SpaceCtx], settings: Mappin
             must.append("first_into_folder")
         if top.folder.space in shadow_spaces:
             must.append("shadow")
-        if sp_of.shared_with and sens and any(c not in set(sp_of.policy.get("sensitive_ok") or []) for c in sens):
+        if shared_warn(sp_of, sens):
             must.append("sensitive_shared")
     elif not cands and blocked:
         must.append("sensitive_shared")
@@ -393,12 +410,15 @@ def decide(item: Item, person: str, spaces: Sequence[SpaceCtx], settings: Mappin
         warning = (f"{who} sees everything in {sp_of.policy.get('space_label', sp_of.name)}. This looks like a {'/'.join(sens)} document."
                    if locale.startswith("en") else
                    f"{who} vede tutto in {sp_of.policy.get('space_label', sp_of.name)}. Sembra un documento: {'/'.join(sens)}.")
-    if top is None or top.score < thr["propose"]:
+    blocked.sort(key=lambda s: (-s.score, s.folder.ident))
+    if top is None and blocked and blocked[0].score >= thr["propose"]:
+        kind = "ask"                       # the only good place is one this item may not go to quietly: the card says so, the default keeps it where it is
+    elif top is None or top.score < thr["propose"]:
         kind = "stay"
     elif confident and mode in ("auto", "silent") and not must:
         kind = "file"
     else:
         kind = "ask"
-    return Decision(kind=kind, folder=top.folder if top else None, confidence=top.score if top else 0.0, evidence=list(top.evidence) if top else [],
+    return Decision(kind=kind, folder=top.folder if top else None, confidence=top.score if top else (blocked[0].score if kind == "ask" else 0.0), evidence=list(top.evidence) if top else [],
                     reason=reason_line(top, locale) if top else REASONS.get(locale.split("-")[0], REASONS["en"])["none"],
-                    suggestions=cands[:3], mode=mode, must_ask=must, sensitive=sens, blocked_shared=blocked[:3], warning=warning, deterministic=strongest)
+                    suggestions=cands[:3], mode=mode, must_ask=must, sensitive=sens, blocked_shared=blocked[:5], warning=warning, deterministic=strongest)
