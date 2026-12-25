@@ -2,11 +2,12 @@
 //! The HTTP face of `eri-mail-core`: `/v1/mail/inbox`, `/inbox/counts`, `/conversations/{mailbox}/{cid}`,
 //! `/search`, `GET|PUT /senders/categories` and `/health`. The only write is the sender pin (DML on `sender_pref`, no DDL).
 //!
-//! The person comes from the `X-ERI-Person` header and the actor kind from `X-ERI-Actor-Kind` (`person` or anything else = 403).
-//! That is a PLACEHOLDER for the signed actor of `eri-authz` / `eri-actorsig`: this port must sit behind it and must never be
-//! reachable except from the trusted network until that is wired (docs/dev/eri-mail.md). Errors carry stable codes only; no
-//! request value is ever logged.
+//! The routes read the person from `X-ERI-Person` and the kind from `X-ERI-Actor-Kind` (`person` or anything else = 403), but
+//! those headers are only ever set by [`guarded`]: it verifies the signed actor of `eri-actorsig` ([`actorauth`]) and overwrites
+//! both. [`router`] is the inner router WITHOUT that gate (tests only): a binary must serve [`guarded`]. Errors carry stable codes
+//! only; no request value is ever logged.
 
+pub mod actorauth;
 pub mod send_wiring;
 
 use axum::Router;
@@ -226,17 +227,72 @@ async fn search(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> 
     }
 }
 
-async fn health() -> &'static str {
-    "ok"
+/// `/health`: always 200 while the process serves, with what is switched on (no person, no path, no count).
+async fn health(State(app): State<App>) -> Response {
+    ok(
+        json!({"status": "ok", "service": "eri-mail", "enabled": app.enabled, "pin_writes": app.pin_writes}),
+    )
 }
 
+/// The inner routes, trusting the identity headers: NEVER bind this directly, wrap it with [`guarded`].
 pub fn router(app: App) -> Router {
     Router::new()
-        .route("/health", get(health))
         .route("/v1/mail/inbox", get(inbox))
         .route("/v1/mail/inbox/counts", get(counts))
         .route("/v1/mail/conversations/{mailbox}/{cid}", get(conversation))
         .route("/v1/mail/senders/categories", any(senders))
         .route("/v1/mail/search", get(search))
         .with_state(app)
+}
+
+/// The service switched off: only `/health` and `404 mail.disabled` on every other path. Reads no store, no key, no secret.
+pub fn disabled_router() -> Router {
+    Router::new()
+        .route(
+            "/health",
+            get(|| async {
+                ok(json!({"status": "ok", "service": "eri-mail", "enabled": false, "pin_writes": false}))
+            }),
+        )
+        .fallback(|| async { err(&MailError::new(404, "mail.disabled")) })
+}
+
+/// What the gate needs besides the routes.
+#[derive(Clone)]
+pub struct Gate {
+    pub auth: std::sync::Arc<actorauth::ActorAuth>,
+    pub enabled: bool,
+}
+
+/// The service as it is bound: `/health` open, everything else behind the signed actor. With the flag on, a request without a
+/// valid signature is `403 mail.actor_required`, whatever headers it carries. With the flag off nothing is served but
+/// `404 mail.disabled` (and `/health`).
+pub fn guarded(inner: Router, app: &App, gate: Gate) -> Router {
+    let api = inner.layer(axum::middleware::from_fn_with_state(gate, verify));
+    Router::new()
+        .route("/health", get(health))
+        .with_state(app.clone())
+        .merge(api)
+}
+
+async fn verify(
+    State(gate): State<Gate>,
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    match gate
+        .auth
+        .verify(req.method().as_str(), req.uri().path(), req.headers())
+    {
+        Ok(actor) => actorauth::stamp(req.headers_mut(), &actor),
+        Err(why) => {
+            eri_obs::tracing::warn!(reason = why, "actor refused");
+            if gate.enabled {
+                return err(&MailError::new(403, "mail.actor_required"));
+            }
+            // off: the routes answer 404 `mail.disabled` to everyone; never let a caller's own headers through
+            actorauth::stamp(req.headers_mut(), &actorauth::Actor::default());
+        }
+    }
+    next.run(req).await
 }

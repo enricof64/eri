@@ -95,12 +95,33 @@ rule of `rust.md`.
 5. **No DDL against any real mailbox until the core is reviewed and the owner gives the go for the real stores.** Until then everything runs
    on invented copies. The mailbox stores are opened with `SQLITE_OPEN_READ_ONLY` and nothing here runs DDL on one; the only DDL that runs is on invented copies in tests and on the outbox's own `outbox.db`.
 
-## Trust and placeholders
+## Trust and deployment
 
-- The person and the actor kind come from `X-ERI-Person` / `X-ERI-Actor-Kind` headers. That is a **placeholder** for the signed actor of
-  `eri-authz` / `eri-actorsig`. **Risk:** anyone who can reach the port can read any person's mail by naming them in a header. Until the
-  signed actor is wired, port 8799 must not be published (no host port mapping, no reverse-proxy route, not on `caddy-network`); it may
-  be reached only from the container that calls it, over a private network, and the default bind is `127.0.0.1`.
+- **Caller identity is the signed actor** (`eri-actorsig`, the same contract and shape as `eri-pim`, `bins/eri-mail/src/actorauth.rs`). The
+  Brain side resolves the caller, signs it with a secret both share (`ERI_MAIL_ACTOR_SECRET` or `_FILE`, at least 32 bytes) and sends
+  `X-ERI-Actor`, `-Ts`, `-Sig` and `X-Request-Id`. The service verifies the signature (method, path as sent, time +-30 s, request id,
+  actor), refuses a repeated signature, and then OVERWRITES `X-ERI-Person` / `X-ERI-Actor-Kind` with what the signature vouches for, so the
+  routes never see a header the caller wrote. No signature = `403 mail.actor_required`, whatever headers come with it. No secret with the
+  flag on = the process refuses to start: there is no unsigned mode. `/health` is the only open path.
+- On top of the signature the service keeps the "person only" rule of the Python reference: a service credential, a work space, an admin,
+  an impersonation, the LAN break-glass identity or an anonymous caller is `403 mail.person_only` even when signed. What the actor cannot
+  tell (an agent holding the person's own device token looks like the person) is the signer's job: it must apply `require_person` before
+  it signs a `/v1/mail` request. **Nothing signs for this service yet**: brain-assist does not call it, so deploying it changes no behaviour.
+- Query and body are not part of the signature: keep the port on a private network (no published port, no reverse-proxy route).
+- **Deployable behind flags.** Image `eri-mail` (`rust/bins/eri-mail/Dockerfile`, a static binary in `scratch`, uid 10001, entry in
+  `.github/images.json`, smoke test in `image-smoke.sh`), compose profile `mail-core` in `docker-compose.yml` (off by default). With
+  `ERI_MAIL_ENABLED` unset the container reads no store, key or secret and serves only `/health` and `404 mail.disabled`. `eri-mail health`
+  is the container HEALTHCHECK. `/health` answers `{"status","service","enabled","pin_writes"}` and nothing about people or paths.
+- Variables: `ERI_MAIL_LISTEN`, `ERI_MAIL_ENABLED`, `ERI_MAIL_ACTOR_SECRET[_FILE]`, `ERI_MAIL_STORE_DIR`, `ERI_MAIL_KEY_FILE`,
+  `ERI_MAIL_MAILBOXES_FILE`, `ERI_MAIL_PIN_WRITES`; sending (off unless `ERI_MAIL_SEND_DIR` is set): `ERI_MAIL_SEND_DIR`,
+  `ERI_MAIL_SEND_KEY_FILE` (64 hex characters, never panics on other text), `ERI_MAIL_SEND_MAILBOXES_FILE`, `ERI_MAIL_SEND` (`off`|`dry_run`|`live`).
+  An `smtp` block that names a `pass_env` which is unset or empty, or `tls: plain` for a non-loopback host, makes the start fail.
+- `tests/send_rehearsal.rs` rehearses steps 3-7 and 10 of the real-provider checklist (`docs/operate/mail-client.md`) through the deployed shape
+  (config files, signed HTTP, the real SMTP sender) against a fake SMTP server with invented data. It cannot show what a real provider does.
+- Still open before cut-over (not blockers for the flag-off image): the sender pin writes DML on a store that Python also writes and are not atomic
+  across mailboxes; the HTTP idempotency record is not atomic between two concurrent requests and `http_idem` is never pruned; the token bucket is
+  consumed before the conditional update; the key file mode is not checked as Python does.
+
 - The person -> mailbox chips come from `mailboxes.json` (`ERI_MAIL_MAILBOXES_FILE`), until the Brain API provides them.
 - Mailbox `mode` (`live` / `index`) is not read yet: every listed mailbox is treated as `index`; `live` -> `included:false` is next.
 - Logs carry no mail text, address or query; errors carry stable `mail.*` codes.
