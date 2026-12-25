@@ -207,6 +207,8 @@ const SAMPLES = {
   'js/finance/contract.js': ['status', 'overview', 'net-worth', 'allocation', 'accounts', 'accounts/0b1f3c9a-1234-4abc-8def-0123456789ab/investment',
     'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget',
     'envelopes', 'daily-spend', 'waterfall', 'transfers', 'subscriptions', 'affordability', 'daily-spend/day', 'plan/prepare', 'plan/write', 'plan/setting',
+    // the cash-flow reads, the person's own plan switches and the household split: the 2026-12-25 `part_off` bug (404 at nginx, never reached brain-assist)
+    'native/plan/setting', 'native/institutions', 'household/split', ...['status', 'spendable', 'forecast', 'reserves', 'recurring', 'occurrences', 'roles', 'transfers', 'period', 'allocation', 'report'].map(c => `cashflow/${c}`),
     // SPEC 922 and 926: the assets, the stakes and the entities (reads), and the person's own direct edits (POST)
     'liabilities', 'assets', 'assets/ast_1', 'assets/ast_1/valuations', 'assets/ast_1/profitability', 'assets/ast_1/transactions', 'assets/ast_1/documents', 'assets/ast_1/stake',
     'assets/ast_1/shareholder-loans', 'assets/reconciliation', 'assets/providers', 'assets/resolve', 'assets/household', 'assets/prepare', 'assets/write',
@@ -484,4 +486,15 @@ test('SPEC §863: the share card routes pass nginx, nothing next to them does', 
     'share/drafts/0123abcd/files/0/original', 'share/drafts/0123abcd/files/x/thumb', 'share/drafts/0123abcd/select/x']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
+});
+
+test('2026-12-25: EVERY read of the Finance contract passes nginx (the generic check above needs only one sample per file to pass)', () => {
+  const re = allowRegex();
+  const src = readFileSync(join(DASH, 'js/finance/contract.js'), 'utf8');
+  const block = /const ALLOWED = \{([\s\S]*?)\n\};/.exec(src);
+  assert.ok(block, 'the ALLOWED table of contract.js moved: update this test');
+  const names = [...block[1].matchAll(/^\s*(?:'([^']+)'|([a-z-]+)):/gm)].map(m => m[1] || m[2]);
+  assert.ok(names.includes('native/plan/setting') && names.length > 30, `only ${names.length} reads found: the extractor is broken`);
+  const blocked = names.filter(n => !re.test('/assist/v1/finance/view/' + n));
+  assert.deepEqual(blocked, [], 'blocked by nginx.conf (the screen would show «part not active», a 404 that never reaches brain-assist):\n' + blocked.join('\n'));
 });
