@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linkcfg_title">I tuoi limiti per i link pubblici</string>
+    <string name="linkcfg_max_bytes">Fino a %1$s per link</string>
+    <string name="linkcfg_max_active">Al massimo %1$d link attivi</string>
+    <string name="linkcfg_active_used">%1$d link attivi su %2$d</string>
+    <string name="linkcfg_quota">%1$s usati su %2$s dai tuoi link attivi</string>
+    <string name="linkcfg_scan_off">I file di un link non vengono controllati per i virus su questo server.</string>
+    <string name="linkcfg_over_limit_block">Un file troppo grande per il controllo antivirus non può stare in un link.</string>
+    <string name="linkset_open">Impostazioni link</string>
+    <string name="linkset_title">Impostazioni dei link pubblici</string>
+    <string name="linkset_note">Per l’amministratore di questo server. Una modifica vale subito per tutti, senza riavvio.</string>
+    <string name="linkset_default_days">Durata predefinita: %1$d giorni</string>
+    <string name="linkset_max_days">Durata massima: %1$d giorni</string>
+    <string name="linkset_max_mb">Dimensione massima di un link, in MB</string>
+    <string name="linkset_quota_mb">Dimensione totale dei link attivi di una persona, in MB</string>
+    <string name="linkset_max_active">Link attivi per persona</string>
+    <string name="linkset_none_hint">Lascia vuoto per nessun limite</string>
+    <string name="linkset_block">Rifiuta i file troppo grandi per il controllo</string>
+    <string name="linkset_block_on">Un link con un file che l’antivirus non può prendere viene rifiutato.</string>
+    <string name="linkset_block_off">Il link viene creato e segnato come non controllato.</string>
+    <string name="linkset_scan">Controlla i file con l’antivirus</string>
+    <string name="linkset_scan_locked">Il controllo è attivo. Si può spegnere solo nella configurazione del server.</string>
+    <string name="linkset_scan_off_hint">Il controllo è spento. Puoi accenderlo da qui; per spegnerlo di nuovo serve la configurazione del server.</string>
+    <string name="linkset_invalid">Alcuni valori sono fuori intervallo. Controlla i giorni e le dimensioni.</string>
+    <string name="linkset_save">Salva</string>
+    <string name="linkset_saved">Salvato. I nuovi limiti valgono da subito.</string>
+</resources>

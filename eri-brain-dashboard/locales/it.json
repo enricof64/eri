@@ -13524,5 +13524,27 @@
     "err_enrolled": "Già configurato.",
     "err_pending": "Riavvia la configurazione.",
     "err_generic": "Qualcosa è andato storto. Ricarica e riprova."
+  },
+  "assistantname": {
+    "title": "Nome dell'assistente",
+    "label": "Nome dell'assistente",
+    "question": "Come vuoi chiamare il tuo assistente?",
+    "hint": "Lettere, cifre, spazi, trattino e apostrofo, fino a {max} caratteri. Lascia vuoto o salta per tenere {defaultName}.",
+    "preview": "Anteprima: {greeting}",
+    "save": "Salva il nome",
+    "skip": "Tieni {defaultName}",
+    "reset": "Torna al predefinito",
+    "saved": "D'ora in poi puoi chiamarmi {assistantName}.",
+    "reset_done": "Il nome è tornato quello predefinito: {assistantName}.",
+    "err": {
+      "empty": "Scrivi un nome, oppure salta per tenere quello predefinito.",
+      "too_long": "Il nome è troppo lungo: al massimo {max} caratteri.",
+      "charset": "Usa solo lettere, cifre, spazi, trattino e apostrofo.",
+      "no_letter": "Il nome deve contenere almeno una lettera.",
+      "reserved": "Questo nome è riservato. Scegline un altro.",
+      "invalid": "Questo nome non è consentito. Usa lettere, cifre, spazi, trattino e apostrofo, fino a {max} caratteri.",
+      "unavailable": "Questo server non può ancora salvare il nome dell'assistente.",
+      "generic": "Non sono riuscito a salvare il nome. Riprova fra un attimo."
+    }
   }
 }
