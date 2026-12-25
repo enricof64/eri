@@ -378,6 +378,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
 app.include_router(_voice.test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
 app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
+app.include_router(_voice.me_voice_router)  # docs/dev/voice-profile.md: /v1/me/voice-profile (+ wake word) and /v1/me/wake-word
 app.include_router(_voice.profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consent to location sharing
