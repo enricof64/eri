@@ -20,9 +20,10 @@ extern "C" {
 unsigned int eri_sync_abi_version(void);
 
 /* config_json: {"dir":"/storage/emulated/0/Download","url":"https://host","space":"alice-downloads","token":"erif_...",
- *               "device":"alice-phone","adopt":false,"ca_file":null,"rounds":40,"confirm_mass_delete":false}
+ *               "device":"alice-phone","adopt":false,"case_insensitive":true,"ca_file":null,"rounds":40,"confirm_mass_delete":false}
  * The first call for a folder sets it up (adopt: its files are the person's); later calls keep its history and take the
- * connection details (url, token, device, ca_file) from the config again. A folder paired with another space is refused.
+ * connection details (url, token, device, ca_file) from the config again. case_insensitive (default true: SD cards, USB drives
+ * and emulated storage fold case) is read at set-up only. A folder paired with another space is refused.
  * -> {"ok":true,"rounds":N,"converged":bool,"status":{...}}  (status = .eri-sync/status.json of docs/dev/eri-files-sync.md:
  *    state never|syncing|idle|waiting|offline|revoked|root_missing|needs_confirmation|disk_full, quarantined, blocked, ...) */
 char *eri_sync_pass(const char *config_json);

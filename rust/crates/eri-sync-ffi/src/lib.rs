@@ -41,12 +41,21 @@ pub struct PassConfig {
     pub adopt: bool,
     #[serde(default)]
     pub ca_file: Option<String>,
+    /// The volume folds case (FAT and exFAT cards and drives, emulated shared storage): two names that differ only by case cannot
+    /// both exist. Read only when the folder is set up. Default **true**: a wrong `true` blocks a rare pair of names, a wrong
+    /// `false` could overwrite a file on a collision.
+    #[serde(default = "yes")]
+    pub case_insensitive: bool,
     /// Rounds of one pass (default 40, the command's).
     #[serde(default = "default_rounds")]
     pub rounds: u32,
     /// The person said yes to a mass delete the engine stopped on.
     #[serde(default)]
     pub confirm_mass_delete: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn default_rounds() -> u32 {
@@ -84,7 +93,7 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         token: cfg.token.clone(),
         device: cfg.device.clone(),
         first_sync: cfg.adopt,
-        case_insensitive: false,
+        case_insensitive: cfg.case_insensitive,
         ca_file: cfg.ca_file.clone(),
     };
     if app::config_path(&dir).exists() {

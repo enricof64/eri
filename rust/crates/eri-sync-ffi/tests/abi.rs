@@ -255,3 +255,61 @@ fn the_header_declares_every_export() {
         "a new export needs a line in the header and in this test"
     );
 }
+
+#[test]
+fn adopt_false_leaves_the_existing_files_alone_and_still_takes_new_ones() {
+    let srv = start();
+    let dir = tmpdir("phone-keep");
+    write_old(&dir.join("old-invoice-alice.pdf"), b"%PDF old");
+    let mut c = cfg(&srv, &dir);
+    c["adopt"] = json!(false);
+    let (v, t) = until_idle_or_waiting(&c);
+    // what happened to the old file is written down by this test, whatever it is: it decides what the app may offer
+    eprintln!("adopt=false first passes: {t}");
+    assert_eq!(
+        std::fs::read(dir.join("old-invoice-alice.pdf")).unwrap(),
+        b"%PDF old",
+        "never touched locally"
+    );
+    // a file that appears later is the person's new download: it goes up
+    write_old(&dir.join("new-ticket-bob.pdf"), b"%PDF new");
+    let (_, t2) = until_idle_or_waiting(&c);
+    eprintln!("after a new file: {t2}");
+    let dir2 = tmpdir("phone-keep-2");
+    let mut c2 = cfg(&srv, &dir2);
+    c2["device"] = json!("alice-tablet");
+    let _ = until_idle(&c2);
+    assert!(
+        dir2.join("new-ticket-bob.pdf").exists(),
+        "a new file reaches the other device"
+    );
+    let old_on_server = dir2.join("old-invoice-alice.pdf").exists();
+    let st = &v["status"];
+    eprintln!(
+        "old file on server: {old_on_server}; quarantined: {}",
+        st["quarantined"]
+    );
+    // Measured (the app depends on it): the old file is kept aside as `no_sync_history`, never sent, never deleted, and it is the ONLY
+    // thing in quarantine. The app shows those as «kept here», not as «needs you».
+    assert!(!old_on_server);
+    let q = v["status"]["quarantined"].as_array().unwrap();
+    assert_eq!(q.len(), 1, "{q:?}");
+    assert_eq!(q[0]["why"], json!("no_sync_history"));
+    assert_eq!(v["status"]["state"], json!("idle"));
+}
+
+/// Up to 30 passes, stopping at `idle` or when two passes in a row leave the same state (a folder that waits for a person).
+fn until_idle_or_waiting(c: &Value) -> (Value, String) {
+    let mut last = (Value::Null, String::new());
+    for _ in 0..30 {
+        let (v, t) = pass(c);
+        assert_eq!(v["ok"], json!(true), "{t}");
+        let done = v["status"]["state"] == json!("idle");
+        last = (v, t);
+        if done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    last
+}
