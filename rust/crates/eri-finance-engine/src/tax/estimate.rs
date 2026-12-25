@@ -296,8 +296,13 @@ fn mul_bp(x: i64, bp: u32) -> i64 {
     ((x as i128 * bp as i128 + 5_000) / 10_000) as i64
 }
 
+/// `n / d` rounded half away from zero, whatever the signs (the old `(n + d / 2) / d` truncated a negative numerator toward zero: -5/4 gave 0).
+/// Today every base is non-negative (losses go to the carry-forward); the rule holds anyway if that ever changes. `d` is never zero.
 fn div_round(n: i128, d: i128) -> i64 {
-    ((n + d / 2) / d) as i64
+    debug_assert!(d != 0);
+    let (an, ad) = (n.unsigned_abs(), d.unsigned_abs());
+    let q = ((an + ad / 2) / ad) as i128;
+    (if (n < 0) != (d < 0) { -q } else { q }) as i64
 }
 
 fn at<T: Copy>(d: &Dated<T>, day: i32) -> Option<T> {
@@ -1398,5 +1403,34 @@ fn schedule_item(e: &CalendarEvent, tax_year: i32, bal: Triple) -> ScheduleItem 
         estimated: e.estimated,
         zone: e.zone.clone(),
         cents: (e.kind == EventKind::Balance).then_some(bal),
+    }
+}
+
+#[cfg(test)]
+mod div_round_tests {
+    use super::div_round;
+
+    #[test]
+    fn rounds_half_away_from_zero_for_every_sign() {
+        assert_eq!(div_round(5, 4), 1);
+        assert_eq!(div_round(6, 4), 2); // 1.5 -> 2
+        assert_eq!(div_round(7, 4), 2);
+        assert_eq!(div_round(-5, 4), -1); // was 0
+        assert_eq!(div_round(-6, 4), -2);
+        assert_eq!(div_round(-7, 4), -2);
+        assert_eq!(div_round(5, -4), -1);
+        assert_eq!(div_round(-5, -4), 1);
+        assert_eq!(div_round(0, 7), 0);
+        assert_eq!(div_round(-1, 3), 0); // -0.33 -> 0
+        assert_eq!(div_round(-2, 3), -1);
+    }
+
+    #[test]
+    fn non_negative_results_are_those_of_the_old_formula() {
+        for n in 0..400i128 {
+            for d in 1..13i128 {
+                assert_eq!(div_round(n, d), ((n + d / 2) / d) as i64, "{n}/{d}");
+            }
+        }
     }
 }

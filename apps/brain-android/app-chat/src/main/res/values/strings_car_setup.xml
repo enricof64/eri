@@ -2,15 +2,15 @@
 <!-- SPEC §172: «Enable ERI in the car» (Settings → ERI in the car) -->
 <resources>
     <string name="car_setup_title">ERI in the car</string>
-    <string name="car_setup_intro">In Android Auto, in the call with ERI, you can ask her to place a call, send a text, read your messages, take you somewhere, start the music, change the volume, set a timer and tell you your appointments. Permissions cannot be granted at the wheel: enable them here, once. Before calling or texting anyone ERI always asks «Confirm?».</string>
+    <string name="car_setup_intro">In Android Auto, in the call with %1$s, you can place a call, send a text, hear your messages, get directions, start the music, change the volume, set a timer and hear your appointments, all by voice. Permissions cannot be granted at the wheel: enable them here, once. Before calling or texting anyone %1$s always asks «Confirm?».</string>
     <string name="car_setup_phone">Phone</string>
-    <string name="car_setup_phone_why">To place the calls you ask for, hands-free in the car. You confirm each call by voice first; ERI pauses while you are on the phone.</string>
+    <string name="car_setup_phone_why">To place the calls you ask for, hands-free in the car. You confirm each call by voice first; %1$s pauses while you are on the phone.</string>
     <string name="car_setup_sms">SMS</string>
-    <string name="car_setup_sms_why">To send the texts you dictate. ERI reads the text back and sends it only when you say «yes».</string>
+    <string name="car_setup_sms_why">To send the texts you dictate. %1$s reads the text back and sends it only when you say «yes».</string>
     <string name="car_setup_contacts">Contacts</string>
     <string name="car_setup_contacts_why">To find the number of whoever you name («call Anna»). The address book stays on the phone: only the contact needed goes to the server.</string>
     <string name="car_setup_notifications">Notification access</string>
-    <string name="car_setup_notifications_why">For «read my messages»: ERI reads aloud the sender and text of recent notifications (WhatsApp, SMS…), only when you ask. Nothing is stored. Enabled from a settings page.</string>
+    <string name="car_setup_notifications_why">For «read my messages»: %1$s reads aloud the sender and text of recent notifications (WhatsApp, SMS…), only when you ask. Nothing is stored. Enabled from a settings page.</string>
     <string name="car_setup_calendar">Calendar</string>
     <string name="car_setup_calendar_why">To tell you the phone\'s appointments and add the ones you dictate (with confirmation).</string>
     <!-- SPEC §183: does Android Auto list the app (installed by Google Play?) -->
@@ -23,4 +23,5 @@
     <string name="car_quick_music_failed">Music not available</string>
     <string name="car_quick_messages">Read my messages</string>
     <string name="car_quick_messages_ask">Read me my new messages, briefly</string>
+    <string name="car_talk_to">Talk to %1$s</string>
 </resources>

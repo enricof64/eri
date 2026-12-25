@@ -61,6 +61,10 @@ pub(crate) enum Point {
     DirSynced,
     /// Inside the finalize transaction, before COMMIT.
     Finalize,
+    /// `space-move`: before one file of the copy is installed.
+    MoveCopy,
+    /// `space-move`: inside the switch transaction, before COMMIT.
+    MoveCommit,
 }
 
 #[cfg(test)]
