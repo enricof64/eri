@@ -11363,7 +11363,8 @@
         "analysis": "Analysis",
         "legacy": "Classic views",
         "roles": "Accounts and roles",
-        "flows_short": "Budget"
+        "flows_short": "Budget",
+        "settings": "Settings"
       },
       "person": {
         "label": "Whose finances",
@@ -11720,7 +11721,12 @@
       "part_error": "This part could not be loaded. Nothing was changed.",
       "off": {
         "title": "Budget and cash is not turned on here",
-        "body": "This server does not have the cash-flow layer switched on for you. The classic views still show the budget and the flows."
+        "body": "This server does not have the cash-flow layer switched on for you. The classic views still show the budget and the flows.",
+        "switch": {
+          "title": "Turn on Budget and cash in Settings",
+          "body": "This server offers Budget and cash, but it is switched off for you. Turn it on in Settings and this page fills in. Nothing is lost when you turn it off again.",
+          "button": "Open Settings"
+        }
       },
       "family": {
         "title": "Budget and cash is personal",
@@ -11967,6 +11973,29 @@
         "confirmed": "confirmed",
         "undo": "Undo",
         "note": "Both movements of a pair are left out of income, spending, spendable, budget, flows and reserves. A pair you refuse is not proposed again."
+      }
+    },
+    "set": {
+      "title": "Budget and planning switches",
+      "intro": "Your own switches. They apply only to you, and turning one off hides the pages again without deleting anything.",
+      "plan": {
+        "name": "Planning",
+        "sub": "Envelopes, subscriptions, transfers between your own accounts and «can I afford it?»."
+      },
+      "cashflow": {
+        "name": "Budget and cash",
+        "sub": "What you can spend this month, projected cash, reserves and trend alerts. It needs Planning, so turning it on turns Planning on too.",
+        "na": "not available on this server, so there is nothing to turn on."
+      },
+      "save": "Save",
+      "note": "Changes are made here by you, never by the assistant on its own.",
+      "na": {
+        "title": "Planning is not available here",
+        "body": "This server does not offer the planning layer, so there are no switches to show."
+      },
+      "family": {
+        "title": "Settings are personal",
+        "body": "The switches belong to one person. Switch back to Me to change them."
       }
     }
   },

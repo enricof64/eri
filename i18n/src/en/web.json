@@ -10844,5 +10844,22 @@
   "tab.sistema.search.token_once": "Copy it now, it will not be shown again:",
   "tab.sistema.search.token_revoked": "revoked",
   "tab.sistema.search.token_calls": "{n} paid calls this month",
-  "tab.sistema.search.revoke": "Revoke"
+  "tab.sistema.search.revoke": "Revoke",
+  "finance.cash.off.switch.title": "Turn on Budget and cash in Settings",
+  "finance.cash.off.switch.body": "This server offers Budget and cash, but it is switched off for you. Turn it on in Settings and this page fills in. Nothing is lost when you turn it off again.",
+  "finance.cash.off.switch.button": "Open Settings",
+  "finance.app.nav.settings": "Settings",
+  "finance.set.title": "Budget and planning switches",
+  "finance.set.intro": "Your own switches. They apply only to you, and turning one off hides the pages again without deleting anything.",
+  "finance.set.plan.name": "Planning",
+  "finance.set.plan.sub": "Envelopes, subscriptions, transfers between your own accounts and «can I afford it?».",
+  "finance.set.cashflow.name": "Budget and cash",
+  "finance.set.cashflow.sub": "What you can spend this month, projected cash, reserves and trend alerts. It needs Planning, so turning it on turns Planning on too.",
+  "finance.set.cashflow.na": "not available on this server, so there is nothing to turn on.",
+  "finance.set.save": "Save",
+  "finance.set.note": "Changes are made here by you, never by the assistant on its own.",
+  "finance.set.na.title": "Planning is not available here",
+  "finance.set.na.body": "This server does not offer the planning layer, so there are no switches to show.",
+  "finance.set.family.title": "Settings are personal",
+  "finance.set.family.body": "The switches belong to one person. Switch back to Me to change them."
 }

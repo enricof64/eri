@@ -5,7 +5,7 @@
  * Search text and filters live in memory, never in the URL.
  */
 
-export const SECTIONS = ['overview', 'accounts', 'holdings', 'flows', 'roles', 'goals', 'analysis', 'legacy'];
+export const SECTIONS = ['overview', 'accounts', 'holdings', 'flows', 'roles', 'settings', 'goals', 'analysis', 'legacy'];
 /** The sections the nav shows, in order. `holdings` is a tab of the accounts section, not a nav item of its own. */
 export const NAV = [
   { id: 'overview', icon: 'dashboard' },
@@ -42,7 +42,7 @@ export function routeHref(name, id = '') {
 
 /** The nav item a route lights up (`holdings` belongs to `accounts`, «Conti e ruoli» to «Budget e cassa»). */
 export function navFor(route) {
-  if (route && route.name === 'roles') return 'flows';
+  if (route && (route.name === 'roles' || route.name === 'settings')) return 'flows';
   const item = NAV.find(n => n.id === route.name || (n.also || []).includes(route.name));
   return item ? item.id : 'overview';
 }
