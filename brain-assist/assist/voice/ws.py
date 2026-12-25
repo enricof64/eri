@@ -956,6 +956,8 @@ async def assist_ws(websocket: WebSocket):
             # SPEC §53: the apps choose the space in `hello` (the web chat in
             # the header); a work space narrows the connection's principal.
             conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
+        # The assistant speaks under the PERSON's own name for the whole connection (the tasks it starts inherit this).
+        config.use_person(spaces.person(conn.p))
         eph = hello.get("ephemeral") is True
         if eph:
             # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no phone tools. A `space_id`

@@ -104,3 +104,33 @@ def test_the_registry_carries_the_name_and_cleans_what_it_reads(client, db):
     reg = identity.registry(force=True)
     assert reg["users"]["alice"]["assistant_name"] == "Nova"
     assert reg["users"]["bob"]["assistant_name"] is None          # a value written by hand is never served
+
+
+def test_brain_assist_forwards_with_the_bare_service_token(client, db):
+    """Production path of PUT /v1/me/assistant-name: brain-assist calls with the service credential alone."""
+    svc = CALLERS["service-all"]
+    assert put(client, svc, "bob", {"name": "Luna"}).status_code == 403            # the service token is no administrator
+    r = client.put("/v1/internal/users/bob/assistant-name", headers=svc, json={"name": "Luna"})
+    assert r.status_code == 200 and db.names["bob"] == "Luna"
+    assert client.put("/v1/internal/users/bob/assistant-name", headers=svc, json={"name": None}).json()["assistant_name"] is None
+    assert client.put("/v1/internal/users/bob/assistant-name", headers=svc, json={"name": "<x>"}).status_code == 422
+    # a person's own credentials do not open the service route
+    assert client.put("/v1/internal/users/bob/assistant-name", headers=BOB, json={"name": "Luna"}).status_code == 403
+    assert client.put("/v1/internal/users/bob/assistant-name", headers=CALLERS["bob-token"], json={"name": "Luna"}).status_code == 403
+
+
+def test_the_audit_records_who_but_never_the_name(client, db):
+    audit = []
+    base = db.handler
+
+    def h(sql, params):
+        if " ".join(sql.split()).startswith("INSERT INTO brain_admin_audit"):
+            audit.append(params)
+            return []
+        return base(sql, params)
+    FAKE_DB.handler = h
+    assert put(client, ALICE, "bob", {"name": "Luna"}).status_code == 200      # an administrator for somebody else
+    assert audit and "Luna" not in repr(audit)
+    audit.clear()
+    assert put(client, BOB, "bob", {"name": "Luna"}).status_code == 200        # one's own change is not audited
+    assert audit == []

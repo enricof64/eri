@@ -34,8 +34,8 @@ def world(fake, monkeypatch):
                 u["assistant_name"] = body["name"]
         return httpx.Response(200, json={"assistant_name": body["name"]})
 
-    fake.routes["PUT mem0/v1/users/bob/assistant-name"] = put
-    fake.routes["PUT mem0/v1/users/alice/assistant-name"] = put
+    fake.routes["PUT mem0/v1/internal/users/bob/assistant-name"] = put
+    fake.routes["PUT mem0/v1/internal/users/alice/assistant-name"] = put
     fake.puts = puts
     brain._REG.update(exp=0.0, users={}, primary="")
     instance.reset()
@@ -84,7 +84,7 @@ def test_assistant_name_follows_the_current_person(client, world):
 def test_put_sets_the_callers_own_name(client, world):
     r = client.put("/v1/me/assistant-name", headers=hdr("bob@example.org"), json={"name": "  Mary  Ann "})
     assert r.status_code == 200, r.text
-    assert world.puts == [("/v1/users/bob/assistant-name", {"name": "Mary Ann"})]
+    assert world.puts == [("/v1/internal/users/bob/assistant-name", {"name": "Mary Ann"})]
     assert r.json() == {"user_id": "bob", "assistant_name": "Mary Ann", "assistant_name_source": "user"}
     assert me(client, "bob@example.org")["assistant_name"] == "Mary Ann"
 
@@ -117,3 +117,35 @@ def test_an_upstream_refusal_keeps_its_code(client, world):
 
 def test_put_needs_a_signed_in_person(client, world):
     assert client.put("/v1/me/assistant-name", json={"name": "Nova"}).status_code == 401
+
+
+def test_the_dependency_makes_the_person_current_inside_an_endpoint(client, world):
+    """A route that never names the person still words things under theirs: assistant_name() with no argument."""
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+    from assist.auth import require_principal
+
+    probe = FastAPI()
+
+    @probe.get("/probe")
+    async def _probe(_p=Depends(require_principal)):
+        return {"name": config.assistant_name(), "who": config.CURRENT_PERSON.get()}
+
+    c = TestClient(probe)
+    assert c.get("/probe", headers=hdr("alice@example.org")).json() == {"name": "Nova", "who": "alice"}
+    assert c.get("/probe", headers=hdr("bob@example.org")).json() == {"name": "ERI", "who": "bob"}
+
+
+def test_a_voice_connection_speaks_under_the_persons_name(client, world, monkeypatch):
+    import json
+    from assist import orchestrator
+    seen = []
+
+    async def fake_prewarm(p, sess, car=False):
+        seen.append((config.CURRENT_PERSON.get(), config.assistant_name()))
+
+    monkeypatch.setattr(orchestrator, "prewarm", fake_prewarm)
+    with client.websocket_connect("/v1/assist/ws", headers=hdr("alice@example.org")) as ws:
+        ws.send_text(json.dumps({"type": "hello", "client": "chat", "tts": False}))
+        assert json.loads(ws.receive_text())["type"] == "ready"
+    assert seen == [("alice", "Nova")]

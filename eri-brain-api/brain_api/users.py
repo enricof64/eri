@@ -351,10 +351,7 @@ def delete_user(user_id: str, act = Depends(admin_only)):
     _audit(act, uid, "user.deactivate")
     return {"status": "deactivated", "user_id": uid}
 
-@router.put("/v1/users/{user_id}/assistant-name")
-def set_assistant_name(user_id: str, req: AssistantNameIn, act = Depends(self_or_admin_dep())):
-    """The name a person gives their assistant: the person themselves, or an administrator. `{"name": null}` clears it
-    (the instance setting applies again). Invalid names are refused with 422 and `X-Error-Code: assistant_name.<reason>`."""
+def _store_assistant_name(user_id: str, raw: Optional[str], act) -> dict:
     uid = norm_user(_not_a_space_scope(_lc(user_id)))
     d = registry()["users"].get(uid)
     if not d:
@@ -364,7 +361,7 @@ def set_assistant_name(user_id: str, req: AssistantNameIn, act = Depends(self_or
     if _is_erased(uid):
         raise HTTPException(409, f"user '{uid}' was erased and cannot be changed",
                             headers={"X-Error-Code": "user.erased"})
-    name = _clean_assistant_name(req.name)
+    name = _clean_assistant_name(raw)
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -376,6 +373,18 @@ def set_assistant_name(user_id: str, req: AssistantNameIn, act = Depends(self_or
     registry(force=True)
     _audit(act, uid, "user.assistant_name", cleared=name is None)
     return {"user_id": uid, "assistant_name": name}
+
+@router.put("/v1/users/{user_id}/assistant-name")
+def set_assistant_name(user_id: str, req: AssistantNameIn, act = Depends(self_or_admin_dep())):
+    """The name a person gives their assistant: the person themselves, or an administrator. `{"name": null}` clears it
+    (the instance setting applies again). Invalid names are refused with 422 and `X-Error-Code: assistant_name.<reason>`."""
+    return _store_assistant_name(user_id, req.name, act)
+
+@router.put("/v1/internal/users/{user_id}/assistant-name")
+def set_assistant_name_internal(user_id: str, req: AssistantNameIn, act = Depends(require_service)):
+    """Same, for brain-assist: it has already authenticated the person (PUT /v1/me/assistant-name) and forwards with the
+    service credential, which is not an administrator and cannot pass the self-or-admin check on someone's behalf."""
+    return _store_assistant_name(user_id, req.name, act)
 
 @router.get("/v1/users/{user_id}/audit")
 def user_audit(user_id: str, limit: int = 100, act = Depends(self_or_admin_dep())):

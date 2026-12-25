@@ -589,7 +589,7 @@ async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(re
             raise ApiError(422, f"assistant_name.{why}", "that is not an acceptable name for the assistant")
         raw = clean
     try:
-        await brain._req("PUT", brain._m(f"/v1/users/{quote(who, safe='')}/assistant-name"), json={"name": raw})
+        await brain._req("PUT", brain._m(f"/v1/internal/users/{quote(who, safe='')}/assistant-name"), json={"name": raw})
     except ApiError as e:
         up = getattr(e, "upstream_code", "") or ""
         if up.startswith("assistant_name."):
