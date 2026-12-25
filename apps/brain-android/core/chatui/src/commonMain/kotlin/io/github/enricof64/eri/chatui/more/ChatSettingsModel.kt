@@ -65,6 +65,10 @@ data class ChatSettingsState(
     val error: String? = null,
     /** A change could not be saved; the page shows the stored value again. */
     val saveError: String? = null,
+    /** The assistant's name as the server has it; null = none to show (older server, or not read yet). */
+    val assistantName: io.github.enricof64.eri.shared.model.AssistantNameInfo? = null,
+    val assistantNameError: io.github.enricof64.eri.chat.settings.AssistantNameError? = null,
+    val assistantNameSaving: Boolean = false,
 )
 
 /** The state behind the Settings page: reads the chat defaults and the model list, saves one change at a time. */
@@ -93,11 +97,51 @@ class ChatSettingsModel(
             val models = try { backend.chatModels() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (models != null) _state.update { it.copy(models = models) }
         }
+        // the assistant's name is an extra too: an older server (or a failure) just leaves the field out
+        scope.launch {
+            val name = try { backend.assistantName() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (name != null) _state.update { it.copy(assistantName = name) }
+        }
         scope.launch {
             val url = try { backend.webUrl() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             _state.update { it.copy(webUrl = ChatSettingsRules.webSettingsUrl(url)) }
         }
     }
+
+    /**
+     * Saves the assistant's name ([raw] null or blank = back to the default). Checked here first so the answer is instant;
+     * the server validates again (422) and is the authority. Same rules as Android's settings (`ChatSettingsViewModel`).
+     */
+    fun setAssistantName(raw: String?) {
+        val wanted = raw?.trim()?.takeIf { it.isNotEmpty() }
+        wanted?.let { n ->
+            io.github.enricof64.eri.shared.model.AssistantNames.precheck(n)?.let { p ->
+                _state.update { it.copy(assistantNameError = io.github.enricof64.eri.chat.settings.AssistantNameError(problem = p)) }; return
+            }
+        }
+        _state.update { it.copy(assistantNameSaving = true, assistantNameError = null) }
+        scope.launch {
+            try {
+                val now = backend.setAssistantName(wanted)
+                _state.update { it.copy(assistantName = now ?: it.assistantName, assistantNameSaving = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val refused = e is io.github.enricof64.eri.shared.net.BrainApiException && e.status == 422
+                _state.update {
+                    it.copy(
+                        assistantNameSaving = false,
+                        assistantNameError = io.github.enricof64.eri.chat.settings.AssistantNameError(
+                            serverCode = if (refused) (e as io.github.enricof64.eri.shared.net.BrainApiException).code else null,
+                            message = if (refused) null else say(e, ChatErrorWhat.SAVE),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissAssistantNameError() = _state.update { it.copy(assistantNameError = null) }
 
     fun setDefaultModel(id: String?) = save { ChatSettingsRules.setModel(it, id?.ifBlank { null }) }
     fun setPinnedModels(ids: List<String>) = save { ChatSettingsRules.setPinnedModels(it, ids) }
