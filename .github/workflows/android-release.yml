@@ -153,6 +153,9 @@ jobs:
     permissions:
       # gh release create / upload.
       contents: write
+      # Build provenance of every APK (actions/attest-build-provenance).
+      id-token: write
+      attestations: write
     env:
       PLAN_JSON: ${{ needs.plan.outputs.plan }}
       LANG: C.UTF-8
@@ -355,6 +358,13 @@ jobs:
             echo "::warning::BRAIN_RELEASE_CERT_SHA256 not set: the certificate is not pinned."
           fi
           echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      # Signed build provenance for each APK: `gh attestation verify <apk> --repo <owner/repo>` proves it came from this workflow.
+      # SHA256SUMS sits in the same release, so on its own it only catches corruption.
+      - name: Attest the APKs
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/*.apk
 
       # One Release per built app (see the header). Every tag is checked BEFORE the first one
       # is created, so a clash leaves nothing half published.
