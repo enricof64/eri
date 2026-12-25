@@ -70,8 +70,9 @@ hides write for everyone.
 The queue is a transition function, not a thread. A platform driver loads the jobs, asks `UploadMachine.effectFor`,
 **saves the new state before** running the effect, runs it, feeds the answer back as an event, saves again.
 
-1. Every request field (operation id, path, size, hash, bases) is fixed at enqueue time and never edited: the same
-   operation id with another request is 409 `op_id_reused`.
+1. Every request field (operation id, path, size, hash, bases) is fixed before the FIRST request of the operation and never edited
+   after it: the same operation id with another request is 409 `op_id_reused`. The hash is the one field chosen later than the
+   enqueue: `UploadDriver` computes it when it opens the session (see 13).
 2. The server registers the operation at **commit**. Everything before is safe to repeat.
 3. A commit whose answer was lost, a restart while committing, or a session that answers 404 goes to `CHECKING`: the
    queue calls `GET /ops/{op_id}` first. `Applied` is done; `NotApplied` resumes (offset check, or a fresh session with
@@ -112,7 +113,11 @@ Nothing below is faked in the native client.
 10. **No copy operation** (only mkdir, move, delete, restore).
 11. **Folder pages sort by name only**; no sort by date or size.
 12. **Thumbnail sizes are fixed** (128, 256, 512), images only.
-13. **Hashes are BLAKE3** and there is no Kotlin hasher in common code: `UploadRequest.hash` is optional.
+13. **Hashes are BLAKE3.** `Blake3` (commonMain, pure Kotlin, pinned to the Rust crate's values) hashes the file in 1 MiB pieces when
+    `UploadDriver` opens a session, the hash is saved with the job and sent in `POST /uploads`, and the server compares it with the
+    bytes it received at the commit (`400 hash_mismatch`, the session restarts, bounded). The cost is one extra read of the file.
+    A server that refuses the field (`400 bad_request` naming the hash) gets the same session opened again without it, and the
+    job remembers (`hashSkipped`); a server that ignores the field simply does not check. `UploadRequest.hash` stays optional.
 14. **A PDF preview is drawn by the client** from `/content` (415 `client_render`): the app needs a PDF renderer in S1.
 15. **No push or watch for changes**; the app polls the journal.
 16. **Streaming**: the contract reads and writes `ByteArray` chunks. Real streaming types arrive with the HTTP client.
@@ -204,8 +209,7 @@ Built, all with JVM unit tests (a scripted server, the `FakeBackend`, Robolectri
 - **Operation ids** are canonical UUIDs (`OpIds`): the server refuses anything else.
 
 Not done: move with a folder picker, the trash list screen (restore from the trash and old versions have logic, no screen), the
-WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), BLAKE3 for uploads (no hash is sent;
-the server then trusts the size), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
+WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
 Not tried on a device or against a real server.
 
 ## S3: move, trash, background uploads, share sheet, share one folder
