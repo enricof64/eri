@@ -308,6 +308,7 @@ def test_erase_completes_and_writes_the_tombstone_when_assist_is_not_installed(c
     assert "assist_stores" in body["skipped"] and body["layers"]["assist_stores"] == 0
     assert "/v1/internal/erase" not in [c[0] for c in world]
     assert any("UPDATE brain_users" in q for q in _deletes())               # the registry tombstone was written
+    assert any("UPDATE brain_users" in q and "assistant_name = NULL" in q for q in _deletes())    # and the chosen name goes
 
 
 def test_eri_modules_without_assist_skips_it_and_a_listed_assist_still_runs(client, world, monkeypatch):

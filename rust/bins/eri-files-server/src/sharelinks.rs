@@ -140,6 +140,8 @@ struct Req {
     note: String,
     mode: String,
     title: Option<String>,
+    /// `show_name: false` keeps the sharer's name off the public page for this link.
+    show_name: bool,
 }
 
 fn bad(m: &str) -> ApiErr {
@@ -232,6 +234,7 @@ fn parse_req(b: &Value, default_days: i64, max_days: i64) -> Result<Req, ApiErr>
         note,
         mode,
         title,
+        show_name: b.get("show_name").and_then(Value::as_bool).unwrap_or(true),
     })
 }
 
@@ -586,6 +589,11 @@ fn build(
             mode: req.mode.clone(),
             note: req.note.clone(),
             title: title.chars().take(manifest::MAX_TITLE).collect(),
+            sharer_label: if req.show_name {
+                cfg.share_sharer_label(owner)
+            } else {
+                None
+            },
             scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
             entries,
         };
@@ -1432,6 +1440,7 @@ mod tests {
             mode: "download".into(),
             note: String::new(),
             title: "t".into(),
+            sharer_label: None,
             scan: "clean".into(),
             entries: vec![],
         };

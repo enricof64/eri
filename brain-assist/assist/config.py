@@ -10,12 +10,17 @@ by the dashboard (Sistema → Istanza, via assist/instance.py) > neutral default
 """
 from __future__ import annotations
 
+import contextvars
+import inspect
 import os
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Any, Dict, Optional
 
 from . import instance
-from brain_core import compat_env, model_roles
+from brain_core import assistant_name as assistant_name_mod, compat_env, model_roles
+
+DEFAULT_ASSISTANT_NAME = "ERI"
 
 
 def agent_user_ids() -> frozenset:
@@ -120,6 +125,7 @@ class Settings:
     web_search_fallback: str = ""
     web_search_fallback_monthly_cap: int = 0
     web_search_cache_ttl_s: int = 1800   # SPEC §931: identical searches reuse the answer; 0 = off
+    web_search_chain: str = ""   # SPEC §931: `brave,tavily,exa,searxng`, first = primary; replaces PROVIDER/FALLBACK
     web_search_caps: str = ""   # SPEC §931: `brave:1000,tavily:900`, calls per month per provider
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
@@ -264,6 +270,7 @@ class Settings:
             web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
             web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
             web_search_cache_ttl_s=max(0, _int(e.get("WEB_SEARCH_CACHE_TTL_S"), 1800)),
+            web_search_chain=(e.get("WEB_SEARCH_CHAIN") or "").strip().lower(),
             web_search_caps=(e.get("WEB_SEARCH_CAPS") or "").strip().lower(),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
@@ -317,6 +324,7 @@ def settings() -> Settings:
 
 def reset() -> None:
     settings.cache_clear()
+    _STT_FOR.clear()
 
 
 def tool_packs_mode(user_id: str = "") -> str:
@@ -330,6 +338,71 @@ def tool_packs_mode(user_id: str = "") -> str:
     return s.tool_packs_mode
 
 
-def assistant_name() -> str:
-    """Name the assistant uses for itself and the apps show (SPEC 1.2)."""
-    return (settings().assistant_name or "ERI").strip()[:40] or "ERI"
+#: The person a request, a turn or a job acts for (lower case user id). Set once where the person is known
+#: (`auth.require_principal` for a request; a job sets it with `use_person`), read by whoever words something in the
+#: assistant's voice. Empty = nobody in particular: the instance's name applies.
+CURRENT_PERSON: "contextvars.ContextVar[str]" = contextvars.ContextVar("assist_current_person", default="")
+
+
+def use_person(person: Optional[str]):
+    """Make `person` the current one; returns the token for `CURRENT_PERSON.reset(token)`."""
+    return CURRENT_PERSON.set((person or "").strip().lower())
+
+
+def _user_assistant_name(person: Optional[str]) -> Optional[str]:
+    """The name `person` chose, from the registry cache (eri-brain-api, refreshed by `brain.registry()`), validated
+    again on the way out: whatever is stored, only a clean name leaves this function. None = they chose none."""
+    who = (person or CURRENT_PERSON.get() or "").strip().lower()
+    if not who:
+        return None
+    from . import brain
+    u = (brain._REG.get("users") or {}).get(who) or {}
+    return assistant_name_mod.clean_assistant_name(u.get("assistant_name")) if u.get("assistant_name") else None
+
+
+def assistant_name(person: Optional[str] = None) -> str:
+    """Name the assistant uses for itself and the apps show: the person's own, else the instance setting, else ERI.
+    `person` defaults to the current one (`CURRENT_PERSON`). Always a validated name, never raw text."""
+    own = _user_assistant_name(person)
+    if own:
+        return own
+    return assistant_name_mod.clean_assistant_name(settings().assistant_name) or DEFAULT_ASSISTANT_NAME
+
+
+def assistant_name_source(person: Optional[str] = None) -> str:
+    """Where `assistant_name(person)` comes from: 'user' | 'instance' (an admin or the environment chose it) | 'default'."""
+    if _user_assistant_name(person):
+        return "user"
+    full = instance.resolved_full().get("assistant_name") or {}
+    if full.get("source") == "default" or not assistant_name_mod.clean_assistant_name(settings().assistant_name):
+        return "default"
+    return "instance"
+
+
+def stt_prompt_for(person: Optional[str] = None) -> str:
+    """The STT context sentence for `person`'s turns: the instance sentence with THEIR assistant name in it.
+
+    The person's own name for the assistant (the per-person setting, resolved by `assistant_name(person)` once that
+    exists; until then the instance name) goes into the vocabulary hint so Whisper hears "Nova" and not "nova" or "no
+    va". A custom `STT_PROMPT` / `stt_prompt` stays verbatim and `stt_hints` off stays off (both are decided by
+    `instance.stt_prompt`, the same function that builds the instance sentence). Without a person, or when the person's
+    name is the instance's, it IS the instance sentence (byte for byte)."""
+    s = settings()
+    if not person or not s.stt_prompt:
+        return s.stt_prompt
+    if not inspect.signature(assistant_name).parameters:  # the per-person name is not in this build yet
+        return s.stt_prompt
+    raw = assistant_name(person)  # type: ignore[call-arg]
+    name = " ".join(str(raw or "").split())[:40]
+    if not name or name.casefold() == (s.assistant_name or DEFAULT_ASSISTANT_NAME).casefold():
+        return s.stt_prompt
+    key = (id(s), name)
+    hit = _STT_FOR.get(key)
+    if hit is None:
+        vals = dict(instance.resolved(os.environ))
+        vals["assistant_name"] = name
+        hit = _STT_FOR[key] = instance.stt_prompt(vals)
+    return hit
+
+
+_STT_FOR: Dict[Any, str] = {}

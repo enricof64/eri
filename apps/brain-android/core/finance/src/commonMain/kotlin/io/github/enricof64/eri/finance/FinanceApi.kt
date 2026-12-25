@@ -16,6 +16,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 
 /** Why a finance read failed; the repository turns it into a screen state. */
 enum class FinanceFailure { DISABLED, NOT_LINKED, NO_BANK_ACCOUNTS, NOT_FOUND, INVALID, AUTH, UNREACHABLE, TIMEOUT, SERVER }
@@ -40,6 +41,21 @@ interface FinanceSource {
      * revision of the prepare). [args] is exactly what [CashflowEdit.toArgs] built; [operation] must be one of [FinanceApi.CASHFLOW_OPS].
      */
     suspend fun planCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
+    /**
+     * A write that waits for the phone's approval (SPEC §919): `POST /v1/finance/view/<path>` with a small JSON object, answered `202 {"approval_id": …}`.
+     * Only [FinanceApi.CARD_PATHS] are accepted; nothing happens until the person approves the card.
+     */
+    suspend fun card(path: String, body: JsonObject): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
+    /** One approval row of the person (`GET /v1/app/approvals/<id>`): `status`, `summary`. The id is 32 hex characters. */
+    suspend fun approval(id: String): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
+    /** The bank's consent address of an approved `link/start`, readable once (`GET /v1/finance/view/link/<id>`). */
+    suspend fun linkAddress(approvalId: String): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
 }
 
@@ -90,6 +106,27 @@ class FinanceApi(
         }
     }
 
+    override suspend fun card(path: String, body: JsonObject): String {
+        if (path !in CARD_PATHS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not a finance write")
+        return answer {
+            http.post("$baseUrl/v1/finance/view/$path") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+    }
+
+    override suspend fun approval(id: String): String {
+        if (!ID32.matches(id)) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not an approval id")
+        return answer { http.get("$baseUrl/v1/app/approvals/$id") { bearerAuth(token) } }
+    }
+
+    override suspend fun linkAddress(approvalId: String): String {
+        if (!ID32.matches(approvalId)) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not an approval id")
+        return answer { http.get("$baseUrl/v1/finance/view/link/$approvalId") { bearerAuth(token) } }
+    }
+
     private suspend fun answer(call: suspend () -> io.ktor.client.statement.HttpResponse): String {
         val resp = try {
             call()
@@ -116,6 +153,10 @@ class FinanceApi(
     companion object {
         const val HOUSEHOLD_CONSENT_PATH = "household/consent"
 
+        /** The writes of the Connections page: sync now, remove a connection, and `link/start` again to renew a consent. Each waits for a card on the phone. */
+        val CARD_PATHS: Set<String> = setOf("sync", "connections/remove", "link/start")
+        private val ID32 = Regex("^[0-9a-f]{32}$")
+
         /** The cash-flow edits a screen may ask for: the same list as the proxy's `CASHFLOW_OPS` (it refuses anything else with 422). */
         val CASHFLOW_OPS: Set<String> = setOf(
             "role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set",
@@ -131,7 +172,7 @@ class FinanceApi(
 
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
-            "^(status|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
+            "^(status|native/connections|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
                 "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report)|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )

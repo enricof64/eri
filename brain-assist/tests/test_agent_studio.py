@@ -213,7 +213,7 @@ def test_install_in_the_callers_language_then_switch(client, fam, tarot_bundle):
     assert r.status_code == 201, r.text
     a = r.json()
     # model-facing text is English in every language; only the default reply language differs
-    assert a["instructions"].startswith("You are ERI Tarot") and a["lang"] == "en"
+    assert a["instructions"].startswith("You are the ERI Tarot agent") and a["lang"] == "en"
     assert "(default Italian)" not in a["instructions"]
     assert a["languages"] == ["en", "it"] and "i18n" not in a
     assert a["starters"][0].startswith("I did a reading")

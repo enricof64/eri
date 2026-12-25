@@ -18,6 +18,7 @@ from .session_common import (
     ModeError,
     _clip,
     log,
+    full_command,
     summarize_args,
 )
 from .session_model import (
@@ -49,6 +50,19 @@ class DecideMixin:
         if tool in engines.SECRET_TOOLS:
             # their own request/answer (`eri.secret`) does the asking (the person's card, the phone approval of the command)
             return {"allow": True} if self.s.project_secrets else {"allow": False, "reason": "project secrets are off."}
+        if self.host_allowed(sess) and self.policy.reaches_web(tool, args):
+            # a session with the server's tools on must not browse: text from the web or from a third-party MCP server could carry an
+            # injection into a session that can act as root. Full-auto asks nothing, so there it is refused; in the other modes
+            # EVERY such call is a phone tap (never automatic, never remembered for the session).
+            if modes.code_mode_of(sess) == "full_auto":
+                return {"allow": False, "reason": "Web and third-party MCP tools are off while Full-auto has the server's tools on "
+                                                  "(an injected page could steer a session that asks nothing). Do not retry it; "
+                                                  "tell the owner, who can switch to Classic or Semi-auto or turn the server tools off."}
+            summary = summarize_args(tool, args) or tool
+            approved, _rid, why = await self._ask_owner(sess, tool, "web/third-party content while the server's tools are on",
+                                                        summary, category=asklist.EXFIL_UNKNOWN)
+            if not approved:
+                return {"allow": False, "reason": self.refused_text(why, "Not approved by the owner. Do not retry it.")}
         d = self.policy.decide(tool, args, private_read=self._guard_on(sess, tool, args))
         # `git add` / `git commit` of a worktree session: performed by the runner
         # (the sandbox cannot write the main repository's git dir). The command
@@ -130,6 +144,14 @@ class DecideMixin:
         if key is not None and self._rule_hit(sess, key) is not None:
             await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="rule")
+        # the CARD shows the whole command, not the 160-character summary (the tail of a command is where a payload sits);
+        # a push card also shows what would be sent and the scanners' verdicts
+        card = full_command(tool, args)
+        if d.runner == "git_push":
+            try:
+                card = f"{card}\n---\n{await asyncio.to_thread(workspace.push_preview, sess.ws)}"
+            except Exception:  # noqa: BLE001
+                log.exception("session %s: push preview failed", sess.id)
         guard = d.no_auto and netguard.guarded(d.reason)
         if guard:
             # SPEC §138.2: the card offers «Consenti per la sessione» (internet
@@ -137,10 +159,10 @@ class DecideMixin:
             # session rule of the request's own kind comes with it
             base = d.reason[:-len(": " + netguard.GUARD_WHY)] if d.reason.endswith(netguard.GUARD_WHY) else ""
             key = self._rule_key(tool, base, "") if tool == "bash" and base else None
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key,
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key,
                                                         net_offer=True, category=cat)
         else:
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key, category=cat)
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key, category=cat)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
         return {"allow": False, "reason": self.refused_text(why, netguard.refusal(d.reason, why, guard))}

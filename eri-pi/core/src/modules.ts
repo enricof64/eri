@@ -11,6 +11,7 @@ import "./hooks.ts";
 import "./loopguard.ts";
 import "./security-review.ts";
 import "./toolfix.ts";
+import "./untrusted.ts";
 import "./web.ts";
 import "./scheduler.ts";
 import "./project-rules.ts";

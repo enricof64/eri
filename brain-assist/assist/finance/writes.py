@@ -305,6 +305,64 @@ async def adopt_session(session_id: str, body: AdoptIn, p: Principal = Depends(r
                        "The accounts it shares become yours in ERI Finance. Only your own accounts are added.")
 
 
+CONNECTION_REF_RX = re.compile(r"^[0-9a-f]{12}$")
+
+
+class SyncIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account: str = Field(default="", max_length=100)         # an account id of the caller's (its whole bank connection is synced); empty = every one of theirs
+
+
+class RemoveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ref: str = Field(min_length=12, max_length=12)           # the opaque handle of `native/connections`, never a provider session id
+
+
+def _deferred_words(items: Any) -> str:
+    parts = []
+    for d in list(items or [])[:6]:
+        when = f" (again after {_clean(d.get('next_allowed'), 40)})" if d.get("next_allowed") else ""
+        parts.append(f"{_clean(d.get('where'), 60) or 'bank'}: {_clean(d.get('message'), 160)}{when}")
+    return "; ".join(parts)
+
+
+@router.post("/sync", status_code=202)
+async def sync_now(body: SyncIn, p: Principal = Depends(require_principal)):
+    """Sync now (the Connections page). The dry run of the call guard comes FIRST and costs no bank call: with no call left today (or a
+    bank that answered 429, a consent that is over) the answer is an honest 409 and NO card is made; otherwise a card says how many calls it will use."""
+    who = _gate(p)
+    if body.account and not ACCOUNT_RX.match(body.account):
+        raise ApiError(422, "finance.invalid", "account: invalid")
+    plan = await _send(who, "/sync/check", json_body={"account": body.account})
+    n = int(plan.get("planned_calls") or 0)
+    if n <= 0:
+        why = _deferred_words(plan.get("deferred")) or "there is nothing to fetch now"
+        raise ApiError(409, "finance.sync_deferred", "Not synced, and no bank call was made: " + why + ".")
+    return await _card(p, who, "sync_connection", "Sync bank now", body.account[:100] or "all", {"account": body.account},
+                       "Fetch your latest bank movements now?",
+                       f"ERI will ask your bank for new movements: about {n} request(s) within today's allowance. "
+                       f"Scope: {_clean(plan.get('scope'), 120) or 'your bank connections'}. A sync already done today is never repeated, "
+                       "and no bank is asked more often than its limit.")
+
+
+@router.post("/connections/remove", status_code=202)
+async def remove_connection(body: RemoveIn, p: Principal = Depends(require_principal)):
+    """Stop a bank feed (the Connections page). A card first; the accounts and their movements stay."""
+    who = _gate(p)
+    if not CONNECTION_REF_RX.match(body.ref):
+        raise ApiError(422, "finance.invalid", "ref: invalid")
+    shown = await finance_view._call(p, "native/connections", {})
+    row = next((c for c in shown.get("connections") or [] if c.get("ref") == body.ref), None)
+    if row is None:
+        raise ApiError(404, "finance.not_found", "no such bank connection")
+    bank = _clean(row.get("bank"), 60) or "this bank"
+    return await _card(p, who, "remove_connection", f"Remove bank connection: {bank}", body.ref, {"ref": body.ref},
+                       f"Remove the connection to «{bank}»?",
+                       "ERI stops asking this bank for movements. Your accounts and every movement already in ERI Finance stay, and you can "
+                       "keep adding movements from statement files. The consent you gave is not cancelled at the bank: it simply ends on its "
+                       "own date, and you can revoke it in your bank's own app. To read this bank again you link it anew.")
+
+
 @router.post("/accounts", status_code=202)
 async def add_account(body: AccountIn, p: Principal = Depends(require_principal)):
     who = _gate(p)
@@ -426,7 +484,8 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # items, reserves, earmarks, goal contribution, debt terms). Screens only for now: the agent has no tool for them, so they are not in PLAN_OPS (the card
 # executor and the agent tools keep their list). The finance service validates each one again and gates it on the cash-flow flags and the person's switch.
 CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
-                "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce")
+                "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce", "activity_create", "activity_category_set",
+                "activity_assign", "activity_unassign", "activity_rule_set", "activity_rule_clear", "activity_tax_set")
 SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # docs/dev/eri-finance-cashflow.md CF12: the cash-flow ops the AGENT may propose as a card (`finance_cashflow_write`, registered only while
 # `FINANCE_CASHFLOW_AGENT_ENABLED` is on). Left to the screens on purpose: `role_set`/`role_clear` (they decide which accounts are the personal pool),
@@ -450,7 +509,7 @@ ENTITY_OPS = ENTITY_AGENT_OPS + ("entity_update", "entity_delete", "entity_invit
 ASSET_OPS = ASSET_AGENT_OPS + ("asset_update", "asset_delete", "asset_ignore_estimate", "asset_liability_terms", "asset_account_default",
                                "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting",
                                "asset_refresh_estimates") + ENTITY_OPS
-_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + CASHFLOW_AGENT_OPS + ASSET_OPS
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session", "sync_connection", "remove_connection") + PORTFOLIO_OPS + PLAN_OPS + CASHFLOW_AGENT_OPS + ASSET_OPS
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -508,6 +567,22 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
             r = await _send(owner, "/link/complete", json_body={k: pl[k] for k in ("state", "code", "connection_id") if pl.get(k)})
             n = len(r.get("accounts") or [])
             return True, f"Linked: {r.get('institution') or 'bank'}", f"{n} account(s) added to ERI Finance."
+        if op == "sync_connection":
+            r = await _send(owner, "/sync", json_body={"account": str(pl.get("account") or "")})
+            msg = f"{int(r.get('inserted') or 0)} new movement(s), {int(r.get('calls') or 0)} bank request(s)."
+            if r.get("deferred"):
+                msg += " Left for later: " + _deferred_words(r["deferred"]) + "."
+            if r.get("expired"):
+                msg += " The consent is over for: " + ", ".join(_clean(x, 40) for x in r["expired"][:4]) + ": link the bank again."
+            if r.get("errors"):
+                msg += f" {len(r['errors'])} bank error(s); the Connections page says which."
+            return (not r.get("errors") or bool(r.get("inserted"))), f"Synced: {label}", msg
+        if op == "remove_connection":
+            ref = str(pl.get("ref") or "")
+            if not CONNECTION_REF_RX.match(ref):
+                return False, f"Not done: {label}", "the request is not valid"
+            r = await _send(owner, "/connections/remove", json_body={"ref": ref})
+            return True, f"Removed: {label}", f"The bank feed is stopped; {int(r.get('accounts_kept') or 0)} account(s) and their movements stay."
         if op == "adopt_session":
             r = await _send(owner, f"/connections/{pl['session_id']}/adopt",
                             json_body={"institution_id": pl.get("institution_id") or "", "provider": pl.get("provider") or "enable_banking"})

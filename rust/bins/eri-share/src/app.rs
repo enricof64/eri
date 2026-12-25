@@ -51,7 +51,11 @@ impl App {
             .map_err(|e| format!("state directory: {e}"))?;
         Ok(App {
             sessions: Sessions::new().map_err(|e| e.to_string())?,
-            throttle: Throttle::default(),
+            throttle: Throttle::new(
+                cfg.lockout_attempts,
+                cfg.lockout_secs,
+                Some(cfg.state.join("locks")),
+            ),
             counters: Counters::default(),
             reports: ReportLimit::default(),
             events,
@@ -171,13 +175,42 @@ fn html(status: StatusCode, body: String) -> Response {
 
 /// The page for "you need the password" and for every failure. The id appears only when it is a valid id.
 fn pw_page(l: Lang, producer: &str, id: &str, status: StatusCode, msg: Option<&str>) -> Response {
+    pw_page_for(l, producer, id, status, msg, None)
+}
+
+/// `sharer` is the name of the person who shared a LIVE link (from its manifest). It appears only where the caller has loaded the bundle.
+fn pw_page_for(
+    l: Lang,
+    producer: &str,
+    id: &str,
+    status: StatusCode,
+    msg: Option<&str>,
+    sharer: Option<&str>,
+) -> Response {
     // the producer and the id are reflected only when both are valid; anything else gets the same form for a dummy link
     let (p, i) = if policy::of(producer).is_some() && ids::valid_id(id) {
         (producer, id)
     } else {
         ("files", DUMMY_ID)
     };
-    html(status, page::password(l, p, i, msg))
+    html(status, page::password(l, p, i, msg, sharer))
+}
+
+/// After a failed attempt the browser is sent back to the form with a GET (Post/Redirect/Get): a POST answer cannot be shown again by the
+/// Back button of a page that must not be cached (the browser would have to send the password a second time, and says it cannot).
+/// `e` only selects the message; the producer and the id are reflected only when valid, as in the form itself.
+fn back_to_form(producer: &str, id: &str, code: &str) -> Response {
+    let (p, i) = if policy::of(producer).is_some() && ids::valid_id(id) {
+        (producer, id)
+    } else {
+        ("files", DUMMY_ID)
+    };
+    let mut r = Response::new(Body::empty());
+    *r.status_mut() = StatusCode::SEE_OTHER;
+    if let Ok(v) = HeaderValue::from_str(&format!("/{p}/{i}?e={code}")) {
+        r.headers_mut().insert(header::LOCATION, v);
+    }
+    r
 }
 
 async fn load(app: &Arc<App>, producer: &str, id: &str) -> Option<Bundle> {
@@ -286,9 +319,12 @@ async fn share_page(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Path((producer, id)): Path<(String, String)>,
+    Query(q): Query<HashMap<String, String>>,
 ) -> Response {
     let l = lang(&headers);
-    if let Some(b) = load(&app, &producer, &id).await {
+    let bundle = load(&app, &producer, &id).await;
+    let sharer = bundle.as_ref().and_then(|b| b.m.sharer_label.clone());
+    if let Some(b) = bundle {
         if b.held {
             return held_page(l);
         }
@@ -303,7 +339,33 @@ async fn share_page(
             return html(StatusCode::OK, page::listing(l, &b.m, b.policy, now()));
         }
     }
-    pw_page(l, &producer, &id, StatusCode::OK, None)
+    // the form again after a failed attempt (see `back_to_form`): the message is what the attempt said, the status what it would have been
+    let ip = client_ip(&app.cfg, peer.ip(), &headers);
+    let key = if ids::valid_id(&id) {
+        id.as_str()
+    } else {
+        DUMMY_ID
+    };
+    let (status, msg, wait) = match q.get("e").map(String::as_str) {
+        Some("wrong") => (StatusCode::UNAUTHORIZED, Some("wrong"), None),
+        Some("busy") => (StatusCode::SERVICE_UNAVAILABLE, Some("busy"), None),
+        Some("locked") => match app.throttle.locked(ip, key, Instant::now()) {
+            Some(w) => (StatusCode::TOO_MANY_REQUESTS, Some("locked"), Some(w)),
+            None => (StatusCode::OK, None, None),
+        },
+        Some("slow") => match app.throttle.check(ip, key, Instant::now()) {
+            Err(w) => (StatusCode::TOO_MANY_REQUESTS, Some("slow"), Some(w)),
+            Ok(()) => (StatusCode::OK, None, None),
+        },
+        _ => (StatusCode::OK, None, None),
+    };
+    let mut r = pw_page_for(l, &producer, &id, status, msg, sharer.as_deref());
+    if let Some(w) = wait
+        && let Ok(v) = HeaderValue::from_str(&w.to_string())
+    {
+        r.headers_mut().insert(header::RETRY_AFTER, v);
+    }
+    r
 }
 
 fn form_password(body: &[u8]) -> Option<String> {
@@ -356,28 +418,15 @@ async fn unlock(
         Ok(Err(_)) => return (StatusCode::PAYLOAD_TOO_LARGE, "too large").into_response(),
         Err(_) => return (StatusCode::REQUEST_TIMEOUT, "timeout").into_response(),
     };
-    // every limit BEFORE the hash
-    if let Err(wait) = app.throttle.check(ip, key, t0) {
-        let mut r = pw_page(
-            l,
-            &producer,
-            &id,
-            StatusCode::TOO_MANY_REQUESTS,
-            Some("slow"),
-        );
-        if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
-            r.headers_mut().insert(header::RETRY_AFTER, v);
-        }
-        return r;
+    // every limit BEFORE the hash: first the block after too many wrong passwords, then the growing delay
+    if app.throttle.locked(ip, key, t0).is_some() {
+        return back_to_form(&producer, &id, "locked");
+    }
+    if app.throttle.check(ip, key, t0).is_err() {
+        return back_to_form(&producer, &id, "slow");
     }
     let Ok(permit) = app.verify.clone().try_acquire_owned() else {
-        return pw_page(
-            l,
-            &producer,
-            &id,
-            StatusCode::SERVICE_UNAVAILABLE,
-            Some("busy"),
-        );
+        return back_to_form(&producer, &id, "busy");
     };
     let b = load(&app, &producer, &id).await;
     if b.as_ref().is_some_and(|b| b.held) {
@@ -434,7 +483,13 @@ async fn unlock(
             if other.is_some() {
                 app.events.log(&id, "unlock_fail", None, ip, now_s);
             }
-            pw_page(l, &producer, &id, StatusCode::UNAUTHORIZED, Some("wrong"))
+            // the attempt that reached the limit says "locked" at once
+            let code = if app.throttle.locked(ip, key, Instant::now()).is_some() {
+                "locked"
+            } else {
+                "wrong"
+            };
+            back_to_form(&producer, &id, code)
         }
     }
 }
