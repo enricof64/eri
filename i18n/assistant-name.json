@@ -127,7 +127,11 @@
     "webpush.err.server",
     "webpush.state.blocked",
     "webpush.state.insecure",
-    "webpush.state.server_off"
+    "webpush.state.server_off",
+    "finance.activity.intro",
+    "finance.activity.plan.note",
+    "finance.activity.tax.method.computed",
+    "finance.activity.tax.sub"
   ],
   "speakerKeys": [
     "assistantname.saved",

@@ -209,7 +209,7 @@ const SAMPLES = {
     'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget',
     'envelopes', 'daily-spend', 'waterfall', 'transfers', 'subscriptions', 'affordability', 'daily-spend/day', 'plan/prepare', 'plan/write', 'plan/setting',
     // the cash-flow reads, the person's own plan switches and the household split: the 2026-12-25 `part_off` bug (404 at nginx, never reached brain-assist)
-    'native/plan/setting', 'native/institutions', 'household/split', ...['status', 'spendable', 'forecast', 'reserves', 'recurring', 'occurrences', 'roles', 'transfers', 'period', 'allocation', 'report'].map(c => `cashflow/${c}`),
+    'native/plan/setting', 'native/institutions', 'household/split', ...['status', 'spendable', 'forecast', 'reserves', 'recurring', 'occurrences', 'roles', 'transfers', 'period', 'allocation', 'report', 'activities', 'role-report', 'activities/12/ledger', 'activities/12/plan'].map(c => `cashflow/${c}`),
     // SPEC 922 and 926: the assets, the stakes and the entities (reads), and the person's own direct edits (POST)
     'liabilities', 'assets', 'assets/ast_1', 'assets/ast_1/valuations', 'assets/ast_1/profitability', 'assets/ast_1/transactions', 'assets/ast_1/documents', 'assets/ast_1/stake',
     'assets/ast_1/shareholder-loans', 'assets/reconciliation', 'assets/providers', 'assets/resolve', 'assets/household', 'assets/prepare', 'assets/write',
