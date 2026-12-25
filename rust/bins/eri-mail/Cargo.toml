@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 eri-config.workspace = true
 eri-obs.workspace = true
+eri-actorsig.workspace = true
 eri-mail-core.workspace = true
 eri-mail-send.workspace = true
 axum.workspace = true

@@ -63,7 +63,7 @@ export async function init(el) {
   setStudioLink(readStudioLink() || studioLink);
   setArt(createArtifactPanel({
     state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
-    assist, base: BASE, t, escHtml, toast, copyText, lang: () => lang,
+    assist, base: BASE, t, escHtml, toast, copyText, modal, lang: () => lang,
     // #354: a follow-up tapped in an OpenUI card goes into the chat as typed
     onFollowup: text => { if (!S.turn || S.turn.done) send(text); },
     // #354: an action tapped in a card: the server makes it an approval

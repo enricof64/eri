@@ -283,3 +283,24 @@ fn a_bad_ca_file_is_an_error_not_a_silent_fallback() {
     let t = HttpTransport::new("http://localhost:1", "x", "t").unwrap();
     assert!(t.with_ca_pem(b"anything").is_ok());
 }
+
+#[test]
+fn plain_http_is_only_for_this_machine() {
+    for ok in [
+        "http://localhost:1",
+        "http://127.0.0.1:8081",
+        "http://[::1]:8081",
+        "https://files.example.org",
+    ] {
+        assert!(HttpTransport::new(ok, "x", "t").is_ok(), "{ok}");
+    }
+    for bad in [
+        "http://192.0.2.7:8081",
+        "http://files.example.org",
+        "http://10.0.0.5",
+        "http://0.0.0.0:80",
+    ] {
+        let e = HttpTransport::new(bad, "x", "t").err().unwrap_or_default();
+        assert!(e.contains("https://"), "{bad}: {e}");
+    }
+}

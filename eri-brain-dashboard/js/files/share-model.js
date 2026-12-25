@@ -9,7 +9,7 @@ export const SHARE_BASE = '/files-api/v1/share-links';
 export const DAY = 86400;
 export const DEFAULT_DAYS = 7;
 export const MIN_DAYS = 1;
-export const MAX_DAYS = 90;      // the server's ceiling (ERI_FILES_SHARE_MAX_LIFE_DAYS can only lower it: a lower one answers 400)
+export const MAX_DAYS = 90;      // the hard ceiling of every server; THIS server's own range comes from `GET /v1/share-links/config` (see readConfig)
 export const MIN_PASSWORD = 12;
 export const MAX_NOTE = 500;
 export const MAX_ITEMS = 50;
@@ -36,15 +36,52 @@ export function minExtendDays(link, now) {
   return Math.max(MIN_DAYS, daysLeft(link?.expires, now) + 1);
 }
 
-export function canExtend(link, now) {
-  return stateOf(link, now) === 'active' && minExtendDays(link, now) <= MAX_DAYS;
+export function canExtend(link, now, maxDays = MAX_DAYS) {
+  return stateOf(link, now) === 'active' && minExtendDays(link, now) <= maxDays;
+}
+
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const limit = v => (Number.isInteger(v) && v > 0 ? v : null);
+
+/**
+ * What this server accepts, from `GET /v1/share-links/config`. An answer that is missing or does not make sense (an older server, a network
+ * failure) gives the built-in range, so the dialog always works; the server still has the last word and answers 400 to a day it does not accept.
+ * `limits` are the person's own (null = none): a size, a number of active links, the room all active links may take.
+ */
+export function readConfig(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const max = whole(r.max_days, MIN_DAYS, MAX_DAYS) ? r.max_days : MAX_DAYS;
+  const def = whole(r.default_days, MIN_DAYS, max) ? r.default_days : Math.min(DEFAULT_DAYS, max);
+  const l = r.limits && typeof r.limits === 'object' ? r.limits : {};
+  return {
+    minDays: MIN_DAYS, defaultDays: def, maxDays: max,
+    maxBytes: limit(l.max_bytes), maxActive: limit(l.max_active), quotaBytes: limit(l.quota_bytes),
+    blocksUnscanned: r.over_limit === 'block',
+    known: whole(r.max_days, MIN_DAYS, MAX_DAYS),
+  };
+}
+
+/** The limits worth saying before a person picks files, as `[i18n key, vars]` pairs (empty when there is none). */
+export function limitNotes(cfg, usage) {
+  const out = [];
+  if (cfg?.maxBytes) out.push(['tab.files.link_limit_size', { size: humanBytes(cfg.maxBytes) }]);
+  if (cfg?.maxActive) out.push(['tab.files.link_limit_active', { count: cfg.maxActive, n: cfg.maxActive, used: Number(usage?.active) || 0 }]);
+  if (cfg?.quotaBytes) out.push(['tab.files.link_limit_quota', { size: humanBytes(cfg.quotaBytes) }]);
+  return out;
+}
+
+export function humanBytes(n) {
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = Number(n) || 0, i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${i === 0 || v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${u[i]}`;
 }
 
 /** The first problem with what a person typed, as a code (`tab.files.link_bad_<code>`), or null. */
-export function problem({ items, days, password, note }) {
+export function problem({ items, days, password, note }, maxDays = MAX_DAYS) {
   if (!Array.isArray(items) || items.length === 0) return 'items';
   if (items.length > MAX_ITEMS) return 'toomany';
-  if (!Number.isInteger(days) || days < MIN_DAYS || days > MAX_DAYS) return 'days';
+  if (!Number.isInteger(days) || days < MIN_DAYS || days > maxDays) return 'days';
   if (password != null && String(password).length < MIN_PASSWORD) return 'password';
   if (String(note || '').length > MAX_NOTE) return 'note';
   return null;

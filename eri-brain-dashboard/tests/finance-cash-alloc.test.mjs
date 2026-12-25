@@ -6,7 +6,7 @@ import { demoGet, demoPost } from '../js/finance/demo.js';
 import { viewPath } from '../js/finance/contract.js';
 import { flows } from '../js/finance-app/view-budget.js';
 import { allocationCardHtml, reportCardHtml, wireAlloc } from '../js/finance-app/view-alloc.js';
-import { allocationModel, allocationTargets, allocationLive, suggestedFill, amountToCents, centsToText, reportModel } from '../js/finance-app/cash-model.js';
+import { spendableModel, allocationModel, allocationTargets, allocationLive, suggestedFill, amountToCents, centsToText, reportModel } from '../js/finance-app/cash-model.js';
 import { cfResetAllocation } from '../js/finance/demo-cashflow.js';
 import { CASH_OPS } from '../js/finance-app/cash-write.js';
 import { makeApp } from './_finance-app-h.mjs';
@@ -75,9 +75,14 @@ test('model: the typed targets become `allocation_set` targets with only the key
 test('screen: the editor shows the pool, the banner with both choices and the plan, in Italian and English; no server sentence', () => {
   const part = ok(demoGet('cashflow/allocation'));
   const m = allocationModel(part.ok);
-  const en = allocationCardHtml(rc('en').h, m, part), it = allocationCardHtml(rc('it').h, m, part);
+  const derived = spendableModel(demoGet('cashflow/spendable')).month.lines;
+  const en = allocationCardHtml(rc('en').h, m, part, derived), it = allocationCardHtml(rc('it').h, m, part, derived);
+  // the derived part comes from the recurring costs, reserves, goals and debts: read only, no field for it
+  assert.match(en, /Already taken out by your recurring costs/); assert.match(it, /Già tolto dalle tue spese ricorrenti/); assert.match(en, /fa-line fa-locked/);
+  assert.ok(!/name="t-(fixed_recurring|reserve_set_aside|goals|debt_minimums)"/.test(en));
+  assert.match(en, /Free margin/); assert.match(it, /Margine libero/);
   assert.match(en, /id="fa-cash-alloc"/); assert.match(en, /Allocation of the month/); assert.match(it, /Ripartizione del mese/);
-  assert.match(en, /is .*5\.00.* above your spendable month|above your spendable month/); assert.match(it, /supera di .*lo spendibile del mese/);
+  assert.match(en, /above your free margin/); assert.match(it, /supera di .*il margine libero/);
   assert.match(en, /data-alloc="reduce"/); assert.match(en, /data-alloc="hand"/); assert.match(en, /data-alloc="suggest"/);
   assert.match(en, /name="t-food"[^>]*value="180"/); assert.match(it, /Riduci in proporzione/);
   assert.ok(!/>demo</.test(en), 'the banner text of the server is not shown');
@@ -218,4 +223,13 @@ test('the report window is a read of its own and the demo window changes the mon
   const data = await flows.load(lc(mk(calls)));
   assert.deepEqual(calls.find(c => c[1] === 'cashflow/report')[2], { months: 12 });
   assert.equal(reportModel(demoGet('cashflow/report', { months: 6 })).months.length, 6);
+});
+
+test('the free margin is the engine\'s spendable month: income minus the derived lines, so derived plus allocated never exceeds the income unless the banner says so', () => {
+  const sp = spendableModel(demoGet('cashflow/spendable')).month;
+  const al = allocationModel(demoGet('cashflow/allocation'));
+  assert.equal(al.pool, sp.spendable);
+  assert.equal(sp.spendable, sp.income - sp.lines.reduce((a, l) => a + l.cents, 0));
+  const total = sp.lines.reduce((a, l) => a + l.cents, 0) + al.allocated;
+  assert.equal(total > sp.income, al.over > 0);          // over the income exactly when the banner is raised
 });

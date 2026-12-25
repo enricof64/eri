@@ -263,7 +263,7 @@ behind the same `write_enabled` opt-in as organising; `confirm:false` only retur
 
 ### Checklist for the first real-provider verification (owner-supervised, not done by any test)
 
-Everything above was written and tested against fakes. Nothing has been sent from, or read from, a real mailbox. Do these in order
+Everything above was written and tested against fakes. Nothing has been sent from, or read from, a real mailbox. Steps 3-7 and 10 are also rehearsed end to end against a fake SMTP server by `rust/bins/eri-mail/tests/send_rehearsal.rs` (our side only: a real provider can still keep or rewrite what the fake does not). Do these in order
 on **your own** mailbox, with `ERI_MAIL_SEND=dry_run` first, and stop at the first surprise:
 
 1. [ ] eri-brain-api has the ERI Mail OAuth client (`google-gmail.md`), the account was granted again through it, and `GET /v1/google/setup` shows `mail_client_available`.
