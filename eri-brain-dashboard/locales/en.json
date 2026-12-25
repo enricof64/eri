@@ -2865,6 +2865,42 @@
       "mailadmin": {
         "title": "Assistant mailboxes and mail switches",
         "intro": "Only the host's own mailboxes can be picked. Saving the list needs a typed confirmation."
+      },
+      "search": {
+        "title": "ERI Search",
+        "intro": "The web-search gateway: it picks a provider for each search, keeps each free tier under its cap and answers repeated searches from a cache. Changes apply after a restart of the gateway.",
+        "policy_label": "Order",
+        "policy": {
+          "api_first": "Hosted APIs first, self-hosted search last",
+          "free_first": "Self-hosted search first"
+        },
+        "daily": "Per day",
+        "monthly": "Per month",
+        "cost": "Cost per call",
+        "key_name": "Secret:",
+        "key_present": "present",
+        "key_missing": "missing",
+        "uncapped": "No cap is set, so this provider is not asked. Set a cap from your provider's dashboard.",
+        "ceiling": "Monthly spend ceiling",
+        "cache_entries": "Cached searches",
+        "secrets_note": "Keys are never shown or typed here: they are read by name from the server environment.",
+        "save": "Save",
+        "saved": "Saved. It applies after the gateway restarts.",
+        "clear_cache": "Empty the cache",
+        "cache_cleared": "Cache emptied.",
+        "restart_needed": "Saved changes are waiting for a restart.",
+        "restart": "Restart now",
+        "restarting": "Restarting the gateway.",
+        "invalid": "Check this field: {field}",
+        "error": "The gateway refused the request.",
+        "tokens": "Client tokens",
+        "tokens_note": "A token lets another service use the gateway. Its value is shown once, when you create it.",
+        "token_name": "Name (letters, digits, - and _)",
+        "token_add": "Create token",
+        "token_once": "Copy it now, it will not be shown again:",
+        "token_revoked": "revoked",
+        "token_calls": "{n} paid calls this month",
+        "revoke": "Revoke"
       }
     },
     "journal": {

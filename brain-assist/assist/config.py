@@ -123,6 +123,12 @@ class Settings:
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
     exa_api_key: str = field(default="", repr=False)
+    # ERI Search gateway (docs/operate/eri-search.md): used only when WEB_SEARCH_PROVIDER=eri-search (or it is named as a fallback).
+    # The URL is where it listens; the token is optional (not needed when this container's network is in the gateway's allow-list).
+    eri_search_url: str = ""
+    eri_search_token: str = field(default="", repr=False)
+    # Opens the gateway's admin API for the settings page (an administrator only). Empty = the page has nothing to show.
+    eri_search_admin_token: str = field(default="", repr=False)
     # Firecrawl self-hosted: used only for deliberate, multi-source research.
     # Empty disables the expensive extractor while ordinary web_search remains
     # available through SearXNG. Same rule: unset = off.
@@ -260,6 +266,9 @@ class Settings:
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
             exa_api_key=(e.get("EXA_API_KEY") or "").strip(),
+            eri_search_url=(e.get("ERI_SEARCH_URL") or "").strip().rstrip("/"),
+            eri_search_token=(e.get("ERI_SEARCH_TOKEN") or "").strip(),
+            eri_search_admin_token=(e.get("ERI_SEARCH_ADMIN_TOKEN") or "").strip(),
             firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
             crawl4ai_url=(e.get("CRAWL4AI_URL") or "").strip().rstrip("/"),
             crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),
