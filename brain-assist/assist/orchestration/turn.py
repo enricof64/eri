@@ -911,6 +911,15 @@ def _finish_state(st: TurnState, sess: Session, speaker: Principal, ctx: ToolCon
 
 
 
+async def _filing_stop(p: Principal, sess: Session, text: str, channel: Optional[dict]):
+    """SPEC §999.7: the chat/voice kill switch of the filing assistant (code at the start of the turn). None for every other message."""
+    if not os.getenv("FILING_MODE", "").strip() or os.getenv("FILING_MODE", "").strip().lower() == "off":
+        return None                                  # the common case costs one env read: the filer's modules are not even imported
+    from ..filing import chat as filing_chat
+    from ..lang import person_language
+    return await filing_chat.handle(p, sess, text, lang=person_language(p.user_id)[:2], channel=channel)
+
+
 async def start_turn(p: Principal, sess: Session, text: str, context: Optional[dict] = None,
                      model: Optional[str] = None, on_delta: DeltaCb = None,
                      on_status: StatusCb = None, turn_id: str = "",
@@ -1087,6 +1096,10 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             # SPEC §34.2: «/compatta» condenses now; no model turn, nothing recorded
             return await _manual_condense(speaker, sess, binding, model, on_status, on_event,
                                           turn_id, t0)
+        fl = None if (consult or eph) else await _filing_stop(p, sess, text, channel)
+        if fl is not None:
+            # SPEC §999.7: «smetti di archiviare» is a kill switch, so it is code, not a model choice: one line, a Yes/No, nothing recorded
+            return TurnResult(sess.id, fl.text, [], {}, confirm=fl.confirm)
         tr, r, held, resumed, deep = await _route_turn(
             s, p, sess, text, files, channel, allowed_tools, device_allowed, agent, agent_servers,
             mode, answer, deep, client, on_event, consult)

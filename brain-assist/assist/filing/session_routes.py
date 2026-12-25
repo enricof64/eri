@@ -19,7 +19,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..files_port import FilesError
 from ..server_texts import t
-from . import cards as C, executor as X, policy as P, proposer as PR, routes as R, session as SS, store as S
+from . import backlog as BL, cards as C, executor as X, policy as P, proposer as PR, routes as R, session as SS, store as S
 
 log = logging.getLogger("brain-assist.filing")
 router = APIRouter()
@@ -48,7 +48,7 @@ async def _ctx(who: str, store: C.CardStore):
 async def get_session(p: Principal = Depends(require_principal)):
     who = R._person(p)
     st = C.CardStore(log=R._log())
-    out: Dict[str, Any] = {"waiting": SS.waiting(st, who), "minutes": S.settings_of(who)["weekly_session"]["minutes"], "session": None}
+    out: Dict[str, Any] = {"waiting": {**SS.waiting(st, who), "backlog": BL.Backlog(log=st.log).counts(who).get("open", 0)}, "minutes": S.settings_of(who)["weekly_session"]["minutes"], "session": None}
     sess = SS.open_session(st, who)
     if sess:
         ctx, _ex = await _ctx(who, st)
@@ -115,12 +115,17 @@ async def answer_session(sid: str, request: Request, body: Dict[str, Any] = Body
     return {"done": out.done, "refused": out.refused, "detail": out.detail, "session": SS.next_step(st, ctx, who, fresh, lang=_lang(p)) if fresh else None}   # type: ignore[arg-type]
 
 
+async def stop_now(who: str) -> None:
+    """The kill switch itself, shared by the route and by the chat/voice phrase: `enabled: false` and any open session closed. Nothing is undone."""
+    await S.put(who, {"enabled": False}, "stop")
+    SS.stop(C.CardStore(log=R._log()), who)
+    log.info("filing stopped by the person person=%s", who)
+
+
 @router.post("/v1/filing/stop")
 async def stop_filing(p: Principal = Depends(require_principal)):
     """«Smetti di archiviare»: `enabled: false`, any open session closed. It never undoes what was filed (that is the log's one-tap undo)."""
     who = R._person(p)
     strong_caller.names_ok(p, "filing.not_allowed", "stop the filing assistant")
-    await S.put(who, {"enabled": False}, "stop")
-    SS.stop(C.CardStore(log=R._log()), who)
-    log.info("filing stopped by the person person=%s", who)
+    await stop_now(who)
     return {"ok": True, "enabled": False, "message": t("filing_stop_done", _lang(p))}

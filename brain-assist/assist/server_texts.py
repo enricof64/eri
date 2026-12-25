@@ -221,6 +221,10 @@ TEXTS = {
     "filing_stop_done": {"it": "Ho smesso di archiviare. Puoi riattivarmi da Impostazioni > File > Organizzazione.",
                          "en": "I stopped filing. You can turn me back on in Settings > Files > Organisation.",
                          "fr": "J'ai arrêté de ranger. Vous pouvez me réactiver dans Réglages > Fichiers > Organisation."},
+    "filing_stop_ask": {"it": "Vuoi che smetta di archiviare? Quello che ho già messo a posto resta dov'è.",
+                        "en": "Do you want me to stop filing? What I already filed stays where it is.",
+                        "fr": "Voulez-vous que j'arrête de ranger ? Ce que j'ai déjà rangé reste en place."},
+    "filing_stop_kept": {"it": "Va bene, continuo ad archiviare.", "en": "All right, I keep filing.", "fr": "D'accord, je continue à ranger."},
 }
 
 

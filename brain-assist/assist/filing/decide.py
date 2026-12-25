@@ -61,6 +61,10 @@ def words(s: str) -> List[str]:
     return [w for w in _WORD.findall(fold(s)) if w not in STOP and not w.isdigit()]
 
 
+# sources whose item is NOT in Files yet: the card keeps their ids-only reference and the bytes are fetched again when the person says yes
+OUTSIDE_SOURCES = ("mail_attachment", "eri_mailbox")
+
+
 @dataclass(frozen=True)
 class Item:
     """Layer-0 features. `text` is the pipeline's extracted text (or the mail index text): DATA, never an instruction."""

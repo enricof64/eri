@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..approval_batch import BATCH_MAX, fingerprint as _fp
 from ..server_texts import t
-from . import cards as C, executor as X, proposer as PR
+from . import backlog as BL, cards as C, executor as X, proposer as PR
 
 MAX_RULES = 2
 MAX_SINGLES = 10                     # a five-minute session cannot do more than this anyway
@@ -138,7 +138,7 @@ def next_step(store: C.CardStore, ctx: PR.Context, person: str, sess: Dict[str, 
         keyed.setdefault((c["domain"], c["doc_type"], c["payload"]["folder"]["uid"]), []).append(c)
     in_group = {c["id"] for k, v in keyed.items() if k[0] and k[1] and len(v) >= GROUP_MIN for c in v}
     singles = [c for c in cards if c["id"] not in in_group]
-    done_singles = sum(1 for a in asked if not a.startswith(("g:", "r:", "a:")))
+    done_singles = sum(1 for a in asked if not a.startswith(("g:", "r:", "a:", "b:")))
     if singles and done_singles < MAX_SINGLES:
         return {**base, "kind": "card", "id": singles[0]["id"], "items": [_card_item(singles[0])], "folder": singles[0]["payload"]["folder"]["path"],
                 "reason": singles[0]["payload"]["reason"], "warning": singles[0]["payload"]["warning"], "default": "keep" if singles[0]["payload"]["warning"] else "folder"}
@@ -163,6 +163,10 @@ def next_step(store: C.CardStore, ctx: PR.Context, person: str, sess: Dict[str, 
     audit = [a for a in store.audit_open(person) if a["id"] not in asked]
     if audit and not any(a.startswith("a:") for a in asked):
         return {**base, "kind": "audit", "id": "a:" + audit[0]["id"], "items": [_audit_item(a) for a in audit]}
+    if not any(a.startswith("b:") for a in asked):                    # the import backlog: at most ONE folder-level group a session, never in the digest
+        bstep = BL.next_group(BL.Backlog(log=store.log), ctx, person, asked)
+        if bstep is not None:
+            return {**base, **bstep}
     n = left(store, person, sess)
     return {**base, "closed": True, "message": t("filing_session_closure", lang, left=n) if n else t("filing_session_done", lang), "left": n}
 
@@ -204,6 +208,11 @@ async def answer(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: st
                 if cand:
                     store.close_candidate(person, cand, "habit")             # «No» keeps it as a habit: nothing is written anywhere
             _mark(store, sess, step_id)
+        elif step_id.startswith("b:"):
+            bs = BL.parse_step(step_id)
+            if action == "no" and bs:
+                BL.Backlog(log=store.log).set_state(person, bs[0], bs[1], "declined")        # a no closes the folder for good: it is not asked again
+            _mark(store, sess, step_id)
         elif step_id.startswith("a:"):
             for a in store.audit_open(person):
                 if action == "no":
@@ -230,6 +239,8 @@ async def answer(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: st
         _mark(store, sess, step_id)
         out.done = 1
         return out
+    if step_id.startswith("b:"):
+        return await _answer_backlog(store, ctx, ex, person, sess, step_id, fps, out)
     if step_id.startswith("a:"):
         for a in store.audit_open(person):
             if a["kind"] not in ("move", "rename"):
@@ -255,6 +266,31 @@ async def answer(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: st
             out.detail = "sensitive_shared"                            # the step carried the warning: a «yes» without `anyway` moves nothing
         out.done += int(r.ok)
         out.refused += int(not r.ok)
+    _mark(store, sess, step_id)
+    return out
+
+
+async def _answer_backlog(store: C.CardStore, ctx: PR.Context, ex: X.Executor, person: str, sess: Dict[str, Any], step_id: str,
+                          fps: Dict[str, str], out: "Outcome") -> "Outcome":
+    """«Yes» on the folder-level group: the folder moves where the step said, only if the fingerprint the client echoes is still the one of today's proposal."""
+    from . import decide as D
+    bl = BL.Backlog(log=store.log)
+    bs = BL.parse_step(step_id)
+    row = bl.get(person, bs[0], bs[1]) if bs else None
+    dec = BL.propose_folder(ctx, row) if row else None
+    if row is None or dec is None or dec.folder is None:
+        out.detail = "folder_gone"
+        _mark(store, sess, step_id)
+        return out
+    if fps.get(row["item_uid"]) != BL.fp_of(row["item_uid"], dec.folder.uid, row["name"]):
+        out.refused += 1                                                  # the proposal changed since the client drew it: nothing is moved
+        return out
+    item = D.Item(source="import_backlog", name=row["name"], space_from=row["space"], uid=row["item_uid"], doc_type="folder")
+    res = await ex.file_item(D.Decision("ask", dec.folder, 1.0, ["backlog"], "", [], "ask", [], []), item, approved=True, source_ref=step_id[:80])
+    bl.set_state(person, row["space"], row["item_uid"], "done" if res.ok else "gone" if res.code == "gone" else "open")
+    out.done += int(res.ok)
+    out.refused += int(not res.ok)
+    out.detail = "" if res.ok else res.code
     _mark(store, sess, step_id)
     return out
 

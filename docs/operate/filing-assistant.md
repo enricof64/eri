@@ -41,3 +41,16 @@ space goes back to `ask` by itself, the person is told once, and the settings' a
 * Photos stay out of the filer: only a picture the pipeline classifies as a document (scan, receipt, letter) is filed.
 * No archive rotation exists unless the space's owner wrote a rule for it (`archive_rotation`); it moves only into an archive folder that already exists, never deeper than three levels, never across spaces.
 * `.eri-filing.json` is changed only by the owner of the space, from their own session; the filer and the custodian agent read it and never write it. A rule learned from corrections is written only when the owner says yes in the session.
+
+## More sources, the import lane, and the chat switch
+
+* **`eri_mailbox`**: a mail profile with the `archive_attachments` action (the «Inbox for documents» preset). Its archive sink is now the filer: a file that came out of
+  the attachment gate from an allow-listed or trusted sender, or that the owner confirmed, becomes a decision card (nothing is saved until the tap; the file is fetched
+  again through the gate and its sha256 must match). With `FILING_MODE=off`, or for a person who has not turned the filer on, the sink answers «no archive» as before.
+* **`chat_export`**: a chat file the person asked to keep is saved, create-only, into the `To sort` folder of their own space and proposed from there. The chat tool
+  `files_keep_chat` exists only with `FILING_CHAT_EXPORT=1`; `adapters.stage_chat_file` is the function other chat features call.
+* **`import_backlog`**: a dropped folder in `To sort`, or more than `FILING_BURST` new files at once, is marked (ids only, names sealed), never turned into cards, never
+  in the daily digest. The weekly session offers at most **one** folder-level group per session; a yes moves the folder (undoable), a no closes it for good.
+* **Stop phrase in chat and voice**: «smetti di archiviare» / «stop filing» is answered by code at the start of the turn with one line and a Yes/No; the next message
+  decides. Active only while `FILING_MODE` is not `off` and the person has the filer on.
+

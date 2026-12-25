@@ -176,8 +176,8 @@ async def propose(item: D.Item, ctx: Context, store: C.CardStore, *, only_space:
 
 
 async def _act(ex: X.Executor, dec: D.Decision, item: D.Item) -> X.Result:
-    if item.source == "mail_attachment":
-        fetch = SRC.FETCHERS.get("mail_attachment")
+    if SRC.outside(item.source):
+        fetch = SRC.FETCHERS.get(item.source)
         if fetch is None:
             return X.Result(False, "source_unavailable")
         try:
@@ -200,7 +200,7 @@ class Answer:
 
 def _item_of(card: Dict[str, Any]) -> D.Item:
     p = card["payload"]
-    return D.Item(source=card["source"], name=p["name"], space_from=card["space_from"], uid=card["item_uid"] if card["source"] != "mail_attachment" else card["source_ref"],
+    return D.Item(source=card["source"], name=p["name"], space_from=card["space_from"], uid=card["item_uid"] if not SRC.outside(card["source"]) else card["source_ref"],
                   doc_type=card["doc_type"], content_hash=card["content_hash"], mime=p.get("mime", ""))
 
 
@@ -235,8 +235,8 @@ async def answer(card: Dict[str, Any], action: str, ctx: Context, ex: X.Executor
         return Answer(False, "sensitive_shared", detail=f"{who} sees everything in that space and this looks like a {'/'.join(card['sensitive'])} document: say «anyway» to move it there")
     item = _item_of(card)
     dec = D.Decision("ask", target, float(card["confidence"]), list(card["evidence"]), "", [], "ask", [], card["sensitive"])
-    if card["source"] == "mail_attachment":
-        fetch = SRC.FETCHERS.get("mail_attachment")
+    if SRC.outside(card["source"]):
+        fetch = SRC.FETCHERS.get(card["source"])
         if fetch is None:
             return Answer(False, "source_unavailable")
         try:

@@ -24,7 +24,7 @@ MEDIA_EXT = frozenset({"mp4", "mov", "m4v", "avi", "mkv", "webm", "mp3", "m4a", 
 # the pipeline's classes of a picture that IS a document
 DOCUMENT_IMAGE_TYPES = frozenset({"receipt", "invoice", "scan", "scanned_document", "document", "letter", "form", "id_card", "passport",
                                   "payslip", "bank_statement", "contract", "medical_report", "prescription", "tax_notice", "bill"})
-SOURCES = ("mail_attachment", "chat_export", "inbox", "phone_upload", "import_backlog")
+SOURCES = ("mail_attachment", "eri_mailbox", "chat_export", "inbox", "phone_upload", "import_backlog")
 
 
 def ext_of(name: str) -> str:
@@ -110,3 +110,11 @@ async def fetch_mail(person: str, ref: str) -> Tuple[str, bytes]:
 
 
 FETCHERS["mail_attachment"] = fetch_mail
+
+
+def outside(source: str) -> bool:
+    """True when an item of this source is not in Files yet: its card carries a reference and the bytes are fetched again on the person's yes."""
+    return source in D.OUTSIDE_SOURCES
+
+
+from . import adapters as _adapters  # noqa: E402,F401  (registers the `eri_mailbox` fetcher; the module needs FETCHERS above)
