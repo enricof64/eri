@@ -21,6 +21,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
+| [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |
 | [demo-server.md](demo-server.md) | The demo server for store review: an isolated stack with invented data, one door, no egress, the review account, the nightly reset, a generic VPS runbook. |
 | [share-gateway.md](share-gateway.md) | ERI Share: the public gateway for links to files, with a password and an expiry: compose, edge block, isolation, first test. |
