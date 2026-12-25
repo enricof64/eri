@@ -101,7 +101,7 @@ export function regularityModel(rec, occ) {
   for (const c of [...(rec.candidates || []), ...(rec.irregular || [])]) if (c && c.sid) label.set(c.sid, c.display || '');
   for (const o of (occ && occ.occurrences) || []) if (o && o.sid && o.label) label.set(o.sid, o.label);
   const items = rec.regularity.map(r => ({
-    sid: r.sid, label: label.get(r.sid) || '', cls: REG_CLASSES.includes(r.class) ? r.class : 'new', n: num(r.n), driftBp: num(r.drift_bp), rises: num(r.rises) || 0,
+    sid: r.sid, label: (typeof r.label === 'string' && r.label) || label.get(r.sid) || '', cls: REG_CLASSES.includes(r.class) ? r.class : 'new', n: num(r.n), driftBp: num(r.drift_bp), rises: num(r.rises) || 0,
     spreadDays: num(r.date_spread_days), cv: num(r.amount_cv), late: (num(r.late_n) || 0), missing: (num(r.missing_n) || 0),
   }));
   const counts = Object.fromEntries(REG_CLASSES.map(c => [c, items.filter(i => i.cls === c).length]));

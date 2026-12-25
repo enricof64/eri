@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from . import cashflow_match, cashflow_occurrence
 from .merchants import alias_matches
 from .store_subs import Item, SubsStore
-from .subscriptions import MerchantInfo
+from .subscriptions import MerchantInfo, detect
 from .types import PlanTx
 
 HISTORY_DAYS = 1100          # 36 months: the detector needs more than the 400 days of the pay period
@@ -60,6 +60,13 @@ async def queue(store: SubsStore, person: str, txs: Sequence[PlanTx], today: dat
         for sid_, r in list(reg.items()):
             if cad.get(sid_) in cashflow_occurrence._CAD and any(o["sid"] == sid_ for o in occurrences):
                 reg[sid_] = cashflow_occurrence.states_into_regularity(r, cad[sid_], [o for o in occurrences if o["sid"] == sid_])
+
+    # A regularity profile also covers the strict (weekly/monthly/...) streams, which are in neither `candidates` nor `irregular`: give every profile its own name, or the
+    # screen can only say «one entry» for most of them.
+    names = {s.sid: s.display for s in detect(txs, today, info) if s.direction == "out" and s.display}
+    names.update({c["sid"]: c["display"] for c in res["streams"] + res["irregular"] if c.get("display")})
+    names.update({sid_: it.user_label for sid_, it in items.items() if it.user_label})
+    reg = {sid_: ({**r, "label": names[sid_]} if names.get(sid_) else r) for sid_, r in reg.items()}
 
     def row(c: Dict[str, Any]) -> Dict[str, Any]:
         it = items.get(c["sid"])
