@@ -339,6 +339,8 @@ pub struct ProviderCfg {
     pub content: String,
     pub class: Class,
     pub key: Option<Secret>,
+    /// the NAME of the environment variable (or `_FILE` secret) the key comes from; never the key
+    pub key_env: String,
     pub timeout_ms: u64,
     /// 0 = no cap
     pub daily_cap: u64,
@@ -423,6 +425,15 @@ impl Config {
         Self::build(raw, env)
     }
 
+    /// Like `from_toml`, from a parsed table (the base file with the saved settings merged in).
+    pub fn from_table(
+        t: toml::Table,
+        env: &(impl eri_config::Source + ?Sized),
+    ) -> Result<Config, String> {
+        let raw = RawConfig::deserialize(t).map_err(|e| format!("config: {}", e.message()))?;
+        Self::build(raw, env)
+    }
+
     fn build(raw: RawConfig, env: &(impl eri_config::Source + ?Sized)) -> Result<Config, String> {
         let reg = providers::registry();
         for k in raw.providers.keys() {
@@ -466,6 +477,7 @@ impl Config {
                     a.name()
                 ));
             }
+            let mut key_var = String::new();
             let key = match a.key_env() {
                 None => None,
                 Some(def) => {
@@ -474,6 +486,7 @@ impl Config {
                     } else {
                         &p.key_env
                     };
+                    key_var = var.to_string();
                     eri_config::secret(env, var)
                         .map_err(|e| e.to_string())?
                         .map(Secret::new)
@@ -496,6 +509,7 @@ impl Config {
                 base,
                 class,
                 key,
+                key_env: key_var,
                 timeout_ms: p.timeout_ms.clamp(500, 60_000),
                 daily_cap: p.daily_cap,
                 monthly_cap: p.monthly_cap,

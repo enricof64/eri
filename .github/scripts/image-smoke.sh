@@ -261,6 +261,17 @@ case "$SVC" in
     cmd /eri-mail --version
     start --read-only --cap-drop ALL --security-opt no-new-privileges:true
     ;;
+  eri-search)
+    # The search gateway (scratch image: no shell). Offline, unprivileged, no capability, read-only root, its config a READ-ONLY
+    # bind mount (the one the compose file mounts: a minimal file with no provider key), state on a tmpfs owned by its uid: it
+    # must start and pass its own HEALTHCHECK (`/eri-search health`).
+    ESR_CFG="$(mktemp -d)"; chmod 755 "$ESR_CFG"
+    printf '[server]\nlisten = "0.0.0.0:8811"\ndata_dir = "/data"\n[providers.searxng]\nbase_url = "http://127.0.0.1:9"\n' > "$ESR_CFG/config.toml"
+    chmod 644 "$ESR_CFG/config.toml"
+    trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$ESR_CFG"' EXIT
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ESR_CFG:/etc/eri-search:ro" \
+      --tmpfs /data:uid=10005,gid=10005,mode=0750
+    ;;
   eri-share)
     # The public gateway (scratch image: no shell), run the way the publication profile says (docs/dev/public-exposure.md): read-only
     # root, no capability, no-new-privileges, the bundle area a READ-ONLY bind mount (so the start-up self-check passes for real, with no

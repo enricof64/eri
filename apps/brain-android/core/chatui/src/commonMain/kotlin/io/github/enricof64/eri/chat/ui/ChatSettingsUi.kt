@@ -291,13 +291,24 @@ private fun ChatSettingsSubpage(
 @Composable
 private fun AssistantNameSection(state: io.github.enricof64.eri.chat.settings.ChatSettingsState, vm: ChatSettingsViewModel) {
     val info = state.assistantName ?: return
+    AssistantNameField(info, state.assistantNameError, state.assistantNameSaving, onSave = vm::setAssistantName, onReset = { vm.setAssistantName(null) }, onEdit = vm::dismissAssistantNameError)
+}
+
+/** The field itself, stateless: Android's Settings and iOS's (ERI Chat) both draw it. [onEdit] = the person typed (clears a shown error). */
+@Composable
+fun AssistantNameField(
+    info: io.github.enricof64.eri.shared.model.AssistantNameInfo,
+    err: io.github.enricof64.eri.chat.settings.AssistantNameError?,
+    busy: Boolean,
+    onSave: (String) -> Unit,
+    onReset: () -> Unit,
+    onEdit: () -> Unit,
+) {
     var draft by remember(info.name) { mutableStateOf(info.name) }
-    val err = state.assistantNameError
-    val busy = state.assistantNameSaving
     Column(Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Text(stringResource(Res.string.settings_assistant_name_title), style = MaterialTheme.typography.bodyMedium)
         androidx.compose.material3.OutlinedTextField(
-            value = draft, onValueChange = { draft = it.take(AssistantNames.MAX_LEN + 8); if (err != null) vm.dismissAssistantNameError() },
+            value = draft, onValueChange = { draft = it.take(AssistantNames.MAX_LEN + 8); if (err != null) onEdit() },
             singleLine = true, enabled = !busy, isError = err != null, modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
             supportingText = {
                 Text(
@@ -307,10 +318,10 @@ private fun AssistantNameSection(state: io.github.enricof64.eri.chat.settings.Ch
             },
         )
         Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.TextButton(onClick = { vm.setAssistantName(draft) }, enabled = !busy && draft.trim() != info.name) {
+            androidx.compose.material3.TextButton(onClick = { onSave(draft) }, enabled = !busy && draft.trim() != info.name) {
                 Text(stringResource(Res.string.settings_assistant_name_save))
             }
-            if (info.isOwn) androidx.compose.material3.TextButton(onClick = { vm.setAssistantName(null) }, enabled = !busy) {
+            if (info.isOwn) androidx.compose.material3.TextButton(onClick = onReset, enabled = !busy) {
                 Text(stringResource(Res.string.settings_assistant_name_reset))
             }
         }

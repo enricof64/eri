@@ -128,7 +128,7 @@ object ChatNotifier {
             .setContentTitle(msg.title.ifBlank { context.getString(R.string.app_name) })
             .setContentText(msg.body)
             .setStyle(
-                if (link.startsWith("brain://chat/")) conversationStyle(context, msg)
+                if (link.startsWith("brain://chat/")) conversationStyle(context, msg, profileId)
                 else NotificationCompat.BigTextStyle().bigText(msg.body),
             )
             .setLargeIcon(orbIcon(context).toIcon(context))
@@ -147,8 +147,8 @@ object ChatNotifier {
     }
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
-    private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
-        val eri = androidx.core.app.Person.Builder().setName(context.chatContainerOrNull?.profiles?.assistantName() ?: "ERI").setIcon(orbIcon(context)).setBot(true).build()
+    private fun conversationStyle(context: Context, msg: PushMessage, profileId: String?): NotificationCompat.MessagingStyle {
+        val eri = androidx.core.app.Person.Builder().setName(context.chatContainerOrNull?.profiles?.assistantName(profileId) ?: "ERI").setIcon(orbIcon(context)).setBot(true).build()
         val me = androidx.core.app.Person.Builder().setName(context.getString(R.string.notif_you)).build()
         return NotificationCompat.MessagingStyle(me)
             .setConversationTitle(msg.title.ifBlank { null })
