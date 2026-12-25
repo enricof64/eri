@@ -66,6 +66,7 @@
     <string name="forward_skipped_toast">Forwarded; %d attachment(s) not sent: this chat can’t receive them</string>
     <string name="gif_error_download">The server could not download this GIF. Try another one.</string>
     <string name="gif_error_expired">This GIF is no longer available. Search again and pick it once more.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="gif_error_offline">Can\'t reach your ERI server. Check the connection and try again.</string>
     <string name="gif_error_other">GIF not sent: %1$s</string>
     <string name="gif_error_refused">This chat did not accept the GIF (you may not be allowed to write here).</string>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_title">ERI Finance</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="first_run_subtitle">Connect to your ERI server to see your accounts. Your financial data goes only from your server to this phone.</string>
 
     <!-- demo -->
@@ -114,6 +115,7 @@
     <string name="conn_entry_hint">How each bank feed is doing, sync now, renew a consent.</string>
     <string name="conn_body">How each bank feed is doing: when it last worked, when it runs next, how many bank calls are left today and when the consent ends.</string>
     <string name="conn_note">A feed is flagged when it has had no fresh data for more than %1$d days.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_none">No bank is linked yet. Link one from the ERI web page, or add an account and upload statements.</string>
     <string name="conn_without_feed">%1$d account(s) have no bank feed: they are filled from statement files.</string>
     <string name="conn_last_ok">Last successful sync: %1$s</string>
@@ -130,16 +132,23 @@
     <string name="conn_fresh">Data is up to date</string>
     <string name="conn_paused">Sync paused: %1$s</string>
     <string name="conn_paused_until">Sync paused: %1$s It may run again after %2$s.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_pause_blocked">the bank refused with a rate limit, so ERI makes no call until the block ends.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_pause_rate_limited">the bank asked ERI to slow down, so ERI makes no call until the block ends.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_pause_external_consumer">another workflow still reads this bank session, so ERI makes no bank calls for now.</string>
     <string name="conn_pause_endpoint_not_allowed">the policy of this connection allows no call that could fetch movements.</string>
     <string name="conn_err_line">Last error: %1$s</string>
     <string name="conn_err_consent_expired">the bank consent is over: link the bank again.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_err_rate_limited">the bank asked ERI to slow down; ERI waits before trying again.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_err_provider_error">the bank did not answer properly; ERI will try again.</string>
     <string name="conn_err_provider_unconfigured">this bank provider is not set up on this server.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_err_ledger_unavailable">the call counter is unavailable, so ERI makes no bank call for now.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_err_raw_ledger">the movements could not be stored; nothing was lost and ERI will try again.</string>
     <string name="conn_err_unexpected">something unexpected stopped the last sync.</string>
     <string name="conn_err_other">the last sync did not finish.</string>
@@ -148,7 +157,9 @@
     <string name="conn_why_ledger_unavailable">the call counter is unavailable, so no bank call is made.</string>
     <string name="conn_why_consent_expired">the bank consent is over: renew it first.</string>
     <string name="conn_why_no_accounts">this connection has no account to sync.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_why_blocked">the bank refused with a rate limit; ERI waits until the block ends.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_why_rate_limited">the bank asked ERI to slow down; ERI waits until the block ends.</string>
     <string name="conn_why_external_consumer">another workflow still reads this bank session.</string>
     <string name="conn_why_endpoint_not_allowed">the policy of this connection allows no call that could fetch movements.</string>
@@ -162,11 +173,13 @@
     <string name="conn_sync_all">Sync all banks</string>
     <string name="conn_renew">Renew consent</string>
     <string name="conn_renew_note">Renewing links the bank again: the accounts it shares appear as new accounts, and the history of the old ones stays.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_renew_manual">To renew this bank, link it again from the ERI web page.</string>
     <string name="conn_remove">Remove</string>
     <string name="conn_remove_confirm">Remove the connection to %1$s? Its accounts and their movements stay; they are then filled from statement files. The consent is not cancelled at the bank: it ends on its own date, and you can revoke it in your bank's app.</string>
     <string name="conn_remove_yes">Remove connection</string>
     <string name="conn_waiting_title">Waiting for your approval</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="conn_waiting_body">Open ERI on your phone and approve the request. Nothing happens before.</string>
     <string name="conn_waiting_stop">Stop waiting</string>
     <string name="conn_done_title">Done</string>

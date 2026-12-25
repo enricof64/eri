@@ -12,7 +12,9 @@
     <string name="channel_wa">WhatsApp</string>
     <string name="channel_wa_business">Business</string>
     <string name="channel_wa_ask">Ask</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="call_with_synced">Saved in ERI: the same choice on the web and on your other phones.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="call_with_local">Saved on this phone (connect ERI to sync it).</string>
     <string name="brain_last_talk">Last time (%1$s): %2$s</string>
     <string name="preview_badge">PREVIEW · STYLISED WAVES</string>
@@ -27,19 +29,23 @@
     <string name="ctl_record">Record</string>
     <string name="ctl_record_stop">Stop</string>
     <string name="eri_connected">Connected: the Brain\'s card, «Call with» synced and the after-call actions are on.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_not_connected">Not connected. The phone works anyway; ERI adds what it knows about who you call.</string>
     <string name="eri_preview_title">In-call screen</string>
     <string name="rec_off">Recording is off (Settings → Call recording).</string>
     <string name="rec_no_shizuku">Shizuku is not running: start it, then come back.</string>
     <string name="rec_old_shizuku">Shizuku is too old: update it.</string>
     <string name="rec_no_permission">Shizuku is running but has not allowed ERI Phone yet.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="rec_ready">Ready: the record button works on calls placed from ERI.</string>
     <string name="recording_failed_start">This phone refused to record the call.</string>
     <string name="ch_incoming">Incoming calls</string>
     <string name="ch_ongoing">Ongoing call</string>
     <string name="ch_missed">Missed calls</string>
     <string name="notif_ongoing">Call in progress</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="role_on">ERI Phone is the default phone app: ERI\'s call screen, incoming calls and missed calls. Samsung\'s Text Call, Smart Call and recorder are off while this lasts.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="role_off">Samsung Phone answers your calls (Text Call, Smart Call, recorder). ERI Phone calls out, shows what ERI knows and saves notes.</string>
     <string name="role_make">Make ERI Phone the default phone app</string>
     <string name="role_back">Back to Samsung Phone</string>
@@ -88,9 +94,12 @@
     <string name="sim_emergency_only">emergency only</string>
     <string name="sim_no_service">no service</string>
     <string name="sim_off">off</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="wifi_rec_ask">A Wi-Fi call cannot be recorded. ERI can switch Wi-Fi calling off so the call moves to the mobile network (VoLTE) and can be recorded. If your operator cannot hand the call over, it may DROP. Wi-Fi calling comes back on when the call ends.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="wifi_rec_cannot">A Wi-Fi call cannot be recorded, and ERI cannot switch Wi-Fi calling off here (Shizuku off or not allowed). Turn Wi-Fi calling off in the phone settings before calls you want to record.</string>
     <string name="ch_voip">Other apps\' calls</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="voip_monitor">ERI is watching for calls to record</string>
     <string name="voip_call">%1$s call</string>
     <string name="voip_offer">Record this call?</string>

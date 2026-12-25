@@ -124,7 +124,9 @@
     <string name="fin_perf_dividends">Dividends received</string>
     <string name="fin_perf_fees">Fees</string>
     <string name="fin_perf_explain">Time-weighted removes the effect of when you pay in or take out; money-weighted includes it. They answer different questions, so both are shown.</string>
+    <!-- eri-ok: Finance module explains its own calculation -->
     <string name="fin_perf_provider">Calculated by the provider; ERI does not recompute them.</string>
+    <!-- eri-ok: Finance module explains its own calculation -->
     <string name="fin_perf_computed">Computed by ERI from the dated flows.</string>
     <string name="fin_movement_buy">Purchase</string>
     <string name="fin_movement_sell">Sale</string>

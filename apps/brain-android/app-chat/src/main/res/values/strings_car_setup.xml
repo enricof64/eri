@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPEC §172: «Enable ERI in the car» (Settings → ERI in the car) -->
 <resources>
+    <!-- eri-ok: feature name «ERI in the car» -->
     <string name="car_setup_title">ERI in the car</string>
     <string name="car_setup_intro">In Android Auto, in the call with %1$s, you can place a call, send a text, hear your messages, get directions, start the music, change the volume, set a timer and hear your appointments, all by voice. Permissions cannot be granted at the wheel: enable them here, once. Before calling or texting anyone %1$s always asks «Confirm?».</string>
     <string name="car_setup_phone">Phone</string>

@@ -134,6 +134,7 @@
     <string name="onboarding_profile_name">Profile name</string>
     <string name="onboarding_profile_name_example">e.g. Anna</string>
     <string name="onboarding_server">Server</string>
+    <!-- eri-ok: ERI server (platform) -->
     <string name="onboarding_server_hint">Address of your ERI server</string>
     <string name="onboarding_token">Token</string>
     <string name="onboarding_paste">Paste</string>
@@ -149,8 +150,10 @@
     <string name="onboarding_token_storage_ios">The token stays on the phone, in the iOS Keychain.</string>
     <string name="onboarding_qr_prompt">Point at the «Link the app» QR (dashboard → Settings)</string>
     <string name="onboarding_err_no_profile">No profile configured.</string>
+    <!-- eri-ok: ERI user (platform account) -->
     <string name="onboarding_err_identity_unknown">This account is not linked to any ERI user. Ask the server administrator to link it.</string>
     <string name="onboarding_err_auth_bad_request">This server does not accept sign-in from this app yet (it may need an update). Use the link QR instead, or ask the administrator.</string>
+    <!-- eri-ok: ERI server (platform) -->
     <string name="onboarding_err_group_denied">This account is not allowed to use ERI on this server.</string>
     <string name="onboarding_err_idp_invalid">Sign-in is not valid or has expired: try again.</string>
     <string name="onboarding_err_provider_unknown">The server no longer offers this sign-in: refresh and try again.</string>

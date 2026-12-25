@@ -64,13 +64,16 @@
     <string name="approval_notif_label">Approval</string>
     <string name="approval_deny_failed">Could not deny: %1$s. Try again from the app.</string>
     <!-- Notification channels and foreground-service notifications -->
+    <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="ch_voice_name">Conversation with ERI</string>
+    <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="ch_voice_desc">Visible only while ERI is listening</string>
     <string name="ch_calls_name">Calls</string>
     <string name="ch_calls_desc">Who is calling (card from the Brain) and saved calls</string>
     <string name="ch_wake_name">Wake word</string>
+    <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="ch_wake_desc">Visible while ERI listens for “%1$s”</string>
-    <string name="wake_notif_title">ERI is listening for “%1$s”</string>
+    <string name="wake_notif_title">%2$s is listening for “%1$s”</string>
     <string name="ch_download_name">Model downloads</string>
     <string name="ch_download_desc">Progress of offline models (voice, on-phone model)</string>
     <string name="download_preparing">Preparing download…</string>
@@ -81,6 +84,7 @@
     <string name="link_unknown">Link not recognised: opening Today.</string>
     <string name="qr_no_camera">No camera access: paste the QR content or the token into the token field.</string>
     <string name="first_profile_title">ERI Brain</string>
+    <!-- eri-ok: the product -->
     <string name="first_profile_subtitle">Your personal archive and ERI, in your pocket.\nConnect the first profile to get started.</string>
     <string name="mic_title">%1$s needs the microphone to talk</string>
     <string name="mic_rationale">%1$s listens only while the Assist or the voice chat is open. The phone detects by itself when you have finished speaking and sends the audio of your question to YOUR ERI Brain server for transcription: no background recording, no third-party services. You can remove the permission at any time in settings.</string>
@@ -96,6 +100,7 @@
     <string name="lock_failed">I could not do it.</string>
     <string name="lock_unlock_cancelled">Unlock cancelled.</string>
     <string name="lock_unlock_failed">I cannot ask for the unlock.</string>
+    <!-- eri-ok: the app on its lock screen -->
     <string name="lock_title">ERI · phone locked</string>
     <string name="lock_asking">Asking %1$s…</string>
     <string name="lock_answered_here">Answered from the lock screen · your voice was recognised</string>

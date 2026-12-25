@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
@@ -40,7 +41,7 @@ fun GroupedApproval(group: ApprovalGroup, ui: GroupUi, actions: GroupApprovalAct
     val unlockThen = rememberUnlockThen()
     val strings = remember { ApprovalStrings.forLanguage(deviceLanguage()) }
     val unlockTitle = stringResource(Res.string.code_unlock_title, group.title.ifBlank { strings.summaryPlain(group.cards.size) })
-    val unlockSub = stringResource(Res.string.approval_unlock_subtitle)
+    val unlockSub = stringResource(Res.string.approval_unlock_subtitle, assistantLabel())
     val noLock = stringResource(Res.string.code_unlock_none)
     if (actions == null) {
         // no way to decide here: the members stay visible as read-only cards, never vanish

@@ -13,7 +13,7 @@
     <string name="agents_title">Agenti</string>
     <string name="approval_card_agent">Chiesta da %1$s</string>
     <string name="approval_card_expires">Scade fra %1$s</string>
-    <string name="approval_card_image">La pagina, con evidenziato l'elemento che ERI userà</string>
+    <string name="approval_card_image">La pagina, con evidenziato l'elemento che %1$s userà</string>
     <string name="approval_card_on_phone">Approva sul telefono: questo profilo non può approvare qui.</string>
     <string name="artifact_save">Scarica</string>
     <string name="artifact_save_failed">Impossibile salvare il file.</string>
@@ -733,7 +733,7 @@
     <string name="voice_chat_mute">Spegni il microfono</string>
     <string name="voice_chat_unmute">Riaccendi il microfono</string>
     <string name="approval_card_label">Approvazione</string>
-    <string name="approval_unlock_subtitle">ERI chiede di agire per conto tuo</string>
+    <string name="approval_unlock_subtitle">%1$s chiede di agire per conto tuo</string>
     <string name="approval_details_hide">Nascondi dettagli tecnici</string>
     <string name="approval_details_show">Dettagli tecnici</string>
     <string name="steps_collapse">Nascondi dettagli</string>

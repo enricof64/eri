@@ -33,6 +33,7 @@
     <string name="paste_unreachable">The server did not answer.</string>
     <string name="paste_wrong_host">This address is not an ERI Files server.</string>
     <string name="paste_error">The server answered with an error.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="connect_intro">Sign in with ERI, or paste a token.</string>
     <string name="folder_up">Up</string>
     <string name="sort_by_date">Sort by date</string>
@@ -82,9 +83,13 @@
     <string name="sync_confirm_keep">Do not send them, only new ones</string>
     <string name="sync_confirm_keep_note">The files already here stay where they are either way. Nothing on the phone is deleted by the first sync.</string>
     <string name="sync_kept">%1$d files that were here before were kept and not sent.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="notices_title">Moved by ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="notices_card">What ERI filed out of your Download folder, with a way to put it back.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="notices_intro">Files that ERI moved out of your Download folder into the right place. Names are not listed here: they are kept private on your server.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="notices_empty">ERI has not moved anything yet.</string>
     <string name="notices_not_available">Your server does not file documents for you (or it is turned off).</string>
     <string name="notices_unauthorized">This phone is not allowed to see this list. Connect again.</string>

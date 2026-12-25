@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- «Condividi con ERI» (share sheet, Direct Share) and the home-screen widgets. -->
 <resources>
+    <!-- eri-ok: launcher label from the manifest: static, cannot follow a name -->
     <string name="share_label">Ask ERI</string>
     <string name="share_saved_memory">Saved to your ERI Brain.</string>
     <string name="share_saved_task">Task added: «%1$s».</string>
     <string name="share_file_error">The file could not be read: %1$s</string>
 
+    <!-- eri-ok: widget picker label from the manifest: static -->
     <string name="widget_quick_label">ERI quick</string>
+    <!-- eri-ok: widget picker text from the manifest: static -->
     <string name="widget_quick_description">Talk to ERI, start a chat or open a recent agent</string>
     <string name="widget_ask">Ask %1$s…</string>
     <string name="widget_ask_short">Ask…</string>

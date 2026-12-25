@@ -4,7 +4,7 @@
     <string name="speaker_title">Riconoscimento della mia voce</string>
     <string name="speaker_intro">Sperimentale. In un posto rumoroso ERI distingue la tua voce dalle altre: non resta in ascolto delle voci intorno e non si ferma quando parlano altri. L\'impronta (solo numeri, mai audio) è solo tua: è tenuta sul tuo server ERI e condivisa con i tuoi dispositivi.</string>
     <string name="speaker_use">Usa il riconoscimento della voce</string>
-    <string name="speaker_use_on">Acceso quando parli con ERI (pillola e conversazione continua).</string>
+    <string name="speaker_use_on">Acceso quando parli con %1$s (pillola e conversazione continua).</string>
     <string name="speaker_use_off">Prima scarica il modello e registra la tua voce.</string>
     <string name="speaker_model">Modello</string>
     <string name="speaker_model_installed">Installato (%1$s).</string>
@@ -36,7 +36,7 @@
     <string name="speaker_delete_body">Si cancellano tutte le registrazioni (tutte le lingue) su questo telefono, sul tuo server ERI e sugli altri dispositivi, e il riconoscimento si spegne.</string>
     <string name="speaker_delete_ok">Cancella</string>
     <string name="speaker_which_language">In che lingua?</string>
-    <string name="speaker_which_language_body">Scegli la lingua in cui parli con ERI. Puoi aggiungerne altre dopo.</string>
+    <string name="speaker_which_language_body">Scegli la lingua in cui parli con %1$s. Puoi aggiungerne altre dopo.</string>
     <string name="speaker_lang_it">Italiano</string>
     <string name="speaker_lang_en">Inglese</string>
     <string name="speaker_lang_fr">Francese</string>
@@ -67,7 +67,7 @@
     <string name="speaker_p_incoherent">La registrazione non è coerente (più voci, o troppo rumore): riprova.</string>
     <string name="speaker_download_failed">Download non riuscito: %1$s</string>
     <string name="speaker_locked_title">Da bloccato</string>
-    <string name="speaker_locked_note">A telefono bloccato ERI può rispondere a domande generali e ricerche web se riconosce la tua voce. Inviare, chiamare, pagare, cancellare, comandare casa e porte e tutto ciò che ha conseguenze chiede sempre lo sblocco. Ora, data, meteo, timer e sveglie funzionano come prima. Una voce si può imitare, quindi resta spento finché non lo accendi tu.</string>
+    <string name="speaker_locked_note">A telefono bloccato %1$s può rispondere a domande generali e ricerche web se riconosce la tua voce. Inviare, chiamare, pagare, cancellare, comandare casa e porte e tutto ciò che ha conseguenze chiede sempre lo sblocco. Ora, data, meteo, timer e sveglie funzionano come prima. Una voce si può imitare, quindi resta spento finché non lo accendi tu.</string>
     <string name="speaker_locked_use">Rispondi da bloccato, se è la mia voce</string>
     <string name="speaker_locked_personal">Leggi anche agenda, attività e contatti</string>
     <string name="speaker_locked_needs">Prima accendi il riconoscimento della voce (con la tua voce registrata).</string>

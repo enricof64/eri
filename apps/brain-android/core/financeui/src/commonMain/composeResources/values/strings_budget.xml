@@ -85,6 +85,7 @@
     <string name="split_empty_body">Expenses a payer chooses to share show up here. Nobody sees anyone else's accounts or categories.</string>
     <string name="split_history">Settled before</string>
     <string name="split_settled_line">%1$s: %2$s</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="split_note_privacy">ERI only records who owes whom; it never moves money.</string>
     <string name="split_you">%1$s (you)</string>
 
