@@ -117,6 +117,10 @@ class FilesRootTest {
         openSpace("bob-shared")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Garden").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("More actions").fetchSemanticsNodes().isEmpty())
+        // the row menu is for everyone (Info, Share), but a reader is offered no write action in it
+        rule.onAllNodesWithContentDescription("More actions")[0].performClick()
+        assertTrue(rule.onAllNodesWithText("Info").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Move to trash").fetchSemanticsNodes().isEmpty())
     }
 }

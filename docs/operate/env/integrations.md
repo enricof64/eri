@@ -24,6 +24,7 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_PRICE_METALPRICE_MAX_CALLS_DAY` | 3 | Daily call cap for the metal price provider (it also has a built-in monthly cap of 60). |
 | `FINANCE_PRICE_USTREASURY_MAX_CALLS_DAY` | 10 | Daily call cap for the US Treasury provider. |
 | `FINANCE_PRICE_YAHOO_MAX_CALLS_DAY` | 300 | Daily call cap for the Yahoo provider. |
+| `FINANCE_CASHFLOW_AGENT_ENABLED` | unset: off | Read by brain-assist, not by the finance service. Turns on the agent's cash-flow surface (`finance_cashflow_write`: reserves, earmarks, expected payments, recurring items, a goal contribution and the snooze of an alert, always as an approval card; plus the read tools and the Allocation card ops). The service still needs the plan flags and the person's own cash-flow switch. See `docs/dev/eri-finance-cashflow.md` 19.8 |
 
 The per-provider caps keep free tiers from being burnt by a loop. Without an override the cap is the smaller of the provider's own default (the numbers above) and `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY` (default 300). The service refuses to call a provider at all if its call ledger cannot be read or written. See [finance market data](../finance-market-data.md).
 

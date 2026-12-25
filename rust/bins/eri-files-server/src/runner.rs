@@ -63,14 +63,32 @@ pub fn spawn(app: Arc<App>) -> Vec<JoinHandle<()>> {
     let mut hs = Vec::new();
     let pipe = Arc::new(build_pipeline(&app.cfg));
     if app.cfg.pipeline {
-        for _ in 0..app.cfg.workers {
+        for n in 0..app.cfg.workers {
             let (a, p) = (app.clone(), pipe.clone());
             hs.push(std::thread::spawn(move || {
                 let _ = a.store.reset_running_jobs();
+                let mut last_reconcile = std::time::Instant::now();
                 while !a.shutdown.load(Ordering::Relaxed) {
                     match p.run_one(&a.store) {
                         Ok(true) => {}
                         Ok(false) => {
+                            // idle: the first worker takes deleted and `.nobrain` documents out of the RAG (stage 6 only), once a minute
+                            if n == 0 && last_reconcile.elapsed() >= Duration::from_secs(60) {
+                                last_reconcile = std::time::Instant::now();
+                                match p.reconcile_index(&a.store) {
+                                    Ok(k) if k > 0 => {
+                                        eri_obs::tracing::info!(
+                                            removed = k,
+                                            "documents removed from the index"
+                                        );
+                                    }
+                                    Err(_) => eri_obs::tracing::warn!(
+                                        kind = "reconcile",
+                                        "index reconcile failed"
+                                    ),
+                                    _ => {}
+                                }
+                            }
                             if !nap(&a, 2) {
                                 break;
                             }

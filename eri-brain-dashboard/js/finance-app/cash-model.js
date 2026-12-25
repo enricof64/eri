@@ -300,3 +300,96 @@ export function periodModel(pr) {
     streams: (pr.streams || []).map(s => ({ id: s.id, label: s.label || '', rule: s.rule || '', next: s.next || '', last: s.last || '', typical: cents(s.typical), primary: !!s.primary, occurrences: num(s.occurrences), confidence: num(s.confidence) })),
   };
 }
+
+/* ═════════ CF8 · «Ripartizione»: the Allocation of the spendable month ═════════ */
+
+/**
+ * `cashflow/allocation` → the editor's model, all in whole cents. The pool is the spendable month the server sent (`null` when it cannot be computed or the month is not the
+ * current one: nothing is then compared and the reduction is not offered). A positive remainder is «unassigned» and is fine; only `over > 0` raises the banner, and its words
+ * are the screen's, never the server's English sentence. A suggestion is a set of numbers to PUT INTO THE FORM: nothing here writes.
+ */
+export function allocationModel(a) {
+  if (!a || typeof a !== 'object' || !Array.isArray(a.flexible)) return null;
+  const rows = a.flexible.map(f => ({ id: String(f.id || ''), name: String(f.name || ''), target: num(f.target_cents), spent: num(f.spent_cents), available: num(f.available_cents), suggested: num(f.suggested_cents) }));
+  const reduce = a.banner && Array.isArray(a.banner.choices) ? a.banner.choices.find(c => c && c.kind === 'reduce_proportionally') : null;
+  const pool = num(a.pool_cents);
+  return {
+    month: String(a.month || ''), current: a.current === true, pool, allocated: num(a.allocated_cents) || 0, remainder: num(a.remainder_cents), unassigned: num(a.unassigned_cents),
+    over: pool === null ? 0 : (num(a.over_cents) || 0), rows, hasSuggestion: pool !== null && !!a.suggestion && rows.some(r => r.suggested !== null),
+    suggestionScaled: !!(a.suggestion && a.suggestion.scaled),
+    // the one-tap reduction, with the plan the person sees BEFORE approving it (a row that does not move is not listed)
+    reduce: reduce && pool !== null ? {
+      fits: reduce.fits !== false, unfit: num(reduce.unfit_cents) || 0,
+      preview: (Array.isArray(reduce.preview) ? reduce.preview : []).map(p => ({ id: String(p.id || ''), name: (rows.find(r => r.id === p.id) || {}).name || '', target: num(p.target_cents), next: num(p.new_cents) })),
+    } : null,
+    editable: a.current === true,
+  };
+}
+
+/** The `targets` of `allocation_set` from the typed values: `{id: text}` → only the envelopes whose value is a valid amount AND differs from the current target. `null` when a typed value is invalid. */
+export function allocationTargets(model, typed) {
+  if (!model) return [];
+  const out = [];
+  for (const r of model.rows) {
+    const t = typed && Object.prototype.hasOwnProperty.call(typed, r.id) ? String(typed[r.id]).trim() : '';
+    if (t === '') continue;
+    const c = amountToCents(t);
+    if (c === null) return null;
+    if (c !== r.target) out.push({ id: r.id, target_cents: c });
+  }
+  return out;
+}
+
+/** «12,50» or «12.5» → 1250 (whole cents; no sign, at most two decimals), else `null`. */
+export function amountToCents(text) {
+  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(String(text || '').trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0') || 0) : null;
+}
+
+/** What the form would hold if the person asked for the suggested split: `{id: 'euros'}` (never written by itself). */
+export function suggestedFill(model) {
+  const out = {};
+  if (model && model.hasSuggestion) for (const r of model.rows) if (r.suggested !== null) out[r.id] = centsToText(r.suggested);
+  return out;
+}
+
+/** Whole cents as the text of an input: `12050` → `120.50`, `12000` → `120`. */
+export function centsToText(c) {
+  if (!isNum(c)) return '';
+  const whole = Math.trunc(c / 100), frac = Math.abs(c % 100);
+  return frac ? `${whole}.${String(frac).padStart(2, '0')}` : String(whole);
+}
+
+/** The pool, the sum of the targets as typed and what would remain: the live line of the form (a typed value that is not an amount counts as the current target). */
+export function allocationLive(model, typed) {
+  if (!model || model.pool === null) return null;
+  let sum = 0;
+  for (const r of model.rows) {
+    const t = typed && Object.prototype.hasOwnProperty.call(typed, r.id) ? String(typed[r.id]).trim() : '';
+    const c = t === '' ? null : amountToCents(t);
+    sum += c === null ? (r.target || 0) : c;
+  }
+  return { allocated: sum, remainder: model.pool - sum, over: Math.max(0, sum - model.pool) };
+}
+
+/* ═════════ CF9 · the monthly report and the best month ═════════ */
+
+/**
+ * `cashflow/report` → the report's model, whole cents. A month that is not `full` (the current one, or one the history does not cover) is shown as partial and never wins; the
+ * best month is the server's. `share` is null when there was no income. The set-aside belongs to the current month only and is NOT part of `kept`.
+ */
+export function reportModel(r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.months)) return null;
+  const months = r.months.map(m => ({
+    month: String(m.month || ''), full: m.full === true, current: m.current === true, income: num(m.in_cents) || 0, bills: num(m.bills_cents) || 0, spending: num(m.spending_cents) || 0,
+    kept: num(m.kept_cents) || 0, shareBp: num(m.recurring_share_bp), setAside: num(m.set_aside_cents),
+    parts: (Array.isArray(m.by_envelope) ? m.by_envelope : []).map(p => ({ id: String(p.id || ''), name: String(p.name || ''), cents: num(p.cents) || 0 })),
+  }));
+  const best = r.best_month && typeof r.best_month.month === 'string' ? { month: r.best_month.month, kept: num(r.best_month.kept_cents) || 0 } : null;
+  const parts = r.donut && Array.isArray(r.donut.parts) ? r.donut.parts.map(p => ({ id: String(p.id || ''), name: String(p.name || ''), cents: num(p.cents) || 0, shareBp: num(p.share_bp) })) : [];
+  return {
+    asOf: String(r.as_of || ''), months, best,
+    donut: { total: r.donut ? (num(r.donut.total_cents) || 0) : 0, parts }, hasData: months.some(m => m.income || m.bills || m.spending),
+    partial: months.filter(m => !m.full).map(m => m.month),
+  };
+}

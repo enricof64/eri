@@ -152,6 +152,7 @@ struct Opts {
     epoch: u32,
     producer: &'static str,
     scan: &'static str,
+    sharer: Option<&'static str>,
 }
 impl Default for Opts {
     fn default() -> Self {
@@ -163,6 +164,7 @@ impl Default for Opts {
             epoch: 1,
             producer: "files",
             scan: "clean",
+            sharer: None,
         }
     }
 }
@@ -212,6 +214,7 @@ fn make(root: &Path, files: &[(&str, Vec<u8>)], o: &Opts) -> String {
         note: "A note <b>with</b> markup".into(),
         scan: o.scan.into(),
         title: "Meeting documents".into(),
+        sharer_label: o.sharer.map(str::to_owned),
         entries,
     };
     let mut m = m;
@@ -252,6 +255,13 @@ fn unlock(g: &Gw, id: &str, pw: &str, ip: &str) -> (Resp, Option<String>) {
     let c = r
         .h("set-cookie")
         .map(|c| c.split(';').next().unwrap().to_owned());
+    // a failed attempt is answered with a redirect back to the form (Post/Redirect/Get): follow it, so the caller sees the page and
+    // the status the person sees
+    if c.is_none() && r.status == 303 {
+        let to = r.h("location").expect("location").to_owned();
+        let page = get(g, &to, None, &[("X-Client-Ip", ip)]);
+        return (page, None);
+    }
     (r, c)
 }
 
@@ -1132,7 +1142,8 @@ fn the_finance_policy_is_stricter_than_the_files_one() {
         &[("X-Client-Ip", "198.51.100.51")],
         body.as_bytes(),
     );
-    assert_eq!(r.status, 401);
+    // a failed attempt is a redirect back to the form
+    assert_eq!(r.status, 303);
 }
 
 #[test]
@@ -1285,7 +1296,11 @@ fn ids_that_are_not_ids_do_not_grow_the_limit_tables() {
             ],
             b"password=x",
         );
-        assert!(r.status == 401 || r.status == 429, "{}", r.status);
+        assert!(
+            r.status == 303 || r.status == 401 || r.status == 429,
+            "{}",
+            r.status
+        );
     }
     assert!(
         g.app.throttle.tracked() <= 6,
@@ -1404,4 +1419,406 @@ fn no_cross_origin_door_and_no_directory_listing() {
         );
         assert!(!t.contains("Index of"), "{p}");
     }
+}
+
+// ---- the abuse page --------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_abuse_page_names_the_reported_link_and_trusts_nothing_in_the_query() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    // both link pages carry the report link, with the link's own reference
+    let want = format!("href=\"/legal?ref=files/{id}\"");
+    assert!(
+        get(&g, &format!("/files/{id}"), None, &[])
+            .text()
+            .contains(&want)
+    );
+    assert!(
+        get(&g, &format!("/files/{id}"), Some(&c), &[])
+            .text()
+            .contains(&want)
+    );
+    // the legal page turns the reference into a mail already addressed, and shows it
+    let r = get(&g, &format!("/legal?ref=files/{id}"), None, &[]);
+    assert_eq!(r.status, 200);
+    assert!(r.text().contains(&format!(
+        "mailto:abuse@example.org?subject=Report%20files/{id}"
+    )));
+    assert!(r.text().contains(&format!("<code>files/{id}</code>")));
+    // a reference that is not canonical is ignored, and nothing from the query is echoed
+    for bad in [
+        "files/short",
+        "FILES/aaaaaaaaaaaaaaaaaaaaaA",
+        "files/%3Cscript%3E",
+        "../../etc/passwd",
+        "files/%22onmouseover%3D1",
+    ] {
+        let r = get(&g, &format!("/legal?ref={bad}"), None, &[]);
+        assert_eq!(r.status, 200, "{bad}");
+        let t = r.text();
+        assert!(!t.contains("<code>") && !t.contains("subject="), "{bad}");
+        assert!(!t.contains("<script") && !t.contains("passwd"), "{bad}");
+    }
+}
+
+#[test]
+fn a_contact_that_is_not_a_plain_address_is_text_not_a_link() {
+    let g = start(|c| c.contact = "post box 7, \"quoted\" <x@y>".into());
+    let t = get(&g, "/legal", None, &[]).text();
+    assert!(!t.contains("mailto:") && t.contains("&quot;quoted&quot; &lt;x@y&gt;"));
+    let g = start(|c| c.contact = "a@b.example".into());
+    assert!(
+        get(&g, "/legal", None, &[])
+            .text()
+            .contains("mailto:a@b.example")
+    );
+}
+
+// ---- the automatic hold of a reported link (G8) ---------------------------------------------------------------------------
+
+fn report(g: &Gw, path_id: &str, ip: &str) -> Resp {
+    req(
+        g,
+        "POST",
+        &format!("/files/{path_id}/report"),
+        &[("X-Client-Ip", ip)],
+        b"",
+    )
+}
+
+#[test]
+fn a_reported_link_serves_nothing_until_its_owner_releases_it() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    let page = format!("/files/{id}");
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 200);
+
+    // anyone holding the link can report it, with no password and no session
+    let r = report(&g, &id, "203.0.113.9");
+    assert_eq!(r.status, 200);
+    // the same answer for a link that does not exist
+    let nothing = report(&g, &ids::new_id().unwrap(), "203.0.113.10");
+    assert_eq!(
+        (nothing.status, nothing.body.clone()),
+        (200, r.body.clone())
+    );
+
+    // an open session gets no file, no zip, no list; a new password attempt gets the same notice, not a session
+    for p in [format!("{page}/f/1"), format!("{page}/zip"), page.clone()] {
+        let h = get(&g, &p, Some(&c), &[]);
+        assert_eq!(h.status, 403, "{p}");
+        assert!(h.text().contains("on hold"), "{p}");
+        assert!(!h.text().contains("hello b"), "{p}");
+    }
+    let (u, cookie) = unlock(&g, &id, PW, "198.51.100.7");
+    assert_eq!(u.status, 403);
+    assert!(cookie.is_none());
+    // the Italian reader gets the Italian notice
+    let it = get(&g, &page, Some(&c), &[("Accept-Language", "it")]);
+    assert!(it.text().contains("sospeso"), "{}", it.text());
+
+    // the event says it, without a full address
+    let ev = std::fs::read_to_string(g.state().join("events").join(event::file_name(&id))).unwrap();
+    assert!(
+        ev.contains("\"report\"") && ev.contains("203.0.113.0/24") && !ev.contains("203.0.113.9")
+    );
+
+    // a release older than the report does not lift it; a hostile or unreadable release does not either
+    let rel = g.bundles().join(&id).join("released");
+    std::fs::write(&rel, (now() - 100).to_string()).unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 403);
+    std::fs::write(&rel, "soon").unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 403);
+    // the owner's release (a stamp as recent as the report) opens it again, with the same session
+    std::fs::write(&rel, (now() + 5).to_string()).unwrap();
+    assert_eq!(get(&g, &format!("{page}/f/1"), Some(&c), &[]).status, 200);
+    assert_eq!(get(&g, &page, Some(&c), &[]).status, 200);
+}
+
+#[test]
+fn a_report_survives_a_restart_and_a_revoke_removes_the_hold_with_the_bundle() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    assert_eq!(report(&g, &id, "203.0.113.9").status, 200);
+    assert!(g.app.events.hold_load(&id).is_some());
+    // a fresh process over the same state reads the same hold
+    let again = eri_share::events::Events::new(&g.state(), 1 << 20).unwrap();
+    assert!(again.hold_load(&id).is_some());
+    // revoked: the bundle is gone, every answer is the plain "no such link"
+    std::fs::remove_dir_all(g.bundles().join(&id)).unwrap();
+    let r = get(&g, &format!("/files/{id}"), None, &[]);
+    assert!(!r.text().contains("on hold"));
+}
+
+#[test]
+fn reports_are_limited_per_network_and_cost_the_link_nothing_when_repeated() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    for _ in 0..10 {
+        assert_eq!(report(&g, &id, "203.0.113.9").status, 200);
+    }
+    let over = report(&g, &id, "203.0.113.9");
+    assert_eq!(over.status, 429);
+    assert_eq!(over.h("retry-after"), Some("3600"));
+    // another client is not affected
+    assert_eq!(report(&g, &id, "198.51.100.4").status, 200);
+    // only the first report of a held link is logged
+    let ev = std::fs::read_to_string(g.state().join("events").join(event::file_name(&id))).unwrap();
+    assert_eq!(ev.matches("\"report\"").count(), 1);
+}
+
+// ---- the page for people: lockout, the sharer's name, language, the way back ---------------------------------------------------
+
+fn make_with(g: &Gw, o: &Opts) -> String {
+    make(&g.bundles(), &[("a.txt", b"hello a".to_vec())], o)
+}
+
+#[test]
+fn ten_wrong_passwords_lock_that_client_out_of_that_link_for_an_hour() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let other = standard(&g);
+    let ip: std::net::IpAddr = "203.0.113.50".parse().unwrap();
+    // the wrong passwords the person typed (the growing delay between them is what real time does; here they are counted directly)
+    for _ in 0..10 {
+        g.app.throttle.fail(ip, &id, std::time::Instant::now());
+    }
+    let (r, cookie) = unlock(&g, &id, PW, "203.0.113.50");
+    assert!(cookie.is_none(), "even the right password gets nothing now");
+    assert_eq!(r.status, 429);
+    let wait: u64 = r.h("retry-after").expect("retry-after").parse().unwrap();
+    assert!((3500..=3600).contains(&wait), "{wait}");
+    assert!(r.text().contains("try again later"), "{}", r.text());
+    // the same answer for a link that does not exist, so it says nothing about the link
+    let ghost = ids::new_id().unwrap();
+    let ip2: std::net::IpAddr = "203.0.113.52".parse().unwrap();
+    for _ in 0..10 {
+        g.app.throttle.fail(ip2, &ghost, std::time::Instant::now());
+    }
+    let (rg, _) = unlock(&g, &ghost, PW, "203.0.113.52");
+    assert_eq!(rg.status, 429);
+    assert!(rg.text().contains("try again later"));
+    // another link from the same address, and the same link from another address, still work
+    assert!(unlock(&g, &other, PW, "203.0.113.50").1.is_some());
+    assert!(unlock(&g, &id, PW, "203.0.113.51").1.is_some());
+}
+
+#[test]
+fn the_lockout_is_configurable_and_survives_a_restart() {
+    let g = start(|c| {
+        c.lockout_attempts = 3;
+        c.lockout_secs = 600;
+    });
+    let id = standard(&g);
+    let ip: std::net::IpAddr = "203.0.113.60".parse().unwrap();
+    for _ in 0..3 {
+        g.app.throttle.fail(ip, &id, std::time::Instant::now());
+    }
+    let again = eri_share::limits::Throttle::new(3, 600, Some(g.state().join("locks")));
+    let left = again.locked(ip, &id, std::time::Instant::now()).unwrap();
+    assert!((500..=600).contains(&left), "{left}");
+    // off: nothing is ever locked
+    let g = start(|c| c.lockout_attempts = 0);
+    let id = standard(&g);
+    let t = eri_share::limits::Throttle::new(0, 600, None);
+    for _ in 0..30 {
+        t.fail(ip, &id, std::time::Instant::now());
+    }
+    assert!(t.locked(ip, &id, std::time::Instant::now()).is_none());
+    assert_eq!(g.app.cfg.lockout_attempts, 0);
+}
+
+#[test]
+fn the_page_names_the_person_who_shared_and_escapes_the_name() {
+    let g = start(|_| {});
+    let id = make_with(
+        &g,
+        &Opts {
+            sharer: Some("Giulia"),
+            ..Opts::default()
+        },
+    );
+    let en = get(
+        &g,
+        &format!("/files/{id}"),
+        None,
+        &[("Accept-Language", "en")],
+    );
+    assert!(
+        en.text().contains("Giulia shared files with you"),
+        "{}",
+        en.text()
+    );
+    let it = get(
+        &g,
+        &format!("/files/{id}"),
+        None,
+        &[("Accept-Language", "it-IT,it;q=0.9")],
+    );
+    assert!(it.text().contains("Giulia ha condiviso dei file con te"));
+    let fr = get(
+        &g,
+        &format!("/files/{id}"),
+        None,
+        &[("Accept-Language", "fr")],
+    );
+    assert!(
+        fr.text()
+            .contains("Giulia a partagé des fichiers avec vous")
+    );
+    // a wrong password keeps the same heading; the list shows it too
+    let (w, _) = unlock(&g, &id, "nope nope nope", "203.0.113.70");
+    assert_eq!(w.status, 401);
+    assert!(
+        w.text().contains("Giulia shared files with you")
+            || w.text().contains("Giulia ha condiviso")
+    );
+    let c = session(&g, &id);
+    assert!(
+        get(
+            &g,
+            &format!("/files/{id}"),
+            Some(&c),
+            &[("Accept-Language", "en")]
+        )
+        .text()
+        .contains("Giulia shared files with you")
+    );
+    // no name: the neutral title, in the reader's language
+    let plain = standard(&g);
+    let p = get(
+        &g,
+        &format!("/files/{plain}"),
+        None,
+        &[("Accept-Language", "it")],
+    );
+    assert!(p.text().contains("File condivisi con te") && !p.text().contains("ha condiviso"));
+    // the name is plain text: a hostile one is escaped, and one with a control character does not make a bundle at all
+    let evil = make_with(
+        &g,
+        &Opts {
+            sharer: Some("<b>Eve</b>"),
+            ..Opts::default()
+        },
+    );
+    let e = get(
+        &g,
+        &format!("/files/{evil}"),
+        None,
+        &[("Accept-Language", "en")],
+    )
+    .text();
+    assert!(
+        e.contains("&lt;b&gt;Eve&lt;/b&gt; shared files") && !e.contains("<b>Eve"),
+        "{e}"
+    );
+    let bad = make_with(
+        &g,
+        &Opts {
+            sharer: Some("Eve"),
+            ..Opts::default()
+        },
+    );
+    let mp = g.bundles().join(&bad).join("manifest.json");
+    let raw = std::fs::read_to_string(&mp)
+        .unwrap()
+        .replace("\"Eve\"", "\"Eve\\u202ex\"");
+    std::fs::write(&mp, raw).unwrap();
+    assert!(
+        !get(&g, &format!("/files/{bad}"), None, &[])
+            .text()
+            .contains("Eve")
+    );
+}
+
+#[test]
+fn the_language_follows_the_browser_and_the_legal_page_agrees() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let page = |al: &str| {
+        get(
+            &g,
+            &format!("/files/{id}"),
+            None,
+            &[("Accept-Language", al)],
+        )
+        .text()
+    };
+    assert!(page("it").contains("File condivisi con te"));
+    assert!(page("fr-FR,fr;q=0.9,en;q=0.5").contains("Fichiers partagés avec vous"));
+    assert!(page("en;q=0.4, fr;q=0.8").contains("Fichiers partagés"));
+    // any other language: English
+    assert!(page("de-DE,de;q=0.9").contains("Files shared with you"));
+    assert!(page("es, ja;q=0.5, *;q=0.1").contains("Files shared with you"));
+    let legal = |al: &str| get(&g, "/legal", None, &[("Accept-Language", al)]).text();
+    assert!(legal("it").contains("Informazioni sul servizio"));
+    assert!(legal("fr").contains("À propos de ce service"));
+    assert!(legal("de").contains("About this service"));
+}
+
+#[test]
+fn the_legal_page_leads_back_and_a_failed_attempt_can_be_navigated_away_from_and_back() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    // a wrong password is a redirect to a page that can be fetched again, never a POST answer the browser would have to re-send
+    let post = req(
+        &g,
+        "POST",
+        &format!("/files/{id}/unlock"),
+        &[
+            ("Content-Type", "application/x-www-form-urlencoded"),
+            ("X-Client-Ip", "203.0.113.80"),
+        ],
+        b"password=wrong+wrong+wrong",
+    );
+    assert_eq!(post.status, 303);
+    assert_eq!(
+        post.h("location"),
+        Some(format!("/files/{id}?e=wrong").as_str())
+    );
+    let again = get(
+        &g,
+        post.h("location").unwrap(),
+        None,
+        &[("Accept-Language", "en")],
+    );
+    assert_eq!(again.status, 401);
+    assert!(again.text().contains("not valid"));
+    assert!(
+        again
+            .h("cache-control")
+            .is_some_and(|c| c.contains("no-store"))
+    );
+    // a stale or hostile `e` changes nothing but the message, and an unknown one shows the plain form
+    let odd = get(&g, &format!("/files/{id}?e=%3Cscript%3E"), None, &[]);
+    assert_eq!(odd.status, 200);
+    assert!(!odd.text().contains("<script>"));
+    // the link page leads to the legal page naming the link, and that page leads back to it
+    let legal = get(
+        &g,
+        &format!("/legal?ref=files/{id}"),
+        None,
+        &[("Accept-Language", "en")],
+    )
+    .text();
+    assert!(
+        legal.contains(&format!("href=\"/files/{id}\"")) && legal.contains("Back"),
+        "{legal}"
+    );
+    assert!(
+        get(&g, "/legal", None, &[("Accept-Language", "it")])
+            .text()
+            .contains("href=\"/\"")
+    );
+    assert!(
+        get(&g, "/legal", None, &[("Accept-Language", "it")])
+            .text()
+            .contains("Indietro")
+    );
+    // a ref that is not a canonical link does not become a link target
+    let hostile = get(&g, "/legal?ref=files/%22%3E%3Cx", None, &[]).text();
+    assert!(!hostile.contains("<x"), "{hostile}");
 }

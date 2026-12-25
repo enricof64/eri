@@ -396,7 +396,9 @@ def test_an_undelivered_digest_is_retried_and_the_snooze_op_silences_it(c7, monk
         return False
     st.cf_notifier = down
     assert c.post(P + "/cashflow/alerts/run").json()["delivered"] is False and run(st.plan_alert.states("alice")) == []
-    r = c.post(P + "/native/plan/write", json={"operation": "alert_snooze", "args": {"item": "trend:aaaaaaaaaaaa", "until": "2027-02-01"}, "via": "screen"})
+    sargs = {"item": "trend:aaaaaaaaaaaa", "until": "2027-02-01"}
+    rev = c.post(P + "/native/plan/prepare", json={"operation": "alert_snooze", "args": sargs}).json()["rev"]                  # a write needs the revision of its prepare
+    r = c.post(P + "/native/plan/write", json={"operation": "alert_snooze", "args": {**sargs, "rev": rev}, "via": "screen"})
     assert r.status_code == 200, r.text
     assert c.post(P + "/cashflow/alerts/run").json()["items"] == 0 and len(calls) == 1                                   # silenced: not even tried
 

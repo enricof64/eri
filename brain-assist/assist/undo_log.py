@@ -196,7 +196,9 @@ NO_EFFECT = (
     # SPEC §999.9b: the Files custodian only reads, or puts a decision card in front of the person (nothing is moved until their yes)
     "files_tree", "files_where", "files_cards", "files_propose",
     "finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set",
-    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write",
+    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write", "finance_cashflow_write",
+    "cashflow_spendable", "cashflow_forecast", "cashflow_upcoming", "cashflow_reserves", "cashflow_year", "cashflow_regularity", "cashflow_allocation",
+    "cashflow_alerts",
 )
 for _n in NO_EFFECT:
     REVERSIBILITY[_n] = Rev(NONE)

@@ -23,7 +23,7 @@ TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 # Per-app Android tags `<prefix>-vX.Y.N`, mapped to the app id in .github/android-apps.json.
 APP_PREFIX = {"brain": "second-brain", "chat": "eri-chat", "note": "eri-note", "task": "eri-task",
               "phone": "eri-phone", "messaggi": "eri-messaggi", "files": "eri-files", "finance": "eri-finance",
-              "mail": "eri-mail"}
+              "mail": "eri-mail", "archive": "eri-archive"}
 FAMILY = re.compile(r"^(?:(?P<app>" + "|".join(APP_PREFIX) + r")|(?P<desktop>desktop)|ios-(?P<ios>[a-z0-9]+)"
                     r"|(?P<install>install))-v(?P<v>\d+\.\d+\.\d+)$")
 KEEP = re.compile(r"^(feat|fix|perf|security)(\([^)]*\))?!?:\s*(.+)$")
