@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import io.github.enricof64.eri.download.AndroidDownloadIo
+import io.github.enricof64.eri.assist.voice.wake.CustomWakeWord
 import io.github.enricof64.eri.download.DownloadCenter
 import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
 import io.github.enricof64.eri.shared.assist.voice.offline.EchoOfflineBrain
@@ -18,6 +19,7 @@ import io.github.enricof64.eri.shared.assist.voice.offline.VoiceLang
 import io.github.enricof64.eri.shared.assist.voice.offline.VoicePack
 import io.github.enricof64.eri.shared.assist.voice.offline.VoicePacks
 import io.github.enricof64.eri.shared.assist.voice.offline.VoicePreference
+import io.github.enricof64.eri.shared.assist.voice.offline.WakeWordSpec
 import io.github.enricof64.eri.shared.download.DownloadState
 import io.github.enricof64.eri.shared.download.FileDownload
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -101,8 +103,24 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
     val ttsChain: List<TextToSpeech> get() = listOf(piper, systemTts)
     val wakeWord by lazy { SherpaWakeWord(store) { wakeWordSpec().keywords } }
 
-    /** La parola di attivazione in uso (scelta nelle impostazioni o imposta dalla build). */
-    fun wakeWordSpec() = WakeWordConfig.spec(_settings.value.wakePhrase)
+    /**
+     * The person's assistant name, for the custom wake word. Set by the app container once it knows the
+     * signed-in profile; null (the default) keeps «Hey ERI»/«Ehi ERI».
+     */
+    @Volatile var assistantName: () -> String? = { null }
+
+    /** The custom wake word made from the assistant name (EXPERIMENTAL, off until enrolled). */
+    val customWake by lazy { CustomWakeWord(context, store, appScope, { assistantName() }) }
+
+    /**
+     * La parola di attivazione in uso: quella della build se c'e', altrimenti la parola
+     * personalizzata dal nome dell'assistente se la persona l'ha configurata, altrimenti la scelta
+     * nelle impostazioni («Hey ERI» di base).
+     */
+    fun wakeWordSpec(): WakeWordSpec {
+        val base = WakeWordConfig.spec(_settings.value.wakePhrase)
+        return if (WakeWordConfig.fixedByBuild) base else customWake.resolve(base).spec
+    }
 
     /** Memoria della salute della rete fra un'apertura dell'Assist e l'altra. */
     val health = NetworkHealth()

@@ -142,7 +142,7 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(Space.md))
             val kwsReady = packs[VoicePacks.KWS_WAKE_WORD.id] == PackStatus.Installed
-            val wakeWord = WakeWordConfig.spec(settings.wakePhrase).label
+            val wakeWord = voice.wakeWordSpec().label
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("“$wakeWord” per chiamare ERI", style = MaterialTheme.typography.bodyMedium)
@@ -186,6 +186,8 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                     "Per ora la parola è sentita meno bene: il modello del telefono è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la riconosce circa una volta su tre; se non risponde, ripetila. Il nome dell'assistente sarà configurabile.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(Space.sm))
+                CustomWakeWordSection(kwsReady = kwsReady, wakeServiceOn = settings.wakeWord)
             }
 
             Spacer(Modifier.height(Space.md))
