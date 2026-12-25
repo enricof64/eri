@@ -127,7 +127,7 @@ Searching returns addresses; reading a page is a separate chain used by `read_ur
    `CRAWL4AI_URL` (a self-hosted Crawl4AI, `CRAWL4AI_API_TOKEN` if it asks for one, `CRAWL4AI_FILTER` `raw` by default or `fit`);
    `WEB_READER` chooses: `auto` (every configured one, Firecrawl first, so a failure of one falls through to the other),
    `firecrawl` or `crawl4ai` (only that one);
-3. the optional **last-resort reader** at `RESEARCH_READER_URL`.
+3. the optional **last-resort reader** at `RESEARCH_READER_URL` (off by default; it sends the page address to that service, so name only one you run or trust).
 
 A reader that answers a short anti-bot notice instead of the page is treated as a failure and the chain goes on. A reader that
 fails with a retryable status is tried twice. The reason of every failed link is kept and shown when nothing could read the page,
