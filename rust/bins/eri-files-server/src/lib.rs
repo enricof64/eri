@@ -13,6 +13,7 @@ pub mod config;
 pub mod corpus;
 pub mod dav;
 pub mod golden;
+pub mod lockcap;
 pub mod media;
 pub mod notify;
 pub mod preview;
@@ -92,7 +93,7 @@ impl App {
                 .filesystem(
                     Box::new(bridge.clone()) as Box<dyn dav_server::fs::GuardedFileSystem<Ctx>>
                 )
-                .locksystem(MemLs::new())
+                .locksystem(lockcap::CappedLs::new(MemLs::new()))
                 .strip_prefix(prefix)
                 .build_handler()
         };
