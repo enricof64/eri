@@ -302,9 +302,8 @@ data class SpaceJump(
     val codeProjectId: String? = null,
 )
 
-/** Per-profile prefs of what `/v1/me` last said (the assistant's name, shown before the server answers). */
+/** Legacy per-profile prefs (the assistant's name used to be cached here; it lives in the profile now). Kept only so a logout wipes the old file. */
 const val ME_PREFS = "chat-me-"
-internal const val KEY_ASSISTANT_NAME = "assistant_name"
 
 private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
 
@@ -525,22 +524,17 @@ private fun ChatApp(
     }.model
     val library = viewModel(key = "artifact-library-$vmKey") { ArtifactLibraryViewModel(ApiArtifactSource(app.repository), describe) }
 
-    // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back:
-    // to the last name the server gave this profile (no «Assistant» flashing at start), then to the build's.
+    // The assistant's name: the server decides (`/v1/me` → assistant_name, per person); the profile caches the last value
+    // it gave (no generic name flashing at start), then the build's default.
     val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
-    val mePrefs = remember(active.id) { context.getSharedPreferences(ME_PREFS + active.id.replace(Regex("[^A-Za-z0-9_-]"), "_"), Context.MODE_PRIVATE) }
-    var assistantName by remember(active.id) {
-        mutableStateOf(mePrefs.getString(KEY_ASSISTANT_NAME, null)?.takeIf { it.isNotBlank() } ?: fallbackName)
-    }
+    val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active.assistantName, fallbackName)
     var userName by remember(active.id) { mutableStateOf(active.displayName ?: active.userId ?: active.name) }
     // the empty chat's greeting: the real name only (an id or a profile label would read oddly)
     var userDisplayName by remember(active.id) { mutableStateOf(active.displayName?.trim()?.takeIf { it.isNotEmpty() }) }
     LaunchedEffect(active.id) {
         val me = runCatching { app.repository.api().me() }.getOrNull()
-        me?.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            assistantName = it
-            mePrefs.edit().putString(KEY_ASSISTANT_NAME, it).apply()
-        }
+        // refresh at session bootstrap: the answer is cached in the profile and recomposes every surface
+        me?.let { app.repository.applyMe(active.id, it) }
         me?.personName()?.let { personName -> userName = personName; userDisplayName = personName }
     }
     // Shared accounts this profile can write to (family projects): the scope minus the user.
@@ -598,6 +592,7 @@ private fun ChatApp(
         io.github.enricof64.eri.chatui.secretcard.LocalSecretCards provides secretCards,
         io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen provides secureScreen,
         io.github.enricof64.eri.chatui.sources.LocalPdfPlatform provides homePlatform.pdfPlatform,
+        io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName,
     ) {
     ChatHome(
         platform = homePlatform,
