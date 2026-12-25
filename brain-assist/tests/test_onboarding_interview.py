@@ -193,6 +193,27 @@ def test_start_opens_with_the_transparency_text_and_the_first_question(client, b
     assert brain_fake["state_calls"].count(("PUT", "erin")) == 1
 
 
+def test_the_opening_introduces_the_assistant_by_the_persons_own_name():
+    for lang in ("en", "it"):
+        assert bank.opening(lang) == bank.OPENING[lang] == bank.opening(lang, "ERI")      # default: byte for byte
+        text = bank.opening(lang, "Nova")
+        assert "Nova" in text and "ERI" not in text and text.count("Nova") == 1
+    assert "Anne-Marie" in bank.opening("en", "  Anne-Marie ")
+    assert bank.opening("fr", "Luna") == bank.opening("en", "Luna")                       # unknown language: English
+
+
+@pytest.mark.parametrize("hostile", ["<b>Nova</b>", "{0}", "Nova\n; DROP", "a" * 25, "1234", "", None, "Nova`", "\u202eNova"])
+def test_a_hostile_assistant_name_never_reaches_the_opening(hostile):
+    assert bank.opening("en", hostile) == bank.OPENING["en"]
+
+
+def test_start_uses_the_callers_assistant_name(client, brain_fake, monkeypatch):
+    from assist import config
+    monkeypatch.setattr(config, "assistant_name", lambda person=None: "Luna", raising=False)
+    d = start(client)
+    assert "Luna" in d["opening"] and "ERI" not in d["opening"]
+
+
 def test_the_whole_interview_writes_only_what_the_person_confirmed(client, brain_fake, fake):
     start(client, lang="it")
     # block 1: q1 (known name? no: registry has one for erin -> asks the language only)

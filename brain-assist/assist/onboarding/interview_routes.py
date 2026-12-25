@@ -158,6 +158,18 @@ async def _rebuild_graph(uid: str) -> None:
         log.info("graph rebuild after the interview skipped: %s", e.code)
 
 
+def _assistant_name(uid: str) -> str:
+    """The person's own name for the assistant (user > instance > ERI). Until brain-assist resolves it
+    per person, `config.assistant_name()` takes no argument: the instance value is the safe fallback."""
+    from .. import config
+    try:
+        return config.assistant_name(uid)
+    except TypeError:
+        return config.assistant_name()
+    except Exception:
+        return "ERI"
+
+
 # ── routes ──────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -186,7 +198,7 @@ async def start(req: StartIn, p: Principal = Depends(require_principal)):
         st = iv.new_state(req.lang, req.mode, bool(shown), time.time())
         _go(st)
         await _save(uid, st)
-        return _view(st, opening=bank.OPENING[st["lang"]], resumed=False)
+        return _view(st, opening=bank.opening(st["lang"], _assistant_name(uid)), resumed=False)
 
 
 @router.post("/pause")
