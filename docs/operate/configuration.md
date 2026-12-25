@@ -477,6 +477,11 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_EGRESS_BRAIN_REQUIRES_CLAIM` | no | off | code-egress: refuse Brain MCP traffic from tokens without the `brain` claim |
 | `CODE_CODING_MCP_SCOPE` | no | off | Runner: scope the Coding MCP to the session's own project ([doc](code-coding-scope.md)) |
 | `CODE_EGRESS_CODING_SCOPE` | no | `off` | code-egress: `off`, `audit` or `enforce` the Coding MCP project scope |
+| `CODE_MCP_GUARD` | no | `off` | Runner and code-egress: `off`, `audit` or `enforce` the MCP guard (method filter, read allowlist, runner-signed grants, usage caps, bound token; [doc](mcp-guard.md)) |
+| `CODE_MCP_PROOF_KEY` / `_FILE` | no | (empty) | Runner and code-egress: key (32+ chars) that signs per-call grants; never in the sandbox |
+| `CODE_MCP_READ_TOOLS` | no | (empty) | code-egress: extra read-only MCP tool names |
+| `CODE_MCP_MAX_CALLS` / `CODE_MCP_MAX_BYTES` | no | `300` / `8388608` | code-egress: per-session cap on MCP calls / bytes returned (0 = none) |
+| `CODE_MCP_TOKEN_TTL_S` | no | `0` | Runner: lifetime cap of a run's MCP token (0 = the run) |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |
