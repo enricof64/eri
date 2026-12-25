@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.nav
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,7 +55,7 @@ fun AltroGrid(
     var q by rememberSaveable { mutableStateOf("") }
     val ql = q.trim().lowercase()
     val titles = AppSection.entries.associateWith { stringResource(it.label) }
-    val blurbs = AppSection.entries.associateWith { stringResource(it.blurb) }
+    val blurbs = AppSection.entries.associateWith { stringResource(it.blurb, assistantLabel()) }
     val settingsKeywords = stringResource(Res.string.more_settings_keywords)
     val shown = AppSection.entries.filter { !it.inBar && it in sections }
         .filter { ql.isEmpty() || ql in titles.getValue(it).lowercase() || ql in blurbs.getValue(it).lowercase() }

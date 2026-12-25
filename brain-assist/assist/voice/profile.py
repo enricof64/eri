@@ -50,6 +50,11 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_profile (
   user_id TEXT PRIMARY KEY, enc TEXT NOT NULL, model_id TEXT NOT NULL,
   centroids INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
+# One counter per person for the whole voice profile (speaker half here, wake-word half in wake_profile.py): the
+# devices poll it to know when to fetch again (docs/dev/voice-profile.md). Holds no biometric data.
+_META = """
+CREATE TABLE IF NOT EXISTS voice_meta (
+  user_id TEXT PRIMARY KEY, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
 
 
 def path() -> str:
@@ -63,7 +68,31 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA secure_delete=ON")
     c.execute(_SCHEMA)
+    c.execute(_META)
     return c
+
+
+def version(user_id: str) -> int:
+    """The person's profile counter (0 = never written)."""
+    c = _db()
+    try:
+        r = c.execute("SELECT version FROM voice_meta WHERE user_id=?", (user_id,)).fetchone()
+        return int(r["version"]) if r else 0
+    finally:
+        c.close()
+
+
+def bump(user_id: str) -> int:
+    """Count one change of the person's voice profile; returns the new version."""
+    c = _db()
+    try:
+        with c:
+            c.execute("INSERT INTO voice_meta (user_id, version, updated_at) VALUES (?,1,?) "
+                      "ON CONFLICT(user_id) DO UPDATE SET version=version+1, updated_at=excluded.updated_at",
+                      (user_id, int(time.time() * 1000)))
+        return int(c.execute("SELECT version FROM voice_meta WHERE user_id=?", (user_id,)).fetchone()["version"])
+    finally:
+        c.close()
 
 
 def _aad(user_id: str) -> str:
@@ -153,7 +182,7 @@ def _updated(user_id: str) -> int:
         c.close()
 
 
-def save(user_id: str, prof: Profile) -> int:
+def save(user_id: str, prof: Profile, count: bool = True) -> int:
     try:
         enc = crypto.encrypt_bound(prof.model_dump_json(), _aad(user_id))
     except crypto.SecretError as e:
@@ -169,10 +198,12 @@ def save(user_id: str, prof: Profile) -> int:
     finally:
         c.close()
     audit.info("VOICE_PROFILE put user=%s centroids=%d", user_id, len(prof.centroids))
+    if count:
+        bump(user_id)
     return now
 
 
-def remove(user_id: str) -> bool:
+def remove(user_id: str, count: bool = True) -> bool:
     c = _db()
     try:
         with c:
@@ -181,6 +212,8 @@ def remove(user_id: str) -> bool:
     finally:
         c.close()
     audit.info("VOICE_PROFILE delete user=%s existed=%s", user_id, bool(n))
+    if n and count:
+        bump(user_id)
     return bool(n)
 
 
