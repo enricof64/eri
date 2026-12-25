@@ -95,6 +95,7 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         first_sync: cfg.adopt,
         case_insensitive: cfg.case_insensitive,
         ca_file: cfg.ca_file.clone(),
+        ..Config::default()
     };
     if app::config_path(&dir).exists() {
         // set up already: the connection details may have moved on (a new token, a new address), the folder's history may not
