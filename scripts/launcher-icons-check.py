@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OWN_ICON = {"app-files", "app-finance", "app-mail"}  # apps with their own artwork: none may share layers with any other app (Auto still uses Chat's)
+OWN_ICON = {"app-files", "app-finance", "app-mail", "app-archive"}  # apps with their own artwork: none may share layers with any other app (Auto still uses Chat's)
 LAYERS = ("ic_launcher_foreground.xml", "ic_launcher_background.xml", "ic_launcher_monochrome.xml")
 
 

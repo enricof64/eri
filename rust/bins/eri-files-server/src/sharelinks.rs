@@ -19,7 +19,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use eri_files_core::fsops;
 use eri_files_core::sharelink::ShareRow;
 use eri_files_core::time::now_secs;
@@ -66,6 +66,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
             get(one).patch(update).delete(revoke),
         )
         .route("/v1/share-links/{id}/report", get(report))
+        .route("/v1/share-links/{id}/release", post(release))
 }
 
 fn not_found() -> ApiErr {
@@ -717,6 +718,19 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
         move || {
             let _w = writer();
             let store = &app.store;
+            // one person cannot create links in a loop: generous (default 120 an hour), counted in the index so it survives a restart
+            if let Some(max) = cfg.share_rate(&owner) {
+                let n = store
+                    .share_created_since(&owner, now_secs() - 3600)
+                    .map_err(|e| from_core(e, store))?;
+                if n >= max {
+                    return Err(err(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "rate_limited",
+                        "too many links created in the last hour: try again later",
+                    ));
+                }
+            }
             // every item must exist in this space and be readable by the caller (the owner reads everything)
             let mut metas = Vec::new();
             for u in &req.items {
@@ -791,8 +805,22 @@ fn row_json(app: &App, pr: &Principal, r: &ShareRow, with_events: bool) -> Value
         j["downloads"] = json!(s.downloads);
         j["last_access"] = json!(s.last);
         j["failed_attempts"] = json!(s.failed);
+        // a reported link is held by the gateway until its owner releases it (or revokes it)
+        j["held"] = json!(is_held(app, &r.id, s.reported));
+        j["reported_at"] = json!(s.reported);
     }
     j
+}
+
+/// The time of the owner's last release (the file the gateway reads), if any.
+fn released_at(app: &App, id: &str) -> Option<i64> {
+    let (shares, _) = dirs(app).ok()?;
+    let raw = std::fs::read(shares.join(id).join(eri_share_core::hold::RELEASED_FILE)).ok()?;
+    eri_share_core::hold::parse_stamp(&raw)
+}
+
+fn is_held(app: &App, id: &str, reported: Option<i64>) -> bool {
+    eri_share_core::hold::is_held(reported, released_at(app, id))
 }
 
 /// The creator, a CURRENT manager of the space the share came from, and the administrator. A creator who lost the space does
@@ -972,6 +1000,8 @@ struct Summary {
     downloads: u64,
     zips: u64,
     failed: u64,
+    /// The last `report` event: somebody reported the link through the gateway.
+    reported: Option<i64>,
     events: Vec<Event>,
 }
 
@@ -1024,6 +1054,7 @@ fn summary(app: &App, id: &str) -> Summary {
                 s.zips += 1;
             }
             "unlock_fail" => s.failed += 1,
+            "report" => s.reported = Some(s.reported.map_or(e.ts, |x| x.max(e.ts))),
             _ => {}
         }
         s.events.push(e);
@@ -1044,6 +1075,7 @@ async fn report(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) 
         Ok(json!({
             "id": r.id, "available": available, "first_access": s.first, "last_access": s.last,
             "downloads": s.downloads, "zip_downloads": s.zips, "failed_attempts": s.failed,
+            "held": is_held(&app, &r.id, s.reported), "reported_at": s.reported,
             "events": s.events.iter().map(|e| json!({"ts": e.ts, "kind": e.kind, "entry": e.n, "client": e.client})).collect::<Vec<_>>(),
             "audit": app.store.share_audit(&r.id).unwrap_or_default().iter()
                 .map(|(ts, actor, op, d)| json!({"ts": ts, "actor": actor, "op": op, "detail": d})).collect::<Vec<_>>(),
@@ -1176,14 +1208,98 @@ async fn update(
     Ok(Json(v).into_response())
 }
 
+/// The owner lets a reported link go live again. The gateway compares this stamp with the time of the report, so a LATER report holds
+/// the link again. Revoking stays the other way out. Works the same whether or not the events are readable here.
+async fn release(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> R {
+    on(&app)?;
+    let (shares, _) = dirs(&app)?;
+    let v = blk(move || {
+        let r = load(&app, &pr, &id)?;
+        let _w = writer();
+        if r.state != "active" || r.expires <= now_secs() {
+            return Err(err(StatusCode::CONFLICT, "not_active", "this link is over"));
+        }
+        let live = shares.join(&r.id);
+        if !live.is_dir() {
+            return Err(not_found());
+        }
+        let tmp = live.join("released.new");
+        std::fs::write(&tmp, now_secs().to_string()).map_err(io_err)?;
+        std::fs::rename(&tmp, live.join(eri_share_core::hold::RELEASED_FILE)).map_err(io_err)?;
+        app.store
+            .share_audit_add(&r.id, &pr.subject, "released", "")
+            .map_err(|e| from_core(e, &app.store))?;
+        Ok(row_json(&app, &pr, &r, true))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+/// Reports taken by the gateway since the last pass: one audit line and one notification to the owner per report (best effort).
+/// Only the files that changed are read again.
+fn notice_reports(app: &App) {
+    static SEEN: std::sync::Mutex<Option<HashMap<String, std::time::SystemTime>>> =
+        std::sync::Mutex::new(None);
+    let Some(dir) = app.cfg.share_events_dir.clone() else {
+        return;
+    };
+    let Ok(rows) = app.store.share_list(None, 1000) else {
+        return;
+    };
+    for r in rows.iter().filter(|r| r.state == "active") {
+        let Ok(mt) =
+            std::fs::symlink_metadata(dir.join(event::file_name(&r.id))).and_then(|m| m.modified())
+        else {
+            continue;
+        };
+        {
+            let mut g = SEEN
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let m = g.get_or_insert_with(HashMap::new);
+            if m.get(&r.id) == Some(&mt) {
+                continue;
+            }
+            m.insert(r.id.clone(), mt);
+        }
+        let Some(at) = summary(app, &r.id).reported else {
+            continue;
+        };
+        let tag = format!("at={at}");
+        let known = app
+            .store
+            .share_audit(&r.id)
+            .unwrap_or_default()
+            .iter()
+            .any(|(_, _, op, d)| op == "reported" && *d == tag);
+        if known {
+            continue;
+        }
+        if app
+            .store
+            .share_audit_add(&r.id, "gateway", "reported", &tag)
+            .is_ok()
+        {
+            eri_obs::tracing::warn!(share = %ids::short(&r.id), "a link was reported and is on hold");
+            let body = json!({"kind": "share_reported", "to": r.owner, "title": r.title, "reported_at": at, "held": true}).to_string();
+            send_notify(app, body);
+        }
+    }
+}
+
 /// The creator is told when somebody else extends a link of theirs (best effort, never blocks the change). Only the title and the new
 /// date travel: never the id, the link or the password.
 fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
+    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
+    send_notify(app, body);
+}
+
+/// Hand a small JSON to the notification hook (`ERI_FILES_SHARE_NOTIFY_URL`, optional bearer), on a thread, never blocking the caller.
+fn send_notify(app: &App, body: String) {
     let Some(url) = app.cfg.share_notify_url.clone() else {
         return;
     };
     let token = app.cfg.share_notify_token.clone();
-    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
     std::thread::spawn(move || {
         let auth = token.map(|t| format!("Bearer {t}"));
         let mut h = vec![("Content-Type", "application/json")];
@@ -1202,7 +1318,7 @@ fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
         if !ok {
             eri_obs::tracing::warn!(
                 kind = "share_notify",
-                "the creator could not be told about an extension"
+                "the owner could not be told about a link event"
             );
         }
     });
@@ -1252,6 +1368,7 @@ pub fn sweep(app: &App, now: i64) {
     };
     let (dir, work) = (meta.join("shares"), meta.join("shares-work"));
     let _w = writer();
+    notice_reports(app);
     for id in app.store.share_due(now).unwrap_or_default() {
         if remove_bundle(&dir, &work, &id).is_ok() {
             let _ = app.store.share_end(&id, "expired", "sweep");

@@ -42,6 +42,7 @@ pages assume you have read it.
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
 | [toolchains.md](toolchains.md) | the shared offline toolchain cache of the sandboxes: manifest, weekly update, Swift/xtool, the iOS SDK step, the agent catalog |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
+| [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
 | [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
@@ -59,6 +60,7 @@ pages assume you have read it.
 | [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
 | [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
+| [share-gaps.md](share-gaps.md) | ERI Share audit: the binding decisions, what is done with its evidence, and the gaps still open |
 | [public-exposure.md](public-exposure.md) | put any ERI service on the Internet safely: the threat model, the publication profile every public service must meet, the blast-radius table and the checklist for a new one |
 | [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |
 

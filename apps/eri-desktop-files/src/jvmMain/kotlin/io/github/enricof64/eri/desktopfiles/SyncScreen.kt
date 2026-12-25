@@ -47,6 +47,7 @@ fun syncBlocker(c: MacConfig?, texts: MacTexts, engine: SyncEngine): String? = w
     c == null -> texts.demoNoSync
     !engine.available -> texts.engineMissing
     FilesEndpoint.resolve(c.serverUrl, c.filesUrl) == null -> texts.notConfigured
+    TransportPolicy.refusesAny(c.serverUrl, c.filesUrl, FilesEndpoint.resolve(c.serverUrl, c.filesUrl)) -> texts.plainHttpRefused
     !c.token.startsWith("erif_") -> texts.needsDeviceToken
     else -> null
 }

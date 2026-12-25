@@ -2,21 +2,27 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DirFs, SENTINEL};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
+use eri_sync_core::ignore::IgnoreRules;
 use eri_sync_core::state::{Delta, StateStore};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Config {
     pub url: String,
     pub space: String,
+    /// The device token. Empty when it is kept in the macOS Keychain ([`Config::token_keychain`]): then this file holds no secret.
+    #[serde(default)]
     pub token: String,
+    /// The Keychain item that holds the token (read at start through `/usr/bin/security`, the secret never on a command line).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_keychain: Option<KeychainRef>,
     pub device: String,
     /// The folder's own files are the user's to upload on the very first sync.
     pub first_sync: bool,
@@ -25,6 +31,55 @@ pub struct Config {
     /// A PEM file with the certificate authority of a server whose certificate is not from a public one (`https://`).
     #[serde(default)]
     pub ca_file: Option<String>,
+    /// Names that are never synced (globs, see `eri_sync_core::ignore`). `None`: the defaults for a Downloads-style folder
+    /// (`DEFAULT_IGNORE`: partial downloads, temporary and lock files, system metadata). `Some(list)`: exactly that list
+    /// (an empty list ignores nothing).
+    #[serde(default)]
+    pub ignore: Option<Vec<String>>,
+    /// How long (seconds) a file must have been quiet before it is read; `None`: `DEFAULT_SETTLE_SECS`.
+    #[serde(default)]
+    pub settle_secs: Option<i64>,
+}
+
+impl Config {
+    pub fn ignore_rules(&self) -> IgnoreRules {
+        match &self.ignore {
+            Some(l) => IgnoreRules::new(l),
+            None => IgnoreRules::defaults(),
+        }
+    }
+}
+
+/// A generic-password item of the macOS Keychain.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct KeychainRef {
+    pub service: String,
+    pub account: String,
+}
+
+/// The token stored in [`KeychainRef`]. `ERI_SYNC_SECURITY_BIN` replaces `/usr/bin/security` (the tests' stand-in).
+pub fn keychain_token(r: &KeychainRef) -> Result<String, String> {
+    let bin = std::env::var("ERI_SYNC_SECURITY_BIN").unwrap_or_else(|_| "/usr/bin/security".into());
+    let out = std::process::Command::new(bin)
+        .args([
+            "find-generic-password",
+            "-s",
+            &r.service,
+            "-a",
+            &r.account,
+            "-w",
+        ])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("the Keychain could not be read: {e}"))?;
+    let t = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !out.status.success() || t.is_empty() {
+        return Err(format!(
+            "the Keychain has no token for \"{}\" ({})",
+            r.account, r.service
+        ));
+    }
+    Ok(t)
 }
 
 pub fn config_path(dir: &Path) -> PathBuf {
@@ -38,16 +93,30 @@ pub fn load_config(dir: &Path) -> Result<Config, String> {
             dir.display()
         )
     })?;
-    serde_json::from_str(&t).map_err(|e| format!("unreadable {}: {e}", config_path(dir).display()))
+    let mut c: Config = serde_json::from_str(&t)
+        .map_err(|e| format!("unreadable {}: {e}", config_path(dir).display()))?;
+    if c.token.is_empty() {
+        let r = c
+            .token_keychain
+            .as_ref()
+            .ok_or("the sync configuration has no token")?;
+        c.token = keychain_token(r)?;
+    }
+    Ok(c)
 }
 
 pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
     std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
     let p = config_path(dir);
     let tmp = p.with_extension("json.tmp");
+    // a token that lives in the Keychain was read into `c` for this process only: it never goes back into the file
+    let mut c = c.clone();
+    if c.token_keychain.is_some() {
+        c.token.clear();
+    }
     std::fs::write(
         &tmp,
-        serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?,
+        serde_json::to_vec_pretty(&c).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -216,6 +285,7 @@ impl Session {
             ci_volume: c.case_insensitive,
             strict_names: cfg!(target_os = "macos"),
             confirm_mass: confirm_mass_delete,
+            ignore: c.ignore_rules(),
             ..PlanCfg::default()
         };
         let engine = Engine::open(
@@ -228,7 +298,12 @@ impl Session {
         )?;
         Ok(Session {
             dir: dir.to_owned(),
-            fs: DirFs::new(dir),
+            fs: {
+                let mut f = DirFs::new(dir);
+                f.ignore = c.ignore_rules();
+                f.settle_secs = c.settle_secs.unwrap_or(DEFAULT_SETTLE_SECS).max(0);
+                f
+            },
             store,
             tr: {
                 let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;

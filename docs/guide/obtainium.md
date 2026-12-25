@@ -39,6 +39,7 @@ installation source, Allow insecure HTTP requests, Expected signing certificate 
 | ERI Files | `^eri-files-` |
 | ERI Finance | `^eri-finance-` |
 | ERI Mail | `^eri-mail-` |
+| ERI Archive (no release yet; the filter is ready for when there is one) | `^eri-archive-` |
 
 Quick copy:
 
@@ -52,6 +53,7 @@ Quick copy:
 ^eri-files-
 ^eri-finance-
 ^eri-mail-
+^eri-archive-
 \d+\.\d+\.\d+
 ```
 
