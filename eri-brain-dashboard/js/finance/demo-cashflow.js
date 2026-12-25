@@ -8,6 +8,8 @@
  * Served only on a development host (`client.js` never lets the demo in elsewhere), like the rest of the demo.
  */
 
+import { activityGet, activityPlan } from './demo-activity.js';
+
 const TODAY = '2026-12-11';
 
 const addDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
@@ -289,7 +291,7 @@ export function cfGet(name_, params = {}) {
     case 'cashflow/allocation': return cfAllocation();
     case 'cashflow/report': return cfReport(params.months);
     case 'envelopes': return cfEnvelopes();
-    default: return null;
+    default: return activityGet(name_);
   }
 }
 
@@ -333,7 +335,11 @@ export function cfPlan(step, operation, args = {}) {
       for (const r of al.banner.choices[0].preview) state.targets[r.id] = r.new_cents;
       return { ok: true, message: 'Done' };
     }
-    default: throw fail(422, 'finance.invalid', 'unknown operation');
+    default: {
+      const r = activityPlan(operation, a);
+      if (r) return r;
+      throw fail(422, 'finance.invalid', 'unknown operation');
+    }
   }
 }
 

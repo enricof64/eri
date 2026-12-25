@@ -11593,7 +11593,8 @@
         "legacy": "Classic views",
         "roles": "Accounts and roles",
         "flows_short": "Budget",
-        "settings": "Settings"
+        "settings": "Settings",
+        "activity": "Activities"
       },
       "person": {
         "label": "Whose finances",
@@ -12228,6 +12229,117 @@
       "family": {
         "title": "Settings are personal",
         "body": "The switches belong to one person. Switch back to Me to change them."
+      }
+    },
+    "activity": {
+      "back": "Back to Budget and cash",
+      "intro": "A side activity, such as a let property or a freelance job, keeps its own books here: income, costs, net and a tax reserve. It never enters your spendable amount and ERI moves no money.",
+      "list": {
+        "title": "Your activities",
+        "empty": "No activity yet. Start one below, then tag its account «Side activity» in Accounts and roles."
+      },
+      "kind": {
+        "rental": "Let property",
+        "self_employed": "Freelance",
+        "other": "Other"
+      },
+      "create": {
+        "label": "Name",
+        "kind": "Kind",
+        "save": "Start this activity",
+        "note": "Nothing is moved and no number you see changes until you give it an account or assign movements."
+      },
+      "ledger": {
+        "title": "Income and costs by month",
+        "empty": "No movement of this activity in the last twelve months.",
+        "no_account": "Tag an account «Side activity» and bind it to this activity in Accounts and roles, or add an assignment rule below.",
+        "year": "Net so far in {year}",
+        "table": "Show the months as a table",
+        "basis": "Some figures are estimates, as the notes of the server say.",
+        "note": "Transfers between your own accounts are never income or a cost. The tax reserve is the stop-gap you set, not a tax calculation."
+      },
+      "col": {
+        "month": "Month",
+        "income": "Income",
+        "cost": "Costs",
+        "net": "Net",
+        "tax": "Tax reserve",
+        "role": "Role",
+        "in": "In",
+        "out": "Out"
+      },
+      "plan": {
+        "title": "Reserves and forecast",
+        "empty": "There is not enough history to plan this activity yet.",
+        "avg_net": "Average net per month",
+        "tax_month": "Tax to set aside per month",
+        "reserves": "Reserve for irregular costs per month",
+        "sweepable": "Could be passed to your own account per month",
+        "free": "Free after reserves, at the end of the forecast",
+        "lumpy": "Irregular costs kept in reserve",
+        "per_month": "a month",
+        "thin": "Less than three months of history, or a figure is missing: the averages are rough.",
+        "note": "An estimate from the last twelve months. Passing money to your personal account is your own transfer: ERI moves nothing."
+      },
+      "tax": {
+        "title": "Tax reserve",
+        "sub": "A stop-gap you set, until ERI can compute it. It is shown for information and never reduces your spendable cash.",
+        "how": "How",
+        "rate": "Percent of each month's positive net",
+        "amount": "Fixed amount for each month with activity",
+        "save": "Save the tax reserve",
+        "note": "This is not a tax calculation.",
+        "method": {
+          "none": "None",
+          "percent_of_net": "A percentage of the net",
+          "fixed_per_period": "A fixed amount",
+          "computed": "Computed by ERI Fiscale"
+        }
+      },
+      "cat": {
+        "title": "Categories",
+        "empty": "No category yet. Without one, a credit is income and a debit is a cost.",
+        "key": "Name",
+        "kind": "Counts as",
+        "save": "Save the category"
+      },
+      "catkind": {
+        "income": "Income",
+        "cost": "Cost",
+        "tax_reserve": "Already set aside for tax",
+        "capital": "Capital outlay"
+      },
+      "rule": {
+        "title": "Assignment rules",
+        "sub": "A movement that matches a rule goes in this activity's books, whatever account it is on. One you assigned by hand keeps its assignment.",
+        "empty": "No rule yet.",
+        "when": "When",
+        "value": "Is or contains",
+        "category": "Put it in category",
+        "field": {
+          "merchant": "the merchant is",
+          "contains": "the description contains",
+          "other": "a custom rule"
+        },
+        "no_category": "no category",
+        "save": "Save the rule",
+        "delete": "Delete",
+        "delete_for": "Delete the rule {text}"
+      },
+      "report": {
+        "title": "Month by role",
+        "sub": "Money in and out of your accounts in {month}, by the role of each account. Transfers between your own accounts are left out.",
+        "empty": "No role is set yet.",
+        "table": "Show the roles of {month} as a table",
+        "several": "An account with several roles is counted under each: do not add the roles together.",
+        "note": "Read only."
+      },
+      "err": {
+        "label": "Give the activity a name.",
+        "key": "A category name is letters, digits, dash, underscore or dot, up to 40.",
+        "rule": "Give a merchant or a word of the description, up to 80 characters.",
+        "rate": "Give a percentage between 0.01 and 100, like 15.5.",
+        "amount": "Give an amount, like 120.00."
       }
     }
   },
