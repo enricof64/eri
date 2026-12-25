@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
-from . import brain, job_models, llm, notify, owner
+from . import assistant_identity, brain, job_models, llm, notify, owner
 from .lang import localize, person_language
 from .server_texts import t
 from .config import settings
@@ -133,7 +133,7 @@ def _users(params: Dict[str, Any], env: str, default: str) -> List[str]:
 # ── compleanni ──────────────────────────────────────────────────────────────
 
 BIRTHDAY_SYSTEM = (
-    "You are ERI, {name}'s assistant. For each person celebrating, write a block like this "
+    "You are {assistant}, {name}'s assistant. For each person celebrating, write a block like this "
     "(the fixed line in <<language>>, exactly as shown):\n"
     "Oggi compie gli anni <name><if the age is known: (N anni)>\n"
     "«<wishes ready to send>»\n\n"
@@ -190,7 +190,7 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
         reg = await brain.registry()
         name = ((reg.get("users") or {}).get(uid) or {}).get("display_name") or uid.capitalize()
         plang = person_language(uid)
-        text = await _one_llm_call(localize(BIRTHDAY_SYSTEM, plang).format(name=name),
+        text = await _one_llm_call(localize(BIRTHDAY_SYSTEM, plang).format(name=name, assistant=assistant_identity.name_for(uid)),
                                    "Festeggiati di oggi:\n"
                                    + wrap_untrusted("rubrica (contatti)", "\n\n".join(facts)), 500,
                                    job="birthdays")
@@ -221,7 +221,7 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
 # ── morning briefing ────────────────────────────────────────────────────────
 
 BRIEFING_SYSTEM = (
-    "You are ERI. Compose {name}'s morning briefing for a notification: in <<language>>, at most 8 "
+    "You are {assistant}. Compose {name}'s morning briefing for a notification: in <<language>>, at most 8 "
     "short lines, no preamble, no closing greetings, no heavy markdown (dashes at most). "
     "Use ONLY the data provided, do not invent; omit empty or missing sections; put first "
     "what needs an action today (appointments with a time, including the work ones in "
@@ -423,7 +423,7 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
     plang = person_language(uid)          # the brief is written in the person's language (SPEC «Language policy»)
     day = day_label(now, plang)
     title = f"{BRIEF_WORDS.get(plang, BRIEF_WORDS['en'])['greeting']} — {day}"
-    text = await _one_llm_call(localize(BRIEFING_SYSTEM.format(name=name) + brief_hint, plang),
+    text = await _one_llm_call(localize(BRIEFING_SYSTEM.format(name=name, assistant=assistant_identity.name_for(uid)) + brief_hint, plang),
                                f"{BRIEF_WORDS.get(plang, BRIEF_WORDS['en'])['today']} {day} {now.year}.\nFacts:\n"
                                # calendar invites, mail, tasks: data (SPEC §39)
                                + wrap_untrusted("dati del briefing (calendario, task, posta)",

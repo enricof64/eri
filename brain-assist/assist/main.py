@@ -67,6 +67,7 @@ from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
+from .notes_share import router as notes_share_router
 from .wiki import router as wiki_router
 from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
@@ -82,6 +83,7 @@ from .filing.cards_routes import router as filing_cards_router
 from .filing.session_routes import router as filing_session_router
 from .filing import custodian as _filing_custodian, adapters as _filing_adapters
 from .safety_settings import router as safety_router
+from .search_gateway_admin import router as search_gateway_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
 from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
@@ -380,6 +382,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
 app.include_router(_voice.test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
 app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
+app.include_router(_voice.me_voice_router)  # docs/dev/voice-profile.md: /v1/me/voice-profile (+ wake word) and /v1/me/wake-word
 app.include_router(_voice.profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consent to location sharing
@@ -395,6 +398,7 @@ app.include_router(desktops.router)       # ERI Desktop as a device: list/revoke
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
+app.include_router(notes_share_router)    # sharing one note on the files provider (SPEC 1001 N3); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
 app.include_router(wiki_router)           # the native wiki, proxied to eri-brain-api (SPEC §806)
 app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
@@ -422,6 +426,7 @@ if _filing_custodian.enabled():            # the Files custodian's tools (SPEC �
 if _filing_adapters.chat_enabled():            # «keep this chat file in ERI Files» (SPEC §999.3 chat_export): FILING_CHAT_EXPORT, off by default
     _filing_adapters.register_tools()
 app.include_router(filing_router)            # the filing assistant: settings + space policy (SPEC §999), FILING_MODE off by default; BEFORE `/v1/app/settings/{…}`
+app.include_router(search_gateway_router)   # ERI Search settings (administrator, off unless configured)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
@@ -547,9 +552,10 @@ async def me(p: Principal = Depends(require_principal)):
     # (SPEC §53): a space principal carries the space's scope and name, so the
     # person's name comes from the registry and the space goes in `space`.
     from . import brain, spaces
-    from .config import assistant_name
+    from .config import assistant_name, assistant_name_source
 
     who = spaces.person(p)
+    await brain.registry()          # (cached) so the person's own assistant name is known
     persona = await prompt.persona_text(p)
     display_name = p.display_name
     if getattr(p, "space", None) is not None:
@@ -565,8 +571,45 @@ async def me(p: Principal = Depends(require_principal)):
     # Name the client apps show for the assistant (SPEC 1.2): an instance
     # setting (ASSISTANT_NAME, or Sistema → Istanza), never a name baked into
     # a client.
-    out["assistant_name"] = assistant_name()
+    # Resolved for the caller: their own name, else the instance's, else ERI (`assistant_name_source` says which).
+    out["assistant_name"] = assistant_name(who)
+    out["assistant_name_source"] = assistant_name_source(who)
     return out
+
+
+class AssistantNameIn(BaseModel):
+    name: Optional[str] = None      # null (or empty): forget the person's own name, the instance's applies again
+
+
+@app.put("/v1/me/assistant-name")
+async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(require_principal)):
+    """Set (or clear, with null) the name THIS person gives their assistant. Refused names are a 422 with the stable
+    code `assistant_name.<reason>` (invalid_chars, too_long, no_letter, reserved, empty, invalid_type). Answers with
+    the same fields as `GET /v1/me`."""
+    from urllib.parse import quote
+    from . import brain, spaces
+    from .config import assistant_name, assistant_name_source
+    from brain_core import assistant_name as an
+
+    who = spaces.person(p)
+    raw = body.name
+    if raw is not None and raw.strip() == "":
+        raw = None
+    if raw is not None:
+        clean, why = an.check_assistant_name(raw)
+        if clean is None:
+            raise ApiError(422, f"assistant_name.{why}", "that is not an acceptable name for the assistant")
+        raw = clean
+    try:
+        await brain._req("PUT", brain._m(f"/v1/internal/users/{quote(who, safe='')}/assistant-name"), json={"name": raw})
+    except ApiError as e:
+        up = getattr(e, "upstream_code", "") or ""
+        if up.startswith("assistant_name."):
+            raise ApiError(422, up, "that is not an acceptable name for the assistant")
+        raise
+    brain._REG["exp"] = 0.0          # re-read the registry now, not in ten minutes
+    await brain.registry()
+    return {"user_id": who, "assistant_name": assistant_name(who), "assistant_name_source": assistant_name_source(who)}
 
 
 class DeviceTool(BaseModel):

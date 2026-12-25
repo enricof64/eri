@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_report as CRP, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -766,9 +766,116 @@ def coverage_cases() -> list[dict]:
     return out
 
 
+def distribute_cases() -> list[dict]:
+    """The arithmetic of the Allocation (docs/dev/eri-finance-cashflow.md 12, CF8), Python only (10.1: the Rust crates do not read this kind): the proportional reduction of the
+    flexible targets by largest remainder, never below what is already spent, and the starting split scaled down to the pool. A hand-checkable cut, ties to the smaller id, a floor
+    that binds, floors that do not fit, a pool at zero and below, an exact fit, and the requests that must be refused. Appended AFTER the forecast cases."""
+    def r(i, target, spent=0):
+        return {"id": i, "target_cents": target, "spent_cents": spent}
+    red = [
+        ("fits-nothing-to-cut", 60000, [r("dining", 20000), r("gifts", 5000)]),
+        ("exact-fit", 25000, [r("dining", 20000), r("gifts", 5000)]),
+        ("a-hand-cut-in-proportion", 60000, [r("dining", 40000), r("gifts", 20000), r("fun", 10000)]),
+        ("one-cent-leftover-goes-to-the-largest-fraction", 100, [r("a", 40), r("b", 40), r("c", 30)]),
+        ("ties-go-to-the-smaller-id", 10, [r("b", 7), r("a", 7), r("c", 7)]),
+        ("a-floor-that-binds-the-others-give-more", 30000, [r("dining", 30000, 25000), r("gifts", 20000, 0), r("fun", 10000, 0)]),
+        ("spent-above-target-is-the-target", 5000, [r("dining", 3000, 9000), r("gifts", 4000, 0)]),
+        ("floors-do-not-fit", 10000, [r("dining", 30000, 25000), r("gifts", 20000, 15000)]),
+        ("a-pool-at-zero", 0, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("a-negative-pool", -5000, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("nothing-spent-everything-cut", 0, [r("dining", 3000), r("gifts", 2000)]),
+        ("one-envelope", 7777, [r("only", 10000, 2000)]),
+        ("no-envelopes", 1000, []),
+        ("a-zero-target-never-gives", 100, [r("zero", 0), r("some", 500)]),
+    ]
+    sug = [
+        ("suggestion-fits-as-it-is", 100000, [("dining", 30000), ("gifts", 5000)]),
+        ("suggestion-scaled-down-to-the-pool", 30000, [("dining", 30000), ("gifts", 20000), ("fun", 10000)]),
+        ("suggestion-ties-go-to-the-smaller-id", 10, [("b", 7), ("a", 7), ("c", 7)]),
+        ("suggestion-with-no-pool", 0, [("dining", 3000)]),
+        ("suggestion-with-a-negative-pool", -100, [("dining", 3000)]),
+        ("suggestion-of-nothing", 5000, [("dining", 0), ("gifts", 0)]),
+    ]
+    bad = [
+        ("refused-a-negative-target", "reduce", 100, [r("a", -1)]),
+        ("refused-two-envelopes-with-one-id", "reduce", 100, [r("a", 1), r("a", 2)]),
+        ("refused-a-float-pool", "reduce", 1.5, [r("a", 1)]),
+        ("refused-an-empty-id", "reduce", 100, [r("", 1)]),
+        ("refused-a-negative-median", "suggest", 100, [{"id": "a", "median_cents": -5}]),
+    ]
+    out = []
+    for name, pool, rows in red:
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "reduce", "pool_cents": pool, "rows": rows}, "expect": CDI.reduce_proportionally(pool, rows)})
+    for name, pool, pairs in sug:
+        rows = [{"id": i, "median_cents": m} for i, m in pairs]
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "suggest", "pool_cents": pool, "rows": rows}, "expect": CDI.suggest_split(pool, rows)})
+    for name, op, pool, rows in bad:
+        try:
+            (CDI.reduce_proportionally if op == "reduce" else CDI.suggest_split)(pool, rows)
+        except ValueError:
+            out.append({"kind": "cf_distribute", "name": name, "request": {"op": op, "pool_cents": pool, "rows": rows}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
+def report_cases() -> list[dict]:
+    """The monthly report and the best month (docs/dev/eri-finance-cashflow.md 17, CF9), Python only (10.1: the Rust crates do not read this kind). Hand-checkable months (in, bills,
+    spending, kept), a transfer, an investment, a pending row and another account's movement left out, a refund counted as income, the recurring payments as bills, the donut by envelope
+    with the uncategorised part first, a tie going to the latest month, the current month and a month the history does not cover never winning, a month with no income (no share), the set-aside
+    on the current month only, and requests that must be refused. Appended AFTER the forecast cases."""
+    def row(day, cents, key="", cat="", acc="cur", tipo="uscita", **k):
+        return {"day": day, "cents": cents, "account": acc, "key": key, "category": cat, "tipo": tipo, **k}
+    env = [{"id": "e-dining", "name": "Dining", "categories": ["dining", "bars"]}, {"id": "e-gifts", "name": "Gifts", "categories": ["gifts"]}]
+    fixed = [{"key": "PHONECO", "account": "cur"}, {"key": "RENTLAND", "account": "cur"}]
+    base = {"today": "2027-01-15", "months": 4, "personal": ["cur"], "fixed": fixed, "envelopes": env, "set_aside_cents": 25000, "history_from": "2026-10-01"}
+    oct_ = [row("2026-10-25", 200000, "SALARY", "", tipo="entrata"), row("2026-10-03", -3000, "PHONECO"), row("2026-10-01", -90000, "RENTLAND"), row("2026-10-08", -12000, "SHOP", "dining"),
+            row("2026-10-20", -5000, "GIFTSHOP", "gifts"), row("2026-10-21", -2500, "MISC", "")]
+    nov = [row("2026-11-25", 200000, "SALARY", tipo="entrata"), row("2026-11-03", -3000, "PHONECO"), row("2026-11-01", -90000, "RENTLAND"), row("2026-11-08", -12000, "SHOP", "dining"),
+           row("2026-11-20", -5000, "GIFTSHOP", "gifts"), row("2026-11-21", -2500, "MISC", "")]                                   # the same as October: a tie, the latest wins
+    dec = [row("2026-12-25", 200000, "SALARY", tipo="entrata"), row("2026-12-03", -3000, "PHONECO"), row("2026-12-01", -90000, "RENTLAND"), row("2026-12-08", -30000, "SHOP", "dining"),
+           row("2026-12-12", 4000, "REFUND", "dining", tipo="entrata"), row("2026-12-14", -50000, "TRANSFER", "", tipo="trasferimento"), row("2026-12-15", -70000, "ETFBUY", "", tipo="investimento"),
+           row("2026-12-16", -9999, "COFFEE", "dining", pending=True), row("2026-12-17", -1234, "OTHERACC", "dining", acc="hh")]
+    jan = [row("2027-01-02", -3000, "PHONECO"), row("2027-01-01", -90000, "RENTLAND"), row("2027-01-09", -4000, "SHOP", "bars")]       # the current month: no pay yet, never the best
+    sc = [
+        ("a-tie-goes-to-the-latest-and-the-current-month-never-wins", {**base, "rows": oct_ + nov + dec + jan}),
+        ("no-month-wins-without-history", {**base, "history_from": None, "rows": oct_ + nov}),
+        ("a-month-the-history-does-not-cover-is-not-full", {**base, "history_from": "2026-11-10", "rows": oct_ + nov + dec + jan}),
+        ("a-month-with-no-income-has-no-share", {**base, "months": 1, "rows": jan}),
+        ("two-months-the-current-one-is-partial", {**base, "months": 2, "today": "2026-12-20", "rows": nov + dec}),
+        ("the-donut-puts-the-uncategorised-first", {**base, "months": 3, "rows": [row("2026-11-02", -100, "A", "gifts"), row("2026-11-03", -300, "B", "dining"), row("2026-11-04", -50, "C", ""), row("2026-12-04", -500, "D", "dining")]}),
+        ("no-envelopes-everything-uncategorised", {**base, "months": 2, "envelopes": [], "rows": nov + dec}),
+        ("no-personal-account-nothing-counts", {**base, "personal": [], "rows": oct_}),
+        ("nothing-at-all", {**base, "rows": []}),
+        ("no-set-aside-known", {**base, "set_aside_cents": None, "months": 1, "rows": jan}),
+        ("twenty-four-months-window", {**base, "months": 24, "history_from": "2025-02-01", "rows": oct_ + dec}),
+    ]
+    bad = [
+        ("refused-no-months", {**base, "months": 0, "rows": []}),
+        ("refused-twenty-five-months", {**base, "months": 25, "rows": []}),
+        ("refused-a-bad-date", {**base, "rows": [row("soon", -1)]}),
+        ("refused-a-float-amount", {**base, "rows": [row("2027-01-02", -1.5)]}),
+        ("refused-an-unknown-field", {**base, "colour": "red", "rows": []}),
+        ("refused-two-envelopes-with-one-id", {**base, "envelopes": env + [env[0]], "rows": []}),
+        ("refused-the-reserved-envelope-id", {**base, "envelopes": [{"id": "_uncategorised", "name": "x", "categories": []}], "rows": []}),
+        ("refused-a-negative-set-aside", {**base, "set_aside_cents": -1, "rows": []}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": CRP.report(p)})
+    for name, p in bad:
+        try:
+            CRP.report(p)
+        except ValueError:
+            out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases() + distribute_cases() + report_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

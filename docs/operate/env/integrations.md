@@ -11,6 +11,12 @@ This page covers the optional services that sit next to brain-assist: the financ
 | Variable | Default | What it does |
 |---|---|---|
 | `FINANCE_API_KEY` | unset: no bearer check | Service key. When set, every request must carry `Authorization: Bearer <key>`. Read from `FINANCE_API_KEY_FILE` when that is set (the compose file mounts `/run/secrets/finance/api_key`). If the file is set but unreadable the key is treated as empty and the check is skipped, so keep the mount in place. The registration script sends the same key as the tool server's auth header. |
+| `FINANCE_ENGINE_URL` | empty: no engine | On finance-agent: the numeric engine sidecar, `http://127.0.0.1:8802` (a non-local URL is ignored). Empty = the cash forecast has no bands (`bands: false`) and the tax estimate says it is unavailable. See [finance-engine](../finance-engine.md). |
+| `FINANCE_ENGINE_LISTEN` | `127.0.0.1:8802` | On the `finance-engine` sidecar: the address it listens on. Only loopback is accepted; anything else makes it refuse to start. |
+| `SB_FINANCE_ENGINE_MEM_LIMIT` | `1g` | Memory limit of the `finance-engine` sidecar container. |
+| `FINANCE_ENGINE_THREADS` | `4` | Sidecar: worker threads of one run. |
+| `FINANCE_ENGINE_CONCURRENCY` | `2` | Sidecar: runs at the same time; a third gets 429. |
+| `FINANCE_ENGINE_TIMEOUT_SECS` | `20` | Sidecar: the longest a run may take. |
 | `FINANCE_URL` | required by the registration script | Base URL of finance-agent as brain-assist sees it, for example `http://finance-agent:8000`. Read only by `integrations/wealthfolio/scripts/register.py`, not by the service. Add exactly the same URL to `MCP_BROKER_TRUSTED` in brain-assist. |
 | `FINANCE_BROKER_JWKS` | `http://brain-assist:8000/v1/broker/jwks` (compose) \| unset in the code | Where the service gets the public keys that verify the signed identity: a URL, or an inline JSON key set (a value starting with `{`). Unset: every request is refused with 503 unless `FINANCE_ALLOW_UNSIGNED_IDENTITY` is true. |
 | `FINANCE_BROKER_AUDIENCE` | `http://finance-agent:8000` | Audience the identity token must name. Comma-separated list accepted. Change it only if the service is reached under another internal URL. |
@@ -24,6 +30,7 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_PRICE_METALPRICE_MAX_CALLS_DAY` | 3 | Daily call cap for the metal price provider (it also has a built-in monthly cap of 60). |
 | `FINANCE_PRICE_USTREASURY_MAX_CALLS_DAY` | 10 | Daily call cap for the US Treasury provider. |
 | `FINANCE_PRICE_YAHOO_MAX_CALLS_DAY` | 300 | Daily call cap for the Yahoo provider. |
+| `FINANCE_CASHFLOW_AGENT_ENABLED` | unset: off | Read by brain-assist, not by the finance service. Turns on the agent's cash-flow surface (`finance_cashflow_write`: reserves, earmarks, expected payments, recurring items, a goal contribution and the snooze of an alert, always as an approval card; plus the read tools and the Allocation card ops). The service still needs the plan flags and the person's own cash-flow switch. See `docs/dev/eri-finance-cashflow.md` 19.8 |
 
 The per-provider caps keep free tiers from being burnt by a loop. Without an override the cap is the smaller of the provider's own default (the numbers above) and `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY` (default 300). The service refuses to call a provider at all if its call ledger cannot be read or written. See [finance market data](../finance-market-data.md).
 

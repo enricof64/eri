@@ -627,7 +627,7 @@ fn two_passes_on_one_folder_never_run_together() {
     f.write("a.txt", "alpha");
     f.until_synced();
     // somebody (another eri-sync, the app) is in the middle of a pass: the lock is theirs
-    let held = eri_sync_fs::app::pass_lock(&f.dir).expect("first lock");
+    let held = eri_sync_fs::app::pass_lock(&f.dir.join(".eri-sync")).expect("first lock");
     let (code, out) = f.once(&[]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("already working"), "{out}");
@@ -640,4 +640,356 @@ fn two_passes_on_one_folder_never_run_together() {
     drop(held); // the lock is the file's: freeing it (or a killed owner) lets the next pass in
     let (code, out) = f.once(&[]);
     assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn partial_downloads_and_system_files_stay_home_and_the_finished_file_goes_up() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    f.write("movie.mkv.crdownload", "half a movie");
+    f.write(".DS_Store", "finder");
+    f.write("~$budget.xlsx", "lock");
+    f.write("report.pdf", "the report");
+    f.until_synced();
+    let t = s.tree();
+    assert_eq!(t.get("report.pdf"), Some(&Some(b"the report".to_vec())));
+    for hidden in ["movie.mkv.crdownload", ".DS_Store", "~$budget.xlsx"] {
+        assert!(!t.contains_key(hidden), "{hidden} must not be uploaded");
+    }
+    assert_eq!(
+        status_json(&f)["quarantined"].as_array().map(Vec::len),
+        Some(0)
+    );
+    // the download finishes: the browser renames it to its final name, and from then on it is an ordinary new file
+    std::fs::rename(f.dir.join("movie.mkv.crdownload"), f.dir.join("movie.mkv")).unwrap();
+    f.until_synced();
+    assert_eq!(
+        s.tree().get("movie.mkv"),
+        Some(&Some(b"half a movie".to_vec()))
+    );
+    // a second device gets the real files and none of the ignored ones
+    let g = Folder::new(&s, false);
+    g.until_synced();
+    assert!(!g.tree().contains_key("movie.mkv.crdownload") && g.tree().contains_key("report.pdf"));
+}
+
+#[test]
+fn a_file_still_being_written_waits_and_goes_up_once_it_has_been_quiet() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    std::fs::write(f.dir.join("big.iso"), "still arriving").unwrap(); // mtime: now
+    let (code, _) = f.once(&[]);
+    assert_eq!(code, 2, "not in step yet: the file is still warm");
+    assert!(!s.tree().contains_key("big.iso"));
+    let _ = File_set_mtime(
+        &f.dir.join("big.iso"),
+        std::time::SystemTime::now() - Duration::from_secs(120),
+    );
+    f.until_synced();
+    assert_eq!(
+        s.tree().get("big.iso"),
+        Some(&Some(b"still arriving".to_vec()))
+    );
+}
+
+#[test]
+fn state_outside_the_folder_leaves_nothing_of_ours_in_it_and_a_recreated_folder_waits_for_rebind() {
+    let s = Server::start();
+    let dir = tmp("ext-folder");
+    let state = tmp("ext-state");
+    let tokf = tmp("ext-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let sync = |args: &[&str]| {
+        let o = Command::new(SYNC)
+            .args(args)
+            .args(["--dir", &dir.display().to_string()])
+            .args(["--state-dir", &state.display().to_string()])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        )
+    };
+    let (c, out) = sync(&[
+        "init",
+        "--url",
+        &s.url(),
+        "--space",
+        "docs",
+        "--token-file",
+        &tokf.display().to_string(),
+        "--device",
+        "phone",
+        "--adopt",
+    ]);
+    assert_eq!(c, 0, "{out}");
+    std::fs::write(dir.join("a.txt"), "alpha").unwrap();
+    let _ = File_set_mtime(
+        &dir.join("a.txt"),
+        std::time::SystemTime::now() - Duration::from_secs(60),
+    );
+    let mut synced = false;
+    for _ in 0..30 {
+        if sync(&["once"]).0 == 0 {
+            synced = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(synced);
+    assert_eq!(s.tree().get("a.txt"), Some(&Some(b"alpha".to_vec())));
+    // nothing of ours among the user's files
+    let names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["a.txt"],
+        "no sentinel, no state folder in the synced folder"
+    );
+    assert!(state.join("state.sqlite").exists() && state.join("status.json").exists());
+    let (c, out) = sync(&["status", "--json"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("\"idle\""), "{out}");
+    // the folder is deleted and made again (another inode): the sync does nothing until a person says it is the folder
+    // (the old one is kept aside until the new one exists, so the system cannot hand the new folder the old one's inode)
+    let aside = dir.with_extension("aside");
+    std::fs::rename(&dir, &aside).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&aside).unwrap();
+    // (restored from a backup: the same file is there again)
+    std::fs::write(dir.join("a.txt"), "alpha").unwrap();
+    let _ = File_set_mtime(
+        &dir.join("a.txt"),
+        std::time::SystemTime::now() - Duration::from_secs(60),
+    );
+    let (c, out) = sync(&["once"]);
+    assert_eq!(c, 3, "root_missing: {out}");
+    assert!(
+        s.tree().contains_key("a.txt"),
+        "nothing was deleted on the server"
+    );
+    let (c, out) = sync(&["rebind"]);
+    assert_eq!(c, 0, "{out}");
+    let mut synced = false;
+    for _ in 0..30 {
+        if sync(&["once"]).0 == 0 {
+            synced = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(synced);
+    // rebound, it is the folder again, and the file is still in step on both sides
+    assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"alpha");
+    assert_eq!(s.tree().get("a.txt"), Some(&Some(b"alpha".to_vec())));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&state);
+}
+
+#[test]
+fn a_token_from_the_keychain_is_used_and_never_written_back_into_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Server::start();
+    let work = tmp("kc");
+    // a stand-in for /usr/bin/security that knows the one account
+    let sec = work.join("security");
+    std::fs::write(
+        &sec,
+        format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -a ] && a=\"$2\"; shift; done\n[ \"$a\" = sync-1 ] && echo '{}' && exit 0\nexit 44\n",
+            s.token
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&sec, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = work.join("folder");
+    let o = Command::new(SYNC)
+        .args(["init", "--dir"])
+        .arg(&dir)
+        .args([
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+            "--device",
+            "dev",
+            "--adopt",
+        ])
+        .args(["--token-keychain-account", "sync-1"])
+        .env("ERI_SYNC_SECURITY_BIN", &sec)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let f = Folder { dir: dir.clone() };
+    f.write("a.txt", "from the keychain");
+    for i in 0..30 {
+        let o = Command::new(SYNC)
+            .args(["once", "--dir"])
+            .arg(&dir)
+            .env("ERI_SYNC_SECURITY_BIN", &sec)
+            .output()
+            .unwrap();
+        if o.status.code() == Some(0) {
+            break;
+        }
+        assert!(
+            i < 29,
+            "never converged: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(
+        s.tree(),
+        f.tree(),
+        "the server accepted the token the Keychain gave"
+    );
+    // the first sync cleared `first_sync` by saving the configuration again: the token must not have come back into it
+    let cfg = std::fs::read_to_string(dir.join(".eri-sync/config.json")).unwrap();
+    assert!(!cfg.contains(&s.token), "{cfg}");
+    assert!(cfg.contains("\"first_sync\": false"), "{cfg}");
+    assert!(cfg.contains("sync-1"), "{cfg}");
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn one_folder_of_a_space_syncs_alone_and_a_file_moved_out_of_it_is_not_a_deletion() {
+    let s = Server::start();
+    let a = Folder::new(&s, true); // the whole space
+    a.write("Downloads/x.txt", "x");
+    a.write("Downloads/sub/z.txt", "z");
+    a.write("Other/y.txt", "y");
+    a.until_synced();
+    // a device that syncs only Downloads
+    let dir = tmp("one-folder");
+    let tokf = tmp("one-folder-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let o = Command::new(SYNC)
+        .args([
+            "init",
+            "--dir",
+            &dir.display().to_string(),
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+        ])
+        .args([
+            "--token-file",
+            &tokf.display().to_string(),
+            "--device",
+            "phone",
+            "--folder",
+            "/Downloads/",
+        ])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let b = Folder { dir };
+    b.until_synced();
+    let keys: Vec<String> = b.tree().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        ["sub", "sub/z.txt", "x.txt"],
+        "only the folder came down"
+    );
+    // what it writes lands in the folder, not at the root of the space
+    b.write("new.txt", "fresh");
+    b.until_synced();
+    assert_eq!(
+        s.tree().get("Downloads/new.txt"),
+        Some(&Some(b"fresh".to_vec()))
+    );
+    assert!(!s.tree().contains_key("new.txt"));
+    // somebody files x.txt away (moved out of Downloads, alive in Other): it leaves this device, the server keeps it
+    std::fs::rename(a.dir.join("Downloads/x.txt"), a.dir.join("Other/x.txt")).unwrap();
+    a.until_synced();
+    b.until_synced();
+    assert!(!b.dir.join("x.txt").exists(), "it left the folder");
+    assert_eq!(
+        s.tree().get("Other/x.txt"),
+        Some(&Some(b"x".to_vec())),
+        "and it is alive elsewhere"
+    );
+    assert!(b.dir.join("sub/z.txt").exists() && b.dir.join("new.txt").exists());
+    // a change elsewhere in the space is none of this device's business
+    a.write("Other/more.txt", "more");
+    a.until_synced();
+    b.until_synced();
+    assert!(!b.dir.join("more.txt").exists());
+    // a folder that does not exist is refused at setup
+    let o = Command::new(SYNC)
+        .args([
+            "init",
+            "--dir",
+            &tmp("nofolder").display().to_string(),
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+        ])
+        .args([
+            "--token-file",
+            &tokf.display().to_string(),
+            "--folder",
+            "Nope",
+        ])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+}
+
+#[test]
+fn a_mirror_sends_and_never_receives() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("from-server.txt", "theirs");
+    a.until_synced();
+    let dir = tmp("mirror");
+    let tokf = tmp("mirror-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let init = |extra: &[&str]| {
+        Command::new(SYNC)
+            .args([
+                "init",
+                "--dir",
+                &dir.display().to_string(),
+                "--url",
+                &s.url(),
+                "--space",
+                "docs",
+            ])
+            .args([
+                "--token-file",
+                &tokf.display().to_string(),
+                "--device",
+                "desktop",
+                "--adopt",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    assert!(
+        !init(&["--direction", "sideways"]).status.success(),
+        "an unknown word is refused"
+    );
+    assert!(init(&["--direction", "upload-only"]).status.success());
+    let m = Folder { dir };
+    m.write("Desktop-note.txt", "mine");
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("Desktop-note.txt"),
+        Some(&Some(b"mine".to_vec()))
+    );
+    assert!(!m.dir.join("from-server.txt").exists(), "nothing came back");
+    assert_eq!(status_json(&m)["direction"], "upload-only");
 }

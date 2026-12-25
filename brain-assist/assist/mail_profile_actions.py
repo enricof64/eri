@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol
 
 from . import mail_profiles, mail_rules, notify
+from .speaker import speaker_name
 
 log = logging.getLogger("brain-assist.mail-profile-actions")
 
@@ -199,9 +200,10 @@ async def execute(ctx: Context, sinks: Optional[Sinks], item: Dict[str, Any]) ->
         return
     status = ("replied" if ctx.reply_sent else f"reply draft waiting for your approval ({ctx.draft_id})" if ctx.draft_id
               else "no reply sent")
-    body = [f"From {_who(ctx)} — «{mail_rules.clean_text(ctx.subject, 100)}»", sanitise(v["summary"], 300) or "Message to read.", f"ERI: {status}."]
+    who = speaker_name(ctx.owner)
+    body = [f"From {_who(ctx)} — «{mail_rules.clean_text(ctx.subject, 100)}»", sanitise(v["summary"], 300) or "Message to read.", f"{who}: {status}."]
     if asked:
-        body.append("ERI is not sure what to do: " + (sanitise(v["owner_question"], 250) or "please look at this mail."))
+        body.append(f"{who} is not sure what to do: " + (sanitise(v["owner_question"], 250) or "please look at this mail."))
     if v["kind"] == "collaboration" and v["questions"]:
         body.append("Questions put to the sender: " + " | ".join(sanitise(q, 120) for q in v["questions"]))
     body += lines

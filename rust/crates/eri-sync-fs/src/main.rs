@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `eri-sync`: keep ONE local folder in step with a space of a running eri-files-server.
 //!
-//!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
+//! Every command takes `--state-dir S`: the sync's own files (database, status, lock, trash, uploads) live there and the folder
+//! holds nothing of ours; the folder is recognised by an identity record (volume, inode) instead of a `.eri-root` file.
+//!
+//!     eri-sync init   --dir D --url https://host:8795 --space NAME --token-file F | --token-keychain-account A [--token-keychain-service S] [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
+//!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
+//!                                                                        [--direction two-way|upload-only|download-only]
+//!                                                                        [--folder PATH]   sync only that folder of the space (e.g. "Inbox/Downloads")
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
 //!     eri-sync status --dir D [--json]                                   quarantined files and the journal position; `--json`
 //!                                                                        prints `.eri-sync/status.json` (the shell's contract)
+//!     eri-sync rebind  --dir D --state-dir S                             accept the folder as it is now as the one S belongs to
 //!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
 //! `--confirm-mass-delete`.
 
-use eri_sync_fs::app::{Config, Session, init, load_config, read_status, wait};
+use eri_sync_core::ignore::DEFAULT_IGNORE;
+use eri_sync_fs::app::{
+    Config, KeychainRef, Place, Session, init, keychain_token, load_config, read_status, rebind,
+    resolve_folder, wait,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -28,45 +39,113 @@ fn flag(a: &[String], k: &str) -> bool {
     a.iter().any(|x| x == &format!("--{k}"))
 }
 
+/// `--ignore a,b` replaces the default ignore list; `--ignore-add a,b` adds to it; `--no-ignore` ignores nothing.
+fn ignore_arg(a: &[String]) -> Option<Vec<String>> {
+    let list = |v: String| {
+        v.split(',')
+            .map(|p| p.trim().to_owned())
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+    };
+    if flag(a, "no-ignore") {
+        return Some(Vec::new());
+    }
+    let extra = arg(a, "ignore-add").map(list);
+    match (arg(a, "ignore").map(list), extra) {
+        (None, None) => None,
+        (Some(l), None) => Some(l),
+        (base, Some(x)) => {
+            let mut l =
+                base.unwrap_or_else(|| DEFAULT_IGNORE.iter().map(|s| (*s).to_owned()).collect());
+            l.extend(x);
+            Some(l)
+        }
+    }
+}
+
 fn dir(a: &[String]) -> Result<PathBuf, String> {
     arg(a, "dir")
         .map(PathBuf::from)
         .ok_or_else(|| "--dir is required".into())
 }
 
+/// The folder and where its sync state lives: `--state-dir S` keeps everything outside the folder, otherwise it is
+/// `<dir>/.eri-sync`.
+fn place(a: &[String]) -> Result<Place, String> {
+    let d = dir(a)?;
+    let s = arg(a, "state-dir").map(PathBuf::from);
+    Ok(Place::new(&d, s.as_deref()))
+}
+
 fn run(a: &[String]) -> Result<ExitCode, String> {
     let cmd = a.first().map_or("", String::as_str);
     match cmd {
         "init" => {
-            let d = dir(a)?;
-            let token = std::fs::read_to_string(arg(a, "token-file").ok_or(
-                "--token-file is required (the token is never taken from the command line)",
-            )?)
-            .map_err(|e| e.to_string())?
-            .trim()
-            .to_owned();
+            let p = place(a)?;
+            let keychain = arg(a, "token-keychain-account").map(|account| KeychainRef {
+                service: arg(a, "token-keychain-service").unwrap_or_else(|| "ERI Files".into()),
+                account,
+            });
+            let token = match &keychain {
+                // the secret stays in the Keychain: the file holds only where to find it (and it must be readable now)
+                Some(r) => {
+                    keychain_token(r)?;
+                    String::new()
+                }
+                None => std::fs::read_to_string(arg(a, "token-file").ok_or(
+                    "--token-file is required (the token is never taken from the command line)",
+                )?)
+                .map_err(|e| e.to_string())?
+                .trim()
+                .to_owned(),
+            };
             let device = arg(a, "device")
                 .unwrap_or_else(|| std::env::var("HOSTNAME").unwrap_or_else(|_| "device".into()));
+            let url = arg(a, "url").ok_or("--url is required")?;
+            if let Some(why) = eri_sync_fs::http::plain_http_refused(&url) {
+                return Err(why);
+            }
             let c = Config {
-                url: arg(a, "url").ok_or("--url is required")?,
+                url,
                 space: arg(a, "space").ok_or("--space is required")?,
                 token,
+                token_keychain: keychain,
                 device,
                 first_sync: flag(a, "adopt"),
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
                 ca_file: arg(a, "ca-file"),
+                ignore: ignore_arg(a),
+                settle_secs: arg(a, "settle-secs").and_then(|v| v.parse().ok()),
+                folder: arg(a, "folder"),
+                folder_id: None,
+                direction: arg(a, "direction"),
             };
-            init(&d, &c)?;
+            c.direction()?; // refuse an unknown word at setup
+            let mut c = c;
+            let ca = c
+                .ca_file
+                .as_ref()
+                .map(std::fs::read)
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            resolve_folder(&mut c, ca.as_deref())?;
+            init(&p, &c)?;
+            let st = if p.external {
+                format!(" --state-dir {}", p.area.display())
+            } else {
+                String::new()
+            };
             println!(
-                "{} is ready; run `eri-sync once --dir {}`",
-                d.display(),
-                d.display()
+                "{} is ready; run `eri-sync once --dir {}{st}`",
+                p.dir.display(),
+                p.dir.display()
             );
             Ok(ExitCode::SUCCESS)
         }
         "once" | "watch" => {
-            let d = dir(a)?;
-            let mut s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
+            let p = place(a)?;
+            let d = p.dir.clone();
+            let mut s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
             let rounds = arg(a, "rounds").and_then(|v| v.parse().ok()).unwrap_or(40);
             if cmd == "watch" {
                 let every = arg(a, "interval")
@@ -83,7 +162,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 };
                 loop {
                     if s.take_reopen() {
-                        s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
+                        s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
                     }
                     match s.sync_once(rounds) {
                         Ok(o) if o.last.net_error => {
@@ -140,8 +219,8 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             }))
         }
         "status" if flag(a, "json") => {
-            let d = dir(a)?;
-            let st = read_status(&d).unwrap_or_default();
+            let p = place(a)?;
+            let st = read_status(&p.area).unwrap_or_default();
             let st = if st.version == 0 {
                 eri_sync_fs::app::StatusFile {
                     version: 1,
@@ -155,9 +234,9 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "status" => {
-            let d = dir(a)?;
-            let s = Session::open(&d, false)?;
-            let c = load_config(&d)?;
+            let p = place(a)?;
+            let s = Session::open(&p, false)?;
+            let c = load_config(&p.area)?;
             println!(
                 "space {} at {} (device {}), cursor {:?}, {} items known",
                 c.space,
@@ -171,10 +250,19 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "rebind" => {
+            let p = place(a)?;
+            rebind(&p)?;
+            println!(
+                "{} is now the folder this state belongs to",
+                p.dir.display()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         "release" => {
-            let d = dir(a)?;
+            let p = place(a)?;
             let path = a.last().cloned().ok_or("PATH is required")?;
-            let mut s = Session::open(&d, false)?;
+            let mut s = Session::open(&p, false)?;
             if s.release(&path)? {
                 println!("released {path}: the next sync uploads it");
                 Ok(ExitCode::SUCCESS)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
-import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
+import { t, n, has, applyStatic, mountLanguagePicker, setAssistantName } from './i18n.js';
 import * as SS from './space-state.js';
 import { initSpaces, spaceName, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
@@ -767,9 +767,11 @@ renderNavs();
 // dock must not weigh on startup for people who never open it.
 import('./dock.js').then(m => m.initDock()).catch(e => console.error('dock:', e));
 // The name on the dock button: the server decides it, not the markup.
-import('./assistant.js').then(m => m.assistantName()).then(name => {
+import('./assistant.js').then(m => m.assistantName().then(name => ({ name, label: m.isolateName(name) }))).then(({ name, label }) => {
+  setAssistantName(name); // plain name: setAssistantName isolates it; t() fills `{assistantName}`
+  if (name !== 'ERI') { applyStatic(); renderNavs(); } // strings drawn before the name was known
   const el = document.getElementById('dock-btn-name');
-  if (el) el.textContent = name;
+  if (el) el.textContent = name === 'ERI' ? name : label;
 }).catch(() => {});
 /**
  * Start-up of the shell for the project spaces. There is no «Modalità Lavoro»

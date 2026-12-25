@@ -865,10 +865,15 @@ impl Store {
 
     /// Trash of a space, newest first: (id, original path, size, is_dir, ts).
     pub fn trash_list(&self, space: i64) -> Result<Vec<TrashRow>> {
+        self.trash_page(space, i64::MAX, 0)
+    }
+
+    /// One page of the trash, newest first. `limit` rows after skipping `offset`.
+    pub fn trash_page(&self, space: i64, limit: i64, offset: i64) -> Result<Vec<TrashRow>> {
         self.read(|c| {
-            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC")?;
+            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC LIMIT ?2 OFFSET ?3")?;
             let v = st
-                .query_map([space], |r| {
+                .query_map(params![space, limit.max(0), offset.max(0)], |r| {
                     Ok((
                         r.get(0)?,
                         r.get(1)?,
@@ -1177,6 +1182,25 @@ pub(crate) mod tests {
         assert_eq!(s.upload_headroom(&sp, 0, 5000, 0).unwrap(), 0);
         // a file that is replaced hands its size back
         assert_eq!(s.upload_headroom(&sp, 300, 0, 0).unwrap(), 1000);
+    }
+
+    #[test]
+    fn a_write_waits_for_another_connection_that_holds_the_write_lock() {
+        // another process (a CLI snapshot, a second tool) holds the write lock for a moment: the store waits, it does not fail
+        let (base, s, sp) = mk();
+        let other = rusqlite::Connection::open(base.join(".eri").join("meta.sqlite")).unwrap();
+        other.execute_batch("PRAGMA busy_timeout=5000").unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let h = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        let t = std::time::Instant::now();
+        put(&s, &sp, "waited", b"x", &Base::Any).unwrap();
+        assert!(t.elapsed() >= std::time::Duration::from_millis(300));
+        h.join().unwrap();
+        // and a reader is never blocked by a writer in the middle of a transaction
+        assert!(s.lookup(sp.id, &rel("waited")).unwrap().is_some());
     }
 
     #[test]
