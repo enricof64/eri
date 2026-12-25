@@ -15,8 +15,6 @@ brain-assist/assist/code/cli_work.py::ERI work
 brain-assist/assist/code/texts.py::This ticket comes from ERI's weekly review: fix
 brain-assist/assist/mail_card.py::ERI could not rewrite it: try again
 brain-assist/assist/mail_card.py::ERI is not available right now: try again
-brain-assist/assist/news/edition.py::You are ERI and you edit «ERI News», {name}'s pe
-brain-assist/assist/news/rank.py::You are ERI's news filter for {name}. You receiv
 brain-assist/assist/proactive/engine.py::You are the first-pass operator of {name}'s home
 brain-assist/assist/proactive/engine.py::rinviato: ERI sta rispondendo a una persona
 brain-assist/assist/proactive/handoff.py::Already done by ERI:
@@ -38,4 +36,3 @@ brain-assist/assist/tickets/inbox.py::» through ERI. Assigned for investigation
 brain-assist/assist/tickets/report.py::ERI
 brain-assist/assist/tickets/report.py::» through ERI (
 brain-assist/assist/work_status.py::ERI
-brain-assist/assist/work_status.py::You are ERI. Write the status of a work project
