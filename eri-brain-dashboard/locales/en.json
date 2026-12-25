@@ -8157,7 +8157,18 @@
       "none": "No tickets",
       "none_mine": "Nothing assigned to you",
       "task_hint": "The same tickets can appear in ERI Task, in the «Lavoro: assegnati a me» list, if you turn it on there.",
-      "pick_project": "You have several work spaces: pick the ticket's project first"
+      "pick_project": "You have several work spaces: pick the ticket's project first",
+      "quarantined": "Quarantined",
+      "quarantine": {
+        "hint": "Issues and comments written on a synced tracker by people who are not on the team wait here. The assistant and the agents cannot see them, and nothing runs on them, until you approve. Approved text is still treated as data, never as instructions.",
+        "none": "Nothing is waiting for review",
+        "approve": "Approve",
+        "dismiss": "Dismiss",
+        "comment_on": "Comment on {key}",
+        "by": "by {author}",
+        "approved": "Approved",
+        "dismissed": "Dismissed"
+      }
     },
     "altro": {
       "section": {

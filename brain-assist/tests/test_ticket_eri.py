@@ -486,3 +486,17 @@ def test_constants_match_brain_core():
     from assist.tickets import eri_work
     assert eri_work.ERI == tk.ERI_ACTOR
     assert eri_work.CLOSED_CATEGORIES == tk.CLOSED_CATEGORIES
+
+
+def test_eri_never_starts_work_on_a_quarantined_ticket(client, world, tickets, fake):  # noqa: F811
+    """Held external tracker text (0043): the start is refused when the server answers with its stub, and
+    nothing is created, assigned or commented."""
+    stub = {"quarantined": True, "ref": "ACME-1",
+            "message": "quarantined external ticket, approve it in the dashboard"}
+    for ref in (TID, "ACME-1"):
+        fake.routes[f"GET {BASE}/tickets/{ref}"] = lambda req: httpx.Response(200, json=stub)
+    before = len(tickets.calls)
+    r = client.post(_url(), headers=H("bob"), json={"plan": False})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "tickets.quarantined", r.text
+    assert [c for c in tickets.calls[before:] if c[0] != "GET"] == []
+    assert world["runner"].of("POST", "/sessions") == []

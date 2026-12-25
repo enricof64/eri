@@ -6,21 +6,26 @@ import json
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 
-from .common import OUTBOX, TRASH, _iso, _live
-from .rows import _COMMENT_COLS, _comment
+from .common import OUTBOX, QUARANTINE, TRASH, _iso, _live, _visible
+from .rows import _comment, _comment_cols
 
 
 class _TicketThread:
     """Comments, links, events and attachment metadata of a ticket."""
 
     # -- comments -------------------------------------------------------------------
-    def comments(self, ticket_id: str) -> List[Dict[str, Any]]:
+    def comments(self, ticket_id: str, quarantined: str = "hide") -> List[Dict[str, Any]]:
+        """`quarantined`: ``hide`` (the default: what an agent may read) leaves out the
+        quarantined comments; ``show`` is the owner's review view — the pending ones are
+        listed (flagged), the dismissed ones stay hidden."""
+        cond = _visible("c") if quarantined != "show" or not QUARANTINE["on"] else \
+            " AND (c.quarantine IS NULL OR c.quarantine = 'pending')"
         return [_comment(r) for r in self._q(
-            f"SELECT {_COMMENT_COLS} FROM brain_ticket_comments c WHERE ticket_id=%s" + _live("c") +
+            f"SELECT {_comment_cols()} FROM brain_ticket_comments c WHERE ticket_id=%s" + _live("c") + cond +
             " ORDER BY created_at, id", (ticket_id,))]
 
     def get_comment(self, ticket_id: str, comment_id: str) -> Optional[Dict[str, Any]]:
-        r = self._q(f"SELECT {_COMMENT_COLS} FROM brain_ticket_comments c WHERE ticket_id=%s AND id=%s"
+        r = self._q(f"SELECT {_comment_cols()} FROM brain_ticket_comments c WHERE ticket_id=%s AND id=%s"
                     + _live("c"), (ticket_id, comment_id), one=True)
         return _comment(r) if r else None
 
@@ -119,7 +124,7 @@ class _TicketThread:
         r = self._q(f"SELECT {self._ATT}, t.project_id FROM brain_ticket_attachments a "
                     "JOIN brain_tickets t ON t.id = a.ticket_id "
                     "JOIN brain_projects p ON p.id = t.project_id "
-                    "WHERE p.space_id=%s AND a.id=%s" + _live() + self._att_live(),
+                    "WHERE p.space_id=%s AND a.id=%s" + _live() + _visible() + self._att_live(),
                     (space_id, att_id), one=True)
         if not r:
             return None

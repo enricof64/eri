@@ -93,6 +93,8 @@ from ticketing.common import (  # noqa: F401
     GOALS_VERSION,
     BOARD,
     BOARD_VERSION,
+    QUARANTINE,
+    QUARANTINE_VERSION,
     trash_retention_days,
     _live,
     _flag,
@@ -114,6 +116,7 @@ from ticketing.schema import (  # noqa: F401
     _GOALS_PROBE,
     ensure_goals_schema,
     ensure_board_schema,
+    ensure_quarantine_columns,
 )
 from ticketing.rows import (  # noqa: F401
     TICKET_FIELDS,
@@ -160,6 +163,9 @@ import spaces as _sp_api
 
 
 # ── The router ───────────────────────────────────────────────────────────────
+
+QUARANTINED_MSG = "quarantined external ticket, approve it in the dashboard"
+
 
 def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
     """Routes/helpers of make_router(): ticket-service helpers shared by every area. Names come from `ns` (see make_router)."""
@@ -212,7 +218,15 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
             return None
         return sorted(p for p in ms.projects if sp.can(ms, sp.C_TICKETS_READ, p))
 
-    def ticket(s, ms, ref: str) -> Dict[str, Any]:
+    #: who may read a quarantined item: a person at the web door — never an agent: not the internal
+    #: router (brain-assist acts AS the person, for ERI, the tools and the MCP agents), not a
+    #: space-bound token, not an MCP token.
+    REVIEW_VIA = ("oidc", "lan", "app-login")
+
+    def may_review(act) -> bool:
+        return (not internal) and not getattr(act, "bound_space", "") and via(act) in REVIEW_VIA
+
+    def ticket(s, ms, ref: str, act=None) -> Dict[str, Any]:
         try:
             r = tk.parse_ref(ref)
         except tk.TicketError as e:
@@ -225,6 +239,9 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
             t = st.get_ticket_by_key(s["id"], r.project_key, r.number)
         if not t or not sp.can(ms, sp.C_TICKETS_READ, t["project_id"]):
             raise _err(404, "tickets.not_found", "ticket not found")
+        if t.get("quarantine") and (act is None or not may_review(act)):
+            # held external tracker text: an agent neither reads nor writes it (0043)
+            raise _err(403, "tickets.quarantined", QUARANTINED_MSG)
         return t
 
     def check_assignee(s, pid: str, value: Any, act) -> Optional[str]:
@@ -296,6 +313,8 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
             out.pop("goal_id", None)
         if BOARD["on"]:                                    # SPEC §778.3
             out["rank"] = t.get("rank")
+        if QUARANTINE["on"]:
+            out["quarantine"] = t.get("quarantine")
         return out
 
     def comment_view(c: Mapping[str, Any], act) -> Dict[str, Any]:
@@ -305,7 +324,8 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
         st = get_store()
         pid = t["project_id"]
         out = {**view(t),
-                "comments": [comment_view(c, act) for c in st.comments(t["id"])],
+                "comments": [comment_view(c, act) for c in st.comments(
+                    t["id"], "show" if may_review(act) else "hide")],
                 "links": st.links(t["id"]),
                 "attachments": st.attachments(t["id"]),
                 "can": {"edit": sp.can(ms, sp.C_TICKETS_WRITE, pid),
@@ -341,12 +361,14 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
             return fn(*a, **kw)
         except tk.TicketError as e:
             raise _from(e)
+    ns.may_review = may_review
     ns.check_assignee, ns.check_goal, ns.check_parent, ns.clean, ns.comment_view, ns.enabled, ns.ensure, ns.ev, ns.full, ns.handoff_on, ns.load, ns.project, ns.readable_projects, ns.ticket, ns.via, ns.view = check_assignee, check_goal, check_parent, clean, comment_view, enabled, ensure, ev, full, handoff_on, load, project, readable_projects, ticket, via, view
 
 
 def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
     """Routes/helpers of make_router(): ticket list/create/feed/my-work/get/patch/transition/delete. Names come from `ns` (see make_router)."""
     B, any_actor, check_assignee, check_goal, check_parent, clean, enabled, ensure, env, ev, full, get_space_store, get_store, load, project, readable_projects, router, space_audit, ticket, view = ns.B, ns.any_actor, ns.check_assignee, ns.check_goal, ns.check_parent, ns.clean, ns.enabled, ns.ensure, ns.env, ns.ev, ns.full, ns.get_space_store, ns.get_store, ns.load, ns.project, ns.readable_projects, ns.router, ns.space_audit, ns.ticket, ns.view
+    may_review = ns.may_review
 
     # -- list ----------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets")
@@ -358,10 +380,15 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
                      q: Optional[str] = Query(default=None, max_length=200),
                      updated_since: Optional[str] = None, limit: int = 50,
                      open_q: Optional[bool] = Query(default=None, alias="open"),
+                     quarantine: Optional[str] = None,
                      cursor: Optional[str] = None, act=Depends(any_actor)):
         s, ms = load(space_id, act)
         allowed = readable_projects(s, ms)
         f: Dict[str, Any] = {}
+        if quarantine == "only":
+            if not may_review(act):
+                raise _err(403, "tickets.quarantine_review", "only a person at the dashboard reviews quarantined items")
+            f["quarantine"] = "only"
         if project_q:
             f["project_id"] = project(s, ms, project_q)["id"]
         if status:
@@ -506,6 +533,12 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
                                    "urgent": sum(1 for t in assigned if t["priority"] == "urgent"),
                                    "due_soon": len(due), "in_review": len(review[:WORK_LIST_MAX]),
                                    "more": len(assigned) > WORK_LIST_MAX or len(review) > WORK_LIST_MAX},
+                        # a count, and only for who may review: the people with the right to delete
+                        **({"quarantined": st.quarantine_count(s["id"], [
+                            p for p in (allowed if allowed is not None else
+                                        [x["id"] for x in get_space_store().list_projects(s["id"])])
+                            if sp.can(ms, sp.C_TICKETS_DELETE, p)])}
+                           if QUARANTINE["on"] else {}),
                         "assigned": [brief(t) for t in assigned[:WORK_LIST_MAX]],
                         "due_soon": [brief(t) for t in due[:WORK_LIST_MAX]],
                         "in_review": [brief(t) for t in review[:WORK_LIST_MAX]]})
@@ -522,7 +555,14 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
     @router.get(B + "/spaces/{space_id}/tickets/{ref}")
     def get_ticket(space_id: str, ref: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        return full(s, ms, ticket(s, ms, ref), act)
+        try:
+            t = ticket(s, ms, ref, act)
+        except HTTPException as e:
+            # a quarantined ticket read by an agent: a stub that says so, nothing of its text
+            if (e.headers or {}).get("X-Error-Code") != "tickets.quarantined":
+                raise
+            return {"quarantined": True, "ref": str(ref)[:60], "message": QUARANTINED_MSG}
+        return full(s, ms, t, act)
 
     def apply_change(s, ms, t, act, version: Optional[int], changes: Dict[str, Any], kind: str):
         pid = t["project_id"]
@@ -551,7 +591,7 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
                      if_match: Optional[str] = Header(default=None, alias="If-Match"),
                      act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         pid = t["project_id"]
         ensure(ms, sp.C_TICKETS_WRITE, pid)
         version = _version(if_match, req.version)
@@ -601,7 +641,7 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
                    if_match: Optional[str] = Header(default=None, alias="If-Match"),
                    act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_TICKETS_WRITE, t["project_id"])
         stt = clean(tk.find_status, get_store().workflow(t["project_id"]), req.status)
         return apply_change(s, ms, t, act, _version(if_match, req.version),
@@ -613,7 +653,7 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
         a database without 0011). A synced ticket's remote issue is never
         touched; its mapping stays, so a restore resumes the sync."""
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_TICKETS_DELETE, t["project_id"])
         key = tk.ticket_key(t.get("project_key"), t["number"])
         if not TRASH["on"]:
@@ -631,20 +671,22 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
 def _register_comments(router: APIRouter, ns: SimpleNamespace) -> None:
     """Routes/helpers of make_router(): ticket comments. Names come from `ns` (see make_router)."""
     B, any_actor, clean, comment_view, ensure, env, ev, get_store, internal, load, router, ticket, via = ns.B, ns.any_actor, ns.clean, ns.comment_view, ns.ensure, ns.env, ns.ev, ns.get_store, ns.internal, ns.load, ns.router, ns.ticket, ns.via
+    may_review = ns.may_review
 
     # -- comments ---------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/comments")
     def list_comments(space_id: str, ref: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_COMMENTS_READ, t["project_id"])
         return {"ticket_id": t["id"],
-                "comments": [comment_view(c, act) for c in get_store().comments(t["id"])]}
+                "comments": [comment_view(c, act) for c in get_store().comments(
+                    t["id"], "show" if may_review(act) else "hide")]}
 
     @router.post(B + "/spaces/{space_id}/tickets/{ref}/comments", status_code=201)
     def add_comment(space_id: str, ref: str, req: CommentBody, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_COMMENTS_WRITE, t["project_id"])
         author = act.user_id
         if req.as_eri:
@@ -670,7 +712,7 @@ def _register_comments(router: APIRouter, ns: SimpleNamespace) -> None:
     def edit_comment(space_id: str, ref: str, comment_id: str, req: CommentBody,
                      act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_COMMENTS_WRITE, t["project_id"])
         c = find_comment(t, comment_id)
         if c["author"] != act.user_id:
@@ -683,7 +725,7 @@ def _register_comments(router: APIRouter, ns: SimpleNamespace) -> None:
     @router.delete(B + "/spaces/{space_id}/tickets/{ref}/comments/{comment_id}")
     def delete_comment(space_id: str, ref: str, comment_id: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         c = find_comment(t, comment_id)
         if c["author"] == act.user_id:
             ensure(ms, sp.C_COMMENTS_DELETE_OWN, t["project_id"])
@@ -843,13 +885,13 @@ def _register_links(router: APIRouter, ns: SimpleNamespace) -> None:
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/links")
     def list_links(space_id: str, ref: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         return {"ticket_id": t["id"], "links": get_store().links(t["id"])}
 
     @router.post(B + "/spaces/{space_id}/tickets/{ref}/links", status_code=201)
     def add_link(space_id: str, ref: str, req: LinkBody, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_TICKETS_WRITE, t["project_id"])
         kind, r, rel = clean(tk.validate_link, req.kind, req.ref, req.relation)
         meta = req.meta or {}
@@ -871,7 +913,7 @@ def _register_links(router: APIRouter, ns: SimpleNamespace) -> None:
     def remove_link(space_id: str, ref: str, kind: str = Query(...), link_ref: str = Query(..., alias="ref"),
                     act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         ensure(ms, sp.C_TICKETS_WRITE, t["project_id"])
         if not get_store().remove_link(t["id"], kind, link_ref,
                                        ev(act, "unlink", {"kind": kind, "ref": link_ref},
@@ -884,7 +926,7 @@ def _register_links(router: APIRouter, ns: SimpleNamespace) -> None:
     def list_events(space_id: str, ref: str, after: int = 0, limit: int = 200,
                     act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         return {"ticket_id": t["id"],
                 "events": get_store().events(t["id"], max(0, int(after)), max(1, min(int(limit), 500)))}
 
@@ -937,7 +979,7 @@ def _register_assignments(router: APIRouter, ns: SimpleNamespace) -> None:
         def create_assignment(space_id: str, ref: str, req: HandoffBody, act=Depends(any_actor)):
             need_handoff()
             s, ms = load(space_id, act)
-            t = ticket(s, ms, ref)
+            t = ticket(s, ms, ref, act)
             ensure(ms, sp.C_TICKETS_WRITE, t["project_id"])
             if t.get("status_category") in tk.CLOSED_CATEGORIES:
                 raise _err(409, "handoff.ticket_closed", "the ticket is closed")
@@ -999,7 +1041,7 @@ def _register_assignments(router: APIRouter, ns: SimpleNamespace) -> None:
     def ticket_assignments(space_id: str, ref: str, act=Depends(any_actor)):
         need_handoff()
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         rows = get_store().ticket_assignments(t["id"])
         return {"ticket_id": t["id"], "assignments": [hview(r) for r in rows],
                 "tree": [_tree_view(n) for n in asg.nest(rows)]}
@@ -1081,7 +1123,7 @@ def _register_attachments(router: APIRouter, ns: SimpleNamespace) -> None:
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/attachments")
     def list_attachments(space_id: str, ref: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
-        t = ticket(s, ms, ref)
+        t = ticket(s, ms, ref, act)
         return {"ticket_id": t["id"], "attachments": get_store().attachments(t["id"])}
 
     @router.get(B + "/spaces/{space_id}/attachments/{att_id}")
@@ -1098,7 +1140,7 @@ def _register_attachments(router: APIRouter, ns: SimpleNamespace) -> None:
         @router.post(B + "/spaces/{space_id}/tickets/{ref}/attachments", status_code=201)
         def add_attachment(space_id: str, ref: str, req: AttachmentBody, act=Depends(any_actor)):
             s, ms = load(space_id, act)
-            t = ticket(s, ms, ref)
+            t = ticket(s, ms, ref, act)
             cid = (req.comment_id or "").strip() or None
             if cid:
                 ensure(ms, sp.C_COMMENTS_WRITE, t["project_id"])
@@ -1298,6 +1340,73 @@ def _register_goals(router: APIRouter, ns: SimpleNamespace) -> None:
         return {"status": "deleted", "id": goal_id}
 
 
+def _register_quarantine(router: APIRouter, ns: SimpleNamespace) -> None:
+    """The owner's review of quarantined external tracker text (0043): list, approve, dismiss.
+    Registered ONLY on the public router and refused to every agent door: an agent never
+    approves its own input."""
+    if ns.internal:
+        return
+    B, any_actor, ensure, ev, get_store, load, may_review, readable_projects, space_audit = (
+        ns.B, ns.any_actor, ns.ensure, ns.ev, ns.get_store, ns.load, ns.may_review,
+        ns.readable_projects, ns.space_audit)
+
+    def need(act) -> None:
+        if not QUARANTINE["on"]:
+            raise _err(503, "quarantine.unavailable", "the quarantine needs migration 0043")
+        if not may_review(act):
+            raise _err(403, "tickets.quarantine_review",
+                       "only a person at the dashboard reviews quarantined items")
+
+    @router.get(B + "/spaces/{space_id}/quarantine")
+    def list_quarantine(space_id: str, act=Depends(any_actor)):
+        s, ms = load(space_id, act)
+        need(act)
+        allowed = readable_projects(s, ms)
+        got = get_store().quarantine_pending(s["id"], allowed)
+        tickets = [t for t in got["tickets"] if sp.can(ms, sp.C_TICKETS_DELETE, t["project_id"])]
+        comments = [c for c in got["comments"] if sp.can(ms, sp.C_TICKETS_DELETE, c["project_id"])]
+        def card(t):
+            return {**{k: t.get(k) for k in ("id", "number", "title", "body", "labels",
+                                              "reporter_external", "origin", "created_at")},
+                    "key": tk.ticket_key(t.get("project_key"), t["number"]), "project_id": t["project_id"],
+                    "comments": [{"id": c["id"], "author_external": c.get("author_external"),
+                                  "body": c["body"], "created_at": c["created_at"]}
+                                 for c in get_store().comments(t["id"], "show")]}
+        return {"space_id": s["id"], "count": len(tickets) + len(comments),
+                "tickets": [card(t) for t in tickets], "comments": comments}
+
+    def act_on(space_id: str, item_id: str, state: Optional[str], act, audit: str):
+        s, ms = load(space_id, act)
+        need(act)
+        st = get_store()
+        if item_id.startswith(tk.COMMENT_PREFIX):
+            got = st.quarantine_pending(s["id"], readable_projects(s, ms), comment_id=item_id)
+            c = next((x for x in got["comments"] if x["id"] == item_id), None)
+            if c is None:
+                raise _err(404, "quarantine.not_found", "nothing pending with this id")
+            ensure(ms, sp.C_TICKETS_DELETE, c["project_id"])
+            kind, pid, tid = "comment", c["project_id"], c["ticket_id"]
+        else:
+            t = st.get_ticket(s["id"], item_id) if tk.is_ticket_id(item_id) else None
+            if t is None or t.get("quarantine") != "pending" or not sp.can(ms, sp.C_TICKETS_READ, t["project_id"]):
+                raise _err(404, "quarantine.not_found", "nothing pending with this id")
+            ensure(ms, sp.C_TICKETS_DELETE, t["project_id"])
+            kind, pid, tid = "ticket", t["project_id"], t["id"]
+        diff = {"comment_id": item_id} if kind == "comment" else {}
+        if not st.set_quarantine(kind, item_id, state, ev(act, audit, diff, ticket_id=tid, project_id=pid)):
+            raise _err(404, "quarantine.not_found", "nothing pending with this id")
+        space_audit(s["id"], act, "ticket." + audit, item_id, project=pid)
+        return {"status": "approved" if state is None else "dismissed", "id": item_id}
+
+    @router.post(B + "/spaces/{space_id}/quarantine/{item_id}/approve")
+    def approve(space_id: str, item_id: str, act=Depends(any_actor)):
+        return act_on(space_id, item_id, None, act, "quarantine_approve")
+
+    @router.post(B + "/spaces/{space_id}/quarantine/{item_id}/dismiss")
+    def dismiss(space_id: str, item_id: str, act=Depends(any_actor)):
+        return act_on(space_id, item_id, "dismissed", act, "quarantine_dismiss")
+
+
 def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], Any], any_actor,
                 spaces_router, env: Optional[Mapping[str, str]] = None,
                 internal: bool = False) -> APIRouter:
@@ -1325,6 +1434,7 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
     _register_attachments(router, ns)
     _register_workflow(router, ns)
     _register_goals(router, ns)
+    _register_quarantine(router, ns)
     from ticketing import board_routes
     board_routes.register(router, ns)
     return router

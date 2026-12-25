@@ -39,10 +39,11 @@ CID = "c0nn5ync0001"
 
 
 def _issue(n, *, state="open", updated="2026-10-10T10:00:00Z", pr=False, comments=0, closed=None,
-           labels=("bug",), author="outsider"):
+           labels=("bug",), author="outsider", assoc=None, utype="User"):
     d = {"id": 1000 + n, "node_id": f"I_{n}", "number": n, "html_url": f"{REPO}/issues/{n}",
          "title": f"Issue {n}", "body": "Corpo", "state": state, "state_reason": None,
-         "labels": [{"name": x} for x in labels], "assignees": [], "user": {"login": author},
+         "labels": [{"name": x} for x in labels], "assignees": [], "user": {"login": author, "type": utype},
+         **({"author_association": assoc} if assoc else {}),
          "created_at": "2026-09-01T10:00:00Z", "updated_at": updated, "closed_at": closed,
          "comments": comments}
     if pr:
@@ -50,9 +51,10 @@ def _issue(n, *, state="open", updated="2026-10-10T10:00:00Z", pr=False, comment
     return d
 
 
-def _comment(cid, n, updated="2026-10-10T11:00:00Z"):
+def _comment(cid, n, updated="2026-10-10T11:00:00Z", assoc="COLLABORATOR", login="octobob", utype="User"):
     return {"id": cid, "node_id": f"IC_{cid}", "issue_url": f"https://api.github.test/repos/acme-care/app/issues/{n}",
-            "user": {"login": "octobob"}, "body": f"Commento {cid}", "created_at": updated, "updated_at": updated}
+            "user": {"login": login, "type": utype}, "body": f"Commento {cid}", "created_at": updated,
+            "updated_at": updated, **({"author_association": assoc} if assoc else {})}
 
 
 def _ctx(user):
@@ -161,6 +163,27 @@ def test_github_pages_skip_nothing_but_mark_prs(world):
     assert first[3]["x-github-api-version"] == "2022-11-28"
 
 
+def test_github_carries_the_authors_association_and_account_type(world):
+    """The sync's trust gate (eri-brain-api) reads these two; the provider only passes them on."""
+    prov = GitHubProvider()
+    repo = prov.parse_ref(REPO)
+    cred = Credential("pat", TOKEN, "https://api.github.test")
+    world["gh_routes"](f"GET {API}/issues", lambda r: httpx.Response(200, json=[
+        _issue(1, author="maint", assoc="owner"), _issue(2, author="ci-bot[bot]", assoc="NONE", utype="Bot"),
+        _issue(3, author="someone", assoc=None)]))
+    items = _run(prov.changed_issues(cred, repo, None)).items
+    got = [(i.author, i.author_association, i.author_type) for i in items]
+    assert got == [("maint", "OWNER", "User"), ("ci-bot[bot]", "NONE", "Bot"), ("someone", None, "User")]
+    assert items[1].as_payload()["author_association"] == "NONE" and items[1].as_payload()["author_type"] == "Bot"
+    world["gh_routes"](f"GET {API}/issues/comments", lambda r: httpx.Response(200, json=[
+        _comment(5, 1, assoc="FIRST_TIME_CONTRIBUTOR", login="newbie"),
+        _comment(6, 1, assoc=None, login="x", utype="Bot")]))
+    cs = _run(prov.changed_comments(cred, repo, None)).items
+    assert [(c.author, c.author_association, c.author_type) for c in cs] == [
+        ("newbie", "FIRST_TIME_CONTRIBUTOR", "User"), ("x", None, "Bot")]
+    assert cs[0].as_payload()["author_association"] == "FIRST_TIME_CONTRIBUTOR"
+
+
 def test_github_304_and_errors_as_codes(world):
     prov, cred = GitHubProvider(), Credential("pat", TOKEN, "https://api.github.test")
     repo = prov.parse_ref(REPO)
@@ -225,7 +248,10 @@ def test_import_reads_open_and_recent_closed(world):
     a = world["applied"][0]
     assert a["project_id"] == PID and a["provider"] == "github" and a["repo_key"] == "github.com/acme-care/app"
     assert a["comments"] == [{"remote_id": "7", "author": "octobob", "body": "Commento 7",
-                              "created_at": "2026-10-10T11:00:00Z", "updated_at": "2026-10-10T11:00:00Z"}]
+                              "created_at": "2026-10-10T11:00:00Z", "updated_at": "2026-10-10T11:00:00Z",
+                              "author_association": "COLLABORATOR", "author_type": "User"}]
+    # the issue's own author is carried too (no association given by the forge: None, never invented)
+    assert (a["issue"]["author_association"], a["issue"]["author_type"]) == (None, "User")
     st = world["states"][-1]
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
     assert st["cursors"] == {"issues_since": started, "comments_since": started}

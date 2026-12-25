@@ -124,7 +124,12 @@ async def _call(who: str, method: str, path: str, **kw) -> Any:
 
 
 async def _ticket(sid: str, ref: str, who: str) -> Dict[str, Any]:
-    return await _call(who, "GET", tclient.space_path(sid, "tickets", ref))
+    t = await _call(who, "GET", tclient.space_path(sid, "tickets", ref))
+    # held external tracker text (0043): ERI never starts, plans or closes work on it. The client
+    # already turns the server's stub into this error; the check stays as a belt and braces.
+    if t.get("quarantined") or t.get("quarantine"):
+        raise ApiError(403, "tickets.quarantined", tclient.QUARANTINED)
+    return t
 
 
 def _pid(t: Dict[str, Any]) -> str:
