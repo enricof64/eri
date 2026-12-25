@@ -13,7 +13,7 @@
  * soft ones (missing, extra, order) are counted and may only go down.
  */
 import { writeFileSync, existsSync } from 'node:fs';
-import { BASELINE_FILE, loadConfig, loadSrc, entryText, parseIcu, pluralCategories, readJson, serialize } from './i18n-lib.mjs';
+import { BASELINE_FILE, ASSISTANT_PLACEHOLDER, loadAssistantNameManifest, bareEriCount, loadConfig, loadSrc, entryText, parseIcu, pluralCategories, readJson, serialize } from './i18n-lib.mjs';
 
 const strict = process.argv.includes('--strict');
 const update = process.argv.includes('--update-baseline');
@@ -77,6 +77,30 @@ for (const lang of Object.keys(flat)) {
     if (na !== nb) hard('placeholder', lang, k, `en has {${na}}, ${lang} has {${nb}}`);
   }
   for (const k of baseKeys.keys()) if (!flat[lang].has(k)) problems.soft.missing++;
+}
+// Assistant name (speaker voice, see docs/dev/i18n-assistant-name.md).
+//  - a key tagged in i18n/assistant-name.json `speakerKeys` must carry {assistantName}
+//    in every language and no bare `ERI` (product / module names are masked);
+//  - a key that carries {assistantName} must be tagged (keeps the manifest honest);
+//  - any other key with a bare `ERI` must be declared `platformKeys` (ERI is the
+//    software: OAuth app name, `this ERI`, ...) or it is a new problem. Unconverted
+//    legacy keys are grandfathered by the baseline like every other hard problem.
+const an = loadAssistantNameManifest();
+for (const k of an.speakerKeys) if (!baseKeys.has(k)) hard('speaker-unknown', base, k, 'tagged speaker-voice but not in the base language');
+for (const [lang, m] of Object.entries(parsed)) {
+  for (const [k, p] of m) {
+    const text = flat[lang].get(k).text;
+    const bare = bareEriCount(text, an);
+    const has = Object.hasOwn(p.args, ASSISTANT_PLACEHOLDER);
+    if (an.speakerKeys.has(k)) {
+      if (!has) hard('speaker-voice', lang, k, `speaker-voice key lacks {${ASSISTANT_PLACEHOLDER}}`);
+      if (bare) hard('speaker-voice', lang, k, 'speaker-voice key still contains a bare ERI');
+    } else if (has) {
+      hard('speaker-untagged', lang, k, `uses {${ASSISTANT_PLACEHOLDER}} but is not in speakerKeys of i18n/assistant-name.json`);
+    } else if (bare && !an.platformKeys.has(k)) {
+      hard('bare-eri', lang, k, 'bare ERI: use {assistantName} if the assistant speaks, or list the key in platformKeys if it means the software');
+    }
+  }
 }
 // Safety domains must be fully translated for every published language.
 for (const [lang, cfg] of Object.entries(config.languages)) {

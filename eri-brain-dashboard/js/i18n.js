@@ -96,10 +96,40 @@ document.documentElement.lang = lang;
 const plurals = new Intl.PluralRules(lang);
 const warned = new Set();
 
+// ── the assistant's name ─────────────────────────────────────────────────────
+// ERI is the fixed name of the platform; the ASSISTANT has a per-user name.
+// Catalog strings in the assistant's voice carry `{assistantName}` and t() fills
+// it from here, so no call site has to pass it (an explicit `assistantName` var
+// still wins). The page sets it once the server has said what it is
+// (setAssistantName, from /v1/me); until then, and for everyone who did not
+// choose one, it is the product default and the text is byte-identical to the
+// old hand-written 'ERI'. Convention: docs/dev/i18n-assistant-name.md.
+export const DEFAULT_ASSISTANT_NAME = 'ERI';
+let assistantLabel = DEFAULT_ASSISTANT_NAME;
+
+/** Same alphabet the server accepts: letters, marks, digits, space, hyphen, apostrophes. */
+export function cleanAssistantName(raw) {
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '’-]/gu, '').trim().slice(0, 40);
+  return /\p{L}/u.test(s) ? s : '';
+}
+
+/**
+ * Set the name t() puts into `{assistantName}`. Anything but the default is
+ * wrapped in bidi isolates (FSI … PDI) so a right-to-left name cannot reorder the
+ * text around it. t() still returns plain text: in an HTML context keep writing
+ * escHtml(t(…)).
+ */
+export function setAssistantName(name) {
+  const c = cleanAssistantName(name);
+  assistantLabel = !c || c === DEFAULT_ASSISTANT_NAME ? DEFAULT_ASSISTANT_NAME : `\u2068${c}\u2069`;
+}
+
 function interpolate(str, vars) {
-  if (!vars) return str;
-  return str.replace(/\{(\w+)\}/g, (m, name) =>
-    Object.hasOwn(vars, name) ? String(vars[name]) : m);
+  if (!vars && !str.includes('{assistantName}')) return str;
+  return str.replace(/\{(\w+)\}/g, (m, name) => {
+    if (vars && Object.hasOwn(vars, name)) return String(vars[name]);
+    return name === 'assistantName' ? assistantLabel : m;
+  });
 }
 
 function lookup(key) {
