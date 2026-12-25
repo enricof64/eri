@@ -12473,6 +12473,20 @@
         "resume": "Resume",
         "used": "{size} used on the server",
         "perms": "What ERI may do on this account",
+        "aud": {
+          "only_you": "Only you",
+          "chat_read": "ERI Chat: read",
+          "chat_read_write": "ERI Chat: read + propose replies",
+          "plus_agents": "+ {n} agents"
+        },
+        "aud_hint": "Who besides you may use this mailbox. The assistant never sends or changes mail by itself.",
+        "mode_note": {
+          "store_unavailable": "The mail store is not available on this server, so this mailbox is read live.",
+          "store_key_missing": "The mail store has no key file, so this mailbox is read live.",
+          "store_key_invalid": "The mail store key file is not the right one, so this mailbox is read live.",
+          "full_later": "The full copy is not available yet: this mailbox is read live."
+        },
+        "live_note": "This mailbox is read live from the provider: nothing is copied to your server.",
         "perm": {
           "organise": "Organise (archive, trash, star, read)",
           "send": "Send",
@@ -12507,6 +12521,7 @@
         "file_delete": "Delete this archive",
         "file_delete_confirm": "Delete the archive «{name}» from ERI? The file you imported is not touched."
       },
+      "thread_truncated": "Only the most recent messages of this conversation are shown.",
       "rule": {
         "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
         "account": "Mailbox",
