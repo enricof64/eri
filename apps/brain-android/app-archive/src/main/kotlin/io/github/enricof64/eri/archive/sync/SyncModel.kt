@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.archive.sync
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.Json
+
+/** One folder of the phone paired with one space of ERI Files (spec 1000.8). The token is NOT here: it stays in the profile store. */
+data class SyncFolder(val dir: String, val space: String, val device: String)
+
+/** What the person chose for the sync folder (spec 1000.2, screen 9). Wi-Fi only is the default; nothing else is on by default. */
+data class SyncSettings(val wifiOnly: Boolean = true, val chargingOnly: Boolean = false)
+
+/** The system's answer to "may a pass run now?", for the three rules the person can see. */
+enum class RunDecision { RUN, WAIT_WIFI, WAIT_CHARGING, WAIT_BATTERY }
+
+object SyncRules {
+    /** Battery low always waits (no wake-ups to drain a phone); the other two follow the person's settings. */
+    fun mayRun(s: SyncSettings, unmetered: Boolean, connected: Boolean, charging: Boolean, batteryLow: Boolean): RunDecision = when {
+        batteryLow -> RunDecision.WAIT_BATTERY
+        s.wifiOnly && !unmetered -> RunDecision.WAIT_WIFI
+        !connected -> RunDecision.WAIT_WIFI
+        s.chargingOnly && !charging -> RunDecision.WAIT_CHARGING
+        else -> RunDecision.RUN
+    }
+
+    /** The config text for one pass (docs of `eri_sync.h`). [adopt]: the folder already holds files and they are the person's. */
+    fun passConfig(f: SyncFolder, url: String, token: String, adopt: Boolean, caFile: String? = null): String = buildJsonObject {
+        put("dir", f.dir)
+        put("url", url)
+        put("space", f.space)
+        put("token", token)
+        put("device", f.device)
+        put("adopt", adopt)
+        if (caFile != null) put("ca_file", caFile)
+    }.toString()
+}
+
+/** The states of a folder the engine reports (`status.state`), plus what only the app knows. */
+enum class SyncState {
+    NEVER, SYNCING, IDLE, WAITING, OFFLINE, REVOKED, ROOT_MISSING, NEEDS_CONFIRMATION, DISK_FULL,
+    /** This build has no engine library (a debug build without the native part). */
+    NO_ENGINE,
+    /** The engine refused to run (a bad config, another pass at work). */
+    ERROR;
+
+    companion object {
+        fun fromWire(w: String?): SyncState = when (w) {
+            "never" -> NEVER
+            "syncing" -> SYNCING
+            "idle" -> IDLE
+            "waiting" -> WAITING
+            "offline" -> OFFLINE
+            "revoked" -> REVOKED
+            "root_missing" -> ROOT_MISSING
+            "needs_confirmation" -> NEEDS_CONFIRMATION
+            "disk_full" -> DISK_FULL
+            else -> WAITING // a state this version does not know is "not done yet", never "in step"
+        }
+    }
+}
+
+/** What a pass left, in the app's terms. */
+data class PassResult(
+    val state: SyncState,
+    val converged: Boolean,
+    /** Files waiting for a person. */
+    val quarantined: Int = 0,
+    /** Files the engine will not touch (a name that cannot exist here). */
+    val blocked: Int = 0,
+    val errorCode: String? = null,
+    /** Unix seconds of the last time the folder was in step, null if never. */
+    val lastInStep: Long? = null,
+) {
+    /** Worth another pass soon (the job asks the system to retry), as opposed to done or needing the person. */
+    val retry: Boolean get() = state == SyncState.WAITING || state == SyncState.OFFLINE || state == SyncState.SYNCING || errorCode == "busy"
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** Reads the text of `eri_sync_pass` or `eri_sync_status`. Anything unreadable is an error result, never a crash. */
+        fun parse(text: String): PassResult {
+            val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                ?: return PassResult(SyncState.ERROR, false, errorCode = "unreadable")
+            root["error"]?.let { e ->
+                return PassResult(SyncState.ERROR, false, errorCode = (e as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull ?: "unknown")
+            }
+            val status = root["status"] as? JsonObject
+            fun count(k: String) = (status?.get(k) as? JsonArray)?.size ?: 0
+            return PassResult(
+                state = SyncState.fromWire(status?.get("state")?.jsonPrimitive?.contentOrNull),
+                converged = root["converged"]?.jsonPrimitive?.booleanOrNull ?: (status?.get("state")?.jsonPrimitive?.contentOrNull == "idle"),
+                quarantined = count("quarantined"),
+                blocked = count("blocked"),
+                lastInStep = (status?.get("last_in_step") as? JsonPrimitive)?.contentOrNull?.toLongOrNull(),
+            )
+        }
+    }
+}
+
+/** The engine, as the app sees it: text in, text out. The real one is the native library; tests use a fake. */
+interface SyncEngine {
+    /** False when the library is not in this build. */
+    val available: Boolean
+    fun runPass(configJson: String): String
+    fun readStatus(dir: String): String
+}
+
+/** Runs one pass and says what happened. Pure: the clock, the network and the token are the caller's. */
+class SyncRunner(private val engine: SyncEngine) {
+    fun run(f: SyncFolder, url: String, token: String, adopt: Boolean): PassResult {
+        if (!engine.available) return PassResult(SyncState.NO_ENGINE, false)
+        return PassResult.parse(engine.runPass(SyncRules.passConfig(f, url, token, adopt)))
+    }
+
+    fun status(f: SyncFolder): PassResult {
+        if (!engine.available) return PassResult(SyncState.NO_ENGINE, false)
+        return PassResult.parse(engine.readStatus(f.dir))
+    }
+}
+
+/** Where the Download folder is: the public Download directory of the primary volume. */
+object SyncPaths {
+    fun downloads(primaryRoot: String): String = primaryRoot.trimEnd('/') + "/Download"
+
+    /** How many files, and how many bytes, a folder holds (all levels, hidden ones included): what the first pass would send. */
+    fun summary(dir: java.io.File): Pair<Int, Long> {
+        var n = 0
+        var bytes = 0L
+        dir.walkTopDown().onEnter { it.name != ".eri-sync" }.filter { it.isFile }.forEach { n++; bytes += it.length() }
+        return n to bytes
+    }
+}

@@ -18,6 +18,7 @@ class ArchiveContainer(context: Context) {
     val http = brainHttpClient()
     val repository = BrainRepository(profiles, http)
     val roots = AndroidStorageRoots(context)
+    val sync = io.github.enricof64.eri.archive.sync.SyncStore(io.github.enricof64.eri.archive.sync.AndroidSyncPrefs(context))
 
     /** "Paste a token": a Files-only profile whose server IS the Files host and whose token is the `erif_` device token (checked by the screen first). */
     suspend fun addFilesTokenProfile(url: String, token: String) {
