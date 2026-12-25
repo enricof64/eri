@@ -117,6 +117,29 @@ Other variables: `ERI_SEARCH_KILL=1` starts the service switched off; `ERI_LOG_L
 The hosted providers have fixed hosts. Only the operator's file can name a URL; a request never can. A provider with an API
 key must be reached over https (plain http only for a loopback host).
 
+## Reading a page
+
+Searching returns addresses; reading a page is a separate chain used by `read_url` and deep research (brain-assist,
+`research_read.read_chain`). Every address is first checked to be public. Then, in order:
+
+1. a **plain fetch** (fast, no extra service);
+2. the **browser-grade readers** that are configured, for pages that need scripts: `FIRECRAWL_URL` (a self-hosted Firecrawl) and
+   `CRAWL4AI_URL` (a self-hosted Crawl4AI, `CRAWL4AI_API_TOKEN` if it asks for one, `CRAWL4AI_FILTER` `raw` by default or `fit`);
+   `WEB_READER` chooses: `auto` (every configured one, Firecrawl first, so a failure of one falls through to the other),
+   `firecrawl` or `crawl4ai` (only that one);
+3. the optional **last-resort reader** at `RESEARCH_READER_URL` (off by default; it sends the page address to that service, so name only one you run or trust).
+
+A reader that answers a short anti-bot notice instead of the page is treated as a failure and the chain goes on. A reader that
+fails with a retryable status is tried twice. The reason of every failed link is kept and shown when nothing could read the page,
+for example `crawl4ai_timeout`, `firecrawl_429`, `thin`. Crawl4AI has no search, so the search fallback stays with Firecrawl
+whatever `WEB_READER` says; `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays set. Contract: SPEC
+sections 929 and 948. Check: read a page that needs scripts and look at which reader the step timeline names.
+
+## Where the settings are today
+
+The gateway's behaviour is in its TOML file and the secrets in its environment (above). The assistant's own provider choice is in
+`WEB_SEARCH_PROVIDER`, `WEB_SEARCH_FALLBACK` and `WEB_SEARCH_CAPS` ([Web search](../install/web-search.md)). Nothing shows a key.
+
 ## Metrics
 
 `/metrics` has `eri_search_requests_total{consumer,provider,cached}`, `eri_search_cache_total{result}`,
