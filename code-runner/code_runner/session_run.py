@@ -138,6 +138,16 @@ class RunMixin:
             return False
         return bool(self.s.brain_mcp_in_sandbox or self.host_always(sess))
 
+    def _coding_scope(self, sess: Session, kid: bool) -> Optional[List[str]]:
+        """Project slugs the Coding MCP may be asked about in this run (None = the claim is not written). A host
+        project's session is outside the sandbox by design: `*`. Without a known project nothing is allowed."""
+        if not self.s.coding_scope:
+            return None
+        if not kid and self.host_always(sess):
+            return ["*"]
+        name = self.project_of(sess)
+        return [name] if name else []
+
     # ── the run loop ────────────────────────────────────────────────────────
     async def _docker_engine(self, sess: Session, run_no: int, model: str):
         cls = engines.engine_class(sess.engine)
@@ -164,6 +174,7 @@ class RunMixin:
         brain = self._sandbox_brain(sess, bool(kid))
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
                           registries=registries, mcp=remote_mcp, brain=brain and remote_mcp,
+                          scope=self._coding_scope(sess, bool(kid)) if remote_mcp else None,
                           routes=model_routes(run_models))
         # egress gateway regime: the session's token for the gateway (its own key; none for children, which get no
         # internet at all on that network)

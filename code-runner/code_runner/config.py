@@ -163,6 +163,8 @@ class Settings:
     # Brain MCP in sandbox sessions (docs/operate/code-brain-mcp.md). True = as always; False = only the sessions of
     # the host projects (CODE_HOST_PROJECTS) get it, every other session is written the Coding MCP alone
     brain_mcp_in_sandbox: bool = True
+    # Coding MCP scoped to the session's own project (docs/operate/code-coding-scope.md): the project goes into the token
+    coding_scope: bool = False
     pi_extra_dir: str = ""
     # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
     auto_max_wall_s: float = 0.0        # total agent time per session
@@ -372,6 +374,7 @@ class Settings:
             gateway_key=read_secret(e.get("CODE_GATEWAY_KEY_FILE", "")) or e.get("CODE_GATEWAY_KEY", ""),
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
+            coding_scope=e.get("CODE_CODING_MCP_SCOPE", "") in ("1", "true", "yes"),
             brain_mcp_in_sandbox=e.get("CODE_BRAIN_MCP_IN_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
             auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
