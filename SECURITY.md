@@ -52,6 +52,29 @@ Reports are most useful when they touch:
   ([how it is enforced](docs/dev/security.md#how-rest-auth-is-enforced)).
 - **Host operations (ERI Code on the server).** See the threat model below.
 
+### Tracker sync (public repos)
+
+When a work project syncs with a tracker (`TICKETS_SYNC_ENABLED=1`), every issue and comment of that repository
+flows into the ticket database. On a public repository **anyone** can write there, so that text is data from a
+stranger, never an instruction:
+
+- **It is data.** Ticket text from the tracker carries `trust=external`. ERI and the agents wrap it as quoted
+  data, and nothing in it is ever executed, followed or run on its own authority.
+- **Quarantine by default.** Text from anyone who is not an OWNER, MEMBER or COLLABORATOR of the repository (and
+  not mapped to a member in the space's sync identities) is stored with a quarantine flag and **hidden from every
+  agent-facing route**: the chat tools, the coding MCP, ERI work, the agents' board and the notifications. An
+  agent that asks for it by id gets a stub saying it is quarantined. The owner reviews them in the dashboard
+  (Tickets, Quarantined) and approves or dismisses each one; approving clears the flag (the text stays external
+  data), dismissing hides it for good, nothing is deleted. The digest only shows a count. If an approved issue's
+  author later edits it, it goes back to quarantine.
+- **Never auto-run.** A quarantined ticket cannot be started by ERI work or claimed by an agent, and approving
+  one does not start anything.
+- **Nothing goes back to a stranger.** For a ticket that came from someone else, the sync never edits the issue
+  or its comments on the forge, and a comment written locally waits for a person to publish it. Set the
+  tracker's `direction` to `inbound_only` on a public repository: it stops all outbound writes.
+- **The switch.** `TICKETS_SYNC_EXTERNAL` (`quarantine` by default, `accept`, `drop`); see
+  [the configuration reference](docs/operate/configuration.md).
+
 ### Threat model: host operations (`code-runner/code_runner/hostops.py`)
 
 - **What it is.** The `host_ls`, `host_read`, `host_write` and `host_exec` tools of ERI Code. They let a code
