@@ -42,12 +42,12 @@ Status: **PR** = closed by a pull request of this series, **open** = still missi
 | G2 | No generic recipe for the abuse address (fixed reply, owner copy, notify-only agent, loop suppression). The gateway shows `ERI_SHARE_CONTACT` but nothing explains what stands behind it | PR (this one): `operate/share-abuse.md` |
 | G3 | The abuse page is plain text: the address is not a link, and a page cannot say which link is being reported | PR: gateway report link and mailto |
 | G4 | Clients cannot learn the instance's real limits. A client hard-codes 90 days, so an instance with a lower ceiling answers 400 after the person moved a slider. No endpoint says the day range, the scan policy or the person's limits | PR: `GET /v1/share-links/config` |
-| G5 | The limits have no settings screen: they are environment variables of the Files server, so changing one needs a restart. The config endpoint (G4) is the read side; an admin write side needs a persisted settings store in the Files server and a screen in the apps | open |
-| G6 | The Files clients ignore the config endpoint: the day slider should use the instance maximum, and a person with a limit should see it before choosing files | open (after G4) |
+| G5 | The limits have no settings screen: they are environment variables of the Files server, so changing one needs a restart. The config endpoint (G4) is the read side; an admin write side needs a persisted settings store in the Files server and a screen in the apps | server side in PR: stored settings + `PATCH /v1/share-links/settings` (administrator only); the screen in the apps is still open |
+| G6 | The Files clients ignore the config endpoint: the day slider should use the instance maximum, and a person with a limit should see it before choosing files | PR for the web page (day slider, extend slider and the person's limits come from the config endpoint); the Android and iOS apps are still open (`ShareRules.MAX_DAYS`) |
 | G7 | No rate limit on creating links by one person; only `MAX_ACTIVE` (optional) bounds it. A person can create links in a loop up to the free-space floor | PR: `ERI_FILES_SHARE_RATE_PER_HOUR` (default 120, per-person `rate_per_hour`, 0 = none), 429 `rate_limited` |
 | G8 | The gateway has no per-link "report" counter or automatic hold: a reported link is revoked by hand by the owner (revoke is immediate) | PR: `POST /<producer>/<id>/report` holds the link, owner notified and audited, `POST /v1/share-links/{id}/release`; [operate/share-gateway.md](../operate/share-gateway.md) section 10 |
-| G9 | Second producers (`finance`, `brain`) are in the policy table but nothing publishes them | open, out of scope |
-| G10 | Mail attachment, Paperless and photo adapters of `share-sources.md` | open, owned by other work |
+| G9 | Second producers (`finance`, `brain`) are in the policy table but nothing publishes them | PR: `share_producers.py` (`finance_report`, `brain_export`), flags off |
+| G10 | Mail attachment, Paperless and photo adapters of `share-sources.md` | PR: `share_producers.py`, flags off |
 | G11 | The artifact share screens (web, Android) | owned by open PRs, skipped |
 | G12 | Cutover: public name, firewall, edge block, monitoring, end-to-end check from a phone off the home network, switching the assistant to the new provider | ops: checklist kept with the deployment notes |
 

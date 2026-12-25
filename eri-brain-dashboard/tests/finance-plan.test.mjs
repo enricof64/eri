@@ -244,3 +244,12 @@ test('Day movements: loading, error, none, a list with signs, escaped descriptio
   assert.match(dayMovements({ ...F.dayMov, count: 5 }, '2026-12-03', h), /3 more not shown/);
   assert.match(renderHeatmap(F.daily, st({ bd: 'month', day: '2026-12-03' }), h, F.dayMov), /Spending on Dec 3, 2026/);
 });
+
+test('CF8: while the Allocation answers for the month the amounts are read only here, with a link; definitions and other months stay as they were', () => {
+  const on = renderLimits(F.envelopes, F.budget, st({ allocReadonly: true }), h), off = renderLimits(F.envelopes, F.budget, st(), h);
+  assert.ok(!/data-fx-plan="limit_set"/.test(on) && !/data-fx-plan="limits_apply_suggested"/.test(on), 'no amount editor');
+  assert.match(on, /href="#\/flows\/month"/); assert.match(on, /Open the Allocation/);
+  assert.match(renderLimits(F.envelopes, F.budget, st({ allocReadonly: true }), hi), /Apri la Ripartizione/);
+  assert.match(off, /data-fx-plan="limit_set"/); assert.ok(!/Open the Allocation/.test(off), 'flag off: the old editable behaviour');
+  assert.match(on, /fx-env/); assert.match(on, /<table/, 'the amounts are still shown, with their table');
+});

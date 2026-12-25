@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import share_adapters, share_sources  # noqa: F401  (the adapters register themselves)
+from . import share_adapters, share_producers, share_sources  # noqa: F401  (the adapters register themselves)
 from .artifacts import routes as artifact_routes
 from .auth import Principal, require_principal
 from .errors import ApiError

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.approvals
 
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.ui.theme.assistantLabel
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
@@ -141,7 +144,7 @@ class ApprovalActivity : ComponentActivity() {
         BiometricPrompt.Builder(this)
             .setTitle(getString(R.string.approval_prompt_title, what))
             .setSubtitle(
-                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) getString(R.string.approval_prompt_sub)
+                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) getString(R.string.approval_prompt_sub, container.profiles.assistantSentenceName())
                 else getString(R.string.approval_prompt_sub_pin),
             )
             .setAllowedAuthenticators(auths)
@@ -200,7 +203,7 @@ class ApprovalActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.size(Space.sm))
-                        Text(stringResource(R.string.approval_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.approval_title, assistantLabel()), style = MaterialTheme.typography.titleMedium)
                     }
                     when (val s = ui) {
                         Ui.Loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {

@@ -8,7 +8,7 @@ illegal). The gateway shows it on every page footer's "Legal and abuse" page (`E
 
 ## What the address does
 
-1. **Answers once, with a fixed text.** Nobody, and no model, writes the reply: it says the report was received and passed on, and
+1. **Answers once, with a fixed text** (sent by the assistant's job, see Setup). Nobody, and no model, writes the reply: it says the report was received and passed on, and
    promises nothing. One answer per sender per week.
 2. **Copies the owner.** A copy of every message goes to the owner's own mailbox on the same server (an internal delivery: nothing is
    re-sent outside, no attachment leaves the mail server).
@@ -37,10 +37,29 @@ The owner then revokes the link in ERI Files (revocation is effective on the nex
 
 * **A mailbox of its own** (`abuse@share.example`), not an alias of another mailbox: the assistant picks its profile by address, and an
   alias would land in another profile.
-* **The fixed reply** is a mail-server rule (a vacation or Sieve `vacation` action with `:days 7`) with the text in the languages of your
-  users, in one message. Suppress the reply, never the copy, when the incoming message has any of: `List-Id`, `List-Unsubscribe`,
-  `Auto-Submitted` other than `no`, `X-Auto-Response-Suppress`, `Precedence: bulk|list|junk`, or a sender such as `mailer-daemon`,
-  `postmaster`, `no-reply`. This stops loops with other automatic senders.
+* **The fixed reply** is sent by the assistant's mail job, not by the mail server: a server-side vacation action sends with a null
+  envelope sender, which an outbound relay may refuse. The job sends through the mailbox's own account (envelope sender and `From` =
+  the abuse address itself, using that mailbox's credential from the mail config; the credential is referenced by account name, never
+  written in the repo). It is a fixed text (no model, nothing quoted from the incoming mail, subject `Re: <fixed subject>`), with
+  `Auto-Submitted: auto-replied`, `Precedence: bulk`, `In-Reply-To` and `References`. It goes ONLY for the verdicts `abuse_report`
+  and `other`, to a real external sender: never for `prompt_injection` or `spam`, never to anything automatic (`Auto-Submitted`
+  other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`, `X-Auto-Response-Suppress`, null `Return-Path`,
+  delivery reports, auto-reply subjects, `no-reply`/`mailer-daemon`/`postmaster` senders) and never to our own domain. At most one
+  reply per sender per 7 days (a persisted store keyed by a hash of the lower-cased address, kept across restarts, pruned after 7
+  days) and a global cap per hour. The audit log carries counts, codes and a hash prefix, never an address.
+
+  Operator steps:
+  1. Put the real wording in a private JSON file `{"subject": "...", "body": "..."}` (one language per message, as many as your
+     users need) in the deployment config, outside the repo. Without it the generic default text of
+     `assist/mail_abuse_autoreply.py` is used.
+  2. Set, in the assistant's environment: `MAIL_ABUSE_AUTOREPLY=on` (default off), `MAIL_ABUSE_AUTOREPLY_TEXT_FILE=<path>`,
+     optionally `MAIL_ABUSE_AUTOREPLY_STATE` (default `/data/mail_abuse_autoreply.json`, must be on a persistent volume) and
+     `MAIL_ABUSE_AUTOREPLY_MAX_PER_HOUR` (default 10). The abuse account must be in `MAIL_ACCOUNTS_ENABLED` and
+     `MAIL_AUTOREPLY_ACCOUNTS`, with the job live (`MAIL_AUTOREPLY_MODE=live`; any other mode is a dry run that sends nothing).
+     `ERI_MAIL_SEND=off` also stops it.
+  3. Test with the job in dry run first: the run item shows `autoreply: would_send` and nothing is sent or recorded.
+  4. **Then deactivate the Sieve vacation script of the abuse account** (otherwise two replies would go out) and keep only the
+     copy-to-owner rule below.
 * **The owner copy** is an internal `redirect :copy` to the owner's mailbox (not to an outside provider: that would break SPF and DMARC
   and send suspicious attachments out).
 * **The notify-only profile** (Settings > Services > Mail profiles): preset `custom`, the account of the mailbox, `reply_mode:

@@ -369,3 +369,74 @@ fn the_command_line_pulls_with_the_token_from_the_environment() {
         "a missing token variable is an error, never a prompt or a default"
     );
 }
+
+#[test]
+fn an_empty_listing_never_wipes_a_small_mirror() {
+    let s = start();
+    s.put("a.txt", b"alpha");
+    s.put("b.txt", b"beta");
+    let out = tmpdir("out");
+    let ix = open_ix(&out);
+    let mut t = s.transport();
+    refresh(&ix, &mut t).unwrap();
+    assert_eq!(pull(&ix, &mut t, &out, &opts()).unwrap().fetched, 2);
+
+    // the server now lists nothing (an outage, a wrong scope): two files are far below the old 50-file guard
+    t.delete(&op(), "a.txt", None, None).unwrap();
+    t.delete(&op(), "b.txt", None, None).unwrap();
+    refresh(&ix, &mut t).unwrap();
+    let rep = pull(&ix, &mut t, &out, &opts()).unwrap();
+    assert!(rep.guard.is_some(), "an empty list waits for a person");
+    assert_eq!(rep.removed, 0);
+    assert_eq!(std::fs::read(out.join("a.txt")).unwrap(), b"alpha");
+    assert_eq!(std::fs::read(out.join("b.txt")).unwrap(), b"beta");
+
+    // a person who confirms gets the removal
+    let mut o = opts();
+    o.confirm_mass_delete = true;
+    let rep = pull(&ix, &mut t, &out, &o).unwrap();
+    assert_eq!(rep.removed, 2);
+    assert!(!out.join("a.txt").exists());
+}
+
+#[test]
+fn two_fetches_to_one_target_do_not_share_a_part_file() {
+    use eri_files_sync::fetch::{fetch_to, part_path};
+    let s = start();
+    let data = vec![7u8; 300_000];
+    s.put("big.bin", &data);
+    let out = tmpdir("out");
+    let ix = open_ix(&out);
+    let mut t = s.transport();
+    refresh(&ix, &mut t).unwrap();
+    let it = ix
+        .children(&ix.root().unwrap())
+        .into_iter()
+        .find(|i| i.name == "big.bin")
+        .unwrap();
+    let dest = out.join("big.bin");
+    assert_ne!(
+        part_path(&dest),
+        part_path(&dest),
+        "each call names its own part file"
+    );
+    assert!(part_path(&dest).to_string_lossy().ends_with(".eri-part"));
+    let h: Vec<_> = (0..4)
+        .map(|_| {
+            let (mut tr, it, dest) = (s.transport(), it.clone(), dest.clone());
+            std::thread::spawn(move || fetch_to(&mut tr, &it, &dest))
+        })
+        .collect();
+    for j in h {
+        j.join()
+            .unwrap()
+            .expect("every fetch verifies its own bytes");
+    }
+    assert_eq!(std::fs::read(&dest).unwrap(), data);
+    assert!(
+        !std::fs::read_dir(&out)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".eri-part"))
+    );
+}

@@ -8,9 +8,9 @@
 
     <string name="widget_quick_label">ERI quick</string>
     <string name="widget_quick_description">Talk to ERI, start a chat or open a recent agent</string>
-    <string name="widget_ask">Ask ERI…</string>
+    <string name="widget_ask">Ask %1$s…</string>
     <string name="widget_ask_short">Ask…</string>
-    <string name="widget_mic">Talk to ERI</string>
+    <string name="widget_mic">Talk to %1$s</string>
     <string name="widget_no_agents">Your recent agents appear here once you use them in ERI Chat.</string>
     <string name="widget_today_label">Today</string>
     <string name="widget_today_description">Next events, tasks due and tonight\'s dinner</string>

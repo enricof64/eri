@@ -64,7 +64,7 @@
     <!-- notification conversation style: the user, opposite ERI -->
     <string name="notif_you">You</string>
     <string name="approval_card_label">Approval</string>
-    <string name="approval_unlock_subtitle">ERI asks to act on your behalf</string>
+    <string name="approval_unlock_subtitle">%1$s asks to act on your behalf</string>
     <string name="approval_unlock_pin_subtitle">The phone PIN is needed: first approval of this profile, or fingerprints/faces changed</string>
     <string name="approval_denied_title">Denied: %1$s</string>
     <string name="approval_approved_title">Approved: %1$s</string>

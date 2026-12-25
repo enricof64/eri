@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.car
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.chat.chatContainer
 import android.Manifest
 import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
@@ -60,10 +63,10 @@ class ChatCarScreen(carContext: CarContext, private val call: ChatCarCall) : Scr
 
     override fun onGetTemplate(): Template {
         val pane = Pane.Builder()
-            .addRow(Row.Builder().setTitle("ERI").addText(view.status).build())
+            .addRow(Row.Builder().setTitle(carContext.chatContainer.profiles.assistantName()).addText(view.status).build())
             .addRow(Row.Builder().setTitle("Ultimo scambio").addText(view.lastExchange.ifBlank { "—" }).build())
             .addAction(
-                Action.Builder().setTitle("Parla con ERI").setFlags(Action.FLAG_PRIMARY)
+                Action.Builder().setTitle(carContext.getString(R.string.car_talk_to, carContext.chatContainer.profiles.assistantSentenceName())).setFlags(Action.FLAG_PRIMARY)
                     .setOnClickListener { onTalk() }.build(),
             )
             .addAction(Action.Builder().setTitle("Fine").setOnClickListener { call.end() }.build())
