@@ -150,6 +150,8 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 - **Stage 6 is not even queued unless an indexer is configured**, and `nobrain` (a `.nobrain` file in a folder, or an
   item policy) keeps a subtree out of it. The compat root shows the policy as `nc:system-tags` so the ingest in use
   skips it too.
+- **`.eri-*` names are ERI's own control files** (the filing policy `.eri-filing.json`, SPEC §999): ordinary files for sync and
+  WebDAV, but no stage reads, classifies or indexes them, and at the root of a space only whoever manages the space writes them.
 
 ## Commands
 
