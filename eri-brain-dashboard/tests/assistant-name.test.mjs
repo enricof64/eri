@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import './_i18n-stub.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

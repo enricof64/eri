@@ -34,20 +34,20 @@ export async function mountAssistantName(host, { mode = 'settings', me, onChange
 
   const draw = () => {
     const onb = mode === 'onboarding';
-    const form = `<form class="an-form" novalidate>
-      <label class="an-q" for="${id}">${escHtml(t(onb ? 'assistantname.question' : 'assistantname.label'))}</label>
-      <input id="${id}" class="search-input an-input" type="text" maxlength="${M.MAX_LEN * 2}" autocomplete="off"
+    const formHtml = `<form class="an-form" novalidate>
+      <label class="an-q" for="${escHtml(id)}">${escHtml(t(onb ? 'assistantname.question' : 'assistantname.label'))}</label>
+      <input id="${escHtml(id)}" class="search-input an-input" type="text" maxlength="${escHtml(M.MAX_LEN * 2)}" autocomplete="off"
         spellcheck="false" value="${escHtml(source === 'user' ? name : '')}" placeholder="${escHtml(onb ? M.DEFAULT_NAME : name)}"
-        aria-describedby="${id}-hint ${id}-err"${error ? ' aria-invalid="true"' : ''}>
-      <p id="${id}-hint" class="an-hint">${escHtml(t('assistantname.hint', { max: M.MAX_LEN, defaultName: M.DEFAULT_NAME }))}</p>
-      <p id="${id}-err" class="an-err" role="alert">${escHtml(error)}</p>
+        aria-describedby="${escHtml(id)}-hint ${escHtml(id)}-err"${error ? ' aria-invalid="true"' : ''}>
+      <p id="${escHtml(id)}-hint" class="an-hint">${escHtml(t('assistantname.hint', { max: M.MAX_LEN, defaultName: M.DEFAULT_NAME }))}</p>
+      <p id="${escHtml(id)}-err" class="an-err" role="alert">${escHtml(error)}</p>
       <p class="an-preview" role="status" aria-live="polite">${escHtml(intro || t('assistantname.preview', { greeting: hello(name) }))}</p>
       <div class="an-actions">
         <button type="submit" class="btn btn--primary btn-sm"${busy ? ' disabled' : ''}>${escHtml(t('assistantname.save'))}</button>
         ${onb ? `<button type="button" class="btn btn-sm" data-an="skip"${busy ? ' disabled' : ''}>${escHtml(t('assistantname.skip', { defaultName: M.DEFAULT_NAME }))}</button>`
           : `<button type="button" class="btn btn-sm" data-an="reset"${busy || source !== 'user' ? ' disabled' : ''}>${escHtml(t('assistantname.reset'))}</button>`}
       </div></form>`;
-    host.innerHTML = onb ? form : `<div class="settings-section"><div class="settings-title">${escHtml(t('assistantname.title'))}</div>${form}</div>`;
+    host.innerHTML = onb ? formHtml : `<div class="settings-section"><div class="settings-title">${escHtml(t('assistantname.title'))}</div>${formHtml}</div>`;
     const input = host.querySelector('input');
     input.addEventListener('input', () => {
       const r = M.check(input.value);
