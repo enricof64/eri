@@ -360,7 +360,11 @@ def test_preview_exec_full_command(host):
     assert pv["args"].startswith(cmd) and "(cwd: /srv)" in pv["args"]
     assert len(pv["reason"]) <= hostops.REASON_CHARS
     long = "x" * 2000
-    assert len(hostops.approval_preview({"op": "exec", "command": long})["args"]) == hostops.EXEC_PREVIEW_CHARS
+    shown = hostops.approval_preview({"op": "exec", "command": long})["args"]
+    assert shown.startswith(long) and "more characters not shown" not in shown      # 2000 < the cap: whole
+    huge = "y" * (hostops.EXEC_PREVIEW_CHARS + 50)
+    shown = hostops.approval_preview({"op": "exec", "command": huge})["args"]
+    assert shown.startswith("y" * hostops.EXEC_PREVIEW_CHARS) and "50 more characters not shown" in shown
 
 
 # ── forbidden commands ─────────────────────────────────────────────────────
