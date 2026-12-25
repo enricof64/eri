@@ -31,25 +31,25 @@ export function openShare(wiki, svc = shareApi) {
       const m = S.mode(v);
       const sentence = v ? say(v.sentence) : t('nwiki.loading');
       const people = v ? v.people.map(S.rowOf) : [];
-      const list = people.length ? `<ul class="nw-share-list">${people.map(p => `<li><span class="nw-share-who">${escHtml(p.member)}</span>
+      const listHtml = people.length ? `<ul class="nw-share-list">${people.map(p => `<li><span class="nw-share-who">${escHtml(p.member)}</span>
           <span>${escHtml(t(p.roleKey))}</span>${p.viaKey ? `<span class="nw-share-tag">${escHtml(t(p.viaKey, { name: p.viaName }))}</span>` : ''}
           ${m === 'manage' && p.removable ? `<button type="button" class="btn" data-act="remove" data-member="${escHtml(p.member)}">${escHtml(t('nwiki.share_stop'))}</button>` : ''}</li>`).join('')}</ul>` : '';
-      const note = m === 'project' ? `<p class="nw-share-note">${escHtml(t('nwiki.share_managed'))}</p>` : '';
-      let action = '';
+      const noteHtml = m === 'project' ? `<p class="nw-share-note">${escHtml(t('nwiki.share_managed'))}</p>` : '';
+      let actionHtml = '';
       if (st.pending) {
-        action = `<div class="nw-share-step" role="status"><p>${escHtml(say(st.pending.sentence))}</p>
+        actionHtml = `<div class="nw-share-step" role="status"><p>${escHtml(say(st.pending.sentence))}</p>
           <div class="nw-dlg-actions"><button type="button" class="btn" data-act="back">${escHtml(t('common.cancel'))}</button>
           <button type="button" class="btn btn--primary" data-act="apply" ${st.busy ? 'disabled' : ''}>${escHtml(t('nwiki.share_apply'))}</button></div></div>`;
       } else if (m === 'manage') {
-        action = `<form class="nw-share-add" data-act="add"><label>${escHtml(t('nwiki.share_member_label'))}
+        actionHtml = `<form class="nw-share-add" data-act="add"><label>${escHtml(t('nwiki.share_member_label'))}
             <input class="nw-dlg-input" name="member" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
           <label>${escHtml(t('nwiki.share_role_label'))}<select name="role"><option value="read">${escHtml(t('nwiki.share_role_read'))}</option>
             <option value="write">${escHtml(t('nwiki.share_role_write'))}</option></select></label>
           <button class="btn btn--primary">${escHtml(t('nwiki.share_next'))}</button></form>`;
       }
-      const done = st.done ? `<p class="nw-share-done" role="status">${escHtml(st.done)}${st.undo ? ` <button type="button" class="btn" data-act="undo">${escHtml(t('nwiki.share_undo'))}</button>` : ''}</p>` : '';
+      const doneHtml = st.done ? `<p class="nw-share-done" role="status">${escHtml(st.done)}${st.undo ? ` <button type="button" class="btn" data-act="undo">${escHtml(t('nwiki.share_undo'))}</button>` : ''}</p>` : '';
       dlg.innerHTML = `<div class="nw-dlg-form"><h2 class="nw-dlg-title" id="nw-sh-title">${escHtml(t('nwiki.share_title', { title: wiki.title || wiki.slug }))}</h2>
-        <p class="nw-share-sentence">${escHtml(sentence)}</p>${list}${note}${action}${done}
+        <p class="nw-share-sentence">${escHtml(sentence)}</p>${listHtml}${noteHtml}${actionHtml}${doneHtml}
         ${st.err ? `<p class="nw-share-err" role="alert">${escHtml(st.err)}</p>` : ''}
         <div class="nw-dlg-actions"><button type="button" class="btn" data-act="close">${escHtml(t('nwiki.share_close'))}</button></div></div>`;
     }
