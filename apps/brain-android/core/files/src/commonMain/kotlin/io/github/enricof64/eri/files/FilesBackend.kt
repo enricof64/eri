@@ -138,6 +138,15 @@ interface FilesBackend {
     suspend fun updateShareLink(id: String, days: Int? = null, regeneratePassword: Boolean = false): ShareLink = throw FilesError.Unsupported("public links")
     /** Revokes at once; idempotent. */
     suspend fun revokeShareLink(id: String): ShareLink = throw FilesError.Unsupported("public links")
+
+    /** `GET /v1/share-links/config`: the day range, scan policy and the person's limits. 404 on a server that does not have it. */
+    suspend fun shareConfig(): ShareConfig = throw FilesError.Unsupported("public links")
+
+    /** `GET /v1/share-links/settings` (administrator only: 403 for anybody else). */
+    suspend fun shareSettings(): ShareSettingsView = throw FilesError.Unsupported("public links")
+
+    /** `PATCH /v1/share-links/settings` with only the fields that change; the answer is the new view. */
+    suspend fun patchShareSettings(body: kotlinx.serialization.json.JsonObject): ShareSettingsView = throw FilesError.Unsupported("public links")
 }
 
 /**
@@ -196,4 +205,7 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun createShareLink(space: String, items: List<String>, options: ShareOptions): CreatedShare { need(Capability.EXTERNAL_LINKS); return inner.createShareLink(space, items, options) }
     override suspend fun updateShareLink(id: String, days: Int?, regeneratePassword: Boolean): ShareLink { need(Capability.EXTERNAL_LINKS); return inner.updateShareLink(id, days, regeneratePassword) }
     override suspend fun revokeShareLink(id: String): ShareLink { need(Capability.EXTERNAL_LINKS); return inner.revokeShareLink(id) }
+    override suspend fun shareConfig(): ShareConfig { need(Capability.EXTERNAL_LINKS); return inner.shareConfig() }
+    override suspend fun shareSettings(): ShareSettingsView { need(Capability.EXTERNAL_LINKS); return inner.shareSettings() }
+    override suspend fun patchShareSettings(body: kotlinx.serialization.json.JsonObject): ShareSettingsView { need(Capability.EXTERNAL_LINKS); return inner.patchShareSettings(body) }
 }

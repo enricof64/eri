@@ -22,6 +22,7 @@ import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.GatedBackend
 import io.github.enricof64.eri.files.MemoryFilesCache
 import io.github.enricof64.eri.files.MemoryPinStore
+import io.github.enricof64.eri.files.ShareLimits
 import io.github.enricof64.eri.files.ShareLinksController
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.runBlocking
@@ -261,5 +262,65 @@ class ShareLinksUiTest {
         waitText("Revoked", true)
         assertNotNull(rule.onAllNodesWithText("Revoked", substring = true).fetchSemanticsNodes().firstOrNull())
         assertEquals(0, runBlocking { ShareLinksController(fake) { clock }.list() }.let { (it as ShareLinksController.Listing.Ready).links.count { l -> l.isActive } })
+    }
+
+    // ---- the server's own range and the administrator's settings ----
+    @Test fun theDialogOffersTheServersDefaultAndShowsThePersonsLimits() {
+        val (e, fake) = env(withLinks)
+        fake.shareSettingsNow = fake.shareSettingsNow.copy(defaultDays = 14, maxDays = 30)
+        fake.shareCallerLimits = ShareLimits(maxBytes = 50L * 1024 * 1024, maxActive = 5)
+        val notes = item(fake, "alice", "Notes")
+        rule.setContent { BrainTheme { ShareLinkDialog(e, "alice", listOf(notes)) {} } }
+        waitText("Expires after: 14 days")
+        waitText("Your limits for public links")
+        rule.onNodeWithText("At most 5 active links").assertIsDisplayed()
+        rule.onNodeWithText("Create link").performScrollTo().performClick()
+        waitText("Link ready")
+        assertEquals(clock + 14 * 86_400, runBlocking { fake.shareLinks() }.first { it.title == "Notes" }.expires)
+    }
+
+    @Test fun aServerWithoutTheConfigRouteKeepsTheBuiltInDefault() {
+        val (e, fake) = env(withLinks)
+        fake.shareConfigRoute = false
+        val notes = item(fake, "alice", "Notes")
+        rule.setContent { BrainTheme { ShareLinkDialog(e, "alice", listOf(notes)) {} } }
+        waitText("Expires after: 7 days")
+        assertTrue(rule.onAllNodesWithText("Your limits for public links").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Create link").performScrollTo().performClick()
+        waitText("Link ready")
+    }
+
+    @Test fun onlyTheAdministratorSeesTheLinkSettings() {
+        val (e, _) = env(withLinks)
+        rule.setContent { BrainTheme { MyLinksScreen(e) {} } }
+        waitText("Tax papers 2026")
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Link settings").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun theAdministratorChangesTheDefaultsAndTheyApplyAtOnce() {
+        val (e, fake) = env(withLinks)
+        fake.shareAdmin = true
+        rule.setContent { BrainTheme { MyLinksScreen(e) {} } }
+        waitText("Link settings")
+        rule.onNodeWithText("Link settings").performClick()
+        waitText("Public link settings")
+        waitText("Largest link, in MB")
+        rule.onNodeWithText("Largest link, in MB").performScrollTo().performTextInput("200")
+        rule.onNodeWithText("Active links per person").performScrollTo().performTextInput("4")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitText("Saved. The new limits apply now.")
+        assertEquals(200L, fake.shareSettingsNow.maxMb)
+        assertEquals(4L, fake.shareSettingsNow.maxActive)
+        assertEquals("allow_unscanned", fake.shareSettingsNow.overLimit)
+    }
+
+    @Test fun theScanSwitchIsLockedWhileTheScanIsOn() {
+        val (e, fake) = env(withLinks)
+        fake.shareAdmin = true
+        rule.setContent { BrainTheme { ShareSettingsScreen(e) {} } }
+        waitText("Scan files for viruses")
+        rule.onNodeWithText("The scan is on. It can only be switched off in the server’s own configuration.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Scan files for viruses").assertIsNotEnabled()
     }
 }

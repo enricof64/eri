@@ -12,12 +12,13 @@ import kotlinx.serialization.Serializable
  *
  * Rules the screens rely on (all enforced by the server; the client only avoids sending what it knows will fail):
  * only a person who MANAGES the space creates (403 for editors and readers, 404 for a person who sees one folder); 7 days by
- * default and at most 90 at creation (the installation may set it lower: the server answers 400 then); extending sets the expiry to now + n days (n up to 90) and never past the total life cap
+ * default and at most 90 at creation, unless the installation says otherwise in `GET /v1/share-links/config` ([ShareConfig]); extending sets the expiry to now + n days (n up to that maximum) and never past the total life cap
  * (409 `lifetime_cap`, terminal); an ended link never comes back (409 `not_active`).
  */
 object ShareRules {
     const val DEFAULT_DAYS = 7
     const val MIN_DAYS = 1
+    /** The built-in range, used ONLY while the server's own is unknown (`GET /v1/share-links/config` answered 404 or failed): see [ShareConfig.FALLBACK]. */
     const val MAX_DAYS = 90
     const val MIN_PASSWORD = 12
     const val MAX_NOTE = 500
@@ -30,6 +31,52 @@ object ShareRules {
 
     const val SCAN_CLEAN = "clean"
     const val SCAN_UNSCANNED = "unscanned"
+}
+
+/** The caller's own limits after the per-person overrides. `null` (or 0) = no limit. */
+@Serializable
+data class ShareLimits(
+    @SerialName("max_bytes") val maxBytes: Long? = null,
+    @SerialName("max_active") val maxActive: Long? = null,
+    @SerialName("quota_bytes") val quotaBytes: Long? = null,
+) {
+    val hasMaxBytes: Boolean get() = (maxBytes ?: 0) > 0
+    val hasMaxActive: Boolean get() = (maxActive ?: 0) > 0
+    val hasQuota: Boolean get() = (quotaBytes ?: 0) > 0
+}
+
+/** What the caller already uses: active links and the bytes they hold. */
+@Serializable
+data class ShareUsage(val active: Long = 0, val bytes: Long = 0)
+
+/**
+ * `GET /v1/share-links/config`: what this server accepts, for any signed-in person. The client offers a day range and shows limits from
+ * it instead of hard-coding them. [FALLBACK] is the built-in range for a server without the route (404) or an unreadable answer.
+ */
+@Serializable
+data class ShareConfig(
+    @SerialName("min_days") val minDays: Int = ShareRules.MIN_DAYS,
+    @SerialName("default_days") val defaultDays: Int = ShareRules.DEFAULT_DAYS,
+    @SerialName("max_days") val maxDays: Int = ShareRules.MAX_DAYS,
+    val scan: Boolean = true,
+    @SerialName("over_limit") val overLimit: String = "allow_unscanned",
+    @SerialName("scan_max_bytes") val scanMaxBytes: Long? = null,
+    val limits: ShareLimits = ShareLimits(),
+    val usage: ShareUsage = ShareUsage(),
+) {
+    /** The same values, made consistent: min at least 1, max at least min, default inside the range. A server that sends nonsense never gives an empty slider. */
+    fun sane(): ShareConfig {
+        val lo = minDays.coerceAtLeast(1)
+        val hi = maxDays.coerceAtLeast(lo)
+        return copy(minDays = lo, maxDays = hi, defaultDays = defaultDays.coerceIn(lo, hi))
+    }
+
+    val range: IntRange get() = minDays..maxDays
+    val blocksOverLimit: Boolean get() = overLimit == "block"
+
+    companion object {
+        val FALLBACK = ShareConfig(scan = true)
+    }
 }
 
 /** One link of the owner's list (`GET /v1/share-links`). [password] is set only on the answer of a regeneration. */
@@ -143,6 +190,25 @@ object ShareUrl {
  * cancellation. Texts are the screens' (the `FilesError.code` says which).
  */
 class ShareLinksController(private val backend: FilesBackend, private val nowSec: () -> Long) {
+    /** What the server accepts; [ShareConfig.FALLBACK] until [loadConfig] has an answer, and again when the route is missing. */
+    var config: ShareConfig = ShareConfig.FALLBACK
+        private set
+
+    /**
+     * Reads `GET /v1/share-links/config`. A server without the route (404, or a backend that does not know it) keeps the built-in
+     * range; so does any other failure, because the creation itself is still checked by the server. Never throws but for cancellation.
+     */
+    suspend fun loadConfig(): ShareConfig {
+        config = try {
+            backend.shareConfig().sane()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FilesError) {
+            ShareConfig.FALLBACK
+        }
+        return config
+    }
+
     sealed interface Listing {
         data class Ready(val links: List<ShareLink>) : Listing
         data class Failed(val error: FilesError) : Listing
@@ -170,13 +236,13 @@ class ShareLinksController(private val backend: FilesBackend, private val nowSec
 
     /** [items] are item ids of [space]; the server needs `manage` on the space (403 otherwise) and reads every item. */
     suspend fun create(space: String, items: List<String>, o: ShareOptions): Created {
-        problem(items, o)?.let { return Created.Invalid(it) }
+        problem(items, o, config)?.let { return Created.Invalid(it) }
         return try { Created.Done(backend.createShareLink(space, items, o)) } catch (e: CancellationException) { throw e } catch (e: FilesError) { Created.Failed(e) }
     }
 
     /** Sets the expiry to now + [days]. Never offered below [minExtendDays]: a shorter date would SHORTEN the link. */
     suspend fun extend(link: ShareLink, days: Int): Changed {
-        if (days !in minExtendDays(link, nowSec())..ShareRules.MAX_DAYS) return Changed.Invalid(Why.DAYS)
+        if (days !in minExtendDays(link, nowSec())..config.maxDays) return Changed.Invalid(Why.DAYS)
         return change { backend.updateShareLink(link.id, days = days) }
     }
 
@@ -204,13 +270,13 @@ class ShareLinksController(private val backend: FilesBackend, private val nowSec
          */
         fun minExtendDays(link: ShareLink, nowSec: Long): Int = (link.daysLeft(nowSec) + 1).coerceAtLeast(ShareRules.MIN_DAYS)
 
-        /** Whether an extension can be offered at all: the link is active and one more day still fits inside 30 days from now. */
-        fun canExtend(link: ShareLink, nowSec: Long): Boolean = link.isActive && link.expires > nowSec && minExtendDays(link, nowSec) <= ShareRules.MAX_DAYS
+        /** Whether an extension can be offered at all: the link is active and one more day still fits inside the longest life from now. */
+        fun canExtend(link: ShareLink, nowSec: Long, maxDays: Int = ShareRules.MAX_DAYS): Boolean = link.isActive && link.expires > nowSec && minExtendDays(link, nowSec) <= maxDays
 
-        fun problem(items: List<String>, o: ShareOptions): Why? = when {
+        fun problem(items: List<String>, o: ShareOptions, config: ShareConfig = ShareConfig.FALLBACK): Why? = when {
             items.isEmpty() -> Why.NO_ITEMS
             items.size > ShareRules.MAX_ITEMS -> Why.TOO_MANY_ITEMS
-            o.days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS -> Why.DAYS
+            o.days !in config.range -> Why.DAYS
             o.password != null && o.password.length < ShareRules.MIN_PASSWORD -> Why.PASSWORD_SHORT
             o.note.length > ShareRules.MAX_NOTE -> Why.NOTE_LONG
             else -> null
@@ -233,5 +299,123 @@ object ShareWire {
     fun update(days: Int?, regeneratePassword: Boolean): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
         days?.let { put("days", kotlinx.serialization.json.JsonPrimitive(it)) }
         if (regeneratePassword) put("regenerate_password", kotlinx.serialization.json.JsonPrimitive(true))
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------- administrator settings
+
+/** The values of one layer (`stored` aside) of `GET /v1/share-links/settings`: sizes in MB, `0` = no limit. */
+@Serializable
+data class ShareSettingValues(
+    @SerialName("default_days") val defaultDays: Int = ShareRules.DEFAULT_DAYS,
+    @SerialName("max_days") val maxDays: Int = ShareRules.MAX_DAYS,
+    @SerialName("max_mb") val maxMb: Long = 0,
+    @SerialName("max_active") val maxActive: Long = 0,
+    @SerialName("quota_mb") val quotaMb: Long = 0,
+    val scan: Boolean = true,
+    @SerialName("over_limit") val overLimit: String = "allow_unscanned",
+    @SerialName("scan_max_mb") val scanMaxMb: Long = 0,
+)
+
+/** The hard ceilings the server will not go past. */
+@Serializable
+data class ShareCeilings(
+    @SerialName("max_days") val maxDays: Int = ShareRules.MAX_DAYS,
+    @SerialName("max_mb") val maxMb: Long = 100_000_000,
+    @SerialName("max_active") val maxActive: Long = 1_000_000,
+    @SerialName("scan_max_mb") val scanMaxMb: Long = 0,
+)
+
+/** The administrator's view: what runs now ([effective]), what the server's environment says ([environment]) and the [ceilings]. */
+@Serializable
+data class ShareSettingsView(
+    val effective: ShareSettingValues = ShareSettingValues(),
+    val environment: ShareSettingValues = ShareSettingValues(),
+    val ceilings: ShareCeilings = ShareCeilings(),
+)
+
+/** What the settings form holds. A size or count of null is "no limit". */
+data class ShareSettingsForm(
+    val defaultDays: Int,
+    val maxDays: Int,
+    val maxMb: Long? = null,
+    val quotaMb: Long? = null,
+    val maxActive: Long? = null,
+    val overLimit: String = "allow_unscanned",
+    val scan: Boolean = true,
+) {
+    companion object {
+        fun of(v: ShareSettingValues) = ShareSettingsForm(
+            v.defaultDays, v.maxDays, v.maxMb.takeIf { it > 0 }, v.quotaMb.takeIf { it > 0 }, v.maxActive.takeIf { it > 0 }, v.overLimit, v.scan,
+        )
+    }
+}
+
+/**
+ * The settings screen's logic (administrator only; the server answers 403 to anybody else, which is how the client knows: there is no
+ * "am I admin" flag to trust). Writes go through `PATCH /v1/share-links/settings` and carry only what changed.
+ */
+class ShareSettingsController(private val backend: FilesBackend) {
+    sealed interface Loaded {
+        data class Ready(val view: ShareSettingsView) : Loaded
+        /** 403 (not the administrator), 404 (feature off) or a server without the route: the screen is not offered. */
+        data object NotAvailable : Loaded
+        data class Failed(val error: FilesError) : Loaded
+    }
+
+    sealed interface Saved {
+        data class Done(val view: ShareSettingsView) : Saved
+        data class Invalid(val why: Why) : Saved
+        data class Failed(val error: FilesError) : Saved
+    }
+
+    enum class Why { DAYS, DEFAULT_ABOVE_MAX, SIZE, COUNT, OVER_LIMIT, SCAN_OFF }
+
+    suspend fun load(): Loaded = try {
+        Loaded.Ready(backend.shareSettings())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: FilesError) {
+        if (e is FilesError.Forbidden || e is FilesError.NotFound || e is FilesError.Unsupported) Loaded.NotAvailable else Loaded.Failed(e)
+    }
+
+    /** Sends the difference between [from] (what runs now) and [form]. Nothing changed: no call, the same view. */
+    suspend fun save(from: ShareSettingsView, form: ShareSettingsForm): Saved {
+        problem(form, from)?.let { return Saved.Invalid(it) }
+        val body = patch(from.effective, form)
+        if (body.isEmpty()) return Saved.Done(from)
+        return try {
+            Saved.Done(backend.patchShareSettings(body))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FilesError) {
+            Saved.Failed(e)
+        }
+    }
+
+    companion object {
+        fun problem(f: ShareSettingsForm, v: ShareSettingsView): Why? = when {
+            f.maxDays !in 1..v.ceilings.maxDays || f.defaultDays !in 1..v.ceilings.maxDays -> Why.DAYS
+            f.defaultDays > f.maxDays -> Why.DEFAULT_ABOVE_MAX
+            (f.maxMb ?: 0) !in 0..v.ceilings.maxMb || (f.quotaMb ?: 0) !in 0..v.ceilings.maxMb -> Why.SIZE
+            (f.maxActive ?: 0) !in 0..v.ceilings.maxActive -> Why.COUNT
+            f.overLimit != "allow_unscanned" && f.overLimit != "block" -> Why.OVER_LIMIT
+            // the virus scan can be turned on here, never off: that stays a decision of the server's environment
+            v.effective.scan && !f.scan -> Why.SCAN_OFF
+            else -> null
+        }
+
+        /** The fields of [f] that differ from [now]; `scan` only when it is being switched on. A limit of "none" is sent as 0. */
+        fun patch(now: ShareSettingValues, f: ShareSettingsForm): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+            fun num(k: String, v: Number) = put(k, kotlinx.serialization.json.JsonPrimitive(v))
+            if (f.defaultDays != now.defaultDays) num("default_days", f.defaultDays)
+            if (f.maxDays != now.maxDays) num("max_days", f.maxDays)
+            if ((f.maxMb ?: 0) != now.maxMb) num("max_mb", f.maxMb ?: 0)
+            if ((f.quotaMb ?: 0) != now.quotaMb) num("quota_mb", f.quotaMb ?: 0)
+            if ((f.maxActive ?: 0) != now.maxActive) num("max_active", f.maxActive ?: 0)
+            if (f.overLimit != now.overLimit) put("over_limit", kotlinx.serialization.json.JsonPrimitive(f.overLimit))
+            if (f.scan && !now.scan) put("scan", kotlinx.serialization.json.JsonPrimitive(true))
+        }
     }
 }
