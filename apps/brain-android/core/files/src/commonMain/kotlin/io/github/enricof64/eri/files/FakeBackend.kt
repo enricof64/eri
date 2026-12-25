@@ -115,6 +115,15 @@ class FakeBackend(
     val folderOnlySpaces = HashSet<String>()
     /** The total life of a link, creation plus extensions (the server's `ERI_FILES_SHARE_MAX_LIFE_DAYS`). */
     var shareLifeCapDays = 90
+    /** `GET /v1/share-links/config` exists; false is an older server (404): clients then use their built-in range. */
+    var shareConfigRoute = true
+    /** The caller is the administrator of the server: only then does `settings` answer (403 otherwise). */
+    var shareAdmin = false
+    /** What runs now (the administrator's settings over the environment); creation and extension obey [ShareSettingValues.maxDays]. */
+    var shareSettingsNow = ShareSettingValues()
+    /** The caller's own limits as `config` reports them. */
+    var shareCallerLimits = ShareLimits()
+    private val shareEnvironment = ShareSettingValues()
 
     init { seedLinks() }
 
@@ -587,7 +596,7 @@ class FakeBackend(
         if (space in folderOnlySpaces) throw FilesError.NotFound("no such space")
         if (!st.info.manage) throw FilesError.Forbidden("only the owner of this space can publish a link outside")
         if (items.isEmpty() || items.size > ShareRules.MAX_ITEMS) throw FilesError.BadRequest("bad_request", "items must have between 1 and 50 entries")
-        if (options.days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 90")
+        if (options.days !in ShareRules.MIN_DAYS..shareSettingsNow.maxDays) throw FilesError.BadRequest("bad_request", "days must be 1 to ${shareSettingsNow.maxDays}")
         if (options.password != null && options.password.length < ShareRules.MIN_PASSWORD) throw FilesError.BadRequest("bad_request", "password too short")
         val nodes = items.map { id ->
             fun walk(n: Node): Node? = if (n.id == id && !n.deleted) n else n.children.firstNotNullOfOrNull { walk(it) }
@@ -618,7 +627,7 @@ class FakeBackend(
         if (days == null && !regeneratePassword) throw FilesError.BadRequest("bad_request", "nothing to change")
         var out = l.link
         if (days != null) {
-            if (days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 90")
+            if (days !in ShareRules.MIN_DAYS..shareSettingsNow.maxDays) throw FilesError.BadRequest("bad_request", "days must be 1 to ${shareSettingsNow.maxDays}")
             val wanted = now + days * ShareRules.DAY_SEC
             val capped = minOf(wanted, l.link.created + shareLifeCapDays * ShareRules.DAY_SEC)
             if (wanted > l.link.expires && capped <= l.link.expires) throw FilesError.Other("lifetime_cap", 409, "this link already has the longest life it can have")
@@ -634,6 +643,42 @@ class FakeBackend(
         val l = linkOf(id)
         if (l.link.state == ShareRules.STATE_ACTIVE) l.link = l.link.copy(state = ShareRules.STATE_REVOKED)
         return shown(l)
+    }
+
+    override suspend fun shareConfig(): ShareConfig {
+        call("shareConfig")
+        if (!shareConfigRoute) throw FilesError.NotFound("no such route")
+        val c = shareSettingsNow
+        val active = links.count { it.link.state == ShareRules.STATE_ACTIVE }.toLong()
+        return ShareConfig(1, c.defaultDays.coerceAtMost(c.maxDays), c.maxDays, c.scan, c.overLimit, null, shareCallerLimits, ShareUsage(active, links.sumOf { it.link.bytes }))
+    }
+
+    override suspend fun shareSettings(): ShareSettingsView {
+        call("shareSettings")
+        if (!shareAdmin) throw FilesError.Forbidden("only the administrator of this server changes these settings")
+        return ShareSettingsView(shareSettingsNow, shareEnvironment, ShareCeilings(ShareRules.MAX_DAYS, 100_000_000, 1_000_000, 100))
+    }
+
+    override suspend fun patchShareSettings(body: kotlinx.serialization.json.JsonObject): ShareSettingsView {
+        call("patchShareSettings")
+        if (!shareAdmin) throw FilesError.Forbidden("only the administrator of this server changes these settings")
+        var v = shareSettingsNow
+        for ((k, e) in body) {
+            val n = (e as? kotlinx.serialization.json.JsonPrimitive)
+            when (k) {
+                "default_days" -> v = v.copy(defaultDays = n?.content?.toIntOrNull() ?: throw FilesError.BadRequest("bad_request", "default_days"))
+                "max_days" -> v = v.copy(maxDays = n?.content?.toIntOrNull() ?: throw FilesError.BadRequest("bad_request", "max_days"))
+                "max_mb" -> v = v.copy(maxMb = n?.content?.toLongOrNull() ?: throw FilesError.BadRequest("bad_request", "max_mb"))
+                "quota_mb" -> v = v.copy(quotaMb = n?.content?.toLongOrNull() ?: throw FilesError.BadRequest("bad_request", "quota_mb"))
+                "max_active" -> v = v.copy(maxActive = n?.content?.toLongOrNull() ?: throw FilesError.BadRequest("bad_request", "max_active"))
+                "over_limit" -> v = v.copy(overLimit = n?.content ?: throw FilesError.BadRequest("bad_request", "over_limit"))
+                "scan" -> { if (n?.content != "true") throw FilesError.BadRequest("bad_request", "scan can only be set to true"); v = v.copy(scan = true) }
+                else -> throw FilesError.BadRequest("bad_request", "unknown setting `$k`")
+            }
+        }
+        if (v.maxDays !in 1..ShareRules.MAX_DAYS || v.defaultDays !in 1..v.maxDays) throw FilesError.BadRequest("bad_request", "default_days cannot be above max_days")
+        shareSettingsNow = v
+        return shareSettings()
     }
 }
 
