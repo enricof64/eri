@@ -362,3 +362,105 @@ def test_the_routes_need_the_cards_own_nonce_and_the_persons_own_client(client, 
 def test_the_cards_are_off_while_filing_is_off(client, web, monkeypatch):
     monkeypatch.setenv("FILING_MODE", "off")
     assert client.get("/v1/filing/cards", headers=A).json()["error"]["code"] == "filing.off"
+
+
+# ── after review: the warning cannot be bypassed, pictures reach the pipeline's verdict, the filer files by itself only when everything allows ──
+
+def legal_card(ff, st):
+    ctx = ctx_of(ff, st)
+    u = ff.add("houses", INB, "Letter from the lawyer.pdf", b"l")
+    item = D.Item(source="inbox", name="Letter from the lawyer.pdf", space_from="houses", doc_type="lawyer_letter", text="lawyer court dispute family documents", uid=u)
+    _d, card = run(PR.propose(item, ctx, st, now=NOW))
+    return u, card
+
+
+def test_another_place_into_a_shared_space_needs_an_explicit_anyway_for_a_legal_document(world):
+    ff, st = world
+    u, card = legal_card(ff, st)
+    assert card and "sensitive_shared" in card["must_ask"]
+    r = answer(ff, st, card, "other", space="family", folder=FAM_DOCS)
+    assert not r.ok and r.code == "sensitive_shared" and "sees everything" in r.detail and ff.items["houses"][u]["parent"] == INB
+    r = answer(ff, st, card, "approve")                                       # the card's own proposed folder is the shared one: same rule
+    assert not r.ok and r.code == "sensitive_shared" and ff.items["houses"][u]["parent"] == INB
+    r = answer(ff, st, card, "approve", anyway=True)
+    assert r.ok, r
+    # a harmless document into the same space needs no «anyway»
+    g = gas(ff, "Gas bill X.pdf")
+    _d, c2 = run(PR.propose(g, ctx_of(ff, st), st, now=NOW))
+    assert answer(ff, st, c2, "other", space="family", folder=FAM_DOCS).ok
+
+
+def test_the_route_refuses_a_legal_document_into_a_shared_space_without_anyway(client, web):
+    ff, st = web
+    u, card = legal_card(ff, st)
+    url = f"/v1/filing/cards/{card['id']}/other"
+    r = client.post(url, json={"nonce": card["nonce"], "space": "family", "folder": FAM_DOCS}, headers=A)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "filing.sensitive_shared"
+    assert ff.items["houses"][u]["parent"] == INB
+    assert client.post(url, json={"nonce": card["nonce"], "space": "family", "folder": FAM_DOCS, "anyway": "yes"}, headers=A).status_code == 409, "only a real true"
+
+
+def test_a_picture_is_judged_by_the_pipelines_doc_type_not_by_its_extension(world):
+    ff, st = world
+    for name, dt in (("IMG_9.jpg", "receipt"), ("IMG_10.jpg", "photo")):
+        u = ff.add("houses", INB, name, name.encode())
+        ff.items["houses"][u].update(mtime=NOW - 3600, mime="image/jpeg", doc={"doc_type": dt, "correspondent": "Energy Example", "text": "gas electricity"})
+    res = run(W.scan(ff, ctx_of(ff, st), st, now=NOW))
+    assert res.cards == 1 and res.skipped == {"photo": 1}
+    assert [c["payload"]["name"] for c in st.list("alice", ("open",))] == ["IMG_9.jpg"], "the receipt is a document, the photo stays in the photo service"
+    assert SRC.skip_reason("IMG_9.jpg", mime="image/jpeg", doc_known=False) is None and SRC.skip_reason("IMG_9.jpg", mime="image/jpeg") == "photo"
+
+
+def test_the_daily_cap_counts_cards_opened_today_not_cards_still_open(world):
+    ff, st = world
+    ctx = ctx_of(ff, st)
+    ctx.settings["digest"]["max_cards_per_day"] = 1
+    _d, first = run(PR.propose(gas(ff, "Gas bill 1.pdf"), ctx, st, now=NOW))
+    assert first["state"] == "open"
+    answer(ff, st, first, "approve")
+    _d, second = run(PR.propose(gas(ff, "Gas bill 2.pdf"), ctx, st, now=NOW))
+    assert second["state"] == "later", "answering the first does not open another one the same day"
+    _d, tomorrow = run(PR.propose(gas(ff, "Gas bill 3.pdf"), ctx, st, now=NOW + 86400))
+    assert tomorrow["state"] == "open"
+
+
+def test_the_correspondent_is_not_stored_in_clear(world):
+    ff, st = world
+    _d, card = run(PR.propose(gas(ff), ctx_of(ff, st), st, now=NOW))
+    answer(ff, st, card, "other", space="houses", folder=WORKS, always=True)
+    blob = b"".join(p.read_bytes() for p in pathlib.Path(st.dir).glob("filing_cards.sqlite*"))
+    assert b"energy example" not in blob.lower() and b"Energy Example" not in blob
+    cand = st.rule_candidates("alice")[0]
+    assert cand["correspondent"] == "energy example" and cand["correspondent_key"] and cand["correspondent_key"] != "energy example"
+
+
+def auto_world(world, monkeypatch):
+    ff, st = world
+    monkeypatch.setattr(S, "gate_passed", lambda p, s: True)                       # the gate is slice 4's: here it is just open
+    asyncio.run(S.put("alice", {"modes": {"by_space_source": {"houses:inbox": "auto"}}}, "app"))
+    monkeypatch.setenv("FILING_MODE", "live")
+    return ff, st
+
+
+def test_the_filer_files_by_itself_only_when_live_auto_and_the_folder_was_used_before(world, monkeypatch):
+    ff, st = auto_world(world, monkeypatch)
+    ctx = ctx_of(ff, st)
+    first = gas(ff, "Gas bill 1.pdf")
+    res = run(W.scan(ff, ctx, st, now=NOW))
+    assert res.filed == 0 and res.cards == 1, "the first filing into a folder always asks"
+    card = st.list("alice", ("open",))[0]
+    assert answer(ff, st, card, "approve").ok and ff.items["houses"][first.uid]["parent"] == BILLS
+    second = gas(ff, "Gas bill 2.pdf")
+    ff.items["houses"][second.uid]["mtime"] = NOW - 3600
+    res = run(W.scan(ff, ctx_of(ff, st), st, now=NOW))
+    assert res.filed == 1 and res.cards == 0
+    assert ff.items["houses"][second.uid]["parent"] == BILLS
+    row = [r for r in st.log.rows("alice") if r["item_uid"] == second.uid][0]
+    assert row["decided_by"].startswith("rule:") and row["mode"] == "auto" and row["state"] == "done", "logged, undoable, not a person's tap"
+    assert len(st.list("alice", ("open", "later"))) == 0
+    # not live: the same item becomes a card, nothing moves
+    monkeypatch.setenv("FILING_MODE", "propose")
+    third = gas(ff, "Gas bill 3.pdf")
+    ff.items["houses"][third.uid]["mtime"] = NOW - 3600
+    res = run(W.scan(ff, ctx_of(ff, st), st, now=NOW))
+    assert res.filed == 0 and res.cards == 1 and ff.items["houses"][third.uid]["parent"] == INB

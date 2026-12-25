@@ -43,8 +43,8 @@ async def get_cards(limit: int = 10, p: Principal = Depends(require_principal)):
 async def answer_card(cid: str, action: str, body: Dict[str, Any] = Body(default_factory=dict), p: Principal = Depends(require_principal)):
     who = R._person(p)
     strong_caller.names_ok(p, "filing.not_allowed", "answer a filing card")
-    if action not in ACTIONS or set(body) - {"nonce", "space", "folder", "always"}:
-        raise ApiError(422, "filing.body", "action: approve | other | keep | later; body: {nonce, space?, folder?, always?}")
+    if action not in ACTIONS or set(body) - {"nonce", "space", "folder", "always", "anyway"}:
+        raise ApiError(422, "filing.body", "action: approve | other | keep | later; body: {nonce, space?, folder?, always?, anyway?}")
     st = _store()
     card = st.get(who, cid)
     if card is None:
@@ -60,9 +60,10 @@ async def answer_card(cid: str, action: str, body: Dict[str, Any] = Body(default
         port = R._delegated_port(who, allowed)
         ctx = await PR.load_context(port, who, st.log, with_samples=False)
         ex = X.Executor(port, st.log, who, inbox_of=ctx.inbox.get)
-        res = await PR.answer(card, action, ctx, ex, st, space=body.get("space"), folder=body.get("folder"), always=bool(body.get("always")))
+        res = await PR.answer(card, action, ctx, ex, st, space=body.get("space"), folder=body.get("folder"), always=bool(body.get("always")),
+                               anyway=body.get("anyway") is True)
     if not res.ok:
-        status = 409 if res.code in ("not_open", "duplicate", "loop_guard", "folder_gone", "needs_tap", "rate_limited") else 502
+        status = 409 if res.code in ("not_open", "duplicate", "loop_guard", "folder_gone", "needs_tap", "rate_limited", "sensitive_shared") else 502
         if res.code in ("bad_action",):
             status = 422
         raise ApiError(status, f"filing.{res.code}", res.detail or "this could not be done: nothing was changed")

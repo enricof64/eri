@@ -613,8 +613,12 @@ Everything here is behind the existing flags (`FILING_MODE` off by default; the 
   A different folder chosen on a card is a correction: it zeroes the habit and counts toward a rule candidate (two the same way, or «always»).
 - **`filing/proposer.py`**: `load_context` (the filer's delegated session reads the allowed spaces' policies; a missing or invalid policy means the space is not
   filed into), `propose` (layers 0-2 -> card or stay), `answer` (approve / other / keep / later; `other` must name a folder of an allowed space's policy).
-- **`filing/watcher.py`**: scans each `inbox` folder, drops non-items, reads the pipeline's own result for the rest, and treats more than `FILING_BURST` (30)
-  new files as an import (`import_backlog`, no cards).
+- **`filing/watcher.py`**: scans each `inbox` folder, drops non-items, reads the pipeline's own result for the rest (a picture is judged only once its `doc_type` is
+  known), and treats more than `FILING_BURST` (30) new files as an import (`import_backlog`, no cards). It is the ONLY caller that lets the filer act without a tap: when
+  the decision is `file` (live, the space on `auto`/`silent`, a deterministic signal agreeing, the folder already used before, nothing that needs a tap) the executor files it
+  and there is no card; if the executor refuses for any reason the item becomes a card. The custodian and the routes never file on their own.
+- **«Anyway»**: a sensitive document into a space someone else sees (a legal one always) is moved only with the person's explicit `anyway: true`, whether the folder is the
+  card's own proposal or was picked with «another place»; without it `409 filing.sensitive_shared` carries the warning.
 - **Routes** (`filing/cards_routes.py`, person-only): `GET /v1/filing/cards`, `POST /v1/filing/cards/{id}/{approve|other|keep|later}` with the card's `nonce`.
 - **The Files custodian** (`filing/custodian.py`, `presets/eri-files-custodian.json`): a specialist agent main ERI consults (for example for mail attachments).
   Tools `files_tree` (every path), `files_where` (log + folder names), `files_cards`, `files_propose` (puts a card in front of the person, moves nothing).

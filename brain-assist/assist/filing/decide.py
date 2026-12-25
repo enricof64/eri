@@ -140,9 +140,15 @@ class Decision:
     blocked_shared: List[Scored] = field(default_factory=list)
     warning: str = ""                  # code-built, e.g. «Bob sees everything in Houses»
     deterministic: float = 0.0         # the strongest non-model signal on the chosen folder
+    acted: str = ""                    # the move log id when the filer itself filed it (auto/silent, live, gate passed); empty otherwise
 
 
 # ── layer 0 ────────────────────────────────────────────────────────────────
+
+def replace_kind(d: "Decision", kind: str) -> "Decision":
+    from dataclasses import replace
+    return replace(d, kind=kind)
+
 
 def sensitivity(item: Item) -> List[str]:
     out: Set[str] = set()

@@ -203,6 +203,16 @@ class FilingLog:
         finally:
             c.close()
 
+    def used_folders(self, person: str) -> frozenset:
+        """Every folder the filer (or the person's tap) has put something into: the «first filing into a folder always asks» rule."""
+        if not os.path.exists(self.path):
+            return frozenset()
+        c = self._c()
+        try:
+            return frozenset(r[0] for r in c.execute("SELECT DISTINCT parent_to_uid FROM move_log WHERE person=? AND state='done' AND undo_of IS NULL AND parent_to_uid IS NOT NULL", (person,)))
+        finally:
+            c.close()
+
     # ── habits ──────────────────────────────────────────────────────────────
     def learn(self, person: str, domain: str, doc_type: str, folder_uid: str, now: Optional[float] = None) -> None:
         t = int(now if now is not None else time.time())
