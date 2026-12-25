@@ -186,6 +186,36 @@ fn a_pass_sends_the_phone_files_and_brings_the_server_ones() {
 }
 
 #[test]
+fn state_outside_the_folder_leaves_the_phone_folder_clean() {
+    let srv = start();
+    srv.put("from-laptop.txt", b"hello from the laptop");
+    let dir = tmpdir("phone-ext");
+    let state = tmpdir("phone-ext-state");
+    write_old(&dir.join("invoice-alice.pdf"), b"%PDF invented");
+    let mut c = cfg(&srv, &dir);
+    c["state_dir"] = json!(state.display().to_string());
+    let (v, text) = until_idle(&c);
+    assert_eq!(v["status"]["state"], json!("idle"), "{text}");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["from-laptop.txt", "invoice-alice.pdf"],
+        "nothing of ours in the folder"
+    );
+    assert!(state.join("status.json").exists() && state.join("state.sqlite").exists());
+    // the status of such a folder is read from its state folder
+    let d = CString::new(state.display().to_string()).unwrap();
+    // SAFETY: a valid NUL-terminated string.
+    let (s, _) = call(unsafe { eri_sync_status(d.as_ptr()) });
+    assert_eq!(s["status"]["state"], json!("idle"));
+}
+
+#[test]
 fn a_server_that_does_not_answer_is_a_state_not_an_error() {
     let srv = start();
     let dir = tmpdir("phone-off");
