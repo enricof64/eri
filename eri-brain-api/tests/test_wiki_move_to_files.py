@@ -72,7 +72,7 @@ def test_apply_copies_verifies_flips_and_writes_go_to_files(world):
     assert "kitchen/_assets/p.png" in world.fake.files and "kitchen/.wiki.yml" in world.fake.files
     assert json.loads(world.fake.files[".eri-space.json"]) == {"schema": 1, "purpose": "wiki"}
     rec = record_of(world.idx.get_wiki(SPACE, "kitchen"))
-    assert rec["dir"] == "" and rec["moved_at"] == 7
+    assert rec["dir"] == "" and rec["moved_at"] == 7 and rec["item_uid"] == "d:kitchen"
     before = dict(world.fake.files)
     world.svc.create_page(ALICE, {"space": SPACE, "wiki": "kitchen", "title": "Fridge", "body": "Cold."})
     assert any(k.endswith("fridge.md") or "Fridge".lower() in k.lower() for k in set(world.fake.files) - set(before))
