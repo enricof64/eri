@@ -4,6 +4,13 @@ package io.github.enricof64.eri.desktopfiles
 import java.util.Locale
 
 /** The words of the Mac shell around the shared screens (those are Compose resources, en + it). */
+/** The words of the two one-step setups (Downloads, Desktop). */
+class PresetTexts(
+    val useDownloads: String, val useDesktop: String, val downloadsAbout: String, val desktopAbout: String, val confirm: String,
+    val existing: String, val adoptNote: String, val where: String, val working: String, val done: String, val alreadyDone: String,
+    val chooseSpace: String, val close: String, val refusal: Map<PresetRefusal, String>,
+)
+
 class MacTexts(
     val title: String, val subtitle: String, val serverAddress: String, val filesAddress: String, val token: String,
     val connect: String, val demo: String, val notConfigured: String, val signOut: String, val leaveDemo: String,
@@ -13,7 +20,7 @@ class MacTexts(
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String,
+    val plainHttpRefused: String, val presets: PresetTexts,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -37,6 +44,24 @@ class MacTexts(
             "Keep in step when the app is closed", "A login item of yours: it starts at login and runs eri-sync for this folder. Turn it off to stop it.",
             "Show in Finder", "The login item could not be changed.",
             "A plain http:// address is only allowed for this Mac itself. Use an https:// address, so the token does not cross the network in the clear.",
+            PresetTexts(
+                "Use my Downloads folder", "Use my Desktop",
+                "Your Downloads folder and ERI Files stay the same, both ways. New files are sorted from there for you.",
+                "Your Desktop is copied to ERI Files, one way: nothing comes back and nothing is ever deleted on this Mac.",
+                "Set up", "Files already in the folder",
+                "They are uploaded the first time. A folder with many files takes a while, and the assistant sorts them slowly on purpose.",
+                "Goes to", "Setting up", "Done: the folder is kept in step now.", "This folder is already set up.",
+                "Which space is yours?", "Close",
+                mapOf(
+                    PresetRefusal.ENGINE_TOO_OLD to "This version of the sync engine cannot do that yet. Nothing was changed.",
+                    PresetRefusal.NOT_ALLOWED_TO_READ to "This Mac did not let the app read that folder. Allow it in System Settings, Privacy & Security, Files and Folders, then try again.",
+                    PresetRefusal.FOLDER_MISSING to "That folder does not exist on this Mac.",
+                    PresetRefusal.MANAGED_BY_SYSTEM_CLOUD to "This folder is already kept by the Mac's own cloud option. Two systems on one folder can lose files, so it was left alone. Turn that option off for the folder first.",
+                    PresetRefusal.NO_PERSONAL_SPACE to "Your own space could not be told from the others. Choose it.",
+                    PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Another folder kept in step already covers part of this one, or is inside it. Stop that one first.",
+                    PresetRefusal.SERVER to "The server could not be reached or refused. Nothing was changed.",
+                ),
+            ),
         )
 
         val ITALIAN = MacTexts(
@@ -58,6 +83,24 @@ class MacTexts(
             "Tieni allineata anche ad app chiusa", "Un elemento di login tuo: parte all'accesso ed esegue eri-sync per questa cartella. Spegnilo per fermarlo.",
             "Mostra nel Finder", "Non è stato possibile cambiare l'elemento di login.",
             "Un indirizzo http:// semplice è ammesso solo per questo Mac. Usa un indirizzo https://, così il token non viaggia in chiaro sulla rete.",
+            PresetTexts(
+                "Usa la mia cartella Download", "Usa la mia Scrivania",
+                "La cartella Download e ERI Files restano uguali, nei due sensi. I file nuovi vengono smistati da lì al posto tuo.",
+                "La Scrivania viene copiata su ERI Files, in un solo senso: niente torna indietro e su questo Mac non si cancella mai nulla.",
+                "Attiva", "File già nella cartella",
+                "Vengono caricati la prima volta. Una cartella con molti file richiede tempo, e l'assistente li smista piano apposta.",
+                "Va in", "Configurazione in corso", "Fatto: la cartella ora resta allineata.", "Questa cartella è già configurata.",
+                "Qual è il tuo spazio?", "Chiudi",
+                mapOf(
+                    PresetRefusal.ENGINE_TOO_OLD to "Questa versione del motore di sincronizzazione non lo sa ancora fare. Non è stato cambiato nulla.",
+                    PresetRefusal.NOT_ALLOWED_TO_READ to "Il Mac non ha lasciato leggere quella cartella all'app. Consentilo in Impostazioni di Sistema, Privacy e sicurezza, File e cartelle, poi riprova.",
+                    PresetRefusal.FOLDER_MISSING to "Quella cartella non esiste su questo Mac.",
+                    PresetRefusal.MANAGED_BY_SYSTEM_CLOUD to "Questa cartella è già gestita dall'opzione cloud del Mac. Due sistemi sulla stessa cartella possono far perdere file, quindi è stata lasciata stare. Spegni prima quell'opzione per la cartella.",
+                    PresetRefusal.NO_PERSONAL_SPACE to "Non si capisce quale sia il tuo spazio fra gli altri. Sceglilo.",
+                    PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Un'altra cartella allineata ne copre già una parte, o è al suo interno. Ferma prima quella.",
+                    PresetRefusal.SERVER to "Il server non è raggiungibile o ha rifiutato. Non è stato cambiato nulla.",
+                ),
+            ),
         )
     }
 }
