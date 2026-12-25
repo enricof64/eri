@@ -24,7 +24,7 @@ from . import session_routes as SR, store as S
 
 ASK_TTL_S = 300.0
 PENDING: Dict[Tuple[str, str], Tuple[float, str]] = {}
-_NO = frozenset({"no", "non", "non ancora", "annulla", "lascia stare", "nope", "cancel", "non", "non voglio"})
+_NO = frozenset({"no", "non", "non ancora", "annulla", "lascia stare", "nope", "cancel", "non", "non voglio"})  # i18n:allow words a person types to refuse, matched on the incoming message
 
 
 @dataclass
