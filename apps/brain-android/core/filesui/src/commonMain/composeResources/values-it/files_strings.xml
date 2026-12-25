@@ -225,9 +225,9 @@
     <string name="link_extend">Prolunga</string>
     <string name="link_extend_title">Prolunga “%1$s”</string>
     <string name="link_extend_to">Nuova scadenza: %1$s da oggi (%2$s)</string>
-    <string name="link_extend_note">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link. Se il link l’ha creato un’altra persona, viene avvisata.</string>
-    <string name="link_extend_note_untold">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link.</string>
-    <string name="link_extend_note_told">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link. La persona che ha creato il link viene avvisata.</string>
+    <string name="link_extend_note">Conta da oggi, fino alla durata massima di questo server, mai oltre la durata totale massima di un link. Se il link l’ha creato un’altra persona, viene avvisata.</string>
+    <string name="link_extend_note_untold">Conta da oggi, fino alla durata massima di questo server, mai oltre la durata totale massima di un link.</string>
+    <string name="link_extend_note_told">Conta da oggi, fino alla durata massima di questo server, mai oltre la durata totale massima di un link. La persona che ha creato il link viene avvisata.</string>
     <string name="link_extend_none">Questo link non si può prolungare oltre. Creane uno nuovo.</string>
     <string name="link_regenerate">Nuova password</string>
     <string name="link_regenerate_confirm">Creare una nuova password? Quella vecchia smette di funzionare subito e chi è sulla pagina viene disconnesso.</string>
