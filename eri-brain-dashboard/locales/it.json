@@ -11310,7 +11310,9 @@
       "limits": {
         "title": "Limiti del mese",
         "none": "Nessun limite per ora. Chiedi a {assistantName} di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
-        "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario."
+        "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario.",
+        "in_allocation": "Gli importi del mese si impostano in un solo punto, la Ripartizione. Qui si vedono soltanto; le definizioni delle buste (categorie, riporto, protezione) restano modificabili.",
+        "open_allocation": "Apri la Ripartizione"
       },
       "kind": {
         "fixed": "fisso",
@@ -12090,15 +12092,18 @@
       },
       "alloc": {
         "title": "Ripartizione del mese",
+        "derived": "Già tolto dalle tue spese ricorrenti",
+        "derived_note": "Vengono dalle tue voci ricorrenti, riserve, obiettivi e debiti (vedi Regolarità sotto), non da una stima. Solo lettura.",
+        "free": "Margine libero, per busta",
         "empty": "Non ci sono ancora buste flessibili. Creale nella vista classica del Budget e compaiono qui.",
-        "no_pool": "Lo spendibile del mese non si può calcolare adesso, quindi non si confronta nulla. I limiti si possono comunque cambiare.",
-        "other_month": "Solo il mese in corso ha uno spendibile con cui confrontare.",
-        "pool": "Spendibile nel mese {pool}, assegnato {assigned}",
-        "over": "La ripartizione supera di {amount} lo spendibile del mese.",
-        "over_note": "Non è stato cambiato nulla. Riserve, spese fisse, obiettivi e debiti sono già tolti dallo spendibile, quindi non si toccano.",
+        "no_pool": "Il margine libero non si può calcolare adesso, quindi non si confronta nulla. I limiti si possono comunque cambiare.",
+        "other_month": "Solo il mese in corso ha un margine libero con cui confrontare.",
+        "pool": "Margine libero {pool}, assegnato {assigned}",
+        "over": "La ripartizione supera di {amount} il margine libero.",
+        "over_note": "Non è stato cambiato nulla. Spese fisse, riserve, obiettivi e debiti sono già tolti dal margine libero, quindi non si toccano.",
         "reduce_preview": "Riducendo in proporzione si avrebbe:",
         "becomes": "diventa",
-        "unfit": "Anche fermandosi a quanto è già speso resta {amount} sopra lo spendibile: modifica a mano.",
+        "unfit": "Anche fermandosi a quanto è già speso resta {amount} sopra il margine libero: modifica a mano.",
         "reduce": "Riduci in proporzione",
         "hand": "Modifica a mano",
         "target_for": "Limite per {name}",
@@ -12106,11 +12111,11 @@
         "save": "Salva la ripartizione",
         "suggest": "Usa la ripartizione suggerita",
         "suggest_note": "Il suggerimento è la mediana degli ultimi tre mesi completi per ogni busta. Riempie solo i campi: non si salva nulla finché non salvi tu.",
-        "suggest_note_scaled": "Il suggerimento è la mediana degli ultimi tre mesi completi per ogni busta, ridotta per stare nello spendibile del mese. Riempie solo i campi: non si salva nulla finché non salvi tu.",
+        "suggest_note_scaled": "Il suggerimento è la mediana degli ultimi tre mesi completi per ogni busta, ridotta per stare nel margine libero. Riempie solo i campi: non si salva nulla finché non salvi tu.",
         "suggest_filled": "La ripartizione suggerita è nei campi. Non è stato salvato nulla.",
         "nothing": "Niente da salvare: nessun limite è cambiato.",
         "read_only": "Si può modificare solo il mese in corso.",
-        "note": "È l'unico punto che imposta i limiti di un mese. Quello che avanza può restare non assegnato."
+        "note": "È l'unico punto che imposta i limiti di un mese, e solo sul margine libero: quello che servono le tue spese ricorrenti non è una stima e non si modifica qui. Quello che avanza può restare non assegnato."
       },
       "report": {
         "title": "Resoconto mensile",
