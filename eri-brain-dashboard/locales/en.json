@@ -10935,6 +10935,78 @@
         "country": "Type the two-letter country code, for example FR."
       }
     },
+    "conn": {
+      "title": "Bank connections",
+      "body": "How each bank feed is doing: when it last worked, when it runs next, how many bank calls are left today and when the consent ends.",
+      "note": "A feed is flagged when it has had no fresh data for more than {days} days.",
+      "none": "No bank is linked yet. Link one below, or add an account and upload statements.",
+      "without_feed": "{n} account(s) have no bank feed: they are filled from statement files.",
+      "load_failed": "The bank connections could not be read right now.",
+      "last_ok": "Last successful sync: {when}",
+      "never": "never",
+      "next": "Next planned sync: {when}",
+      "next_none": "Next planned sync: not scheduled",
+      "calls": "Bank calls today: {used} of {allowed} used, {left} left",
+      "calls_unknown": "Bank calls today: unknown, the call counter is unavailable",
+      "consent": {
+        "ok": "Consent valid until {date} ({days} days left)",
+        "expiring": "Consent ends on {date}: {days} days left. Renew it before then.",
+        "expired": "Consent expired on {date}. This feed is stopped until you renew it.",
+        "unknown": "The end of the consent is not known"
+      },
+      "stale": "No fresh data for more than {days} days",
+      "fresh": "Data is up to date",
+      "paused": "Sync paused: {why}",
+      "paused_until": "Sync paused: {why} It may run again after {when}.",
+      "pause": {
+        "blocked": "the bank refused with a rate limit, so ERI makes no call until the block ends.",
+        "rate_limited": "the bank asked ERI to slow down, so ERI makes no call until the block ends.",
+        "external_consumer": "another workflow still reads this bank session, so ERI makes no bank calls for now.",
+        "endpoint_not_allowed": "the policy of this connection allows no call that could fetch movements."
+      },
+      "err_line": "Last error: {why}",
+      "err": {
+        "consent_expired": "the bank consent is over: link the bank again.",
+        "rate_limited": "the bank asked ERI to slow down; ERI waits before trying again.",
+        "provider_error": "the bank did not answer properly; ERI will try again.",
+        "provider_unconfigured": "this bank provider is not set up on this server.",
+        "ledger_unavailable": "the call counter is unavailable, so ERI makes no bank call for now.",
+        "raw_ledger": "the movements could not be stored; nothing was lost and ERI will try again.",
+        "unexpected": "something unexpected stopped the last sync.",
+        "other": "the last sync did not finish."
+      },
+      "why": {
+        "daily_budget": "today's bank call allowance is used up.",
+        "already_synced_today": "this account was already synced today and the bank allows one run a day.",
+        "ledger_unavailable": "the call counter is unavailable, so no bank call is made.",
+        "consent_expired": "the bank consent is over: renew it first.",
+        "no_accounts": "this connection has no account to sync.",
+        "blocked": "the bank refused with a rate limit; ERI waits until the block ends.",
+        "rate_limited": "the bank asked ERI to slow down; ERI waits until the block ends.",
+        "external_consumer": "another workflow still reads this bank session.",
+        "endpoint_not_allowed": "the policy of this connection allows no call that could fetch movements.",
+        "min_interval": "the last call to this bank was too recent.",
+        "other": "a sync is not possible now."
+      },
+      "acct": {
+        "last": "last movement {date}",
+        "none": "no movement yet",
+        "behind": "{days} days behind",
+        "calls": "{used}/{allowed} calls today"
+      },
+      "sync": "Sync now",
+      "sync_all": "Sync all banks",
+      "sync_account": "Sync this account",
+      "sync_wait": "Syncing «{name}»",
+      "sync_wait_all": "Syncing your banks",
+      "renew": "Renew consent",
+      "renew_wait": "Renewing the consent with «{name}»",
+      "renew_note": "Renewing links the bank again: the accounts it shares appear as new accounts, and the history of the old ones stays.",
+      "renew_manual": "To renew this bank, find it again in «Link a bank» below.",
+      "remove": "Remove",
+      "remove_wait": "Removing «{name}»",
+      "remove_note": "Removing a connection keeps its accounts and their movements; they are then filled from statement files."
+    },
     "split": {
       "title": "Shared expenses",
       "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. ERI records who owes whom; it never moves money.",

@@ -11066,6 +11066,78 @@
         "country": "Scrivi il codice paese di due lettere, ad esempio FR."
       }
     },
+    "conn": {
+      "title": "Connessioni bancarie",
+      "body": "Come sta andando ogni collegamento con la banca: quando ha funzionato l'ultima volta, quando riparte, quante chiamate alla banca restano oggi e quando scade il consenso.",
+      "note": "Un collegamento è segnalato quando non riceve dati freschi da più di {days} giorni.",
+      "none": "Nessuna banca è ancora collegata. Collegane una qui sotto, oppure aggiungi un conto e carica gli estratti conto.",
+      "without_feed": "{n} conto/i senza collegamento bancario: si riempiono con gli estratti conto.",
+      "load_failed": "Al momento non è stato possibile leggere le connessioni bancarie.",
+      "last_ok": "Ultima sincronizzazione riuscita: {when}",
+      "never": "mai",
+      "next": "Prossima sincronizzazione prevista: {when}",
+      "next_none": "Prossima sincronizzazione prevista: non programmata",
+      "calls": "Chiamate alla banca oggi: {used} su {allowed} usate, ne restano {left}",
+      "calls_unknown": "Chiamate alla banca oggi: non note, il contatore delle chiamate non è disponibile",
+      "consent": {
+        "ok": "Consenso valido fino al {date} ({days} giorni rimasti)",
+        "expiring": "Il consenso scade il {date}: restano {days} giorni. Rinnovalo prima.",
+        "expired": "Il consenso è scaduto il {date}. Il collegamento è fermo finché non lo rinnovi.",
+        "unknown": "La scadenza del consenso non è nota"
+      },
+      "stale": "Nessun dato fresco da più di {days} giorni",
+      "fresh": "I dati sono aggiornati",
+      "paused": "Sincronizzazione in pausa: {why}",
+      "paused_until": "Sincronizzazione in pausa: {why} Potrà ripartire dopo {when}.",
+      "pause": {
+        "blocked": "la banca ha rifiutato per troppe richieste, quindi ERI non chiama finché il blocco non finisce.",
+        "rate_limited": "la banca ha chiesto a ERI di rallentare, quindi ERI non chiama finché il blocco non finisce.",
+        "external_consumer": "un altro flusso legge ancora questa sessione bancaria, quindi per ora ERI non chiama la banca.",
+        "endpoint_not_allowed": "la politica di questa connessione non permette nessuna chiamata che possa leggere i movimenti."
+      },
+      "err_line": "Ultimo errore: {why}",
+      "err": {
+        "consent_expired": "il consenso con la banca è scaduto: collega di nuovo la banca.",
+        "rate_limited": "la banca ha chiesto a ERI di rallentare; ERI aspetta prima di riprovare.",
+        "provider_error": "la banca non ha risposto correttamente; ERI riproverà.",
+        "provider_unconfigured": "questo fornitore bancario non è configurato su questo server.",
+        "ledger_unavailable": "il contatore delle chiamate non è disponibile, quindi per ora ERI non chiama la banca.",
+        "raw_ledger": "non è stato possibile salvare i movimenti; non si è perso nulla e ERI riproverà.",
+        "unexpected": "un imprevisto ha fermato l'ultima sincronizzazione.",
+        "other": "l'ultima sincronizzazione non è terminata."
+      },
+      "why": {
+        "daily_budget": "le chiamate alla banca consentite per oggi sono finite.",
+        "already_synced_today": "questo conto è già stato sincronizzato oggi e la banca consente un solo passaggio al giorno.",
+        "ledger_unavailable": "il contatore delle chiamate non è disponibile, quindi non viene fatta nessuna chiamata.",
+        "consent_expired": "il consenso con la banca è scaduto: rinnovalo prima.",
+        "no_accounts": "questa connessione non ha conti da sincronizzare.",
+        "blocked": "la banca ha rifiutato per troppe richieste; ERI aspetta la fine del blocco.",
+        "rate_limited": "la banca ha chiesto a ERI di rallentare; ERI aspetta la fine del blocco.",
+        "external_consumer": "un altro flusso legge ancora questa sessione bancaria.",
+        "endpoint_not_allowed": "la politica di questa connessione non permette nessuna chiamata che possa leggere i movimenti.",
+        "min_interval": "l'ultima chiamata a questa banca è troppo recente.",
+        "other": "adesso non è possibile sincronizzare."
+      },
+      "acct": {
+        "last": "ultimo movimento il {date}",
+        "none": "nessun movimento ancora",
+        "behind": "{days} giorni di ritardo",
+        "calls": "{used}/{allowed} chiamate oggi"
+      },
+      "sync": "Sincronizza ora",
+      "sync_all": "Sincronizza tutte le banche",
+      "sync_account": "Sincronizza questo conto",
+      "sync_wait": "Sincronizzo «{name}»",
+      "sync_wait_all": "Sincronizzo le tue banche",
+      "renew": "Rinnova il consenso",
+      "renew_wait": "Rinnovo il consenso con «{name}»",
+      "renew_note": "Rinnovare collega di nuovo la banca: i conti che condivide compaiono come conti nuovi e lo storico di quelli vecchi resta.",
+      "renew_manual": "Per rinnovare questa banca, cercala di nuovo in «Collega una banca» qui sotto.",
+      "remove": "Rimuovi",
+      "remove_wait": "Rimuovo «{name}»",
+      "remove_note": "Rimuovere una connessione conserva i suoi conti e i loro movimenti; poi si riempiono con gli estratti conto."
+    },
     "split": {
       "title": "Spese comuni",
       "privacy": "Qui ci sono solo le spese che qualcuno ha scelto di condividere: giorno, importo, una voce e una nota. Nessuno vede conti, spese o categorie di un altro adulto. ERI registra chi deve cosa a chi; non muove mai denaro.",
