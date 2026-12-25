@@ -67,6 +67,7 @@ from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
+from .notes_share import router as notes_share_router
 from .wiki import router as wiki_router
 from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
@@ -391,6 +392,7 @@ app.include_router(desktops.router)       # ERI Desktop as a device: list/revoke
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
+app.include_router(notes_share_router)    # sharing one note on the files provider (SPEC 1001 N3); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
 app.include_router(wiki_router)           # the native wiki, proxied to eri-brain-api (SPEC §806)
 app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
