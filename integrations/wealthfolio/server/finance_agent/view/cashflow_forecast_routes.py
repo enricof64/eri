@@ -56,7 +56,7 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
                               schedules=await st.schedules(who.user), items_store=await runtime.store(request, "subs", registry.FACTORIES["subs"]),
                               occ_store=await runtime.store(request, "occ", registry.FACTORIES["occ"]), reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]),
                               goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]), pairs=pairs, buffer_cents=buffer, auto=bool(s.transfers_auto),
-                              holidays=flags.holidays(), stale_days=flags.stale_days(), split_personal=bool(s.split_personal), env=env, transport=transport)
+                              holidays=flags.holidays(), stale_days=flags.stale_days(), split_personal=bool(s.split_personal), attr=await attribution.household_attr(request, who.user), env=env, transport=transport)
     try:
         res = await cashflow_engine.forecast(built["params"], env=env, transport=transport)
     except ValueError as e:
