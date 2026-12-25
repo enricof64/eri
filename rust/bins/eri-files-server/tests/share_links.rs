@@ -1422,3 +1422,77 @@ fn a_typo_in_over_limit_stops_the_server_rather_than_guess() {
     );
     assert!(r.is_err());
 }
+
+#[test]
+fn the_config_tells_a_client_what_the_server_will_accept() {
+    // off: the route does not exist, like the others
+    let s = start(&[]);
+    assert_eq!(
+        call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null).0,
+        404
+    );
+    // defaults: 7 days, at most 90, no limit anywhere, the scan on and over-limit files allowed (the harness switches the scan off)
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let (st, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(st, 200, "{c}");
+    assert_eq!(
+        (
+            c["min_days"].as_i64(),
+            c["default_days"].as_i64(),
+            c["max_days"].as_i64()
+        ),
+        (Some(1), Some(7), Some(90))
+    );
+    assert_eq!(
+        c["limits"],
+        json!({"max_bytes": null, "max_active": null, "quota_bytes": null})
+    );
+    assert_eq!(c["over_limit"], "allow_unscanned");
+    assert_eq!(c["usage"], json!({"active": 0, "bytes": 0}));
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    let (_, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(c["usage"]["active"], 1);
+    // a lowered ceiling, a person's own limits and the block policy are what the client reads
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "5"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "3"),
+        ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            "{\"alice\":{\"max_mb\":2,\"max_active\":0}}",
+        ),
+    ]);
+    let (_, a) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        (a["max_days"].as_i64(), a["default_days"].as_i64()),
+        (Some(5), Some(5))
+    );
+    assert_eq!(a["over_limit"], "block");
+    assert_eq!(
+        a["limits"],
+        json!({"max_bytes": 2 * 1024 * 1024, "max_active": null, "quota_bytes": null})
+    );
+    let (_, b) = call(&s, &s.bob, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        b["limits"]["max_active"], 3,
+        "another person has the instance values"
+    );
+    // never a secret, never a path or an address
+    let text = b.to_string();
+    for bad in ["token", "password", "http", "/"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
+    assert_eq!(
+        call(
+            &s,
+            "not-a-token",
+            "GET",
+            "/v1/share-links/config",
+            &Value::Null
+        )
+        .0,
+        401
+    );
+}

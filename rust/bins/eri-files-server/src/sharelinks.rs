@@ -56,6 +56,7 @@ const REPORT_TAIL: u64 = 1024 * 1024;
 pub fn routes() -> axum::Router<Arc<App>> {
     axum::Router::new()
         .route("/v1/share-links", get(list).post(create))
+        .route("/v1/share-links/config", get(settings))
         .route(
             "/v1/share-links/{id}",
             get(one).patch(update).delete(revoke),
@@ -800,6 +801,36 @@ fn visible(app: &App, pr: &Principal, r: &ShareRow) -> bool {
         || r.space
             .and_then(|s| app.store.space_by_id(s))
             .is_some_and(|sp| pr.access(&app.store, &sp).manage)
+}
+
+/// What this server will do with a link made by the caller, so a client shows the real day range, the scan policy and the person's own
+/// limits before they choose anything. `null` = no limit. Read-only and the same for everybody who can sign in; it holds no secret.
+async fn settings(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    let v = blk(move || {
+        let cfg = &app.cfg;
+        let lim = cfg.share_limits(&pr.subject);
+        let (active, bytes) = app
+            .store
+            .share_usage(&pr.subject, PRODUCER)
+            .map_err(|e| from_core(e, &app.store))?;
+        let max = max_days(cfg);
+        Ok(json!({
+            "min_days": 1,
+            "default_days": 7.min(max),
+            "max_days": max,
+            "scan": cfg.share_scan,
+            "over_limit": match cfg.share_over_limit {
+                crate::config::OverLimit::AllowUnscanned => "allow_unscanned",
+                crate::config::OverLimit::Block => "block",
+            },
+            "scan_max_bytes": cfg.share_scan.then_some(cfg.share_scan_max_bytes),
+            "limits": {"max_bytes": lim.max_bytes, "max_active": lim.max_active, "quota_bytes": lim.quota_bytes},
+            "usage": {"active": active, "bytes": bytes},
+        }))
+    })
+    .await?;
+    Ok(Json(v).into_response())
 }
 
 async fn list(
