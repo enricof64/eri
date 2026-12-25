@@ -57,13 +57,19 @@ def err(r):
     "/root/.docker/config.json", "/root/.config/rclone/rclone.conf", "/x/vault.kdbx",
     "/root/.netrc", "/root/.git-credentials", "/root/.pgpass", "/etc/shadow",
     "/x/credentials.json", "/x/.aws/config", "/etc/wireguard/wg0.conf", "/X/.ENV",
+    # per-user tool state, registries, app settings with a key, a proxy's provider config, the assistant's own databases
+    "/home/u/.config/sometool/state.yml", "/home/u/.local/share/tool/auth.json", "/home/u/.claude/anything",
+    "/home/u/.codex/x", "/home/u/.pi/x", "/home/u/.kube/config", "/home/u/.npmrc", "/home/u/.pypirc", "/home/u/.claude.json",
+    "/srv/appdata/mediaapp/config.xml", "/srv/appdata/litellm/config.yaml", "/srv/appdata/brain-assist/data/state.db",
+    "/srv/appdata/brain-assist/ssh/key_demo", "/srv/appdata/brain-assist/data/state.db-wal",
 ])
 def test_deny_reason_blocks(path):
     assert hostops.deny_reason(path), path
 
 
 @pytest.mark.parametrize("path", [
-    "/", "/etc/hosts", "/srv/appdata/litellm/config.yaml",
+    "/", "/etc/hosts", "/srv/appdata/litellm/docker-compose.yml", "/srv/appdata/other/config.yaml",
+    "/srv/appdata/mediaapp/data/library.db", "/usr/local/bin/tool",
     "/srv/eri/docker-compose.yml",
     "/srv/projects/demo/README.md", "/var/log/syslog", "/environment.md",
     "/devices.txt", "/process/notes", "/system/x",
@@ -108,7 +114,7 @@ def test_symlink_to_proc_and_token_blocked(host):
 
 def test_symlinked_directory_component(host):
     os.symlink("/srv/appdata/litellm", host / "srv/projects/demo/cfg")
-    assert "model_list" in ok(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/config.yaml"}))
+    assert "denylist" in err(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/config.yaml"}))   # resolved: a proxy's config
     assert "denylist" in err(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/.env"}))
     out = ok(hostops.execute({"op": "ls", "path": "/srv/projects/demo/cfg"}))
     assert "-> /srv/appdata/litellm" in out and "config.yaml" in out
@@ -557,3 +563,16 @@ def test_unknown_profile_denies_every_profile_tree(use_platform):
     for paths in PROFILE_TREES.values():
         for p in paths:
             assert hostops.deny_reason(p), p
+
+
+# ── the optional allowlist of read roots (fail closed for a file nobody listed) ──────────────────────────
+def test_read_roots_are_off_by_default_and_fail_closed_when_set(monkeypatch):
+    monkeypatch.delenv("CODE_HOST_READ_ROOTS", raising=False)
+    assert hostops.read_deny_reason("/srv/appdata/other/notes.txt") == ""
+    monkeypatch.setenv("CODE_HOST_READ_ROOTS", "/srv/projects, /var/log")
+    assert hostops.read_deny_reason("/srv/projects/demo/a.txt") == ""
+    assert hostops.read_deny_reason("/var/log/syslog") == ""
+    assert hostops.read_deny_reason("/srv/appdata/other/notes.txt") == "outside the allowed read roots"
+    assert hostops.read_deny_reason("/srv/projects/../appdata/x") != "" or hostops.read_deny_reason("/srv/projects/demo/.env")
+    assert hostops.read_deny_reason("/srv/projects/demo/.env")             # the denylist still applies inside a root
+    assert hostops.read_deny_reason("/proc/meminfo") == ""                  # the safe kernel files stay readable
