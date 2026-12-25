@@ -102,11 +102,53 @@ def default_scope_of(user_id: str) -> Optional[str]:
     return u if ok else None
 
 
+def authority(store: Any, space_id: str, project_id: str, port: Any,
+              scope_of: Callable[[str], Optional[str]] = default_scope_of) -> Callable[[str, str], bool]:
+    """`authorize(user, files_space)`: may this person hand out that Files space's folders to a project? Yes when the space is theirs
+    (its owner scope is their own), or when it is owned by the scope of THIS project's work space and they administer the project.
+    Anything else (a space of somebody else, a space nobody can name) is no. The service credential can write anywhere, so this is
+    the only thing standing between a project member's link and a grant (SPEC 1001 review H1)."""
+    work_scope = (store.get_space(space_id) or {}).get("scope_id")
+    roles = roster(store.members(space_id), project_id)
+
+    def authorize(user: str, files_space: str) -> bool:
+        owner = port.owner_of(files_space)
+        if not owner:
+            return False
+        if owner == scope_of(user):
+            return True
+        return bool(work_scope) and owner == work_scope and roles.get(user) == "admin"
+    return authorize
+
+
+def make_link_check(get_store: Callable[[], Any], env: Optional[Mapping[str, str]] = None,
+                    port_factory: Optional[Callable[[], Any]] = None) -> Callable[[str, str, str, str], bool]:
+    """For the link route: `ok(user, space_id, project_id, ref)`. False when Files cannot be asked (fail closed)."""
+    from brain_core.scopes.project_reconcile import parse_ref
+
+    def ok(user: str, space_id: str, project_id: str, ref: str) -> bool:
+        e = os.environ if env is None else env
+        parsed = parse_ref(ref)
+        if parsed is None or not enabled(e):
+            return False
+        port = None
+        try:
+            port = port_factory() if port_factory else HttpGrantPort(e["PROJECT_STORAGE_FILES_URL"], e["PROJECT_STORAGE_FILES_TOKEN"])
+            return authority(get_store(), space_id, project_id, port)(str(user).lower(), parsed[0])
+        except Exception:       # noqa: BLE001
+            return False
+        finally:
+            if port is not None and hasattr(port, "close"):
+                port.close()
+    return ok
+
+
 def reconcile_project(store: Any, space_id: str, project_id: str, port: Any, *,
                       scope_of: Callable[[str], Optional[str]] = default_scope_of, dry_run: bool = False,
                       sweep_spaces: Tuple[str, ...] = ()) -> Report:
     members = roster(store.members(space_id), project_id)
-    return reconcile(project_id, members, store.links(project_id), port, scope_of, dry_run=dry_run, sweep_spaces=sweep_spaces)
+    return reconcile(project_id, members, store.links(project_id), port, scope_of,
+                     authorize=authority(store, space_id, project_id, port, scope_of), dry_run=dry_run, sweep_spaces=sweep_spaces)
 
 
 def _has_storage(store: Any, project_id: str) -> bool:
@@ -134,8 +176,8 @@ def make_hook(get_store: Callable[[], Any], env: Optional[Mapping[str, str]] = N
                 rep = reconcile_project(store, space_id, pid, port)
                 out.append(rep)
                 # counts and codes only: no person, no path, no folder
-                log.info("project storage reconciled: changes=%d conflicts=%d pending=%d errors=%d",
-                         rep.changes, len(rep.conflicts), len(rep.pending), len(rep.errors))
+                log.info("project storage reconciled: changes=%d conflicts=%d pending=%d refused=%d errors=%d",
+                         rep.changes, len(rep.conflicts), len(rep.pending), len(rep.refused), len(rep.errors))
             return out
         except Exception as exc:    # the membership change is committed; the nightly pass repairs this
             log.warning("project storage reconcile failed: %s", type(exc).__name__)

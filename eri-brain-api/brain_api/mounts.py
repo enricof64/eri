@@ -126,6 +126,7 @@ router.include_router(_projects_api.make_router(
     get_store=lambda: _space_store, any_actor=any_actor, get_registry=lambda: registry(),
     spaces_router=_spaces_router, refresh=lambda: _refresh_registry(),
     require_service=require_service, ticket_count=lambda pid: _ticket_store.ticket_count(pid),
+    storage_link_ok=_pss.make_link_check(lambda: _space_store),
     doc_count=lambda pid: _doc_store.doc_count(pid),
     get_faces=lambda: _face_store, new_doc_id=_new_doc_id, new_goal_id=_new_goal_id,
     goals_on=lambda: _GOALS["on"]))

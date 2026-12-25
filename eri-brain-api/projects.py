@@ -122,7 +122,8 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                 get_faces: Optional[Callable[[], Any]] = None,
                 new_doc_id: Optional[Callable[[], str]] = None,
                 new_goal_id: Optional[Callable[[], str]] = None,
-                goals_on: Callable[[], bool] = lambda: True) -> APIRouter:
+                goals_on: Callable[[], bool] = lambda: True,
+                storage_link_ok: Optional[Callable[[str, str, str, str], bool]] = None) -> APIRouter:
     """`spaces_router` is spaces.make_router()'s router: its `load_space`
     (membership + flag, 404 for non-members) and `space_audit` are reused.
     `ticket_count(project_id)` (SPEC §58): a project with tickets is not
@@ -359,6 +360,12 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         p = get_or_404(s, ms, project_id)
         ensure(ms, sp.C_LINKS_WRITE, p["id"])
         lk = _link(req.model_dump())
+        lk["meta"] = {k: v for k, v in (lk.get("meta") or {}).items() if k != "linked_by"}
+        if lk["kind"] in sp.STORAGE_REF_KINDS:
+            if storage_link_ok is None or not storage_link_ok(act.user_id, s["id"], p["id"], lk["ref"]):
+                raise _err(403, "project.storage_ref_forbidden",
+                           "you can only link a Files space you own, or one of this project's space that you administer")
+            lk["meta"]["linked_by"] = act.user_id          # the reconciler re-checks this person's authority every run
         after = [x for x in get_store().links(p["id"])
                  if (x["kind"], x["ref"]) != (lk["kind"], lk["ref"])] + [lk]
         if lk["kind"] in sp.STORAGE_REF_SINGLE and sum(1 for x in after if x["kind"] == lk["kind"]) > 1:

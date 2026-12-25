@@ -396,7 +396,7 @@ def test_storage_refs_are_off_by_default_and_validated_when_on(monkeypatch):
     reg = hx.base_registry()
     store = hx.MemorySpaceStore(reg)
     store.ensure_personal("alice")
-    c = hx.build_client(store, lambda: reg)
+    c = hx.build_client(store, lambda: reg, storage_link_ok=lambda *a: True)
     sid = "personal:alice"
     pid = c.post(f"/v1/spaces/{sid}/projects", headers=hx.H("alice"), json={"name": "Kitchen"}).json()["id"]
     url = f"/v1/spaces/{sid}/projects/{pid}/links"
@@ -420,6 +420,32 @@ def test_storage_refs_are_off_by_default_and_validated_when_on(monkeypatch):
     # unlinking works with the flag off again (cleanup is never blocked)
     monkeypatch.delenv("PROJECT_STORAGE_REFS")
     assert c.delete(url, headers=hx.H("alice"), params={"kind": "files_ref", "ref": "acme"}).status_code == 200
+
+
+def test_storage_link_needs_authority_over_the_files_space_and_records_the_linker(monkeypatch):
+    """SPEC 1001 review H1: the server writes grants with its own credential, so a link is refused unless the linker is authorised."""
+    monkeypatch.setenv("PROJECT_STORAGE_REFS", "1")
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    seen = []
+
+    def ok(user, space_id, project_id, ref):
+        seen.append((user, ref))
+        return ref == "mine"
+    sid = "personal:alice"
+    for checker in (None, ok):
+        c = hx.build_client(store, lambda: reg, storage_link_ok=checker)
+        pid = c.post(f"/v1/spaces/{sid}/projects", headers=hx.H("alice"), json={"name": "K" + str(bool(checker))}).json()["id"]
+        url = f"/v1/spaces/{sid}/projects/{pid}/links"
+        r = c.post(url, headers=hx.H("alice"), json={"kind": "files_ref", "ref": "theirs"})
+        assert r.status_code == 403 and r.headers["X-Error-Code"] == "project.storage_ref_forbidden"
+        assert not [x for x in store.links(pid) if x["kind"] == "files_ref"]
+    r = c.post(url, headers=hx.H("alice"), json={"kind": "files_ref", "ref": "mine", "meta": {"linked_by": "mallory"}})
+    assert r.status_code == 201 and seen[-1] == ("alice", "mine")
+    assert [x["meta"] for x in store.links(pid) if x["kind"] == "files_ref"] == [{"linked_by": "alice"}]          # a client cannot name the linker
+    # other link kinds never ask
+    assert c.post(url, headers=hx.H("alice"), json={"kind": "repo", "ref": "org/repo"}).status_code == 201
 
 
 # ── Project color (migration 0012) ────────────────────────────────────────

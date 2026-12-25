@@ -79,6 +79,7 @@ class Report:
     pending: List[str] = field(default_factory=list)                      # people with no Files scope yet
     gone: List[str] = field(default_factory=list)                         # folders that no longer exist
     skipped: List[str] = field(default_factory=list)                      # refs that are a whole space or not a ref
+    refused: List[str] = field(default_factory=list)                      # folders whose linker has no authority over their space
     errors: List[Tuple[str, str]] = field(default_factory=list)          # (folder, code)
 
     @property
@@ -104,11 +105,34 @@ def folders_of(links: Iterable[Mapping[str, Any]]) -> Tuple[List[Tuple[str, str]
     return sorted(out), sorted(skipped)
 
 
+def linkers_of(links: Iterable[Mapping[str, Any]]) -> Dict[Tuple[str, str], set]:
+    """(space, folder) -> the people who linked it (`meta.linked_by`, written by the route, never by the client). A link without one has
+    no linker and therefore no authority."""
+    out: Dict[Tuple[str, str], set] = {}
+    for lk in links:
+        if lk.get("kind") not in STORAGE_KINDS:
+            continue
+        p = parse_ref(str(lk.get("ref") or ""))
+        if p is None or p[1] is None:
+            continue
+        by = str((lk.get("meta") or {}).get("linked_by") or "").strip().lower()
+        out.setdefault((p[0], p[1]), set())
+        if by:
+            out[(p[0], p[1])].add(by)
+    return out
+
+
 def reconcile(project_id: str, members: Mapping[str, str], links: Iterable[Mapping[str, Any]], port: GrantPort,
-              scope_of: Callable[[str], Optional[str]], *, sweep_spaces: Sequence[str] = (), dry_run: bool = False) -> Report:
+              scope_of: Callable[[str], Optional[str]], *, authorize: Optional[Callable[[str, str], bool]] = None,
+              sweep_spaces: Sequence[str] = (), dry_run: bool = False) -> Report:
     """`members`: user -> project role. `scope_of(user)`: the person's Files scope, or None while they have none (listed as `pending`).
     `sweep_spaces`: spaces to search for grants this project wrote on folders that are no longer linked (unlink, nightly pass); the
-    spaces of the current links are always swept. `dry_run`: plan and report, write nothing."""
+    spaces of the current links are always swept. `dry_run`: plan and report, write nothing.
+
+    `authorize(user, files_space)`: may this person hand out that Files space's folders? The service credential can write anywhere, so a
+    link is only a request: it is honoured when ONE of the people who linked it (`meta.linked_by`) holds that authority NOW. No
+    `authorize`, no linker, or a linker who lost the authority: the folder is `refused`, gets no grant, and the rows this project
+    already wrote on it are removed (confused-deputy guard, SPEC 1001 review H1)."""
     by = granted_by(project_id)
     rep = Report(project_id)
     wanted: Dict[str, str] = {}
@@ -119,7 +143,25 @@ def reconcile(project_id: str, members: Mapping[str, str], links: Iterable[Mappi
                 rep.pending.append(user)
             continue
         wanted[sc] = role
+    links = list(links)
     folders, rep.skipped = folders_of(links)
+    who = linkers_of(links)
+    allowed = []
+    for space, item in folders:
+        ok = False
+        for u in sorted(who.get((space, item), ())):
+            try:
+                ok = bool(authorize and authorize(u, space))
+            except Exception:       # noqa: BLE001 - an authority that cannot be checked is no authority
+                ok = False
+            if ok:
+                break
+        if ok:
+            allowed.append((space, item))
+        else:
+            rep.refused.append(f"{space}:{item}")
+    sweep_spaces = tuple(sweep_spaces) + tuple(sorted({s for s, _ in folders}))
+    folders = allowed
     for space, item in folders:
         key = f"{space}:{item}"
         try:

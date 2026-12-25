@@ -18,7 +18,8 @@ ENV = {"PROJECT_STORAGE_REFS": "1", "PROJECT_STORAGE_FILES_URL": "http://files.t
 
 
 class FakeFiles:
-    def __init__(self):
+    def __init__(self, owner="w-owner01"):
+        self.owner = owner
         self.rows = {}      # (item, member) -> (role, by)
         self.auth = set()
         self.log = []
@@ -28,7 +29,7 @@ class FakeFiles:
         path = req.url.path
         self.log.append((req.method, path))
         if path == "/v1/files/spaces":
-            return httpx.Response(200, json={"spaces": [{"name": "docs", "scope": "w-owner01"}]})
+            return httpx.Response(200, json={"spaces": [{"name": "docs", "scope": self.owner}]})
         m = re.match(r"^/v1/files/docs/items/([^/]+)/members$", path)
         if m:
             if m[1] != FOLDER:
@@ -71,7 +72,8 @@ def world():
     sid = c.post("/v1/spaces", headers=hx.H("alice"), json={"name": "Lavoro"}).json()["id"]
     pid = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA"
     store.add_project(sid, pid, "acme")
-    store.set_link(pid, {"kind": "files_ref", "ref": f"docs:{FOLDER}", "meta": {}})
+    files.owner = store.get_space(sid)["scope_id"]          # the Files space belongs to this work space
+    store.set_link(pid, {"kind": "files_ref", "ref": f"docs:{FOLDER}", "meta": {"linked_by": "alice"}})
     return c, store, files, sid, pid
 
 
@@ -105,7 +107,7 @@ def test_flag_off_or_no_storage_link_means_no_call_and_files_down_never_breaks_t
     assert off(sid, pid) is None
     store.remove_link(pid, "files_ref", f"docs:{FOLDER}")
     assert pss.make_hook(lambda: store, env=ENV, port_factory=lambda: pytest.fail("called"))(sid, pid) == []
-    store.set_link(pid, {"kind": "files_ref", "ref": f"docs:{FOLDER}", "meta": {}})
+    store.set_link(pid, {"kind": "files_ref", "ref": f"docs:{FOLDER}", "meta": {"linked_by": "alice"}})
 
     def down(req):
         raise httpx.ConnectError("refused")
@@ -121,3 +123,28 @@ def test_flag_off_or_no_storage_link_means_no_call_and_files_down_never_breaks_t
     c2 = hx.build_client(store, lambda: store.reg, members_changed=raising)
     r = c2.put(f"/v1/spaces/{sid}/projects/{pid}/members/carol", headers=hx.H("alice"), json={"role": "member", "join": True})
     assert r.status_code == 200, r.text
+
+
+def test_a_link_by_somebody_without_authority_over_the_files_space_gets_nothing(world):
+    c, store, files, sid, pid = world
+    # carol is a project guest with write; the Files space belongs to the work space, not to her
+    c.put(f"/v1/spaces/{sid}/projects/{pid}/members/carol", headers=hx.H("alice"), json={"role": "member", "join": True})
+    assert files.rows[(FOLDER, "carol")][1] == granted_by(pid)
+    # carol links another folder of a space she does not own: refused at link time...
+    ok = pss.make_link_check(lambda: store, env=ENV,
+                             port_factory=lambda: pss.HttpGrantPort("http://files.test", "t", httpx.MockTransport(files)))
+    assert ok("alice", sid, pid, f"docs:{FOLDER}") is True            # project admin, space owned by the project's work scope
+    assert ok("carol", sid, pid, f"docs:{FOLDER}") is False          # a member is not an administrator
+    assert ok("alice", sid, pid, "nowhere") is False                  # unknown space: nobody owns it
+    files.owner = "somebody-else"
+    assert ok("alice", sid, pid, f"docs:{FOLDER}") is False          # a space of another owner
+    # ...and at reconcile time: the link recorded alice, who no longer has authority, so the rows are taken back
+    hook = pss.make_hook(lambda: store, env=ENV,
+                         port_factory=lambda: pss.HttpGrantPort("http://files.test", "t", httpx.MockTransport(files)))
+    rep = hook(sid, pid)[0]
+    assert rep.refused == [f"docs:{FOLDER}"] and not files.rows
+    # a link written by carol directly in the table (not through the route) is not honoured either
+    files.owner = store.get_space(sid)["scope_id"]
+    store.remove_link(pid, "files_ref", f"docs:{FOLDER}")
+    store.set_link(pid, {"kind": "files_ref", "ref": f"docs:{FOLDER}", "meta": {"linked_by": "carol"}})
+    assert hook(sid, pid)[0].refused == [f"docs:{FOLDER}"] and not files.rows
