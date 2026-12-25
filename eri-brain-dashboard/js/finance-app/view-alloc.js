@@ -25,10 +25,10 @@ const monthLabel = (h, m) => h.f.monthYear(`${m}-01`);
 function bannerHtml(h, m) {
   if (!m.over) return '';
   const plan = m.reduce;
-  const rows = plan ? plan.preview.map(p => `<li><span>${escHtml(p.name)}</span><span class="fa-num">${escHtml(money(h, p.target))} <span aria-hidden="true">→</span><span class="fa-sr">${escHtml(h.t('finance.cash.alloc.becomes'))}</span> ${escHtml(money(h, p.next))}</span></li>`).join('') : '';
-  const unfit = plan && !plan.fits ? `<p class="fa-note">${escHtml(h.t('finance.cash.alloc.unfit', { amount: money(h, plan.unfit) }))}</p>` : '';
+  const rowsHtml = plan ? plan.preview.map(p => `<li><span>${escHtml(p.name)}</span><span class="fa-num">${escHtml(money(h, p.target))} <span aria-hidden="true">→</span><span class="fa-sr">${escHtml(h.t('finance.cash.alloc.becomes'))}</span> ${escHtml(money(h, p.next))}</span></li>`).join('') : '';
+  const unfitHtml = plan && !plan.fits ? `<p class="fa-note">${escHtml(h.t('finance.cash.alloc.unfit', { amount: money(h, plan.unfitHtml) }))}</p>` : '';
   return `<div class="fa-banner fa-banner-warn" role="status">${icon('warning')}<div class="fa-alloc-banner"><p><b>${escHtml(h.t('finance.cash.alloc.over', { amount: money(h, m.over) }))}</b> ${escHtml(h.t('finance.cash.alloc.over_note'))}</p>` +
-    (plan && rows ? `<p class="fa-muted">${escHtml(h.t('finance.cash.alloc.reduce_preview'))}</p><ul class="fa-alloc-plan">${rows}</ul>${unfit}` : '') +
+    (plan && rowsHtml ? `<p class="fa-muted">${escHtml(h.t('finance.cash.alloc.reduce_preview'))}</p><ul class="fa-alloc-plan">${rowsHtml}</ul>${unfitHtml}` : '') +
     `<div class="fa-alloc-actions">${plan && plan.preview.length ? `<button type="button" class="fa-btn fa-btn-s fa-btn-primary" data-alloc="reduce">${escHtml(h.t('finance.cash.alloc.reduce'))}</button>` : ''}` +
     `<button type="button" class="fa-btn fa-btn-s" data-alloc="hand">${escHtml(h.t('finance.cash.alloc.hand'))}</button></div></div></div>`;
 }
@@ -39,11 +39,11 @@ export function allocationCardHtml(h, m, allocPart) {
   if (!allocPart || !allocPart.ok) return cardHtml({ id: 'fa-cash-alloc', title, bodyHtml: allocPart ? missingHtml(h, allocPart) : '' });
   if (!m || !m.rows.length) return cardHtml({ id: 'fa-cash-alloc', title, bodyHtml: partMissingHtml(h, 'finance.cash.alloc.empty') });
   const live = allocationLive(m, null);
-  const status = !live ? '' : live.over ? `<span class="fa-chip fa-chip-warn">${icon('warning')}${escHtml(h.t('finance.cash.split.over', { amount: money(h, live.over) }))}</span>`
+  const statusHtml = !live ? '' : live.over ? `<span class="fa-chip fa-chip-warn">${icon('warning')}${escHtml(h.t('finance.cash.split.over', { amount: money(h, live.over) }))}</span>`
     : `<span class="fa-chip">${escHtml(h.t('finance.cash.split.under', { amount: money(h, live.remainder) }))}</span>`;
   const head = m.pool === null
     ? `<p class="fa-muted">${escHtml(h.t(m.current ? 'finance.cash.alloc.no_pool' : 'finance.cash.alloc.other_month'))}</p>`
-    : `<div class="fa-split-h"><span class="fa-muted">${escHtml(h.t('finance.cash.alloc.pool', { pool: money(h, m.pool), assigned: money(h, m.allocated) }))}</span><span id="fa-alloc-status">${status}</span></div>`;
+    : `<div class="fa-split-h"><span class="fa-muted">${escHtml(h.t('finance.cash.alloc.pool', { pool: money(h, m.pool), assigned: money(h, m.allocated) }))}</span><span id="fa-alloc-statusHtml">${statusHtml}</span></div>`;
   const hidden = h.f.hidden;
   const rows = m.rows.map(r => {
     const ratio = r.target > 0 && r.spent !== null ? Math.max(0, r.spent / r.target) : null;
