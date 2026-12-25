@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files this app hands to another app to open: the copies fetched from the server (cache), and the person's own downloads. -->
+<paths>
+    <cache-path name="server_downloads" path="server-downloads/" />
+    <external-path name="shared_storage" path="." />
+</paths>

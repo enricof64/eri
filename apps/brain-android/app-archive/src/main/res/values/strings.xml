@@ -98,4 +98,15 @@
     <string name="notices_moved_by_you">You moved this file yourself since, so it stays where you put it.</string>
     <string name="notices_not_undoable">This cannot be put back any more.</string>
     <string name="notices_undo_failed">Could not put it back. Try again later.</string>
+    <string name="dl_open">Downloads of all my devices</string>
+    <string name="dl_title">Downloads of all my devices</string>
+    <string name="dl_intro">One list. Files of other devices stay on the server until you tap them; nothing is copied to this phone by itself.</string>
+    <string name="dl_on_server">on the server</string>
+    <string name="dl_fetching">Fetching...</string>
+    <string name="dl_empty">There are no downloads yet.</string>
+    <string name="dl_not_set_up">Sync your Download folder first.</string>
+    <string name="dl_server_unreachable">The server did not answer. You see only this phone.</string>
+    <string name="dl_fetch_failed">Could not get this file. Try again later.</string>
+    <string name="dl_label">Name of this device in the list</string>
+    <string name="dl_label_note">Shown as a badge next to the files of this phone (for example Android). Use the kind of device, not a person.</string>
 </resources>
