@@ -91,10 +91,12 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         url: cfg.url.clone(),
         space: cfg.space.clone(),
         token: cfg.token.clone(),
+        token_keychain: None,
         device: cfg.device.clone(),
         first_sync: cfg.adopt,
         case_insensitive: cfg.case_insensitive,
         ca_file: cfg.ca_file.clone(),
+        ..Config::default()
     };
     if app::config_path(&dir).exists() {
         // set up already: the connection details may have moved on (a new token, a new address), the folder's history may not
