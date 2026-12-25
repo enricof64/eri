@@ -71,7 +71,8 @@ class Household:
     monthly_cents: int = 0
     due: Optional[date] = None           # the usual day of the transfer; None for a share
     booked_this_month: bool = False      # a contribution already left this calendar month
-    assumed_bp: int = 0                  # share only: the assumed split (5000 = 50%), shown as «assumed 50%»
+    assumed_bp: int = 0                  # share only: the person's share of the household account's costs (5000 = 50%)
+    attributed: bool = False             # share only: at least one movement was split by an agreed or private attribution (books slice C), not by the equal default
 
 
 @dataclass(frozen=True)
@@ -177,7 +178,10 @@ def spendable(x: Inputs) -> Dict[str, Any]:
     E, C = x.envelopes_cents, x.pending_cards
     notes: List[str] = []
     if x.household.basis == "share":
-        notes.append(f"household share assumed {x.household.assumed_bp / 100:g}% of the household account's costs (no recurring contribution found)")
+        if x.household.attributed:
+            notes.append(f"household share {x.household.assumed_bp / 100:g}% of the household account's costs, from your attribution of it (no recurring contribution found)")
+        else:
+            notes.append(f"household share assumed {x.household.assumed_bp / 100:g}% of the household account's costs (no recurring contribution found)")
     if x.other_pool_bills:
         notes.append(f"{x.other_pool_bills} bill(s) paid from another pool are not in these numbers")
     if p.basis != "schedule":

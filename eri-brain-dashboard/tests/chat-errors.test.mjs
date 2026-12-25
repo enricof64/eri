@@ -10,7 +10,7 @@ const get = (l, key) => key.split('.').reduce((o, k) => o?.[k], locales[l]);
 const tr = l => (key, vars = {}) => {
   const s = get(l, key);
   assert.equal(typeof s, 'string', `${l}: missing ${key}`);
-  return s.replace(/\{(\w+)\}/g, (_, k) => { assert.ok(k in vars, `${l}: ${key} needs {${k}}`); return vars[k]; });
+  return s.replace(/\{(\w+)\}/g, (_, k) => { if (k === 'assistantName' && !(k in vars)) return 'ERI'; assert.ok(k in vars, `${l}: ${key} needs {${k}}`); return vars[k]; });
 };
 const info = (e, o = {}, l = 'it') => describeChatError(e, { t: tr(l), ...o });
 

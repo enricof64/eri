@@ -11,7 +11,8 @@
 //!
 //! What it does NOT do: per-request replay detection (a bearer assertion is used many times during its lifetime, on purpose). A
 //! device can be denied (`Denylist`) until its tokens expire. Revocation latency is therefore: new sessions stop at once when the ERI token
-//! is revoked, old ones live until `exp` (at most `max_ttl`) unless the device is denied here.
+//! is revoked, old ones live until `exp` (at most `max_ttl`) unless the device is denied here. The denylist is kept in a small file next
+//! to the index, so a restart does not forget it. `ERI_FILES_SESSION_MAX_TTL` (60 to 3600 s, default 900) is the window to tighten.
 
 use eri_files_core::httpc;
 use std::collections::{HashMap, VecDeque};
@@ -149,12 +150,62 @@ pub fn verify(
 #[derive(Default)]
 pub struct Denylist {
     inner: Mutex<(HashMap<String, i64>, VecDeque<String>)>,
+    /// Where a denial is also written (one `until<TAB>key` line each), so a restart does not reopen the revocation window.
+    file: Option<std::path::PathBuf>,
 }
 
 const DENY_MAX: usize = 4096;
 
 impl Denylist {
+    /// A denylist kept in `path`: the entries that have not ended by `now` are read back, and the file is rewritten without the
+    /// rest (it never grows past the live entries plus what one run appends). A file that cannot be read is an empty list, never
+    /// a refusal to start.
+    pub fn persistent(path: std::path::PathBuf, now: i64) -> Denylist {
+        let d = Denylist {
+            inner: Mutex::default(),
+            file: Some(path.clone()),
+        };
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut rows: Vec<(i64, &str)> = text
+                .lines()
+                .filter_map(|l| {
+                    let (u, k) = l.split_once('\t')?;
+                    Some((u.parse().ok()?, k))
+                })
+                .filter(|(u, _)| *u >= now)
+                .collect();
+            rows.sort_by_key(|(u, _)| *u);
+            let skip = rows.len().saturating_sub(DENY_MAX);
+            if let Ok(mut g) = d.inner.lock() {
+                for (u, k) in rows.into_iter().skip(skip) {
+                    if g.0.insert(k.to_owned(), u).is_none() {
+                        g.1.push_back(k.to_owned());
+                    }
+                }
+            }
+        }
+        d.rewrite();
+        d
+    }
+
+    fn rewrite(&self) {
+        let (Some(p), Ok(g)) = (&self.file, self.inner.lock()) else {
+            return;
+        };
+        let body: String =
+            g.1.iter()
+                .filter_map(|k| Some(format!("{}\t{k}\n", g.0.get(k)?)))
+                .collect();
+        let tmp = p.with_extension("tmp");
+        if std::fs::write(&tmp, body).is_ok() {
+            let _ = std::fs::rename(&tmp, p);
+        }
+    }
+
     pub fn deny(&self, key: &str, until: i64) {
+        if key.contains(['\t', '\n']) {
+            return;
+        }
         let Ok(mut g) = self.inner.lock() else { return };
         if g.0.insert(key.to_owned(), until).is_none() {
             g.1.push_back(key.to_owned());
@@ -162,6 +213,17 @@ impl Denylist {
         while g.0.len() > DENY_MAX {
             if let Some(old) = g.1.pop_front() {
                 g.0.remove(&old);
+            }
+        }
+        drop(g);
+        if let Some(p) = &self.file {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+            {
+                let _ = writeln!(f, "{until}\t{key}");
             }
         }
     }
@@ -179,12 +241,16 @@ impl Denylist {
         }
     }
     pub fn clear(&self) -> usize {
-        let Ok(mut g) = self.inner.lock() else {
-            return 0;
+        let n = {
+            let Ok(mut g) = self.inner.lock() else {
+                return 0;
+            };
+            let n = g.0.len();
+            g.0.clear();
+            g.1.clear();
+            n
         };
-        let n = g.0.len();
-        g.0.clear();
-        g.1.clear();
+        self.rewrite();
         n
     }
 }
@@ -220,6 +286,22 @@ impl SessionVerifier {
                 attempted: None,
             }),
             denylist: Denylist::default(),
+        }
+    }
+
+    /// The same verifier with a denylist that survives a restart (`path`).
+    pub fn persist_denylist(mut self, path: std::path::PathBuf, now: i64) -> Self {
+        self.denylist = Denylist::persistent(path, now);
+        self
+    }
+
+    /// The denylist lives next to the index (`.eri/session-denylist` of the first volume), so a restart does not reopen the window.
+    pub fn persist_denylist_in(self, store: &eri_files_core::Store) -> Self {
+        match store.volumes().first().and_then(|(n, _)| store.meta_dir(n)) {
+            Some(m) => {
+                self.persist_denylist(m.join("session-denylist"), eri_files_core::time::now_secs())
+            }
+            None => self,
         }
     }
 
@@ -368,6 +450,37 @@ mod tests {
         }
         assert!(!d.denied("dev:0", 10), "the oldest entry went");
         assert!(d.denied(&format!("dev:{}", DENY_MAX + 9), 10));
+    }
+
+    #[test]
+    fn a_denial_survives_a_restart_and_expired_ones_are_dropped() {
+        let dir = std::env::temp_dir().join(format!("erif-deny-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("session-denylist");
+        let _ = std::fs::remove_file(&f);
+        let d = Denylist::persistent(f.clone(), 0);
+        d.deny("dev:alive", 1_000);
+        d.deny("dev:ended", 50);
+        drop(d);
+        // "restart" at t=100: the first denial is still in force, the second is gone from memory and file
+        let d = Denylist::persistent(f.clone(), 100);
+        assert!(d.denied("dev:alive", 100));
+        assert!(!d.denied("dev:ended", 10));
+        assert!(!std::fs::read_to_string(&f).unwrap().contains("ended"));
+        // clearing empties the file too
+        d.clear();
+        assert!(!Denylist::persistent(f, 100).denied("dev:alive", 100));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_session_lifetime_is_clamped_whatever_the_configuration_says() {
+        for (asked, got) in [(1, 60), (900, 900), (100_000, 3600), (-5, 60)] {
+            assert_eq!(
+                SessionVerifier::with_keys(HashMap::new(), "a", asked).max_ttl,
+                got
+            );
+        }
     }
 
     #[test]

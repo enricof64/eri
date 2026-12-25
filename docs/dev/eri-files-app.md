@@ -70,8 +70,9 @@ hides write for everyone.
 The queue is a transition function, not a thread. A platform driver loads the jobs, asks `UploadMachine.effectFor`,
 **saves the new state before** running the effect, runs it, feeds the answer back as an event, saves again.
 
-1. Every request field (operation id, path, size, hash, bases) is fixed at enqueue time and never edited: the same
-   operation id with another request is 409 `op_id_reused`.
+1. Every request field (operation id, path, size, hash, bases) is fixed before the FIRST request of the operation and never edited
+   after it: the same operation id with another request is 409 `op_id_reused`. The hash is the one field chosen later than the
+   enqueue: `UploadDriver` computes it when it opens the session (see 13).
 2. The server registers the operation at **commit**. Everything before is safe to repeat.
 3. A commit whose answer was lost, a restart while committing, or a session that answers 404 goes to `CHECKING`: the
    queue calls `GET /ops/{op_id}` first. `Applied` is done; `NotApplied` resumes (offset check, or a fresh session with
@@ -112,7 +113,11 @@ Nothing below is faked in the native client.
 10. **No copy operation** (only mkdir, move, delete, restore).
 11. **Folder pages sort by name only**; no sort by date or size.
 12. **Thumbnail sizes are fixed** (128, 256, 512), images only.
-13. **Hashes are BLAKE3** and there is no Kotlin hasher in common code: `UploadRequest.hash` is optional.
+13. **Hashes are BLAKE3.** `Blake3` (commonMain, pure Kotlin, pinned to the Rust crate's values) hashes the file in 1 MiB pieces when
+    `UploadDriver` opens a session, the hash is saved with the job and sent in `POST /uploads`, and the server compares it with the
+    bytes it received at the commit (`400 hash_mismatch`, the session restarts, bounded). The cost is one extra read of the file.
+    A server that refuses the field (`400 bad_request` naming the hash) gets the same session opened again without it, and the
+    job remembers (`hashSkipped`); a server that ignores the field simply does not check. `UploadRequest.hash` stays optional.
 14. **A PDF preview is drawn by the client** from `/content` (415 `client_render`): the app needs a PDF renderer in S1.
 15. **No push or watch for changes**; the app polls the journal.
 16. **Streaming**: the contract reads and writes `ByteArray` chunks. Real streaming types arrive with the HTTP client.
@@ -204,8 +209,7 @@ Built, all with JVM unit tests (a scripted server, the `FakeBackend`, Robolectri
 - **Operation ids** are canonical UUIDs (`OpIds`): the server refuses anything else.
 
 Not done: move with a folder picker, the trash list screen (restore from the trash and old versions have logic, no screen), the
-WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), BLAKE3 for uploads (no hash is sent;
-the server then trusts the size), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
+WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
 Not tried on a device or against a real server.
 
 ## S3: move, trash, background uploads, share sheet, share one folder
@@ -314,3 +318,25 @@ The addresses people outside open are on the gateway, one public host with the p
 
 Reference screenshots of the three screens (invented data, light theme, en and it) are in `docs/design/assets/files-share-links/`; they come from
 `./gradlew :app-files:recordParityShots -Pparity.out=/abs/dir` (same harness as the other apps; `app-files/src/testDebug/.../parity`).
+
+## File-manager list: compact rows, thumbnails, Share, Info, "+" and scanning (2026-12-25)
+
+What a folder shows now (`:core:filesui`, `FilesScreens.kt`, `FilesThumbs.kt`, `FilesInfoUi.kt`):
+
+- **Compact rows.** 56 dp minimum, 40 dp thumbnail, controls at least 48 dp. A name takes up to two lines; a name over 56 characters is shortened in the
+  middle (`FilesFormat.shortName`) so the end and the extension stay visible.
+- **Thumbnails.** Pictures the server decodes (JPEG, PNG, WebP, GIF, TIFF, BMP) come from `GET /v1/files/{space}/items/{uid}/thumb?size=128`
+  (already there, SPEC F2/993). A PDF smaller than 3 MB is downloaded once (kept by the local index) and its first page is drawn on the phone, one at a
+  time. **Not available:** video, HEIC/AVIF and Office documents have no thumbnail on the server (SPEC 993.2 and 993.3 say why); they show the icon of their
+  kind. A video frame would need the whole file on the phone; an Office thumbnail needs a server-side rendition (SPEC 993.4, not built).
+- **Row menu** (for every role): Share (system share sheet, sends the file: downloaded to the cache first, handed over as a read-only content URI),
+  Share with link (the ERI public-link action, unchanged), Share folder, Info, Rename, Move, Move to trash. The write items still depend on the role.
+- **Info** (bottom sheet): name, path, space, type, size, date, versions, lock, and, to the owner, who has access to the space. If the pipeline has read
+  the file, `item_get` carries `doc` (title, type, correspondent, document date, amount, language, summary, tags, deadlines) and the sheet shows it.
+  **Missing:** the extracted full text and per-page text are not exposed by the Files server (only by the Brain RAG search); the access list of a single
+  folder grant is not shown for files; there is no "re-analyse" action.
+- **"+" button** (bottom right, inside a folder, to a person who may write): New folder, New text file, Upload files, Scan document.
+- **Scanning.** The repository has no ML Kit or Play services (by decision, `gradle/libs.versions.toml`) and Android has no system scanner intent, so
+  the scanner is the phone's own camera app (`ACTION_IMAGE_CAPTURE` through `TakePicture`, no CAMERA permission), one photo per page, then one PDF
+  (`android.graphics.pdf.PdfDocument`, upright by EXIF, A4 width, long side at most 1654 px) queued as an ordinary upload in the current folder.
+  **Not done:** edge detection, perspective correction and filters. An optional build flavour with the Google document scanner could add them.

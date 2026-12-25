@@ -77,7 +77,7 @@ async def year_for(request: Request, who: Caller, s, months: int, paths: int = P
                               goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]), pairs=pairs, buffer_cents=buffer,
                               monthly_ref_cents=await _monthly_ref(request, who, s), ratio_bp=setting.big_expense_ratio_bp, paths=paths, auto=bool(s.transfers_auto),
                               holidays=flags.holidays(), stale_days=flags.stale_days(), min_runway=setting.min_runway_periods, cap_bp=setting.irregular_cap_bp, env=env,
-                              transport=transport)
+                              transport=transport, attr=await attribution.household_attr(request, who.user))
     try:
         res = await cashflow_engine.coverage(built["params"], env=env, transport=transport)
     except ValueError as e:

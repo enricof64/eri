@@ -155,6 +155,16 @@ async def boxes_of(user: str) -> List[Box]:
     return out
 
 
+async def agent_unread(box: Box) -> Optional[int]:
+    """How many unread messages an AGENT mailbox's Inbox holds, for the agents page (a read-only count: the listing is a peek and marks
+    nothing). `None` when the provider does not answer in a few seconds: the page then shows no number rather than a wrong one."""
+    try:
+        page = await asyncio.wait_for(backend_for(box).list(B.Scope(container="INBOX", unread_only=True), None, 100), 5)
+        return len(page.items)
+    except Exception:  # noqa: BLE001 - unreachable, slow or refused: no number
+        return None
+
+
 async def box_of(user: str, mailbox_id: str) -> Optional[Box]:
     return next((b for b in await boxes_of(user) if b.id == mailbox_id), None)
 

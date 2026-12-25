@@ -408,7 +408,8 @@ class Conn:
                 await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
 
         async def stt(pcm: bytes) -> str:
-            return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", default_lang())
+            return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", default_lang(),
+                                                person=spaces.person(self.p) if self.p else None)
 
         self.live = live_stt.LivePartials(self.audio, emit, stt, interval_s=ms / 1000).start()
 
@@ -441,7 +442,8 @@ class Conn:
 
         async def run() -> str:
             ts = time.perf_counter()
-            text = await llm.transcribe_speech(pcm_to_wav(pcm), "turn.wav", default_lang(), "audio/wav")
+            text = await llm.transcribe_speech(pcm_to_wav(pcm), "turn.wav", default_lang(), "audio/wav",
+                                               person=spaces.person(self.p) if self.p else None)
             if self.p is not None:
                 text = earcons.strip_cue_echo(self.p, text)
             ms = round((time.perf_counter() - ts) * 1000)
@@ -954,6 +956,8 @@ async def assist_ws(websocket: WebSocket):
             # SPEC §53: the apps choose the space in `hello` (the web chat in
             # the header); a work space narrows the connection's principal.
             conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
+        # The assistant speaks under the PERSON's own name for the whole connection (the tasks it starts inherit this).
+        config.use_person(spaces.person(conn.p))
         eph = hello.get("ephemeral") is True
         if eph:
             # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no phone tools. A `space_id`
@@ -1194,7 +1198,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                     text = None
                     run.early_stt_ms = None
             if text is None:
-                text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", default_lang(), "audio/wav")
+                text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", default_lang(), "audio/wav",
+                                                   person=spaces.person(conn.p) if conn.p is not None else None)
                 if conn.p is not None:
                     # SPEC §41.3: the phone's own cue heard as the user's words
                     text = earcons.strip_cue_echo(conn.p, text)
