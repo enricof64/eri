@@ -85,7 +85,7 @@ class BrainTasks(private val context: Context, private val services: BrainServic
         val now = { java.time.OffsetDateTime.now().toString() }
         val online = { if (!reachability.online()) throw BrainApiException(0, "network", "offline") }
         val env = TasksEnv(
-            store, ops, sync, scope, clock, assistantName = "ERI", online = reachability.onlineFlow,
+            store, ops, sync, scope, clock, assistantName = "" /* the root provides LocalAssistantName (per person) */, online = reachability.onlineFlow,
             relativeAgo = { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
             profileKey = profileId, newId = newId, api = api,
             // the words the phone's parser could not place go to the server's (SPEC §44); offline = none
