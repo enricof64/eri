@@ -333,6 +333,24 @@ async def derive_person(store: NativeStore, dstore: DeriveStore, sink: RawSink, 
     return rep
 
 
+async def make_deriver(store: NativeStore, sink: RawSink, dsn: str):
+    """The `deriver` the sync job takes (derive mode): `async (person, account_id) -> (attached, inserted)`. A ledger account that
+    maps to two active native accounts raises, so the sync report names it and the rows stay safe in the ledger."""
+    dstore = PgDeriveStore(dsn)
+    await dstore.ensure_schema()
+    return derive_callable(store, dstore, sink)
+
+
+def derive_callable(store: NativeStore, dstore: DeriveStore, sink: RawSink):
+    async def deriver(person: str, account_id: str) -> Tuple[int, int]:
+        rep = await derive_person(store, dstore, sink, person, apply=True, account_ids=[account_id])
+        if rep.ambiguous_refs:
+            raise StoreError("derive: ambiguous_account_ref")
+        t = rep.totals()
+        return t["attach"], t["insert"]
+    return deriver
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def render(rep: DeriveReport) -> str:

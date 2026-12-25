@@ -36,6 +36,8 @@ class SyncReport:
     raw_inserted: int = 0         # raw ledger (only with FINANCE_RAW_ENABLED): new records, already present, doubtful
     raw_present: int = 0
     raw_doubtful: int = 0
+    derived_inserted: int = 0     # derive mode (FINANCE_DERIVE_ENABLED): rows copied from the ledger into finance.transaction
+    derived_attached: int = 0     # ... and existing rows linked to their raw record
     expired: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
     calls: int = 0                                  # bank requests made (SPEC §932: the guard's own count)
@@ -57,12 +59,17 @@ def _now() -> datetime:
 async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: Connection, accounts: List[StoredAccount],
                           today: date, rep: SyncReport, now: Optional[datetime] = None, raw=None, ledger=None,
                           policy: Optional[ConnectionPolicy] = None, dry_run: bool = False,
-                          raw_planned: bool = False) -> None:
+                          raw_planned: bool = False, deriver=None) -> None:
     """`raw` is a `rawsync.RawFeed` or None. None (always, with FINANCE_RAW_ENABLED off) is the path of SPEC §904, untouched.
 
     `ledger` (a `budget.CallLedger`) puts the run under the call guard of SPEC §932: the policy decides which calls an
     account may make today, `provider` must then be a `BudgetedProvider`, and `dry_run` plans without calling anything.
-    `ledger=None` is the unguarded path of the existing tests; the host job (`_main`) always passes a ledger."""
+    `ledger=None` is the unguarded path of the existing tests; the host job (`_main`) always passes a ledger.
+
+    `deriver` (derive mode, SPEC §925 C8-a, `FINANCE_DERIVE_ENABLED`) is `async (person, account_id) -> (attached, inserted)`: the
+    bank's rows go to the RAW LEDGER first and `finance.transaction` is then COPIED from the ledger; the sync no longer writes
+    it directly. If the ledger refuses (no key, store down) the rows are written the old way so a day's download is never lost
+    (the next derive attaches them to their raw record, it does not duplicate them). None = the dual write of §925 R3, unchanged."""
     now = now or _now()
     rep.connections += 1
     label = conn.institution_name or conn.id
@@ -135,8 +142,25 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                     rows = [i.tx for i in items if i.status == "booked"]
                 else:
                     rows = await provider.transactions(conn, a.source_uid, since, today)
-                new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
-                if items is not None:
+                new = dup = 0
+                raw_ok = False
+                if items is not None and deriver is not None:
+                    try:
+                        res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
+                        rep.raw_inserted += res.stats["records_created"]
+                        rep.raw_present += res.counts["present"]
+                        rep.raw_doubtful += res.counts["doubtful"]
+                        raw_ok = True
+                        attached, new = await deriver(conn.person, a.id)
+                        rep.derived_attached += attached
+                        rep.derived_inserted += new
+                    except Exception as e:  # noqa: BLE001 - a ledger or derive failure never loses the download
+                        rep.errors.append(_raw_error(e) if not raw_ok else str(e) if isinstance(e, StoreError) and str(e).startswith("derive:") else f"derive: error_{type(e).__name__}")
+                        if not raw_ok:
+                            new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
+                else:
+                    new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
+                if items is not None and deriver is None:
                     try:
                         res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
                         rep.raw_inserted += res.stats["records_created"]
@@ -188,7 +212,8 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
 
 async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedProvider], today: date,
                    person: Optional[str] = None, now: Optional[datetime] = None, raw=None, ledger=None,
-                   dry_run: bool = False, connection_id: Optional[str] = None, raw_planned: bool = False) -> SyncReport:
+                   dry_run: bool = False, connection_id: Optional[str] = None, raw_planned: bool = False,
+                   deriver=None) -> SyncReport:
     rep = SyncReport()
     accounts = await store.accounts()
     clock_now = now or _now()
@@ -211,7 +236,7 @@ async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedPro
                     continue
                 if not dry_run:
                     used = budget.BudgetedProvider(provider, ledger, policy, conn.id, clock=lambda: clock_now)
-            await sync_connection(store, used, conn, accounts, today, rep, now, raw, ledger, policy, dry_run, raw_planned)
+            await sync_connection(store, used, conn, accounts, today, rep, now, raw, ledger, policy, dry_run, raw_planned, deriver)
             if isinstance(used, budget.BudgetedProvider):
                 rep.calls += used.made_total
         finally:
@@ -280,8 +305,17 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
             print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
+    deriver = None
+    if raw is not None:
+        from . import derive
+        if derive.derive_enabled():                  # SPEC §925 C8-a: the native store is copied from the ledger
+            try:
+                deriver = await derive.make_deriver(store, raw.sink, dsn_from_env())
+            except StoreError as e:
+                print(f"error: derive: {e}: the sync writes the native store directly this run")
     rep = await sync_all(store, providers.build, date.today(), person=args.person or None, raw=raw, ledger=ledger,
-                         dry_run=args.dry_run, connection_id=args.connection or None, raw_planned=rawcrypto.raw_enabled())
+                         dry_run=args.dry_run, connection_id=args.connection or None, raw_planned=rawcrypto.raw_enabled(),
+                         deriver=deriver)
     if args.dry_run:
         print("dry run: no bank call is made")
         for p in rep.planned:
@@ -295,6 +329,8 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
           f"expired={len(rep.expired)} errors={len(rep.errors)} calls={rep.calls} deferred={len(rep.deferred)}")
     if raw is not None:
         print(f"raw ledger: new={rep.raw_inserted} present={rep.raw_present} doubtful={rep.raw_doubtful}")
+        if deriver is not None:
+            print(f"derived: inserted={rep.derived_inserted} attached={rep.derived_attached}")
     for d in rep.deferred:
         print("deferred:", d)
     for e in rep.errors:
