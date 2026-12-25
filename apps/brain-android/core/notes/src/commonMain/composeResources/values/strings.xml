@@ -117,7 +117,7 @@
     <string name="ask_header">About my note «%1$s»:</string>
     <string name="ask_truncated">[… note shortened]</string>
     <string name="close">Close</string>
-    <string name="eri_ask">Ask ERI about this note</string>
+    <string name="eri_ask">Ask %1$s about this note</string>
     <string name="eri_reading">Reading the note…</string>
     <string name="eri_working">One moment…</string>
     <string name="eri_summarizing">Summarizing…</string>
@@ -129,7 +129,7 @@
     <string name="eri_add_summary">Add to the note</string>
     <string name="eri_summary_heading">## Summary</string>
     <string name="eri_tasks_from_checklist">From the note's checklist: pick the ones to add to your tasks.</string>
-    <string name="eri_tasks_proposed">Suggested by ERI: pick the ones to add to your tasks.</string>
+    <string name="eri_tasks_proposed">Suggested by %1$s: pick the ones to add to your tasks.</string>
     <plurals name="eri_create_n_tasks">
         <item quantity="one">Create %1$d task</item>
         <item quantity="other">Create %1$d tasks</item>
@@ -141,10 +141,10 @@
     <string name="eri_no_tasks">Nothing to do in this note.</string>
     <string name="eri_remembered">Saved to your ERI Brain memory.</string>
     <string name="eri_summary_added">Summary added to the note.</string>
-    <string name="eri_offline">ERI reads the note on your server: it needs a connection.</string>
-    <string name="eri_failed">ERI did not answer: %1$s</string>
+    <string name="eri_offline">%1$s reads the note on your server: it needs a connection.</string>
+    <string name="eri_failed">%2$s did not answer: %1$s</string>
     <string name="eri_retry">Try again</string>
-    <string name="eri_disabled">ERI does not read your notes (Settings → ERI). You can still ask in ERI Chat.</string>
+    <string name="eri_disabled">%1$s does not read your notes (Settings → ERI). You can still ask in ERI Chat.</string>
     <string name="eri_open_chat">Ask in ERI Chat</string>
     <string name="eri_task_from">From the note «%1$s»</string>
     <string name="eri_memory_text">Note «%1$s»: %2$s</string>

@@ -440,3 +440,22 @@ def test_name_patterns_do_not_accept_a_trailing_newline():
     from docker_proxy import rules
     assert rules._NAME.match("eri-attach-1\n") is None and rules._REF.match("x\n") is None
     assert rules._NUM_USER.match("1000\n") is None
+
+
+# ── Dns (the egress gateway's address only) ─────────────────────────────────
+
+def test_dns_only_the_configured_gateway_address(roots, cfg):
+    import dataclasses
+    gw = "192.0.2.53"
+    c = dataclasses.replace(cfg, dns=(gw,), networks=("code-sandbox", "code-sandbox-gw"))
+    check_create(good_body(roots, hc_Dns=[gw], hc_NetworkMode="code-sandbox-gw",
+                           NetworkingConfig={"EndpointsConfig": {"code-sandbox-gw": {}}}), c)
+    for bad in (["192.0.2.54"], [gw, "192.0.2.54"], [gw, gw], gw, ["8.8.8.8"]):
+        denied(check_create, good_body(roots, hc_Dns=bad), c, match="dns")
+    denied(check_create, good_body(roots, hc_Dns=[gw], hc_DnsSearch=["evil.test"]), c, match="dnssearch")
+    denied(check_create, good_body(roots, hc_Dns=[gw]), cfg, match="dns")        # not configured: refused as before
+
+
+def test_dns_config_from_env():
+    assert Config.from_env({"DOCKER_PROXY_DNS": "192.0.2.53, 192.0.2.54"}).dns == ("192.0.2.53", "192.0.2.54")
+    assert Config.from_env({}).dns == ()

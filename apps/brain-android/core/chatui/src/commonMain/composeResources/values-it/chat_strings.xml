@@ -189,7 +189,7 @@
     <string name="code_project_folder">cartella (senza git)</string>
     <string name="code_publish_text">Creare il repository privato «%1$s» sulla forge scelta, fare il push di main e impostare origin? Parte dopo la tua approvazione sul telefono.</string>
     <string name="code_queued_at">In attesa della GPU: posizione %1$d</string>
-    <string name="code_ready_body">Lo spazio di lavoro è preparato. Scrivi il primo messaggio: cosa deve fare ERI in questo progetto?</string>
+    <string name="code_ready_body">Lo spazio di lavoro è preparato. Scrivi il primo messaggio: cosa deve fare %1$s in questo progetto?</string>
     <string name="code_ready_title">Ambiente pronto</string>
     <string name="code_reconnecting">Mi ricollego…</string>
     <string name="code_refresh">Aggiorna</string>
@@ -437,8 +437,8 @@
     <string name="settings_configured_in">Configurato in %1$s ›</string>
     <string name="settings_default_model_auto">Automatico</string>
     <string name="settings_default_model_title">Modello predefinito</string>
-    <string name="settings_content_language_title">Lingua di ERI</string>
-    <string name="settings_content_language_body">La lingua in cui ERI scrive per te: note nei contatti, briefing, riassunti, notifiche. Non la lingua in cui scrivi o parli.</string>
+    <string name="settings_content_language_title">Lingua di %1$s</string>
+    <string name="settings_content_language_body">La lingua in cui %1$s scrive per te: note nei contatti, briefing, riassunti, notifiche. Non la lingua in cui scrivi o parli.</string>
     <string name="settings_content_language_it">Italiano</string>
     <string name="settings_content_language_en">English</string>
     <string name="settings_content_language_fr">Français</string>
@@ -674,7 +674,7 @@
     <string name="new_project_source_url">URL repository da forkare</string>
     <string name="new_project_source_url_hint">https://github.com/acme/tool</string>
     <string name="new_project_task">Compito iniziale</string>
-    <string name="new_project_task_hint">Opzionale: cosa deve fare ERI per primo?</string>
+    <string name="new_project_task_hint">Opzionale: cosa deve fare %1$s per primo?</string>
     <string name="code_approve">Approva</string>
     <string name="code_deny">Nega</string>
     <string name="code_unlock_none">Per approvare serve un blocco schermo (impronta, volto o PIN): impostalo nelle impostazioni di Android.</string>

@@ -20,7 +20,7 @@ from fastapi import Body, Depends
 
 from .files_vault import FilesClient
 from .service import WikiError
-from .stores import record_of
+from .stores import record_of, with_record
 from .vault import VaultError
 
 ROLES = ("read", "write")
@@ -35,13 +35,7 @@ class FilesGrants:
         self.c = client
 
     def folder_uid(self, base_dir: str, slug: str) -> Optional[str]:
-        uid: Optional[str] = None
-        for part in [p for p in f"{base_dir}/{slug}".split("/") if p]:
-            hit = next((i for i in self.c.tree(uid) if i.get("name") == part and i.get("is_dir")), None)
-            if hit is None:
-                return None
-            uid = hit["id"]
-        return uid
+        return self.c.folder_uid(f"{base_dir}/{slug}" if base_dir else slug)
 
     def members(self, uid: str) -> Dict[str, Any]:
         r = self.c._req("GET", f"/items/{uid}/members")
@@ -51,19 +45,30 @@ class FilesGrants:
             raise VaultError(502, "wiki.store_error", f"Files answered {r.status_code}")
         return r.json()
 
-    def put(self, uid: str, member: str, role: str, granted_by: Optional[str] = None) -> None:
-        body: Dict[str, Any] = {"role": role}
+    def put(self, uid: str, member: str, role: str, granted_by: Optional[str] = None) -> bool:
+        """A manual grant uses the person route; a project-derived one (`granted_by` set) uses the Files SERVICE route, which tags
+        the row and never replaces a manual one. Returns False when the row belongs to somebody else (409 `held_by_other`)."""
         if granted_by:
-            body["granted_by"] = granted_by            # honoured once the Files service route lands (F2); a hint until then
-        r = self.c._req("PUT", f"/items/{uid}/members/{member}", json=body)
+            r = self.c._req("PUT", f"/items/{uid}/service-members/{member}", json={"role": role, "granted_by": granted_by})
+            if r.status_code == 409:
+                return False
+        else:
+            r = self.c._req("PUT", f"/items/{uid}/members/{member}", json={"role": role})
         if r.status_code >= 400:
             raise VaultError(r.status_code if r.status_code in (403, 404, 422) else 502, "wiki.share_refused",
                              f"Files answered {r.status_code}")
+        return True
 
-    def delete(self, uid: str, member: str) -> None:
-        r = self.c._req("DELETE", f"/items/{uid}/members/{member}")
+    def delete(self, uid: str, member: str, granted_by: Optional[str] = None) -> bool:
+        if granted_by:
+            r = self.c._req("DELETE", f"/items/{uid}/service-members/{member}", params={"granted_by": granted_by})
+            if r.status_code == 409:
+                return False
+        else:
+            r = self.c._req("DELETE", f"/items/{uid}/members/{member}")
         if r.status_code >= 400 and r.status_code != 404:
             raise VaultError(502, "wiki.share_refused", f"Files answered {r.status_code}")
+        return True
 
 
 def _norm(m: Mapping[str, Any]) -> Dict[str, Any]:
@@ -94,7 +99,11 @@ class WikiShare:
                 raise WikiError(409, "wiki.not_in_files", "this wiki is not in ERI Files yet: move it first")
             return w, {}, None, None
         g = self.grants_for(space, rec)
-        return w, rec, g, g.folder_uid(rec.get("dir") or "", slug)
+        uid = g.folder_uid(rec.get("dir") or "", slug)
+        if uid and rec.get("item_uid") != uid:                       # a wiki moved before the id was recorded: record it now
+            rec = {**rec, "item_uid": uid}
+            self.svc.index.put_wiki(with_record(w, rec))
+        return w, rec, g, uid
 
     @staticmethod
     def _sentence(w: Dict[str, Any], people: List[Dict[str, Any]], store: bool) -> Dict[str, Any]:
@@ -186,17 +195,18 @@ class WikiShare:
         for scope, role in [*pl.add, *pl.change]:
             g.put(uid, scope, role, granted_by=gb)
         for scope in pl.remove:
-            g.delete(uid, scope)
+            g.delete(uid, scope, granted_by=gb)
         return {"added": [s for s, _ in pl.add], "changed": [s for s, _ in pl.change], "removed": list(pl.remove),
                 "conflicts": [{"member": s, "manual": m, "wanted": r} for s, m, r in pl.conflicts]}
 
 
 class SharedWikis:
-    """The Files-backed wikis a person was granted: from the person's own `GET /v1/files/shared` (`with_me`), cached a few seconds.
+    """The Files folders a person was granted: from the person's own `GET /v1/files/shared` (`with_me`), cached a few seconds.
 
-    `with_me(act)` returns Files' `with_me` rows `{space, item, name, role, owner}`; `owner_space(scope)` names the wiki space the
-    owner's wikis live in (`personal:<scope>` or `shared:<scope>`). A row counts only when a wiki of that name exists in the index
-    with a Files store record (checked by the service). A failure to ask means NO access, never stale access."""
+    A grant is matched to a wiki by the FOLDER ID (`item`) recorded in the wiki's store record, together with the owner's wiki
+    space; never by folder name, so a grant on any same-named folder opens nothing. `with_me(act)` returns Files' `with_me` rows
+    `{space, item, name, role, owner}`; `owner_space(scope)` names the wiki space of the owner's wikis. A failure to ask means NO
+    access, never stale access."""
 
     def __init__(self, with_me: Callable[[Any], List[Dict[str, Any]]], owner_space: Callable[[str], str], ttl: float = 5.0,
                  clock: Callable[[], float] = time.monotonic):
@@ -211,10 +221,10 @@ class SharedWikis:
         table: Dict[Tuple[str, str], str] = {}
         try:
             for r in self.with_me(act) or []:
-                name, owner = str(r.get("name") or ""), str(r.get("owner") or "")
+                item, owner = str(r.get("item") or ""), str(r.get("owner") or "")
                 role = "write" if r.get("role") in ("write", "admin") else "read" if r.get("role") == "read" else ""
-                if role and name and owner:
-                    key = (self.owner_space(owner), name)
+                if role and item and owner:
+                    key = (self.owner_space(owner), item)
                     if table.get(key) != "write":
                         table[key] = role
         except Exception:                                           # noqa: BLE001 - fail closed
@@ -224,10 +234,11 @@ class SharedWikis:
         self._c[uid] = (self.clock(), table)
         return table
 
-    def role(self, act, space: str, slug: str) -> Optional[str]:
-        return self._table(act).get((space, slug))
+    def role(self, act, space: str, item_uid: str) -> Optional[str]:
+        return self._table(act).get((space, item_uid)) if item_uid else None
 
     def granted(self, act) -> List[Tuple[str, str]]:
+        """`(wiki space, folder id)` pairs; the service looks the wikis up by the id in their record."""
         return sorted(self._table(act))
 
 

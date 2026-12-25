@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -73,7 +74,7 @@ fun FeedbackDialog(
                         OutlinedTextField(note, { note = it.take(ChatFeedbacks.NOTE_MAX) }, singleLine = true,
                             label = { Text(stringResource(Res.string.feedback_note_label)) },
                             placeholder = { Text(stringResource(Res.string.feedback_note_placeholder)) })
-                        Text(stringResource(Res.string.feedback_intro), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.feedback_intro, assistantLabel()), style = MaterialTheme.typography.bodySmall)
                     }
                     f != null && f.pending -> {
                         Text(stringResource(Res.string.feedback_pending))

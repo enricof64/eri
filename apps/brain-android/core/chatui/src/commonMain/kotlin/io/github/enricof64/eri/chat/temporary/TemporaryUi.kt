@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.temporary
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,7 @@ fun TemporaryEndedPane(status: TemporaryStatus, onClose: () -> Unit, onNew: () -
 fun TemporaryPhoneDialog(request: PhoneRequest, onAnswer: (Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(Res.string.temp_chat_phone_title)) },
+        title = { Text(stringResource(Res.string.temp_chat_phone_title, assistantLabel())) },
         text = { Text(request.summary) },
         confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(Res.string.temp_chat_phone_allow)) } },
         dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(Res.string.temp_chat_phone_deny)) } },

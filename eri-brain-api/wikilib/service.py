@@ -207,9 +207,10 @@ class WikiService:
         """The space rules, or (Files-backed wikis only) a Files grant on the wiki folder: the max of the two."""
         if self.access.can(act, w["space"], w.get("project_id"), write=write):
             return True
-        if self.shared is None or not (w.get("meta") or {}).get("store"):
+        rec = (w.get("meta") or {}).get("store")
+        if self.shared is None or not rec:
             return False
-        role = self.shared.role(act, w["space"], w["slug"])
+        role = self.shared.role(act, w["space"], str(rec.get("item_uid") or ""))
         return role == "write" or (role == "read" and not write)
 
     def _wiki(self, act, space: str, slug: str, *, write: bool = False) -> Dict[str, Any]:
@@ -235,10 +236,14 @@ class WikiService:
         out = [w for w in self.index.list_wikis(spaces) if self.access.can(act, w["space"], w.get("project_id"))]
         if self.shared is not None:
             have = {(w["space"], w["slug"]) for w in out}
-            for sp_, slug_ in self.shared.granted(act):
-                w = self.index.get_wiki(sp_, slug_)
-                if w and (sp_, slug_) not in have and (space is None or sp_ == space) and self._can(act, w):
-                    out.append(w)
+            for sp_, item in self.shared.granted(act):
+                if space is not None and sp_ != space:
+                    continue
+                for w in self.index.list_wikis([sp_]):
+                    if ((w["space"], w["slug"]) not in have and ((w.get("meta") or {}).get("store") or {}).get("item_uid") == item
+                            and self._can(act, w)):
+                        out.append(w)
+                        have.add((w["space"], w["slug"]))
         return out
 
     # ── wikis ────────────────────────────────────────────────────────────────

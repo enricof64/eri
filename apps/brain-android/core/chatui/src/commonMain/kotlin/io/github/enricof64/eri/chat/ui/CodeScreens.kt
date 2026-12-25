@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chatui.code.CliDeleteDialog
 import io.github.enricof64.eri.chatui.code.CliSessionRow
 import io.github.enricof64.eri.chatui.code.CliTranscript
@@ -1081,7 +1082,7 @@ private fun ReadyCard(s: io.github.enricof64.eri.shared.history.CodeSession) {
             val where = listOfNotNull(s.repo ?: s.path, s.branch).joinToString(" · ")
             if (where.isNotBlank()) Text(where, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
-            Text(stringResource(Res.string.code_ready_body), style = MaterialTheme.typography.bodyMedium,
+            Text(stringResource(Res.string.code_ready_body, assistantLabel()), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = Space.sm))
         }
     }
@@ -1563,7 +1564,7 @@ private fun NpField(value: String, label: StringResource, enabled: Boolean, hint
                     singleLine: Boolean = true, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(stringResource(label)) },
         enabled = enabled, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
-        placeholder = (placeholder ?: hint?.let { stringResource(it) })?.let { p -> { Text(p) } },
+        placeholder = (placeholder ?: hint?.let { stringResource(it, assistantLabel()) })?.let { p -> { Text(p) } },
         modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
 }
 

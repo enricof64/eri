@@ -189,7 +189,7 @@
     <string name="code_project_folder">folder (no git)</string>
     <string name="code_publish_text">Create a private repository «%1$s» on the chosen forge, push main and set origin? It starts after your approval on the phone.</string>
     <string name="code_queued_at">Waiting for the GPU: position %1$d</string>
-    <string name="code_ready_body">The workspace is prepared. Write the first message: what should ERI do in this project?</string>
+    <string name="code_ready_body">The workspace is prepared. Write the first message: what should %1$s do in this project?</string>
     <string name="code_ready_title">Environment ready</string>
     <string name="code_reconnecting">Reconnecting…</string>
     <string name="code_refresh">Refresh</string>
@@ -437,8 +437,8 @@
     <string name="settings_configured_in">Configured in %1$s ›</string>
     <string name="settings_default_model_auto">Automatic</string>
     <string name="settings_default_model_title">Default Model</string>
-    <string name="settings_content_language_title">ERI’s language</string>
-    <string name="settings_content_language_body">The language ERI writes in for you: notes in your contacts, briefs, summaries, notifications. Not the language you type or speak.</string>
+    <string name="settings_content_language_title">%1$s’s language</string>
+    <string name="settings_content_language_body">The language %1$s writes in for you: notes in your contacts, briefs, summaries, notifications. Not the language you type or speak.</string>
     <string name="settings_content_language_it">Italiano</string>
     <string name="settings_content_language_en">English</string>
     <string name="settings_content_language_fr">Français</string>
@@ -674,7 +674,7 @@
     <string name="new_project_source_url">Repository URL to fork</string>
     <string name="new_project_source_url_hint">https://github.com/acme/tool</string>
     <string name="new_project_task">Initial task</string>
-    <string name="new_project_task_hint">Optional: what should ERI do first?</string>
+    <string name="new_project_task_hint">Optional: what should %1$s do first?</string>
     <string name="code_approve">Approve</string>
     <string name="code_deny">Deny</string>
     <string name="code_unlock_none">To approve, set a screen lock (fingerprint, face or PIN) in Android settings.</string>

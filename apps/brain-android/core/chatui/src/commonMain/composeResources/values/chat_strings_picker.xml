@@ -10,7 +10,7 @@
     <string name="picker_group_api">Cloud API</string>
     <string name="picker_more">More models</string>
     <string name="picker_more_count">%1$d API models</string>
-    <string name="picker_api_note">Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.</string>
+    <string name="picker_api_note">Prices are per million tokens, input / output. The first time an API model answers in a chat, %1$s asks you to confirm.</string>
     <string name="picker_effort_note">How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.</string>
     <string name="picker_style">Style</string>
     <string name="picker_style_note">From precise to creative. Starts at the model's own setting.</string>
@@ -18,7 +18,7 @@
     <string name="picker_free">free</string>
     <string name="second_opinion_pill">Second opinion: %1$s</string>
     <string name="second_opinion_pick_title">Second opinion from</string>
-    <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat's model. ERI asks you to confirm first.</string>
+    <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat's model. %1$s asks you to confirm first.</string>
     <string name="second_opinion_remove">Remove the second opinion</string>
     <string name="model_unavailable">Models offline</string>
     <string name="reasoning_replaced_note">%1$s is not available on this model; using %2$s.</string>
