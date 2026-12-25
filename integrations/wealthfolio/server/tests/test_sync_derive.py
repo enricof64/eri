@@ -2,6 +2,7 @@
 """SPEC §925 C8-a, sync side: in derive mode the bank's rows go to the RAW LEDGER and finance.transaction is COPIED from it.
 Invented data; memory stores; the fake bank of test_raw_enable_banking."""
 import asyncio
+from datetime import date
 
 from finance_agent.native import derive as D
 from finance_agent.native.store import MemoryStore
@@ -86,3 +87,91 @@ def test_an_ambiguous_ledger_account_is_reported_and_nothing_is_duplicated(tmp_p
         return st, await go_sync(st, bank, raw, d)
     st, r = run(go())
     assert any("ambiguous_account_ref" in e for e in r.errors) and rows(st) == []
+
+
+# -- attach tiers and the fail-closed gate ---------------------------------------------------------------------------
+
+def test_pending_then_booked_with_other_day_and_text_is_attached_not_duplicated(tmp_path):
+    bank = Bank()
+    bank.pending["u1"] = [entry("", "2026-10-09", -120.0, name="Hotel", note="HOTEL EXAMPLE pre-authorisation", status="PDNG")]
+
+    async def go():
+        st, (raw, store) = await world(), feed(tmp_path)
+        await go_sync(st, bank, raw)                                          # no native row yet: pending is not native
+        bank.pending["u1"] = []
+        bank.booked["u1"] = [entry("e77", "2026-10-11", -120.0, name="Hotel", note="HOTEL EXAMPLE")]
+        await go_sync(st, bank, raw)                                          # dual write: the native row carries the BOOKED day and text
+        ds = D.MemoryDeriveStore(st)
+        rep = await D.derive_person(st, ds, raw.sink, "carol")
+        return st, raw, ds, rep
+    st, raw, ds, rep = run(go())
+    t = rep.totals()
+    assert (t["attach"], t["shifted"], t["insert"], t["legacy_only"], t["needs_review"]) == (1, 1, 0, 0, 0)
+    rep2 = run(D.derive_person(st, ds, raw.sink, "carol", apply=True))
+    assert len(rows(st)) == 1 and rep2.totals()["insert"] == 0
+
+
+def test_a_history_row_with_the_n8n_text_is_attached_to_its_migrated_record(tmp_path):
+    from finance_agent.native import dedup
+    from finance_agent.native.model import with_fingerprints
+    from finance_agent.native.rawledger import BatchSpec, RawInput
+    from native_fixtures import tx
+
+    async def go():
+        st, (raw, store) = await world(), feed(tmp_path)
+        await st.add_transactions("acc-1", "legacy:n8n", with_fingerprints("acc-1", [tx("u1", date(2026, 9, 3), -40.0, "CARD PAYMENT MARKET 0903")]))
+        ref = await raw.sink.account_ref("carol", "eri-account:acc-1")
+        await raw.sink.append("carol", BatchSpec("migration:n8n", "migration"), [RawInput(
+            dedup.Row(ref, date(2026, 9, 4), -40.0, "EUR", "market purchase", provider="migration:n8n", txn_id="m1"), payload=None)])
+        ds = D.MemoryDeriveStore(st)
+        return st, await D.derive_person(st, ds, raw.sink, "carol", apply=True)
+    st, rep = run(go())
+    assert (rep.totals()["attach"], rep.totals()["insert"]) == (1, 0) and len(rows(st)) == 1
+
+
+def test_two_candidates_are_not_guessed_apply_refuses_the_account_until_a_person_looks(tmp_path):
+    from finance_agent.native import dedup
+    from finance_agent.native.model import with_fingerprints
+    from finance_agent.native.rawledger import BatchSpec, RawInput
+    from native_fixtures import tx
+
+    async def go():
+        st, (raw, store) = await world(), feed(tmp_path)
+        await st.add_transactions("acc-1", "legacy:n8n", with_fingerprints("acc-1", [
+            tx("u1", date(2026, 9, 3), -40.0, "AAA"), tx("u1", date(2026, 9, 5), -40.0, "BBB")]))
+        ref = await raw.sink.account_ref("carol", "eri-account:acc-1")
+        await raw.sink.append("carol", BatchSpec("migration:n8n", "migration"), [RawInput(
+            dedup.Row(ref, date(2026, 9, 4), -40.0, "EUR", "other words", provider="migration:n8n", txn_id="m1"), payload=None)])
+        ds = D.MemoryDeriveStore(st)
+        refused = await D.derive_person(st, ds, raw.sink, "carol", apply=True)
+        n_before = len(await st.transactions(["acc-1"], date(2000, 1, 1), TODAY))
+        deriver = D.derive_callable(st, ds, raw.sink)
+        try:
+            await deriver("carol", "acc-1")
+            gate = "wrote"
+        except Exception as e:  # noqa: BLE001
+            gate = str(e)
+        forced = await D.derive_person(st, ds, raw.sink, "carol", apply=True, allow_needs_review=True)
+        return refused, n_before, gate, forced, len(await st.transactions(["acc-1"], date(2000, 1, 1), TODAY))
+    refused, n_before, gate, forced, n_after = run(go())
+    assert refused.accounts[0].refused and refused.accounts[0].needs_review == 1 and n_before == 2
+    assert gate == "derive: needs_review" and forced.totals()["insert"] == 1 and n_after == 3
+
+
+def test_a_confirmed_mapping_lets_a_one_call_a_day_bank_feed_the_ledger_without_a_details_call(tmp_path):
+    from finance_agent.native import budget
+    from finance_agent.native.providers import ConnectionPolicy
+    bank = Bank()
+    bank.booked["u1"] = [entry("e1", "2026-10-02", -12.5)]
+
+    async def go():
+        st, (raw, store) = await world(), feed(tmp_path)
+        ref = await raw.sink.account_ref("carol", "eri-account:acc-1")
+        await raw.sink.map_account("carol", "enable_banking", "u1", ref, "owner")       # the migration runbook's confirmation
+        ledger = budget.MemoryLedger()
+        await ledger.save_policy("sess-1", ConnectionPolicy.restricted())
+        p = bank.provider()
+        rep = await sync_all(st, lambda _id: p, TODAY, now=NOW, raw=raw, ledger=ledger)
+        return rep, store, await ledger.account_ref("sess-1", "u1", budget.KIND_RAW_REF), ref
+    rep, store, saved, ref = run(go())
+    assert [c[0].rsplit("/", 1)[1] for c in bank.calls] == ["transactions"] and rep.raw_inserted == 1 and saved == ref and not rep.errors

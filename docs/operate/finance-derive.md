@@ -12,8 +12,12 @@ Off by default: `FINANCE_DERIVE_ENABLED=1`, which also needs `FINANCE_RAW_ENABLE
 * Rows already in `finance.transaction` without a `raw_id` (the sync job's dual write, a history import, an old statement import) are
   **attached**, not duplicated: a record is paired with one row, as a multiset over (account, day, signed cents, folded description).
   Their category and notes are untouched. A row that pairs with nothing is reported as `legacy_only` and kept.
-* `loose_pairs` counts records that would be inserted although a legacy-only row has the same day and amount but another text. A high
-  number means the two sides describe the same movements differently: look before `apply`, nothing is attached on a text mismatch.
+* Second tier (a record keeps its FIRST sighting's day and text, a native row the booked one, so a pending-then-booked movement or a
+  migrated row differs in both): the same amount within 14 days, exactly one candidate on each side, one-to-one; the text is never
+  compared and the amount never fuzzy (`shifted` in the output).
+* `needs_review` counts records that would be inserted although a legacy-only row has their amount within the window (several
+  candidates). **Fail closed:** `apply` writes nothing for that account (`REFUSED`) until a person looks at the preview and re-runs
+  with `--allow-needs-review`; the sync in derive mode raises `derive: needs_review` for it and the rows stay safe in the ledger.
 * If one ledger account maps to two active native accounts (after a bank re-link: new session, new account ids) its records are **not**
   derived and `ambiguous_refs` says so. Confirm the mapping (`finance-provider-switch.md`) and deactivate the old native account first.
 * Never deletes, never overwrites a category, never writes a `raw_*` table. A purge of the ledger does not delete native rows
@@ -46,3 +50,7 @@ ledger and the native rows are then copied from it (`derived: inserted=.. attach
 down) the rows are written the old way so a day's download is never lost, and the next derive ATTACHES them to their raw record. If a ledger
 account maps to two active native accounts (a re-link) the sync reports `derive: ambiguous_account_ref`, writes nothing native for it and the
 data stays safe in the ledger. Run `derive preview` before the first day you switch it on.
+
+A bank that allows one call a day (restricted) never makes the `details` call that names the ledger account. If the person confirmed the
+mapping (`finance-migration-from-workflow.md`, step 7) the sync reads it, keeps it as the persisted ledger ref and feeds the ledger on that
+single call; without a confirmed mapping that bank does not feed the ledger.

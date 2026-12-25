@@ -101,6 +101,15 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                         break                                          # a 429 blocks the whole connection
                     continue
                 have_ref = await ledger.account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF)
+                if not have_ref and raw is not None and not dry_run:
+                    # an adopted session never made the `details` call: the ref the person CONFIRMED (migration, runbook step 7) is the
+                    # same ref, so a one-call-a-day bank can feed the ledger without any extra call
+                    try:
+                        have_ref = await raw.sink.mapped_ref(conn.person, provider.id, a.source_uid) or ""
+                    except Exception:  # noqa: BLE001 - the ledger must never stop the legacy sync
+                        have_ref = ""
+                    if have_ref:
+                        await ledger.save_account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF, have_ref)
                 wants_raw = raw_planned if dry_run else (raw is not None and raw.capable(provider))
                 plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used)
                 if not plan:
