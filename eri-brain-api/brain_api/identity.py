@@ -213,6 +213,8 @@ def _refuse_if_locked(idxs, shared: bool = False) -> None:
 import spaces as _spaces_store_mod  # noqa: E402
 _space_store = _spaces_store_mod.PgSpaceStore(get_pg_conn)
 
+from brain_core.assistant_name import clean_assistant_name as _clean_aname  # noqa: E402
+
 def registry(force: bool = False) -> Dict[str, Any]:
     """Cached (60s) view of the user registry."""
     if not force and time.time() < _REG_CACHE["exp"]:
@@ -266,6 +268,15 @@ def registry(force: bool = False) -> Dict[str, Any]:
                 for uid, atype in cur.fetchall():
                     if uid in users:
                         users[uid]["account_type"] = atype or "member"
+            except Exception:
+                conn.rollback()
+            # assistant_name (0042): same, a database without the column gives nobody a name of their own. Read through
+            # the validator, so a value written by hand never reaches a prompt or a screen unchecked.
+            try:
+                cur.execute("SELECT user_id, assistant_name FROM brain_users")
+                for uid, aname in cur.fetchall():
+                    if uid in users:
+                        users[uid]["assistant_name"] = _clean_aname(aname) if aname else None
             except Exception:
                 conn.rollback()
         conn.close()

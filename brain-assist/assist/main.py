@@ -540,9 +540,10 @@ async def me(p: Principal = Depends(require_principal)):
     # (SPEC §53): a space principal carries the space's scope and name, so the
     # person's name comes from the registry and the space goes in `space`.
     from . import brain, spaces
-    from .config import assistant_name
+    from .config import assistant_name, assistant_name_source
 
     who = spaces.person(p)
+    await brain.registry()          # (cached) so the person's own assistant name is known
     persona = await prompt.persona_text(p)
     display_name = p.display_name
     if getattr(p, "space", None) is not None:
@@ -558,8 +559,45 @@ async def me(p: Principal = Depends(require_principal)):
     # Name the client apps show for the assistant (SPEC 1.2): an instance
     # setting (ASSISTANT_NAME, or Sistema → Istanza), never a name baked into
     # a client.
-    out["assistant_name"] = assistant_name()
+    # Resolved for the caller: their own name, else the instance's, else ERI (`assistant_name_source` says which).
+    out["assistant_name"] = assistant_name(who)
+    out["assistant_name_source"] = assistant_name_source(who)
     return out
+
+
+class AssistantNameIn(BaseModel):
+    name: Optional[str] = None      # null (or empty): forget the person's own name, the instance's applies again
+
+
+@app.put("/v1/me/assistant-name")
+async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(require_principal)):
+    """Set (or clear, with null) the name THIS person gives their assistant. Refused names are a 422 with the stable
+    code `assistant_name.<reason>` (invalid_chars, too_long, no_letter, reserved, empty, invalid_type). Answers with
+    the same fields as `GET /v1/me`."""
+    from urllib.parse import quote
+    from . import brain, spaces
+    from .config import assistant_name, assistant_name_source
+    from brain_core import assistant_name as an
+
+    who = spaces.person(p)
+    raw = body.name
+    if raw is not None and raw.strip() == "":
+        raw = None
+    if raw is not None:
+        clean, why = an.check_assistant_name(raw)
+        if clean is None:
+            raise ApiError(422, f"assistant_name.{why}", "that is not an acceptable name for the assistant")
+        raw = clean
+    try:
+        await brain._req("PUT", brain._m(f"/v1/users/{quote(who, safe='')}/assistant-name"), json={"name": raw})
+    except ApiError as e:
+        up = getattr(e, "upstream_code", "") or ""
+        if up.startswith("assistant_name."):
+            raise ApiError(422, up, "that is not an acceptable name for the assistant")
+        raise
+    brain._REG["exp"] = 0.0          # re-read the registry now, not in ten minutes
+    await brain.registry()
+    return {"user_id": who, "assistant_name": assistant_name(who), "assistant_name_source": assistant_name_source(who)}
 
 
 class DeviceTool(BaseModel):
