@@ -58,6 +58,14 @@ The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gate
 | `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
 | `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |
 | `CODE_GATEWAY_IP` | `172.29.240.2` | Fixed address of the gateway on that network (read by compose); the sandboxes will use it as their DNS server. | <!-- privacy-guard: allow (example default) -->
+## Host facts (code-hostd)
+
+A typed, read-only tool set for sessions that need to know about the server ([design](../../dev/eri-code-host-facts.md)). Set on `code-hostd`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_HOST_FACTS` | unset: the broker answers «not enabled» | `1` enables the fixed operations: container status, listening ports, folder listings, size and mode of a path, free disk space. No file contents, no environment, no command lines. |
+| `CODE_FACTS_ROOTS` | unset: path operations refuse everything | Comma-separated absolute folders (on the server) under which listings and stats are allowed, after resolving links. Secret-bearing names are omitted from listings whatever the folder. |
 
 ## attachment gate
 
