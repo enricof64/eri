@@ -3,6 +3,7 @@
 //! The configuration file is `--config PATH` or `ERI_SEARCH_CONFIG` (default `/etc/eri-search/config.toml`).
 
 use eri_config::Env;
+use eri_search::admin::{self, Admin};
 use eri_search::app::App;
 use eri_search::config::Config;
 use eri_search::engine::Engine;
@@ -15,7 +16,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str).unwrap_or("serve") {
         "health" => load(&args).and_then(|c| health(&c)),
-        "serve" => load(&args).and_then(serve),
+        "serve" => load_with_admin(&args).and_then(|(c, a)| serve(c, a)),
         "token" => load(&args).and_then(|c| token(&c, &args)),
         "check-config" => {
             load(&args).map(|c| println!("config ok: {} providers", c.providers.len()))
@@ -39,10 +40,15 @@ fn config_path(args: &[String]) -> String {
 }
 
 fn load(args: &[String]) -> Result<Config, String> {
+    load_with_admin(args).map(|(c, _)| c)
+}
+
+/// The operator's file with the settings saved from the admin API merged over it.
+fn load_with_admin(args: &[String]) -> Result<(Config, Admin), String> {
     let path = config_path(args);
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("{path}: cannot read ({})", e.kind()))?;
-    Config::from_toml(&text, &Env)
+    admin::load(text, &Env)
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -123,7 +129,7 @@ fn health(cfg: &Config) -> Result<(), String> {
     }
 }
 
-fn serve(cfg: Config) -> Result<(), String> {
+fn serve(cfg: Config, admin: Admin) -> Result<(), String> {
     eri_obs::init("eri-search");
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -135,7 +141,7 @@ fn serve(cfg: Config) -> Result<(), String> {
             .await
             .map_err(|e| format!("{}: {e}", cfg.listen))?;
         let per_day = cfg.probe_per_day;
-        let app = App::new(Engine::new(cfg, Clock::system())?);
+        let app = App::with_admin(Engine::new(cfg, Clock::system())?, admin);
         if per_day > 0 {
             let a = app.clone();
             tokio::spawn(async move {
@@ -147,13 +153,18 @@ fn serve(cfg: Config) -> Result<(), String> {
             });
         }
         eri_obs::tracing::info!("eri-search listening");
-        eri_search::server::serve(l, app, shutdown_signal(), Duration::from_secs(10))
-            .await
-            .map_err(|e| e.to_string())
+        eri_search::server::serve(
+            l,
+            app.clone(),
+            shutdown_signal(app),
+            Duration::from_secs(10),
+        )
+        .await
+        .map_err(|e| e.to_string())
     })
 }
 
-async fn shutdown_signal() {
+async fn shutdown_signal(app: std::sync::Arc<App>) {
     use tokio::signal::unix::{SignalKind, signal};
     let (Ok(mut term), Ok(mut int)) = (
         signal(SignalKind::terminate()),
@@ -162,6 +173,6 @@ async fn shutdown_signal() {
         std::future::pending::<()>().await;
         return;
     };
-    tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+    tokio::select! { _ = term.recv() => {}, _ = int.recv() => {}, () = app.restart.notified() => {} }
     eri_obs::tracing::info!("shutting down");
 }

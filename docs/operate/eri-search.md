@@ -4,9 +4,9 @@ A small web-search gateway. Consumers (the assistant, the terminal, the dashboar
 instead of a search engine. It speaks the SearXNG JSON API, so a consumer only changes its base URL, and it decides which
 provider answers each query.
 
-This page grows over several changes. So far: the API, the providers and the chain; caps, spend ceiling, cache, circuit
-breaker, metrics and the routing by query type. Clients and tokens, the packaging and the settings page follow. Until
-clients and tokens land there is no authentication: keep the default listen address, `127.0.0.1:8811`.
+Every caller needs a bearer token (`ers_...`, from the admin API or the `token` command) unless its network is in
+`[clients] allow_cidrs`. The gateway is packaged (image, compose profile `search-gateway`) and has an admin API for the
+settings page; it is **not** switched on by anything else.
 
 ## What it does
 
@@ -136,3 +136,45 @@ answer: `no_key`, `page_unsupported`, `circuit_open`, `throttled`, `cap_daily`, 
 
 One JSON line per provider call: provider, HTTP status, latency; one per routing decision: type, rule, provider. Never the
 query, never a key.
+
+## Running it
+
+```
+# .env
+COMPOSE_PROFILES=search-gateway          # add search as well to run the self-hosted metasearch behind it
+BRAVE_API_KEY=...                         # the keys are read by NAME; leave out a provider you do not use
+ERI_SEARCH_ADMIN_TOKEN=<openssl rand -hex 32>   # opens the admin API; empty = no admin API
+docker compose up -d eri-search
+```
+
+- Image `ghcr.io/enricof64/eri/eri-search`, built from `rust/bins/eri-search/Dockerfile` (static binary, no shell, read-only,
+  all capabilities dropped, uid 10005). Health: `eri-search health` (the image's `HEALTHCHECK`).
+- Port 8811 inside the container, **not published**. Consumers on the compose network use `http://eri-search:8811`. To reach
+  it from elsewhere put a reverse proxy in front and keep client tokens on; do not open the port to a public address.
+- Configuration: `install/eri-search.toml` (the default) or your own file with `ERI_SEARCH_CONFIG=/path` in `.env`. Hosts and
+  URLs (including the offline library) are written there only.
+- State: the volume `eri-search-data` (`eri-search.sqlite3`: counters, tokens, optional cache; `settings.json`: what the
+  settings page saved). Back it up with the other SQLite volumes.
+
+## Admin API (the settings page)
+
+Exists only when `ERI_SEARCH_ADMIN_TOKEN` (or `_FILE`) is set, and only for that token: a client token and the network
+allow-list do not open it. Without the variable every admin route is a 404.
+
+| Route | Does |
+|---|---|
+| `GET /v1/admin/settings` | the running configuration (providers, caps, order per query type, cache, budget, profile TTLs), what is saved, `restart_required`. Secret **names** and whether they are present; never a value |
+| `PUT /v1/admin/settings` | saves a change after the same validation as the start-up; refused whole if anything is wrong |
+| `DELETE /v1/admin/settings` | forgets the saved settings (back to the file) |
+| `GET /v1/admin/usage` | the same numbers as `/v1/usage`, without a client token |
+| `GET`/`POST /v1/admin/tokens`, `DELETE /v1/admin/tokens/{name}` | client tokens; a new token's value is shown once |
+| `POST /v1/admin/cache/clear` | empties the result cache |
+| `POST /v1/admin/restart` | stops the process cleanly so that the container's restart policy applies the saved settings |
+
+What a change can touch: `routing` (`policy`, `order`, `types.<kind>.order`), `providers.<name>` (`enabled`, `daily_cap`,
+`monthly_cap`, `cost_per_call`, `allow_over_cap`, `key_env`), `cache`, `budget`, `profiles.<name>` (`ttl_secs`, `count`),
+`clients` (defaults). It cannot touch a URL, a listen address or a key: `key_env` takes the **name** of the variable (capitals,
+ending in `_KEY`), so the settings page can say "use `BRAVE_API_KEY`" but cannot read or invent a value, and cannot point a
+provider at some other secret of the process.
+
+A saved change takes effect at the next start (`restart_required: true` until then).

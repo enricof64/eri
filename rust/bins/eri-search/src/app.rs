@@ -23,13 +23,25 @@ const MAX_BODY: usize = 16 * 1024;
 
 pub struct App {
     pub engine: Engine,
+    pub admin: crate::admin::Admin,
+    /// `POST /v1/admin/restart` notifies this; the process stops accepting and ends cleanly
+    pub restart: tokio::sync::Notify,
     kill_env: bool,
 }
 
 impl App {
     pub fn new(engine: Engine) -> Arc<App> {
+        Self::with_admin(engine, crate::admin::Admin::default())
+    }
+
+    pub fn with_admin(engine: Engine, admin: crate::admin::Admin) -> Arc<App> {
         let kill_env = eri_config::flag(&eri_config::Env, "ERI_SEARCH_KILL");
-        Arc::new(App { engine, kill_env })
+        Arc::new(App {
+            engine,
+            admin,
+            restart: tokio::sync::Notify::new(),
+            kill_env,
+        })
     }
 
     /// The kill switch: `ERI_SEARCH_KILL=1` at start, or the configured file existing right now (create it to stop, remove it to resume).
@@ -51,6 +63,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/v1/search", post(native_search))
         .route("/v1/usage", get(usage))
         .route("/metrics", get(metrics))
+        .merge(crate::admin::router())
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(app)
 }

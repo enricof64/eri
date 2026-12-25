@@ -1525,6 +1525,46 @@ services:
       start_period: 30s
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  eri-search — the web-search gateway (profile `search-gateway`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # One endpoint in front of the search providers: a SearXNG-compatible `/search`, the typed `/v1/search`, per-provider caps,
+  # a result cache, client tokens and an admin API for the settings page. Off by default; nothing uses it until you set
+  # WEB_SEARCH_PROVIDER=eri-search in brain-assist.env (docs/operate/eri-search.md).
+  #   docker compose --profile search-gateway up -d eri-search
+  # Keys are read from the environment BY NAME (BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY); a provider without a key is skipped.
+  # No published port: brain-assist reaches it as http://eri-search:8811 on the compose network. To publish it, put a reverse proxy
+  # in front (never the port itself on a public address) and use client tokens.
+  eri-search:
+    logging: *default-logging
+    profiles: ["search-gateway"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-search:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-search/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: ${SB_SEARCH_GATEWAY_MEM_LIMIT:-128m}
+    pids_limit: 128
+    environment:
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+      # Opens the admin API (settings page). Empty = no admin API at all. openssl rand -hex 32
+      ERI_SEARCH_ADMIN_TOKEN: ${ERI_SEARCH_ADMIN_TOKEN:-}
+      ERI_LOG_LEVEL: ${ERI_LOG_LEVEL:-info}
+    configs:
+      - source: eri-search-config
+        target: /etc/eri-search/config.toml
+    volumes:
+      - eri-search-data:/data
+    # healthcheck comes from the image (`/eri-search health`: no shell, no curl)
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  browser-agent + browser-egress — ERI's browser (SPEC §157), optional
   # ───────────────────────────────────────────────────────────────────────────
   # A headless Chromium that ERI's agents drive with the browser_* tools: open
@@ -1848,6 +1888,10 @@ services:
 # =============================================================================
 
 configs:
+  # ERI Search (profile `search-gateway`): the shipped default; ERI_SEARCH_CONFIG=/path/to/config.toml in .env replaces it
+  # (kiwix, other URLs, caps).
+  eri-search-config:
+    file: ${ERI_SEARCH_CONFIG:-./install/eri-search.toml}
   # Radicale for the `calendar` profile. `htpasswd` + `owner_only`: each person
   # sees only their own /<id>/ tree. The users file is written by install.sh.
   # `bcrypt`, not `autodetect`: Radicale 3.9.1 wires the bcrypt check only when the
@@ -1939,6 +1983,7 @@ volumes:
   health-agent-data:  # ERI Health: per-person encrypted files + manual (only with --profile health)
   brain-assist-data:  # brain-assist: chats, agents, schedules, approvals, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (only with --profile chef)
+  eri-search-data: # ERI Search: its SQLite file (caps, tokens, cache) and the saved settings (only with --profile search-gateway)
   browser-agent-data: # ERI's browser: saved logins, encrypted (only with --profile browser)
   radicale-data:      # CalDAV accounts + calendars (only with --profile calendar)
   wa-bridge-data:     # wa-bridge: session.db of the linked device (only with --profile whatsapp)

@@ -194,6 +194,14 @@ pub async fn gateway_with(toml: &str, env: &[(&str, &str)], allow_loopback: bool
 }
 
 impl Gw {
+    pub fn new(addr: std::net::SocketAddr, app: Arc<App>, now: Arc<AtomicI64>) -> Gw {
+        Gw {
+            addr,
+            app,
+            now,
+            client: Client::new(),
+        }
+    }
     pub async fn raw(&self, req: HttpReq) -> (u16, Value) {
         let base = Base::parse(&format!("http://{}", self.addr)).unwrap();
         let (s, b) = self
