@@ -12,7 +12,7 @@ import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } 
 import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../ask.js';
 import * as tmr from '../timers.js';
 import { ICONS as UI } from '../layout.js';
-import { alive, assist, assistantName, currentAgent, errorText, root, S, store, viewSpace } from './core.js';
+import { alive, assist, assistantLabel, assistantName, currentAgent, errorText, root, S, store, viewSpace } from './core.js';
 import { loadAgents, newChat, openConversation } from './data.js';
 import { renderMain } from './main.js';
 import { pageHead, renderHead, renderPage, showView } from './render.js';
@@ -90,7 +90,7 @@ function eriCardHtml(selected) {
   return `<div class="chat-gal-cell" role="listitem"><button type="button" class="chat-gal-card${selected ? ' is-current' : ''}"
       data-gal-pick="${ERI_CARD}"${selected ? ' aria-current="true"' : ''}>
     <span class="chat-gal-av chat-gal-av--eri" aria-hidden="true">${orb(32, { nohalo: true })}</span>
-    <span class="chat-gal-name">${escHtml(assistantName())}</span>
+    <span class="chat-gal-name">${escHtml(assistantLabel())}</span>
     <span class="chat-gal-desc">${escHtml(t('tab.chat.model.eri_sub'))}</span></button></div>`;
 }
 

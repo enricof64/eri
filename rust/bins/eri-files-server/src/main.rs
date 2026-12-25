@@ -4,6 +4,7 @@
 //!     eri-files serve                          run the server (ERI_FILES_* variables, docs/dev/eri-files.md)
 //!     eri-files health                         exit 0 when the listen socket answers /health
 //!     eri-files space-add --name N --scope S [--kind personal|family|work] [--volume V] [--quota-gb G] [--dir PATH]
+//!     eri-files space-move --space N --to-volume V [--dry-run] [--verify]   re-home a space (server stopped)
 //!     eri-files adopt --space N --dir PATH [--scope S] [--volume V] [--no-hash] [--pipeline]
 //!                                              index an existing folder IN PLACE; the folder is only read
 //!     eri-files scan --space N                 look for changes made outside the server
@@ -242,6 +243,18 @@ fn run_store(a: &Args) -> Result<(), String> {
                 "space `{}` ready (scope {}, epoch {})",
                 sp.name, sp.scope, sp.epoch
             );
+            Ok(())
+        }
+        "space-move" => {
+            let s = open(&cfg)?;
+            let opts = eri_files_core::MoveOpts {
+                dry_run: a.flag("dry-run"),
+                verify: a.flag("verify"),
+            };
+            let r = s
+                .move_space(a.get("space")?, a.get("to-volume")?, opts)
+                .map_err(|e| e.to_string())?;
+            println!("SPACE-MOVE {r}");
             Ok(())
         }
         "adopt" => {

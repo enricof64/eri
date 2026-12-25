@@ -30,6 +30,17 @@ export async function api(path = '', opts = {}) {
   } catch { return { ok: false, status: 0, body: null, code: '' }; }
 }
 
+/** What this server accepts (day range, the person's limits), read once per dialog; built-in range until an answer arrives or when none does. */
+let CFG = L.readConfig(null);
+let USAGE = null;
+export async function loadConfig() {
+  const r = await api('/config');
+  CFG = L.readConfig(r.ok ? r.body : null);
+  USAGE = r.ok ? r.body?.usage ?? null : null;
+  return CFG;
+}
+export const config = () => CFG;
+
 /** Whether the server has public links on (`GET /v1/share-links` is 404 while its switch is off). */
 export async function probe() { const r = await api(''); return r.ok; }
 
@@ -64,8 +75,9 @@ export function openCreate(space, items, onDone = () => {}) {
     <h2 id="ef-lk-title">${escHtml(title)}</h2>
     <p class="ef-note">${escHtml(t('tab.files.link_create_note'))}</p>
     <p class="ef-err" id="ef-lk-off" role="alert" hidden>${escHtml(t('tab.files.link_offline'))}</p>
-    <label for="ef-lk-days">${escHtml(t('tab.files.link_expires_after'))}: <output id="ef-lk-dv">${escHtml(days(L.DEFAULT_DAYS))}</output></label>
-    <input type="range" id="ef-lk-days" min="${Number(L.MIN_DAYS)}" max="${Number(L.MAX_DAYS)}" step="1" value="${Number(L.DEFAULT_DAYS)}" aria-valuetext="${escHtml(days(L.DEFAULT_DAYS))}">
+    <label for="ef-lk-days">${escHtml(t('tab.files.link_expires_after'))}: <output id="ef-lk-dv">${escHtml(days(CFG.defaultDays))}</output></label>
+    <input type="range" id="ef-lk-days" min="${Number(CFG.minDays)}" max="${Number(CFG.maxDays)}" step="1" value="${Number(CFG.defaultDays)}" aria-valuetext="${escHtml(days(CFG.defaultDays))}">
+    <p class="ef-note" id="ef-lk-limits" hidden></p>
     <label class="ef-chk"><input type="checkbox" id="ef-lk-own"> ${escHtml(t('tab.files.link_password_own'))}</label>
     <p class="ef-note" id="ef-lk-gen">${escHtml(t('tab.files.link_password_generated'))}</p>
     <div id="ef-lk-pwrow" hidden>
@@ -95,6 +107,17 @@ export function openCreate(space, items, onDone = () => {}) {
     $('ef-lk-go').disabled = state.busy || offline() || short;
   };
   dlg.addEventListener('input', refresh);
+  // the server's own range and the person's limits replace the built-in ones as soon as they arrive; until then the dialog works
+  loadConfig().then(c => {
+    const r = $('ef-lk-days');
+    if (!r) return;
+    r.max = String(c.maxDays);
+    if (!state.touched) r.value = String(c.defaultDays);
+    const notes = L.limitNotes(c, USAGE).map(([k, v]) => t(k, v));
+    $('ef-lk-limits').hidden = notes.length === 0; $('ef-lk-limits').textContent = notes.join(' ');
+    refresh();
+  });
+  dlg.addEventListener('input', () => { state.touched = true; }, { once: true });
   const onNet = () => refresh();
   window.addEventListener('online', onNet); window.addEventListener('offline', onNet);
   const close = () => { window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet); try { dlg.close(); } catch { /* already closed */ } dlg.remove(); };
@@ -103,8 +126,8 @@ export function openCreate(space, items, onDone = () => {}) {
   $('ef-lk-go').onclick = async () => {
     const own = $('ef-lk-own').checked;
     const req = { space, items: items.map(i => i.id), days: Number($('ef-lk-days').value), password: own ? $('ef-lk-pw').value : null, note: $('ef-lk-note').value, viewOnly: $('ef-lk-view').checked };
-    const bad = L.problem(req);
-    if (bad) { $('ef-lk-err').hidden = false; $('ef-lk-err').textContent = t(`tab.files.link_bad_${bad}`); return; }
+    const bad = L.problem(req, CFG.maxDays);
+    if (bad) { $('ef-lk-err').hidden = false; $('ef-lk-err').textContent = t(`tab.files.link_bad_${bad}`, { max: CFG.maxDays }); return; }
     $('ef-lk-err').hidden = true; state.busy = true; refresh();
     const r = await api('', { method: 'POST', body: JSON.stringify(L.createBody(req)) });
     state.busy = false; refresh();
@@ -161,7 +184,7 @@ export function mountLinks(host) {
 
   async function load() {
     $('ef-ln-list').innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
-    const r = await api('');
+    const [r] = await Promise.all([api(''), loadConfig()]);
     if (S.dead) return;
     if (!r.ok) {
       $('ef-ln-list').innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.links_failed'))}</div><button type="button" id="ef-ln-retry">${escHtml(t('tab.files.link_retry'))}</button>`;
@@ -191,7 +214,7 @@ export function mountLinks(host) {
       const url = L.linkUrl(base, l);
       const actsHtml = st !== 'active' ? '' : [
         url ? copyable(t('tab.files.link_copy_link'), url) : '',
-        L.canExtend(l, n) ? `<button type="button" data-act="extend" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_extend'))}</button>` : '',
+        L.canExtend(l, n, CFG.maxDays) ? `<button type="button" data-act="extend" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_extend'))}</button>` : '',
         `<button type="button" data-act="pw" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_regenerate'))}</button>`,
         `<button type="button" data-act="revoke" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_revoke'))}</button>`,
       ].join(' ');
@@ -250,7 +273,7 @@ export function mountLinks(host) {
       const min = L.minExtendDays(l, now());
       ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_extend_title', { title: l.title || l.id }))}</h2>
         <label for="ef-ex-d">${escHtml(t('tab.files.link_expiry_slider'))}: <output id="ef-ex-v"></output></label>
-        <input type="range" id="ef-ex-d" min="${Number(min)}" max="${Number(L.MAX_DAYS)}" step="1" value="${Number(min)}"><p class="ef-note">${escHtml(t(L.extendNoteKey(l)))}</p>`,
+        <input type="range" id="ef-ex-d" min="${Number(min)}" max="${Number(CFG.maxDays)}" step="1" value="${Number(min)}"><p class="ef-note">${escHtml(t(L.extendNoteKey(l)))}</p>`,
       dlg => { patch(l, { days: Number(dlg.querySelector('#ef-ex-d').value) }); });
       const r = $('ef-ln-dlg').querySelector('#ef-ex-d'), o = $('ef-ln-dlg').querySelector('#ef-ex-v');
       const upd = () => { const d = Number(r.value); o.textContent = `${days(d)} (${L.dateOf(now() + d * L.DAY)})`; r.setAttribute('aria-valuetext', o.textContent); };

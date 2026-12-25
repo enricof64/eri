@@ -34,7 +34,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_adapters, share_card, share_eri, share_links, share_sources
+from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_adapters, share_producers, share_card, share_eri, share_links, share_sources
 from ..docstores import StoreError
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -47,7 +47,8 @@ log = logging.getLogger("brain-assist.share")
 CREATE = "share_create"
 _PL_ID = re.compile(r"^(?:paperless:)?(\d{1,12})$")
 SRC_LABEL = {"nextcloud": "Nextcloud", "attachment": "attached to this chat", "paperless": "Paperless", "eri": "ERI Files",
-             "artifact": "this chat (saved to ERI Files first)", "brain_document": "the Second Brain (saved to ERI Files first)"}
+             "artifact": "this chat (saved to ERI Files first)", "brain_document": "the Second Brain (saved to ERI Files first)",
+             **share_producers.LABELS}
 
 
 def _lab(s: str, n: int = 80) -> str:
@@ -633,7 +634,7 @@ async def _stage_eri(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not ask_pw:
         password = secrets.token_urlsafe(12)              # 16 characters (the Files server asks for 12 at least)
     title = str(args.get("title") or "").strip()[:30]
-    if args.get("artifact_id") or args.get("document_id"):
+    if args.get("artifact_id") or args.get("document_id") or args.get("source_kind"):
         return await _stage_source(ctx, args, days, max_views, password or secrets.token_urlsafe(12), title)
     refs = _as_list(args.get("files"))
     if not refs:
@@ -699,6 +700,10 @@ async def _stage_source(ctx: ToolContext, args: Dict[str, Any], days: int, max_v
     """An artifact of this chat, or a Second Brain document: it is saved into the person's ERI Files (folder
     `Condivisi dalla chat`) and shared from there. Stage reads it (access-checked) and writes nothing."""
     kind, ref = ("artifact", str(args["artifact_id"]).strip()) if args.get("artifact_id") else ("brain_document", str(args["document_id"]).strip())
+    if args.get("source_kind"):
+        kind, ref = str(args["source_kind"]).strip(), str(args.get("source_ref") or "").strip()
+        if kind not in share_producers.enabled_kinds():
+            return "That kind of item cannot be shared with a link on this server."
     opts: Dict[str, Any] = {"preview": True}
     if kind == "artifact" and args.get("version"):
         try:
@@ -718,7 +723,7 @@ async def _stage_source(ctx: ToolContext, args: Dict[str, Any], days: int, max_v
     d = ftools.Draft(id=uuid.uuid4().hex[:8], tool=CREATE, user_id=ctx.principal.user_id, token_name=ctx.principal.token_name,
                      session_id=ctx.session.id, turn_id=ctx.turn_id, files=[],
                      params={"items": items, "days": days, "password": password, "max_views": max_views, "title": title or res.title[:30],
-                             "off": [], "pw_typed": False, "acct": "eri", "space": "", "source": kind, "ref": res.source_ref,
+                             "off": [], "pw_typed": False, "acct": "eri", "space": "", "source": kind, "ref": ref if kind in share_producers.FLAGS else res.source_ref,
                              "opts": {k: v for k, v in opts.items() if k == "version"}})
     ftools.DRAFTS[d.id] = d
     ctx.confirm = _confirm_card(d, items)
@@ -880,6 +885,12 @@ if share_links.provider() == "eri":
     _STAGE_PROPS["max_views"] = {"type": "integer", "description": "optional limit on downloads"}
     _STAGE_PROPS["artifact_id"] = {"type": "string", "description": "share an artifact of this chat instead of files: it is saved to the user's ERI Files first"}
     _STAGE_PROPS["version"] = {"type": "integer", "description": "with artifact_id: the version (default the latest)"}
+    if share_producers.enabled_kinds():
+        _STAGE_PROPS["source_kind"] = {"type": "string", "enum": share_producers.enabled_kinds(),
+                                       "description": "share one of these instead of files (saved to ERI Files first): finance_report (ref: net-worth, allocation, overview, cashflow, goals), "
+                                                      "brain_export (ref: document ids separated by commas), mail_attachment (ref: mailbox/message/attachment), "
+                                                      "paperless (ref: document number), photo (ref: photo id)"}
+        _STAGE_PROPS["source_ref"] = {"type": "string", "description": "with source_kind: what to share"}
     _STAGE_PROPS["document_id"] = {"type": "string", "description": "share a Second Brain document (its text as Markdown) instead of files"}
     _STAGE_DESC = ("FIRST step of creating a public download link (ERI Share). Collects the items and shows the user a preview "
                    "card: files = items that are ALREADY in ERI Files, as <space>/<path> (a file or a folder, one space per link), "

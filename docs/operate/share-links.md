@@ -102,3 +102,17 @@ missing, never overwriting: `name (2).ext`; set another with `SHARE_SOURCE_FOLDE
 the share gateway; when any is missing the action is hidden and the app points here. Links of one artifact can be listed and revoked from the same sheet.
 `SHARE_SOURCE_MAX_MB` (default 50) caps one file, `SHARE_SOURCES_STORE` is the ledger of copies and links (no passwords). Design for other sources:
 [`../dev/share-sources.md`](../dev/share-sources.md).
+
+### Other things a person can share (all off by default)
+
+Each switch below (`1`, `true`, `yes` or `on`) lets the assistant offer that kind of item for a link, always after a preview and the person's approval.
+Everything is copied into the person's own ERI Files first and shared like any other file.
+
+| Variable | Shares |
+|---|---|
+| `SHARE_PRODUCER_FINANCE` | a report of the person's own finance views (net worth, allocation...), at most 14 days |
+| `SHARE_PRODUCER_BRAIN` | a dossier of up to 20 Second Brain documents the person may read |
+| `SHARE_SOURCE_MAIL` | one attachment of a message in the person's own mailbox; needs the attachment gate, and is scanned before it is copied |
+| `SHARE_SOURCE_PAPERLESS` | the original file of a Paperless document the person may read |
+| `SHARE_SOURCE_PHOTOS` | one photo of the person's own photo library |
+

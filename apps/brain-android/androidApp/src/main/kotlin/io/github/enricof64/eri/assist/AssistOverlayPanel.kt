@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -604,7 +605,7 @@ private fun BarRow(
                 icon,
                 when {
                     state.textMode -> "Parla"
-                    busy -> "Interrompi ERI"
+                    busy -> stringResource(R.string.overlay_stop_assistant, assistantLabel())
                     listening -> "Smetti di ascoltare"
                     else -> "Parla"
                 },
@@ -700,7 +701,7 @@ private fun ExpandedBody(
     }
     if (state.answer.isNotBlank()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ERI", style = io.github.enricof64.eri.ui.theme.BrainType.overline, color = BrainTheme.colors.t3, modifier = Modifier.weight(1f))
+            Text(assistantLabel(), style = io.github.enricof64.eri.ui.theme.BrainType.overline, color = BrainTheme.colors.t3, modifier = Modifier.weight(1f))
             // P4: livello del routing accanto al tempo della voce («L0» = regole sul telefono).
             val tierLabel = state.tier?.let { "L$it" + if (state.offline) " offline" else "" }
             val voiceLabel = state.latency?.speechEndToFirstAudioMs?.let { "voce in ${"%.1f".format(it / 1000.0)} s" }
@@ -800,7 +801,7 @@ private fun ChatBody(
         }
         if (lines.isEmpty()) {
             Text(
-                "Scrivi a ERI: la conversazione resta qui.",
+                stringResource(R.string.overlay_empty_hint, assistantLabel()),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = Space.md),
             )
@@ -818,7 +819,7 @@ private fun ChatBody(
         TurnExtras(state, onConfirm, onClose)
         OutlinedTextField(
             value = input, onValueChange = onInput,
-            placeholder = { Text("Scrivi a ERI…") },
+            placeholder = { Text(stringResource(Res.string.assist_write, assistantLabel())) },
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

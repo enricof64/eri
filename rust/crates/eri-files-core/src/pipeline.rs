@@ -123,6 +123,12 @@ pub enum Kind {
     Unsupported,
 }
 
+/// Names starting with `.eri-` are ERI's own control files (the filing policy `.eri-filing.json`): ordinary files for sync and
+/// WebDAV, but never read, classified, indexed or offered to the Brain by the pipeline (SPEC §999.2).
+pub fn is_reserved(name: &str) -> bool {
+    name.starts_with(".eri-")
+}
+
 pub fn kind_of(name: &str) -> Kind {
     let ext = name
         .rsplit_once('.')
@@ -369,7 +375,10 @@ impl Pipeline {
             item.hash = Some(h);
         }
         let hash = item.hash.clone().ok_or("no hash")?;
-        if item.name == ".nobrain" || kind_of(&item.name) == Kind::Unsupported {
+        if item.name == ".nobrain"
+            || is_reserved(&item.name)
+            || kind_of(&item.name) == Kind::Unsupported
+        {
             store
                 .set_status(item.id, "unsupported")
                 .map_err(|e| e.to_string())?;
@@ -623,7 +632,8 @@ impl Pipeline {
         let Some(ix) = &self.indexer else {
             return Ok(("skipped", None));
         };
-        if store.is_nobrain(item).map_err(|e| e.to_string())? {
+        // a job queued before the name was reserved (or by a bug) must not index a control file either
+        if is_reserved(&item.name) || store.is_nobrain(item).map_err(|e| e.to_string())? {
             return Ok(("skipped", None));
         }
         let hash = item.hash.clone().ok_or("no hash")?;
@@ -1558,6 +1568,50 @@ mod tests {
             "stage 6 not queued"
         );
         assert_eq!(upcoming(&s, sp.id, 4000).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn eri_control_files_are_never_read_or_indexed() {
+        let (_b, s, sp) = mk();
+        let p = pipeline(None);
+        let m = put(
+            &s,
+            &sp,
+            ".eri-filing.json",
+            b"{\"schema\":1} Invoice 7 from Acme Energy. Amount due 90 EUR. Due date: 2027-02-01. VAT included.",
+            &Base::Any,
+        )
+        .unwrap();
+        s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        p.run_all(&s, 50).unwrap();
+        let st: String = s
+            .read(
+                |c| Ok(c.query_row("SELECT status FROM doc WHERE item=?1", [m.id], |r| r.get(0))?),
+            )
+            .unwrap();
+        assert_eq!(st, "unsupported");
+        let ty: Option<String> = s
+            .read(|c| {
+                Ok(
+                    c.query_row("SELECT doc_type FROM doc WHERE item=?1", [m.id], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
+            .unwrap();
+        assert!(ty.is_none(), "nothing classified it");
+        assert!(
+            s.job_counts()
+                .unwrap()
+                .iter()
+                .all(|(stage, _, _)| stage != "extract" && stage != "index"),
+            "no later stage was queued"
+        );
+        assert!(
+            is_reserved(".eri-anything")
+                && !is_reserved("eri-notes.txt")
+                && !is_reserved(".erinote")
+        );
     }
 
     #[test]

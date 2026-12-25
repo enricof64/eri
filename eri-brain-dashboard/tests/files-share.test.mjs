@@ -146,3 +146,30 @@ test('a call to the share routes never throws: a lost network is status 0, a ref
     assert.equal(seen[0], '/files-api/v1/share-links');
   } finally { globalThis.fetch = real; }
 });
+
+test('the day range and the limits come from the server, and a missing or odd answer gives the built-in range', () => {
+  assert.deepEqual(L.readConfig(null), { minDays: 1, defaultDays: 7, maxDays: 90, maxBytes: null, maxActive: null, quotaBytes: null, blocksUnscanned: false, known: false });
+  const c = L.readConfig({ min_days: 1, default_days: 3, max_days: 14, over_limit: 'block', limits: { max_bytes: 5 * 1024 * 1024, max_active: 2, quota_bytes: null } });
+  assert.deepEqual([c.defaultDays, c.maxDays, c.maxBytes, c.maxActive, c.quotaBytes, c.blocksUnscanned, c.known], [3, 14, 5242880, 2, null, true, true]);
+  // a default above the maximum is cut; a maximum above the hard ceiling or not a number is ignored
+  assert.equal(L.readConfig({ max_days: 5, default_days: 9 }).defaultDays, 5);
+  for (const bad of [0, 91, 2.5, '30', null, -3]) assert.equal(L.readConfig({ max_days: bad }).maxDays, 90, String(bad));
+  assert.equal(L.readConfig({ max_days: 3 }).defaultDays, 3, 'the usual 7 is cut to a lower maximum');
+  assert.equal(L.readConfig({ limits: { max_bytes: 0, max_active: -1 } }).maxBytes, null, '0 and below is no limit');
+});
+
+test('a person is told the limits that apply to them, and the slider follows the server maximum', () => {
+  const c = L.readConfig({ max_days: 10, limits: { max_bytes: 3 * 1024 * 1024, max_active: 4, quota_bytes: 2 * 1024 ** 3 } });
+  assert.deepEqual(L.limitNotes(c, { active: 1 }).map(([k]) => k), ['tab.files.link_limit_size', 'tab.files.link_limit_active', 'tab.files.link_limit_quota']);
+  assert.deepEqual(L.limitNotes(c, { active: 1 })[1][1], { count: 4, n: 4, used: 1 });
+  assert.deepEqual(L.limitNotes(L.readConfig(null), null), []);
+  assert.equal(L.humanBytes(3 * 1024 * 1024), '3 MB');
+  assert.equal(L.humanBytes(1536), '1.5 KB');
+  const base = { items: ['a'], days: 11, password: null, note: '' };
+  assert.equal(L.problem(base, 10), 'days');
+  assert.equal(L.problem({ ...base, days: 10 }, 10), null);
+  assert.equal(L.problem({ ...base, days: 11 }), null, 'without a config the built-in ceiling applies');
+  const link = { state: 'active', expires: 1000 + 8 * L.DAY };
+  assert.equal(L.canExtend(link, 1000, 90), true);
+  assert.equal(L.canExtend(link, 1000, 8), false, 'nothing to offer above the server maximum');
+});

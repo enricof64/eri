@@ -34,7 +34,7 @@ function bannerHtml(h, m) {
 }
 
 /** The editor. `allocPart` is the settled read (`{ ok }` or `{ error }`). With a failed or missing read the caller keeps the read-only split card. */
-export function allocationCardHtml(h, m, allocPart) {
+export function allocationCardHtml(h, m, allocPart, derived = []) {
   const title = h.t('finance.cash.alloc.title');
   if (!allocPart || !allocPart.ok) return cardHtml({ id: 'fa-cash-alloc', title, bodyHtml: allocPart ? missingHtml(h, allocPart) : '' });
   if (!m || !m.rows.length) return cardHtml({ id: 'fa-cash-alloc', title, bodyHtml: partMissingHtml(h, 'finance.cash.alloc.empty') });
@@ -45,6 +45,10 @@ export function allocationCardHtml(h, m, allocPart) {
     ? `<p class="fa-muted">${escHtml(h.t(m.current ? 'finance.cash.alloc.no_pool' : 'finance.cash.alloc.other_month'))}</p>`
     : `<div class="fa-split-h"><span class="fa-muted">${escHtml(h.t('finance.cash.alloc.pool', { pool: money(h, m.pool), assigned: money(h, m.allocated) }))}</span><span id="fa-alloc-statusHtml">${statusHtml}</span></div>`;
   const hidden = h.f.hidden;
+  // the derived part of the month: what the person's own recurring costs, reserves, goals and debts already take out of the income. Read only, never an estimate to edit.
+  const locked = (derived || []).filter(l => l.cents > 0);
+  const derivedHtml = locked.length ? `<div class="fa-alloc-derived"><h3 class="fa-h3">${escHtml(h.t('finance.cash.alloc.derived'))}</h3><p class="fa-muted">${escHtml(h.t('finance.cash.alloc.derived_note'))}</p>` +
+    `<ul class="fa-lines">${locked.map(l => `<li class="fa-line fa-locked"><span>${icon('lock')}${escHtml(h.t(`finance.cash.month.line.${l.key}`))}</span><span>${String(amtHtml(h, -l.cents / 100))}</span></li>`).join('')}</ul></div>` : '';
   const rows = m.rows.map(r => {
     const ratio = r.target > 0 && r.spent !== null ? Math.max(0, r.spent / r.target) : null;
     const over = ratio !== null && ratio > 1;
@@ -62,7 +66,7 @@ export function allocationCardHtml(h, m, allocPart) {
       (m.hasSuggestion ? `<button type="button" class="fa-btn fa-btn-s" data-alloc="suggest"${hidden ? ' disabled' : ''}>${escHtml(h.t('finance.cash.alloc.suggest'))}</button>` : '') + '</div>' +
       (m.hasSuggestion ? `<p class="fa-note">${escHtml(h.t(m.suggestionScaled ? 'finance.cash.alloc.suggest_note_scaled' : 'finance.cash.alloc.suggest_note'))}</p>` : '')
     : `<p class="fa-note">${escHtml(h.t('finance.cash.alloc.read_only'))}</p>`;
-  const bodyHtml = `${String(head)}${m.editable ? bannerHtml(h, m) : ''}<form class="fa-form" data-cash-form="alloc"><ul class="fa-envs fa-alloc">${String(rows)}</ul>` +
+  const bodyHtml = `${String(derivedHtml)}${String(head)}${m.editable ? bannerHtml(h, m) : ''}<h3 class="fa-h3">${escHtml(h.t('finance.cash.alloc.free'))}</h3><form class="fa-form" data-cash-form="alloc"><ul class="fa-envs fa-alloc">${String(rows)}</ul>` +
     `<p class="fa-live-msg" id="fa-alloc-live" role="status" aria-live="polite"></p>${String(tools)}</form>${String(table)}` +
     `<p class="fa-note">${escHtml(h.t('finance.cash.alloc.note'))}</p>`;
   return cardHtml({ id: 'fa-cash-alloc', title, toolsHtml: `<span class="fa-chip fa-chip-dim">${escHtml(h.t('finance.cash.estimate'))}</span>`, bodyHtml });

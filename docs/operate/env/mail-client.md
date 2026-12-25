@@ -50,3 +50,19 @@ The page «Agent mailboxes» of the web client (the assistant's own address, the
 |---|---|---|
 | `MAIL_ALLOW_PRIVATE_CIDRS` | empty | Comma-separated networks (for example your LAN) that a mailbox host may resolve to. Without it a host must resolve only to public addresses; loopback, link-local, multicast and cloud-metadata addresses are refused even when listed. The same rule applies when a mailbox is saved, on the «Test» button and every time it connects. |
 | `MAIL_EXTRA_IMAP_PORTS` / `MAIL_EXTRA_SMTP_PORTS` | empty | Extra ports, besides 993/143 and 465/587, that the connection test accepts. |
+
+## The Rust core (`eri-mail`, compose profile `mail-core`)
+
+Read by the `eri-mail` container (`rust/bins/eri-mail`, [design](../../dev/eri-mail.md)). Off by default; nothing calls it yet.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_MAIL_ENABLED` | `0` | Off: the container serves only `/health` and `404 mail.disabled` and reads no store, key or secret. On: every `/v1/mail` request needs a signed actor. |
+| `ERI_MAIL_ACTOR_SECRET` (or `_FILE`) | empty | The secret the Brain signs the actor with, at least 32 bytes. Required when enabled: with none, the service refuses to start. |
+| `ERI_MAIL_LISTEN` | `127.0.0.1:8799` | Listen address (the compose block sets `0.0.0.0:8799`, no published port). |
+| `ERI_MAIL_STORE_DIR` | none | The mail store directory, the same one brain-assist writes. |
+| `ERI_MAIL_KEY_FILE` | none | The store key file (mode 0600 for the container user). |
+| `ERI_MAIL_MAILBOXES_FILE` | none | `mailboxes.json`: person to mailbox chips. |
+| `ERI_MAIL_PIN_WRITES` | `0` | Allows the one write of the read side, the sender pin. |
+| `ERI_MAIL_STORE_HOST_DIR` / `ERI_MAIL_KEY_HOST_FILE` / `ERI_MAIL_MAILBOXES_HOST_FILE` | `./mail/...` | Compose only: the host paths mounted on the three variables above. |
+| `SB_MAIL_CORE_MEM_LIMIT` | `256m` | Compose only: memory limit of the container. |

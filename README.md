@@ -58,7 +58,7 @@ image). This is the short version:
 > **Already use Hermes, Claude Code, Cursor or Open WebUI? Keep them.** Use ERI Brain only as the memory and
 > document layer: point any MCP client at `http://<host>:8767/mcp` (memory, documents) and `:8768/mcp` (coding
 > sessions) with a token from the dashboard ([how](docs/guide/authentication.md#connecting-an-ai-client)); Hermes has a
-> native provider in [`integrations/hermes`](integrations/hermes/README.md); the assistant is also an
+> native provider ([Hermes as a memory layer](docs/install/hermes-memory-layer.md)); the assistant is also an
 > OpenAI-compatible API (`/v1/chat/completions`).
 
 <p align="center">
@@ -174,7 +174,7 @@ You do not need all of them. ERI is one server with a few small clients: start w
 
 | Platform | State |
 |---|---|
-| Android (all six apps) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
+| Android (every app) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
 | iOS (Brain, Chat, Note, Task) | Internal TestFlight testing, built and signed in CI (upload only on an explicit request, [CI policy](docs/dev/ci-policy.md)); not on the App Store and not yet a daily driver |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
