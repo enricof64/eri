@@ -164,3 +164,17 @@ Guide: [docs/dev/eri-export.md](../../dev/eri-export.md). Nothing here is a secr
 | `ERI_EXPORT_MODULE_DIR` | set by the script | Folder of the module in the verified generation, given to a restore hook. |
 | `ERI_EXPORT_APPLY` | set by the script | `0` = the restore hook must only describe what it would do; `1` = it applies. |
 | `AGE_BIN` | unset | Tests only (`tests/test_eri_export_modules.py`): path of the `age` binary for the encryption tests; they are skipped when it is not set and `age` is not on the PATH. |
+
+## Container smoke test (`scripts/smoke-files-share-search.sh`)
+
+Guide: [docs/dev/smoke-test.md](../../dev/smoke-test.md). Throwaway stack with invented data; the script sets all of these itself, nothing here is a setting to choose and nothing is a secret you keep.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SMOKE_RAND` | random per run | Suffix that names the project, the network, the containers and the image (`tmp-eri-smoke-<rand>`). |
+| `SMOKE_PROJECT` | `tmp-eri-smoke-<rand>` | Compose project name; also what `--keep` prints so you can remove the stack by hand. |
+| `SMOKE_CFG_DIR` | temporary folder | Folder with the one generated `search.toml`, mounted read-only into the search container. |
+| `SMOKE_PY_IMAGE` | `python:3.14-slim` | Image of the three small Python helpers (prep, fake providers, driver). |
+| `FILES_URL` / `SHARE_URL` / `SEARCH_URL` | in-network names | Where the driver finds the three services inside the throwaway network. |
+| `FILES_TOKEN` / `SEARCH_TOKEN` | generated per run | Device token and client token the script creates for the driver (a throwaway token of the throwaway stack). |
+| `FETCH_EXPECTED` | `1` when this source has page fetch | Tells the driver to also check that a fetch of a private address is refused. |
