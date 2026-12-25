@@ -37,5 +37,12 @@ Output is counts and opaque ids only. Run `preview` first; the numbers to expect
 ## Limits of this first slice
 
 Re-deriving rows when the normaliser changes is not done (the version is stored for a later dry-run diff). The record's date is the first
-sighting's, so a pending sighting that books on another day keeps the pending day. The sync job still writes `finance.transaction` directly
-(dual write) until the follow-up that makes it call `derive` instead.
+sighting's, so a pending sighting that books on another day keeps the pending day. 
+
+## The sync in derive mode
+
+With `FINANCE_DERIVE_ENABLED` the daily `native.sync` stops writing `finance.transaction` itself: each account's download goes to the raw
+ledger and the native rows are then copied from it (`derived: inserted=.. attached=..` in the output). If the ledger refuses (no key, store
+down) the rows are written the old way so a day's download is never lost, and the next derive ATTACHES them to their raw record. If a ledger
+account maps to two active native accounts (a re-link) the sync reports `derive: ambiguous_account_ref`, writes nothing native for it and the
+data stays safe in the ledger. Run `derive preview` before the first day you switch it on.
