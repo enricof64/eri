@@ -17,8 +17,6 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Dict, Optional
 
-from typing import Optional
-
 from . import instance
 from brain_core import assistant_name as assistant_name_mod, compat_env, model_roles
 
