@@ -301,11 +301,12 @@ async def derive_person(store: NativeStore, dstore: DeriveStore, sink: RawSink, 
                         account_ids: Optional[Sequence[str]] = None) -> DeriveReport:
     """Copies the person's booked ledger records into `finance.transaction` (`apply`), or only says what it would do."""
     rep = DeriveReport(applied=apply)
-    accounts = [a for a in await store.accounts(person) if a.person == person and a.active
-                and (not account_ids or a.id in account_ids)]
-    refs_of = await candidate_refs(sink, store, person, accounts)
+    # ambiguity is judged over ALL the person's active accounts: `account_ids` only narrows what is derived, never what is known
+    everyone = [a for a in await store.accounts(person) if a.person == person and a.active]
+    refs_of = await candidate_refs(sink, store, person, everyone)
+    accounts = [a for a in everyone if not account_ids or a.id in account_ids]
     owner: Dict[str, List[str]] = defaultdict(list)
-    for a in accounts:
+    for a in everyone:
         for r in refs_of[a.id]:
             owner[r].append(a.id)
     ambiguous = {r for r, ids in owner.items() if len(set(ids)) > 1}

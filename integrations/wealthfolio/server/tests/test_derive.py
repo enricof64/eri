@@ -129,6 +129,15 @@ def test_a_ref_claimed_by_two_active_accounts_is_not_derived_and_is_reported(wor
     assert rep.ambiguous_refs == 1 and rep.totals()["insert"] == 0 and native(world) == {}
 
 
+def test_narrowing_to_one_account_does_not_hide_the_ambiguity(world):
+    store, _raw, sink, _ = world
+    run(store.save_account(StoredAccount(id="acc-dup", person="carol", name="Same bank account", titolari=("carol",),
+                                         connection_id="sess-1", source_uid="uid-main")))
+    put(sink, ROWS)
+    rep = derive(world, apply=True, account_ids=["acc-main"])
+    assert rep.ambiguous_refs == 1 and native(world) == {}
+
+
 def test_an_account_the_ledger_does_not_know_and_a_ref_nobody_claims_are_counted(world):
     put(world[2], ROWS)
     put(world[2], [(DAY, -1.0, "STRANGER", "z1")], ref="ar-other", uid="uid-other")
