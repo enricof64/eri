@@ -55,12 +55,10 @@ CREATE TABLE IF NOT EXISTS wake_enrolment (
 # ── names ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _clean_name(raw: Any) -> Optional[str]:
-    """The shared validator when the image has it (packages/brain_core/assistant_name.py), else the same rules short."""
-    try:
-        from brain_core.assistant_name import clean_assistant_name
-        return clean_assistant_name(raw)
-    except ImportError:
-        pass
+    """The assistant-name rules (packages/brain_core/assistant_name.py): NFC, 1 to 24 characters, letters, marks, digits,
+    space, hyphen and apostrophes only, at least one letter. The brain-assist image ships only a few brain_core
+    files (tests/test_image_imports.py), so the rules are repeated here; reserved words are the name setting's to
+    refuse and what the keyword model cannot spell is the generator's."""
     import unicodedata
     if not isinstance(raw, str):
         return None
