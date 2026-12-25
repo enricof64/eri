@@ -40,7 +40,7 @@ abort "marketing version must look like 1.2.3 (apps/brain-ios/VERSION or ERI_MAR
 # location: NSLocationWhenInUseUsageDescription (nil = never asks). strings: en/it .strings files of the app folder, as localized resources.
 APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
-    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
+    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to your assistant in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
     location: 'ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
     strings: %w[Localizable.strings AppShortcuts.strings InfoPlist.strings] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',

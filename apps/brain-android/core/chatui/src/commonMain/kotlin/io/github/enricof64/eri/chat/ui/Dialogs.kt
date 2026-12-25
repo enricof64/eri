@@ -204,7 +204,7 @@ private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
 internal fun DefaultAgentField(agents: List<ChatAgent>, assistantName: String, selected: String?, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = agents.firstOrNull { it.id == selected }
-    val none = stringResource(Res.string.project_default_agent_none, assistantName)
+    val none = stringResource(Res.string.project_default_agent_none, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))
     Text(stringResource(Res.string.project_default_agent), style = MaterialTheme.typography.labelMedium)
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {

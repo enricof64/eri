@@ -279,7 +279,7 @@ fun ProjectPageLayout(
                         onClick = { if (actions.onPickAgent != null) pickAgent = true },
                         enabled = actions.onPickAgent != null,
                         label = {
-                            Text(stringResource(Res.string.project_page_agent_chip, agent?.name ?: assistantName), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(Res.string.project_page_agent_chip, agent?.name ?: io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                         leadingIcon = { AgentAvatar(agent, 20.dp) },
                     )

@@ -510,3 +510,25 @@ def test_imap_search_sees_the_stored_mail_too(client, env):
     settle(client, IM.name)
     r = get(client, f"/mailboxes/{IM.name}/messages", params={"q": "is:unread work"}).json()
     assert r["source"] == "store" and len(r["items"]) == 2
+
+
+def test_an_agent_mailbox_carries_its_unread_count_and_nothing_is_marked_read(client, env, monkeypatch):
+    monkeypatch.setattr(himalaya, "is_autoreply", lambda acc: acc.name == AG.name)
+    V.reset()
+    boxes = {m["id"]: m for m in get(client, "/mailboxes").json()["mailboxes"]}
+    assert boxes[AG.name]["owner_kind"] == "agent" and boxes[AG.name]["unread"] == 2
+    assert "unread" not in boxes[IM.name] and "unread" not in boxes[GM.name]            # only the agents' mailboxes carry it
+    assert not any(v in str(l).upper() for l in env.imap.log for v in ("STORE", "APPEND", "EXPUNGE", "COPY"))
+
+
+def test_an_agent_mailbox_that_does_not_answer_has_no_count_not_a_wrong_one(client, env, monkeypatch):
+    monkeypatch.setattr(himalaya, "is_autoreply", lambda acc: acc.name == AG.name)
+
+    class Down:
+        caps = set()
+
+        async def list(self, *a, **k):
+            raise RuntimeError("down")
+    monkeypatch.setattr(V, "backend_for", lambda box: Down() if box.id == AG.name else V.backend_factory(box.user, box.acc, box.row))
+    boxes = {m["id"]: m for m in get(client, "/mailboxes").json()["mailboxes"]}
+    assert "unread" not in boxes[AG.name]

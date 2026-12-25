@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_report as CRP, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -819,9 +819,63 @@ def distribute_cases() -> list[dict]:
     return out
 
 
+def report_cases() -> list[dict]:
+    """The monthly report and the best month (docs/dev/eri-finance-cashflow.md 17, CF9), Python only (10.1: the Rust crates do not read this kind). Hand-checkable months (in, bills,
+    spending, kept), a transfer, an investment, a pending row and another account's movement left out, a refund counted as income, the recurring payments as bills, the donut by envelope
+    with the uncategorised part first, a tie going to the latest month, the current month and a month the history does not cover never winning, a month with no income (no share), the set-aside
+    on the current month only, and requests that must be refused. Appended AFTER the forecast cases."""
+    def row(day, cents, key="", cat="", acc="cur", tipo="uscita", **k):
+        return {"day": day, "cents": cents, "account": acc, "key": key, "category": cat, "tipo": tipo, **k}
+    env = [{"id": "e-dining", "name": "Dining", "categories": ["dining", "bars"]}, {"id": "e-gifts", "name": "Gifts", "categories": ["gifts"]}]
+    fixed = [{"key": "PHONECO", "account": "cur"}, {"key": "RENTLAND", "account": "cur"}]
+    base = {"today": "2027-01-15", "months": 4, "personal": ["cur"], "fixed": fixed, "envelopes": env, "set_aside_cents": 25000, "history_from": "2026-10-01"}
+    oct_ = [row("2026-10-25", 200000, "SALARY", "", tipo="entrata"), row("2026-10-03", -3000, "PHONECO"), row("2026-10-01", -90000, "RENTLAND"), row("2026-10-08", -12000, "SHOP", "dining"),
+            row("2026-10-20", -5000, "GIFTSHOP", "gifts"), row("2026-10-21", -2500, "MISC", "")]
+    nov = [row("2026-11-25", 200000, "SALARY", tipo="entrata"), row("2026-11-03", -3000, "PHONECO"), row("2026-11-01", -90000, "RENTLAND"), row("2026-11-08", -12000, "SHOP", "dining"),
+           row("2026-11-20", -5000, "GIFTSHOP", "gifts"), row("2026-11-21", -2500, "MISC", "")]                                   # the same as October: a tie, the latest wins
+    dec = [row("2026-12-25", 200000, "SALARY", tipo="entrata"), row("2026-12-03", -3000, "PHONECO"), row("2026-12-01", -90000, "RENTLAND"), row("2026-12-08", -30000, "SHOP", "dining"),
+           row("2026-12-12", 4000, "REFUND", "dining", tipo="entrata"), row("2026-12-14", -50000, "TRANSFER", "", tipo="trasferimento"), row("2026-12-15", -70000, "ETFBUY", "", tipo="investimento"),
+           row("2026-12-16", -9999, "COFFEE", "dining", pending=True), row("2026-12-17", -1234, "OTHERACC", "dining", acc="hh")]
+    jan = [row("2027-01-02", -3000, "PHONECO"), row("2027-01-01", -90000, "RENTLAND"), row("2027-01-09", -4000, "SHOP", "bars")]       # the current month: no pay yet, never the best
+    sc = [
+        ("a-tie-goes-to-the-latest-and-the-current-month-never-wins", {**base, "rows": oct_ + nov + dec + jan}),
+        ("no-month-wins-without-history", {**base, "history_from": None, "rows": oct_ + nov}),
+        ("a-month-the-history-does-not-cover-is-not-full", {**base, "history_from": "2026-11-10", "rows": oct_ + nov + dec + jan}),
+        ("a-month-with-no-income-has-no-share", {**base, "months": 1, "rows": jan}),
+        ("two-months-the-current-one-is-partial", {**base, "months": 2, "today": "2026-12-20", "rows": nov + dec}),
+        ("the-donut-puts-the-uncategorised-first", {**base, "months": 3, "rows": [row("2026-11-02", -100, "A", "gifts"), row("2026-11-03", -300, "B", "dining"), row("2026-11-04", -50, "C", ""), row("2026-12-04", -500, "D", "dining")]}),
+        ("no-envelopes-everything-uncategorised", {**base, "months": 2, "envelopes": [], "rows": nov + dec}),
+        ("no-personal-account-nothing-counts", {**base, "personal": [], "rows": oct_}),
+        ("nothing-at-all", {**base, "rows": []}),
+        ("no-set-aside-known", {**base, "set_aside_cents": None, "months": 1, "rows": jan}),
+        ("twenty-four-months-window", {**base, "months": 24, "history_from": "2025-02-01", "rows": oct_ + dec}),
+    ]
+    bad = [
+        ("refused-no-months", {**base, "months": 0, "rows": []}),
+        ("refused-twenty-five-months", {**base, "months": 25, "rows": []}),
+        ("refused-a-bad-date", {**base, "rows": [row("soon", -1)]}),
+        ("refused-a-float-amount", {**base, "rows": [row("2027-01-02", -1.5)]}),
+        ("refused-an-unknown-field", {**base, "colour": "red", "rows": []}),
+        ("refused-two-envelopes-with-one-id", {**base, "envelopes": env + [env[0]], "rows": []}),
+        ("refused-the-reserved-envelope-id", {**base, "envelopes": [{"id": "_uncategorised", "name": "x", "categories": []}], "rows": []}),
+        ("refused-a-negative-set-aside", {**base, "set_aside_cents": -1, "rows": []}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": CRP.report(p)})
+    for name, p in bad:
+        try:
+            CRP.report(p)
+        except ValueError:
+            out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases() + distribute_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases() + distribute_cases() + report_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

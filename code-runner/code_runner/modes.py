@@ -18,7 +18,9 @@ bypass) matrix.
   unreadable server commands, `/boot`, protected server paths, data towards
   an unknown host after a private read, ERI Code's own services.
 - `full_auto` — asks nothing but data towards an unknown host after a private
-  read; never stops / recreates / deletes ERI Code's own services (it proposes
+  read, and (even for an administrator) a read the secrets denylist protects, data
+  leaving or published from the server and a deletion; it has no web or third-party
+  MCP tools while the server's tools are on; never stops / recreates / deletes ERI Code's own services (it proposes
   them). Operator opt-in (CODE_PERMISSION_BYPASS), never in a work space or on
   a direct folder; entering it needs one phone approval.
 
@@ -109,8 +111,9 @@ PERM_NOTES = {
     "plan": "[Mode: Plan (read-only). Explore with read-only tools and answer with a concrete "
             "plan: files, changes, commands. Do not edit files or run commands that change anything: they "
             "are refused. The owner switches the mode when the plan is approved.]",
-    "full_auto": "[Mode: Full-auto. Work to the end without waiting for the owner: nothing needs approval "
-                 "(snapshots, backups and the audit are automatic). Never stop, recreate or delete the "
+    "full_auto": "[Mode: Full-auto. Work to the end without waiting for the owner: ordinary work needs no approval "
+                 "(snapshots, backups and the audit are automatic); reading protected files, sending or publishing data "
+                 "from the server and deleting still ask. Never stop, recreate or delete the "
                  "services ERI Code runs on: propose that to the owner. The deny list still applies.]",
 }
 

@@ -41,7 +41,7 @@ def test_preset_has_the_packaged_format_and_english_instructions():
     assert 1 <= len(PRESET["starters"]) <= 8
     text = PRESET["instructions"]
     # model-facing text is English; the Italian variant (i18n.it) keeps answering in Italian by default
-    assert text.startswith("You are ERI Tarot") and "(default Italian)" not in text
+    assert text.startswith("You are the ERI Tarot agent") and "(default Italian)" not in text
     assert "(default Italian)" in PRESET["i18n"]["it"]["instructions"]
     # the flow the owner asked for, step by step
     for must in ("list_spreads", "get_spread", "bottom_card", "create_reading", "analyze=true",

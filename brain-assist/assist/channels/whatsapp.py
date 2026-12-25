@@ -35,6 +35,7 @@ from ..errors import ApiError
 from ..lang import default_lang
 from ..router import think_command
 from ..server_texts import t as tx
+from ..speaker import speaker_name
 from ..untrusted import neutralise
 from . import identity, wa_media, wa_mentions
 
@@ -793,7 +794,7 @@ class WhatsAppChannel:
             st["unreachable"] += 1
             st["state"] = "unreachable"
             if st["unreachable"] >= UNREACHABLE_ALERT_AFTER:
-                await self._alert("unreachable", "WhatsApp di ERI: bridge irraggiungibile",
+                await self._alert("unreachable", f"WhatsApp di {speaker_name(self.conf.owner_user_id)}: bridge irraggiungibile",
                                   f"wa-bridge non risponde da {st['unreachable']} controlli.")
             return st
         st["unreachable"] = 0
@@ -806,7 +807,7 @@ class WhatsAppChannel:
         st["queue"] = h.get("queue")
         st["dropped"] = h.get("dropped")
         if st["state"] in ("logged_out", "banned"):
-            await self._alert("logged_out", tx("wa_loggedout_title"),
+            await self._alert("logged_out", tx("wa_loggedout_title", who=speaker_name(self.conf.owner_user_id)),
                               tx("wa_loggedout_body", state=st["state"], detail=st.get("detail", "")))
         elif st["state"] == "connected":
             was_down = "logged_out" in self.alerted or "unreachable" in self.alerted
@@ -822,7 +823,7 @@ class WhatsAppChannel:
     async def _reconnected(self) -> None:
         from .. import notify as notify_mod
         await notify_mod.notify(self.conf.owner_user_id,
-                                {"title": tx("wa_reconnected_title"), "body": tx("wa_reconnected_body")},
+                                {"title": tx("wa_reconnected_title", who=speaker_name(self.conf.owner_user_id)), "body": tx("wa_reconnected_body")},
                                 "push", category="alert", source="wa-bridge")
 
     async def monitor_loop(self) -> None:

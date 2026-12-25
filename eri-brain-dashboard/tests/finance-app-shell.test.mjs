@@ -30,6 +30,8 @@ test('router: href round trip; holdings lights up the accounts nav item', () => 
   assert.equal(navFor({ name: 'holdings' }), 'accounts');
   assert.equal(navFor({ name: 'legacy' }), 'legacy');
   assert.ok(NAV.every(n => /^[a-z_]+$/.test(n.icon)));
+  assert.equal(NAV[NAV.length - 1].id, 'settings');
+  assert.ok(NAV.some(n => n.id === 'settings' && n.icon === 'settings'));
 });
 
 test('palette: prefix beats substring beats letters in order; accents and case ignored; wrap-around move', () => {
@@ -68,6 +70,15 @@ test('fmt: hidden masks every amount and quantity, keeps percentages and dates, 
   assert.equal(off.pct(0.0536), on.pct(0.0536));
   assert.equal(off.day('2026-12-11'), on.day('2026-12-11'));
   assert.equal(axisLabel(off, 5000), ''); assert.notEqual(axisLabel(on, 5000), '');
+});
+
+test('shell: Settings is the last entry of the side nav and the tab bar, current on #/settings', () => {
+  for (const [lang, label] of [['en', 'Settings'], ['it', 'Impostazioni']]) {
+    const html = shellHtml(makeApp(lang), { name: 'settings', id: '' }, { hidden: false, person: 'me' });
+    assert.equal((html.match(/href="#\/settings" aria-current="page"/g) || []).length, 2, 'current in both navs');
+    assert.equal((html.match(new RegExp(`<span>${label}</span></a></li></ul>`, 'g')) || []).length, 2, 'last item in both navs');
+    assert.doesNotMatch(html, /href="#\/flows" aria-current/);
+  }
 });
 
 test('shell: nav, toolbar pressed states, palette dialog; every label comes from the catalog in both languages', () => {
