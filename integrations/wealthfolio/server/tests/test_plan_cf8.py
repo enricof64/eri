@@ -267,7 +267,7 @@ def test_the_route_is_hidden_until_the_part_the_feature_the_person_and_the_switc
     assert not [p for p in c.get("/openapi.json").json()["paths"] if "cashflow" in p]
 
 
-def test_the_route_end_to_end_the_banner_the_reduction_and_the_single_editor(al):
+def test_the_route_end_to_end_the_banner_the_reduction_and_the_single_editor(al, monkeypatch):
     c, st, d, pool = al
     c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True})
     got = c.get(P + "/cashflow/allocation").json()
@@ -289,7 +289,12 @@ def test_the_route_end_to_end_the_banner_the_reduction_and_the_single_editor(al)
     past = c.get(P + "/cashflow/allocation?month=2026-12").json()
     assert past["current"] is False and past["pool_cents"] is None
     eid = d["Dining"].id
-    w = c.post(P + "/native/plan/write", json={"operation": "allocation_set", "args": {"targets": [{"id": eid, "target_cents": 12000}]}, "via": "card"})
+    from finance_agent.plan import cardproof
+    monkeypatch.setenv("FINANCE_CARD_SECRET", "test-card-secret")
+    targs = {"targets": [{"id": eid, "target_cents": 12000}]}
+    targs = {**targs, "rev": c.post(P + "/native/plan/prepare", json={"operation": "allocation_set", "args": targs}).json()["rev"]}     # what the card froze
+    w = c.post(P + "/native/plan/write", json={"operation": "allocation_set", "args": targs, "via": "card"},
+               headers={"X-Finance-Card-Proof": cardproof.sign(b"test-card-secret", "alice", "allocation_set", targs)})
     assert w.status_code == 200, w.text
     assert next(f for f in c.get(P + "/cashflow/allocation").json()["flexible"] if f["id"] == eid)["target_cents"] == 12000
     assert c.post(P + "/native/plan/write", json={"operation": "allocation_set", "args": {"targets": [{"id": d["Rent"].id, "target_cents": 1}]}, "via": "screen"}).status_code == 422
