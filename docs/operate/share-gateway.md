@@ -244,7 +244,7 @@ The hostname you want (`share.example`) is probably in use by the service this r
    old service stays.
 4. **Move the name** only when 2 and 3 are done: remove the old service's block from the public edge and from the private reverse proxy, and
    put the site block of section 4 on `share.example`. Links made with the temporary name stop working then: do it when none is live.
-5. Stop the old service (`restart: no`), close its published port, keep its data untouched for 30 days, then delete it.
+5. Stop the old service (`restart: no`), close its published port, keep it and its data untouched for 14 days (so it can be started again), then delete it.
 
 Nothing in this repository names the real hosts: the names above are the invented ones, and the steps are the same with yours.
 

@@ -375,8 +375,8 @@ under a sandboxing CSP, and weakening the CSP for one type is the wrong trade.
 1. Enable the feature on the private Files server, publish the gateway and the public site block, with a test share.
 2. Move the live links of the previous transfer service (there is one, near its end): create them again here, send the new
    link and password.
-3. Keep the previous service reachable only on the private network for 30 days (no public route), then stop it
-   (`restart: no`), keep its data volume untouched for another 30 days, then delete.
+3. Stop the previous service (`restart: no`, never deleted) and keep it and its data volume untouched for 14 days, with no public route,
+   so it can be started again if something is wrong; delete it only after that.
 4. Remove its site blocks from the edge configuration.
 
 **A dependency to move first.** The assistant (brain-assist) has an existing provider that creates download links on the previous
