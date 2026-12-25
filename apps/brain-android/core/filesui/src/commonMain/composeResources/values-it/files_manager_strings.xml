@@ -35,7 +35,7 @@
     <string name="info_doc_summary">Riassunto</string>
     <string name="info_doc_tags">Etichette</string>
     <string name="info_doc_deadlines">Scadenze</string>
-    <string name="info_doc_none">Nessuna analisi: il file non è ancora stato letto dall\'assistente.</string>
+    <string name="info_doc_none">Nessuna analisi: il file non è ancora stato letto dall'assistente.</string>
     <string name="info_role_owner">Proprietario</string>
     <string name="info_role_write">Può modificare</string>
     <string name="info_role_read">Può leggere</string>
