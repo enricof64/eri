@@ -52,6 +52,15 @@ pub struct PassConfig {
     /// The person said yes to a mass delete the engine stopped on.
     #[serde(default)]
     pub confirm_mass_delete: bool,
+    /// Where the sync keeps its own files (database, status, lock, trash): outside the synced folder, in the app's private
+    /// storage, so nothing of ours sits among the person's files. Empty: inside the folder (`<dir>/.eri-sync`). The folder is
+    /// then recognised by an identity record; `rebind` (the app's decision) accepts a recreated folder.
+    #[serde(default)]
+    pub state_dir: Option<String>,
+    /// Sync only this folder of the space (its path, `Inbox/Downloads`) instead of the whole space. Read only when the folder is
+    /// set up; the engine then follows the folder by id.
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 fn yes() -> bool {
@@ -87,19 +96,26 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         return Err(fail("bad_config", "dir, url, space and token are required"));
     }
     let dir = PathBuf::from(&cfg.dir);
+    let state = cfg
+        .state_dir
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let place = app::Place::new(&dir, state.as_deref());
     let c = Config {
         url: cfg.url.clone(),
         space: cfg.space.clone(),
         token: cfg.token.clone(),
+        token_keychain: None,
         device: cfg.device.clone(),
         first_sync: cfg.adopt,
         case_insensitive: cfg.case_insensitive,
         ca_file: cfg.ca_file.clone(),
         ..Config::default()
     };
-    if app::config_path(&dir).exists() {
+    if app::config_path(&place.area).exists() {
         // set up already: the connection details may have moved on (a new token, a new address), the folder's history may not
-        let mut cur = app::load_config(&dir).map_err(|e| fail("bad_config", e))?;
+        let mut cur = app::load_config(&place.area).map_err(|e| fail("bad_config", e))?;
         if cur.space != c.space {
             return Err(fail(
                 "bad_config",
@@ -110,11 +126,19 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         cur.token = c.token;
         cur.device = c.device;
         cur.ca_file = c.ca_file;
-        app::save_config(&dir, &cur).map_err(|e| fail("io", e))?;
+        app::save_config(&place.area, &cur).map_err(|e| fail("io", e))?;
     } else {
-        app::init(&dir, &c).map_err(|e| fail("io", e))?;
+        let mut c = c;
+        c.folder = cfg.folder.clone().filter(|f| !f.is_empty());
+        let ca = match &c.ca_file {
+            Some(p) => Some(std::fs::read(p).map_err(|e| fail("bad_config", format!("{p}: {e}")))?),
+            None => None,
+        };
+        app::resolve_folder(&mut c, ca.as_deref()).map_err(|e| fail("bad_config", e))?;
+        app::init(&place, &c).map_err(|e| fail("io", e))?;
     }
-    let mut s = Session::open(&dir, cfg.confirm_mass_delete).map_err(|e| fail("bad_config", e))?;
+    let mut s =
+        Session::open(&place, cfg.confirm_mass_delete).map_err(|e| fail("bad_config", e))?;
     let o = s.sync_once(cfg.rounds.clamp(1, 200)).map_err(|e| {
         if e.contains("already working") {
             fail("busy", e)
@@ -125,12 +149,22 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
     Ok(json!({
         "rounds": o.rounds,
         "converged": o.converged,
-        "status": status_value(&dir),
+        "status": status_value(&place.area),
     }))
 }
 
-fn status_value(dir: &std::path::Path) -> Value {
-    let st = app::read_status(dir).unwrap_or_default();
+fn status_area(dir: &std::path::Path) -> PathBuf {
+    let inside = dir.join(eri_sync_fs::dirfs::AREA);
+    if !inside.join("status.json").exists() && dir.join("status.json").exists() {
+        dir.to_owned()
+    } else {
+        inside
+    }
+}
+
+/// `area`: the folder that holds `status.json` (the sync's state folder).
+fn status_value(area: &std::path::Path) -> Value {
+    let st = app::read_status(area).unwrap_or_default();
     let st = if st.version == 0 {
         app::StatusFile {
             version: 1,
@@ -184,7 +218,9 @@ pub fn pass_json(config_json: &str) -> String {
 
 /// The folder's status file, without running a pass: `{"ok":true,"status":{...}}`.
 pub fn status_json(dir: &str) -> String {
-    match catch_unwind(AssertUnwindSafe(|| status_value(std::path::Path::new(dir)))) {
+    match catch_unwind(AssertUnwindSafe(|| {
+        status_value(&status_area(std::path::Path::new(dir)))
+    })) {
         Ok(v) => json!({"ok": true, "status": v}).to_string(),
         Err(_) => error_json(&fail("internal", "panic"), "").to_string(),
     }
@@ -227,7 +263,8 @@ pub unsafe extern "C" fn eri_sync_pass(config_json: *const c_char) -> *mut c_cha
     }
 }
 
-/// The status file of a folder, without running a pass.
+/// The status file of a folder, without running a pass. `dir` is the synced folder (its status is `<dir>/.eri-sync/status.json`)
+/// or, for a folder whose state lives elsewhere (`state_dir` of a pass), that state folder itself.
 ///
 /// # Safety
 /// `dir` is null or a valid NUL-terminated string.

@@ -85,6 +85,18 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   An ignored name on the server is reported as `blocked: ignored`. `eri-sync-fs` applies `DEFAULT_IGNORE` unless the folder's
   configuration says otherwise (`init --ignore a,b`, `--ignore-add a,b`, `--no-ignore`); the core's default is no rule, so the
   simulation is unchanged. The engine's own names (`.eri-part`, the state folder, `.eri-swap-*`) are not in the list.
+* **State outside the folder** (`--state-dir S` on every command). The database, status, lock, trash, uploads and observations
+  live in `S`; the folder holds nothing of ours (no `.eri-root`, no `.eri-sync`; only a staged `name.eri-part` during a
+  download). The folder is recognised by an identity record in `S` (`identity.json`: volume and inode): a deleted and
+  recreated folder, or a card mounted under the same name, is `root_missing` (a guard against mount and replace mishaps: a file system may hand a folder made right after the deletion of another the same inode, which looks like the same folder) (exit 3, nothing deleted or uploaded) until a
+  person runs `eri-sync rebind --dir D --state-dir S`. Rebind means "the folder as it is now is the truth": what is missing in it
+  is then an ordinary local deletion. The trash is moved with a copy, a hash check and an unlink when `S` is on another volume.
+  Without `--state-dir` the layout is exactly the old one (the Mac app reads `<folder>/.eri-sync/status.json`).
+* **A folder inside a space** (`init --folder "Inbox/Downloads"`). The configuration keeps the folder's id (looked up by path at
+  `init`) and its last known path; each session asks the server for the folder's current path (so a rename or a move of the folder
+  is followed; offline the last path serves) and wraps the HTTP transport in `Rooted`. This is the owner's view (a token with the
+  whole space). A person who sees only granted folders addresses everything by `root=<uid>` and has sealed cursors: not built
+  here, see the open list in `eri-files-shared-folders.md`.
 * **Left is not deleted.** A client may sync one folder of a space (`rooted::Rooted`: the folder is the session's root, mutation
   paths get the folder's path in front). When the journal names an item whose ancestry no longer reaches the folder but which
   still exists, the item **left**: it is removed from the remote view with a `Delta::Left` marker, its local copy goes to the sync

@@ -56,6 +56,7 @@ from . import apns, inbox, notify_owner, notify_policy, push, webpush
 from .auth import Principal, require_principal
 from .errors import ApiError
 from .server_texts import t
+from .speaker import speaker_name
 
 log = logging.getLogger("brain-assist.notify")
 
@@ -406,16 +407,17 @@ async def _send_whatsapp(user_id: str, text: str) -> Dict[str, Any]:
     return r
 
 
-def _wa_text(payload: Dict[str, Any]) -> str:
+def _wa_text(payload: Dict[str, Any], who: str = "ERI") -> str:
     title = (payload.get("title") or "").strip()
     body = (payload.get("body") or "").strip()
-    if title and body and title not in ("ERI",):
+    if title and body and title not in ("ERI", who):
         return f"*{title}*\n{body}"
     return body or title
 
 
-def _clean_payload(payload: Dict[str, Any], category: str) -> Dict[str, Any]:
-    title = str(payload.get("title") or "ERI").strip()[:120] or "ERI"
+def _clean_payload(payload: Dict[str, Any], category: str, who: str = "ERI") -> Dict[str, Any]:
+    # the default title is the assistant speaking: the name of the person's assistant (`who`)
+    title = str(payload.get("title") or who).strip()[:120] or who
     body = str(payload.get("body") or "").strip()
     if len(body) > 1000:
         body = body[:999] + "…"
@@ -533,7 +535,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
         _count(res)
         log.error("notify senza user_id (categoria %s)", cat)
         return res
-    clean = _clean_payload(payload, cat)
+    who = speaker_name(uid)
+    clean = _clean_payload(payload, cat, who)
     sp = {"id": str(space["id"]), "name": str(space.get("name") or space["id"])[:80]} \
         if space and space.get("id") else None
     if sp is not None:
@@ -544,12 +547,12 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     # A timer that went off is not private and is time-sensitive: always readable on the lock screen.
     if sp is None and (lockscreen_mode() == "full" or str(source or payload.get("source") or "") in OPEN_LOCK_SOURCES):
         clean["lock"] = "public"
-    if not clean["body"] and clean["title"] == "ERI":
+    if not clean["body"] and clean["title"] in ("ERI", who):
         res.error = "empty message"
         _count(res)
         log.error("notify a %s con messaggio vuoto (categoria %s)", uid, cat)
         return res
-    text = _wa_text(clean)
+    text = _wa_text(clean, who)
     # Archive BEFORE the channels: if everything fails (or the process dies halfway)
     # the notification stays in the app anyway. The id travels in the push, so the app
     # marks it as read when it is tapped.
@@ -647,7 +650,7 @@ async def dismiss(user_id: str, ids: List[str]) -> int:
         apps = sorted({push.app_of(r) for r in st.load() if r.get("user_id") == user_id and not r.get("stale")})
     for chunk in (ids[i:i + 50] for i in range(0, len(ids), 50)):
         for a in apps:
-            r = await send_data(user_id, {"type": "dismiss", "title": "ERI", "body": ",".join(chunk)}, app=a)
+            r = await send_data(user_id, {"type": "dismiss", "title": speaker_name(user_id), "body": ",".join(chunk)}, app=a)
             sent += int(r.get("sent") or 0)
     # The iPhones (SPEC §792): every iOS device of the person, a silent push + a badge, never the Android payload above
     if apns.enabled():

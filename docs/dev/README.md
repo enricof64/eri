@@ -25,6 +25,7 @@ pages assume you have read it.
 | [ci-for-humans.md](ci-for-humans.md) | read the whole CI flow in ten lines and a red run in a minute |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
 | [smoke-test.md](smoke-test.md) | `scripts/smoke-files-share-search.sh`: Files, the share gateway and search as containers, upload to release |
+| [ci.md](ci.md) | main built from two green PRs can still be red: the post-merge guard, merge queue and up-to-date options |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [brain-assist-split.md](brain-assist-split.md) | plan to split brain-assist by area, with the measured boundaries and what stage 1 (import cycle) did |
 | [code-quality-notes.md](code-quality-notes.md) | know what the 2026-12 code-quality audit left deliberately undone (cycles, god functions, status codes, hooks) |

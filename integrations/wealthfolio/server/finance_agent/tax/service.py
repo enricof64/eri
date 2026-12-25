@@ -2,7 +2,7 @@
 """The estimate for one person and one income year: the stored inputs, the pack (shipped or the person's custom set), the call to the engine and the shaping of the
 answer for `/cashflow/tax` (docs/dev/eri-finance-cashflow.md 27.4, 27.5).
 
-Read only and informational: it computes through the engine, writes nothing and files nothing. `hypothetical` items are counted in THIS answer only («what would this
+Read only and informational: it computes through the engine, writes nothing and files nothing. `incomes`, when given (the income model of 25, CF16), replaces the stored incomes of the year in THIS answer only. `hypothetical` items are counted in THIS answer only («what would this
 change?»): they are sent to the engine and never stored. Items that are not `confirmed` are sent as proposals and come back as
 `proposals_ignored`: they never move a number. With no engine there is no figure (`state: unavailable`)."""
 from __future__ import annotations
@@ -30,7 +30,8 @@ def _item_view(i: Item, kinds: List[str]) -> Dict[str, Any]:
 
 
 async def read(store: TaxStore, person: str, year: int, today: date, *, env: Optional[Mapping[str, str]] = None, transport: Any = None,
-               hypothetical: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+               hypothetical: Sequence[Mapping[str, Any]] = (),
+               incomes: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """`{state, estimate, disclaimer, ...}`. `state` is one of `needs_profile`, `ok`, `no_pack`, `refused`, `unavailable`. The answer carries no name and no document text."""
     base: Dict[str, Any] = {"tax_year": year, "estimate": True, "disclaimer": ESTIMATE_NOT_ADVICE, "informational": True}
     profile = await store.profile(person)
@@ -51,7 +52,7 @@ async def read(store: TaxStore, person: str, year: int, today: date, *, env: Opt
         "residence": {k: v for k, v in (("region", profile.region), ("municipality", profile.municipality), ("zone", profile.zone)) if v},
         "incomes": [{k: v for k, v in (("kind", i.kind), ("gross_cents", i.gross_cents), ("gross_low_cents", i.gross_low_cents), ("gross_high_cents", i.gross_high_cents),
                                       ("costs_cents", i.costs_cents), ("withheld_cents", i.withheld_cents), ("regime", i.regime or None)) if v is not None}
-                    for i in await store.incomes(person, year)],
+                    for i in await store.incomes(person, year)] if incomes is None else [dict(i) for i in incomes],
         "declared": [{"kind": i.kind, "base_cents": i.base_cents, "date": i.paid_on.isoformat(), "state": i.state} for i in items if i.state != "dismissed"],
         "payments": [{"date": p.paid_on.isoformat(), "kind": p.kind, "cents": p.cents} for p in await store.payments(person, year)]}
     params["declared"] += [{"kind": h["kind"], "base_cents": h["base_cents"], "date": h["date"], "state": "confirmed"} for h in hypothetical]     # «what if»: sent to the engine only, never stored

@@ -1249,8 +1249,12 @@ fn only_the_owner_manages_folder_grants_and_only_on_folders() {
         .status,
         403
     );
-    // a file, the space root, an unknown id, a bad role, the owner, nonsense
-    assert_eq!(put_member(&s, &s.alice, &w.note, "bob", "read").status, 404);
+    // a file takes read or write (SPEC 1001, F1) but never admin; then the space root, an unknown id, a bad role, the owner, nonsense
+    assert_eq!(put_member(&s, &s.alice, &w.note, "bob", "read").status, 200);
+    assert_ne!(
+        put_member(&s, &s.alice, &w.note, "bob", "admin").status,
+        200
+    );
     let root = s.store.get(sp.root_item).unwrap().unwrap().uid;
     assert_eq!(put_member(&s, &s.alice, &root, "bob", "read").status, 404);
     assert_eq!(
@@ -1352,6 +1356,67 @@ fn with_the_switch_off_the_folder_sharing_routes_do_not_exist() {
             b""
         )
         .status,
+        404
+    );
+}
+
+#[test]
+fn a_grant_on_one_file_shows_that_file_and_nothing_around_it() {
+    let s = start(true);
+    let w = world(&s);
+    let secret = uid_str(&w.secret);
+    // a file takes read or write, never admin; a missing item is still not found
+    let sp = s.store.space("personal-alice").unwrap();
+    assert!(
+        s.store
+            .set_folder_member(sp.id, "alice", &w.secret, "bob", Role::Admin, "alice")
+            .is_err()
+    );
+    grant(&s, &w.secret, "bob", Role::Read);
+    // the file is a root of its own: content readable, its folder, its sibling and the tree are not there
+    let r = get(&s, &s.bob, &format!("{SP}/items/{secret}/content"));
+    assert_eq!(
+        (r.status, r.body.as_slice()),
+        (200, b"top secret".as_slice())
+    );
+    for u in [&w.work, &w.plan] {
+        let r = get(&s, &s.bob, &format!("{SP}/items/{}", uid_str(u)));
+        assert_eq!(r.status, 404);
+    }
+    assert_eq!(
+        get(
+            &s,
+            &s.bob,
+            &format!("{SP}/tree?parent={}", uid_str(&w.work))
+        )
+        .status,
+        404
+    );
+    // a read grant does not write
+    let r = call(
+        &s,
+        &s.bob,
+        "PUT",
+        &format!("{SP}/content?path=Work/secret.txt"),
+        b"x",
+    );
+    assert_ne!(r.status, 200, "a read grant on a file must not write");
+    // the shared tab says it is a file, and it is offered to nobody else
+    let sh = json_of(&get(&s, &s.bob, "/v1/files/shared"));
+    assert!(
+        sh["with_me"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "file" && e["item"] == json!(secret)),
+        "{sh}"
+    );
+    let carol = get(&s, &s.carol, &format!("{SP}/items/{secret}/content"));
+    assert_eq!(carol.status, 404);
+    // revocation is immediate
+    ungrant(&s, &w.secret, "bob");
+    assert_eq!(
+        get(&s, &s.bob, &format!("{SP}/items/{secret}/content")).status,
         404
     );
 }

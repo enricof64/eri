@@ -25,16 +25,21 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
     verb, arg = _ap.validate(verb, arg)
     text = _ap.describe(verb, arg)
     mins = max(1, round(_ap.ttl_s() / 60))
-    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name()
+    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name(p.user_id)
     tail = (f"Sul server: «{verb} {arg}». "
             f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
-            + ("Proposta da ERI dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
+            + (f"Proposta da {who} dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
                else "Se non l'hai chiesto tu, nega."))
     # SPEC §164: proactive ERI's diagnosis is the card's text (one notification)
     return await _create(p, channel, session_id, verb, arg, "ops", None, None,
                          title or f"{who} vuole {text}",
                          (f"{body.strip()[:780]}\n\n{tail}" if body.strip() else tail),
                          "proactive" if body else "azione_server")
+
+
+# an ERI Code card shows the WHOLE command the owner is asked to approve (the tail is where a payload sits); the push
+# notification still carries only its first 1000 characters (notify._clean_payload)
+CODE_BODY_MAX = 6000
 
 
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
@@ -249,7 +254,7 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
            (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
             kind, label, payload, app, conv, agent,
             json.dumps({"params": _ap.redact_params(params or {}), **meta}, ensure_ascii=False),
-            title[:200], body[:1000],
+            title[:200], body[:(CODE_BODY_MAX if source == "eri-code" else 1000)],
             (grp or {}).get("group_id"), (grp or {}).get("batch_key"), (grp or {}).get("risk"),
             _ap._fp(kind, verb, arg, payload, label)))
     if sid is not None:

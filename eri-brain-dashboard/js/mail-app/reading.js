@@ -151,8 +151,9 @@ export function readingHtml(h, thread, ctx) {
   const last = msgs.length - 1;
   const subject = ctx.hidden ? MASK : (cleanText(thread.subject) || h.t('mail.app.no_subject'));
   const msgsHtml = msgs.map((m, i) => messageHtml(h, { ...m, mailbox: m.mailbox || thread.mailbox }, i === last || ctx.open.has(m.id), { ...ctx, mailbox: thread.mailbox })).join('');
+  const truncHtml = thread.truncated ? `<p class="ma-banner" role="note">${icon('info')}<span>${escHtml(h.t('mail.app.thread_truncated'))}</span></p>` : '';
   return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}</div>` +
-    toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
+    toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + truncHtml + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
 }
 
 /** The popover of a link: the real host, why to be careful, and the choices. `info` is `linkInfo()`. */

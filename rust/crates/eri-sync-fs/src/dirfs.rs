@@ -28,6 +28,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SENTINEL: &str = ".eri-root";
 pub const AREA: &str = ".eri-sync";
+/// The identity record of a folder whose state lives outside it (`[volume, inode]`).
+pub const IDENTITY: &str = "identity.json";
+
+/// Record which folder `area` belongs to. Called when a folder is set up (`init`) and when a person says "this is the folder
+/// again" (`rebind`): a folder that was deleted and made again, or a volume mounted under the same name, is another folder
+/// until then, and the sync does nothing (`root_missing`) instead of deleting or re-uploading on a guess.
+pub fn write_identity(root: &Path, area: &Path) -> Result<(), String> {
+    let md = fs::metadata(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    if !md.is_dir() {
+        return Err(format!("{} is not a folder", root.display()));
+    }
+    fs::create_dir_all(area).map_err(|e| e.to_string())?;
+    let p = area.join(IDENTITY);
+    let tmp = p.with_extension("json.tmp");
+    fs::write(&tmp, format!("[{},{}]\n", md.dev(), md.ino())).map_err(|e| e.to_string())?;
+    fs::rename(tmp, p).map_err(|e| e.to_string())
+}
 /// How long a file must have been quiet before it is read (see the module comment).
 pub const DEFAULT_SETTLE_SECS: i64 = 10;
 
@@ -36,6 +53,11 @@ type Seen = (u64, i64, u64);
 
 pub struct DirFs {
     pub root: PathBuf,
+    /// Where the sync keeps its own files (state, trash, uploads, observations). By default `<root>/.eri-sync`.
+    area: PathBuf,
+    /// The state lives outside the folder: the folder is recognised by its identity record (`identity.json`: volume and
+    /// inode) in the area instead of a sentinel file inside it, so nothing of ours sits among the user's files.
+    external: bool,
     /// A file whose mtime is newer than this many seconds is "still being written": not read yet.
     pub settle_secs: i64,
     /// Names the sync never reads, uploads or deletes.
@@ -86,6 +108,8 @@ impl DirFs {
     pub fn new(root: &Path) -> DirFs {
         DirFs {
             root: root.to_owned(),
+            area: root.join(AREA),
+            external: false,
             settle_secs: DEFAULT_SETTLE_SECS,
             ignore: IgnoreRules::default(),
             seen: None,
@@ -96,8 +120,27 @@ impl DirFs {
         }
     }
 
+    /// A folder whose sync state lives in `area` (outside the folder): see [`DirFs::external`] field and
+    /// [`write_identity`].
+    pub fn with_external_area(root: &Path, area: &Path) -> DirFs {
+        let mut d = DirFs::new(root);
+        d.area = area.to_owned();
+        d.external = true;
+        d
+    }
+
     pub fn area(&self) -> PathBuf {
-        self.root.join(AREA)
+        self.area.clone()
+    }
+
+    /// Is `root` the folder the identity record in `area` was made for (same volume, same inode)?
+    fn identity_ok(&self) -> bool {
+        let rec = fs::read_to_string(self.area.join(IDENTITY)).unwrap_or_default();
+        let md = fs::metadata(&self.root);
+        match (md, serde_json::from_str::<(u64, u64)>(&rec)) {
+            (Ok(m), Ok((dev, ino))) => m.is_dir() && m.dev() == dev && m.ino() == ino,
+            _ => false,
+        }
     }
 
     fn abs(&self, rel: &str) -> PathBuf {
@@ -324,7 +367,12 @@ impl Staged for DirStaged<'_> {
 
 impl LocalFs for DirFs {
     fn scan(&mut self) -> FResult<Vec<LocalEntry>> {
-        if !self.root.join(SENTINEL).is_file() {
+        let here = if self.external {
+            self.identity_ok()
+        } else {
+            self.root.join(SENTINEL).is_file()
+        };
+        if !here {
             return Err(FsErr::RootMissing);
         }
         self.load_seen();
@@ -472,7 +520,29 @@ impl LocalFs for DirFs {
         if let Some(d) = slot.parent() {
             fs::create_dir_all(d).map_err(|e| map_io(&e))?;
         }
-        fs::rename(&p, &slot).map_err(|e| map_io(&e))?;
+        match fs::rename(&p, &slot) {
+            Ok(()) => {}
+            // the state folder is on another volume than the synced one (Android's private storage next to shared storage)
+            Err(e) if e.raw_os_error() == Some(18) => {
+                if md.is_dir() {
+                    fs::create_dir_all(&slot).map_err(|e| map_io(&e))?;
+                    fs::remove_dir(&p).map_err(|e| map_io(&e))?;
+                } else {
+                    fs::copy(&p, &slot).map_err(|e| map_io(&e))?;
+                    // the copy is whole before the original goes
+                    let (a, b) = (
+                        hash_file(&p).map_err(|e| map_io(&e))?,
+                        hash_file(&slot).map_err(|e| map_io(&e))?,
+                    );
+                    if a != b {
+                        let _ = fs::remove_file(&slot);
+                        return Err(FsErr::Changed);
+                    }
+                    fs::remove_file(&p).map_err(|e| map_io(&e))?;
+                }
+            }
+            Err(e) => return Err(map_io(&e)),
+        }
         if let Some(d) = p.parent() {
             fsync_dir(d);
         }

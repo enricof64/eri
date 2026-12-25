@@ -346,7 +346,8 @@ fn parse_multistatus(xml: &[u8], base: &str, me: &str) -> Result<Vec<Entry>> {
                         }
                         let name = trimmed.rsplit('/').next().unwrap_or("").to_owned();
                         let parent = trimmed.rsplit_once('/').map_or("", |x| x.0);
-                        if name.is_empty() || parent != me_dec {
+                        // `/..` and `/.` hrefs are never children: a walk would recurse into them
+                        if name.is_empty() || name == "." || name == ".." || parent != me_dec {
                             continue;
                         }
                         let kind = if acc.collection {
@@ -395,5 +396,19 @@ mod tests {
         assert_eq!(v[0].etag.as_deref(), Some("\"abc\""));
         assert_eq!((v[1].name.as_str(), v[1].kind), ("sub", Kind::Dir));
         assert_eq!(v[2].kind, Kind::Other);
+    }
+
+    #[test]
+    fn dot_hrefs_are_not_children() {
+        let xml = br#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+<d:response><d:href>/dav/u/Docs/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/dav/u/Docs/..</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/dav/u/Docs/.</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>"#;
+        assert!(
+            parse_multistatus(xml, "/dav/u", "/dav/u/Docs/")
+                .unwrap()
+                .is_empty()
+        );
     }
 }

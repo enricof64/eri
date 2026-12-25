@@ -7,12 +7,14 @@
 //! "one binary per trust level").
 
 pub mod api;
+pub mod ask;
 pub mod auth;
 pub mod browse;
 pub mod config;
 pub mod corpus;
 pub mod dav;
 pub mod golden;
+pub mod identity_import;
 pub mod lockcap;
 pub mod media;
 pub mod notify;
@@ -22,6 +24,7 @@ pub mod scope;
 pub mod session;
 pub mod share;
 pub mod sharelinks;
+pub mod sharesettings;
 pub mod uploads;
 
 use auth::{Auth, Cred, Principal};
@@ -44,6 +47,8 @@ pub struct App {
     pub store: Arc<Store>,
     pub auth: Arc<Auth>,
     pub cfg: Config,
+    /// Public-link settings stored by the administrator, over the environment values in `cfg` (`sharesettings.rs`).
+    pub share_settings: sharesettings::ShareSettings,
     pub bridge: Bridge,
     pub dav_native: DavHandler<Ctx>,
     pub dav_compat: DavHandler<Ctx>,
@@ -79,7 +84,8 @@ impl App {
                     cfg.session_audience.clone(),
                     cfg.session_max_ttl,
                 )
-                .min_gap(std::time::Duration::from_secs(cfg.session_jwks_min_gap)),
+                .min_gap(std::time::Duration::from_secs(cfg.session_jwks_min_gap))
+                .persist_denylist_in(&store),
                 cfg.accept_eri_tokens,
             ),
         );
@@ -98,6 +104,11 @@ impl App {
                 .build_handler()
         };
         store.set_folder_sharing(cfg.folder_sharing);
+        let share_settings = sharesettings::ShareSettings::load(
+            store
+                .meta_dir(&cfg.share_volume)
+                .map(|d| d.join("share-settings.json")),
+        );
         let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
         App {
             dav_native: mk("/dav"),
@@ -105,6 +116,7 @@ impl App {
             store,
             auth,
             cfg,
+            share_settings,
             bridge,
             started: Instant::now(),
             shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -122,6 +134,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .route("/metrics", get(api::metrics))
         .merge(api::routes())
         .merge(browse::routes())
+        .merge(ask::routes())
         .merge(share::routes())
         .merge(sharelinks::routes())
         .fallback(dav_entry)
@@ -129,7 +142,42 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
             (app.clone(), trusted_identity),
             authenticate,
         ))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), limits))
         .with_state(app)
+}
+
+/// Request limits that need no body: a request that carries no upload is cut after `request_timeout_secs` (503), and the body of
+/// every request that has one is aborted after `body_idle_secs` without a byte. Downloads are not cut: the handler answers
+/// at once and the body streams after it. The time to send the request HEADERS is the reverse proxy's to bound.
+async fn limits(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    use axum::http::Method;
+    use futures_util::StreamExt;
+    let idle = std::time::Duration::from_secs(app.cfg.body_idle_secs);
+    let total = std::time::Duration::from_secs(app.cfg.request_timeout_secs);
+    let upload = matches!(*req.method(), Method::PUT | Method::PATCH | Method::POST);
+    let (parts, body) = req.into_parts();
+    let stream = futures_util::stream::unfold(body.into_data_stream(), move |mut s| async move {
+        match tokio::time::timeout(idle, s.next()).await {
+            Ok(Some(Ok(b))) => Some((Ok(b), s)),
+            Ok(Some(Err(e))) => Some((Err(std::io::Error::other(e)), s)),
+            Ok(None) => None,
+            Err(_) => Some((
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "request body idle",
+                )),
+                s,
+            )),
+        }
+    });
+    let req = Request::from_parts(parts, Body::from_stream(stream));
+    if upload {
+        return next.run(req).await;
+    }
+    match tokio::time::timeout(total, next.run(req)).await {
+        Ok(r) => r,
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "request took too long").into_response(),
+    }
 }
 
 fn unauthorized(basic: bool) -> Response {

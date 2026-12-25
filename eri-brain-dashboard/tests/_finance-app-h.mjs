@@ -21,7 +21,7 @@ export function makeApp(lang = 'en', { hidden = false, currency = 'EUR' } = {}) 
     let k = key;
     if (vars && typeof vars.count === 'number') { const p = `${key}_${vars.count === 1 ? 'one' : 'other'}`; if (p in cat) k = p; }
     if (!(k in cat)) throw new Error('missing i18n key ' + key);
-    return String(cat[k]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : '{' + k + '}'));
+    return String(cat[k]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : k === 'assistantName' ? 'ERI' : '{' + k + '}'));
   };
   return { t, href: routeHref, f: makeFmt({ loc: lang, currency, hidden }), lang };
 }

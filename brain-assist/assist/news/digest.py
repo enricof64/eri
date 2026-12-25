@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from .. import brain, job_models, jobs, llm, notify
+from .. import assistant_identity, brain, job_models, jobs, llm, notify
 from ..config import settings
 from ..errors import ApiError
 from ..lang import person_language
@@ -116,7 +116,8 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
     spoken = None
     try:
         msgs = edition.messages(stories, name=name, label=LABEL[ed], framing=FRAMING[ed],
-                                day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid))
+                                day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid),
+                                assistant=assistant_identity.name_for(uid))
         with llm.background():
             r = await job_models.chat("news_digest", _model(), msgs, 2500)
         text = ((r.get("message") or {}).get("content") or "").strip() or None

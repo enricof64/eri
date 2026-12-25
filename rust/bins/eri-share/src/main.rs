@@ -61,6 +61,7 @@ fn serve() -> Result<(), String> {
         tokio::spawn(async move {
             loop {
                 a2.events.sweep(&a2.cfg.bundles, a2.cfg.events_total_max);
+                a2.throttle.sweep_locks();
                 tokio::time::sleep(std::time::Duration::from_secs(600)).await;
             }
         });
