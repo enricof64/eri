@@ -112,6 +112,9 @@ never depends on a token: the admin secret and the OIDC login keep working), the
 | `WIKI_NIGHT_HOUR` | `03` | Hour of day, two digits `00` to `23`, in the container's local time (`TZ`), at which the scan also does a full resync and the optional mirror. The value is compared as text, so write `03`, not `3`. |
 | `WIKI_MIRROR_DIR` | unset: mirror off | Folder (inside the container, on a real filesystem, never a FUSE share) that a wiki is mirrored with, two-way and conservatively. Unset means the mirror is not configured and the mirror route answers 404. Mount the folder into `eri-brain-api` yourself. |
 | `WIKI_MIRROR_APPLY` | `0` | Set to `1` to let the nightly pass actually write to `WIKI_MIRROR_DIR`. With `0` the mirror is a dry run that you trigger on demand. Needs `WIKI_MIRROR_DIR`. |
+| `WIKI_FILES_URL` | unset | Base URL of the ERI Files server that the wiki move tool (`wikilib/move_to_files.py`) copies a wiki into. Unset: the tool refuses to run. |
+| `WIKI_FILES_TOKEN` | unset | The owner's ERI Files session token used by the wiki move tool. A secret: pass it in the environment of the one run, never in a file of the repository. |
+| `WIKI_FILES_SPACE` | `wiki` | Name of the ERI Files space the wiki move tool writes into. |
 
 Never commit `CONNECTOR_KEY` or `GOOGLE_OAUTH_CLIENT_SECRET`: use a `*_FILE` mount or a secret store, keep the key
 outside the database dump, and back it up separately. A lost connector key makes the stored connector secrets unreadable.
