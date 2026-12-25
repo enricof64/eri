@@ -34,8 +34,8 @@ export function switchesCardHtml(h, part, msg) {
     : `<p class="fa-muted" id="fa-set-cashflow-na">${escHtml(h.t('finance.set.cashflow.name'))}: ${escHtml(h.t('finance.set.cashflow.na'))}</p>`;
   const bodyHtml = `<form class="fa-form" data-set-form="layers">` +
     `<label class="fa-check"><input type="checkbox" name="plan"${m.plan ? ' checked' : ''}> ${escHtml(h.t('finance.set.plan.name'))}</label><p class="fa-muted">${escHtml(h.t('finance.set.plan.sub'))}</p>` +
-    `${cash}<div class="fa-fields"><button type="submit" class="fa-btn fa-btn-primary">${escHtml(h.t('finance.set.save'))}</button></div></form>` +
-    `<p class="fa-note">${escHtml(h.t('finance.set.note'))}</p>${live}`;
+    `${String(cash)}<div class="fa-fields"><button type="submit" class="fa-btn fa-btn-primary">${escHtml(h.t('finance.set.save'))}</button></div></form>` +
+    `<p class="fa-note">${escHtml(h.t('finance.set.note'))}</p>${String(live)}`;
   return cardHtml({ id: 'fa-set', title, bodyHtml });
 }
 
