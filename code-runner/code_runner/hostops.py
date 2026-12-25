@@ -95,7 +95,7 @@ PREVIEW_LINES = 40      # diff / new-file lines shown
 PREVIEW_CHARS = 700     # total characters of the preview
 PREVIEW_LINE_CHARS = 200
 PREVIEW_MAX_FILE = 2_000_000   # bigger current files: no diff, sizes only
-EXEC_PREVIEW_CHARS = 600       # an exec's command is shown whole up to this
+EXEC_PREVIEW_CHARS = 4000      # an exec's command is shown whole up to this (the tail is where a payload sits)
 REASON_CHARS = 160
 
 PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -140,7 +140,10 @@ def forbidden_reason(cmd: str) -> str:
 DENY_TREES = hostplatform.PROFILE.read_deny_trees
 # Path components (exact match) anywhere in the path.
 DENY_COMPONENTS = (".ssh", "secrets", ".aws", ".docker", ".gnupg", ".password-store",
-                   "credentials", "wireguard")
+                   "credentials", "wireguard",
+                   # per-user tool state: CLIs keep their sign-in (an OAuth token, an API key) in a dotted config or data
+                   # directory of the home, whatever the tool is called, so the whole directory is protected, not a list of tools
+                   ".config", ".local", ".kube", ".azure", ".cargo", ".npm", ".claude", ".codex", ".pi", ".cursor")
 # File-name suffixes (last component).
 DENY_SUFFIXES = (".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".gpg", ".kdbx", ".jks",
                  ".keystore")
@@ -153,7 +156,17 @@ DENY_NAME_PREFIXES = (".env", "id_rsa", "id_ed", "id_ecdsa", "id_dsa", "authoriz
 DENY_NAME_SUBSTRINGS = ("token", "secret", "passw", "credential")
 # File names (last component, exact).
 DENY_NAMES = ("shadow", "gshadow", "master.passwd", ".dockerenv", "rclone.conf", ".netrc",
-              ".git-credentials", ".pgpass", "acme.json", "env_file")
+              ".git-credentials", ".pgpass", "acme.json", "env_file",
+              # tool configuration that carries a sign-in or an API key: package registries, a CLI's own state file,
+              # the settings file of a media/download app (an API key in plain XML), a proxy's provider configuration
+              ".npmrc", ".pypirc", ".yarnrc", ".claude.json", "config.xml")
+# (directory component, file name) pairs: a file that is harmless elsewhere but holds provider keys in this tool's folder
+DENY_PAIRS = (("litellm", "config.yaml"), ("litellm", "config.yml"))
+# database files and ssh folders of the assistant's OWN state (sessions, tokens, personal data) are protected in its folder; a service's database
+# elsewhere stays readable on purpose (the read-only sqlite forms of `pyreadonly`, `cp x.db x.db.bak`). The general answer for a
+# file nobody listed is the allowlist of read roots (`CODE_HOST_READ_ROOTS`).
+DENY_DB_DIRS = ("brain-assist", "eri-brain", "eri-code", "code-runner")
+DB_SUFFIXES = (".db", ".db3", ".sqlite", ".sqlite3", "-wal", "-shm", "-journal")
 # Writes (even approved) are refused here: device/kernel filesystems (unchanged
 # since §27; now also checked on the symlink-resolved target).
 WRITE_DENY_TREES = ("/dev", "/proc", "/sys")
@@ -188,11 +201,27 @@ SAFE_KERNEL_FILES = frozenset({
     "/proc/diskstats", "/proc/swaps", "/proc/partitions", "/proc/filesystems"})
 
 
+def read_roots() -> Tuple[str, ...]:
+    """The OPTIONAL allowlist of read roots (`CODE_HOST_READ_ROOTS`, comma-separated absolute paths). Empty = off (the denylist
+    alone decides). When set, a path outside every root needs the owner's approval, whatever the denylist says: the fail-closed
+    design for a file nobody has listed yet."""
+    out = []
+    for r in os.environ.get("CODE_HOST_READ_ROOTS", "").split(","):
+        r = r.strip()
+        if r.startswith("/"):
+            out.append(("/" + "/".join(_parts(r))).lower())
+    return tuple(out)
+
+
 def read_deny_reason(p: str) -> str:
     """`deny_reason` for a path that is only going to be READ."""
     if ".." not in _parts(p) and "/" + "/".join(_parts(p)).lower() in SAFE_KERNEL_FILES:
         return ""
-    return deny_reason(p)
+    why = deny_reason(p)
+    roots = read_roots()
+    if not why and roots and not _under(p, roots):
+        return "outside the allowed read roots"
+    return why
 
 
 def deny_reason(p: str) -> str:
@@ -207,8 +236,16 @@ def deny_reason(p: str) -> str:
     for c in DENY_COMPONENTS:
         if c in low:
             return c
+    for comp, fname in DENY_PAIRS:
+        if name == fname and comp in low[:-1]:
+            return f"{comp}/{fname}"
     if name in DENY_NAMES:
         return name
+    if any(c in low[:-1] for c in DENY_DB_DIRS):
+        if name.endswith(DB_SUFFIXES):
+            return "assistant database"
+        if "ssh" in low[:-1]:
+            return "assistant ssh folder"
     for sfx in DENY_SUFFIXES:
         if name.endswith(sfx):
             return sfx
@@ -769,7 +806,11 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         reason = forbidden_reason(cmd)
         if reason:
             return {"error": f"refused: {reason}"}
-        shown = cmd if len(cmd) <= EXEC_PREVIEW_CHARS else cmd[:EXEC_PREVIEW_CHARS - 1] + "…"
+        shown = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]",
+                       lambda m: f"\\u{ord(m.group()):04x}", cmd)        # control and invisible characters made visible
+        if len(shown) > EXEC_PREVIEW_CHARS:
+            shown = (shown[:EXEC_PREVIEW_CHARS]
+                     + f"\n... ({len(shown) - EXEC_PREVIEW_CHARS} more characters not shown / caratteri non mostrati: refuse if you cannot read it all / rifiuta se non riesci a leggerlo tutto)")
         if req.get("cwd"):
             shown += f"\n(cwd: {_clip1(req.get('cwd'), 120)})"
         return {"reason": f"run a command on the server: {_clip1(cmd, REASON_CHARS - 30)}",

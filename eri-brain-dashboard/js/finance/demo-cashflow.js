@@ -37,7 +37,7 @@ const state = {
   goalContribution: 150,
   targets: null,                  // CF8: the month's envelope targets in cents, `null` until the first edit
   debtMin: 120,
-  setting: { cashflow_enabled: true, notify_trend: false, quiet_from: '21:00', quiet_to: '07:00', period_mode: 'auto', period_day: 27, min_runway_periods: 3, irregular_cap_bp: 1500, require_cards: false },
+  setting: { enabled: true, cashflow_enabled: true, notify_trend: false, quiet_from: '21:00', quiet_to: '07:00', period_mode: 'auto', period_day: 27, min_runway_periods: 3, irregular_cap_bp: 1500, require_cards: false },
 };
 
 function name(id) { const a = ACC.find(x => x.id === id); return a ? a.name : ''; }
@@ -339,7 +339,7 @@ export function cfPlan(step, operation, args = {}) {
 
 /** PUT plan/setting on the demo state. */
 export function cfSettingPut(body) {
-  const ok = ['notify_trend', 'quiet_from', 'quiet_to', 'cashflow_enabled', 'period_mode', 'period_day', 'min_runway_periods', 'irregular_cap_bp'];
+  const ok = ['enabled', 'notify_trend', 'quiet_from', 'quiet_to', 'cashflow_enabled', 'period_mode', 'period_day', 'min_runway_periods', 'irregular_cap_bp'];
   for (const k of Object.keys(body || {})) if (!ok.includes(k)) throw fail(422, 'finance.invalid', 'unknown field');
   Object.assign(state.setting, body);
   return { ...state.setting };

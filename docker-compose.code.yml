@@ -169,6 +169,40 @@ services:
       # caps are unchanged and independent, so this only widens the count.
       CODE_EGRESS_MAX_IMAGES: "50"
 
+  # Egress gateway for the sandboxes (docs/dev/eri-code-egress-gateway.md, operator guide docs/operate/code-gateway.md).
+  # ONLY with `--profile code-gateway`, and used only by a runner started with CODE_GATEWAY=1: the sandboxes then sit
+  # on the INTERNAL code-sandbox-gw network, whose only peers are this service and code-egress. Its own image
+  # (stdlib only), no capability, read-only root. Reaches the internet through its own NAT network (code-gateway-out),
+  # which holds nothing else: no model endpoint, no MCP server, no other service by name.
+  code-gateway:
+    logging: *default-logging
+    profiles: ["code-gateway"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-gateway:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-gateway/Dockerfile
+    restart: unless-stopped
+    networks:
+      code-sandbox-gw:
+        ipv4_address: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
+      code-gateway-out: {}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 256
+    # the DNS forwarder listens on 53/udp as an unprivileged user: a namespaced sysctl, not a capability
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "53"
+    environment:
+      # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without it.
+      # Must differ from CODE_EGRESS_KEY (a different key on purpose: the gateway is reachable from the sandboxes).
+      CODE_GATEWAY_KEY: ${CODE_GATEWAY_KEY:-}
+      CODE_GATEWAY_ALLOW: ${CODE_GATEWAY_ALLOW:-}
+      CODE_GATEWAY_ALERT_UP_MB: ${CODE_GATEWAY_ALERT_UP_MB:-50}
+      CODE_GATEWAY_MAX_UP_MB: ${CODE_GATEWAY_MAX_UP_MB:-200}
+
   # Root broker for ERI Code's server tools (SPEC §27.7). pid host +
   # privileged, NO network, no bind of /: files via /proc/1/root, commands via
   # nsenter -t 1. Audit: its logs. Kill switch: stop it.
@@ -228,3 +262,15 @@ networks:
   code-maps:
     name: code-maps
     internal: true
+  # Egress gateway (profile code-gateway): the sandboxes' network when CODE_GATEWAY=1. Internal: no route out; the
+  # only peers are code-gateway and code-egress. The subnet is fixed because the sandboxes use the gateway's address
+  # as their DNS server; change it with CODE_GATEWAY_SUBNET and CODE_GATEWAY_IP together if it clashes.
+  code-sandbox-gw:
+    name: code-sandbox-gw
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CODE_GATEWAY_SUBNET:-172.29.240.0/24}
+  # The gateway's way out (a normal NAT network that nothing else joins)
+  code-gateway-out:
+    name: code-gateway-out

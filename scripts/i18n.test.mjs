@@ -116,3 +116,39 @@ test('check: a placeholder mismatch is a new error; CLI exit codes', () => {
     assert.match(run().out, /icu it a\.d/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('check: assistant name (speaker voice, bare ERI, platform keys)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'i18n-an-'));
+  try {
+    mkdirSync(join(dir, 'scripts'));
+    for (const f of ['i18n-lib.mjs', 'i18n-check.mjs']) cpSync(join(ROOT, 'scripts', f), join(dir, 'scripts', f));
+    mkdirSync(join(dir, 'i18n', 'src', 'en'), { recursive: true });
+    mkdirSync(join(dir, 'i18n', 'src', 'it'));
+    cpSync(join(ROOT, 'i18n', 'config.json'), join(dir, 'i18n', 'config.json'));
+    writeFileSync(join(dir, 'i18n', 'src', 'it', 'errors.json'), serialize({}));
+    writeFileSync(join(dir, 'i18n', 'assistant-name.json'), serialize({
+      modulePatterns: ['\\bERI (?:Code|Mail)\\b', '\\b[Aa]pp ERI\\b'],
+      platformKeys: ['p.app'], speakerKeys: ['s.think'],
+    }));
+    const put = (en, it) => {
+      writeFileSync(join(dir, 'i18n', 'src', 'en', 'web.json'), serialize(en));
+      writeFileSync(join(dir, 'i18n', 'src', 'it', 'web.json'), serialize(it));
+    };
+    const run = () => { try { return { code: 0, out: execFileSync('node', [join(dir, 'scripts', 'i18n-check.mjs')], { encoding: 'utf8', stdio: 'pipe' }) }; }
+      catch (e) { return { code: e.status, out: String(e.stderr) }; } };
+    // fine: speaker key with the placeholder, module names masked, platform key listed
+    put({ 's.think': '{assistantName} is thinking', 'm.code': 'Open ERI Code', 'p.app': 'Authorize ERI on GitHub' },
+        { 's.think': '{assistantName} sta pensando', 'm.code': "Apri l'app ERI", 'p.app': 'Autorizza ERI su GitHub' });
+    assert.equal(run().code, 0, run().out);
+    // a speaker key that lost the placeholder or kept a bare ERI
+    put({ 's.think': '{assistantName} is thinking', 'm.code': 'x', 'p.app': 'y' }, { 's.think': 'ERI sta pensando', 'm.code': 'x', 'p.app': 'y' });
+    assert.match(run().out, /speaker-voice it s\.think/);
+    // a new untagged key with a bare ERI is an error; tagging is a decision, not a default
+    put({ 's.think': '{assistantName} is thinking', 'n.new': 'ERI can help', 'u.t': 'Ask {assistantName}' },
+        { 's.think': '{assistantName} pensa', 'n.new': 'ERI può aiutare', 'u.t': 'Chiedi a {assistantName}' });
+    const r = run();
+    assert.equal(r.code, 1);
+    assert.match(r.out, /bare-eri en n\.new/);
+    assert.match(r.out, /speaker-untagged en u\.t/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -33,7 +33,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from . import llm
+from . import assistant_identity, llm
 from .lang import localize
 from .auth import Principal, require_principal
 from .config import settings
@@ -228,7 +228,7 @@ async def generate(
         # Prompt the LLM
         model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().batch_model
         system_msg = (
-            "You are ERI. Write the status of a work project for the team: "
+            f"You are {assistant_identity.name_for(None)}. Write the status of a work project for the team: "
             "at most 5 short lines, in <<language>>, no preamble. "
             "One line each for: what changed recently, what is blocked or failing "
             "(red CI, blocked tickets), what comes next. Use only the data provided, "

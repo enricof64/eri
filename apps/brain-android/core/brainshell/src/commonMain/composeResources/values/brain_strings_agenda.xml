@@ -20,7 +20,7 @@
         <item quantity="one">On the server for the next brief: %1$d event</item>
         <item quantity="other">On the server for the next brief: %1$d events</item>
     </plurals>
-    <string name="agenda_only_these">Only these go in the brief, and they are the only ones ERI reads from the phone.</string>
+    <string name="agenda_only_these">Only these go in the brief, and they are the only ones %1$s reads from the phone.</string>
     <string name="agenda_phone_cal">Phone work calendar</string>
     <string name="agenda_phone_cal_sub">For the brief: only title, time, place and calendar name, kept in memory by the server and deleted as soon as used</string>
     <string name="agenda_phone_title">Phone calendar</string>

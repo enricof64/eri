@@ -19,6 +19,8 @@ struct Pair {
     count: u32,
     next_ok: Instant,
     last: Instant,
+    /// The client got `lock_attempts` wrong passwords on this link: blocked for `lock_secs`.
+    locked_until: Option<Instant>,
 }
 struct Client {
     count: u32,
@@ -36,14 +38,26 @@ struct Inner {
 
 pub struct Throttle {
     m: Mutex<Inner>,
+    /// Wrong passwords from one client on one link before that client is blocked for that link (0 = never).
+    lock_attempts: u32,
+    lock_secs: u64,
+    /// Where a block is also written (a file per client and link holding the end as Unix seconds), so it survives a restart.
+    lock_dir: Option<std::path::PathBuf>,
 }
+
+pub const DEFAULT_LOCK_ATTEMPTS: u32 = 10;
+pub const DEFAULT_LOCK_SECS: u64 = 3600;
 
 impl Default for Throttle {
     fn default() -> Self {
-        Throttle {
-            m: Mutex::new(Inner::default()),
-        }
+        Throttle::new(DEFAULT_LOCK_ATTEMPTS, DEFAULT_LOCK_SECS, None)
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Seconds to wait before the n-th failure may be followed by another attempt: 0, 0, 1, 2, 4, ... capped.
@@ -69,6 +83,61 @@ pub fn bucket(ip: IpAddr) -> IpAddr {
 }
 
 impl Throttle {
+    pub fn new(
+        lock_attempts: u32,
+        lock_secs: u64,
+        lock_dir: Option<std::path::PathBuf>,
+    ) -> Throttle {
+        if let Some(d) = &lock_dir {
+            let _ = std::fs::create_dir_all(d);
+        }
+        Throttle {
+            m: Mutex::new(Inner::default()),
+            lock_attempts,
+            lock_secs,
+            lock_dir,
+        }
+    }
+
+    fn lock_file(&self, ip: IpAddr, id: &str) -> Option<std::path::PathBuf> {
+        self.lock_dir
+            .as_ref()
+            .map(|d| d.join(eri_share_core::ids::short(&format!("{ip}|{id}"))))
+    }
+
+    /// `Some(seconds left)` when this client is blocked for this link after too many wrong passwords. The same answer for a link that
+    /// does not exist: the key is the id as typed (or a fixed one for a malformed id), never a lookup.
+    pub fn locked(&self, ip: IpAddr, id: &str, now: Instant) -> Option<u64> {
+        let ip = bucket(ip);
+        if let Ok(g) = self.m.lock()
+            && let Some(p) = g.pairs.get(&(ip, id.to_owned()))
+            && let Some(b) = p.locked_until
+            && b > now
+        {
+            return Some(b.saturating_duration_since(now).as_secs().max(1));
+        }
+        // after a restart the memory is empty: the file says
+        let path = self.lock_file(ip, id)?;
+        let until: u64 = std::fs::read_to_string(&path).ok()?.trim().parse().ok()?;
+        let left = until.saturating_sub(unix_now());
+        (left > 0).then_some(left.min(self.lock_secs.max(1)))
+    }
+
+    /// Housekeeping: the files of blocks that are over.
+    pub fn sweep_locks(&self) {
+        let Some(d) = &self.lock_dir else { return };
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let over = std::fs::read_to_string(e.path())
+                .ok()
+                .and_then(|t| t.trim().parse::<u64>().ok())
+                .is_none_or(|u| u <= unix_now());
+            if over {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+
     /// How many entries the tables hold (for tests: it must not grow with attacker-chosen input).
     pub fn tracked(&self) -> usize {
         self.m.lock().map_or(0, |g| {
@@ -140,10 +209,18 @@ impl Throttle {
             count: 0,
             next_ok: now,
             last: now,
+            locked_until: None,
         });
         p.count += 1;
         p.last = now;
         p.next_ok = now + Duration::from_secs(delay_after(p.count));
+        let mut lock_file = None;
+        if self.lock_attempts > 0 && p.count >= self.lock_attempts {
+            p.locked_until = Some(now + Duration::from_secs(self.lock_secs));
+            p.count = 0;
+            p.next_ok = now;
+            lock_file = Some(unix_now() + self.lock_secs);
+        }
         let c = g.clients.entry(ip).or_insert(Client {
             count: 0,
             since: now,
@@ -159,6 +236,9 @@ impl Throttle {
         c.count += 1;
         if c.count >= CLIENT_FAILS {
             c.blocked_until = Some(now + CLIENT_WINDOW);
+        }
+        if let (Some(until), Some(path)) = (lock_file, self.lock_file(ip, id)) {
+            let _ = std::fs::write(path, until.to_string());
         }
     }
 
@@ -368,5 +448,64 @@ mod report_tests {
         assert!(!r.allow(ip, t));
         assert!(r.allow("198.51.100.1".parse().unwrap(), t));
         assert!(r.allow(ip, t + Duration::from_secs(3601)));
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn ten_wrong_passwords_block_that_client_for_that_link_only() {
+        let t = Throttle::new(10, 3600, None);
+        let (a, b) = (ip("203.0.113.5"), ip("198.51.100.5"));
+        let now = Instant::now();
+        for _ in 0..9 {
+            t.fail(a, "LINKONE", now);
+        }
+        assert_eq!(t.locked(a, "LINKONE", now), None);
+        t.fail(a, "LINKONE", now);
+        let left = t.locked(a, "LINKONE", now).unwrap();
+        assert!((3500..=3600).contains(&left));
+        // another link, another client: not blocked
+        assert_eq!(t.locked(a, "LINKTWO", now), None);
+        assert_eq!(t.locked(b, "LINKONE", now), None);
+        // over after the hour
+        assert_eq!(
+            t.locked(a, "LINKONE", now + Duration::from_secs(3601)),
+            None
+        );
+    }
+
+    #[test]
+    fn zero_attempts_means_never() {
+        let t = Throttle::new(0, 3600, None);
+        let now = Instant::now();
+        for _ in 0..50 {
+            t.fail(ip("203.0.113.5"), "LINKONE", now);
+        }
+        assert_eq!(t.locked(ip("203.0.113.5"), "LINKONE", now), None);
+    }
+
+    #[test]
+    fn a_block_survives_a_restart() {
+        let d = std::env::temp_dir().join(format!("erish-lock-{}", std::process::id()));
+        let t = Throttle::new(3, 600, Some(d.clone()));
+        let now = Instant::now();
+        for _ in 0..3 {
+            t.fail(ip("203.0.113.5"), "LINKONE", now);
+        }
+        let again = Throttle::new(3, 600, Some(d.clone()));
+        assert!(again.locked(ip("203.0.113.5"), "LINKONE", now).is_some());
+        assert!(again.locked(ip("203.0.113.6"), "LINKONE", now).is_none());
+        // a file that says the block is over is cleaned up
+        std::fs::write(d.join("old"), "1").unwrap();
+        again.sweep_locks();
+        assert!(!d.join("old").exists());
+        let _ = std::fs::remove_dir_all(d);
     }
 }
