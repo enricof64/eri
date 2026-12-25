@@ -5,7 +5,6 @@
 
 use eri_sync_core::transport::{TErr, Transport};
 use eri_sync_core::types::{Hash, RItem};
-use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
