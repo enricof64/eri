@@ -35,7 +35,23 @@ It needs `WIKI_FILES_URL`, `WIKI_FILES_TOKEN` (the owner's Files session) and, i
 Rollback compares Files with the old folder and refuses while Files holds changes made since the move: `--copy-back` brings them back
 into the old folder first, `--force` drops them.
 
+## Sharing a wiki (W3)
+
+A wiki in Files is a folder, so sharing it is a Files folder grant (`docs/dev/eri-files-folder-sharing.md`). `wikilib/share.py`:
+
+* **A wiki with no project** is shared one by one: a person or the `family` scope, `read` or `write`. Only the owner of the space
+  changes it.
+* **A wiki linked to a project** is shared with the project's people: `reconcile` writes the grants from the project's member list with the pure
+  planner `brain_core.scopes.project_storage.plan` (`granted_by = 'project:<id>'`, never touching a manual grant). The sheet shows them
+  read-only: «Managed by the project. Change it in the project.»
+* A Files grant does not by itself open the wiki in the wiki UI, so `SharedWikis` reads the recipient's own `GET /v1/files/shared` (cached 5 s,
+  fail closed) and `WikiService` takes the **maximum** of the space rule and the grant, for Files-backed wikis only. Revocation shows at the next request.
+* Routes under `/v1/wiki/wikis/{space}/{slug}/share`: `GET` (the sheet), `POST preview` (the sentence, nothing written), `PUT/DELETE members/{m}`,
+  `POST reconcile`. `GET /v1/wiki/wikis` carries `store: files|vault`.
+* Web sheet `js/wiki/share.js` (+ `share-model.js`, pure): one sentence first, who sees it with a tag when inherited, one action at a time,
+  the result shown before it is applied, a plain «Done», Undo for 30 s. Strings in the IT+EN catalogue (`nwiki.share_*`).
+
 ## What is not wired yet
 
-The server builds a `RoutedVault` only when the owner's Files bearer can be minted for a request; that wiring (and the Files
-`PUT` of `granted_by`) belong to the Files service route of SPEC 1001 F2.
+The server builds a `RoutedVault` only when the owner's Files bearer can be minted for a request; that wiring, the real source of a project's people for `reconcile`, and the Files
+`PUT` honouring `granted_by` belong to the Files service route of SPEC 1001 F2.
