@@ -247,6 +247,12 @@ case "$SVC" in
     start --cap-drop ALL --tmpfs /data:uid=10001,gid=10001,mode=0755 --tmpfs /tmp:uid=10001,gid=10001,mode=1777 \
       -e ERI_FILES_VOLUMES=smoke=/data -e ERI_FILES_RESERVE_MB=1
     ;;
+  eri-mail)
+    # The Rust mail service (scratch image: no shell). Switched OFF (the default, no store, no key, no secret): it must start
+    # read-only, with no capability, serve only /health and pass its own HEALTHCHECK (`/eri-mail health`).
+    cmd /eri-mail --version
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true
+    ;;
   eri-share)
     # The public gateway (scratch image: no shell), run the way the publication profile says (docs/dev/public-exposure.md): read-only
     # root, no capability, no-new-privileges, the bundle area a READ-ONLY bind mount (so the start-up self-check passes for real, with no
