@@ -12,7 +12,7 @@ phone** for the open-vocabulary KWS (sherpa-onnx zipformer gigaspeech 3.3M, Engl
    digits and other scripts are refused with a reason).
 2. `SentencePieceVocab` reads the pack's own `bpe.model` (protobuf, no dependency) and segments with the
    unigram Viterbi rule SentencePiece uses. It reproduces the pack's reference keyword lines
-   («HEY SIRI» = `▁HE Y ▁S I RI`) and the hand-checked ERI lines.
+   («HELLO WORLD» = `▁HE LL O ▁WORLD`) and the hand-checked ERI lines.
 3. `WakeWordGenerator` builds «Hey {name}» and «Ehi {name}», plus «{name}» alone only for names of
    7+ letters and 3+ tokens (a short name alone fires in any conversation that mentions it; «ERI» alone
    is refused for that reason, SPEC §178). Boost/threshold come from the phrase length class:

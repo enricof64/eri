@@ -7,7 +7,7 @@ import io.github.enricof64.eri.shared.assist.voice.wake.SentencePieceVocab
  * A subset of the pieces (with their real scores) of the `bpe.model` in the KWS pack
  * (sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01, Apache-2.0): every single letter plus the
  * pieces the tests need. Segmentations were cross-checked against the full 500-piece model and against
- * the pack's own `keywords.txt` («HEY SIRI» = ▁HE Y ▁S I RI, «HELLO WORLD» = ▁HE LL O ▁WORLD).
+ * the pack's own `keywords.txt` («HELLO WORLD» = ▁HE LL O ▁WORLD).
  */
 object WakeFixtures {
     private val PIECES = listOf(

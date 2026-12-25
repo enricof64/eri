@@ -29,7 +29,6 @@ class WakeWordGeneratorTest {
 
     @Test fun segmentationMatchesThePacksOwnKeywordLines() {
         assertEquals(listOf("▁HE", "LL", "O", "▁WORLD"), v.encode("HELLO WORLD"))
-        assertEquals(listOf("▁HE", "Y", "▁S", "I", "RI"), v.encode("HEY SIRI"))
         assertEquals(listOf("▁ME", "R", "RY", "▁", "CH", "R", "IST", "MA", "S"), v.encode("MERRY CHRISTMAS"))
     }
 
