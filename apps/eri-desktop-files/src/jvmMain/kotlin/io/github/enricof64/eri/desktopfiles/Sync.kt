@@ -17,7 +17,50 @@ private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDe
 
 /** A folder of this Mac kept in step with a space. The engine's own state lives inside it (`.eri-sync/`). */
 @Serializable
-data class SyncFolder(val dir: String, val space: String, val url: String)
+data class SyncFolder(
+    val dir: String,
+    val space: String,
+    val url: String,
+    /** The id of the server folder that is the root of this sync (a folder inside [space], not the whole space); null = the space itself. */
+    val root: String? = null,
+    /** `two-way`, `upload-only` (mirror: nothing comes back, nothing is deleted here) or `download-only`. */
+    val direction: String = SyncDirection.TWO_WAY.wire,
+    /** The preset that set the folder up (`downloads`, `desktop`), or null for a folder the person chose. */
+    val preset: String? = null,
+)
+
+enum class SyncDirection(val wire: String) { TWO_WAY("two-way"), UPLOAD_ONLY("upload-only"), DOWNLOAD_ONLY("download-only") }
+
+/**
+ * What a build of `eri-sync` can do beyond keeping a whole space in step (docs/dev/eri-files-shared-folders.md, section 8: E1 folder as root,
+ * E2 state outside the folder, E3 ignore rules, E6 direction). An engine that cannot do what a folder asks for is NEVER given the folder:
+ * an old engine that ignored `--direction upload-only` would sync the Desktop both ways.
+ */
+data class EngineFeatures(val folderRoot: Boolean = false, val stateDir: Boolean = false, val ignoreRules: Boolean = false, val direction: Boolean = false) {
+    fun lacking(f: SyncFolder): List<String> = buildList {
+        if (f.root != null && !folderRoot) add("folder as root")
+        if (f.direction != SyncDirection.TWO_WAY.wire && !direction) add("sync direction")
+        if (f.preset != null && !ignoreRules) add("ignore rules")
+    }
+
+    companion object {
+        val NONE = EngineFeatures()
+        val ALL = EngineFeatures(true, true, true, true)
+        /** The answer of `eri-sync capabilities` (PROVISIONAL name: it is read as `{"folder_root":true,...}`; anything else means NONE). */
+        fun parse(text: String): EngineFeatures = runCatching {
+            val o = json.parseToJsonElement(text).jsonObject
+            fun b(k: String) = o[k]?.jsonPrimitive?.contentOrNull == "true"
+            EngineFeatures(b("folder_root"), b("state_dir"), b("ignore_rules"), b("direction"))
+        }.getOrDefault(NONE)
+    }
+}
+
+/** What the presets and the folder screens need of the sync engine; [SyncEngine] is the real one, a test passes a fake. */
+interface FolderSync {
+    val features: EngineFeatures
+    fun folders(): List<SyncFolder>
+    fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String? = null): Result<Unit>
+}
 
 /** `.eri-sync/status.json` of the engine (docs/dev/eri-files-sync.md, "The Mac client contract"). Unknown fields are ignored. */
 @Serializable
@@ -67,7 +110,7 @@ class SyncRegistry(private val file: File) {
 /** The command lines of `eri-sync` (pure: a test checks them without running anything). The token never appears in one. */
 object SyncCommands {
     /** [tokenFile] is read once; with [keychainAccount] instead, the token is not in a file at all: the engine reads that Keychain item. */
-    fun init(dir: String, url: String, space: String, tokenFile: String?, device: String, adopt: Boolean, caFile: String? = null, keychainAccount: String? = null): List<String> =
+    fun init(dir: String, url: String, space: String, tokenFile: String?, device: String, adopt: Boolean, caFile: String? = null, keychainAccount: String? = null, folder: SyncFolder? = null): List<String> =
         buildList {
             addAll(listOf("init", "--dir", dir, "--url", url, "--space", space))
             if (keychainAccount != null) addAll(listOf("--token-keychain-account", keychainAccount, "--token-keychain-service", KeychainSecretStore.SERVICE))
@@ -75,6 +118,10 @@ object SyncCommands {
             addAll(listOf("--device", device))
             if (adopt) add("--adopt")
             if (!caFile.isNullOrBlank()) addAll(listOf("--ca-file", caFile))
+            // PROVISIONAL flag names for E1/E3/E6 (the engine work is not in yet): a folder that needs them is refused by EngineFeatures first
+            folder?.root?.let { addAll(listOf("--root", it)) }
+            if (folder != null && folder.direction != SyncDirection.TWO_WAY.wire) addAll(listOf("--direction", folder.direction))
+            if (folder?.preset != null) Presets.DEFAULT_IGNORE.forEach { addAll(listOf("--ignore", it)) }
         }
 
     fun watch(dir: String, intervalSecs: Int = 20): List<String> = listOf("watch", "--dir", dir, "--interval", intervalSecs.toString())
@@ -91,7 +138,7 @@ object SyncCommands {
  * Starts and stops `eri-sync` for the registered folders. One `watch` child per folder, held by its own process handle (never
  * found by name), ended when the app quits or the folder is removed. A child that died is started again by [ensureRunning].
  */
-class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
+class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : FolderSync {
     /** The login items of the folders (a Mac with launchd); null elsewhere and in a scratch home. Set once, before the first [start]. */
     var launchAgents: LaunchAgents? = null
     private val agents get() = launchAgents
@@ -100,6 +147,20 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     var secrets: SecretStore = NoSecretStore
 
     private val running = HashMap<String, Process>()
+
+    /** What this build of the engine can do: asked once (`eri-sync capabilities`); an engine that does not know the word has none of it. */
+    override val features: EngineFeatures by lazy {
+        val bin = binary() ?: return@lazy EngineFeatures.NONE
+        runCatching {
+            val p = ProcessBuilder(listOf(bin.path, "capabilities")).redirectErrorStream(false).start()
+            p.outputStream.close()
+            val out = p.inputStream.bufferedReader().readText()
+            p.errorStream.readAllBytes()
+            if (p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0) EngineFeatures.parse(out) else EngineFeatures.NONE
+        }.getOrDefault(EngineFeatures.NONE)
+    }
+
+    override fun folders(): List<SyncFolder> = registry.load()
 
     val available: Boolean get() = binary()?.canExecute() == true
 
@@ -131,9 +192,13 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     fun ensureRunning() = registry.load().forEach { moveTokenToSecrets(it.dir); start(it.dir) }
 
     /** Sets a folder up (the token goes to the Keychain, or through a private temporary file, never the command line) and starts watching it. */
-    fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String? = null): Result<Unit> = runCatching {
+    override fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String?): Result<Unit> = runCatching {
         val bin = binary() ?: error("eri-sync was not found")
         check(!TransportPolicy.refusesPlainHttp(f.url)) { "a plain http:// address is only allowed for this machine: use https://" }
+        // an ordinary folder (a whole space, two-way) needs nothing new of the engine, which is then not even asked
+        if (f.root != null || f.preset != null || f.direction != SyncDirection.TWO_WAY.wire) {
+            features.lacking(f).takeIf { it.isNotEmpty() }?.let { error("this eri-sync cannot do yet: ${it.joinToString()}") }
+        }
         // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on
         if (!refreshConfig(File(f.dir), f.url, f.space, token)) {
             val account = accountFor(f.dir)
@@ -141,7 +206,7 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
             val tokenFile = if (inSecrets) null else File.createTempFile("eri-sync-token", null)
             try {
                 tokenFile?.let { writePrivate(it, token) }
-                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile?.path, device, adopt, caFile, if (inSecrets) account else null))
+                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile?.path, device, adopt, caFile, if (inSecrets) account else null, f))
                     .redirectErrorStream(true).start()
                 val out = p.inputStream.bufferedReader().readText()
                 if (p.waitFor() != 0) { if (inSecrets) secrets.delete(account); error(out.trim().ifEmpty { "eri-sync init failed" }) }

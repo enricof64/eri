@@ -169,6 +169,15 @@ ordinary new file. The list is data in the folder's configuration, not a hard-co
 | E11 | **A Downloads setup** in the Mac app and in ERI Archive: one tap «Use my Downloads folder», which creates the folder, the policy role, and pairs it | shells | M | UX |
 | E12 | **A notice list** of what the filer moved out of Downloads, with undo, from the move log | brain-assist route + both shells | M | section 3, point 1 |
 
+**Built so far (2026-12-25), Mac app only.** E11: *Folders on this Mac* has two buttons, «Use my Downloads folder» (upload only, into `Da sistemare / Downloads / <device label, default Mac>` of
+the person's own space) and «Use my Desktop» (upload only, into `Mac / Desktop`). The shell makes the server folders, then asks the engine through the
+`FolderSync` seam (`apps/eri-desktop-files`, `Presets.kt`), with a fake engine in the tests. The **engine flags are provisional** until E1, E3 and E6 land:
+`init --root <folder id> --direction <two-way|upload-only|download-only> --ignore <glob>` (repeated) and `eri-sync capabilities` (a JSON object of
+`folder_root`, `state_dir`, `ignore_rules`, `direction`). An engine that does not answer `capabilities` is treated as having none of it and the presets are
+refused: an old engine that ignored `--direction upload-only` would sync the Desktop both ways. Refused as well: a folder the system's own cloud option keeps
+(**detection unverified on a Mac**: the folder resolves into the system's cloud container or holds its placeholders), a folder that cannot be read (the
+system's privacy prompt was refused), and one that overlaps another synced folder. Nothing deletes or moves a local file.
+
 E9 is the only one that touches an engine invariant; it goes through the simulation (1,000,000 seeds, strict) before anything ships.
 E1, E2, E3 and E5 are the **minimum** for Downloads on the Mac; adding E7 gives the phone.
 
