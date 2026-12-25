@@ -376,7 +376,7 @@
         "memaccess": "Accessi alle memorie",
         "gestisci": "Gestisci utenti",
         "servizi": "Servizi",
-        "proattivo": "ERI proattivo",
+        "proattivo": "Proattività di {assistantName}",
         "telefono": "Telefono e app",
         "importai": "Importa da un altro assistente",
         "interview": "Conosciamoci",
@@ -863,9 +863,9 @@
           "news_digest": "Rassegna notizie",
           "news_digest_desc": "Ordina i feed e scrive le edizioni delle notizie.",
           "proactive": "Suggerimenti proattivi",
-          "proactive_desc": "Decide cosa propone ERI senza che gli venga chiesto.",
+          "proactive_desc": "Decide cosa propone {assistantName} senza che venga chiesto.",
           "self_review": "Autoverifica settimanale",
-          "self_review_desc": "Riassume come è andata ERI nella settimana.",
+          "self_review_desc": "Riassume come è andato il lavoro di {assistantName} nella settimana.",
           "memory_end": "Memoria a fine chat",
           "memory_end_desc": "Estrae cosa ricordare quando finisce una conversazione.",
           "mail_autoreply": "Risposte automatiche della posta",
@@ -901,7 +901,7 @@
         "thinking_label": "Mostra il ragionamento",
         "ironic_label": "Tono ironico",
         "board_label": "Spezza più domande in schede",
-        "board_note": "Se un messaggio contiene più domande indipendenti, ERI può rispondere a ciascuna su una scheda e poi scrivere una risposta finale. Richiede più tempo e più token di una risposta sola e funziona solo se sul server la board della chat è attiva.",
+        "board_note": "Se un messaggio contiene più domande indipendenti, {assistantName} può rispondere a ciascuna su una scheda e poi scrivere una risposta finale. Richiede più tempo e più token di una risposta sola e funziona solo se sul server la board della chat è attiva.",
         "reasoning_default_label": "Pensiero acceso nelle nuove chat",
         "reasoning_level_label": "Livello di ragionamento predefinito",
         "reasoning_level_default": "Predefinito del modello",
@@ -920,13 +920,13 @@
         "sampling_code_label": "Stile del modello locale in ERI Code",
         "sampling_default": "{label} (predefinito)",
         "sampling_note": "Preciso = risposte e codice stabili; Bilanciato = i valori consigliati da Qwen; Creativo = più varietà, per discutere e scrivere. Vale solo per il modello locale. Le sessioni di ERI Code già aperte lo applicano alla prossima scelta di modello.",
-        "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome.",
+        "feedback_project_note": "Quando tocchi «Non va» su una risposta, {assistantName} ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome.",
         "style_label": "Stile delle risposte",
         "style_standard": "Standard",
         "style_focus": "Focus (brevi, prima l'azione)",
         "style_note": "Focus risponde con l'azione per prima, un passo piccolo alla volta, tempi concreti e nessuna colpa. Vale solo per te, in tutte le app ERI.",
-        "content_language_label": "Lingua di ERI",
-        "content_language_note": "La lingua in cui ERI scrive per te: note che aggiunge ai tuoi contatti, briefing del mattino, riassunti, notifiche. Non è la lingua in cui scrivi o parli: quella ERI la capisce da sola.",
+        "content_language_label": "Lingua di {assistantName}",
+        "content_language_note": "La lingua in cui {assistantName} scrive per te: note che aggiunge ai tuoi contatti, briefing del mattino, riassunti, notifiche. Non è la lingua in cui scrivi o parli: quella, {assistantName} la capisce in ogni caso.",
         "content_language_it": "Italiano",
         "content_language_en": "English",
         "content_language_fr": "Français",
@@ -942,8 +942,8 @@
         "pins_down": "Sposta {model} giù"
       },
       "selfreview": {
-        "title": "Revisione settimanale di ERI",
-        "intro": "Una volta alla settimana ERI raggruppa le risposte segnate «Non va», i casi di eval falliti e i suoi limiti di ciclo e tempo in problemi ricorrenti, e per ognuno propone una correzione generale come ticket nel tuo progetto «Non va». «Assegna a ERI» su un ticket prepara la PR; nulla viene unito senza di te.",
+        "title": "Revisione settimanale di {assistantName}",
+        "intro": "Una volta alla settimana {assistantName} raggruppa le risposte segnate «Non va», i casi di eval falliti e i suoi limiti di ciclo e tempo in problemi ricorrenti, e per ognuno propone una correzione generale come ticket nel tuo progetto «Non va». «Assegna a {assistantName}» su un ticket prepara la PR; nulla viene unito senza di te.",
         "mode_label": "Revisione",
         "mode": {
           "off": "Spenta",
@@ -1028,7 +1028,7 @@
         "token_copied": "Token copiato",
         "copy_unavailable": "Copia non disponibile qui: seleziona il token e copialo a mano.",
         "use_for_approvals": "Usa questo telefono per le approvazioni",
-        "roles_note": "Per ogni telefono: «Può chiedere azioni sul server» permette a ERI su quel telefono di chiedere un riavvio o il caricamento di un modello; «Può approvare» mostra Conferma/Nega (con l'impronta) per quelle richieste e per le altre azioni che vogliono il tuo OK. I telefoni impostati nella configurazione del server compaiono bloccati.",
+        "roles_note": "Per ogni telefono: «Può chiedere azioni sul server» permette a {assistantName} su quel telefono di chiedere un riavvio o il caricamento di un modello; «Può approvare» mostra Conferma/Nega (con l'impronta) per quelle richieste e per le altre azioni che vogliono il tuo OK. I telefoni impostati nella configurazione del server compaiono bloccati.",
         "role_request": "Può chiedere azioni sul server",
         "role_approve": "Può approvare (Conferma/Nega)",
         "from_config": "da configurazione",
@@ -1410,7 +1410,7 @@
           "image_models_paid": "Modelli immagine a pagamento",
           "weather_enabled": "Meteo",
           "webpush_enabled": "Notifiche del browser",
-          "proactive_enabled": "ERI proattivo",
+          "proactive_enabled": "Proattività di {assistantName}",
           "mail_autoreply_mode": "Risposte mail dell'assistente",
           "mail_intake_mode": "Acquisizione della posta",
           "mail_triage_mode": "Smistamento della posta",
@@ -1420,8 +1420,8 @@
           "system_jobs_mode": "Esecuzione dei job sul server",
           "mail_assistant_accounts": "Caselle dell'assistente",
           "mail_accounts_enabled": "Caselle dell'host in uso",
-          "mail_read_page_chars": "Caratteri per pagina quando ERI legge un messaggio",
-          "mail_client_writes": "Lascia che ERI modifichi la posta",
+          "mail_read_page_chars": "Caratteri per pagina quando {assistantName} legge un messaggio",
+          "mail_client_writes": "Lascia che {assistantName} modifichi la posta",
           "default_language": "Lingua del server",
           "stt_language": "Lingua del parlato",
           "model_label": "Nome mostrato del modello",
@@ -1451,8 +1451,8 @@
           "image_gen_max_per_hour": "Massimo di immagini che ogni persona può generare all'ora. 0 = nessun limite (predefinito).",
           "image_model": "Alias LiteLLM usato quando nessuno ne sceglie un altro (per esempio local-image). Vuoto: nessuna immagine può essere generata.",
           "image_models": "Altri alias che le persone possono scegliere in «Genera immagine», separati da virgola. Solo questi sono accettati.",
-          "image_models_paid": "Quali degli alias sopra sono a pagamento: l'app li segna «a pagamento» e ERI chiede un sì prima di spendere.",
-          "weather_enabled": "Permette a ERI di rispondere sul meteo.",
+          "image_models_paid": "Quali degli alias sopra sono a pagamento: l'app li segna «a pagamento» e {assistantName} chiede un sì prima di spendere.",
+          "weather_enabled": "Permette a {assistantName} di rispondere sul meteo.",
           "webpush_enabled": "Notifiche web push dal server ai browser. Le chiavi restano nell'ambiente.",
           "proactive_enabled": "Interruttore generale dei messaggi proattivi (ogni persona ha le sue preferenze). Accenderlo dopo che era spento all'avvio richiede un riavvio.",
           "mail_autoreply_mode": "spento, prova (calcola, non invia) o attivo (risponde dalla sua casella senza chiedere).",
@@ -1462,9 +1462,9 @@
           "memory_end_mode": "prova riporta solo cosa ricorderebbe; attivo scrive fatti nel Brain.",
           "checkins_mode": "prova registra cosa invierebbe; attivo invia i check-in alle persone.",
           "system_jobs_mode": "spento, ogni 15 minuti o al minuto esatto. Accenderlo dopo che era spento all'avvio richiede un riavvio.",
-          "mail_assistant_accounts": "Le caselle da cui ERI può rispondere senza chiedere. Si sceglie solo tra le caselle dell'host; le caselle collegate dalle persone non compaiono mai.",
-          "mail_accounts_enabled": "Limita ERI ad alcune caselle dell'host (nessuna scelta = tutte).",
-          "mail_read_page_chars": "Quanto di un messaggio ERI vede in una lettura (1000-30000). Un messaggio più lungo si legge a pagine. Predefinito 8000.",
+          "mail_assistant_accounts": "Le caselle da cui {assistantName} può rispondere senza chiedere. Si sceglie solo tra le caselle dell'host; le caselle collegate dalle persone non compaiono mai.",
+          "mail_accounts_enabled": "Limita {assistantName} ad alcune caselle dell'host (nessuna scelta = tutte).",
+          "mail_read_page_chars": "Quanto di un messaggio {assistantName} vede in una lettura (1000-30000). Un messaggio più lungo si legge a pagine. Predefinito 8000.",
           "mail_client_writes": "Permette a ERI Mail di spostare, contrassegnare ed eliminare messaggi per tuo conto.",
           "default_language": "La lingua di ciò che il server dice quando non conosce quella della persona. Si applica dopo un riavvio.",
           "stt_language": "Fissa la lingua della trascrizione o rilevala in automatico.",
@@ -1517,13 +1517,13 @@
           "long": "Al massimo {max} caratteri."
         },
         "guard": {
-          "mail_autoreply_mode": "Passare ad attivo fa rispondere ERI da sola alla posta in arrivo, dalla sua casella, senza chiedere.",
-          "mail_intake_mode": "Passare ad attivo fa agire ERI su documenti e ordini che arrivano per posta.",
+          "mail_autoreply_mode": "Passare ad attivo fa rispondere {assistantName} in autonomia alla posta in arrivo, dalla casella dedicata, senza chiedere.",
+          "mail_intake_mode": "Passare ad attivo fa agire {assistantName} su documenti e ordini che arrivano per posta.",
           "memory_end_mode": "Passare ad attivo scrive nel Brain fatti tratti dalle conversazioni.",
           "checkins_mode": "Passare ad attivo invia messaggi di check-in alle persone.",
           "system_jobs_mode": "Accenderlo avvia l'esecuzione dei job sul server.",
-          "mail_assistant_accounts": "Cambiarlo decide da quali caselle ERI può rispondere senza chiedere.",
-          "mail_client_writes": "Permette a ERI di spostare ed eliminare la posta per tuo conto.",
+          "mail_assistant_accounts": "Cambiarlo decide da quali caselle {assistantName} può rispondere senza chiedere.",
+          "mail_client_writes": "Permette a {assistantName} di spostare ed eliminare la posta per tuo conto.",
           "model_byok": "Allargarlo permette a più persone di collegare chiavi cloud proprie.",
           "model_paid_users": "Queste persone possono spendere denaro sui modelli a pagamento.",
           "cloud_models": "Togliere un nome può far arrivare contenuti privati a quel modello.",
@@ -1534,7 +1534,7 @@
       },
       "spazi": {
         "title": "I tuoi spazi",
-        "intro": "Personale è il tuo spazio di sempre. Uno spazio di lavoro tiene il lavoro a parte: chat, progetti, memoria e strumenti suoi; lì ERI non legge mai la tua memoria personale.",
+        "intro": "Personale è il tuo spazio di sempre. Uno spazio di lavoro tiene il lavoro a parte: chat, progetti, memoria e strumenti suoi; lì {assistantName} non legge mai la tua memoria personale.",
         "open": "Apri",
         "name": "Nome",
         "default_name": "Lavoro",
@@ -1738,13 +1738,13 @@
         "addons_note": "Accese dall'ambiente del server: si vedono qui, si cambiano nella configurazione del server."
       },
       "proactive": {
-        "title": "ERI proattivo",
-        "intro": "ERI fa da solo il primo giro su ciò che ti arriva: avvisi del server, posta, documenti nuovi, calendario. Le regole scartano quasi tutto senza usare il modello; il resto viene analizzato a lotti, con un tetto di chiamate all'ora e al giorno, mai di notte e mai mentre ERI sta rispondendo a qualcuno. Nulla parte da solo: le correzioni e le risposte aspettano il tuo ok.",
+        "title": "Proattività di {assistantName}",
+        "intro": "{assistantName} fa in autonomia il primo giro su ciò che ti arriva: avvisi del server, posta, documenti nuovi, calendario. Le regole scartano quasi tutto senza usare il modello; il resto viene analizzato a lotti, con un tetto di chiamate all'ora e al giorno, mai di notte e mai mentre {assistantName} sta rispondendo a qualcuno. Nulla parte in automatico: le correzioni e le risposte aspettano il tuo ok.",
         "server_off": "Spento sul server (PROACTIVE_ENABLED=0): queste impostazioni non hanno effetto finché non viene riacceso.",
         "enabled": "Attivo",
-        "enabled_label": "ERI lavora da solo sulle fonti scelte",
+        "enabled_label": "{assistantName} lavora in autonomia sulle fonti scelte",
         "sources": "Fonti",
-        "sources_note": "Spente di base, tranne gli avvisi del server: accendi solo quello che vuoi far guardare a ERI.",
+        "sources_note": "Spente di base, tranne gli avvisi del server: accendi solo quello che vuoi far guardare a {assistantName}.",
         "infra_inactive": "Gli avvisi passano ancora come prima: per la diagnosi servono i controlli del server in sola lettura o un agente qui sotto.",
         "source": {
           "infra": "Avvisi del server (Healthchecks, script, aggiornamenti)",
@@ -1782,12 +1782,12 @@
           "important_keywords": "Una parola per riga (es. fattura, scadenza): una notifica automatica che la contiene viene analizzata.",
           "infra_benign": "Un pezzo di testo per riga: l'avviso finisce nel riepilogo, senza notifica.",
           "infra_critical": "Un pezzo di testo per riga: l'avviso passa anche nelle ore di quiete.",
-          "infra_agent": "Nome di un tuo agente con gli strumenti del server in sola lettura. Vuoto: ERI fa i controlli in sola lettura e una sola chiamata.",
+          "infra_agent": "Nome di un tuo agente con gli strumenti del server in sola lettura. Vuoto: {assistantName} fa i controlli in sola lettura e una sola chiamata.",
           "sensitive_senders": "Un indirizzo o @dominio per riga (banca, compagnia aerea, studio medico). Una loro mail con frasi da emergenza (annullato, bloccato, scade oggi) può avvisarti subito invece di aspettare il riepilogo.",
           "digest_senders": "Un indirizzo o @dominio per riga: le loro mail vanno nel riepilogo, mai scartate. Di solito si riempie accettando un consiglio.",
-          "infra_daily_dedup": "Se lo stesso guasto torna ogni giorno, ERI scrive «giorno N» con la diagnosi di prima, senza richiamare il modello.",
+          "infra_daily_dedup": "Se lo stesso guasto torna ogni giorno, {assistantName} scrive «giorno N» con la diagnosi di prima, senza richiamare il modello.",
           "funnel": "Tutto spento di base. Cambiano cosa ti arriva solo se li accendi.",
-          "shadow": "In prova: ERI guarda e classifica la posta o i documenti ma non fa nulla (nessuna notifica, nessuna chiamata al modello) e non salva testo. Si vede nel registro; dopo 14 giorni sai cosa farebbe."
+          "shadow": "In prova: {assistantName} guarda e classifica la posta o i documenti ma non fa nulla (nessuna notifica, nessuna chiamata al modello) e non salva testo. Si vede nel registro; dopo 14 giorni sai cosa farebbe."
         },
         "quiet": "Ore di quiete",
         "digest": "Riepilogo serale",
@@ -1821,7 +1821,7 @@
         "saved": "Salvato",
         "invalid": "Da correggere: {fields}",
         "error": "Errore: {message}",
-        "log_title": "Cosa ha fatto ERI oggi",
+        "log_title": "Cosa ha fatto {assistantName} oggi",
         "day": "Giorno",
         "stats": "{events} eventi · {calls} chiamate al modello (≈ {gpu} s di GPU) · budget {used}/{max} · {pushed} notifiche",
         "dropped_line": "Scartati dalle regole:",
@@ -1861,7 +1861,7 @@
       },
       "context": {
         "title": "Luoghi e tempi",
-        "intro": "ERI sa dove devi andare e cosa ti aspetta: ti dice quando partire per gli appuntamenti con un luogo e, se lo accendi, ti ricorda la spesa quando entri in un negozio e cosa c'è quando arrivi a casa. Tutto con regole e il navigatore locale, senza il modello. La tua posizione resta sul telefono: al server arriva solo «entrato/uscito» da un luogo, mai le coordinate, e non si tiene uno storico.",
+        "intro": "{assistantName} sa dove devi andare e cosa ti aspetta: ti dice quando partire per gli appuntamenti con un luogo e, se lo accendi, ti ricorda la spesa quando entri in un negozio e cosa c'è quando arrivi a casa. Tutto con regole e il navigatore locale, senza il modello. La tua posizione resta sul telefono: al server arriva solo «entrato/uscito» da un luogo, mai le coordinate, e non si tiene uno storico.",
         "no_router": "Il navigatore locale (Valhalla) non è configurato sul server: gli avvisi di partenza non possono calcolare il tragitto.",
         "no_home": "Casa non è impostata: aggiungila qui sotto, è il punto di partenza quando il telefono non dice dove sei.",
         "leave": "Quando partire",
@@ -1881,7 +1881,7 @@
           "shop_reminders": "Nei negozi segnati: la lista della spesa",
           "home_summary": "Arrivando a casa: pacchi in consegna, chi sta tornando, cose da fare a casa",
           "announce_return": "Uscendo dal lavoro: fai sapere a chi è a casa che sto tornando",
-          "llm_phrasing": "Frasi scritte dal modello (usa il budget di ERI proattivo)",
+          "llm_phrasing": "Frasi scritte dal modello (usa il budget della proattività)",
           "leave_margin_min": "Margine",
           "places": "Luoghi"
         },
@@ -1889,7 +1889,7 @@
           "leave": "Tragitto calcolato 90 minuti prima e ricontrollato poco prima di partire: una sola notifica, con «Portami lì». Saltati gli eventi di tutto il giorno, quelli online e quelli dove sei già. Arriva anche nelle ore di quiete: l'appuntamento l'hai fissato tu.",
           "places": "Serve il permesso di posizione «Sempre» nell'app ERI Brain (Impostazioni → Luoghi e tempi). Di notte (ore di quiete) i luoghi non mandano notifiche.",
           "phrasing": "Di base le notifiche sono frasi fisse: nessun uso del modello.",
-          "places_list": "Casa, lavoro e i negozi dove vuoi che ERI ti ricordi la spesa. L'indirizzo si cerca con il geocoder del server; il raggio è in metri (vuoto = predefinito)."
+          "places_list": "Casa, lavoro e i negozi dove vuoi che {assistantName} ti ricordi la spesa. L'indirizzo si cerca con il geocoder del server; il raggio è in metri (vuoto = predefinito)."
         },
         "mode": {
           "auto": "in auto",
@@ -1921,7 +1921,7 @@
           "unavailable": "Nessun pacchetto di suoni disponibile per il tuo profilo.",
           "volume": "Volume dei suoni",
           "mute_in_dnd": "Silenzia in «Non disturbare»",
-          "note": "Valgono solo per i suoni brevi: le risposte parlate di ERI non cambiano."
+          "note": "Valgono solo per i suoni brevi: le risposte parlate di {assistantName} non cambiano."
         },
         "calls": {
           "title": "Chiamate",
@@ -1952,7 +1952,7 @@
             "places_enabled": "Controllo dei luoghi",
             "push_enabled": "Notifiche push",
             "notifications_allowed": "Notifiche permesse da Android",
-            "location_share": "Posizione condivisa con ERI",
+            "location_share": "Posizione condivisa con {assistantName}",
             "car_ready": "Pronta per Android Auto",
             "exact_alarms": "Promemoria all'ora esatta"
           }
@@ -1999,7 +1999,7 @@
             "normal": "Normale",
             "large": "Grande"
           },
-          "eri_reads": "ERI legge le note (il tasto di ERI nell'editor manda la nota al modello del server)",
+          "eri_reads": "{assistantName} legge le note (il pulsante nell'editor manda la nota al modello del server)",
           "list_hidden": "Nascondi l'elenco delle note su schermo largo",
           "note": "La dimensione vale per il testo delle note, non per il resto dell'app."
         }
@@ -2008,7 +2008,7 @@
         "title": "Importa da un altro assistente",
         "intro": "Porta qui ciò che ChatGPT, Claude, Gemini o un altro assistente sa già di te. Copi un prompt, incolli la risposta e segni ogni fatto. Niente esce da questo server e nessun modello legge l'incolla; non viene salvato nulla finché non premi «Salva».",
         "warning": {
-          "memory_end_dry_run": "Attenzione: a fine conversazione ERI simula soltanto il salvataggio delle memorie (MEMORY_END_SESSION_MODE è dry_run), quindi le chat normali NON lasceranno memorie finché l'amministratore del server non lo imposta su live. I fatti importati qui si salvano comunque.",
+          "memory_end_dry_run": "Attenzione: a fine conversazione {assistantName} simula soltanto il salvataggio delle memorie (MEMORY_END_SESSION_MODE è dry_run), quindi le chat normali NON lasceranno memorie finché l'amministratore del server non lo imposta su live. I fatti importati qui si salvano comunque.",
           "memory_end_off": "Attenzione: il salvataggio delle memorie a fine conversazione è spento su questo server. I fatti importati qui si salvano comunque."
         },
         "step1": "1. Copia il prompt",
@@ -2121,7 +2121,7 @@
       },
       "interview": {
         "title": "Conosciamoci",
-        "intro": "Qualche domanda breve perché ERI ti sia utile dal primo giorno: circa 7 minuti, ogni domanda si può saltare e puoi fermarti e riprendere. Le risposte le legge un modello che gira su questo server. ERI non chiede mai di salute, soldi, religione, politica, sessualità, documenti o indirizzo di casa, e non salva nulla prima che tu l'abbia visto e segnato «Giusto».",
+        "intro": "Qualche domanda breve perché {assistantName} ti sia utile dal primo giorno: circa 7 minuti, ogni domanda si può saltare e puoi fermarti e riprendere. Le risposte le legge un modello che gira su questo server. {assistantName} non chiede mai di salute, soldi, religione, politica, sessualità, documenti o indirizzo di casa, e non salva nulla prima che tu l'abbia visto e segnato «Giusto».",
         "start": "Comincia",
         "resume": "Riprendi",
         "reset": "Butta via questa intervista",
@@ -2565,7 +2565,7 @@
       },
       "mail": {
         "policy_title": "Invio dei messaggi",
-        "policy_note": "Cosa succede quando ERI prepara un'e-mail da questa casella. L'invio autonomo non è ancora disponibile: per ora premi sempre Invia.",
+        "policy_note": "Cosa succede quando {assistantName} prepara un'e-mail da questa casella. L'invio autonomo non è ancora disponibile: per ora premi sempre Invia.",
         "policy_confirm": "Chiedimi prima di inviare",
         "policy_auto": "Invia da sola (non ancora disponibile)",
         "policy_saved": "Modalità di invio salvata",
@@ -2574,7 +2574,7 @@
         "admin_note": "Ogni persona collega le proprie caselle: chiedile di aprire Impostazioni → Collegamenti → Posta. Qui vedi nome, provider e ultima prova delle sue caselle e puoi rimuoverne una (revoca dell'accesso); non puoi aggiungerle, modificarle né provarle.",
         "admin_remove": "Rimuovi",
         "admin_confirm_remove": "Rimuovere la casella «{name}»? Il segreto salvato viene cancellato e la persona lo vede nel proprio registro delle attività. Dovrebbe anche revocare la password per le app presso il provider.",
-        "intro": "Collega le tue caselle di posta. ERI legge e smista la tua posta, ma non invia mai da sola da una casella personale: prepara il messaggio e lo invii tu con un clic. Ognuno collega solo le proprie caselle.",
+        "intro": "Collega le tue caselle di posta. {assistantName} legge e smista la tua posta, ma non invia mai in autonomia da una casella personale: prepara il messaggio e lo invii tu con un clic. Ognuno collega solo le proprie caselle.",
         "empty": "Nessuna casella collegata.",
         "add": "Aggiungi casella",
         "later": "In arrivo: {names}.",
@@ -2599,7 +2599,7 @@
         "rate_limited": "Troppe prove: aspetta qualche minuto e riprova.",
         "error_generic": "Non è stato possibile fare la prova. Riprova fra un attimo.",
         "label": "Nome della casella",
-        "label_note": "Il nome con cui la chiami parlando con ERI (personale, lavoro…).",
+        "label_note": "Il nome con cui la chiami parlando con {assistantName} (personale, lavoro…).",
         "done": "Fatto",
         "saved": "Casella {name} collegata.",
         "save_failed": "Non sono riuscita a salvare. Riprova.",
@@ -2617,7 +2617,7 @@
         "unavailable": "L'elenco delle caselle non è disponibile in questo momento.",
         "advanced": "Avanzate",
         "adv_default": "Mittente predefinito",
-        "adv_default_note": "La casella da cui ERI propone di scrivere quando non dici quale.",
+        "adv_default_note": "La casella da cui {assistantName} propone di scrivere quando non dici quale.",
         "adv_display_name": "Nome del mittente",
         "adv_sent_folder": "Cartella «Inviati»",
         "adv_sent_note": "Vuoto = quella usuale del provider. Gmail in italiano usa [Gmail]/Posta inviata.",
@@ -2650,7 +2650,7 @@
       },
       "retention": {
         "title": "Conservazione dei dati grezzi",
-        "intro": "ERI conserva per sempre ciò che ha capito (riassunti, fatti, azioni da fare, memorie, entità del grafo). Le parole grezze — registrazioni, trascrizioni, eventi grezzi — vengono cancellate in automatico dopo i giorni che scegli, e solo quando il loro riassunto esiste.",
+        "intro": "{assistantName} conserva per sempre ciò che ha capito (riassunti, fatti, azioni da fare, memorie, entità del grafo). Le parole grezze — registrazioni, trascrizioni, eventi grezzi — vengono cancellate in automatico dopo i giorni che scegli, e solo quando il loro riassunto esiste.",
         "keep_for": "Tieni {what} per",
         "days": "giorni",
         "zero": "0 = per sempre. Accorciare il periodo vale anche per ciò che è già salvato; allungarlo non riporta indietro ciò che è già stato cancellato.",
@@ -9974,7 +9974,7 @@
       },
       "me-notifications": {
         "title": "Notifiche e proattivo",
-        "sub": "Cosa fa ERI da sola, ore di silenzio"
+        "sub": "Cosa fa {assistantName} in autonomia, ore di silenzio"
       },
       "me-devices": {
         "title": "App e dispositivi",
@@ -10041,7 +10041,7 @@
         "keywords": "chiave api openai anthropic claude cloud modelli propri"
       },
       "proactive": {
-        "title": "Cosa fa ERI da sola",
+        "title": "Cosa fa {assistantName} in autonomia",
         "sub": "Fonti, budget, ore di silenzio, riepilogo",
         "keywords": "notifiche riepilogo ore di silenzio budget fonti automatico avvisi"
       },
@@ -10126,7 +10126,7 @@
       },
       "setup": {
         "title": "Chat di configurazione",
-        "sub": "Configura ERI parlando; niente viene salvato",
+        "sub": "Configura {assistantName} parlando; niente viene salvato",
         "keywords": "assistente chat configura parla procedura guidata"
       },
       "safety": {
