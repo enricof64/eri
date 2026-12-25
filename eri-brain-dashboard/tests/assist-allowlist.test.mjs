@@ -495,11 +495,11 @@ test('2026-12-25: EVERY read of the Finance contract passes nginx (the generic c
   assert.ok(block, 'the ALLOWED table of contract.js moved: update this test');
   const names = [...block[1].matchAll(/^\s*(?:'([^']+)'|([a-z-]+)):/gm)].map(m => m[1] || m[2]);
   assert.ok(names.includes('native/plan/setting') && names.length > 30, `only ${names.length} reads found: the extractor is broken`);
-  const blocked = names.filter(n => !re.test('/assist/v1/finance/view/' + n));
+  const blocked = names.filter(n => !re.test('/assist/v1/finance/view/' + n) || !nginxFinance('GET', '/assist/v1/finance/view/' + n));
   assert.deepEqual(blocked, [], 'blocked by nginx.conf (the screen would show «part not active», a 404 that never reaches brain-assist):\n' + blocked.join('\n'));
 });
 
-// nginx picks an exact `location =` first, then the FIRST matching regex location in file order; `limit_except M` lets GET/HEAD and M through.
+// nginx picks an exact `location =` first, then the FIRST matching regex location in file order; `limit_except M { deny all; }` lets ONLY M (and HEAD with GET) through.
 function finLocations() {
   const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
   const out = [];
@@ -507,14 +507,14 @@ function finLocations() {
     const pat = m[2] || m[3];
     if (!pat.includes('/assist/v1/') || !pat.includes('finance/view')) continue;
     const lim = /limit_except ([A-Z ]+)\{/.exec(m[4]);
-    out.push({ exact: m[1] === '=', pat, rx: m[1] === '=' ? null : new RegExp(m[2]), allow: new Set(['GET', 'HEAD', ...(lim ? lim[1].trim().split(/\s+/) : [])]), body: /client_max_body_size (\S+);/.exec(m[4])?.[1] });
+    out.push({ exact: m[1] === '=', pat, rx: m[1] === '=' ? null : new RegExp(m[2]), allow: lim ? new Set([...lim[1].trim().split(/\s+/), ...(lim[1].includes('GET') ? ['HEAD'] : [])]) : null, body: /client_max_body_size (\S+);/.exec(m[4])?.[1] });
   }
   return out;
 }
 function nginxFinance(method, path) {
   const locs = finLocations();
   const hit = locs.find(l => l.exact && l.pat === path) || locs.find(l => !l.exact && l.rx.test(path));
-  return hit && hit.allow.has(method) ? hit : null;
+  return hit && (!hit.allow || hit.allow.has(method)) ? hit : null;
 }
 
 test('2026-12-25: EVERY write of the Finance contract passes nginx with its own method (bank link, sync, connections, statement, household, plan, assets)', () => {
