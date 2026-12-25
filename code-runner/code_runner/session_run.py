@@ -6,10 +6,11 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+import uuid
 from typing import Any, Dict, List, Optional
 
 from . import engine as engines
-from . import maps_auto, modes, sandbox, tokens, toolchains, workspace
+from . import maps_auto, mcp_ctl, modes, sandbox, tokens, toolchains, workspace
 from . import openspec as ospec
 from .session_common import (
     CONTEXT_HEAD,
@@ -172,10 +173,20 @@ class RunMixin:
         # the Brain MCP holds personal data: a sandbox session gets it only if CODE_BRAIN_MCP_IN_SANDBOX (default) or
         # it is a session of a host project; otherwise neither the config nor the token carries it
         brain = self._sandbox_brain(sess, bool(kid))
+        cscope = self._coding_scope(sess, bool(kid)) if remote_mcp else None
+        guarded = remote_mcp and mcp_ctl.active(self.s)
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
-                          registries=registries, mcp=remote_mcp, brain=brain and remote_mcp,
-                          scope=self._coding_scope(sess, bool(kid)) if remote_mcp else None,
-                          routes=model_routes(run_models))
+                          registries=registries, mcp=remote_mcp and not guarded, brain=brain and remote_mcp and not guarded,
+                          scope=None if guarded else cscope, routes=model_routes(run_models))
+        mcp_tok = tok
+        sess.mcp_sid = ""
+        if guarded:
+            # egress MCP guard: the MCP token is its own, tied to this run, short-lived if configured, bound to one
+            # network peer and revoked when the run ends; the LLM token carries no MCP right
+            sess.mcp_sid = f"{sess.id}.m{uuid.uuid4().hex[:8]}"
+            mcp_ttl = min(ttl, self.s.mcp_token_ttl_s) if self.s.mcp_token_ttl_s > 0 else ttl
+            mcp_tok = tokens.mint(self.s.egress_key, sess.mcp_sid, [], mcp_ttl, mcp=True, bind=True,
+                                  brain=brain, scope=cscope)
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
@@ -185,7 +196,7 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, self.s.egress_url, tok, brain=brain)
+            mcp = _mcp_config(self.s, self.s.egress_url, mcp_tok, brain=brain)
         files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval
@@ -398,6 +409,9 @@ class RunMixin:
                     stop = getattr(getattr(eng, "pipe", None), "stop", None)
                     if stop is not None:
                         await stop(self.s)
+                    if sess.mcp_sid:
+                        await mcp_ctl.revoke(self.s, sess.mcp_sid)
+                        sess.mcp_sid = ""
             finally:
                 await self.slot.release(sess.id)
         except asyncio.CancelledError:

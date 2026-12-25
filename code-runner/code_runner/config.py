@@ -151,6 +151,10 @@ class Settings:
     brain_mcp_in_sandbox: bool = True
     # Coding MCP scoped to the session's own project (docs/operate/code-coding-scope.md): the project goes into the token
     coding_scope: bool = False
+    # egress MCP guard (docs/operate/mcp-guard.md): off | audit | enforce; the proof key signs per-call grants
+    mcp_guard: str = "off"
+    mcp_proof_key: str = field(default="", repr=False)
+    mcp_token_ttl_s: int = 0         # >0: the MCP token of a run lives at most this long
     pi_extra_dir: str = ""
     # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
     auto_max_wall_s: float = 0.0        # total agent time per session
@@ -354,6 +358,10 @@ class Settings:
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
             coding_scope=e.get("CODE_CODING_MCP_SCOPE", "") in ("1", "true", "yes"),
             brain_mcp_in_sandbox=e.get("CODE_BRAIN_MCP_IN_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off"),
+            mcp_guard=(e.get("CODE_MCP_GUARD", "off").strip().lower()
+                       if e.get("CODE_MCP_GUARD", "off").strip().lower() in ("off", "audit", "enforce") else "off"),
+            mcp_proof_key=read_secret(e.get("CODE_MCP_PROOF_KEY_FILE", "")) or e.get("CODE_MCP_PROOF_KEY", ""),
+            mcp_token_ttl_s=_int("CODE_MCP_TOKEN_TTL_S", 0),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
             auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
             auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 0),

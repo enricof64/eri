@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from . import allowlist, approval_policy, asklist, autorules, classic_params, netguard
 from . import engine as engines
-from . import modes, readonly, workspace
+from . import mcp_ctl, modes, readonly, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
 from .session_common import (
     ModeError,
@@ -89,6 +89,7 @@ class DecideMixin:
             return await self._runner_commit(sess, commit_req, summarize_args(tool, args))
         if d.action == "allow":
             self._note_private(sess, tool, args)
+            await self._mcp_grant(sess, tool, args)
             return {"allow": True}
         summary = summarize_args(tool, args)
         if d.runner == "git_push" and not GIT_PUSH_ALONE_RX.match(str(args.get("command") or "")):
@@ -296,7 +297,15 @@ class DecideMixin:
         if d.runner == "git_push":
             return await self._runner_push(sess, target)
         self._note_private(sess, tool, args)
+        await self._mcp_grant(sess, tool, args)
         return {"allow": True}
+
+    async def _mcp_grant(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
+        """Egress MCP guard: the call the gate just let through gets a one-time proof the proxy will honour
+        (a script in the sandbox cannot mint one). No-op when the guard is off."""
+        sid = getattr(sess, "mcp_sid", "")
+        if sid and mcp_ctl.active(self.s):
+            await mcp_ctl.grant(self.s, sid, self.policy, tool, args)
 
     def _risky(self, sess: Session, cat: str, tool: str, what: str, how: str,
                safety: Optional[Dict[str, Any]] = None) -> None:
