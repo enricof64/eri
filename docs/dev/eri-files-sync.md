@@ -88,7 +88,7 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
 * **State outside the folder** (`--state-dir S` on every command). The database, status, lock, trash, uploads and observations
   live in `S`; the folder holds nothing of ours (no `.eri-root`, no `.eri-sync`; only a staged `name.eri-part` during a
   download). The folder is recognised by an identity record in `S` (`identity.json`: volume and inode): a deleted and
-  recreated folder, or a card mounted under the same name, is `root_missing` (exit 3, nothing deleted or uploaded) until a
+  recreated folder, or a card mounted under the same name, is `root_missing` (a guard against mount and replace mishaps: a file system may hand a folder made right after the deletion of another the same inode, which looks like the same folder) (exit 3, nothing deleted or uploaded) until a
   person runs `eri-sync rebind --dir D --state-dir S`. Rebind means "the folder as it is now is the truth": what is missing in it
   is then an ordinary local deletion. The trash is moved with a copy, a hash check and an unlink when `S` is on another volume.
   Without `--state-dir` the layout is exactly the old one (the Mac app reads `<folder>/.eri-sync/status.json`).
