@@ -262,10 +262,10 @@ def _as_assistant(system: str, assistant: str) -> str:
     return system.replace("You are ERI,", f"You are {assistant},", 1)  # speaker-name:allow
 
 
-def _persona(owner_name: str) -> str:
+def _persona(owner_name: str, assistant: str = "ERI") -> str:
     """The SAME secretary persona and rules as the WhatsApp channel (prompt.SECRETARY): one behaviour for strangers."""
     from . import prompt
-    return prompt.secretary_persona(owner_name, "e-mail address")
+    return prompt.secretary_persona(owner_name, "e-mail address", assistant)
 
 
 def _fallback(name: str, lang_fr: bool) -> str:
@@ -324,7 +324,7 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
                                      ensure_ascii=False))
     try:
         r = await job_models.chat("mail_autoreply", cfg["model"],
-                                  [{"role": "system", "content": _persona(cfg["owner_name"]) + "\n\n"
+                                  [{"role": "system", "content": _persona(cfg["owner_name"], speaker_name(cfg.get("owner"))) + "\n\n"
                                     + _as_assistant(localize(SYSTEM).format(name=cfg["owner_name"], me=me),
                                                                  speaker_name(cfg.get("owner")))},
                                    {"role": "user", "content": user}], 700)
