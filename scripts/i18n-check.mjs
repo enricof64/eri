@@ -113,13 +113,15 @@ for (const [lang, cfg] of Object.entries(config.languages)) {
 problems.hard = [...new Set(problems.hard)].sort();
 
 if (update) {
-  writeFileSync(BASELINE_FILE, serialize({ hard: problems.hard, soft: problems.soft }));
-  console.log(`baseline written: ${problems.hard.length} hard, soft ${JSON.stringify(problems.soft)}`);
+  // speaker-voice problems are never grandfathered: only `bare-eri` (not yet converted) is.
+  const keep = problems.hard.filter((p) => !p.startsWith('speaker-'));
+  writeFileSync(BASELINE_FILE, serialize({ hard: keep, soft: problems.soft }));
+  console.log(`baseline written: ${keep.length} hard, soft ${JSON.stringify(problems.soft)}`);
   process.exit(0);
 }
 
 const baseline = existsSync(BASELINE_FILE) && !strict ? readJson(BASELINE_FILE) : { hard: [], soft: { missing: 0, extra: 0, order: 0 } };
-const known = new Set(baseline.hard);
+const known = new Set(baseline.hard.filter((p) => !p.startsWith('speaker-')));
 const fresh = problems.hard.filter((p) => !known.has(p));
 const fixed = baseline.hard.filter((p) => !problems.hard.includes(p));
 const errs = [];
