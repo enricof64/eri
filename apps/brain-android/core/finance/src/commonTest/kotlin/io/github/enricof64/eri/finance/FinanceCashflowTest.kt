@@ -153,7 +153,7 @@ class FinanceCashflowTest {
     // ── what leaves the phone ──
 
     @Test fun theCashflowReadsAreAllowedAndNothingElseOfTheLayerIs() {
-        for (p in listOf("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast")) assertTrue(FinanceApi.allowed("cashflow/$p"), p)
+        for (p in listOf("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast", "allocation", "report")) assertTrue(FinanceApi.allowed("cashflow/$p"), p)
         for (bad in listOf("cashflow/write", "cashflow/../x", "cashflow/spendable/x", "cashflow/roles/a1", "cashflow/tax", "cashflow/")) assertTrue(!FinanceApi.allowed(bad), bad)
         assertTrue(FinanceApi.allowed("cashflow"))
     }
@@ -386,5 +386,103 @@ class FinanceCashflowTest {
         assertTrue(st("cashflow").cashflowLayerVisible())
         assertTrue(!st("cashflow").cashflowEditable())
         assertTrue(st("cashflow", "app_writes").cashflowEditable())
+    }
+
+    // ── CF8 and CF9: the Allocation and the monthly report ──
+
+    @Test fun theAllocationEditsSendExactlyTheKeysTheServersValidatorAccepts() {
+        val set = CashflowEdit.AllocationSet(listOf("food" to 17_050L, "eat" to 20_000L)).toArgs()
+        assertEquals(setOf("targets"), set.keys)                       // no month: only the current month has a pool
+        val rows = set["targets"] as kotlinx.serialization.json.JsonArray
+        assertTrue(rows.all { (it as JsonObject).keys == setOf("id", "target_cents") })
+        assertEquals("17050", ((rows[0] as JsonObject)["target_cents"] as JsonPrimitive).content)   // an integer, never 17050.0
+        assertTrue(CashflowEdit.AllocationReduce.toArgs().isEmpty())
+        assertTrue(listOf(CashflowEdit.AllocationSet(emptyList()), CashflowEdit.AllocationReduce).all { it.operation in FinanceApi.CASHFLOW_OPS })
+    }
+
+    @Test fun theDemoAllocationIsConsistentAndItsReductionNeverGoesBelowWhatIsSpent() = runTest {
+        val a = ready(repo.monthAllocation())
+        assertEquals(60_000L, a.poolCents)
+        assertEquals(a.flexible.sumOf { it.targetCents }, a.allocatedCents)
+        assertEquals(a.poolCents!! - a.allocatedCents, a.remainderCents)
+        assertEquals(500L, a.overCents)
+        val plan = a.reduceChoice()!!
+        assertTrue(plan.fits)
+        assertEquals(a.overCents, plan.preview.sumOf { it.targetCents - it.newCents })
+        for (p in plan.preview) assertTrue(p.newCents >= a.flexible.single { it.id == p.id }.spentCents)
+        assertTrue(a.editable() && a.hasSuggestion())
+        assertTrue(a.flexible.sumOf { it.suggestedCents!! } <= a.poolCents!!)
+    }
+
+    @Test fun anAllocationBodyAsTheServerSendsItParsesAndTheEnglishBannerSentenceIsIgnored() {
+        val body = """{"capability":"cashflow","unit":"cents","estimate":true,"month":"2026-12","current":true,"pool_cents":60000,"allocated_cents":60500,
+            "flexible":[{"id":"a","name":"Food","target_cents":50000,"spent_cents":1000,"available_cents":49000,"suggested_cents":45000},{"id":"b","name":"Fun","target_cents":10500,"spent_cents":0,"available_cents":10500,"suggested_cents":9000}],
+            "remainder_cents":-500,"unassigned_cents":0,"over_cents":500,"suggestion":{"scaled":true,"total_cents":54000,"applied":false},
+            "banner":{"text":"your allocation is 5.00 above your spendable month","over_cents":500,"choices":[
+              {"kind":"reduce_proportionally","operation":"allocation_reduce","fits":false,"unfit_cents":100,"preview":[{"id":"a","target_cents":50000,"new_cents":49800}]},
+              {"kind":"edit_by_hand","operation":"allocation_set"}]},"basis":"x"}"""
+        val a = BrainJson.decodeFromString(MonthAllocation.serializer(), body)
+        assertEquals(500L, a.overCents)
+        val plan = a.reduceChoice()!!
+        assertTrue(!plan.fits && plan.unfitCents == 100L && plan.preview.single().newCents == 49_800L)
+        // without a pool nothing is compared and nothing is offered
+        val none = BrainJson.decodeFromString(MonthAllocation.serializer(), """{"month":"2026-11","current":false,"pool_cents":null,"allocated_cents":0,"flexible":[],"remainder_cents":null,"over_cents":0,"banner":null}""")
+        assertNull(none.poolCents); assertNull(none.reduceChoice()); assertTrue(!none.editable() && !none.hasSuggestion())
+        // a positive remainder is fine: no reduction is offered
+        val slack = a.copy(poolCents = 90_000, overCents = 0, remainderCents = 29_500, unassignedCents = 29_500, banner = null)
+        assertNull(slack.reduceChoice())
+    }
+
+    @Test fun theDemoReportHasABestMonthThatIsNeverAPartialOne() = runTest {
+        val r = ready(repo.monthReport(12))
+        assertEquals(12, r.months.size)
+        assertEquals("2026-05", r.bestMonth!!.month)
+        assertEquals(r.months.single { it.month == "2026-05" }.keptCents, r.bestMonth!!.keptCents)
+        assertTrue(!r.months.first().full && r.months.last().current && !r.months.last().full)
+        assertTrue(r.months.all { it.keptCents == it.inCents - it.billsCents - it.spendingCents })
+        assertEquals(r.months.sumOf { m -> m.byEnvelope.sumOf { it.cents } }, r.donut.totalCents)
+        assertTrue(r.donut.parts.first().uncategorised())
+        assertEquals(11_400L, r.current()!!.setAsideCents)
+        // the set-aside is a plan: it is not subtracted from what was kept
+        assertEquals(r.current()!!.inCents - r.current()!!.billsCents - r.current()!!.spendingCents, r.current()!!.keptCents)
+        // a month with no income has no share, not a zero
+        val m = BrainJson.decodeFromString(ReportMonth.serializer(), """{"month":"2026-11","full":true,"in_cents":0,"bills_cents":0,"spending_cents":500,"kept_cents":-500,"recurring_share_bp":null,"by_envelope":[]}""")
+        assertNull(m.recurringShareBp); assertTrue(m.hasMovements())
+        assertNull(BrainJson.decodeFromString(MonthReport.serializer(), """{"months":[],"best_month":null}""").bestMonth)
+    }
+
+    @Test fun theControllerReadsTheAllocationOnlyWithTheEnvelopesAndEditsItInTwoSteps() = runTest {
+        val off = CashflowController(repo, this)
+        off.start(); advanceUntilIdle()
+        assertTrue(off.state.value.allocation.isHidden())              // no envelopes: the screen keeps the read-only card
+        assertIs<FinanceLoad.Ready<MonthReport>>(off.state.value.report)
+        off.stop()
+        val c = CashflowController(repo, this)
+        c.start(envelopes = true); advanceUntilIdle()
+        assertEquals(500L, ready(c.state.value.allocation).overCents)
+        c.propose(CashflowEdit.AllocationReduce); advanceUntilIdle()
+        assertEquals(500L, ready(c.state.value.allocation).overCents)       // a prepare writes nothing
+        c.confirm(); advanceUntilIdle()
+        val after = ready(c.state.value.allocation)
+        assertEquals(0L, after.overCents)
+        assertNull(after.reduceChoice())
+        c.propose(CashflowEdit.AllocationSet(listOf("gift" to 1_000L))); advanceUntilIdle()
+        c.confirm(); advanceUntilIdle()
+        assertEquals(1_000L, ready(c.state.value.allocation).flexible.single { it.id == "gift" }.targetCents)
+        c.stop()
+    }
+
+    @Test fun theReportWindowReadsOnlyTheReportAgain() = runTest {
+        val src = object : FinanceSource {
+            val asked = mutableListOf<Pair<String, Map<String, String>>>()
+            override suspend fun fetch(path: String, query: Map<String, String>): String { asked += path to query; return FinanceDemoSource().fetch(path, query) }
+        }
+        val c = CashflowController(FinanceRepository(src, "o", nowMs = { 0L }), this)
+        c.start(); advanceUntilIdle()
+        src.asked.clear()
+        c.setReportMonths(24); advanceUntilIdle()
+        assertEquals(listOf("cashflow/report" to mapOf("months" to "24")), src.asked)
+        assertEquals(24, c.state.value.reportMonths)
+        c.stop()
     }
 }

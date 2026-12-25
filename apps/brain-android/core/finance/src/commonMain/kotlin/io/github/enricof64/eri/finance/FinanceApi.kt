@@ -119,7 +119,7 @@ class FinanceApi(
         /** The cash-flow edits a screen may ask for: the same list as the proxy's `CASHFLOW_OPS` (it refuses anything else with 422). */
         val CASHFLOW_OPS: Set<String> = setOf(
             "role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set",
-            "reserve_set", "earmark_set", "goal_contribution_set", "debt_terms_set",
+            "reserve_set", "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce",
         )
 
         /** True for a path of the contract; an account id made only of dots (`.`, `..`) is refused so it can never climb a level. */
@@ -132,7 +132,7 @@ class FinanceApi(
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
             "^(status|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
-                "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast)|" +
+                "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report)|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )
 
