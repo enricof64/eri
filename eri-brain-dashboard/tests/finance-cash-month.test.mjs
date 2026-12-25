@@ -84,6 +84,7 @@ test('model: regularity groups the items by class with the evidence, names come 
   assert.equal(r.items.find(i => i.sid === 's-ins').label, 'Home insurance');
   assert.equal(r.items.find(i => i.sid === 's-power').driftBp, 620);
   assert.equal(regularityModel({}, null), null);
+  assert.equal(regularityModel({ regularity: [{ sid: 's1', class: 'regular', label: 'Streambox' }, { sid: 's2', class: 'regular' }] }, null).items.map(i => i.label).join('|'), 'Streambox|');   // the server names its own profiles
 });
 
 test('model: occurrences are cents, soonest first, with the actions each state allows; late and waiting ones are always shown', () => {

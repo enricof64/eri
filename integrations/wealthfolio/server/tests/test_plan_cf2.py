@@ -339,3 +339,14 @@ def test_the_flag_is_in_the_operator_guide_and_the_routes_are_not_in_the_public_
     guide = (Path(__file__).resolve().parents[4] / "docs" / "operate" / "finance-plan.md").read_text()
     assert "FINANCE_PLAN_CASHFLOW_RESERVES" in guide and "annual_mode" in guide
     assert flags.cashflow_part("RESERVES", {}) is False
+
+
+def test_every_regularity_profile_carries_a_name_even_for_a_monthly_stream():
+    """A monthly stream is a strict one: it is in neither `candidates` nor `irregular`, but its regularity profile is listed, and the screen needs its name."""
+    from datetime import timedelta
+    today = date(2026, 12, 20)
+    txs = [PlanTx(f"m{i}", date(2026, 12, 3) - timedelta(days=30 * i), -1299, "cur", "STREAMBOX MONTHLY") for i in range(8)]
+    q = run(CR.queue(MemorySubsStore(), "alice", txs, today))
+    assert q["regularity"], "the monthly stream has a profile"
+    assert all(r.get("label") for r in q["regularity"])
+    assert "STREAMBOX" in q["regularity"][0]["label"].upper()
