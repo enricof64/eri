@@ -142,4 +142,4 @@ at least 60 days of fallback) is an operator action, not a PR (§925.3, §932).
 
 ## 9. Out of scope here
 
-Tax reports, bookkeeping/VAT/payroll (Team editions), pending movements in totals, webhooks, any write into a legacy table.
+Tax **returns and filings**, bookkeeping/VAT/payroll (Team editions), pending movements in totals, webhooks, any write into a legacy table. (The tax *estimate* of ERI Fiscale, which projects what a person will owe, is built since: see `eri-finance-cashflow.md` and `eri-finance-engine.md`; it never files anything.)
