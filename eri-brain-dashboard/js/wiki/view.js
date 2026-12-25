@@ -15,6 +15,7 @@ import * as M from './model.js';
 import * as E from './md-edit.js';
 import { api, WikiError } from './host.js';
 import * as D from './dialogs.js';
+import { openShare } from './share.js';
 import { BASE } from '../chat/client.js';
 
 const TOOLS = [
@@ -219,6 +220,7 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
       html += '</div>';
     }
     html += `<div class="nw-side-foot"><button type="button" class="btn" data-act="new-wiki">${icon('add', { size: 16 })}${escHtml(t('nwiki.new_wiki'))}</button>`;
+    if (S.cur && S.cur.store === 'files' && !M.isReference(S.cur)) html += `<button type="button" class="btn" data-act="share-wiki">${icon('group', { size: 16 })}${escHtml(t('nwiki.share'))}</button>`;
     if (S.cur && !M.isReference(S.cur)) html += `<button type="button" class="btn" data-act="trash">${icon('delete', { size: 16 })}${escHtml(t('nwiki.trash'))}</button>`;
     return html + '</div>';
   }
@@ -883,7 +885,8 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
         pre.innerHTML = out.diff.split('\n').map(l => `<span class="${escHtml(l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '')}">${escHtml(l)}</span>`).join('\n');
       } else if (act === 'restore-version') {
         S.page = await api.restoreVersion(S.page.id, el2.dataset.vid); toast(t('nwiki.restored')); await openPage(S.page.id);
-      } else if (act === 'trash') { S.trash = await api.trash(S.cur.space, S.cur.slug); S.page = null; draw(); }
+      } else if (act === 'share-wiki') { await openShare(S.cur); await selectWiki(S.cur); draw(); }
+      else if (act === 'trash') { S.trash = await api.trash(S.cur.space, S.cur.slug); S.page = null; draw(); }
       else if (act === 'quick') await quickOpen();
       else if (act === 'purge-page') {
         if (!await D.askConfirm({ title: t('nwiki.confirm_purge', { title: el2.dataset.title }), message: t('nwiki.confirm_purge_note'), ok: t('nwiki.purge'), cancel: t('common.cancel'), danger: true })) return;

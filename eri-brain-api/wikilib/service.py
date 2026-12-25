@@ -167,8 +167,10 @@ class WikiService:
                  rag: Any = None,
                  siyuan: Optional[Callable[[str], List[Tuple[str, str]]]] = None,
                  siyuan_allowed: Optional[Callable[[Any], bool]] = None,
-                 max_pages: int = MAX_PAGES_PER_WIKI):
+                 max_pages: int = MAX_PAGES_PER_WIKI,
+                 shared: Any = None):
         self.vault, self.index, self.access = vault, index, access
+        self.shared = shared        # wikilib.share.SharedWikis: Files grants that make a Files-backed wiki visible (SPEC 1001, W3)
         self.clock = clock or (lambda: int(time.time()))
         self.ocr, self.semantic, self.daily_blocks = ocr, semantic, daily_blocks
         self.rag = rag                              # wikilib.rag.RagSync: the `wiki` source of the document RAG
@@ -201,11 +203,20 @@ class WikiService:
         return self.rag.search([rag_scope(s) or "" for s in self.access.spaces_of(act)], q, limit)
 
     # ── access helpers ───────────────────────────────────────────────────────
+    def _can(self, act, w: Dict[str, Any], *, write: bool = False) -> bool:
+        """The space rules, or (Files-backed wikis only) a Files grant on the wiki folder: the max of the two."""
+        if self.access.can(act, w["space"], w.get("project_id"), write=write):
+            return True
+        if self.shared is None or not (w.get("meta") or {}).get("store"):
+            return False
+        role = self.shared.role(act, w["space"], w["slug"])
+        return role == "write" or (role == "read" and not write)
+
     def _wiki(self, act, space: str, slug: str, *, write: bool = False) -> Dict[str, Any]:
         w = self.index.get_wiki(space, slug)
-        if not w or not self.access.can(act, space, w.get("project_id")):
+        if not w or not self._can(act, w):
             raise WikiError(404, "wiki.not_found", "wiki not found")
-        if write and not self.access.can(act, space, w.get("project_id"), write=True):
+        if write and not self._can(act, w, write=True):
             raise WikiError(403, "wiki.forbidden", "you can read this wiki but not change it")
         return w
 
@@ -221,14 +232,22 @@ class WikiService:
         spaces = self.access.spaces_of(act)
         if space is not None:
             spaces = [s for s in spaces if s == space]
-        return [w for w in self.index.list_wikis(spaces) if self.access.can(act, w["space"], w.get("project_id"))]
+        out = [w for w in self.index.list_wikis(spaces) if self.access.can(act, w["space"], w.get("project_id"))]
+        if self.shared is not None:
+            have = {(w["space"], w["slug"]) for w in out}
+            for sp_, slug_ in self.shared.granted(act):
+                w = self.index.get_wiki(sp_, slug_)
+                if w and (sp_, slug_) not in have and (space is None or sp_ == space) and self._can(act, w):
+                    out.append(w)
+        return out
 
     # ── wikis ────────────────────────────────────────────────────────────────
     def _wiki_public(self, act, w: Dict[str, Any]) -> Dict[str, Any]:
         n = len(self.index.list_pages(w["space"], w["slug"]))
         return {"space": w["space"], "slug": w["slug"], "title": w["title"], "kind": w["kind"], "icon": w["icon"],
                 "graph": w["graph"], "project_id": w.get("project_id"), "pages": n,
-                "writable": self.access.can(act, w["space"], w.get("project_id"), write=True)}
+                "writable": self._can(act, w, write=True),
+                "store": "files" if (w.get("meta") or {}).get("store") else "vault"}
 
     def list_wikis(self, act) -> List[Dict[str, Any]]:
         return [self._wiki_public(act, w) for w in self._readable_wikis(act)]
@@ -928,7 +947,7 @@ class WikiService:
         k = (row["space"], row["wiki"])
         if k not in cache:
             w = self.index.get_wiki(*k)
-            cache[k] = bool(w and self.access.can(act, row["space"], w.get("project_id")))
+            cache[k] = bool(w and self._can(act, w))
         return cache[k]
 
     def backlinks(self, act, pid: str) -> List[Dict[str, Any]]:

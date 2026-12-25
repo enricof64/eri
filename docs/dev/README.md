@@ -17,7 +17,7 @@ pages assume you have read it.
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
 | [eri-finance-app.md](eri-finance-app.md) | work on the ERI Finance mobile app: modules, demo mode, privacy, roadmap tied to the server slices |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
-| [wiki-in-files.md](wiki-in-files.md) | move a wiki into ERI Files (per-wiki store record, the move tool and its rollback) |
+| [wiki-in-files.md](wiki-in-files.md) | move a wiki into ERI Files (per-wiki store record, the move tool and its rollback) and share it |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
 | [ui-parity-web-vs-app.md](ui-parity-web-vs-app.md) | see what the web chat and agent screens have that the apps lack (and the reverse), with priorities |
 | [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
