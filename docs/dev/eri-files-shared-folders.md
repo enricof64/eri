@@ -178,6 +178,11 @@ refused: an old engine that ignored `--direction upload-only` would sync the Des
 (**detection unverified on a Mac**: the folder resolves into the system's cloud container or holds its placeholders), a folder that cannot be read (the
 system's privacy prompt was refused), and one that overlaps another synced folder. Nothing deletes or moves a local file.
 
+E12 (Mac shell): a «Filed for you» page lists what the filing assistant moved, from `GET /v1/filing/log`, with one-tap `POST /v1/filing/log/{id}/undo`
+(the routes of SPEC §999, PR 499). Those rows carry ids, evidence codes and states and **no names on purpose**, so the list says «a file» and the space it went to
+until a route that returns names exists (the client already reads `name_to`, `name_from` and `folder_to` when a server sends them). It needs the person's ERI
+sign-in: a device token is the Files server's own credential and is never sent to brain-assist. The phone shell and the names route are still to do.
+
 E9 is the only one that touches an engine invariant; it goes through the simulation (1,000,000 seeds, strict) before anything ships.
 E1, E2, E3 and E5 are the **minimum** for Downloads on the Mac; adding E7 gives the phone.
 
