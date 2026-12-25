@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """The second producers (finance, brain) and the read-only adapters (mail attachment, Paperless, photo) of ERI Share.
 
 Same fake Files server as `test_artifact_share.py`. Every name, number and id is invented. The sources are stubbed at their seams
