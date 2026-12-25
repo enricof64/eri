@@ -1,5 +1,5 @@
 /* Permission texts of ERI Chat (English variant; the Info.plist / build settings hold the same text as the default). */
-"NSMicrophoneUsageDescription" = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
+"NSMicrophoneUsageDescription" = "ERI Chat listens when you talk to your assistant in a voice conversation, and when you dictate a message.";
 "NSCameraUsageDescription" = "ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.";
 "NSLocationWhenInUseUsageDescription" = "ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
 "NSFaceIDUsageDescription" = "ERI Chat uses Face ID to confirm that it is you before approving an action that ERI Code asks about.";
