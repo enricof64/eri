@@ -187,7 +187,10 @@ pub fn pull(ix: &Index, t: &mut dyn Transport, dir: &Path, o: &Opts) -> Result<R
         .filter(|(id, _, _)| !wanted.contains(id))
         .collect();
     let tracked_total = ix.local_all().len();
-    if gone.len() * 5 > tracked_total && gone.len() > 50 && !o.confirm_mass_delete {
+    // an empty list for a mirror that holds files is what an outage or a wrong scope looks like: it never wipes, however small
+    let empty_list = wanted.is_empty() && tracked_total > 0;
+    if ((gone.len() * 5 > tracked_total && gone.len() > 50) || empty_list) && !o.confirm_mass_delete
+    {
         rep.guard = Some(format!(
             "{} of {tracked_total} mirrored files are gone on the server: nothing removed, run again with --confirm-mass-delete",
             gone.len()
