@@ -4,7 +4,7 @@
 //! happens to changes elsewhere in the space. Invented names only.
 
 use eri_sync_core::engine::{Engine, EngineCfg, Env, RoundReport};
-use eri_sync_core::plan::PlanCfg;
+use eri_sync_core::plan::{Direction, PlanCfg};
 use eri_sync_core::rooted::Rooted;
 use eri_sync_core::sim::memfs::MemFs;
 use eri_sync_core::sim::model::{ModelHandle, ModelServer};
@@ -261,4 +261,89 @@ fn the_synced_folder_itself_deleted_ends_the_sync_and_deletes_nothing() {
     let r = w.sync();
     assert!(r.revoked, "{r:?}");
     assert_eq!(w.files().len(), 3, "nothing local was deleted");
+}
+
+fn dir_cfg(d: Direction) -> PlanCfg {
+    PlanCfg {
+        direction: d,
+        ..PlanCfg::default()
+    }
+}
+
+#[test]
+fn upload_only_is_a_mirror_nothing_comes_back_and_nothing_here_is_touched() {
+    let mut w = world(3, dir_cfg(Direction::UploadOnly)); // the server already holds f0..f2
+    w.fs.user_write("mine.txt", b"desktop file");
+    w.fs.user_mkdir("docs");
+    w.fs.user_write("docs/a.txt", b"a");
+    let r = w.sync();
+    assert!(r.quiet, "{r:?}");
+    assert_eq!(
+        w.files(),
+        ["docs/a.txt", "mine.txt"],
+        "nothing was brought down"
+    );
+    assert!(w.srv.borrow().lookup("Downloads/mine.txt").is_some());
+    assert!(w.srv.borrow().lookup("Downloads/docs/a.txt").is_some());
+    // an edit and a rename here go up
+    w.fs.user_write("mine.txt", b"edited");
+    w.fs.user_rename("docs", "papers");
+    assert!(w.sync().quiet);
+    assert!(w.srv.borrow().lookup("Downloads/papers/a.txt").is_some());
+    // somebody changes and deletes things on the server: this folder is not touched
+    put(&w.srv, "Downloads/theirs.txt", b"theirs");
+    w.srv
+        .borrow_mut()
+        .do_delete("", "Downloads/papers/a.txt", None, None, false)
+        .unwrap();
+    assert!(w.sync().quiet);
+    assert_eq!(w.files(), ["mine.txt", "papers/a.txt"]);
+    assert_eq!(w.fs.nodes["mine.txt"].data, b"edited");
+    // a deletion here is a deletion of the mirror
+    w.fs.user_delete("mine.txt");
+    assert!(w.sync().quiet);
+    assert!(w.srv.borrow().lookup("Downloads/mine.txt").is_none());
+}
+
+#[test]
+fn download_only_is_a_read_only_copy_nothing_is_sent() {
+    let mut w = world(3, dir_cfg(Direction::DownloadOnly));
+    assert!(w.sync().quiet);
+    assert_eq!(w.files(), ["f0.pdf", "f1.pdf", "f2.pdf"]);
+    // what happens here stays here
+    w.fs.user_write("mine.txt", b"local only");
+    w.fs.user_write("f0.pdf", b"my annotation");
+    w.fs.user_delete("f1.pdf");
+    assert!(w.sync().quiet);
+    assert!(w.srv.borrow().lookup("Downloads/mine.txt").is_none());
+    assert!(
+        w.srv.borrow().lookup("Downloads/f1.pdf").is_some(),
+        "no deletion is sent"
+    );
+    assert_eq!(
+        w.srv.borrow().tree()["Downloads/f0.pdf"].1,
+        Some(Hash::of(b"file 0"))
+    );
+    // what happens on the server comes down, deletions too (through the sync trash)
+    put(&w.srv, "Downloads/new.pdf", b"new on the server");
+    w.srv
+        .borrow_mut()
+        .do_delete("", "Downloads/f2.pdf", None, None, false)
+        .unwrap();
+    assert!(w.sync().quiet);
+    assert!(w.files().contains(&"new.pdf".to_owned()));
+    assert!(!w.files().contains(&"f2.pdf".to_owned()));
+    assert!(w.fs.trash.iter().any(|(p, _)| p == "f2.pdf"));
+}
+
+#[test]
+fn the_direction_words_round_trip() {
+    for d in [
+        Direction::TwoWay,
+        Direction::UploadOnly,
+        Direction::DownloadOnly,
+    ] {
+        assert_eq!(Direction::parse(d.as_str()), Some(d));
+    }
+    assert_eq!(Direction::parse("sideways"), None);
 }
