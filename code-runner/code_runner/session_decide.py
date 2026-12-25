@@ -49,6 +49,19 @@ class DecideMixin:
         if tool in engines.SECRET_TOOLS:
             # their own request/answer (`eri.secret`) does the asking (the person's card, the phone approval of the command)
             return {"allow": True} if self.s.project_secrets else {"allow": False, "reason": "project secrets are off."}
+        if self.host_allowed(sess) and self.policy.reaches_web(tool, args):
+            # a session with the server's tools on must not browse: text from the web or from a third-party MCP server could carry an
+            # injection into a session that can act as root. Full-auto asks nothing, so there it is refused; in the other modes
+            # EVERY such call is a phone tap (never automatic, never remembered for the session).
+            if modes.code_mode_of(sess) == "full_auto":
+                return {"allow": False, "reason": "Web and third-party MCP tools are off while Full-auto has the server's tools on "
+                                                  "(an injected page could steer a session that asks nothing). Do not retry it; "
+                                                  "tell the owner, who can switch to Classic or Semi-auto or turn the server tools off."}
+            summary = summarize_args(tool, args) or tool
+            approved, _rid, why = await self._ask_owner(sess, tool, "web/third-party content while the server's tools are on",
+                                                        summary, category=asklist.EXFIL_UNKNOWN)
+            if not approved:
+                return {"allow": False, "reason": self.refused_text(why, "Not approved by the owner. Do not retry it.")}
         d = self.policy.decide(tool, args, private_read=self._guard_on(sess, tool, args))
         # `git add` / `git commit` of a worktree session: performed by the runner
         # (the sandbox cannot write the main repository's git dir). The command
