@@ -27,12 +27,12 @@ class SyncStore(private val prefs: SyncPrefs) {
     fun folder(): SyncFolder? = prefs.get(FOLDER)?.let { t ->
         runCatching {
             val o = Json.parseToJsonElement(t).jsonObject
-            SyncFolder(o.str("dir"), o.str("space"), o.str("device"))
+            SyncFolder(o.str("dir"), o.str("space"), o.str("device"), o.str("profile"))
         }.getOrNull()?.takeIf { it.dir.isNotEmpty() && it.space.isNotEmpty() }
     }
 
     fun save(f: SyncFolder, adopt: Boolean) {
-        prefs.put(FOLDER, buildJsonObject { put("dir", f.dir); put("space", f.space); put("device", f.device) }.toString())
+        prefs.put(FOLDER, buildJsonObject { put("dir", f.dir); put("space", f.space); put("device", f.device); put("profile", f.profileId) }.toString())
         prefs.put(ADOPT, adopt.toString())
     }
 

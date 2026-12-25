@@ -15,7 +15,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
 
 /** One folder of the phone paired with one space of ERI Files (spec 1000.8). The token is NOT here: it stays in the profile store. */
-data class SyncFolder(val dir: String, val space: String, val device: String)
+/** [profileId]: the profile whose server the folder is paired with; a switch of the active profile never repoints a folder. */
+data class SyncFolder(val dir: String, val space: String, val device: String, val profileId: String = "")
 
 /** What the person chose for the sync folder (spec 1000.2, screen 9). Wi-Fi only is the default; nothing else is on by default. */
 data class SyncSettings(val wifiOnly: Boolean = true, val chargingOnly: Boolean = false)
@@ -75,6 +76,8 @@ data class PassResult(
     val converged: Boolean,
     /** Files waiting for a person. */
     val quarantined: Int = 0,
+    /** Files that were in the folder before sync began and the person chose not to send: kept here, never sent, never deleted. */
+    val kept: Int = 0,
     /** Files the engine will not touch (a name that cannot exist here). */
     val blocked: Int = 0,
     val errorCode: String? = null,
@@ -96,10 +99,14 @@ data class PassResult(
             }
             val status = root["status"] as? JsonObject
             fun count(k: String) = (status?.get(k) as? JsonArray)?.size ?: 0
+            // the engine's word for «present before the history began, not sent»: not a problem, so not «needs you»
+            val held = (status?.get("quarantined") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val kept = held.count { it["why"]?.jsonPrimitive?.contentOrNull == "no_sync_history" }
             return PassResult(
                 state = SyncState.fromWire(status?.get("state")?.jsonPrimitive?.contentOrNull),
                 converged = root["converged"]?.jsonPrimitive?.booleanOrNull ?: (status?.get("state")?.jsonPrimitive?.contentOrNull == "idle"),
-                quarantined = count("quarantined"),
+                quarantined = held.size - kept,
+                kept = kept,
                 blocked = count("blocked"),
                 lastInStep = (status?.get("last_in_step") as? JsonPrimitive)?.contentOrNull?.toLongOrNull(),
             )

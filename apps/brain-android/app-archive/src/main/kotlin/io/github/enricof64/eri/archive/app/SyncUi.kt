@@ -76,7 +76,10 @@ internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit) {
                 Button(setup, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_setup_open)) }
             } else {
                 Text(stringResource(R.string.sync_folder_line, folder.dir.substringAfterLast('/'), folder.space), style = MaterialTheme.typography.titleMedium)
-                result?.let { Text(stringResource(stateText(it)), style = MaterialTheme.typography.bodyMedium) }
+                result?.let {
+                    Text(stringResource(stateText(it)), style = MaterialTheme.typography.bodyMedium)
+                    if (it.kept > 0) Text(stringResource(R.string.sync_kept, it.kept), style = MaterialTheme.typography.bodyMedium)
+                }
                 Button({ SyncWorker.now(ctx, app.sync.settings()); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_now)) }
                 OutlinedButton({ SyncWorker.cancel(ctx); app.sync.remove(); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_remove)) }
                 Text(stringResource(R.string.sync_remove_note), style = MaterialTheme.typography.bodySmall)
@@ -126,7 +129,7 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
                 fun start(adopt: Boolean) {
                     val settings = SyncSettings(wifiOnly, charging)
                     val device = Build.MODEL.orEmpty().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "phone" }
-                    app.sync.save(SyncFolder(dir, sp.name, device), adopt)
+                    app.sync.save(SyncFolder(dir, sp.name, device, active!!.id), adopt)
                     app.sync.saveSettings(settings)
                     SyncWorker.schedule(ctx, settings)
                     SyncWorker.now(ctx, settings)

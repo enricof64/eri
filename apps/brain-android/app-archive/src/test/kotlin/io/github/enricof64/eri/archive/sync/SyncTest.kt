@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SyncTest {
-    private val folder = SyncFolder("/storage/emulated/0/Download", "alice-downloads", "alice-phone")
+    private val folder = SyncFolder("/storage/emulated/0/Download", "alice-downloads", "alice-phone", "profile-1")
 
     private class FakeEngine(var answer: String, override val available: Boolean = true) : SyncEngine {
         var lastConfig: String? = null
@@ -44,6 +44,12 @@ class SyncTest {
         assertEquals(1, r.quarantined)
         assertEquals(1700000000L, r.lastInStep)
         assertFalse(r.retry)
+    }
+
+    @Test fun filesKeptAsideAtTheStartAreNotFilesThatNeedYou() {
+        val r = PassResult.parse("""{"ok":true,"converged":true,"status":{"state":"idle","quarantined":[{"path":"old-invoice-alice.pdf","why":"no_sync_history"},{"path":"x.txt","why":"deleted_on_server"}]}}""")
+        assertEquals(1, r.kept)
+        assertEquals(1, r.quarantined)
     }
 
     @Test fun waitingAndOfflineAskForAnotherPassAndNeedsConfirmationDoesNot() {

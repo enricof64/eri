@@ -80,4 +80,5 @@
     <string name="sync_confirm_send">Manda anche questi file</string>
     <string name="sync_confirm_keep">Non mandarli, solo i nuovi</string>
     <string name="sync_confirm_keep_note">I file già presenti restano dove sono in ogni caso. La prima sincronizzazione non cancella nulla sul telefono.</string>
+    <string name="sync_kept">%1$d file che c\'erano prima sono stati lasciati dove sono e non inviati.</string>
 </resources>

@@ -29,7 +29,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext.archiveContainer
         val store = SyncStore(AndroidSyncPrefs(applicationContext))
         val folder = store.folder() ?: return Result.success()
-        val profile = app.profiles.state.value.active ?: return Result.success()
+        // the profile the folder was paired with, not whichever is active now: a switch of profile must not repoint the folder
+        val profile = app.profiles.state.value.profiles.firstOrNull { it.id == folder.profileId } ?: return Result.success()
         val url = FilesEndpoint.resolve(profile) ?: return Result.success()
         val token = app.profiles.token(profile.id).orEmpty()
         // only a pasted device token lives long enough for a background pass: the shared sign-in's session is short and is not renewed here

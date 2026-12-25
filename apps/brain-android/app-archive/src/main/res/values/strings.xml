@@ -81,4 +81,5 @@
     <string name="sync_confirm_send">Send these files too</string>
     <string name="sync_confirm_keep">Do not send them, only new ones</string>
     <string name="sync_confirm_keep_note">The files already here stay where they are either way. Nothing on the phone is deleted by the first sync.</string>
+    <string name="sync_kept">%1$d files that were here before were kept and not sent.</string>
 </resources>
