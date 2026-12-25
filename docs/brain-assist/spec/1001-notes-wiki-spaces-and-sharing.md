@@ -227,11 +227,16 @@ Nothing moves until the owner says so, and each step has a rollback. **No produc
 
 **Gap list** (everything above «exists» is missing): project storage refs (S1); a project-members projection (S2, P1); file-level grants (F2); batch visibility (F3); `purpose` in a Files space (F1); a `FilesVault` (W1); a notes provider on files (N1); a Share sheet shared by the three areas (W3, N3); the exclusion unification (X1); personal-project members (Q2).
 
-### 1001.12 Open questions for the owner
+### 1001.12 Decisions of the owner (2026-12-25)
 
-1. **Authority (D7).** (a) project membership writes derived Files grants (recommended), or (b) the Files server reads project membership (single authority, big change). Everything in 1001.4 follows this.
-2. **Personal projects have no members.** Share a personal project's notes with the partner as «the `family` scope» only, or give personal-space projects a real member list (a new rule against the spaces design, §1)? Recommended: the first, a one-time choice of people per project stored as the project's own share list (S2/P1 can carry it) without reopening the spaces model.
-3. **Where a work space's notes and wiki live**: one notes space per work scope (recommended: the space's own, like §989) or only the person's `notes` space with project folders shared out?
-4. **A single note share** needs file-level grants in the Files server (F2). Accept that Rust change, or accept the fallback «a shared note moves into a folder `Shared/<name>`»?
-5. **Notes ids**: keep the integer id in `eri_id` (recommended, phones do not drop notes) or renumber with the Nextcloud-style migration?
-6. **Wiki first or notes first?** Recommended: wiki (already files), then notes (the large one).
+All six questions are closed; they are binding and the sections above are read through them.
+
+1. **Authority (D7): option (a).** Project membership writes derived Files grants (`granted_by = 'project:<pr_id>'`); the pure planner is `brain_core/scopes/project_storage.py`.
+2. **Personal projects are shared through a project list.** A personal-space project has no `brain_project_members` (its space has only its owner). Its people are a **project list**: a small per-project list of
+   `{scope, role}` (a person, or the `family` scope) kept by the project, with the same four roles as a work project. The reconciler reads the list exactly like the member table (`members` argument of `plan`), so
+   nothing in the Files side differs. The list is edited in the same «Condividi» sheet («Add a person» on a project); it does not make the personal space shared, and a person on the list sees only this project.
+3. **One storage space per scope, not per project.** A person has one notes space and one wiki space (their scope); a work scope has its own notes space and wiki space (`w-xxxxxxxx`, like §989). Projects are
+   **folders** `Projects/<slug>/` inside the scope's space (1001.3), never spaces of their own. The `notes_ref` / `wiki_ref` of a project always point at a folder of its scope's space.
+4. **File-level grants in the Files server: accepted.** A grant on a single file is allowed (role `read` or `write`, never `admin`); everything else is the existing engine (maximum over the ancestors, 404 outside, immediate revocation). Slice F1.
+5. **`eri_id` is kept** (no renumbering: phones do not drop notes).
+6. **Wiki and notes proceed in parallel** (W1-W3, N1-N3, with F1-F3 and P1-P2 as needed).
