@@ -34,8 +34,8 @@ duplicate that work. Paths are under `integrations/*/server/finance_agent/` unle
 | Plan write trust (`via`, `rev`) | yes (PR #446 merged): `rev` required, `via=card` needs the signed proof | | `test_plan_*` | replay and stale revision are pinned in `test_finance_gaps_pins.py` |
 | Family view (SPEC 917/920) | yes | `FINANCE_VIEW_ENABLED` | `test_finance_household*` | |
 | Beni (assets, 922) and participations (926) | yes | `FINANCE_ASSETS_ENABLED`, `FINANCE_ENTITIES_ENABLED` | `test_finance_asset_tools`, `test_finance_entity_tools` | |
-| Raw ledger (925) | yes, append-only | `FINANCE_RAW_ENABLED` | `rawledger` tests | an approved purchase or sale never touches it (pinned, gap 2) |
-| Agent records purchases and sales | yes: `finance_activity_create/supersede` write the native activity store behind a card | `FINANCE_PORTFOLIO_ENABLED` + `FINANCE_WRITES_ENABLED` | `test_finance_portfolio_tools.py` | linking a bank outflow to a purchase (`security_link`) and `sale_match` are screens only on purpose (`_no_agent`) |
+| Raw ledger (925) | yes, append-only | `FINANCE_RAW_ENABLED` | `test_raw_pg_real.py`, `test_finance_gaps_pins.py` | an approved purchase or sale never touches it (pinned, gap 2) |
+| Agent records purchases and sales | yes: `finance_activity_create/supersede` write the native activity store behind a card | `FINANCE_PORTFOLIO_ENABLED` + `FINANCE_WRITES_ENABLED` | `test_finance_portfolio_tools.py`, `test_portfolio_store_entry.py` | linking a bank outflow to a purchase (`security_link`) and `sale_match` are screens only on purpose (`_no_agent`) |
 | Plan schema on a real Postgres in CI | yes, `tests-realdb` runs it with the plan flags | | `realdb.yml` | the `*_live_pg.py` files still skip without a DSN |
 
 ## Gaps, ranked by value

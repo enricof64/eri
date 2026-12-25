@@ -66,3 +66,24 @@ def test_replaying_an_approved_write_never_applies_it_twice(cf):
     assert first.status_code == 200
     assert again.status_code in (200, 409)                  # idempotent or refused as stale, never an error that leaves a half state
     assert c.get(P + "/cashflow/reserves").json()["reserves"] == []
+
+
+# ── the agent's purchases and sales never reach the raw ledger ───────────────────────────────────────────────────
+
+def test_the_activity_entry_path_has_no_way_to_write_the_raw_ledger():
+    """An approved purchase or sale (`finance_activity_create/supersede`) is written to the person's own activity store. Nothing it imports can reach
+    the append-only raw ledger or its importers: the guarantee is structural, so a new import in these modules fails here first."""
+    import ast
+    from pathlib import Path
+    base = Path(__file__).resolve().parents[1] / "finance_agent" / "native" / "portfolio"
+    banned = ("rawledger", "rawdb", "rawimport", "rawsync", "rawmigrate", "rawswitch", "rawmap", "rawcrypto")
+    for name in ("entry.py", "store.py", "lots.py", "matching.py", "recompute.py"):
+        tree = ast.parse((base / name).read_text())
+        mods = []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom):
+                mods.append((n.module or "") + " " + " ".join(a.name for a in n.names))
+            elif isinstance(n, ast.Import):
+                mods.append(" ".join(a.name for a in n.names))
+        hit = [m for m in mods if any(b in m for b in banned)]
+        assert not hit, f"{name} imports the raw ledger: {hit}"
