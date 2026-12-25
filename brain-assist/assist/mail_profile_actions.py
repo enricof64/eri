@@ -138,10 +138,17 @@ class NoArchive:
         return None                       # no documents adapter configured: nothing is stored
 
 
+def _filing_archive() -> Any:
+    """SPEC §999.3 `eri_mailbox`: the filing assistant's sink. While `FILING_MODE` is off (or the person has not turned the filer on) it answers `None`,
+    exactly what `NoArchive` did, so the profile job does not change until the filer is switched on."""
+    from .filing.adapters import FilingArchiveSink
+    return FilingArchiveSink()
+
+
 @dataclass
 class Sinks:
     tasks: Any = field(default_factory=TicketTaskSink)
-    archive: Any = field(default_factory=NoArchive)
+    archive: Any = field(default_factory=_filing_archive)
 
 
 # ── execution ──────────────────────────────────────────────────────────────────────────────────────────────────────

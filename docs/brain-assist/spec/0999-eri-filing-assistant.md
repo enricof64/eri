@@ -663,3 +663,23 @@ Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both 
 
 Not in this slice: the chat/voice layer that recognises the stop phrase and asks the one-line confirmation (the route and the matcher exist); the apps' session screens;
 the `import_backlog` group of the session; the cross-space router; the live member list; production wiring of the Files docs index for the neighbours signal.
+
+
+### 999.19 Slice 5 as built: the remaining sources, the backlog lane, the chat stop (2026-12-25, branch `feat/filing-adapters`, stacked on `feat/filing-digest`)
+
+All behind the filer's flags (`FILING_MODE` off by default); `FILING_CHAT_EXPORT` (off) registers one chat tool. Operator view: `docs/operate/filing-assistant.md`.
+
+- **`filing/adapters.py`, `eri_mailbox`**: `FilingArchiveSink` is the default `Sinks.archive` of the mail profile job (`mail_profile_actions`). The allow-list, the trusted
+  list and the owner's confirmation of §845 are untouched and still decide WHO reaches the sink; the sink turns the file into a card, `source_ref` = `mailbox NUL message NUL sha256`
+  (ids, never a name). `fetch_eri_mailbox` runs the attachment gate again and refuses a different sha256, an unscanned file and a mailbox that is not an assistant mailbox.
+  `SRC.outside(source)` generalises «not in Files yet» from `mail_attachment` (three one-line hooks in `proposer` and `cards`).
+- **`chat_export`**: a chat attachment lives ten minutes, a card may be answered tomorrow, so the file is first SAVED (create-only, a taken name is numbered) into the
+  `inbox` folder of the person's own space and from then on is a Files item the watcher proposes, labelled `chat_export` (the mark is the item id in the card store's per-person state).
+- **`filing/backlog.py`, `import_backlog`**: its own SQLite file (`filing_backlog.sqlite`), so cards, the session's singles and the weekly offer never see it. Folders dropped in `To sort`
+  and an import burst are marked and STICKY. The session takes at most one folder-level step (`kind: "backlog"`, id `b:<space>:<uid>`), proposed by layer 1 only inside the folder's
+  own space with a lower bar than a card (two words of a folder's purpose in its name) because the person's yes is the authority; the yes needs the fingerprint the step carried.
+- **`filing/chat.py`, the kill switch in chat and voice**: code at the start of the turn (`orchestration.turn._filing_stop`), not a model tool, so it cannot depend on the model.
+  The stop phrase gets one line and a Yes/No (`confirm`), the next message decides, an unrelated message forgets the question. Same function as the route (`session_routes.stop_now`).
+
+Not in this slice: the apps' screens (separate PRs), the cross-space router, the live member list, the migration mapping screen.
+

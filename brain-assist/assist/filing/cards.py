@@ -103,7 +103,7 @@ class CardStore:
                        "blocked": [_scored_json(s) for s in dec.blocked_shared]}
             c.execute("INSERT INTO card(id,person,ts,day,state,source,source_ref,item_uid,space_from,content_hash,nonce,domain,doc_type,correspondent_key,"
                       "confidence,evidence,must_ask,sensitive,space_to,folder_to,auto_space,auto_folder,payload,born_open) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                      (cid, person, int(t), today, state, item.source, item.uid if item.source == "mail_attachment" else "", key, item.space_from,
+                      (cid, person, int(t), today, state, item.source, item.uid if item.source in D.OUTSIDE_SOURCES else "", key, item.space_from,
                        item.content_hash, secrets.token_urlsafe(12), item.domain, item.doc_type, _hash(corr), float(dec.confidence),
                        json.dumps(dec.evidence), json.dumps(dec.must_ask), json.dumps(dec.sensitive), top.space, top.uid,
                        auto.space if auto else None, auto.uid if auto else None, self.log.seal(person, cid, json.dumps(payload)), int(state == "open")))

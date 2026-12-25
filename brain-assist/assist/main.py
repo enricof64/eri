@@ -81,7 +81,7 @@ from .approval_policy_settings import router as approval_policy_router
 from .filing.routes import router as filing_router
 from .filing.cards_routes import router as filing_cards_router
 from .filing.session_routes import router as filing_session_router
-from .filing import custodian as _filing_custodian
+from .filing import custodian as _filing_custodian, adapters as _filing_adapters
 from .safety_settings import router as safety_router
 from .search_gateway_admin import router as search_gateway_router
 from .agents.notes_routes import router as agent_notes_router
@@ -423,6 +423,8 @@ app.include_router(filing_cards_router)
 app.include_router(filing_session_router)
 if _filing_custodian.enabled():            # the Files custodian's tools (SPEC §999.9b): FILING_CUSTODIAN, off by default
     _filing_custodian.register_tools()
+if _filing_adapters.chat_enabled():            # «keep this chat file in ERI Files» (SPEC §999.3 chat_export): FILING_CHAT_EXPORT, off by default
+    _filing_adapters.register_tools()
 app.include_router(filing_router)            # the filing assistant: settings + space policy (SPEC §999), FILING_MODE off by default; BEFORE `/v1/app/settings/{…}`
 app.include_router(search_gateway_router)   # ERI Search settings (administrator, off unless configured)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
