@@ -65,6 +65,16 @@ def _error(r: httpx.Response) -> ProviderError:
     return ProviderError("upstream", s)
 
 
+def _assoc(d: Dict[str, Any]) -> Optional[str]:
+    v = str(d.get("author_association") or "").strip().upper()
+    return v[:30] or None
+
+
+def _utype(d: Dict[str, Any]) -> Optional[str]:
+    v = str((d.get("user") or {}).get("type") or "").strip()
+    return v[:30] or None
+
+
 def _issue(d: Dict[str, Any]) -> RemoteIssue:
     try:
         return RemoteIssue(
@@ -78,7 +88,8 @@ def _issue(d: Dict[str, Any]) -> RemoteIssue:
             author=str((d.get("user") or {}).get("login") or ""),
             created_at=d.get("created_at"), updated_at=d.get("updated_at"),
             closed_at=d.get("closed_at"), comments=int(d.get("comments") or 0),
-            is_pull_request="pull_request" in d)
+            is_pull_request="pull_request" in d,
+            author_association=_assoc(d), author_type=_utype(d))
     except (KeyError, TypeError, ValueError):
         raise ProviderError("bad_answer")
 
@@ -91,7 +102,8 @@ def _comment(d: Dict[str, Any]) -> Optional[RemoteComment]:
     return RemoteComment(remote_id=str(d.get("id") or d.get("node_id")), issue_number=int(m.group(1)),
                          author=str((d.get("user") or {}).get("login") or ""),
                          body=str(d.get("body") or ""), created_at=d.get("created_at"),
-                         updated_at=d.get("updated_at"))
+                         updated_at=d.get("updated_at"),
+                         author_association=_assoc(d), author_type=_utype(d))
 
 
 class GitHubProvider:

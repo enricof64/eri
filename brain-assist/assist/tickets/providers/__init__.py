@@ -73,6 +73,10 @@ class RemoteIssue:
     closed_at: Optional[str] = None
     comments: int = 0
     is_pull_request: bool = False
+    #: the forge's relation of the author to the repo (GitHub ``author_association``) and the
+    #: kind of account (``User`` / ``Bot``): the sync's trust gate reads them (SECURITY.md)
+    author_association: Optional[str] = None
+    author_type: Optional[str] = None
 
     def as_payload(self) -> Dict[str, Any]:
         """The body of eri-brain-api's ``/v1/internal/tickets/sync/apply`` `issue`."""
@@ -80,7 +84,8 @@ class RemoteIssue:
                 "title": self.title, "body": self.body, "state": self.state,
                 "state_reason": self.state_reason, "labels": list(self.labels),
                 "assignees": list(self.assignees), "author": self.author,
-                "created_at": self.created_at, "updated_at": self.updated_at}
+                "created_at": self.created_at, "updated_at": self.updated_at,
+                "author_association": self.author_association, "author_type": self.author_type}
 
 
 @dataclass(frozen=True)
@@ -91,10 +96,13 @@ class RemoteComment:
     body: str
     created_at: Optional[str]
     updated_at: Optional[str]
+    author_association: Optional[str] = None
+    author_type: Optional[str] = None
 
     def as_payload(self) -> Dict[str, Any]:
         return {"remote_id": self.remote_id, "author": self.author, "body": self.body,
-                "created_at": self.created_at, "updated_at": self.updated_at}
+                "created_at": self.created_at, "updated_at": self.updated_at,
+                "author_association": self.author_association, "author_type": self.author_type}
 
 
 @dataclass
