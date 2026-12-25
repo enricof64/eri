@@ -552,7 +552,18 @@ private fun ChatApp(
     val chatSettings = viewModel(key = "chat-settings-$vmKey") {
         io.github.enricof64.eri.chat.settings.ChatSettingsViewModel(
             io.github.enricof64.eri.chat.settings.ApiChatSettingsSource(
-                app.history, { app.sections(null) }, io.github.enricof64.eri.chat.conversation.ApiChatModelSource(app.repository)
+                app.history, { app.sections(null) }, io.github.enricof64.eri.chat.conversation.ApiChatModelSource(app.repository),
+                // the name is cached in the profile by the repository, so every screen follows at once
+                object : io.github.enricof64.eri.chat.settings.AssistantNameBackend {
+                    override suspend fun current() = app.repository.api().me().let { me ->
+                        app.repository.applyMe(active.id, me)
+                        me.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let { io.github.enricof64.eri.shared.model.AssistantNameInfo(it, me.assistantNameSource) }
+                    }
+                    override suspend fun set(name: String?): io.github.enricof64.eri.shared.model.AssistantNameInfo? {
+                        val now = app.repository.setAssistantName(name, active.id)
+                        return now?.let { io.github.enricof64.eri.shared.model.AssistantNameInfo(it, app.repository.profiles.state.value.profiles.firstOrNull { p -> p.id == active.id }?.assistantNameSource) }
+                    }
+                },
             ), describe
         )
     }
