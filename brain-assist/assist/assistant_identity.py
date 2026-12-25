@@ -2,49 +2,31 @@
 """The assistant's own name for a person, as the PROMPTS use it.
 
 ERI is the platform; the conversational assistant has a name per person (user value, else the instance's
-`assistant_name`, else «ERI»). Contract: `assist.config.assistant_name(person)`. Until that takes a person,
-this falls back to the instance name, and in every case the value is cleaned here again: a name reaches a
-prompt only through `name_for`, so a forbidden character (brackets, quotes, control, bidi, newline) can
-never be injected, whatever the storage returned.
+`assistant_name`, else «ERI»). Resolution is `speaker.speaker_name` (the instance value until the per-person
+resolver lands); the value is cleaned here again: a name reaches a prompt only through `name_for`, so a forbidden
+character (brackets, quotes, control, bidi, newline) can never be injected, whatever the storage returned.
 """
 from __future__ import annotations
 
-import re
-import unicodedata
 from typing import Optional
 
 DEFAULT = "ERI"
-MAX_LEN = 24
-_ALLOWED_PUNCT = {" ", "-", "'", "’"}
 
 
 def clean(raw: Optional[str]) -> Optional[str]:
-    """NFC; letters, marks, digits, space, hyphen, apostrophes; 1-24 chars; at least one letter. None if invalid."""
-    # Same rules as `brain_core.assistant_name.clean_assistant_name` (the storage side). The image only ships a few
-    # brain_core files, so this is a stdlib copy; it makes the prompt safe whatever the storage returned.
-    if not isinstance(raw, str):
-        return None
-    s = re.sub(r" {2,}", " ", unicodedata.normalize("NFC", raw).strip(" "))
-    if not s or len(s) > MAX_LEN:
-        return None
-    if not any(unicodedata.category(c).startswith("L") for c in s):
-        return None
-    for c in s:
-        cat = unicodedata.category(c)
-        if c in _ALLOWED_PUNCT or cat[0] in ("L", "M") or cat == "Nd":
-            continue
-        return None
-    return s
+    """The shared validator (`brain_core.assistant_name`: letters, marks, digits, space, hyphen, apostrophes; 1-24
+    chars; no markup, template, control or bidi characters; reserved words refused). None if invalid."""
+    from brain_core.assistant_name import clean_assistant_name
+    return clean_assistant_name(raw)
 
 
 def name_for(person: Optional[str] = None) -> str:
-    """The name to put in a prompt for `person` (a user id; None = the instance). Never raises, never unsafe."""
-    from . import config
-    raw: Optional[str]
+    """The name to put in a prompt for `person` (a user id; None = the instance). Never raises, never unsafe:
+    `speaker.speaker_name` resolves it (user > instance > «ERI») and it is cleaned AGAIN here, because a prompt is
+    the one place where a stored value must not be trusted."""
+    from .speaker import speaker_name
     try:
-        raw = config.assistant_name(person)  # type: ignore[call-arg]
-    except TypeError:  # the backend contract is not merged yet: the instance value
-        raw = config.assistant_name()
+        raw = speaker_name(person)
     except Exception:  # noqa: BLE001
         raw = None
     return clean(raw) or DEFAULT
