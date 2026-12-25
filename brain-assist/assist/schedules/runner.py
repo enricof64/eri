@@ -145,14 +145,14 @@ def is_default_agent(agent_id: Optional[str]) -> bool:
     return (agent_id or "").strip().lower() in DEFAULT_AGENTS
 
 
-def _assistant_name() -> str:
-    from ..config import assistant_name
-    return assistant_name()
+def _assistant_name(person: Optional[str] = None) -> str:
+    from ..speaker import speaker_name
+    return speaker_name(person)
 
 
 async def resolve_agent(p: Principal, agent_id: Optional[str]) -> AgentSpec:
     if is_default_agent(agent_id):
-        return AgentSpec(id="eri", name=_assistant_name())
+        return AgentSpec(id="eri", name=_assistant_name(p.user_id))
     from ..crews import schedule as crew_schedule
     if crew_schedule.is_crew(agent_id):
         # SPEC §854.5: a crew is a schedule target; the run is the crew's flow (see `run_one`)

@@ -814,8 +814,8 @@ def make_router(*, get_service: Callable[[], NoteService], require_service,
     async def choice_put(request: Request, user_id: str = Query(...)):
         u, d = owner_of(user_id), await _json(request)
         backend = d.get("backend")
-        if backend not in ("internal", "nextcloud"):
-            raise NoteError(422, "notes.invalid", "backend must be internal or nextcloud")
+        if backend not in ("internal", "nextcloud", "files"):
+            raise NoteError(422, "notes.invalid", "backend must be internal, nextcloud or files")
         svc = get_service()
         if d.get("if_empty"):
             # a person who opened ERI Note before linking Nextcloud and has written nothing: follow the connector

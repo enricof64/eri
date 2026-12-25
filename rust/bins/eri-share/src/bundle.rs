@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub struct Bundle {
     pub m: Manifest,
     pub policy: crate::policy::Policy,
+    /// Set by the caller after loading: the link was reported and its owner has not released it.
+    pub held: bool,
     dir: PathBuf,
 }
 
@@ -51,7 +53,12 @@ pub fn load(root: &Path, producer: &str, id: &str, now: i64) -> Option<Bundle> {
     }
     // the prefix of the URL is the producer, and the producer's policy is enforced here, not trusted from the manifest
     let policy = crate::policy::admits(producer, &m)?;
-    Some(Bundle { m, dir, policy })
+    Some(Bundle {
+        m,
+        dir,
+        policy,
+        held: false,
+    })
 }
 
 fn open_nofollow(p: &Path) -> std::io::Result<std::fs::File> {
@@ -84,6 +91,25 @@ impl Bundle {
         }
         Ok(f)
     }
+}
+
+/// The time of the owner's last release of this bundle (`released` in the bundle, written by the producer), if any.
+pub fn released(root: &Path, id: &str) -> Option<i64> {
+    if !ids::valid_id(id) {
+        return None;
+    }
+    let p = root.join(id).join(eri_share_core::hold::RELEASED_FILE);
+    let md = std::fs::symlink_metadata(&p).ok()?;
+    if !md.is_file() || md.len() > 20 {
+        return None;
+    }
+    let mut buf = Vec::new();
+    open_nofollow(&p)
+        .ok()?
+        .take(21)
+        .read_to_end(&mut buf)
+        .ok()?;
+    eri_share_core::hold::parse_stamp(&buf)
 }
 
 /// Ids of the bundles present (for the housekeeping of the events directory).

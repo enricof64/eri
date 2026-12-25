@@ -47,6 +47,7 @@ fun syncBlocker(c: MacConfig?, texts: MacTexts, engine: SyncEngine): String? = w
     c == null -> texts.demoNoSync
     !engine.available -> texts.engineMissing
     FilesEndpoint.resolve(c.serverUrl, c.filesUrl) == null -> texts.notConfigured
+    TransportPolicy.refusesAny(c.serverUrl, c.filesUrl, FilesEndpoint.resolve(c.serverUrl, c.filesUrl)) -> texts.plainHttpRefused
     !c.token.startsWith("erif_") -> texts.needsDeviceToken
     else -> null
 }
@@ -59,6 +60,7 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
     var statuses by remember { mutableStateOf(mapOf<String, SyncStatus>()) }
     var alive by remember { mutableStateOf(setOf<String>()) }
     var adding by remember { mutableStateOf(false) }
+    var preset by remember { mutableStateOf<Preset?>(null) }
     var agentTick by remember { mutableStateOf(0) }
     var agentError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -80,7 +82,11 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
         Text(texts.foldersIntro, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
         if (blocker != null) Text(blocker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
         agentError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
-        Button({ adding = true }, enabled = blocker == null) { Text(texts.addFolder) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ adding = true }, enabled = blocker == null) { Text(texts.addFolder) }
+            OutlinedButton({ preset = Preset.DOWNLOADS }, enabled = blocker == null) { Text(texts.presets.useDownloads) }
+            OutlinedButton({ preset = Preset.DESKTOP }, enabled = blocker == null) { Text(texts.presets.useDesktop) }
+        }
         if (folders.isEmpty()) Text(texts.noFolders, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
         LazyColumn(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(folders, key = { it.dir }) { f ->
@@ -91,6 +97,8 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
             }
         }
     }
+    val chosen = preset
+    if (chosen != null && config != null) PresetDialog(chosen, QuickSetup(engine, env.backend, deviceLabel = System.getenv("ERI_FILES_DEVICE_LABEL").orEmpty()), config, texts, onDone = { preset = null; folders = registry.load() })
     if (adding && config != null) AddFolder(env, config, texts, engine, onDone = { adding = false; folders = registry.load() })
 }
 
@@ -177,6 +185,64 @@ private fun AddFolder(env: FilesEnv, config: MacConfig, texts: MacTexts, engine:
             }) { Text(texts.add) }
         },
         dismissButton = { TextButton(onDone) { Text(texts.cancel) } },
+    )
+}
+
+/** One tap for Downloads or Desktop: what it will do, then the doing; a refusal is said in a sentence, never half done. */
+@Composable
+private fun PresetDialog(p: Preset, setup: QuickSetup, config: MacConfig, texts: MacTexts, onDone: () -> Unit) {
+    val t = texts.presets
+    var preview by remember { mutableStateOf<PresetPreview?>(null) }
+    var space by remember { mutableStateOf<String?>(null) }
+    var spaces by remember { mutableStateOf(listOf<String>()) }
+    var menu by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(p, space) {
+        val pv = withContext(Dispatchers.IO) { setup.preview(p, space) }
+        preview = pv
+        if (pv.refusal == PresetRefusal.NO_PERSONAL_SPACE) spaces = withContext(Dispatchers.IO) { setup.writableSpaces() }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (p == Preset.DOWNLOADS) t.useDownloads else t.useDesktop) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (p == Preset.DOWNLOADS) t.downloadsAbout else t.desktopAbout, style = MaterialTheme.typography.bodyMedium)
+                val pv = preview
+                if (pv != null) {
+                    Text(pv.dir, style = MaterialTheme.typography.bodySmall)
+                    if (pv.refusal != null) {
+                        Text(t.refusal[pv.refusal] ?: pv.refusal.name, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        if (pv.refusal == PresetRefusal.NO_PERSONAL_SPACE) Row {
+                            OutlinedButton({ menu = true }) { Text(space ?: t.chooseSpace) }
+                            DropdownMenu(menu, { menu = false }) { spaces.forEach { n -> DropdownMenuItem({ Text(n) }, { space = n; menu = false }) } }
+                        }
+                    } else {
+                        Text("${t.where}: ${pv.space} / ${pv.remotePath}", style = MaterialTheme.typography.bodyMedium)
+                        Text("${t.existing}: ${pv.existingFiles}", style = MaterialTheme.typography.bodySmall)
+                        if (pv.existingFiles > 0) Text(t.adoptNote, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (finished) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            if (!finished) Button(enabled = !busy && preview?.ok == true, onClick = {
+                busy = true; message = t.working
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { setup.setUp(p, config, deviceName(), space) }
+                    busy = false
+                    when (r) {
+                        is PresetOutcome.Done -> { finished = true; message = if (r.alreadySetUp) t.alreadyDone else t.done }
+                        is PresetOutcome.Refused -> message = t.refusal[r.reason] ?: r.reason.name
+                    }
+                }
+            }) { Text(t.confirm) }
+        },
+        dismissButton = { TextButton(onDone) { Text(if (finished) t.close else texts.cancel) } },
     )
 }
 

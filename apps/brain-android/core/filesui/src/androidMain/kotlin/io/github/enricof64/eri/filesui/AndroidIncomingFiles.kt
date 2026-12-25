@@ -65,6 +65,15 @@ class AndroidIncomingFiles(private val context: Context) {
         return (fromProvider ?: uri.lastPathSegment.orEmpty()).substringAfterLast('/').replace('\u0000', ' ').trim().ifEmpty { "file" }
     }
 
+    /** A file the app made itself (a scan, a new text file): written to private storage the same way, so the queue reads it like any copy. */
+    fun stage(name: String, write: (File) -> Unit): IncomingFile {
+        val dir = File(root, UUID.randomUUID().toString()).also { it.mkdirs() }
+        val out = File(dir, "data")
+        write(out)
+        val clean = name.substringAfterLast('/').replace('\u0000', ' ').trim().ifEmpty { "file" }
+        return IncomingFile(clean, out.length(), FILE_PREFIX + out.absolutePath)
+    }
+
     /** Reads [max] bytes of a copy from [offset]; empty when it is gone or is not one of ours. */
     fun read(ref: String, offset: Long, max: Int): ByteArray {
         val f = File(ref.removePrefix(FILE_PREFIX))

@@ -40,8 +40,11 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_MAX_MB` | 0 (no limit) | largest snapshot of one link, in MB |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 0 (no limit) | active links per person |
 | `ERI_FILES_SHARE_QUOTA_MB` | 0 (no limit) | bytes of active snapshots per person, in MB |
-| `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the three limits above for one person, as JSON over the instance values (section 2.1) |
-| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
+| `ERI_FILES_SHARE_RATE_PER_HOUR` | 120 (0 = no limit) | links one person may create per hour, revoked ones counted. Generous: it stops a loop, not a person. Answer 429 `rate_limited` |
+| `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the limits above for one person (`max_mb`, `max_active`, `quota_mb`, `rate_per_hour`), as JSON over the instance values (section 2.1) |
+| `ERI_FILES_SHARE_SHOW_SHARER_NAME` | 1 (on) | the link page says "<first name> shared files with you" (EN/IT/FR) instead of the neutral title. Off: always neutral. A link can also ask for no name (`"show_name": false` when creating) |
+| `ERI_FILES_SHARE_SHARER_NAMES` | unset | `{"alice":"Alice"}`: the name shown for a sign-in name. The Files identity has no display name of its own; without an entry the sign-in name is used when it is a plain first name (letters only), capitalised, otherwise the title stays neutral |
+| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link): an extension by somebody else, and a report that put a link on hold |
 
 ### 2.1 Limits are policy, off by default; the scan is on
 
@@ -50,7 +53,7 @@ one host rather than one per producer are in the design page, section 6.1.
 the instance, list them (the keys are the sign-in names):
 
 ```
-ERI_FILES_SHARE_PERSON_LIMITS={"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}
+ERI_FILES_SHARE_PERSON_LIMITS={"alice":{"max_mb":500,"max_active":5,"quota_mb":2048,"rate_per_hour":30},"bob":{"max_active":0}}
 ```
 
 A field a person does not have falls back to the instance value; `0` for a person means no limit for that person, whatever the instance
@@ -107,6 +110,7 @@ container, and none to the gateway.
 | `ERI_SHARE_HEADER_TIMEOUT_SECS` | 10 | time a client has to send its request head; also the idle time of a kept-alive connection |
 | `ERI_SHARE_BODY_TIMEOUT_SECS` | 10 | time to receive the (at most 4 KiB) body of the password form |
 | `ERI_SHARE_WRITE_STALL_SECS` | 30 | a download that makes no progress for this long (the client stopped reading) is cut and its slot freed |
+| `ERI_SHARE_LOCKOUT_ATTEMPTS`, `ERI_SHARE_LOCKOUT_SECS` | 10, 3600 | wrong passwords from one client address on one link before that client is blocked for that link, and for how long (0 attempts = off). The block answers 429 with `Retry-After` and a neutral "try again later" page, is the same for a link that does not exist, and is also written under `<state>/locks/` so it survives a restart. It comes on top of the growing delay after the third wrong password |
 | `ERI_SHARE_MAX_CONNS` | 512 | open connections, in all |
 | `ERI_SHARE_MAX_STREAMS`, `ERI_SHARE_MAX_ZIPS`, `ERI_SHARE_VERIFY_SLOTS` | 32, 4, 2 | concurrent downloads, archives and password checks |
 
@@ -316,3 +320,33 @@ If you deploy the compose file without the repository, copy that file next to it
   by the memory limit looks like "the scanner does not answer" (a link is refused with 503, an attachment is blocked).
 * **Time:** ClamAV scans plain files at tens of MB/s and archives much slower. A 2000 MiB archive can take many minutes: this is what
   `MaxScanTime` and the allowance above are for.
+
+## 10. A reported link is held
+
+`POST /<producer>/<id>/report` on the gateway (no password: whoever holds the address of a link can report it, and the person who receives
+an abuse complaint rarely has the password) puts the link **on hold** at once:
+
+* the gateway records the report in its own state (`holds/`) and logs a `report` event; the answer is the same neutral page whether or not
+  the link exists, and at most 10 reports an hour are taken from one client address;
+* until the owner acts, the link page, the unlock form, every file and the ZIP answer **403** with a neutral notice ("this link is on
+  hold", no reason, no word on who reported). A session opened before the report stops working; nothing is deleted;
+* within a minute the Files server notes the report in the link's audit trail (`reported`, actor `gateway`) and tells the owner through
+  `ERI_FILES_SHARE_NOTIFY_URL` (`{"kind":"share_reported","to","title","reported_at","held"}`; never the link or the id);
+* the list and detail API show `held` and `reported_at`. The owner (or a manager of the space, or the administrator) answers either
+  `DELETE /v1/share-links/{id}` (revoke) or `POST /v1/share-links/{id}/release` (audit `released`): release writes a `released` stamp in the
+  bundle, and the link is held only while its last report is newer than that stamp, so a later report holds it again.
+
+A hold is deliberately cheap to ask for and to undo: it costs the owner one tap, and it keeps something harmful from being served while
+nobody has looked.
+
+## 11. What the person sees
+
+* **Language.** `Accept-Language` decides, by `q` value (`q=0` excludes a language): Italian, English or French, any other language is
+  English. The legal page follows the same rule.
+* **Name of the sharer.** The manifest may carry `sharer_label` (plain text, at most 60 characters, no control or bidi characters). The
+  gateway escapes it. It shows on the password page and the list of a link that exists; this tells somebody who already holds the
+  (unguessable) address that the link is live, which the neutral page did not. Set `ERI_FILES_SHARE_SHOW_SHARER_NAME=0` to keep every page
+  neutral. A gateway older than this field refuses such a manifest: update the gateway before the Files server.
+* **Wrong passwords** are answered with a redirect back to the form (`/<producer>/<id>?e=wrong`), never with a page that is the answer of a
+  POST: the Back button of a phone cannot show such a page again without sending the password a second time, and says it cannot.
+* **Legal page** carries a "Back" link to the link it was opened from (or to the start page).

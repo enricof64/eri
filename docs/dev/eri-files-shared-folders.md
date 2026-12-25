@@ -1,6 +1,6 @@
 # ERI Files: one Downloads folder on every device (shared folders, design)
 
-Status: **design**, nothing built. Written 2026-12-24 for the owner's request: *one Downloads folder that is the same on my Mac
+Status: **design**; E1 (owner's token, `--folder`), E2, E3, E4, E5 and E6 of section 8 are built in the engine (see [the sync engine](eri-files-sync.md): ignore rules, settle, left versus deleted); the rest is not. Written 2026-12-24 for the owner's request: *one Downloads folder that is the same on my Mac
 and on my Android phone* (and the same for the partner's Mac and iPhone), and *the Mac Desktop visible in ERI Files*.
 Read first: [the sync engine](eri-files-sync.md) (invariants, the Mac client contract), [ERI Files on the Mac](eri-files-mac.md),
 [folder sharing](eri-files-folder-sharing.md), and the specs §1000 (ERI Archive, the Android app) and §999 (the filing assistant).
@@ -162,12 +162,21 @@ ordinary new file. The list is data in the folder's configuration, not a hard-co
 | E4 | **Settle**: the quiet guard compares size and mtime over two scans (configurable, default 10 s), not only mtime newer than 2 s | `dirfs.rs`, `plan.rs` | S | stalled downloads |
 | E5 | **Left vs deleted** in the mass-delete guard | planner | S | filing batches |
 | E6 | **Direction**: `two-way` (default), `upload-only` (mirror), `download-only` | planner + CLI + status | M | Desktop mirror; read-only partner folders |
-| E7 | **Android build** of the engine behind a C ABI `eri_sync_pass(config) -> status` (crate `eri-sync-ffi`, JNI in the app); `ring` and rustls build for the Android targets | new crate + CI | L | ERI Archive A6 |
+| E7 | **Android build** of the engine behind a C ABI `eri_sync_pass(config) -> status` (crate `eri-sync-ffi`, JNI in the app); `ring` and rustls build for the Android targets | new crate + CI | L | ERI Archive A6. **Crate built and tested on the host (2026-12-25)**, including the `jni` feature (clippy). **Cross-build verified** the same day with NDK r27c on the build server (`aarch64-linux-android`, API 24, `ring`, bundled SQLite and rustls all compile; 3.6 MB `.so`, the three `Java_..._NativeSync_*` and four `eri_sync_*` symbols exported): `rustup target add aarch64-linux-android`, then `CC_aarch64_linux_android`, `AR_aarch64_linux_android` and `CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER` pointing at the NDK's `aarch64-linux-android24-clang` / `llvm-ar`, then `cargo build -p eri-sync-ffi --features jni --target aarch64-linux-android --release`. **Not done:** the CI job that builds it and packs `liberi_sync_ffi.so` into the APK (`jniLibs/arm64-v8a`), and a run on a phone |
 | E8 | **Filing policy**: `roles.inbox` as a list, `transit` flag (not indexed, free to leave) | §999 policy schema, `watcher.py`, pipeline stage 6 | M | section 3 |
 | E9 | **Device size cap** with rows «on the server»: a file absent by choice is *not wanted*, neither deleted nor missing; the quiescence invariant (5) gets a third exemption «declared unwanted» | engine + simulation | L | phones with little room |
 | E10 | **`adopt_since`**: adopt only files newer than a date at first sync | `init --adopt` | S | first import |
 | E11 | **A Downloads setup** in the Mac app and in ERI Archive: one tap «Use my Downloads folder», which creates the folder, the policy role, and pairs it | shells | M | UX |
 | E12 | **A notice list** of what the filer moved out of Downloads, with undo, from the move log | brain-assist route + both shells | M | section 3, point 1 |
+
+**Built so far (2026-12-25), Mac app only.** E11: *Folders on this Mac* has two buttons, «Use my Downloads folder» (upload only, into `Da sistemare / Downloads / <device label, default Mac>` of
+the person's own space) and «Use my Desktop» (upload only, into `Mac / Desktop`). The shell makes the server folders, then asks the engine through the
+`FolderSync` seam (`apps/eri-desktop-files`, `Presets.kt`), with a fake engine in the tests. The **engine flags are provisional** until E1, E3 and E6 land:
+`init --root <folder id> --direction <two-way|upload-only|download-only> --ignore <glob>` (repeated) and `eri-sync capabilities` (a JSON object of
+`folder_root`, `state_dir`, `ignore_rules`, `direction`). An engine that does not answer `capabilities` is treated as having none of it and the presets are
+refused: an old engine that ignored `--direction upload-only` would sync the Desktop both ways. Refused as well: a folder the system's own cloud option keeps
+(**detection unverified on a Mac**: the folder resolves into the system's cloud container or holds its placeholders), a folder that cannot be read (the
+system's privacy prompt was refused), and one that overlaps another synced folder. Nothing deletes or moves a local file.
 
 E9 is the only one that touches an engine invariant; it goes through the simulation (1,000,000 seeds, strict) before anything ships.
 E1, E2, E3 and E5 are the **minimum** for Downloads on the Mac; adding E7 gives the phone.

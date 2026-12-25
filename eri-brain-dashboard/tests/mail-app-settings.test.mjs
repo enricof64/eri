@@ -35,7 +35,7 @@ test('account card: modes, downgrade is locked, backfill progress in numbers AND
   assert.ok(/value="full"(?![^>]*disabled)/.test(card) && /value="index"[^>]*checked/.test(card));
   assert.ok(card.includes('Going back to a lighter mode'));
   const home = accountCardHtml(h, ACCOUNTS[2], { jobs: {}, hidden: false });            // full copy, writes off at the operator
-  assert.ok(home.includes('The server has not allowed changes'));
+  assert.ok(home.includes('Changes to mail are not switched on'));
   const fam = accountCardHtml(h, ACCOUNTS[3], { jobs: {}, hidden: false });             // needs sign-in
   assert.ok(fam.includes('Reconnect'));
   const agent = accountCardHtml(h, ACCOUNTS[4], { jobs: {}, hidden: false });

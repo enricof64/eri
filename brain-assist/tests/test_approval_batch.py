@@ -360,3 +360,16 @@ def test_history_outcome_event_carries_display_and_group(env):
     ev = _autoresume._event(approvals.get(row["id"]), "Done: Request book", "queued")
     assert ev["display"]["status"] == "requested" and ev["group_id"] == row["group_id"]
     assert ev["result"]            # raw stays for technical details
+
+
+def test_a_code_card_keeps_the_whole_command_in_its_body(env):
+    cmd = "echo " + "a" * 3000 + " && tail-payload"
+    res = asyncio.run(approvals.create_custom(
+        ERIN, {"conversation_id": CONV}, None, "code", "tool", "bash", "label", {"action": "tool", "cat": "sandbox_risky"},
+        "title", f"Session wants to run: {cmd}", "eri-code"))
+    row = res["row"]
+    assert row["body"].endswith("tail-payload") and len(row["body"]) > 3000
+    res2 = asyncio.run(approvals.create_custom(
+        ERIN, {"conversation_id": CONV}, None, "mcp", "mcp", BOOK, "l", {"server_id": "s1", "tool": "x", "args": {}},
+        "title", "b" * 3000, "mcp"))
+    assert len(res2["row"]["body"]) == 1000                 # other kinds keep their cap

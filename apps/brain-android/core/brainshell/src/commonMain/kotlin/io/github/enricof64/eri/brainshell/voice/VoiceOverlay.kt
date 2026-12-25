@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.voice
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ fun VoiceOverlay(session: VoiceChatSession, onEnd: () -> Unit) {
                 VoicePhase.IDLE -> Res.string.voice_idle
             }
         },
+        assistantLabel(),
     )
     Box(Modifier.fillMaxSize().background(c.bg).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

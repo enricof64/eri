@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
-import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
+import { t, n, has, applyStatic, mountLanguagePicker, setAssistantName } from './i18n.js';
 import * as SS from './space-state.js';
 import { initSpaces, spaceName, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
@@ -768,6 +768,8 @@ renderNavs();
 import('./dock.js').then(m => m.initDock()).catch(e => console.error('dock:', e));
 // The name on the dock button: the server decides it, not the markup.
 import('./assistant.js').then(m => m.assistantName()).then(name => {
+  setAssistantName(name); // t() fills `{assistantName}` in the catalog strings with it
+  if (name !== 'ERI') { applyStatic(); renderNavs(); } // strings drawn before the name was known
   const el = document.getElementById('dock-btn-name');
   if (el) el.textContent = name;
 }).catch(() => {});

@@ -63,9 +63,18 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
         }
         Delta::SetRoot(r) => put(tx, "meta", "root", &r.0),
         Delta::BasePut(b) => put(tx, "base", &b.rid.0, &js(b)),
-        Delta::BaseDel(r) => del(tx, "base", &r.0),
-        Delta::BaseClear => clear(tx, "base"),
-        Delta::RemotePut(i) => put(tx, "remote", &i.id.0, &js(i)),
+        Delta::BaseDel(r) => {
+            del(tx, "base", &r.0)?;
+            del(tx, "left", &r.0)
+        }
+        Delta::BaseClear => {
+            clear(tx, "base")?;
+            clear(tx, "left")
+        }
+        Delta::RemotePut(i) => {
+            del(tx, "left", &i.id.0)?;
+            put(tx, "remote", &i.id.0, &js(i))
+        }
         Delta::RemoteDel(r) => del(tx, "remote", &r.0),
         Delta::RemoteClear => clear(tx, "remote"),
         Delta::QPut(p, q) => put(tx, "quarantine", p, &js(q)),
@@ -81,6 +90,7 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
         Delta::SetRevoked(v) => put(tx, "meta", "revoked", if *v { "1" } else { "0" }),
         Delta::PendMove(r, a, b) => put(tx, "pend", &r.0, &js(&(a, b))),
         Delta::PendDone(r) => del(tx, "pend", &r.0),
+        Delta::Left(r) => put(tx, "left", &r.0, "1"),
     }
 }
 
@@ -124,6 +134,9 @@ impl StateStore for SqliteState {
                 "quarantine" => {
                     st.quarantine
                         .insert(key, serde_json::from_str(&val).map_err(bad)?);
+                }
+                "left" => {
+                    st.left.insert(Rid(key));
                 }
                 "opid" => {
                     st.opids.insert(key, val);

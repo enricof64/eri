@@ -18,6 +18,8 @@ pub struct PersonLimits {
     pub max_bytes: Option<u64>,
     pub max_active: Option<u64>,
     pub quota_bytes: Option<u64>,
+    /// Links this person may create per hour (`rate_per_hour`).
+    pub rate_per_hour: Option<u64>,
 }
 
 /// What applies to one person after the instance values and the person's own overrides: `None` = no limit.
@@ -58,6 +60,28 @@ fn parse_over_limit(v: Option<&str>) -> Result<OverLimit, String> {
     }
 }
 
+/// `{"alice":"Alice"}`: plain first names, at most 60 characters, no control characters.
+fn parse_names(v: Option<&str>) -> Result<std::collections::HashMap<String, String>, String> {
+    let Some(t) = v.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(Default::default());
+    };
+    let bad = || "ERI_FILES_SHARE_SHARER_NAMES: expected {\"name\":\"Display name\"}".to_owned();
+    let j: serde_json::Value = serde_json::from_str(t).map_err(|_| bad())?;
+    let mut out = std::collections::HashMap::new();
+    for (k, v) in j.as_object().ok_or_else(bad)? {
+        let n = v.as_str().ok_or_else(bad)?.trim();
+        if n.is_empty()
+            || n.chars().count() > 60
+            || n.chars().any(char::is_control)
+            || eri_share_core::names::has_bidi(n)
+        {
+            return Err(bad());
+        }
+        out.insert(k.clone(), n.to_owned());
+    }
+    Ok(out)
+}
+
 /// `{"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}`: the keys are the sign-in names (scopes).
 fn parse_person_limits(
     v: Option<&str>,
@@ -66,7 +90,7 @@ fn parse_person_limits(
         return Ok(Default::default());
     };
     let bad = || {
-        "ERI_FILES_SHARE_PERSON_LIMITS: expected {\"name\":{\"max_mb\":n,\"max_active\":n,\"quota_mb\":n}}".to_owned()
+        "ERI_FILES_SHARE_PERSON_LIMITS: expected {\"name\":{\"max_mb\":n,\"max_active\":n,\"quota_mb\":n,\"rate_per_hour\":n}}".to_owned()
     };
     let j: serde_json::Value = serde_json::from_str(t).map_err(|_| bad())?;
     let obj = j.as_object().ok_or_else(bad)?;
@@ -80,6 +104,7 @@ fn parse_person_limits(
                 "max_mb" => pl.max_bytes = Some(n.saturating_mul(1024 * 1024)),
                 "max_active" => pl.max_active = Some(n),
                 "quota_mb" => pl.quota_bytes = Some(n.saturating_mul(1024 * 1024)),
+                "rate_per_hour" => pl.rate_per_hour = Some(n),
                 _ => return Err(bad()),
             }
         }
@@ -111,6 +136,9 @@ pub struct Config {
     pub rag_url: Option<String>,
     pub rag_token: Option<String>,
     pub stage6: bool,
+    /// `ERI_FILES_ASK=on`: `POST /v1/files/ask` answers questions over the documents the caller may read, through the RAG
+    /// search. Off by default; needs `ERI_FILES_RAG_URL` (and the index that stage 6 writes).
+    pub ask: bool,
     pub pipeline: bool,
     pub workers: usize,
     pub scan_interval_secs: u64,
@@ -121,6 +149,16 @@ pub struct Config {
     /// that may be open at once, per person and on the whole server. Each one reserves its declared size against quota and disk.
     pub max_open_uploads_person: usize,
     pub max_open_uploads: usize,
+    /// `ERI_FILES_REQUEST_TIMEOUT_SECS` (default 120): the longest a request that carries no body upload (a listing, a search,
+    /// a PROPFIND, a DELETE) may take before it is answered 503. Uploads (PUT, PATCH, POST) are not cut by it: they have the idle limit.
+    pub request_timeout_secs: u64,
+    /// `ERI_FILES_BODY_IDLE_SECS` (default 60): a request body that sends nothing for this long is aborted, so a stalled or
+    /// deliberately slow client cannot hold a connection (and a staging file) for ever.
+    pub body_idle_secs: u64,
+    /// `ERI_FILES_RUNTIME_THREADS` (default: the CPUs, between 2 and 16) and `ERI_FILES_BLOCKING_THREADS` (default 32): the async
+    /// workers and the pool for the blocking work (SQLite, file system).
+    pub runtime_threads: usize,
+    pub blocking_threads: usize,
     /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
     /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
     pub external_report: bool,
@@ -151,11 +189,20 @@ pub struct Config {
     /// the default: these are policy, set only when the owner of the installation wants them.
     pub share_max_bytes: u64,
     pub share_max_active: u64,
+    /// `ERI_FILES_SHARE_SHOW_SHARER_NAME` (default ON): the public page says "<first name> shared files with you". Off: it stays neutral.
+    pub share_show_name: bool,
+    /// `ERI_FILES_SHARE_SHARER_NAMES`: `{"alice":"Alice"}`, the name shown for a sign-in name (the identity has no display name of its own).
+    pub share_names: std::collections::HashMap<String, String>,
+    /// `ERI_FILES_SHARE_RATE_PER_HOUR` (default 120, 0 = no limit): links one person may create per hour. Generous on purpose: it
+    /// only stops a loop, never a person.
+    pub share_rate_per_hour: u64,
     pub share_quota_bytes: u64,
     /// The same three limits for one person (`ERI_FILES_SHARE_PERSON_LIMITS`), over the instance values (0 = no limit for that person).
     pub share_person: std::collections::HashMap<String, PersonLimits>,
     /// The longest total life of a link (creation plus extensions), in seconds: 1 to 90 days, default 90.
     pub share_max_life_secs: i64,
+    /// `ERI_FILES_SHARE_DEFAULT_DAYS` (default 7, never above the ceiling): the life a link gets when its creator does not ask for one.
+    pub share_default_days: i64,
     /// Where the creator is told that somebody else extended a link (best effort): `POST` of a small JSON, optional bearer.
     pub share_notify_url: Option<String>,
     pub share_notify_token: Option<String>,
@@ -200,6 +247,10 @@ impl Config {
         if stage6 && rag_url.is_none() {
             return Err("ERI_FILES_STAGE6 needs ERI_FILES_RAG_URL".into());
         }
+        let ask = flag(src, "ERI_FILES_ASK");
+        if ask && rag_url.is_none() {
+            return Err("ERI_FILES_ASK needs ERI_FILES_RAG_URL".into());
+        }
         let pipeline = flag(src, "ERI_FILES_PIPELINE");
         let folder_sharing = flag(src, "ERI_FILES_FOLDER_SHARING");
         let share_volume =
@@ -224,6 +275,7 @@ impl Config {
             rag_url,
             rag_token: sec("ERI_FILES_RAG_TOKEN")?,
             stage6,
+            ask,
             pipeline,
             session_jwks_url: get(src, "ERI_FILES_SESSION_JWKS_URL"),
             session_audience: get_or(src, "ERI_FILES_SESSION_AUDIENCE", "eri-files"),
@@ -250,6 +302,12 @@ impl Config {
                 .saturating_mul(1024 * 1024),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
+            share_show_name: parse_flag_default_on(
+                get(src, "ERI_FILES_SHARE_SHOW_SHARER_NAME").as_deref(),
+            )
+            .map_err(|_| "ERI_FILES_SHARE_SHOW_SHARER_NAME: expected 1 or 0".to_owned())?,
+            share_names: parse_names(get(src, "ERI_FILES_SHARE_SHARER_NAMES").as_deref())?,
+            share_rate_per_hour: num("ERI_FILES_SHARE_RATE_PER_HOUR", 120)?,
             share_person: parse_person_limits(
                 get(src, "ERI_FILES_SHARE_PERSON_LIMITS").as_deref(),
             )?,
@@ -260,6 +318,9 @@ impl Config {
             .unwrap_or(MAX_LIFE_DAYS)
             .clamp(1, MAX_LIFE_DAYS)
                 * 86_400,
+            share_default_days: i64::try_from(num("ERI_FILES_SHARE_DEFAULT_DAYS", 7)?)
+                .unwrap_or(7)
+                .clamp(1, MAX_LIFE_DAYS),
             share_notify_url: get(src, "ERI_FILES_SHARE_NOTIFY_URL"),
             share_notify_token: sec("ERI_FILES_SHARE_NOTIFY_TOKEN")?,
             share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 0)?.saturating_mul(1024 * 1024),
@@ -286,6 +347,17 @@ impl Config {
             max_open_uploads: usize::try_from(num("ERI_FILES_MAX_OPEN_UPLOADS", 128)?)
                 .unwrap_or(128)
                 .max(1),
+            request_timeout_secs: num("ERI_FILES_REQUEST_TIMEOUT_SECS", 120)?.max(1),
+            body_idle_secs: num("ERI_FILES_BODY_IDLE_SECS", 60)?.max(1),
+            runtime_threads: usize::try_from(num(
+                "ERI_FILES_RUNTIME_THREADS",
+                std::thread::available_parallelism().map_or(2, |n| n.get() as u64),
+            )?)
+            .unwrap_or(2)
+            .clamp(2, 64),
+            blocking_threads: usize::try_from(num("ERI_FILES_BLOCKING_THREADS", 32)?)
+                .unwrap_or(32)
+                .clamp(8, 512),
             thumb_workers: usize::try_from(num("ERI_FILES_THUMB_WORKERS", 2)?)
                 .unwrap_or(2)
                 .clamp(1, 4),
@@ -307,6 +379,25 @@ impl Config {
         })
     }
 
+    /// The first name the public page shows for the person who creates a link: the configured display name, else their sign-in name when it
+    /// is a plain first name (letters only), capitalised. `None` (neutral title) when the switch is off or nothing sensible is known.
+    pub fn share_sharer_label(&self, subject: &str) -> Option<String> {
+        if !self.share_show_name {
+            return None;
+        }
+        if let Some(n) = self.share_names.get(subject) {
+            return Some(n.clone());
+        }
+        let plain = (2..=30).contains(&subject.chars().count())
+            && subject.chars().all(|c| c.is_ascii_alphabetic())
+            && subject != "all";
+        plain.then(|| {
+            let mut c = subject.chars();
+            let first = c.next().map(|f| f.to_ascii_uppercase()).unwrap_or_default();
+            format!("{first}{}", c.as_str().to_ascii_lowercase())
+        })
+    }
+
     /// The share limits of one person: their own override, else the instance value; 0 anywhere means "no limit".
     pub fn share_limits(&self, person: &str) -> ShareLimits {
         let p = self.share_person.get(person).copied().unwrap_or_default();
@@ -315,6 +406,12 @@ impl Config {
             max_active: nz(p.max_active.unwrap_or(self.share_max_active)),
             quota_bytes: nz(p.quota_bytes.unwrap_or(self.share_quota_bytes)),
         }
+    }
+
+    /// Links per hour one person may create: their own override, else the instance value; `None` = no limit.
+    pub fn share_rate(&self, person: &str) -> Option<u64> {
+        let p = self.share_person.get(person).copied().unwrap_or_default();
+        nz(p.rate_per_hour.unwrap_or(self.share_rate_per_hour))
     }
 
     pub fn compat(&self) -> Result<Compat, String> {

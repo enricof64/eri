@@ -115,7 +115,7 @@ def _income_items(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]]
 async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount],
                    balances: Mapping[str, Optional[int]], last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any],
                    items_store, occ_store, reserve_store, goal_store, pairs: Sequence[Mapping[str, Any]], buffer_cents: int = 0, auto: bool = False, holidays: Iterable[date] = (),
-                   stale_days: int = 3, split_personal: bool = False, env=None, transport=None) -> Dict[str, Any]:
+                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     hol = frozenset(holidays)
     last = today + timedelta(days=days)
     pools = merged = CSR.pools_of(accounts, roles)
@@ -174,19 +174,22 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
             continue
         items.append({**base, "window": w, "low_cents": cents(r["low"]), "expected_cents": cents(r["expected"]), "high_cents": cents(r["high"])})
     inc, notes = _income_items(schedules, pay.get("streams", ()), today, last, hol)
+    if income_model and income_model.get("income"):                       # CF16: confirmed income versions take precedence over the income guessed from the transactions (25.4a)
+        inc, notes = [dict(i) for i in income_model["income"]], list(income_model.get("notes", ()))
     for i in inc:
         i["pool"] = (lambda p: p if p in start else "personal")(pool_name(pools.get(i["_account"], {}).get("pool", "personal")) or "personal")
     items += inc
+    items += [{**b, "pool": "personal"} for b in (income_model or {}).get("bills", ())]       # the tax balance on its window, a bill of the pool that pays (27.4)
     transfers: List[Dict[str, Any]] = []
     pay_dates = sorted(date.fromisoformat(i["_date"]) for i in inc if i["_primary"])
     first_pay = pay_dates[0] if pay_dates else None
-    h = CSR.household(pairs, merged, txs, today, min((t.day for t in txs), default=None))
+    h = CSR.household(pairs, merged, txs, today, min((t.day for t in txs), default=None), attr)
     if "household" in start and h.basis != "none" and h.monthly_cents > 0:
         due = h.due if h.basis == "transfer" and h.due else date(today.year + (today.month == 12), today.month % 12 + 1, 1)
         if h.basis == "transfer" and h.booked_this_month and due.month == today.month:
             due = add_months(due, 1)
         transfers.append({"id": "household", "from": "personal", "to": "household", "window": [due.isoformat()] * 2, "expected_cents": h.monthly_cents, "p": 1.0,
-                          "repeat": {"every_months": 1}, "_label": "household contribution" + (" (assumed 50% share)" if h.basis == "share" else ""), "_source": "household"})
+                          "repeat": {"every_months": 1}, "_label": "household contribution" + ((" (your attributed share)" if h.attributed else f" (assumed {h.assumed_bp / 100:g}% share)") if h.basis == "share" else ""), "_source": "household"})
     if split_personal and "personal_income" in start:
         tu = top_up(pairs, pools, today, min((t.day for t in txs), default=None))
         if tu is not None and tu[0] > 0:
