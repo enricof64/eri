@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The `inbox` source (SPEC §999.3): files that landed in a folder with the role `inbox` of a space the person allowed (a scan over WebDAV,
+a download, a phone share-sheet upload, a sync client drop).
+
+`scan` lists each inbox, drops everything that is not a filing item (folders, system files, photos, files still being written), reads the
+Files pipeline's own result for what is left (`doc_type`, `correspondent`, text: never re-read, never re-OCRed) and asks `proposer.propose`
+for a card. More than `FILING_BURST` new files in one inbox is an IMPORT, not a flow of documents: those go to the `import_backlog` lane,
+get no card, and the weekly session offers them as a group.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from ..files_port import FilesError, FilesPort
+from . import cards as C, model as M, proposer as PR, sources as SRC
+
+log = logging.getLogger("brain-assist.filing")
+BURST = int(os.getenv("FILING_BURST", "30") or 30)
+PAGES = 10
+
+
+@dataclass
+class ScanResult:
+    seen: int = 0
+    cards: int = 0
+    stayed: int = 0
+    skipped: Dict[str, int] = field(default_factory=dict)
+    backlog: int = 0
+    errors: List[str] = field(default_factory=list)
+
+
+async def _inbox_entries(port: FilesPort, space: str, inbox: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    after = None
+    for _ in range(PAGES):
+        page = await port.children(space, inbox, after)
+        out += list(page.get("items") or [])
+        after = page.get("next")
+        if not after:
+            break
+    return out
+
+
+async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Optional[M.Ask] = None, now: Optional[float] = None,
+               locale: str = "en") -> ScanResult:
+    t = float(now if now is not None else time.time())
+    res = ScanResult()
+    for space, inbox in sorted(ctx.inbox.items()):
+        try:
+            entries = await _inbox_entries(port, space, inbox)
+        except FilesError as e:
+            res.errors.append(f"{space}:{e.code}")
+            continue
+        fresh: List[Dict[str, Any]] = []
+        for e in entries:
+            res.seen += 1
+            why = SRC.skip_reason(str(e.get("name") or ""), mime=str(e.get("mime") or ""), is_dir=bool(e.get("is_dir")), size=int(e.get("size") or 0),
+                                  locked=bool(e.get("locked_by")), hidden=bool(e.get("hidden")))
+            if why is None and not SRC.settled(e, t):
+                why = "unsettled"
+            if why:
+                res.skipped[why] = res.skipped.get(why, 0) + 1
+                continue
+            fresh.append(e)
+        if len(fresh) > BURST:
+            res.backlog += len(fresh)                                   # an import, not documents arriving: the weekly session takes it by group
+            continue
+        for e in fresh:
+            try:
+                full = await port.item(space, str(e.get("id"))) or {}
+            except FilesError as err:
+                res.errors.append(f"{space}:{err.code}")
+                continue
+            item = SRC.item_from_files({**e, **{k: v for k, v in full.items() if k in ("hash", "mime", "size")}}, space, full.get("doc") or {})
+            if SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type):            # the pipeline's doc_type may now say «photo»
+                res.skipped["photo"] = res.skipped.get("photo", 0) + 1
+                continue
+            dec, card = await PR.propose(item, ctx, store, ask=ask, locale=locale, now=t)
+            if card is not None:
+                res.cards += 1
+            else:
+                res.stayed += 1
+    return res
