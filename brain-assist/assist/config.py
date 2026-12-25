@@ -10,9 +10,11 @@ by the dashboard (Sistema → Istanza, via assist/instance.py) > neutral default
 """
 from __future__ import annotations
 
+import inspect
 import os
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Any, Dict, Optional
 
 from . import instance
 from brain_core import compat_env, model_roles
@@ -317,6 +319,7 @@ def settings() -> Settings:
 
 def reset() -> None:
     settings.cache_clear()
+    _STT_FOR.clear()
 
 
 def tool_packs_mode(user_id: str = "") -> str:
@@ -333,3 +336,32 @@ def tool_packs_mode(user_id: str = "") -> str:
 def assistant_name() -> str:
     """Name the assistant uses for itself and the apps show (SPEC 1.2)."""
     return (settings().assistant_name or "ERI").strip()[:40] or "ERI"
+
+
+def stt_prompt_for(person: Optional[str] = None) -> str:
+    """The STT context sentence for `person`'s turns: the instance sentence with THEIR assistant name in it.
+
+    The person's own name for the assistant (the per-person setting, resolved by `assistant_name(person)` once that
+    exists; until then the instance name) goes into the vocabulary hint so Whisper hears "Nova" and not "nova" or "no
+    va". A custom `STT_PROMPT` / `stt_prompt` stays verbatim and `stt_hints` off stays off (both are decided by
+    `instance.stt_prompt`, the same function that builds the instance sentence). Without a person, or when the person's
+    name is the instance's, it IS the instance sentence (byte for byte)."""
+    s = settings()
+    if not person or not s.stt_prompt:
+        return s.stt_prompt
+    if not inspect.signature(assistant_name).parameters:  # the per-person name is not in this build yet
+        return s.stt_prompt
+    raw = assistant_name(person)  # type: ignore[call-arg]
+    name = " ".join(str(raw or "").split())[:40]
+    if not name or name.casefold() == assistant_name().casefold():
+        return s.stt_prompt
+    key = (id(s), name)
+    hit = _STT_FOR.get(key)
+    if hit is None:
+        vals = dict(instance.resolved(os.environ))
+        vals["assistant_name"] = name
+        hit = _STT_FOR[key] = instance.stt_prompt(vals)
+    return hit
+
+
+_STT_FOR: Dict[Any, str] = {}
