@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 //! A WebDAV lock system with limits.
 //!
 //! The in-memory lock system of the WebDAV crate has no cap: a client that keeps taking locks (or takes them with no timeout)
