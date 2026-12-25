@@ -36,10 +36,16 @@ async def _gate(request: Request, who: Caller):
 
 @router.get("/cashflow/activities", dependencies=[Depends(_on)])
 async def activities(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    """The person's activities (a let property, a freelance job): id, label, kind, state. Read only."""
+    """The person's activities (a let property, a freelance job): id, label, kind, state, with their categories, assignment rules and tax rule. Read only."""
     await _gate(request, who)
     st = await runtime.store(request, "activity", registry.FACTORIES["activity"])
-    return {"capability": "cashflow", "activities": [{"id": a.id, "label": a.label, "kind": a.kind, "state": a.state} for a in await st.activities(who.user)]}
+    out = []
+    for a in await st.activities(who.user):
+        b = await st.book(who.user, a.id)
+        out.append({"id": a.id, "label": a.label, "kind": a.kind, "state": a.state, "categories": [{"key": k, "kind": v} for k, v in sorted(b.categories.items())],
+                    "rules": [{"id": r.id, "category_key": r.category_key, "priority": r.priority, "conditions": r.conditions} for r in sorted(b.rules, key=lambda x: (x.priority, x.id))],
+                    "tax": {"method": b.tax.method, "rate_bp": b.tax.rate_bp, "amount_cents": b.tax.amount_cents}})
+    return {"capability": "cashflow", "activities": out}
 
 
 @router.get("/cashflow/activities/{activity}/ledger", dependencies=[Depends(_on)])

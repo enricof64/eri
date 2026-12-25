@@ -20,7 +20,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from ..files_port import FilesError, FilesPort
 from . import store as S
@@ -171,6 +171,52 @@ class Executor:
             return "unknown"                                                # the answer may have been lost: the caller asks «was it applied?»
         return "ok" if r and r[0].get("ok") else "failed"
 
+    # ── a rename: only ever with the person's tap, only in the weekly session (SPEC §999.5) ──
+    async def rename_item(self, space: str, uid: str, new_name: str, *, approved: bool, source: str = "audit", source_ref: str = "") -> Result:
+        """A new name for a file where it is. Never forced (`approved` is the person's tap), never over another file (` (2)`), the original name is
+        in the log so undo restores it."""
+        if not approved:
+            return Result(False, "needs_tap", detail="a rename is always a tap")
+        if _reserved(new_name) or not new_name.strip() or "/" in new_name or new_name in (".", ".."):
+            return Result(False, "bad_name")
+        lim = self._limits()
+        if lim:
+            return lim
+        try:
+            src = await self.port.item(space, uid)
+            if src is None or src.get("is_dir"):
+                return Result(False, "gone")
+            parent = str(src.get("parent") or "")
+            kids = await self._children(space, parent)
+        except FilesError as e:
+            return Result(False, e.code)
+        name = unique_name(new_name, [str(k.get("name")) for k in kids if str(k.get("id")) != uid])
+        if name == str(src["name"]):
+            return Result(False, "no_change")
+        path = str(src.get("path") or src["name"])
+        to = "/".join(p for p in (path.rsplit("/", 1)[0] if "/" in path else "", name) if p)
+        oid = op_id(self.person, uid, str(src.get("hash") or ""), parent + "/" + name, "rename")
+        try:
+            rid = self.log.plan(self.person, kind="rename", source=source, source_ref=source_ref, space_from=space, parent_from_uid=parent, name_from=str(src["name"]),
+                                space_to=space, parent_to_uid=parent, name_to=name, item_uid=uid, content_hash=str(src.get("hash") or ""), op_ids=[oid],
+                                mode="ask", decided_by="person", confidence=1.0, evidence=["rename"], now=self.now())
+        except Exception as e:
+            return Result(False, "store_unavailable", detail=getattr(e, "code", "store"))
+        done = await self.port.ops_lookup(space, oid)
+        if done is None:
+            try:
+                r = await self.port.ops(space, [{"op": "move", "from": path, "to": to, "expected_item": uid, "op_id": oid}])
+                res = "ok" if r and r[0].get("ok") else "failed"
+            except FilesError:
+                res = "ok" if await self.port.ops_lookup(space, oid) is not None else "unknown"
+        else:
+            res = "ok"
+        if res != "ok":
+            self.log.settle(rid, "failed" if res == "failed" else "unknown", note=res)
+            return Result(False, "failed" if res == "failed" else "unknown", rid)
+        self.log.settle(rid, "done")
+        return Result(True, "done", rid)
+
     # ── across spaces: copy → verify → trash, always with a tap ────────────
     async def _cross_space(self, d: Decision, item: Item, src: Dict[str, Any], dest: Dict[str, Any], name: str, source_ref: str) -> Result:
         space_to, space_from = d.folder.space, item.space_from           # type: ignore[union-attr]
@@ -262,7 +308,7 @@ class Executor:
         if row["state"] != "done" or row["undo_of"]:
             return Result(False, "not_undoable", rid)
         try:
-            if row["kind"] == "move":
+            if row["kind"] in ("move", "rename"):
                 return await self._undo_move(row)
             if row["kind"] == "save":
                 return await self._undo_created(row, row["space_to"], row["item_uid_new"])
@@ -285,6 +331,8 @@ class Executor:
         cur = await self.port.item(space, uid)
         if cur is None or cur.get("parent") != row["parent_to_uid"] or (row["content_hash"] and cur.get("hash") != row["content_hash"]):
             return Result(False, "moved_by_person", row["id"], "you already moved it yourself")   # the person's own move wins: nothing is done
+        if row["kind"] == "rename" and str(cur.get("name")) != (self.log.unseal(self.person, row["id"], row["name_to"]) or ""):
+            return Result(False, "moved_by_person", row["id"], "you already renamed it yourself")
         target = row["parent_from_uid"]
         back = await self.port.item(space, target) if target else None
         if back is None or not back.get("is_dir"):
@@ -293,7 +341,8 @@ class Executor:
             if back is None:
                 return Result(False, "no_place_to_return", row["id"])
         kids = await self._children(space, back["id"])
-        name = unique_name(self.log.unseal(self.person, row["id"], row["name_from"]) or str(cur["name"]), [str(k.get("name")) for k in kids])
+        name = unique_name(self.log.unseal(self.person, row["id"], row["name_from"]) or str(cur["name"]),
+                           [str(k.get("name")) for k in kids if str(k.get("id")) != uid])        # the item itself is no obstacle to its own name (a rename that only changed case)
         oid = op_id(self.person, uid, row["content_hash"], str(back["id"]), "undo")
         r = await self.port.ops(space, [{"op": "move", "from": str(cur.get("path") or cur["name"]), "to": "/".join(p for p in (str(back.get("path") or ""), name) if p),
                                          "expected_item": uid, "op_id": oid}])

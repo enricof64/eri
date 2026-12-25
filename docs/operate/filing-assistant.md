@@ -1,0 +1,43 @@
+# The filing assistant: switches, jobs and what each one does (SPEC §999)
+
+Everything is **off by default** and needs the person's own switch (Settings > Files > Organisation) on top of the operator's.
+
+| Switch | Default | What it opens |
+|---|---|---|
+| `FILING_MODE` | `off` | `propose`: settings, space policy, cards, the weekly session; nothing moves except by the person's tap. `live`: `auto`/`silent` spaces may file by themselves, but only after the gate below |
+| `FILING_CUSTODIAN` | `0` | the four tools of the Files custodian agent (`files_tree`, `files_where`, `files_cards`, `files_propose`); the preset cannot be installed without them |
+| `FILING_DIGEST` | `0` | the daily line and the weekly invitation, the only parts that ring a phone |
+| `FILING_SHADOW_DAYS` | `14` | shadow period before a space may go to `auto` |
+| `FILING_AUDIT_CALLS`, `FILING_AUDIT_FILES` | `120`, `40` | bounds of one audit run |
+
+## Jobs (host cron, through the internal jobs route like every other job)
+
+```
+*/15 * * * *  hc-run filing-scan      # inbox folders -> decision cards; moves nothing
+*/15 * * * *  hc-run filing-digest    # the 18:30 line, the Sunday invitation, the circuit breaker
+ 17 3 * * 6   hc-run filing-audit     # the night before the weekly session: ONE batch of findings, read-only
+```
+
+All three return `ok` and do nothing while `FILING_MODE=off`, or for a person who has not turned the filer on.
+
+## What the person gets
+
+* **One daily line** at `digest.time` (18:30 by default): `3 documents filed, 1 to confirm`. Counts only, **push only** (never WhatsApp, no fallback),
+  nothing on a quiet day. At most 3 cards a day are open; the rest wait for the weekly session.
+* **The weekly session** (Sunday morning by default, 5 minutes with a timer): waiting cards, then groups of the same kind (one tap, every item listed with its
+  fingerprint), at most two rule questions, at most one audit batch. **Renames happen only here.** It stops at the limit with a sentence and a count.
+* **Stop**: `POST /v1/filing/stop` (the phrase «smetti di archiviare» in chat or voice, after a one-line confirmation) turns the filer off. It never undoes.
+
+## When a space may file by itself
+
+`auto` and `silent` are refused (`409 filing.gate_not_passed`) for a space until it has been in shadow for `FILING_SHADOW_DAYS` and at least **50** answers of the
+person, on items the deterministic layers alone would have filed, agree at **95%** or more. The default threshold is **0.92** and the model alone never reaches it.
+The numbers are in `GET /v1/filing/status` (`gate.spaces`). If more than **10%** of a space's own acts of the last 7 days (at least 10) were undone or moved back, the
+space goes back to `ask` by itself, the person is told once, and the settings' audit says so.
+
+## Rules that are in code, not in a prompt
+
+* A legal document into a space somebody else can see always warns, whatever the space policy lists; the default button keeps it where it is.
+* Photos stay out of the filer: only a picture the pipeline classifies as a document (scan, receipt, letter) is filed.
+* No archive rotation exists unless the space's owner wrote a rule for it (`archive_rotation`); it moves only into an archive folder that already exists, never deeper than three levels, never across spaces.
+* `.eri-filing.json` is changed only by the owner of the space, from their own session; the filer and the custodian agent read it and never write it. A rule learned from corrections is written only when the owner says yes in the session.

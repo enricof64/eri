@@ -55,3 +55,19 @@ def test_the_gateway_never_gets_the_egress_key():
     assert c["networks"]["code-sandbox-gw"]["internal"] is True
     assert "code-sandbox-gw" in c["services"]["code-gateway"]["networks"]
     assert "default" not in c["services"]["code-gateway"]["networks"]      # no route to the stack's service names
+
+
+def test_compose_wires_the_regime_but_keeps_it_off_by_default():
+    import yaml
+    c = yaml.safe_load((H.ROOT / "docker-compose.code.yml").read_text())
+    runner, proxy, egress = (c["services"][n] for n in ("code-runner", "code-docker-proxy", "code-egress"))
+    assert runner["environment"]["CODE_GATEWAY"] == "${CODE_GATEWAY:-0}"               # off unless the operator says so
+    assert "code-sandbox-gw" in proxy["environment"]["DOCKER_PROXY_NETWORKS"].split(",")
+    assert proxy["environment"]["DOCKER_PROXY_DNS"].startswith("${CODE_GATEWAY_IP")      # one address, the gateway's
+    assert "code-sandbox-gw" in egress["networks"] and egress["networks"]["code-sandbox-gw"]["ipv4_address"]
+    assert "code-gateway-ctl" in runner["networks"] and "code-gateway-ctl" in c["services"]["code-gateway"]["networks"]
+    assert c["networks"]["code-gateway-ctl"]["internal"] is True
+    # the sandboxes are launched on code-sandbox-gw only: never on the control network
+    assert "code-gateway-ctl" not in proxy["environment"]["DOCKER_PROXY_NETWORKS"]
+    # the runner never gets the gateway's key by the egress route and the egress proxy never gets it at all
+    assert not any(k.startswith("CODE_GATEWAY") for k in egress["environment"])

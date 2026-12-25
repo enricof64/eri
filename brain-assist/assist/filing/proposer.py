@@ -31,6 +31,7 @@ class Context:
     settings: Dict[str, Any]
     spaces: List[D.SpaceCtx] = field(default_factory=list)
     inbox: Dict[str, str] = field(default_factory=dict)           # space -> uid of its `inbox` folder
+    roots: Dict[str, str] = field(default_factory=dict)           # space -> uid of its root folder (for the weekly audit's walk)
     habits: List[D.Habit] = field(default_factory=list)
     samples: Dict[str, List[str]] = field(default_factory=dict)   # folder uid -> a few file names
     used: FrozenSet[str] = frozenset()
@@ -64,6 +65,7 @@ async def load_context(port: FilesPort, person: str, log_: Optional[FilingLog] =
     ctx = Context(person, st)
     lg = log_ or FilingLog()
     ctx.habits = [D.Habit(h["domain"], h["doc_type"], h["folder_uid"], h["count"], h["corrected_days_ago"]) for h in lg.habits(person, t)]
+    ctx.used = lg.used_folders(person)
     for sp in await port.spaces():
         name = str(sp.get("name"))
         if sp.get("role") == "folder" or not (st["spaces"].get(name) or {}).get("allow") or not sp.get("writable", sp.get("role") in ("owner", "write")):
@@ -82,6 +84,8 @@ async def load_context(port: FilesPort, person: str, log_: Optional[FilingLog] =
             ctx.skipped.append(f"{name}:invalid_policy")
             continue
         ctx.spaces.append(D.SpaceCtx(name, pol, shared_with(person, sp, pol), own=str(sp.get("scope") or person) == person))
+        if sp.get("root"):
+            ctx.roots[name] = str(sp["root"])
         inbox = P.role_uid(pol, "inbox")
         if inbox:
             ctx.inbox[name] = inbox
@@ -145,18 +149,43 @@ def _candidates(item: D.Item, ctx: Context, only_space: Optional[str], kw: Mappi
 
 
 async def propose(item: D.Item, ctx: Context, store: C.CardStore, *, only_space: Optional[str] = None, locale: str = "en",
-                  ask: Optional[M.Ask] = None, now: Optional[float] = None) -> Tuple[D.Decision, Optional[Dict[str, Any]]]:
+                  ask: Optional[M.Ask] = None, now: Optional[float] = None, act: Optional[X.Executor] = None) -> Tuple[D.Decision, Optional[Dict[str, Any]]]:
     """The decision and, when the filer is not leaving the item alone, its card. An item the filer must not look at (a photo, a system
-    file…) is `stay` with no card. A file already filed by the filer within the loop-guard window is left alone."""
+    file…) is `stay` with no card.
+
+    `act`: an executor, passed only by the background watcher. When the decision is `file` (a space on auto/silent, live, gate passed, a
+    deterministic signal agreeing, nothing that needs a tap) the filer files it itself and there is no card (`dec.acted` is the log id); if the
+    executor refuses for any reason (not live, a rate limit, the loop guard…) the item becomes a card like any other. The custodian and the
+    routes never pass one: a chat never files on its own."""
     why = SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type)
     if why:
         return D.Decision("stay", None, 0.0, [], why, [], "ask", [why], []), None
     dec = await decide_item(item, ctx, only_space=only_space, locale=locale, ask=ask)
     if dec.kind == "stay":
         return dec, None
+    if dec.kind == "file" and act is not None:
+        res = await _act(act, dec, item)
+        if res.ok:
+            dec.acted = res.log_id or "done"
+            return dec, None
+        if res.code == "duplicate":
+            return D.replace_kind(dec, "stay"), None                   # identical and already there: nothing to ask
     auto = dec.folder if auto_eligible(dec, ctx.settings["thresholds"]) else None
     card = store.create(ctx.person, item, dec, max_per_day=int(ctx.settings["digest"]["max_cards_per_day"]), auto=auto, now=now)
     return dec, card
+
+
+async def _act(ex: X.Executor, dec: D.Decision, item: D.Item) -> X.Result:
+    if item.source == "mail_attachment":
+        fetch = SRC.FETCHERS.get("mail_attachment")
+        if fetch is None:
+            return X.Result(False, "source_unavailable")
+        try:
+            name, data = await fetch(ex.person, item.uid)
+        except SRC.FetchError as e:
+            return X.Result(False, "fetch_" + e.code)
+        return await ex.save_bytes(dec, item, data, name, approved=False, source_ref=item.uid)
+    return await ex.file_item(dec, item, approved=False)
 
 
 # ── the person's answer ─────────────────────────────────────────────────────
@@ -176,9 +205,13 @@ def _item_of(card: Dict[str, Any]) -> D.Item:
 
 
 async def answer(card: Dict[str, Any], action: str, ctx: Context, ex: X.Executor, store: C.CardStore, *, space: Optional[str] = None,
-                 folder: Optional[str] = None, always: bool = False, now: Optional[float] = None) -> Answer:
+                 folder: Optional[str] = None, always: bool = False, anyway: bool = False, now: Optional[float] = None) -> Answer:
     """`approve` (the proposed folder), `other` (a folder the person picked: it must be a folder of the policy of a space they allowed), `keep`
-    (leave the file where it is) or `later`. Only `approve` and `other` move anything, with the person's tap as the authority."""
+    (leave the file where it is) or `later`. Only `approve` and `other` move anything, with the person's tap as the authority.
+
+    A sensitive document into a space somebody else sees (`decide.shared_warn`: a legal one ALWAYS, whatever the policy says) needs the person's
+    explicit `anyway`, whichever way the folder was reached: the card's own warning, or «another place» with a search box. Without it nothing is moved
+    and the refusal carries the warning."""
     person = card["person"]
     if card["state"] not in ("open", "later"):
         return Answer(False, "not_open")
@@ -196,6 +229,10 @@ async def answer(card: Dict[str, Any], action: str, ctx: Context, ex: X.Executor
     target = ctx.folder(space, folder)
     if target is None:
         return Answer(False, "folder_gone", detail="that folder is not in a space you allowed, or it is not there any more")
+    sp = next(s for s in ctx.spaces if s.name == space)
+    if D.shared_warn(sp, card["sensitive"]) and not anyway:
+        who = ", ".join(sp.shared_with)
+        return Answer(False, "sensitive_shared", detail=f"{who} sees everything in that space and this looks like a {'/'.join(card['sensitive'])} document: say «anyway» to move it there")
     item = _item_of(card)
     dec = D.Decision("ask", target, float(card["confidence"]), list(card["evidence"]), "", [], "ask", [], card["sensitive"])
     if card["source"] == "mail_attachment":

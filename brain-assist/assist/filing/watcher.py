@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from ..files_port import FilesError, FilesPort
-from . import cards as C, model as M, proposer as PR, sources as SRC
+from . import cards as C, executor as X, model as M, proposer as PR, sources as SRC
 
 log = logging.getLogger("brain-assist.filing")
 BURST = int(os.getenv("FILING_BURST", "30") or 30)
@@ -27,6 +27,7 @@ PAGES = 10
 class ScanResult:
     seen: int = 0
     cards: int = 0
+    filed: int = 0                       # filed by the filer itself (auto/silent, live, gate passed): no card
     stayed: int = 0
     skipped: Dict[str, int] = field(default_factory=dict)
     backlog: int = 0
@@ -46,9 +47,10 @@ async def _inbox_entries(port: FilesPort, space: str, inbox: str) -> List[Dict[s
 
 
 async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Optional[M.Ask] = None, now: Optional[float] = None,
-               locale: str = "en") -> ScanResult:
+               locale: str = "en", act: bool = True) -> ScanResult:
     t = float(now if now is not None else time.time())
     res = ScanResult()
+    ex = X.Executor(port, store.log, ctx.person, now=lambda: t, inbox_of=ctx.inbox.get) if act else None
     for space, inbox in sorted(ctx.inbox.items()):
         try:
             entries = await _inbox_entries(port, space, inbox)
@@ -59,7 +61,7 @@ async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Opt
         for e in entries:
             res.seen += 1
             why = SRC.skip_reason(str(e.get("name") or ""), mime=str(e.get("mime") or ""), is_dir=bool(e.get("is_dir")), size=int(e.get("size") or 0),
-                                  locked=bool(e.get("locked_by")), hidden=bool(e.get("hidden")))
+                                  locked=bool(e.get("locked_by")), hidden=bool(e.get("hidden")), doc_known=False)
             if why is None and not SRC.settled(e, t):
                 why = "unsettled"
             if why:
@@ -79,9 +81,11 @@ async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Opt
             if SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type):            # the pipeline's doc_type may now say «photo»
                 res.skipped["photo"] = res.skipped.get("photo", 0) + 1
                 continue
-            dec, card = await PR.propose(item, ctx, store, ask=ask, locale=locale, now=t)
+            dec, card = await PR.propose(item, ctx, store, ask=ask, locale=locale, now=t, act=ex)
             if card is not None:
                 res.cards += 1
+            elif dec.acted:
+                res.filed += 1
             else:
                 res.stayed += 1
     return res

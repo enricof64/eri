@@ -251,6 +251,7 @@ fn run(case: &Value, rt: &tokio::runtime::Runtime) -> Value {
                         ("images", strings(&c.images)),
                         ("networks", strings(&c.networks)),
                         ("bind_roots", un(&c.bind_roots)),
+                        ("dns", strings(&c.dns)),
                         ("label", s(&c.label)),
                         ("max_memory", int(c.max_memory)),
                         ("max_pids", int(c.max_pids)),

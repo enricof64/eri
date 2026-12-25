@@ -10,7 +10,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from . import engine as engines
-from . import maps_auto, mcp_ctl, modes, sandbox, tokens, toolchains, workspace
+from . import gateway, maps_auto, mcp_ctl, modes, sandbox, tokens, toolchains, workspace
 from . import openspec as ospec
 from .session_common import (
     CONTEXT_HEAD,
@@ -187,6 +187,10 @@ class RunMixin:
             mcp_ttl = min(ttl, self.s.mcp_token_ttl_s) if self.s.mcp_token_ttl_s > 0 else ttl
             mcp_tok = tokens.mint(self.s.egress_key, sess.mcp_sid, [], mcp_ttl, mcp=True, bind=True,
                                   brain=brain, scope=cscope)
+        # egress gateway regime: the session's token for the gateway (its own key; none for children, which get no
+        # internet at all on that network)
+        gw_tok = (gateway.mint_token(self.s.gateway_key, sess.id, ttl)
+                  if sandbox.gateway_on(self.s) and not kid and len(self.s.gateway_key) >= 32 else "")
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
@@ -196,8 +200,8 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, self.s.egress_url, mcp_tok, brain=brain)
-        files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
+            mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), mcp_tok, brain=brain)
+        files = dict(cls.config_files(run_models, sandbox.egress_url_for(self.s), tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval
                                        offer_timeout_s=self.s.approval_timeout_s + 20))
@@ -206,7 +210,7 @@ class RunMixin:
             if os.path.exists(stale):
                 os.remove(stale)
         if registries:
-            files.update(registry_config(self.s.egress_url, tok))
+            files.update(registry_config(sandbox.egress_url_for(self.s), tok))
         for name, content in files.items():
             p = os.path.join(agent_dir, name)
             with open(p, "w", encoding="utf-8") as f:
@@ -238,7 +242,7 @@ class RunMixin:
                                   + engines.secret_tools(self.s.project_secrets))
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir, command,
                                    registries=registries, full_access=full_access,
-                                   toolchains=tc_args)
+                                   toolchains=tc_args, gateway_token=gw_tok)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
         await pipe.start()
         return cls(pipe)
@@ -318,6 +322,11 @@ class RunMixin:
         if self.s.engine == "pi" and self.engine_factory == self._docker_engine:
             ok = await sandbox.network_ok(self.s)
             if ok is not True:
+                if sandbox.gateway_on(self.s):
+                    # fail closed: never fall back to the open network
+                    sess.error_code = "sandbox.network"      # the apps' existing «sandbox network» message
+                    raise RuntimeError(f"egress gateway regime: network {self.s.gateway_network!r} must exist and "
+                                       "be internal, the gateway must be healthy and its key set: refusing to start")
                 sess.error_code = "sandbox.network"
                 want = "internal" if not self.s.full_access else "not internal"
                 raise RuntimeError(f"sandbox network {self.s.sandbox_network!r} is not {want} "

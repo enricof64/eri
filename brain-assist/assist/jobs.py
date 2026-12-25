@@ -617,7 +617,28 @@ async def job_people_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
     return await runner.job(params)
 
 
+async def job_filing_scan(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999: look at each person's filing inbox and make decision cards. Nothing is moved; off while FILING_MODE is off."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_scan(params)
+
+
+async def job_filing_digest(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999.5: the one daily line (push only, counts only), the weekly «sistemiamo» invitation and the circuit breaker. FILING_DIGEST=1."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_digest(params)
+
+
+async def job_filing_audit(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999.8: the weekly read-only audit; ONE batch for the next session."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_audit(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
+    "filing-scan": job_filing_scan,
+    "filing-digest": job_filing_digest,
+    "filing-audit": job_filing_audit,
     "compleanni": job_compleanni,
     "people-proactive": job_people_proactive,
     "briefing": job_briefing,

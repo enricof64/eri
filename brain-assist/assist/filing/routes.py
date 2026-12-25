@@ -236,4 +236,4 @@ async def get_status(p: Principal = Depends(require_principal)):
     t = time.time()
     lg = _log()
     return {"mode": S.mode(), "enabled": st["enabled"], "spaces": sorted(k for k, v in st["spaces"].items() if v.get("allow")),
-            "gate": {"passed": False}, "counts": {"last_24h": lg.count_since(who, t - 86400), "last_7d": lg.count_since(who, t - 7 * 86400)}}
+            "gate": {"passed": (lambda g: bool(g) and all(x["passed"] for x in g))(S.gates(who)), "spaces": S.gates(who)}, "counts": {"last_24h": lg.count_since(who, t - 86400), "last_7d": lg.count_since(who, t - 7 * 86400)}}

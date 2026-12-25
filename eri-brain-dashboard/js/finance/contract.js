@@ -50,6 +50,8 @@ const ALLOWED = {
   'cashflow/roles': [],
   'cashflow/transfers': [],
   'cashflow/period': [],
+  'cashflow/activities': [],
+  'cashflow/role-report': ['month'],
   'cashflow/allocation': ['month'],    // CF8: the Allocation of the spendable month
   'cashflow/report': ['months'],       // CF9: the monthly report and the best month
   'native/plan/setting': [],
@@ -83,6 +85,11 @@ export function viewPath(name, params = {}) {
     const keys = ASSET_PARTS[sub[2]];
     const q = keys.filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
     return `/v1/finance/view/assets/${encodeURIComponent(decodeURIComponent(sub[1]))}/${sub[2]}` + (q.length ? '?' + q.join('&') : '');
+  }
+  const act = /^cashflow\/activities\/([0-9]{1,9})\/(ledger|plan)$/.exec(path);          // CF14/CF15: the books of one side activity
+  if (act) {
+    const q = ['months', 'to'].filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${k}=${encodeURIComponent(String(params[k]))}`);
+    return `/v1/finance/view/cashflow/activities/${act[1]}/${act[2]}` + (q.length ? '?' + q.join('&') : '');
   }
   if (path === 'entities') return '/v1/finance/view/entities';                    // SPEC 926: participations and companies (capability `entities`)
   const ent = /^entities\/([^/]+)(\/(register|accounts))?$/.exec(path);

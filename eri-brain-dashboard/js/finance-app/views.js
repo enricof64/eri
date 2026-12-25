@@ -12,6 +12,7 @@ import { overview } from './view-overview.js';
 import { accounts, holdings } from './view-accounts.js';
 import { flows } from './view-budget.js';
 import { roles } from './view-roles.js';
+import { activity } from './view-activity.js';
 import { settings } from './view-settings.js';
 
 export const views = {
@@ -20,6 +21,7 @@ export const views = {
   holdings,
   flows,
   roles,
+  activity,
   settings,
   goals: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'goals') },
   analysis: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'analysis') },

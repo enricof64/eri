@@ -613,8 +613,12 @@ Everything here is behind the existing flags (`FILING_MODE` off by default; the 
   A different folder chosen on a card is a correction: it zeroes the habit and counts toward a rule candidate (two the same way, or «always»).
 - **`filing/proposer.py`**: `load_context` (the filer's delegated session reads the allowed spaces' policies; a missing or invalid policy means the space is not
   filed into), `propose` (layers 0-2 -> card or stay), `answer` (approve / other / keep / later; `other` must name a folder of an allowed space's policy).
-- **`filing/watcher.py`**: scans each `inbox` folder, drops non-items, reads the pipeline's own result for the rest, and treats more than `FILING_BURST` (30)
-  new files as an import (`import_backlog`, no cards).
+- **`filing/watcher.py`**: scans each `inbox` folder, drops non-items, reads the pipeline's own result for the rest (a picture is judged only once its `doc_type` is
+  known), and treats more than `FILING_BURST` (30) new files as an import (`import_backlog`, no cards). It is the ONLY caller that lets the filer act without a tap: when
+  the decision is `file` (live, the space on `auto`/`silent`, a deterministic signal agreeing, the folder already used before, nothing that needs a tap) the executor files it
+  and there is no card; if the executor refuses for any reason the item becomes a card. The custodian and the routes never file on their own.
+- **«Anyway»**: a sensitive document into a space someone else sees (a legal one always) is moved only with the person's explicit `anyway: true`, whether the folder is the
+  card's own proposal or was picked with «another place»; without it `409 filing.sensitive_shared` carries the warning.
 - **Routes** (`filing/cards_routes.py`, person-only): `GET /v1/filing/cards`, `POST /v1/filing/cards/{id}/{approve|other|keep|later}` with the card's `nonce`.
 - **The Files custodian** (`filing/custodian.py`, `presets/eri-files-custodian.json`): a specialist agent main ERI consults (for example for mail attachments).
   Tools `files_tree` (every path), `files_where` (log + folder names), `files_cards`, `files_propose` (puts a card in front of the person, moves nothing).
@@ -629,3 +633,33 @@ Everything here is behind the existing flags (`FILING_MODE` off by default; the 
 Not in this slice: the digest, the weekly session, the audit and the gate itself (slice 4); the card screens of the apps; the `eri_mailbox` and `chat_export`
 adapters; the cross-space router of the settings; the live member list of a shared space (the owner-only members route is not available to the filer's session,
 so «shared» is inferred from the space's scope, its shared roots and the policy's `filers`, which errs towards warning).
+
+
+### 999.18 Slice 4 as built: digest, weekly session, audit, gate and breaker (2026-12-25, branch `feat/filing-digest`, stacked on `feat/filing-cards`)
+
+Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both off: `FILING_DIGEST` (the only parts that ring a phone) and, for the gate,
+`FILING_SHADOW_DAYS` (14). The filer's jobs (`filing-scan`, `filing-digest`, `filing-audit`) do nothing while `FILING_MODE=off`.
+
+- **`filing/gate.py`**: a space opens `auto`/`silent` only with >= 50 answered shadow decisions at >= 95% and `FILING_SHADOW_DAYS` of shadow. `store.gate_passed` is the
+  one question (it was a constant `False` in slice 1); the PUT of the settings still answers `409 filing.gate_not_passed`; `GET /v1/filing/status` carries the numbers per
+  space. The default auto threshold stays 0.92 and the model alone never reaches it (slice 3).
+- **Breaker**: for a space on `auto`/`silent`, the filer's own acts of the last 7 days with more than 10% undone or moved back by the person (at least 10 acts; «moved back» is
+  found by `audit.detect_human_moves`, run by the weekly audit and by the daily job, which marks the log row and touches no file) put the
+  space back to `ask` (`store.force_ask`, a settings audit line `by: breaker`), once, with a push if `FILING_DIGEST` is on. It never undoes anything.
+- **`filing/digest.py`**: the one line at `digest.time` (18:30): counts only, `channel=push`, `fallback=False` (never WhatsApp), category `job`
+  (the notification categories are a closed set shared with other jobs), `dedupe_key=filing:digest:<person>:<day>`, nothing on a quiet day, once a day. The weekly
+  invitation is the same shape, once a week, only when something waits. Texts are in `server_texts` (it/en/fr).
+- **`filing/audit.py`**: the weekly read-only audit of §999.8: misplaced file (layer 1 >= 0.8 elsewhere, its own folder <= 0.2, not placed by a person within a year), naming
+  violation (the policy's `forbid`: numeric code prefix, ALL CAPS, copy suffix; a year or a date is not a code), duplicates / empty folders / too deep / unknown folder /
+  policy drift as REPORTS, stale inbox counted. **ONE batch a week** (capped), stored sealed. Archive rotation exists only when the owner's policy has an
+  `archive_rotation` rule (none by default), moves only into an existing `Archive/<a>/<b>`, never deeper than three levels, never across spaces; a missing target is reported, never created.
+  The walk is bounded (`FILING_AUDIT_CALLS`, `FILING_AUDIT_FILES`); a partial walk never says «empty» or «gone».
+- **`filing/session.py`, `session_routes.py`**: the weekly «sistemiamo» session. Order: waiting cards, groups (one tap, every item by name and `approval_batch` fingerprint, a changed
+  fingerprint refuses that item), at most two rule candidates, at most one audit batch. **Renames only here** (`Executor.rename_item`, undoable, never over another file). A card that carries the shared-space warning is never grouped, shows its warning and
+  default `keep`, and a «yes» moves it only with `anyway: true`. A timer the
+  person sees; at the limit a sentence and a count, never a list; «stop» ends it; skipping changes nothing. A «yes» on a rule writes `origin: learned, approved_by` into the space
+  policy through the person's OWN session and only if they own the space (`403 filing.owner_only` otherwise: the candidate stays). `POST /v1/filing/stop` and
+  `is_stop_phrase` implement the kill switch phrase: the filer is turned off, nothing is undone.
+
+Not in this slice: the chat/voice layer that recognises the stop phrase and asks the one-line confirmation (the route and the matcher exist); the apps' session screens;
+the `import_backlog` group of the session; the cross-space router; the live member list; production wiring of the Files docs index for the neighbours signal.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -333,7 +334,7 @@ private fun VoiceDenied(onDismiss: () -> Unit) {
             Modifier.clickable(onClick = onDismiss), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = c.s2,
             border = androidx.compose.foundation.BorderStroke(1.dp, c.line),
         ) {
-            androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied), Modifier.padding(16.dp),
+            androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied, assistantLabel()), Modifier.padding(16.dp),
                 style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t1)
         }
     }

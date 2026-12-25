@@ -91,9 +91,52 @@ def _save(data: Dict[str, Any]) -> None:
 
 
 def gate_passed(person: str, space: str) -> bool:
-    """The evaluation gate of SPEC §999.11 for one (person, space): ≥ 50 shadow decisions agreeing with the person at ≥ 95%. The shadow
-    log arrives with the executor; until then nothing has been measured, so the answer is always no (never «yes by default»)."""
-    return False
+    """The evaluation gate of SPEC §999.11 for one (person, space): shadow for FILING_SHADOW_DAYS and ≥ 50 answered shadow decisions agreeing
+    with the person at ≥ 95% (`filing.gate`). Anything that cannot be measured is «no», never «yes by default»."""
+    from . import gate as G
+    from .cards import CardStore
+    try:
+        return G.gate(CardStore(), person, space).passed
+    except Exception:                                               # an unreadable card store: closed
+        return False
+
+
+def gates(person: str) -> List[Dict[str, Any]]:
+    """Per allowed space, the numbers behind the gate (for the status page)."""
+    from . import gate as G
+    from .cards import CardStore
+    st = CardStore()
+    return [G.gate(st, person, sp).view() for sp in sorted(k for k, v in settings_of(person)["spaces"].items() if v.get("allow"))]
+
+
+async def force_ask(person: str, spaces: List[str], by: str) -> List[str]:
+    """Put every `auto` / `silent` entry of these spaces back to `ask` (the circuit breaker; never needs the gate: it only closes things).
+    Returns the spaces that changed; one audit line names the field, never a value."""
+    async with _lock:
+        before = settings_of(person)
+        by_ss = dict(before["modes"]["by_space_source"])
+        changed = sorted({k.partition(":")[0] for k, v in by_ss.items() if k.partition(":")[0] in spaces and v != "ask"})
+        if not changed:
+            return []
+        for k in list(by_ss):
+            if k.partition(":")[0] in changed:
+                by_ss[k] = "ask"
+        new = copy.deepcopy(before)
+        new["modes"] = {"default": "ask", "by_space_source": by_ss}
+        data = _load()
+        rec = data.setdefault(str(person), {})
+        rec["settings"] = new
+        rec["audit"] = (list(rec.get("audit") or []) + [{"at": int(time.time()), "by": by, "fields": ["modes"]}])[-MAX_AUDIT:]
+        _save(data)
+        return changed
+
+
+def enabled_people() -> List[str]:
+    out = []
+    for who, rec in _load().items():
+        if isinstance(rec, dict) and (rec.get("settings") or {}).get("enabled") is True:
+            out.append(str(who))
+    return sorted(out)
 
 
 def _validate(raw: Any, person: str, before: Mapping[str, Any]) -> Dict[str, Any]:
@@ -221,7 +264,7 @@ def settings_of(person: str) -> Dict[str, Any]:
 
 def view(person: str) -> Dict[str, Any]:
     rec = record_of(person)
-    return {"settings": settings_of(person), "defaults": DEFAULTS, "mode": mode(), "gate": {"passed": False, "needs": "50 decisions at 95%"},
+    return {"settings": settings_of(person), "defaults": DEFAULTS, "mode": mode(), "gate": {"passed": False, "needs": "50 decisions at 95%", "spaces": gates(person)},
             "choices": {"modes": list(P.MODES), "sources": list(P.SOURCES), "days": list(DAYS), "rename": list(P.RENAME)},
             "legacy_hints": legacy_hints(person), "audit": list(rec.get("audit") or [])[-MAX_AUDIT:]}
 

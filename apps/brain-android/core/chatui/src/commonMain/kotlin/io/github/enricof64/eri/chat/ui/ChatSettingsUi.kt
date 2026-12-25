@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.shared.model.AssistantNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -207,7 +208,7 @@ private fun ChatSettingsSubpage(
         val deviceLanguage = androidx.compose.ui.text.intl.Locale.current.language
         androidx.compose.runtime.LaunchedEffect(prefs.contentLanguage) { if (prefs.contentLanguage == null) vm.seedContentLanguage(deviceLanguage) }
         DropdownSettingRow(
-            title = stringResource(Res.string.settings_content_language_title),
+            title = stringResource(Res.string.settings_content_language_title, assistantLabel()),
             selected = prefs.contentLanguage ?: ContentLanguage.of(deviceLanguage),
             options = listOf(
                 "it" to stringResource(Res.string.settings_content_language_it),
@@ -218,7 +219,7 @@ private fun ChatSettingsSubpage(
             modifier = Modifier.padding(bottom = Space.xs)
         )
         Text(
-            stringResource(Res.string.settings_content_language_body),
+            stringResource(Res.string.settings_content_language_body, assistantLabel()),
             style = MaterialTheme.typography.bodySmall,
             color = BrainTheme.colors.t2,
             modifier = Modifier.padding(bottom = Space.md)
