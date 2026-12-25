@@ -475,6 +475,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
 | `CODE_BRAIN_MCP_IN_SANDBOX` | no | `1` | `0` = only host-project sessions get the Brain MCP; project sandboxes get the Coding MCP alone ([doc](code-brain-mcp.md)) |
 | `CODE_EGRESS_BRAIN_REQUIRES_CLAIM` | no | off | code-egress: refuse Brain MCP traffic from tokens without the `brain` claim |
+| `CODE_CODING_MCP_SCOPE` | no | off | Runner: scope the Coding MCP to the session's own project ([doc](code-coding-scope.md)) |
+| `CODE_EGRESS_CODING_SCOPE` | no | `off` | code-egress: `off`, `audit` or `enforce` the Coding MCP project scope |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |

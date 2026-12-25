@@ -13389,5 +13389,27 @@
     "err_enrolled": "Already set up.",
     "err_pending": "Start the setup again.",
     "err_generic": "Something went wrong. Reload and try again."
+  },
+  "assistantname": {
+    "title": "Assistant name",
+    "label": "Assistant name",
+    "question": "How do you want to call your assistant?",
+    "hint": "Letters, digits, spaces, hyphen and apostrophe, up to {max} characters. Leave it empty or skip to keep {defaultName}.",
+    "preview": "Preview: {greeting}",
+    "save": "Save name",
+    "skip": "Keep {defaultName}",
+    "reset": "Back to the default",
+    "saved": "From now on you can call me {assistantName}.",
+    "reset_done": "The name is back to the default: {assistantName}.",
+    "err": {
+      "empty": "Type a name, or skip to keep the default.",
+      "too_long": "That name is too long: at most {max} characters.",
+      "charset": "Use only letters, digits, spaces, hyphen and apostrophe.",
+      "no_letter": "The name needs at least one letter.",
+      "reserved": "That name is reserved. Pick another one.",
+      "invalid": "That name is not allowed. Use letters, digits, spaces, hyphen and apostrophe, up to {max} characters.",
+      "unavailable": "This server cannot save assistant names yet.",
+      "generic": "Could not save the name. Try again in a moment."
+    }
   }
 }

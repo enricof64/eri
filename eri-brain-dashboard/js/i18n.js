@@ -90,10 +90,23 @@ async function loadCatalog(code) {
 export const DEFAULT_ASSISTANT_NAME = 'ERI';
 let assistantLabel = DEFAULT_ASSISTANT_NAME;
 
-/** Same alphabet the server accepts: letters, marks, digits, space, hyphen, apostrophes. */
+/**
+ * The single name cleaner of the web client: the same alphabet the server accepts (letters, marks,
+ * digits, space, hyphen, apostrophes), so control, format and bidi characters never survive. Returns ''
+ * when nothing usable is left (assistant.js `cleanName` adds "or the product default").
+ */
 export function cleanAssistantName(raw) {
-  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '’-]/gu, '').trim().slice(0, 40);
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '\u2019-]/gu, '').trim().slice(0, 40);
   return /\p{L}/u.test(s) ? s : '';
+}
+
+/**
+ * The name for display next to text in another direction: wrapped in first-strong isolate / pop
+ * (U+2068 ... U+2069) so an Arabic or Hebrew name cannot reorder the surrounding sentence, nor the
+ * other way round. Rendering only: search, comparisons and prompts take the plain name.
+ */
+export function isolateName(name) {
+  return `\u2068${name}\u2069`;
 }
 
 /**
@@ -104,7 +117,7 @@ export function cleanAssistantName(raw) {
  */
 export function setAssistantName(name) {
   const c = cleanAssistantName(name);
-  assistantLabel = !c || c === DEFAULT_ASSISTANT_NAME ? DEFAULT_ASSISTANT_NAME : `\u2068${c}\u2069`;
+  assistantLabel = !c || c === DEFAULT_ASSISTANT_NAME ? DEFAULT_ASSISTANT_NAME : isolateName(c);
 }
 
 /**

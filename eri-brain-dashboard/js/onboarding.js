@@ -24,7 +24,7 @@ function dotsHtml() {
 }
 
 function stepHtml() {
-  if (step === 'intro') return '<div id="onb-style" class="onb-style"></div><div id="onb-slot" class="onb-slot"></div>';
+  if (step === 'intro') return '<div id="onb-name" class="onb-name"></div><div id="onb-style" class="onb-style"></div><div id="onb-slot" class="onb-slot"></div>';
   if (step === 'memories') {
     return `<p class="onb-lead">${escHtml(t('onboarding.memories.lead'))}</p>
       <div id="onb-slot" class="onb-slot"></div>
@@ -55,8 +55,16 @@ async function fillStyle() {
   }));
 }
 
+// «How do you want to call your assistant?»: the first thing asked, skippable (the name stays the default).
+// Hidden on a server that does not know per-person names yet.
+async function fillName() {
+  const box = host && host.querySelector('#onb-name');
+  if (!box) return;
+  try { await (await import('./assistant-name-ui.js')).mountAssistantName(box, { mode: 'onboarding' }); } catch { box.innerHTML = ''; }
+}
+
 async function fill() {
-  if (step === 'intro') fillStyle();
+  if (step === 'intro') { fillName(); fillStyle(); }
   const a = host.querySelector('#onb-slot');
   const b = host.querySelector('#onb-slot2');
   try {

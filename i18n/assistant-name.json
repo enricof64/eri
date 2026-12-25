@@ -130,6 +130,8 @@
     "webpush.state.server_off"
   ],
   "speakerKeys": [
+    "assistantname.saved",
+    "assistantname.reset_done",
     "chatpage.quick_state_listening",
     "chatpage.quick_state_thinking",
     "nav.tab.eri",
