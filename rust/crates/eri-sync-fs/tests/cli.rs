@@ -759,8 +759,11 @@ fn state_outside_the_folder_leaves_nothing_of_ours_in_it_and_a_recreated_folder_
     assert_eq!(c, 0);
     assert!(out.contains("\"idle\""), "{out}");
     // the folder is deleted and made again (another inode): the sync does nothing until a person says it is the folder
-    std::fs::remove_dir_all(&dir).unwrap();
+    // (the old one is kept aside until the new one exists, so the system cannot hand the new folder the old one's inode)
+    let aside = dir.with_extension("aside");
+    std::fs::rename(&dir, &aside).unwrap();
     std::fs::create_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&aside).unwrap();
     // (restored from a backup: the same file is there again)
     std::fs::write(dir.join("a.txt"), "alpha").unwrap();
     let _ = File_set_mtime(
