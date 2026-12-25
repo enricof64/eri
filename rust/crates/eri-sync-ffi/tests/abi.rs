@@ -235,6 +235,32 @@ fn one_folder_of_the_space_can_be_the_whole_session() {
 }
 
 #[test]
+fn a_mirror_sends_and_never_receives() {
+    let srv = start();
+    srv.put("from-laptop.txt", b"hello from the laptop");
+    let dir = tmpdir("phone-mirror");
+    write_old(&dir.join("camera-1.jpg"), b"invented picture");
+    let mut c = cfg(&srv, &dir);
+    c["direction"] = json!("upload-only");
+    let (v, text) = until_idle(&c);
+    assert_eq!(v["status"]["state"], json!("idle"), "{text}");
+    assert_eq!(v["status"]["direction"], json!("upload-only"));
+    assert!(!dir.join("from-laptop.txt").exists(), "nothing came back");
+    let dir2 = tmpdir("phone-mirror2");
+    let (_, t2) = until_idle(&cfg(&srv, &dir2));
+    assert_eq!(
+        std::fs::read(dir2.join("camera-1.jpg")).unwrap(),
+        b"invented picture",
+        "{t2}"
+    );
+    // an unknown word is a configuration error
+    let mut c = cfg(&srv, &tmpdir("phone-mirror3"));
+    c["direction"] = json!("sideways");
+    let (v, _) = pass(&c);
+    assert_eq!(v["error"]["code"], json!("bad_config"));
+}
+
+#[test]
 fn a_server_that_does_not_answer_is_a_state_not_an_error() {
     let srv = start();
     let dir = tmpdir("phone-off");

@@ -131,6 +131,23 @@ class RunMixin:
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
+    def _sandbox_brain(self, sess: Session, kid: bool) -> bool:
+        """May this run's sandbox use the Brain MCP (personal data)? Never a board child; else the default (flag on) or
+        a session of a host project, which is outside the sandbox by design."""
+        if kid or not self.s.mcp_brain_url:
+            return False
+        return bool(self.s.brain_mcp_in_sandbox or self.host_always(sess))
+
+    def _coding_scope(self, sess: Session, kid: bool) -> Optional[List[str]]:
+        """Project slugs the Coding MCP may be asked about in this run (None = the claim is not written). A host
+        project's session is outside the sandbox by design: `*`. Without a known project nothing is allowed."""
+        if not self.s.coding_scope:
+            return None
+        if not kid and self.host_always(sess):
+            return ["*"]
+        name = self.project_of(sess)
+        return [name] if name else []
+
     # ── the run loop ────────────────────────────────────────────────────────
     async def _docker_engine(self, sess: Session, run_no: int, model: str):
         cls = engines.engine_class(sess.engine)
@@ -152,8 +169,13 @@ class RunMixin:
         run_models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
         if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
             run_models.append(adv["spec"])
+        # the Brain MCP holds personal data: a sandbox session gets it only if CODE_BRAIN_MCP_IN_SANDBOX (default) or
+        # it is a session of a host project; otherwise neither the config nor the token carries it
+        brain = self._sandbox_brain(sess, bool(kid))
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
-                          registries=registries, mcp=remote_mcp, routes=model_routes(run_models))
+                          registries=registries, mcp=remote_mcp, brain=brain and remote_mcp,
+                          scope=self._coding_scope(sess, bool(kid)) if remote_mcp else None,
+                          routes=model_routes(run_models))
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
@@ -163,7 +185,7 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, self.s.egress_url, tok)
+            mcp = _mcp_config(self.s, self.s.egress_url, tok, brain=brain)
         files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval
