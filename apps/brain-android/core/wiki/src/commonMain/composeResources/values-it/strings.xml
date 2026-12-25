@@ -26,7 +26,7 @@
     <string name="wiki_no_backlinks">Nessuna pagina rimanda qui, per ora.</string>
     <string name="wiki_links_in_page">Link in questa pagina</string>
     <string name="wiki_unresolved">Pagine da creare</string>
-    <string name="wiki_ask_eri">Chiedi a ERI di questa pagina</string>
+    <string name="wiki_ask_eri">Chiedi a %1$s di questa pagina</string>
     <string name="wiki_create_title">Creare «%1$s»?</string>
     <string name="wiki_create_body">Non esiste ancora una pagina con questo nome.</string>
     <string name="wiki_create">Crea</string>

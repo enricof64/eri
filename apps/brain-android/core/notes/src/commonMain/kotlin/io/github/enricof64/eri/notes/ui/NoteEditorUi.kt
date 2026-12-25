@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -428,7 +429,7 @@ fun FormatPill(
         }
         if (onOrb != null) {
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(Res.string.eri_ask), onClick = onOrb),
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(Res.string.eri_ask, assistantLabel()), onClick = onOrb),
                 contentAlignment = Alignment.Center) {
                 EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle(core = 0.62f))
             }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.artifacts
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -151,7 +152,7 @@ class ArtifactsArea(private val host: ArtifactsHost) : PanelArea {
         val state by host.library.state.collectAsState()
         LaunchedEffect(Unit) { host.library.refresh() }
         Column(Modifier.fillMaxSize().background(c.bg)) {
-            PanelPageHeader(stringResource(Res.string.panel_nav_artifacts), ctx.close, subtitle = stringResource(Res.string.artifacts_sub))
+            PanelPageHeader(stringResource(Res.string.panel_nav_artifacts), ctx.close, subtitle = stringResource(Res.string.artifacts_sub, assistantLabel()))
             when {
                 state.loading && state.items.isEmpty() ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EriOrb(size = 72.dp, mode = OrbMode.THINKING) }
