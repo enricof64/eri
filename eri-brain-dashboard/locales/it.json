@@ -11494,7 +11494,8 @@
         "analysis": "Analisi",
         "legacy": "Viste classiche",
         "roles": "Conti e ruoli",
-        "flows_short": "Budget"
+        "flows_short": "Budget",
+        "settings": "Impostazioni"
       },
       "person": {
         "label": "Di chi sono le finanze",
@@ -11851,7 +11852,12 @@
       "part_error": "Non è stato possibile caricare questa parte. Non è stato cambiato nulla.",
       "off": {
         "title": "Budget e cassa non è attivo qui",
-        "body": "Questo server non ha attivo per te il livello dei flussi di cassa. Le viste classiche mostrano ancora il budget e i flussi."
+        "body": "Questo server non ha attivo per te il livello dei flussi di cassa. Le viste classiche mostrano ancora il budget e i flussi.",
+        "switch": {
+          "title": "Attiva Budget e cassa nelle Impostazioni",
+          "body": "Questo server offre Budget e cassa, ma per te è spento. Attivalo nelle Impostazioni e questa pagina si riempie. Se lo spegni di nuovo non si perde nulla.",
+          "button": "Apri le Impostazioni"
+        }
       },
       "family": {
         "title": "Budget e cassa è personale",
@@ -12098,6 +12104,29 @@
         "confirmed": "confermato",
         "undo": "Annulla",
         "note": "I due movimenti di una coppia restano fuori da entrate, spese, spendibile, budget, flussi e riserve. Una coppia che rifiuti non viene riproposta."
+      }
+    },
+    "set": {
+      "title": "Interruttori di budget e pianificazione",
+      "intro": "Gli interruttori sono tuoi e valgono solo per te: spegnerne uno nasconde di nuovo le pagine senza cancellare nulla.",
+      "plan": {
+        "name": "Pianificazione",
+        "sub": "Buste, abbonamenti, giroconti tra i tuoi conti e «posso permettermelo?»."
+      },
+      "cashflow": {
+        "name": "Budget e cassa",
+        "sub": "Quanto puoi spendere questo mese, cassa prevista, riserve e avvisi di tendenza. Richiede la Pianificazione, quindi attivarlo attiva anche quella.",
+        "na": "non disponibile su questo server, quindi non c'è nulla da attivare."
+      },
+      "save": "Salva",
+      "note": "Le modifiche le fai tu da qui, mai l'assistente da solo.",
+      "na": {
+        "title": "La pianificazione non è disponibile qui",
+        "body": "Questo server non offre il livello di pianificazione, quindi non ci sono interruttori da mostrare."
+      },
+      "family": {
+        "title": "Le impostazioni sono personali",
+        "body": "Gli interruttori appartengono a una persona. Torna su Io per cambiarli."
       }
     }
   },

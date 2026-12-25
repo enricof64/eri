@@ -10979,5 +10979,22 @@
   "tab.sistema.search.token_once": "Copialo adesso, non verrà mostrato di nuovo:",
   "tab.sistema.search.token_revoked": "revocato",
   "tab.sistema.search.token_calls": "{n} chiamate a pagamento questo mese",
-  "tab.sistema.search.revoke": "Revoca"
+  "tab.sistema.search.revoke": "Revoca",
+  "finance.cash.off.switch.title": "Attiva Budget e cassa nelle Impostazioni",
+  "finance.cash.off.switch.body": "Questo server offre Budget e cassa, ma per te è spento. Attivalo nelle Impostazioni e questa pagina si riempie. Se lo spegni di nuovo non si perde nulla.",
+  "finance.cash.off.switch.button": "Apri le Impostazioni",
+  "finance.app.nav.settings": "Impostazioni",
+  "finance.set.title": "Interruttori di budget e pianificazione",
+  "finance.set.intro": "Gli interruttori sono tuoi e valgono solo per te: spegnerne uno nasconde di nuovo le pagine senza cancellare nulla.",
+  "finance.set.plan.name": "Pianificazione",
+  "finance.set.plan.sub": "Buste, abbonamenti, giroconti tra i tuoi conti e «posso permettermelo?».",
+  "finance.set.cashflow.name": "Budget e cassa",
+  "finance.set.cashflow.sub": "Quanto puoi spendere questo mese, cassa prevista, riserve e avvisi di tendenza. Richiede la Pianificazione, quindi attivarlo attiva anche quella.",
+  "finance.set.cashflow.na": "non disponibile su questo server, quindi non c'è nulla da attivare.",
+  "finance.set.save": "Salva",
+  "finance.set.note": "Le modifiche le fai tu da qui, mai l'assistente da solo.",
+  "finance.set.na.title": "La pianificazione non è disponibile qui",
+  "finance.set.na.body": "Questo server non offre il livello di pianificazione, quindi non ci sono interruttori da mostrare.",
+  "finance.set.family.title": "Le impostazioni sono personali",
+  "finance.set.family.body": "Gli interruttori appartengono a una persona. Torna su Io per cambiarli."
 }
