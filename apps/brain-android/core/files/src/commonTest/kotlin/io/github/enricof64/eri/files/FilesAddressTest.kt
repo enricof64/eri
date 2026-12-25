@@ -86,6 +86,11 @@ class FilesAddressTest {
         assertEquals(ConnectionResult.Unreachable, FilesConnectionTest.run("https://files.example.test", { "tok" }, HttpClient(engine)))
     }
 
+    @Test fun plainHttpRefusedByTheSystemIsNotANetworkProblem() = runTest {
+        val engine = MockEngine { throw RuntimeException("CLEARTEXT communication to 10.0.0.5 not permitted by network security policy") }
+        assertEquals(ConnectionResult.PlainHttpBlocked, FilesConnectionTest.run("http://10.0.0.5:8080", { "tok" }, HttpClient(engine)))
+    }
+
     @Test fun noAddressIsNotAskedAnywhere() = runTest {
         val engine = MockEngine { seen.add(it); respond("{}", HttpStatusCode.OK, json) }
         assertEquals(ConnectionResult.NoAddress, FilesConnectionTest.run(null, { "tok" }, HttpClient(engine)))

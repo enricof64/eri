@@ -4,7 +4,7 @@
 schedules, goal contributions, debt minimums and standing own transfers)."""
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -33,6 +33,20 @@ async def _gate(request: Request, who: Caller):
     return s
 
 
+async def _income_model(request: Request, who: Caller, today, days: int, env, transport):
+    """CF16, behind `FINANCE_PLAN_CASHFLOW_INCOME` (off): the confirmed income versions and the tax reserve for the forecast. Any failure means the forecast stays on the
+    transactions: it is logged by kind only, never with a value."""
+    import logging
+    from ..plan import cashflow_income, store_income  # noqa: F401  (the import registers the `income` store)
+    from ..tax import store as _tax_store  # noqa: F401  (registers the `tax` store)
+    try:
+        return await cashflow_income.model_for_forecast(await runtime.store(request, "income", registry.FACTORIES["income"]), await runtime.store(request, "tax", registry.FACTORIES["tax"]),
+                                                        who.user, today, days, env=env, transport=transport)
+    except Exception as e:  # noqa: BLE001 - the forecast must not fail because the income model does
+        logging.getLogger("finance-agent.plan.cashflow").warning("the income model is not available (%s)", type(e).__name__)
+        return None
+
+
 async def forecast_for(request: Request, who: Caller, s, days: int, env=None, transport=None) -> Dict[str, Any]:
     from datetime import timedelta
     from ..books import attribution
@@ -52,11 +66,12 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
     pairs += [{"out_account": l.out_account, "in_account": l.in_account, "amount_cents": l.amount_cents, "out_day": l.out_day.isoformat()}
               for l in await links.links(who.user, ("confirmed",)) if "cashflow_pair" in l.reason and l.out_day]
     buffer = int(round(setting.buffer_value * 100)) if setting.buffer_mode == "amount" else int(round(setting.buffer_value * read_afford.essential_month(txs, today)))
+    income_model = await _income_model(request, who, today, days, env, transport) if flags.cashflow_part("INCOME") else None
     built = await FR.assemble(person=who.user, today=today, days=days, paths=PATHS, pay=pay, txs=txs, accounts=accounts, balances=bal, last_booked=last, roles=roles,
                               schedules=await st.schedules(who.user), items_store=await runtime.store(request, "subs", registry.FACTORIES["subs"]),
                               occ_store=await runtime.store(request, "occ", registry.FACTORIES["occ"]), reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]),
                               goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]), pairs=pairs, buffer_cents=buffer, auto=bool(s.transfers_auto),
-                              holidays=flags.holidays(), stale_days=flags.stale_days(), env=env, transport=transport)
+                              holidays=flags.holidays(), stale_days=flags.stale_days(), split_personal=bool(s.split_personal), attr=await attribution.household_attr(request, who.user), env=env, transport=transport, income_model=income_model)
     try:
         res = await cashflow_engine.forecast(built["params"], env=env, transport=transport)
     except ValueError as e:
@@ -65,11 +80,13 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
 
 
 @router.get("/cashflow/forecast", dependencies=[Depends(_on)])
-async def forecast(request: Request, days: int = Query(90, ge=7, le=120), who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    """The projected cash of each of your pools for `days` days (7 to 120): `low`, `expected` and `high` are the 10th, 50th and 90th percentile of the simulated worlds
+async def forecast(request: Request, days: Optional[int] = Query(None, ge=7, le=120), who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The projected cash of each of your pools for `days` days (7 to 120; without it, your own horizon setting, 90 by default): `low`, `expected` and `high` are the 10th, 50th and 90th percentile of the simulated worlds
     (the three are equal when only the deterministic line is available: `bands: false`), the lowest day with its words, the first day under your buffer, what is earmarked
     (a reserve is a reminder, not an outflow) and the calendar of the same items by week. An estimate, read only; money is whole cents."""
     s = await _gate(request, who)
+    if days is None:                                                  # CF5b: the person's own horizon (CF0 column, default 90) when the caller gives none
+        days = max(7, min(120, int(s.forecast_horizon_days)))
     return {"capability": "cashflow", "unit": "cents", **await forecast_for(request, who, s, days),
             "basis": "Built from your bills, income, goal contributions, debt minimums and standing transfers between your own accounts, plus your usual variable spending of the "
                      "last 12 months. It is a projection with its assumptions, not a promise."}

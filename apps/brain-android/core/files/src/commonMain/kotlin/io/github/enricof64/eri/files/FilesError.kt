@@ -74,7 +74,7 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
             "resync", "forbidden", "unauthorized", "client_render", "unsupported", "busy", "internal", "network", "timeout", "decode",
             "capability_missing",
             // public links (`/v1/share-links`): codes that only these routes have
-            "lifetime_cap", "not_active", "changed", "blocked", "too_many_files", "bad_name",
+            "lifetime_cap", "not_active", "changed", "blocked", "too_many_files", "bad_name", "scan_unavailable", "unscanned",
         )
         const val UNKNOWN_KEY = "error.files.unknown"
 
@@ -120,6 +120,8 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
                 "forbidden" -> Forbidden(m)
                 "not_found" -> NotFound(m)
                 "unsupported" -> Unsupported(m)
+                // share links: 503 `scan_unavailable` (try later) and 422 `unscanned` keep their own code, they are not a generic busy/other
+                "scan_unavailable", "unscanned" -> Other(code, status, m)
                 else -> when {
                     status == 401 -> Unauthorized(m)
                     status == 403 -> Forbidden(m)

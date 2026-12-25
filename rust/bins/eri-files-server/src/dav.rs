@@ -151,6 +151,8 @@ struct StagingFile {
     err: Arc<Mutex<Option<u16>>>,
     written: u64,
     max: u64,
+    /// What quota and free space still allow (less what open resumable uploads promised): a body of unknown length stops here.
+    headroom: u64,
 }
 
 impl std::fmt::Debug for StagingFile {
@@ -211,6 +213,9 @@ impl StagingFile {
         self.written += data.len() as u64;
         if self.written > self.max {
             return Err(FsError::TooLarge);
+        }
+        if self.written > self.headroom {
+            return Err(FsError::InsufficientStorage);
         }
         let f = self.file.as_mut().ok_or(FsError::GeneralFailure)?;
         blk(|| f.write_all(data)).map_err(|e| ioe(&e))
@@ -425,7 +430,8 @@ impl GuardedFileSystem<Ctx> for Bridge {
                     return Err(FsError::Forbidden);
                 }
                 let p = self.store.phys(&space, &rel).ok_or(FsError::NotFound)?;
-                let f = blk(|| std::fs::File::open(p)).map_err(|e| ioe(&e))?;
+                let f = blk(|| eri_files_core::fsops::open_under(&space.root, &p))
+                    .map_err(|e| ioe(&e))?;
                 return Ok(Box::new(ReadFile(f, M::of(&m))) as Box<dyn DavFile>);
             }
             let (space, rel) = self.target(ctx, path, true)?;
@@ -442,6 +448,18 @@ impl GuardedFileSystem<Ctx> for Bridge {
             {
                 return Err(FsError::NotImplemented);
             }
+            let headroom = {
+                let (ps, pv) = crate::uploads::pending(&self.store, &space, None);
+                blk(|| {
+                    let replacing = self
+                        .store
+                        .lookup(space.id, &rel)?
+                        .filter(|m| !m.is_dir)
+                        .map_or(0, |m| m.size);
+                    self.store.upload_headroom(&space, replacing, ps, pv)
+                })
+                .map_err(|e| map_err(&e, &ctx.last_err))?
+            };
             let staged = self.store.stage_path(&space);
             let file = blk(|| {
                 std::fs::OpenOptions::new()
@@ -467,6 +485,7 @@ impl GuardedFileSystem<Ctx> for Bridge {
                 err: ctx.last_err.clone(),
                 written: 0,
                 max: self.max_upload,
+                headroom,
             }) as Box<dyn DavFile>)
         }
         .boxed()

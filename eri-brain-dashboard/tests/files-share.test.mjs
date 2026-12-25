@@ -27,7 +27,7 @@ test('an extension never offers a date that shortens the link', () => {
   assert.equal(L.minExtendDays(link(), NOW), 6);                      // 5 days left: the least is 6
   assert.equal(L.minExtendDays(link({ expires: NOW + 1 }), NOW), 2);
   assert.equal(L.canExtend(link(), NOW), true);
-  assert.equal(L.canExtend(link({ expires: NOW + 30 * L.DAY }), NOW), false);   // nothing above 30 to pick
+  assert.equal(L.canExtend(link({ expires: NOW + L.MAX_DAYS * L.DAY }), NOW), false);   // nothing above the maximum to pick
   assert.equal(L.canExtend(link({ expires: NOW + 29 * L.DAY }), NOW), true);
   assert.equal(L.canExtend(link({ state: 'revoked' }), NOW), false);
   assert.equal(L.canExtend(link({ expires: NOW - 5 }), NOW), false);
@@ -39,7 +39,7 @@ test('what a person typed is checked before anything is sent', () => {
   assert.equal(L.problem({ ...ok, items: [] }), 'items');
   assert.equal(L.problem({ ...ok, items: Array(51).fill('u') }), 'toomany');
   assert.equal(L.problem({ ...ok, days: 0 }), 'days');
-  assert.equal(L.problem({ ...ok, days: 31 }), 'days');
+  assert.equal(L.problem({ ...ok, days: 91 }), 'days');
   assert.equal(L.problem({ ...ok, days: 7.5 }), 'days');
   assert.equal(L.problem({ ...ok, password: 'short-pass' }), 'password');
   assert.equal(L.problem({ ...ok, password: 'twelve-chars' }), null);
@@ -87,6 +87,9 @@ test('every failure has its own words, and 403, 404 and quota mean what the rule
   assert.equal(L.errorKey(409, 'quota'), 'tab.files.link_err_quota');
   assert.equal(L.errorKey(409, 'changed'), 'tab.files.link_err_changed');
   assert.equal(L.errorKey(422, 'blocked'), 'tab.files.link_err_blocked');
+  assert.equal(L.errorKey(503, 'scan_unavailable'), 'tab.files.link_err_scan_unavailable');
+  assert.equal(L.errorKey(422, 'unscanned'), 'tab.files.link_err_unscanned');
+  assert.equal(L.MAX_DAYS, 90);
   assert.equal(L.errorKey(422, 'bad_name'), 'tab.files.link_err_bad_name');
   assert.equal(L.errorKey(413, 'too_many_files'), 'tab.files.link_err_too_big');
   assert.equal(L.errorKey(507, 'no_space'), 'tab.files.link_err_no_space');

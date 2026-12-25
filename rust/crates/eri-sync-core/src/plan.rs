@@ -41,6 +41,66 @@ pub const WHY_UNKNOWN: &str = "unknown_outcome";
 /// A person decided (`eri-sync release`): the file is uploaded whatever the evidence says. The marker stays until it is bound.
 pub const WHY_RELEASED: &str = "released";
 
+/// Which way changes flow (E6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    /// Both ways: the engine's normal job.
+    #[default]
+    TwoWay,
+    /// A mirror: this folder is the primary. What changes here goes to the server (new files, edits, renames and deletions);
+    /// nothing the server holds is brought here, and nothing here is ever changed or deleted because of the server.
+    UploadOnly,
+    /// A read-only copy: the server is the primary. What changes on the server comes here (also deletions, through the sync
+    /// trash); nothing here is sent: new and edited local files stay local, and a file deleted here stays deleted here.
+    DownloadOnly,
+}
+
+impl Direction {
+    pub fn parse(s: &str) -> Option<Direction> {
+        match s {
+            "two-way" => Some(Direction::TwoWay),
+            "upload-only" => Some(Direction::UploadOnly),
+            "download-only" => Some(Direction::DownloadOnly),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::TwoWay => "two-way",
+            Direction::UploadOnly => "upload-only",
+            Direction::DownloadOnly => "download-only",
+        }
+    }
+
+    /// Does this direction let `op` through? State-only operations (`Adopt`, `Forget`) always pass.
+    fn allows(self, op: &Op) -> bool {
+        let local = matches!(
+            op,
+            Op::MkdirLocal { .. }
+                | Op::Download { .. }
+                | Op::ConflictDownload { .. }
+                | Op::MoveLocal { .. }
+                | Op::ChainLocal { .. }
+                | Op::DeleteLocal { .. }
+                | Op::RenameLocal { .. }
+        );
+        let remote = matches!(
+            op,
+            Op::Mkdir { .. }
+                | Op::Upload { .. }
+                | Op::MoveRemote { .. }
+                | Op::ChainRemote { .. }
+                | Op::DeleteRemote { .. }
+        );
+        match self {
+            Direction::TwoWay => true,
+            Direction::UploadOnly => !local,
+            Direction::DownloadOnly => !remote,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PlanCfg {
     pub device: String,
@@ -64,6 +124,12 @@ pub struct PlanCfg {
     /// They are not planned again while the plan keeps proposing exactly them; when the world changes the operation changes
     /// and it is tried afresh.
     pub parked: std::collections::BTreeSet<String>,
+    /// Names that are never synced (`crate::ignore`): never uploaded, never downloaded, never deleted, never reported as
+    /// quarantined. Empty by default; the client's configuration brings the list a person wants.
+    pub ignore: crate::ignore::IgnoreRules,
+    /// Which way changes flow; an operation the direction does not allow is not planned at all (so the folder can still be
+    /// in step: what the direction keeps apart is not waited for).
+    pub direction: Direction,
 }
 
 impl Default for PlanCfg {
@@ -79,6 +145,8 @@ impl Default for PlanCfg {
             tombstoned: Default::default(),
             unknown_outcome: Default::default(),
             parked: Default::default(),
+            ignore: Default::default(),
+            direction: Direction::TwoWay,
         }
     }
 }
@@ -689,7 +757,8 @@ impl<'a> P<'a> {
         let mut skip = BTreeSet::new();
         for e in self.local.values() {
             let name = base_name(&e.path);
-            if is_hidden(name) {
+            if is_hidden(name) || self.cfg.ignore.matches(&e.path) {
+                // (before the settle check: a stalled partial download must not keep the folder from ever being quiet)
                 skip.insert(e.path.clone());
             } else if !local_name_ok(name, self.cfg.strict_names) {
                 self.out
@@ -1403,6 +1472,15 @@ impl<'a> P<'a> {
                 ));
                 continue;
             }
+            if let Some(rp) = self
+                .rpath_of(&r.id)
+                .filter(|p| self.cfg.ignore.matches(p))
+                .cloned()
+            {
+                // an ignored name on the server is not brought here (and nothing here is changed for it)
+                self.out.blocked.push((rp, "ignored".into()));
+                continue;
+            }
             let Some(to) = self.target_lpath(r) else {
                 continue;
             };
@@ -1662,6 +1740,10 @@ impl<'a> P<'a> {
             }
             if !local_name_ok(&r.name, self.cfg.strict_names) || is_hidden(&r.name) {
                 self.out.blocked.push((rp, "invalid_name".into()));
+                continue;
+            }
+            if self.cfg.ignore.matches(&rp) {
+                self.out.blocked.push((rp, "ignored".into()));
                 continue;
             }
             if let Some(lp) = rename_map.get(&r.id) {
@@ -2066,12 +2148,19 @@ impl<'a> P<'a> {
             }
             items = keep;
         }
+        if self.cfg.direction != Direction::TwoWay {
+            let d = self.cfg.direction;
+            items.retain(|i| d.allows(&i.op));
+        }
         // mass delete guard
         let total = self.st.base.values().filter(|b| !b.is_dir).count().max(1);
         // a folder delete carries every file below it
         let mut dels = 0usize;
         for i in &items {
             match &i.op {
+                // an item that LEFT the folder (moved out, still alive elsewhere) is not a deletion: its local copy goes to the
+                // sync trash all the same, but it never trips the guard
+                Op::DeleteLocal { rid: Some(r), .. } if self.st.left.contains(r) => {}
                 Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => {
                     dels += 1
                 }
@@ -2090,7 +2179,12 @@ impl<'a> P<'a> {
             self.out.guard = Some(format!(
                 "{dels} deletions of {total} files: confirm before they are applied"
             ));
-            items.retain(|i| !matches!(&i.op, Op::DeleteRemote { .. } | Op::DeleteLocal { .. }));
+            let left = &self.st.left;
+            items.retain(|i| match &i.op {
+                Op::DeleteLocal { rid: Some(r), .. } => left.contains(r),
+                Op::DeleteRemote { .. } | Op::DeleteLocal { .. } => false,
+                _ => true,
+            });
         }
         // keep what commutes; the rest waits one round
         // moves are selected first (they decide where everything beneath them lives), then deletions, then the rest
@@ -2403,5 +2497,134 @@ mod tests {
             "{:?}",
             p.ops
         );
+    }
+
+    fn ignoring() -> PlanCfg {
+        PlanCfg {
+            ignore: crate::ignore::IgnoreRules::defaults(),
+            ..PlanCfg::default()
+        }
+    }
+
+    #[test]
+    fn an_ignored_local_file_is_never_uploaded_deleted_or_quarantined_and_does_not_keep_the_folder_busy()
+     {
+        let s = st(&[], &[]);
+        let mut part = lf("movie.mkv.crdownload", b"half", 5);
+        part.stable = false; // still growing: would be "deferred" if it were not ignored
+        let p = plan(
+            &[part, lf("Safari.download/Info.plist", b"x", 6)],
+            &s,
+            &ignoring(),
+        );
+        assert!(p.ops.is_empty(), "{:?}", p.ops);
+        assert!(p.quarantine.is_empty() && p.blocked.is_empty(), "{p:?}");
+        assert!(
+            p.is_quiet(),
+            "a stalled partial download must not keep the folder waiting"
+        );
+        // without the rules the same entry is an upload waiting for the file to settle
+        let p = plan(
+            &[lf("movie.mkv.crdownload", b"half", 5)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(!p.ops.is_empty());
+    }
+
+    #[test]
+    fn a_synced_file_renamed_to_an_ignored_name_is_not_deleted_on_the_server_by_that_alone_but_forgotten_when_gone()
+     {
+        // a bound file whose local copy now has an ignored name is left alone: nothing is uploaded or removed for it
+        let f = file("6", "root", "a.pdf", b"x");
+        let s = st(&[], &[base_of(&f, Some(8))]);
+        let p = plan(&[lf("a.tmp", b"x", 8)], &s, &ignoring());
+        assert!(
+            !p.ops
+                .iter()
+                .any(|o| matches!(o, Op::Upload { .. } | Op::DeleteLocal { .. })),
+            "{:?}",
+            p.ops
+        );
+        // and when the server has deleted it meanwhile (the local path is `a.pdf`, ignored by a rule added later)
+        let s = st(&[], &[base_of(&f, Some(8))]);
+        let cfg = PlanCfg {
+            ignore: crate::ignore::IgnoreRules::new(&["*.pdf"]),
+            ..PlanCfg::default()
+        };
+        let p = plan(&[lf("a.pdf", b"x", 8)], &s, &cfg);
+        assert!(
+            p.ops.iter().all(|o| matches!(o, Op::Forget { .. })),
+            "an ignored file is never deleted: {:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn an_ignored_name_on_the_server_is_not_downloaded_and_is_reported_by_name() {
+        let r = file("9", "root", "Thumbs.db", b"t");
+        let g = file("10", "root", "report.pdf", b"r");
+        let s = st(&[r, g], &[]);
+        let p = plan(&[], &s, &ignoring());
+        let downloads: Vec<_> = p
+            .ops
+            .iter()
+            .filter(|o| matches!(o, Op::Download { .. }))
+            .collect();
+        assert_eq!(downloads.len(), 1, "{:?}", p.ops);
+        assert!(
+            p.blocked
+                .iter()
+                .any(|(path, why)| path == "Thumbs.db" && why == "ignored"),
+            "{:?}",
+            p.blocked
+        );
+    }
+
+    fn left_world(n: usize) -> (Vec<RItem>, Vec<BaseEntry>) {
+        let mut remote = vec![];
+        let mut base = vec![];
+        for i in 0..n {
+            let f = file(&format!("{i}"), "root", &format!("f{i}"), b"x");
+            base.push(base_of(&f, Some(i as u64 + 100)));
+            remote.push(f);
+        }
+        (remote, base)
+    }
+
+    #[test]
+    fn items_that_left_the_folder_do_not_count_as_a_mass_delete_but_still_go_to_the_trash() {
+        let (_, base) = left_world(80);
+        let mut s = st(&[], &base);
+        for b in &base {
+            s.apply(&Delta::Left(b.rid.clone()));
+        }
+        let local: Vec<LocalEntry> = (0..80)
+            .map(|i| lf(&format!("f{i}"), b"x", i + 100))
+            .collect();
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(p.guard.is_none(), "{:?}", p.guard);
+        assert_eq!(
+            p.ops
+                .iter()
+                .filter(|o| matches!(o, Op::DeleteLocal { .. }))
+                .count(),
+            80
+        );
+        // the same without the marker is a deletion burst
+        let s = st(&[], &base);
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(p.guard.is_some());
+    }
+
+    #[test]
+    fn the_left_marker_goes_with_the_base_entry_or_when_the_item_is_seen_again() {
+        let (remote, base) = left_world(2);
+        let mut s = st(&[], &base);
+        s.apply(&Delta::Left(base[0].rid.clone()));
+        s.apply(&Delta::Left(base[1].rid.clone()));
+        s.apply(&Delta::BaseDel(base[0].rid.clone()));
+        s.apply(&Delta::RemotePut(remote[1].clone()));
+        assert!(s.left.is_empty());
     }
 }

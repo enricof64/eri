@@ -765,7 +765,7 @@ impl Store {
     /// Put a trashed item back where it was. `NameExists` if the name is taken now.
     pub fn restore_trash(&self, space: &SpaceInfo, trash_id: i64, actor: &Actor) -> Result<Meta> {
         let mut conn = self.writer()?;
-        let (item, orig, trel, tsize): (i64, String, String, i64) = conn
+        let (item, orig, trel, _tsize): (i64, String, String, i64) = conn
             .query_row(
                 "SELECT item,orig_path,rel,size FROM trash WHERE id=?1 AND space=?2",
                 params![trash_id, space.id],
@@ -781,8 +781,7 @@ impl Store {
         if same_key(&conn, parent.id, name)?.is_some() {
             return Err(Error::NameExists);
         }
-        // trash does not count toward the quota (spec 992.15), so bringing it back must: the same 507 as an upload
-        self.quota_check(space, 0, u64::try_from(tsize).unwrap_or(0))?;
+        // the trash counts toward the quota, so bringing a file back only moves bytes from trash to live: no new quota check
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let src = meta.join("trash").join(&trel);
         let dst = self.phys(space, &rel).ok_or(Error::InvalidName)?;
@@ -866,10 +865,15 @@ impl Store {
 
     /// Trash of a space, newest first: (id, original path, size, is_dir, ts).
     pub fn trash_list(&self, space: i64) -> Result<Vec<TrashRow>> {
+        self.trash_page(space, i64::MAX, 0)
+    }
+
+    /// One page of the trash, newest first. `limit` rows after skipping `offset`.
+    pub fn trash_page(&self, space: i64, limit: i64, offset: i64) -> Result<Vec<TrashRow>> {
         self.read(|c| {
-            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC")?;
+            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC LIMIT ?2 OFFSET ?3")?;
             let v = st
-                .query_map([space], |r| {
+                .query_map(params![space, limit.max(0), offset.max(0)], |r| {
                     Ok((
                         r.get(0)?,
                         r.get(1)?,
@@ -1121,27 +1125,82 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_trash_restore_counts_against_the_quota_again() {
+    fn trash_and_versions_count_against_the_quota_and_a_restore_is_net_zero() {
         let (_b, s, _sp) = mk();
         s.set_quota("personal-alice", Some(1000)).unwrap();
         let sp = s.space("personal-alice").unwrap();
         let a = Actor::new("test");
         put(&s, &sp, "old", &[b'x'; 600], &Base::Any).unwrap();
         s.commit_delete(&sp, &rel("old"), &Base::Any, &a).unwrap();
-        // the trash is free, so the space can be filled meanwhile
-        put(&s, &sp, "new", &[b'y'; 600], &Base::Any).unwrap();
-        let t = s.trash_list(sp.id).unwrap();
+        // the trash is NOT free: the 600 bytes still count, so the space cannot be filled meanwhile
+        assert_eq!(s.quota_used(sp.id).unwrap(), 600);
         assert!(matches!(
-            s.restore_trash(&sp, t[0].0, &a),
+            put(&s, &sp, "new", &[b'y'; 600], &Base::Any),
             Err(Error::Quota { .. })
         ));
-        assert!(
-            s.lookup(sp.id, &rel("old")).unwrap().is_none(),
-            "nothing came back"
-        );
-        s.commit_delete(&sp, &rel("new"), &Base::Any, &a).unwrap();
+        // a restore moves bytes from trash to live: it never fails on quota, and the total is unchanged
+        let t = s.trash_list(sp.id).unwrap();
         s.restore_trash(&sp, t[0].0, &a).unwrap();
         assert_eq!(s.usage(sp.id).unwrap(), 600);
+        assert_eq!(s.quota_used(sp.id).unwrap(), 600);
+        // purging the trash frees the bytes
+        s.commit_delete(&sp, &rel("old"), &Base::Any, &a).unwrap();
+        let t = s.trash_list(sp.id).unwrap();
+        s.purge_trash_entries(&sp, &[t[0].0], true, None).unwrap();
+        assert_eq!(s.quota_used(sp.id).unwrap(), 0);
+        put(&s, &sp, "new", &[b'y'; 600], &Base::Any).unwrap();
+    }
+
+    #[test]
+    fn a_version_kept_by_an_overwrite_counts_against_the_quota() {
+        let (_b, s, _sp) = mk();
+        s.set_quota("personal-alice", Some(1000)).unwrap();
+        let sp = s.space("personal-alice").unwrap();
+        put(&s, &sp, "f", &[b'a'; 400], &Base::Any).unwrap();
+        put(&s, &sp, "f", &[b'b'; 400], &Base::Any).unwrap();
+        // live 400 + one version 400
+        assert_eq!(s.quota_used(sp.id).unwrap(), 800);
+        assert!(matches!(
+            put(&s, &sp, "g", &[b'c'; 300], &Base::Any),
+            Err(Error::Quota { .. })
+        ));
+    }
+
+    #[test]
+    fn open_uploads_reserve_quota_and_headroom_shrinks_with_them() {
+        let (_b, s, _sp) = mk();
+        s.set_quota("personal-alice", Some(1000)).unwrap();
+        let sp = s.space("personal-alice").unwrap();
+        put(&s, &sp, "f", &[b'a'; 300], &Base::Any).unwrap();
+        assert!(s.quota_check_reserved(&sp, 0, 400, 300, 0).is_ok());
+        assert!(matches!(
+            s.quota_check_reserved(&sp, 0, 400, 301, 0),
+            Err(Error::Quota { .. })
+        ));
+        assert_eq!(s.upload_headroom(&sp, 0, 0, 0).unwrap(), 700);
+        assert_eq!(s.upload_headroom(&sp, 0, 500, 0).unwrap(), 200);
+        assert_eq!(s.upload_headroom(&sp, 0, 5000, 0).unwrap(), 0);
+        // a file that is replaced hands its size back
+        assert_eq!(s.upload_headroom(&sp, 300, 0, 0).unwrap(), 1000);
+    }
+
+    #[test]
+    fn a_write_waits_for_another_connection_that_holds_the_write_lock() {
+        // another process (a CLI snapshot, a second tool) holds the write lock for a moment: the store waits, it does not fail
+        let (base, s, sp) = mk();
+        let other = rusqlite::Connection::open(base.join(".eri").join("meta.sqlite")).unwrap();
+        other.execute_batch("PRAGMA busy_timeout=5000").unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let h = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        let t = std::time::Instant::now();
+        put(&s, &sp, "waited", b"x", &Base::Any).unwrap();
+        assert!(t.elapsed() >= std::time::Duration::from_millis(300));
+        h.join().unwrap();
+        // and a reader is never blocked by a writer in the middle of a transaction
+        assert!(s.lookup(sp.id, &rel("waited")).unwrap().is_some());
     }
 
     #[test]

@@ -48,6 +48,14 @@ export function helpHtml(h, prefs) {
     `<p class="ma-muted">${escHtml(h.t('mail.app.keys.note'))}</p></div></div>`;
 }
 
+function foldersHtml(h, route, counts, embed) {
+  if (embed) return '';
+  const sheetNavHtml = foldersSheetHtml(h, route, counts);
+  return `<div class="ma-modal ma-sheet" id="ma-folders" hidden><div class="ma-modal-box ma-sheet-box" role="dialog" aria-modal="true" aria-labelledby="ma-folders-t" tabindex="-1">` +
+    `<div class="ma-modal-head"><h2 id="ma-folders-t">${escHtml(h.t('mail.app.nav.folders'))}</h2><button type="button" class="ma-icon-btn" data-act="folders-close" aria-label="${escHtml(h.t('mail.app.close'))}">${icon('close')}</button></div>` +
+    `<nav aria-label="${escHtml(h.t('mail.app.nav.label'))}" id="ma-folders-nav">${sheetNavHtml}</nav></div></div>`;
+}
+
 /** The whole shell around empty regions. `ctx.demo` adds the «invented mail» note. */
 export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false, embed = false, counts = {} } = {}) {
   const navListHtml = navHtml(h, route, counts);
@@ -69,16 +77,28 @@ export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false,
     `<div class="ma-offline" id="ma-offline" role="status" hidden>${escHtml(h.t('mail.app.offline_bar'))}</div>` +
     `<main id="ma-main" tabindex="-1" data-split="${escHtml(prefs.split)}" data-density="${escHtml(prefs.density)}"></main></div>` +
     `${tabsBarHtml}</div>` +
-    `<div class="ma-toast" id="ma-toast" role="status" aria-live="polite"></div>` + helpHtml(h, prefs) + `<div class="ma-modal" id="ma-linkpop" hidden></div>` +
+    `<div class="ma-toast" id="ma-toast" role="status" aria-live="polite"></div>` + helpHtml(h, prefs) + foldersHtml(h, route, counts, embed) + `<div class="ma-modal" id="ma-linkpop" hidden></div>` +
     `<div class="ma-modal ma-pal" id="ma-pal" hidden><div class="ma-modal-box ma-pal-box" role="dialog" aria-modal="true" aria-label="${escHtml(h.t('mail.app.palette.title'))}">` +
     `<input id="ma-pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="ma-pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${escHtml(h.t('mail.app.palette.placeholder'))}" aria-label="${escHtml(h.t('mail.app.palette.placeholder'))}">` +
     `<ul id="ma-pal-list" role="listbox"></ul><p class="ma-muted ma-pal-hint">${escHtml(h.t('mail.app.palette.hint'))}</p></div></div>`;
 }
 
+/** Every destination the sidebar has, for the narrow screen: they live in a bottom sheet the «Folders» tab opens (the palette is not the only way in). */
+export function foldersSheetHtml(h, route, counts = {}) {
+  const on = navFor(route);
+  const link = (id, ic, href, n) => `<li><a class="ma-nav-link" href="${escHtml(href)}"${on === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${escHtml(h.t(`mail.app.nav.${id}`))}</span>${n ? `<b class="ma-count">${Number(n)}</b>` : ''}</a></li>`;
+  const mainHtml = FOLDERS.map(f => link(f.id, f.icon, h.href(f.id), counts[f.id])).join('');
+  const extraHtml = [['agents', 'smart_toy', h.href('agents')], ['settings', 'settings', h.href('settings', 'accounts')], ['legacy', 'history', h.href('legacy')]].map(([id, ic, href]) => link(id, ic, href, 0)).join('');
+  return `<ul class="ma-nav">${mainHtml}</ul><ul class="ma-nav ma-nav-2">${extraHtml}</ul>`;
+}
+
 function tabbarHtml(h, route) {
   const on = navFor(route);
   const tabs = [['inbox', 'inbox', h.href('inbox')], ['search', 'search', h.href('search')], ['new-senders', 'person_add', h.href('new-senders')], ['settings', 'settings', h.href('settings', 'accounts')]];
-  return `<ul>${tabs.map(([id, ic, href]) => `<li><a class="ma-tab-link" href="${escHtml(href)}"${on === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${escHtml(h.t(`mail.app.nav.${id}`))}</span></a></li>`).join('')}</ul>`;
+  const linksHtml = tabs.map(([id, ic, href]) => `<li><a class="ma-tab-link" href="${escHtml(href)}"${on === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${escHtml(h.t(`mail.app.nav.${id}`))}</span></a></li>`).join('');
+  const folderOn = on !== 'inbox' && on !== 'search' && on !== 'new-senders' && on !== 'settings';
+  const moreHtml = `<li><button type="button" class="ma-tab-link" data-act="folders" aria-haspopup="dialog" aria-controls="ma-folders"${folderOn ? ' aria-current="true"' : ''}>${icon('folder')}<span>${escHtml(h.t('mail.app.nav.folders'))}</span></button></li>`;
+  return `<ul>${linksHtml}${moreHtml}</ul>`;
 }
 
 /** The palette's behaviour (same contract as the Finance one): `getItems()`, `onRun(id)`; ids are `ma-pal*`. */

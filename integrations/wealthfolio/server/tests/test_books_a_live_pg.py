@@ -2,7 +2,7 @@
 """Books slice A on a REAL Postgres. Skipped unless `BOOKS_TEST_PG_DSN` points at a throw-away database owned by a NON-superuser role (never a real
 one): the schema applies twice, allocations round-trip, partial allocations share one outflow, the two caps hold under CONCURRENT allocations (advisory
 locks: they cannot both pass), one person never reads another's rows, the account flags are edited only for the owner, the rollback drops only this
-slice. No CI job provides a database."""
+slice. CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from datetime import date

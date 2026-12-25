@@ -13,8 +13,10 @@
 | ERI Finance | `app-finance` | orb with a rising line and end dot, inside a ring, emerald hue |
 | ERI Mail | `app-mail` | orb with an outlined envelope, rose hue |
 
-ERI Files, ERI Finance and ERI Mail (kits in `eri-files/`, `eri-finance/`, `eri-mail/`) use the ERI orb v2 of the other four (same tile, glow and geometry) and change the glyph and the hue (Files sky blue, Finance emerald with a gold
-highlight, Mail rose; the others keep the lavender `#B3A6FF`), so no two apps share an icon (`scripts/launcher-icons-check.py`). The adaptive-icon layers are staged
+ERI Files, ERI Finance and ERI Mail (kits in `eri-files/`, `eri-finance/`, `eri-mail/`) use **exactly** the ERI orb v2 of the other apps: same tile, glow, gradient stops
+(`#F4B860` / `#B3A6FF` / `#7FD6C8`), sheen and geometry; only the glyph changes (folder, rising line inside Brain's ring, envelope), so no two apps share an icon.
+Until 2026-12-24 these three had their own hue (sky blue, emerald, rose): that was dropped, the orb colours are the brand. `scripts/launcher-icons-check.py` (CI, `checks.yml`)
+fails on any launcher layer, SVG master or PNG whose orb colours differ from the canon, and on two apps sharing the same layers. The adaptive-icon layers are staged
 in `eri-<app>/android/res/` and copied into the module's `src/main/res`, the iOS marketing icon is
 `ios-marketing-1024.png` (opaque, square: Apple rounds it) and `options/png/B-orb-<app>-dark.png` is what the iOS generator
 reads. Each kit also has the Play icon (`playstore-512.png`), a 1024x500 Play feature graphic, PNG layers and macOS

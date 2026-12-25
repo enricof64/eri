@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Mail (SPEC §941.6), the pure side: state and reducers, smart views, badges, thread grouping, labels, link
- * segments. No DOM, no imports: the node tests drive it directly. Mail text is DATA: nothing here builds HTML.
+ * segments. No DOM (one pure import, `safe-text.js`): the node tests drive it directly. Mail text is DATA: nothing here builds HTML.
  */
 
 /** The smart views of the sidebar (SPEC §941.6.1): the §820 triage labels as saved filters. `agg` = needs the store. */
+import { cleanText } from './safe-text.js';
+
 export const VIEWS = [
   { id: 'people', agg: false }, { id: 'needs_reply', agg: true }, { id: 'transactional', agg: false },
   { id: 'notification', agg: false }, { id: 'newsletter', agg: false }, { id: 'promo', agg: false },
@@ -64,7 +66,7 @@ export function listParams(s, cursor) {
 /** Sender line of a row: the name, else the address; the person's own mail reads «To: …» (translated by the caller). */
 export function senderLabel(item) {
   const f = (item && item.from) || {};
-  return (f.name || f.addr || '').trim();
+  return cleanText(f.name || f.addr || '').trim();
 }
 
 /** A short date: today = time, this year = day and month, else the year too. `lang` is a BCP-47 tag. */

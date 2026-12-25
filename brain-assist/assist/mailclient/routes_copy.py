@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth import Principal, require_principal
@@ -130,6 +131,28 @@ async def get_archive(mailbox: str, p: Principal = Depends(require_principal)):
     return await _run(manage.archive_view(await _box(uid, mailbox)))
 
 
+@router.post("/mailboxes/{mailbox}/reindex")
+async def reindex_search(mailbox: str, p: Principal = Depends(require_principal)):
+    """Refill the search rows a mailbox's index lacks (derived data: no message changes, nothing is asked of the provider).
+    Idempotent; counts only: `{added, search:{index, in_step}}`. The sync does the same in steps of 5,000; this is the whole run."""
+    uid = _person(p)
+    _rate(uid, "backfill", 20)
+    box = await _box(uid, mailbox)
+    if box.is_file:
+        raise ApiError(409, "mail.file_readonly", "an archive from a file keeps its index as imported")
+    try:
+        st = await asyncio.to_thread(V._open_store, box)
+        if st is None:
+            raise ApiError(409, "mail.no_store", "this mailbox keeps no stored copy")
+        if st.fts is None:
+            raise ApiError(409, "mail.no_index", "this mailbox has no search index")
+        added = await asyncio.to_thread(st.reindex)
+        a = await asyncio.to_thread(st.archive_status)
+    except crypto.StoreUnavailable:
+        raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
+    return {"added": added, "search": {"index": a["fts_rows"] is not None, "in_step": a["fts_missing"] == 0 if a["fts_missing"] is not None else None}}
+
+
 @router.get("/mailboxes/{mailbox}/jobs")
 async def latest_job(mailbox: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
@@ -187,8 +210,9 @@ async def get_export(mailbox: str, eid: str, p: Principal = Depends(require_prin
     box = await _box(uid, mailbox)
     path = await _run(asyncio.to_thread(manage.export_path, box, eid))
     if not path:
-        raise ApiError(404, "mail.not_found", "this export is gone (files are kept for 24 hours)")
+        raise ApiError(404, "mail.not_found", "this export is gone (a file is kept for an hour and is deleted once downloaded)")
     return FileResponse(path, media_type="application/octet-stream", filename=os.path.basename(path),
+                        background=BackgroundTask(manage.drop_export, path),         # a plaintext copy is downloaded once
                         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 

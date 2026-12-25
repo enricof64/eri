@@ -14,6 +14,21 @@ import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
+ * What a share sheet may hand us: a `content://` stream of ANOTHER app. A `file://` URI would let any app make this one copy its own
+ * private files (the encrypted token, the cache) into the upload queue, and our own provider authority is never a legitimate source of
+ * a share. Pure (strings in, boolean out) so that it is tested on the JVM.
+ */
+object IncomingUriPolicy {
+    fun accepts(scheme: String?, authority: String?, ownPackage: String): Boolean {
+        if (!"content".equals(scheme, ignoreCase = true)) return false
+        val a = authority?.trim()?.lowercase().orEmpty()
+        if (a.isEmpty()) return false
+        val own = ownPackage.lowercase()
+        return a != own && !a.startsWith("$own.")
+    }
+}
+
+/**
  * Files sent from another app (the share sheet). The grant that comes with such a URI ends with the receiving screen, and a queued
  * upload can run hours later: so each stream is COPIED to private storage (`files/incoming/<id>/data`) when it arrives and the queue
  * holds a `file:` reference to the copy. [sweep] deletes the copies of jobs that are over (done, cancelled, dismissed); a copy
@@ -29,7 +44,8 @@ class AndroidIncomingFiles(private val context: Context) {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
         }
-        uris.mapNotNull { runCatching { copy(it) }.getOrNull() }
+        uris.filter { IncomingUriPolicy.accepts(it.scheme, it.authority, context.packageName) }
+            .mapNotNull { runCatching { copy(it) }.getOrNull() }
     }
 
     private fun copy(uri: Uri): IncomingFile? {
@@ -47,6 +63,15 @@ class AndroidIncomingFiles(private val context: Context) {
         }.getOrNull()
         // never a path: the name goes into a path of the server
         return (fromProvider ?: uri.lastPathSegment.orEmpty()).substringAfterLast('/').replace('\u0000', ' ').trim().ifEmpty { "file" }
+    }
+
+    /** A file the app made itself (a scan, a new text file): written to private storage the same way, so the queue reads it like any copy. */
+    fun stage(name: String, write: (File) -> Unit): IncomingFile {
+        val dir = File(root, UUID.randomUUID().toString()).also { it.mkdirs() }
+        val out = File(dir, "data")
+        write(out)
+        val clean = name.substringAfterLast('/').replace('\u0000', ' ').trim().ifEmpty { "file" }
+        return IncomingFile(clean, out.length(), FILE_PREFIX + out.absolutePath)
     }
 
     /** Reads [max] bytes of a copy from [offset]; empty when it is gone or is not one of ours. */

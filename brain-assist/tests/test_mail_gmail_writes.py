@@ -284,5 +284,5 @@ def test_a_proposal_is_refused_up_front_when_writes_are_off_and_rechecked_at_app
     assert not ok and "mail.write_disabled" in body and gm.log == []
     assert run(P.propose("erin", "gm", [op("star", "a1")]))["code"] == "mail.write_disabled" and len(ap.created) == 1
     monkeypatch.setenv("MAIL_CLIENT_WRITES", "1")
-    other = {"id": "ap3", "owner": "chiara", "label": "x", "payload": json.dumps(pl)}  # an approval of someone else's mailbox
+    other = {"id": "ap3", "owner": "carol", "label": "x", "payload": json.dumps(pl)}  # an approval of someone else's mailbox
     assert run(P.execute_approved(other))[0] is False and gm.log == []

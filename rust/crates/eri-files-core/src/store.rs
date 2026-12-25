@@ -109,6 +109,12 @@ impl Drop for Store {
     }
 }
 
+/// Limits of the WebDAV dead properties of one item.
+pub const DEAD_PROP_MAX_VALUE: usize = 16 * 1024;
+pub const DEAD_PROP_MAX_NAME: usize = 512;
+pub const DEAD_PROP_MAX_COUNT: i64 = 64;
+pub const DEAD_PROP_MAX_TOTAL: i64 = 128 * 1024;
+
 impl Store {
     /// Open (and create) the store. `volumes`: (name, directory); the first is the primary one and
     /// holds `.eri/meta.sqlite`. Refuses a volume that cannot do `RENAME_NOREPLACE` (shfs).
@@ -148,8 +154,13 @@ impl Store {
             std::fs::create_dir_all(p)?;
         }
         let mut conn = Connection::open(&db_path)?;
+        // the busy handler first: nothing below may fail at once because another process (a CLI command, a snapshot) holds the file
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(PRAGMAS)?;
         crate::db::migrate(&mut conn)?;
+        // every write transaction takes the write lock when it BEGINs, so SQLite waits for it (busy_timeout) instead of failing a
+        // read-then-write upgrade at once, which is a case the busy handler never covers
+        conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         let s = Store {
             vols,
             conn: Mutex::new(conn),
@@ -748,10 +759,44 @@ impl Store {
         Ok(())
     }
 
+    /// What counts against a space's quota: live files **plus** the version history **plus** the trash. Deleting or
+    /// overwriting a file moves bytes into history, it does not free them until the trash is purged or the versions pruned.
+    pub fn quota_used(&self, space: i64) -> Result<u64> {
+        let trash: i64 = self.read(|c| {
+            Ok(c.query_row(
+                "SELECT COALESCE(SUM(size),0) FROM trash WHERE space=?1",
+                [space],
+                |r| r.get(0),
+            )?)
+        })?;
+        Ok(self
+            .usage(space)?
+            .saturating_add(self.versions_usage(space)?)
+            .saturating_add(u64::try_from(trash).unwrap_or(0)))
+    }
+
     pub fn quota_check(&self, space: &SpaceInfo, replacing: u64, incoming: u64) -> Result<()> {
+        self.quota_check_reserved(space, replacing, incoming, 0, 0)
+    }
+
+    /// [`quota_check`](Self::quota_check) that also counts bytes already promised to other open uploads: `pending_space` of this
+    /// space (against its quota) and `pending_volume` of the volume (against the free space).
+    pub fn quota_check_reserved(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        incoming: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<()> {
         if let Some(limit) = space.quota_bytes {
-            let used = self.usage(space.id)?;
-            if used.saturating_sub(replacing).saturating_add(incoming) > limit {
+            let used = self.quota_used(space.id)?;
+            if used
+                .saturating_sub(replacing)
+                .saturating_add(pending_space)
+                .saturating_add(incoming)
+                > limit
+            {
                 return Err(Error::Quota {
                     used,
                     limit,
@@ -760,10 +805,40 @@ impl Store {
             }
         }
         let (free, _) = fsops::space(&space.root)?;
-        if incoming > 0 && free < self.cfg.reserve_bytes.saturating_add(incoming) {
+        if incoming > 0
+            && free
+                < self
+                    .cfg
+                    .reserve_bytes
+                    .saturating_add(incoming)
+                    .saturating_add(pending_volume)
+        {
             return Err(Error::NoSpace);
         }
         Ok(())
+    }
+
+    /// The most bytes one more upload of unknown length may still write: the quota left and the free space above the reserve,
+    /// minus what other open uploads have promised; `replacing` is the size of the file this upload would replace. `u64::MAX` when neither limit applies.
+    pub fn upload_headroom(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<u64> {
+        let mut room = u64::MAX;
+        if let Some(limit) = space.quota_bytes {
+            room = limit
+                .saturating_add(replacing)
+                .saturating_sub(self.quota_used(space.id)?)
+                .saturating_sub(pending_space);
+        }
+        let (free, _) = fsops::space(&space.root)?;
+        Ok(room.min(
+            free.saturating_sub(self.cfg.reserve_bytes)
+                .saturating_sub(pending_volume),
+        ))
     }
 
     /// Row counts for the metrics endpoint: (spaces, live items, pending jobs).
@@ -841,9 +916,12 @@ pub fn dev_ino(md: &std::fs::Metadata) -> (i64, i64) {
 }
 
 pub fn hash_file(p: &Path) -> std::io::Result<(Vec<u8>, u64)> {
-    use std::io::Read;
+    hash_reader(&mut std::fs::File::open(p)?)
+}
+
+/// BLAKE3 and length of everything `f` yields.
+pub fn hash_reader(f: &mut impl std::io::Read) -> std::io::Result<(Vec<u8>, u64)> {
     let mut h = blake3::Hasher::new();
-    let mut f = std::fs::File::open(p)?;
     let mut buf = vec![0_u8; 256 * 1024];
     let mut n = 0_u64;
     loop {
@@ -982,16 +1060,25 @@ impl Store {
         let c = self.writer()?;
         match xml {
             Some(x) => {
-                if x.len() > 64 * 1024 {
+                if x.len() > DEAD_PROP_MAX_VALUE
+                    || ns.len() > DEAD_PROP_MAX_NAME
+                    || name.len() > DEAD_PROP_MAX_NAME
+                {
                     return Err(Error::Other("property too large".into()));
                 }
-                let n: i64 = c.query_row(
-                    "SELECT count(*) FROM dead_prop WHERE item=?1",
-                    [item],
-                    |r| r.get(0),
+                // what this item holds already, not counting the one this call replaces
+                let (n, bytes): (i64, i64) = c.query_row(
+                    "SELECT count(*), coalesce(sum(length(xml)+length(ns)+length(name)),0) FROM dead_prop \
+                     WHERE item=?1 AND NOT (ns=?2 AND name=?3)",
+                    params![item, ns, name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
-                if n >= 100 {
+                if n >= DEAD_PROP_MAX_COUNT {
                     return Err(Error::Other("too many properties".into()));
+                }
+                let add = i64::try_from(x.len() + ns.len() + name.len()).unwrap_or(i64::MAX);
+                if bytes.saturating_add(add) > DEAD_PROP_MAX_TOTAL {
+                    return Err(Error::Other("properties of this item too large".into()));
                 }
                 c.execute(
                     "INSERT OR REPLACE INTO dead_prop(item,ns,name,xml) VALUES(?1,?2,?3,?4)",

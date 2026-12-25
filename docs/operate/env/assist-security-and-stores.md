@@ -82,6 +82,7 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 | `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
 | `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
+| `FINANCE_CARD_SECRET` / `FINANCE_CARD_SECRET_FILE` | unset | Secret shared with the finance service: brain-assist signs every approved plan card with it (`X-Finance-Card-Proof`), the service accepts `via: card` only with a valid proof. Unset = the plan cards are refused. See `docs/operate/finance-plan.md`. |
 | `FINANCE_SCREEN_WRITES_PER_MINUTE` | `10` | Screen writes one person may make in a minute. |
 | `FINANCE_SCREEN_WRITES_PER_HOUR` | `60` | Screen writes one person may make in an hour. |
 | `FINANCE_SCREEN_CHECKS_PER_HOUR` | `240` | Confirmation-token checks one person may make in an hour. |

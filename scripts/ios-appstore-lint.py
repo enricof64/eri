@@ -15,6 +15,8 @@ Checks what App Review and App Store Connect reject automatically, from the comm
   * usage-description strings: a key is present when the code of the app (its own iosMain plus the Gradle modules
     it depends on) uses the matching API, and absent when nothing uses it; every key has an en and an it string in
     <App>/{en,it}.lproj/InfoPlist.strings; texts are honest (no placeholder, no "beta", no "TODO");
+  * store metadata (docs/release/app-review/metadata/<app>/<lang>.md, when present): App Store Connect length limits, the
+    name matches the app's display name, comma-separated keywords without spaces, no beta/placeholder wording;
   * extensions (Notification Service, share, widgets): the Info.plist declares an NSExtension with a known point,
     and carries no usage string of its own.
 
@@ -281,6 +283,44 @@ def check_extensions(root: Path) -> None:
             err(f"{p}: ATS key {k} is not allowed")
 
 
+META_PLACEHOLDER = re.compile(r"\b(lorem|placeholder|tbd|fixme|xxx|beta|coming soon|testflight)\b", re.I)
+LIMITS = {"Name": 30, "Subtitle": 30, "Promotional text": 170, "Description": 4000, "Keywords": 100, "What's new": 4000}
+META_LANGS = {"en", "it", "fr"}
+
+
+def check_metadata(root: Path, apps: list[dict]) -> None:
+    base = root / "docs/release/app-review/metadata"
+    if not base.is_dir():
+        return
+    display = {a["name"].replace("ERI", "").lower(): a["display"] for a in apps}
+    for d in sorted(p for p in base.iterdir() if p.is_dir()):
+        if d.name not in display:
+            err(f"{d}: no iOS app called {d.name!r} in generate-xcodeproj.rb")
+            continue
+        found = {f.stem for f in d.glob("*.md")}
+        for missing in sorted(META_LANGS - found):
+            err(f"{d}: metadata for language {missing!r} is missing")
+        for f in sorted(d.glob("*.md")):
+            text = f.read_text(encoding="utf-8")
+            sections = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.S | re.M)}
+            for key, limit in LIMITS.items():
+                val = sections.get(key)
+                if val is None:
+                    err(f"{f}: section '{key}' is missing")
+                elif not val:
+                    err(f"{f}: section '{key}' is empty")
+                elif len(val) > limit:
+                    err(f"{f}: '{key}' is {len(val)} characters, the App Store allows {limit}")
+            if sections.get("Name") and sections["Name"] != display[d.name]:
+                err(f"{f}: Name {sections['Name']!r} differs from the app's display name {display[d.name]!r}")
+            kw = sections.get("Keywords", "")
+            if ", " in kw or kw != kw.strip(",") or len(set(kw.lower().split(","))) != len(kw.split(",")):
+                err(f"{f}: keywords must be comma-separated without spaces, no duplicates (every character counts toward 100)")
+            bad = META_PLACEHOLDER.search(text) or re.search(r"\bTODO\b", text)
+            if bad:
+                err(f"{f}: placeholder or beta wording ({bad.group(0)!r})")
+
+
 def lint(root: Path, verbose: bool = False) -> tuple[list[str], list[str]]:
     errors.clear()
     notes.clear()
@@ -301,6 +341,7 @@ def lint(root: Path, verbose: bool = False) -> tuple[list[str], list[str]]:
     for a in apps:
         check_app(root, a, verbose)
     check_extensions(root)
+    check_metadata(root, apps)
     return list(errors), list(notes)
 
 

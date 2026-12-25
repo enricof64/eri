@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +54,8 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun SearchTab(env: FilesEnv, open: (PreviewRequest) -> Unit) {
-    var q by remember { mutableStateOf("") }
-    var ask by remember { mutableStateOf(false) }
+    var q by rememberSaveable { mutableStateOf("") }
+    var ask by rememberSaveable { mutableStateOf(false) }
     val canAsk = FilesGate.allowed(FilesAction.ASK, env.backend.capabilities, SpaceRole.READ)
     // built once when the screen opens: reading the cached pages is not done per keystroke
     val index by produceState<LocalSearchIndex?>(null, env) { value = withContext(Dispatchers.Default) { env.repo.localIndex() } }
@@ -127,7 +128,7 @@ private fun ResultList(items: List<Entry>, open: (PreviewRequest) -> Unit) {
 /** The question mode: one call to the backend when the person submits, then the answer card and the files it came from. */
 @Composable
 private fun AskPane(env: FilesEnv, q: String, open: (PreviewRequest) -> Unit) {
-    var submitted by remember { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf("") }
     val state by produceState<AskState>(AskState.Idle, submitted, env) {
         if (submitted.isBlank()) { value = AskState.Idle; return@produceState }
         value = AskState.Working

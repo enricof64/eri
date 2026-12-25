@@ -15,6 +15,7 @@ import { inviteHtml } from './invite.js';
 import { unsubHtml } from './unsub-ui.js';
 import { senderCardHtml, keyOf } from './sender-card.js';
 import { signalsHtml } from './signals.js';
+import { cleanText } from '../mail/safe-text.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -105,7 +106,7 @@ export function receivedNote(h, m, ctx) {
 
 function messageHtml(h, m, open, ctx) {
   const from = ctx.hidden ? MASK : (senderLabel(m) || h.t('mail.app.no_sender'));
-  const addr = ctx.hidden ? '' : ((m.from && m.from.addr) || '');
+  const addr = ctx.hidden ? '' : cleanText((m.from && m.from.addr) || '');
   const headHtml = `<button type="button" class="ma-mhead" data-expand="${escHtml(m.id)}" aria-expanded="${String(open)}"><span class="ma-mfrom">${escHtml(from)}</span><time datetime="${escHtml(m.date)}">${escHtml(dateLabel(m.date, ctx.now, ctx.lang))}</time>${open ? '' : `<span class="ma-msnip">${escHtml(ctx.hidden ? '' : (m.snippet || ''))}</span>`}</button>`;
   if (!open) return `<article class="ma-msg-item" data-mid="${escHtml(m.id)}">${headHtml}</article>`;
   const orig = ctx.viewMode[m.id] === 'original' && m.has_html;
@@ -115,7 +116,7 @@ function messageHtml(h, m, open, ctx) {
   const attRowsHtml = (m.attachments || []).map(a => attachmentHtml(h, m, a, ctx)).join('');
   const slotHtml = (m.attachments || []).length && ctx.caps && ctx.caps.filing && !ctx.hidden ? filingSlotHtml({ id: m.id, mailbox: m.mailbox || ctx.mailbox }) : '';
   const attsHtml = (m.attachments || []).length ? `<ul class="ma-atts" aria-label="${escHtml(h.t('mail.app.read.attachments'))}">${attRowsHtml}</ul>${slotHtml}` : '';
-  const to = ctx.hidden ? '' : (m.to || []).join(', ');
+  const to = ctx.hidden ? '' : (m.to || []).map(cleanText).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
   const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], { ...ctx, mid: m.id, answer: ctx.answers && ctx.answers[m.id], answerOn: !!(ctx.caps && ctx.caps.inviteAnswers) });
   const cardHtml = ctx.hidden ? '' : senderCardHtml(h, ctx.cards && ctx.cards[keyOf(m.from && m.from.addr)]);
@@ -148,10 +149,11 @@ function toolbarHtml(h, ctx) {
 export function readingHtml(h, thread, ctx) {
   const msgs = thread.messages || [];
   const last = msgs.length - 1;
-  const subject = ctx.hidden ? MASK : (thread.subject || h.t('mail.app.no_subject'));
+  const subject = ctx.hidden ? MASK : (cleanText(thread.subject) || h.t('mail.app.no_subject'));
   const msgsHtml = msgs.map((m, i) => messageHtml(h, { ...m, mailbox: m.mailbox || thread.mailbox }, i === last || ctx.open.has(m.id), { ...ctx, mailbox: thread.mailbox })).join('');
+  const truncHtml = thread.truncated ? `<p class="ma-banner" role="note">${icon('info')}<span>${escHtml(h.t('mail.app.thread_truncated'))}</span></p>` : '';
   return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}</div>` +
-    toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
+    toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + truncHtml + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
 }
 
 /** The popover of a link: the real host, why to be careful, and the choices. `info` is `linkInfo()`. */

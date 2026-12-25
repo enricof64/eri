@@ -82,8 +82,9 @@ impl Store {
 
     // ---- grants -----------------------------------------------------------------------------------
 
-    /// Grant (or change) `member`'s role on a folder. The folder must be a live folder of the space and not its root; the
-    /// owning scope itself is refused (it has everything already).
+    /// Grant (or change) `member`'s role on a folder, or on ONE FILE (SPEC 1001, F1: sharing a single note). The item must be a live
+    /// item of the space and not its root; a file takes `read` or `write`, never `admin` (nothing below it to manage); the owning
+    /// scope itself is refused (it has everything already).
     pub fn set_folder_member(
         &self,
         space: i64,
@@ -99,13 +100,15 @@ impl Store {
         let c = self.writer()?;
         let ok: Option<i64> = c
             .query_row(
-                "SELECT 1 FROM item WHERE uid=?1 AND space=?2 AND deleted=0 AND is_dir=1 AND parent<>0",
+                "SELECT is_dir FROM item WHERE uid=?1 AND space=?2 AND deleted=0 AND parent<>0",
                 params![item_uid.as_slice(), space],
                 |r| r.get(0),
             )
             .optional()?;
-        if ok.is_none() {
-            return Err(Error::NotFound);
+        match ok {
+            None => return Err(Error::NotFound),
+            Some(0) if role == Role::Admin => return Err(Error::InvalidName),
+            _ => {}
         }
         // `admin` is stored as write + a flag, so the CHECK on `role` of v6 never has to change
         let (stored, admin) = match role {
@@ -209,7 +212,7 @@ impl Store {
             let mut st = c.prepare_cached(
                 "SELECT i.id,f.item_uid,i.name,f.member,CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END,f.granted_by,f.ts
                  FROM folder_member f JOIN item i ON i.uid=f.item_uid AND i.space=f.space
-                 WHERE f.space=?1 AND i.deleted=0 AND i.is_dir=1 AND i.parent<>0 ORDER BY i.id,f.member",
+                 WHERE f.space=?1 AND i.deleted=0 AND i.parent<>0 ORDER BY i.id,f.member",
             )?;
             let v = st
                 .query_map([space], |r| {
@@ -280,7 +283,7 @@ impl Store {
         let mut st = c.prepare_cached(
             "SELECT f.space,i.id,f.item_uid,f.member,CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END,f.ts FROM folder_member f
              JOIN item i ON i.uid=f.item_uid AND i.space=f.space
-             WHERE (?1 IS NULL OR f.space=?1) AND i.deleted=0 AND i.is_dir=1 AND i.parent<>0 ORDER BY f.space,i.id",
+             WHERE (?1 IS NULL OR f.space=?1) AND i.deleted=0 AND i.parent<>0 ORDER BY f.space,i.id",
         )?;
         let rows = st
             .query_map([space], |r| {
@@ -844,7 +847,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_grant_is_refused_on_the_root_a_file_the_owner_or_nonsense() {
+    fn a_grant_is_refused_on_the_root_the_owner_or_nonsense_and_admin_on_a_file() {
         let (s, sp) = mk();
         let t = tree(&s, &sp);
         let root = s.get(sp.root_item).unwrap().unwrap();
@@ -855,7 +858,20 @@ pub(crate) mod tests {
             on(&root.uid, "bob").is_err(),
             "the space root is a space grant"
         );
-        assert!(on(&uid_of(&t, "A/g.txt").uid, "bob").is_err(), "a file");
+        // SPEC 1001 F1: a file takes read or write, never admin
+        assert!(on(&uid_of(&t, "A/g.txt").uid, "bob").is_ok(), "a file");
+        assert!(
+            s.set_folder_member(
+                sp.id,
+                "alice",
+                &uid_of(&t, "A/g.txt").uid,
+                "bob",
+                Role::Admin,
+                "alice"
+            )
+            .is_err(),
+            "no admin on a file"
+        );
         assert!(on(&uid_of(&t, "A").uid, "alice").is_err(), "the owner");
         for who in ["", "all", "Bob", "a b", "bob/../x"] {
             assert!(on(&uid_of(&t, "A").uid, who).is_err(), "{who:?}");

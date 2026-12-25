@@ -15,7 +15,24 @@ from .pg import PgBase, stmt
 
 BUFFER_MODES = ("months", "amount")
 PERIOD_MODES = ("auto", "manual_day", "calendar_month")
+MONTH_MODES = ("calendar", "pay_aligned")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_DAYS = {"reserve_lead_days": (1, 365), "big_expense_ratio_bp": (100, 10000), "alert_short_days": (1, 400), "alert_watch_days": (1, 400), "alert_final_days": (1, 400),
+         "alert_last_days": (1, 400), "alert_daily_cap": (1, 10), "alert_repeat_days": (1, 90)}
+
+
+def _tz(v: Any) -> Optional[str]:
+    """An IANA zone name the host knows, or None (UTC)."""
+    if v is None or v == "":
+        return None
+    if not isinstance(v, str) or len(v) > 64:
+        raise ValueError("tz is a time zone name such as Europe/Paris")
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(v)
+    except Exception:  # noqa: BLE001 - unknown name, missing data, bad key
+        raise ValueError("tz is a time zone name such as Europe/Paris") from None
+    return v
 
 
 @dataclass(frozen=True)
@@ -38,6 +55,20 @@ class PlanSetting:
     quiet_to: str = "08:00"
     min_runway_periods: int = 3           # CF4 (6.2): a reserve due in fewer paydays than this is «catch up»
     irregular_cap_bp: int = 1500          # CF4 (5.5): the irregular set-asides never exceed this share of the monthly discretionary spend
+    forecast_horizon_days: int = 90       # CF0 column, read from CF5b: the default `days` of the forecast route (7 to 120)
+    month_mode: str = "calendar"          # CF5b (3.8): `calendar` or `pay_aligned` (from one payday to the day before the next)
+    split_personal: bool = False          # CF5b (3.9): the forecast keeps the income accounts and the spending accounts as two pools, joined by the standing top-up
+    activity_sweep_cents: int = 0         # CF5b (23.5): the fixed monthly amount the person moves from the side activity to the personal pool; 0 = off
+    tz: Optional[str] = None              # CF7 (9.5): the person's time zone (IANA name) for the quiet hours; None reads as UTC
+    reserve_lead_days: int = 60           # CF7 (6.5): a reserve behind its plan is nudged when its due date is this near
+    big_expense_ratio_bp: int = 5000      # CF7 (9.4): an item above this share of the monthly spendable is a big expense of the year view
+    notify_reserve: bool = False          # CF7 (6.5): the «remember this reserve» nudge, OFF until the person turns it on
+    alert_short_days: int = 180           # CF7 (9.5): first notice for a `short` item this many days ahead
+    alert_watch_days: int = 90            # ... for a `watch` item
+    alert_final_days: int = 30            # ... final notice for any item not covered
+    alert_last_days: int = 3              # ... last notice for a `short` item
+    alert_daily_cap: int = 2              # at most this many cash-flow notifications a day
+    alert_repeat_days: int = 14           # a notice repeats after this many days with the item still not covered
 
 
 FIELDS = tuple(f for f in PlanSetting.__dataclass_fields__ if f != "person")
@@ -49,7 +80,7 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in patch.items():
         if k not in FIELDS:
             raise ValueError(f"unknown setting: {k}")
-        if k in ("enabled", "transfers_auto", "afford_include_variable", "afford_include_reserve", "lookup_allowed", "require_cards", "cashflow_enabled", "notify_trend"):
+        if k in ("enabled", "transfers_auto", "afford_include_variable", "afford_include_reserve", "lookup_allowed", "require_cards", "cashflow_enabled", "notify_trend", "split_personal", "notify_reserve"):
             if not isinstance(v, bool):
                 raise ValueError(f"{k} is true or false")
             out[k] = v
@@ -84,6 +115,25 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
         elif k == "irregular_cap_bp":
             if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10000:
                 raise ValueError("irregular_cap_bp is a whole number from 0 to 10000 (basis points)")
+            out[k] = v
+        elif k == "forecast_horizon_days":
+            if isinstance(v, bool) or not isinstance(v, int) or not 7 <= v <= 120:
+                raise ValueError("forecast_horizon_days is a whole number of days from 7 to 120")
+            out[k] = v
+        elif k == "month_mode":
+            if v not in MONTH_MODES:
+                raise ValueError("month_mode is calendar or pay_aligned")
+            out[k] = v
+        elif k == "activity_sweep_cents":
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 100_000_000:
+                raise ValueError("activity_sweep_cents is a whole number of cents from 0 to 100000000")
+            out[k] = v
+        elif k == "tz":
+            out[k] = _tz(v)
+        elif k in _DAYS:
+            lo, hi = _DAYS[k]
+            if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise ValueError(f"{k} is a whole number from {lo} to {hi}")
             out[k] = v
         elif k == "week_start":
             if v not in (0, 1):
@@ -134,26 +184,20 @@ class MemorySettings(SettingsStore):
         self.audits.append((actor, f"person:{person}", action[:120]))
 
 
-SQL_GET = stmt("SELECT person, enabled, transfers_auto, buffer_mode, buffer_value::float8 AS buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, "
-               "quiet_from, quiet_to, min_runway_periods::int AS min_runway_periods, irregular_cap_bp::int AS irregular_cap_bp "
-               "FROM finance.plan_setting WHERE person = %(person)s")
-SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_auto, buffer_mode, buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, quiet_from, quiet_to, min_runway_periods, irregular_cap_bp) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
-               "%(buffer_mode)s, %(buffer_value)s, %(afford_include_variable)s, %(afford_include_reserve)s, %(week_start)s, "
-               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(period_day)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s, %(min_runway_periods)s, %(irregular_cap_bp)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
-               "transfers_auto = EXCLUDED.transfers_auto, buffer_mode = EXCLUDED.buffer_mode, buffer_value = EXCLUDED.buffer_value, "
-               "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
-               "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
-               "cashflow_enabled = EXCLUDED.cashflow_enabled, period_mode = EXCLUDED.period_mode, period_day = EXCLUDED.period_day, notify_trend = EXCLUDED.notify_trend, "
-               "quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, min_runway_periods = EXCLUDED.min_runway_periods, "
-               "irregular_cap_bp = EXCLUDED.irregular_cap_bp, updated_at = now()")
+_CASTS = {"buffer_value": "buffer_value::float8 AS buffer_value", "min_runway_periods": "min_runway_periods::int AS min_runway_periods", "irregular_cap_bp": "irregular_cap_bp::int AS irregular_cap_bp",
+          "forecast_horizon_days": "forecast_horizon_days::int AS forecast_horizon_days", "activity_sweep_cents": "activity_sweep_cents::bigint AS activity_sweep_cents",
+          **{k: f"{k}::int AS {k}" for k in ("reserve_lead_days", "big_expense_ratio_bp", "alert_short_days", "alert_watch_days", "alert_final_days", "alert_last_days", "alert_daily_cap",
+                                             "alert_repeat_days")}}
+_COLS = ("person",) + FIELDS                                    # every column of the setting: the statements are built from the fields, so a new field cannot be forgotten in one of them
+SQL_GET = stmt("SELECT " + ", ".join(_CASTS.get(c, c) for c in _COLS) + " FROM finance.plan_setting WHERE person = %(person)s")
+SQL_PUT = stmt("INSERT INTO finance.plan_setting (" + ", ".join(_COLS) + ") VALUES (" + ", ".join(f"%({c})s" for c in _COLS) + ") ON CONFLICT (person) DO UPDATE SET "
+               + ", ".join(f"{c} = EXCLUDED.{c}" for c in FIELDS) + ", updated_at = now()")
 SQL_ENABLED = stmt("SELECT person FROM finance.plan_setting WHERE enabled ORDER BY person")
 SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
 
 
 class PgSettings(PgBase, SettingsStore):
-    schema_files = ("schema_plan_b1.sql", "schema_plan_cf0.sql")
+    schema_files = ("schema_plan_b1.sql", "schema_plan_cf0.sql", "schema_plan_cf5b.sql", "schema_plan_cf7.sql")
 
     async def get(self, person: str) -> PlanSetting:
         rows = await self._run([(SQL_GET, {"person": person})], fetch=True)

@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from planwrite import pw
 
 from finance_agent import app as appmod, cashflow
 from finance_agent.native import store as nstore
@@ -359,19 +360,19 @@ def test_the_transfers_route_is_hidden_until_the_roles_part_is_on_and_reads_the_
     assert len(d["queue"]) == 1 and len(d["queue"][0]["options"]) == 2 and d["confirmed"] == []
     assert "description" not in str(d) and "VIR EXAMPLE" not in str(d)                                 # ids, names and amounts only
     o, a, b = tx_ids(rows)[2:]
-    assert c.post(P + "/native/plan/write", json={"operation": "pair_confirm", "args": {"out_tx": o, "in_tx": b}}).status_code == 200
+    assert pw(c, "pair_confirm", {"out_tx": o, "in_tx": b}).status_code == 200
     d = c.get(P + "/cashflow/transfers").json()
     assert [(x["out_tx"], x["in_tx"], x["kind"]) for x in d["confirmed"]] == [(o, b, "internal")] and d["queue"] == [] and len(d["pairs"]) == 1
     assert c.get(P + "/cashflow/transfers", headers={"X-Brain-User": "bob"}).status_code == 404            # bob has not turned the layer on
-    assert c.post(P + "/native/plan/write", json={"operation": "pair_confirm", "args": {"out_tx": o, "in_tx": a}}).status_code in (409, 422)    # a pair nobody proposed
+    assert pw(c, "pair_confirm", {"out_tx": o, "in_tx": a}).status_code in (409, 422)    # a pair nobody proposed
 
 
 def test_the_roles_route_lists_every_tag_with_how_it_resolves(cf):
     c, st, rows, seen = cf
     r = c.get(P + "/cashflow/roles").json()
     assert r["roles"] == [] and all("roles" in s for s in r["suggestions"])
-    assert c.post(P + "/native/plan/write", json={"operation": "role_set", "args": {"account": "cur", "roles": ["spending", "income"]}}).status_code == 200
-    assert c.post(P + "/native/plan/write", json={"operation": "role_set", "args": {"account": "side", "roles": ["side_activity"]}}).status_code == 200
+    assert pw(c, "role_set", {"account": "cur", "roles": ["spending", "income"]}).status_code == 200
+    assert pw(c, "role_set", {"account": "side", "roles": ["side_activity"]}).status_code == 200
     r = c.get(P + "/cashflow/roles").json()
     cur = next(x for x in r["roles"] if x["account"] == "cur")
     assert (cur["role"], cur["roles"], cur["resolved"]["pools"], cur["resolved"]["liquidity"]) == ("income", ["income", "spending"], ["personal"], "spendable")
@@ -381,7 +382,7 @@ def test_the_roles_route_lists_every_tag_with_how_it_resolves(cf):
 def test_confirmed_links_reach_the_numbers_with_the_transfers_feature_off(cf):
     c, st, rows, seen = cf
     o, a, b = tx_ids(rows)[2:]
-    assert c.post(P + "/native/plan/write", json={"operation": "pair_confirm", "args": {"out_tx": o, "in_tx": b}}).status_code == 200
+    assert pw(c, "pair_confirm", {"out_tx": o, "in_tx": b}).status_code == 200
     req = types.SimpleNamespace(app=appmod.app)
     from finance_agent.identity import Caller
     out = run(appmod._own_pairs_overlay(req, Caller(user="alice"), list(rows), date(2026, 12, 1), TODAY, False))

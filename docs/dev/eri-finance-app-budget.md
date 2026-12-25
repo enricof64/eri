@@ -174,3 +174,37 @@ Totals: S1 to S4 = 25 h, C8-a 12 h, R5 14 h, and the redesign slices F1 14 + I1 
 JVM: models against the real response shapes, the client against a mock server (path allowlist, `finance.asset_disabled`), view-model
 tests (month change, tab gating, a failed read keeps the screen), golden demo fixtures, and the chart scale helpers. The iOS klibs
 compile on Linux in CI (`ios-compile-linux.yml`).
+
+## 7. The Budget tab: cash flow and cash forecast (slice R-app 2, 2026-12-24)
+
+The phone slot «Flussi» becomes **Budget** («Budget e cassa», `docs/dev/eri-finance-cashflow.md` 0.1) when the server says the cash-flow layer is on
+(`status.capabilities.cashflow`); with it off the tab is the Flows screen exactly as before (label and content). Inside the tab a segmented control holds
+**Questo mese**, **Cassa e anno** and **Flussi** (the existing screen, unchanged). Accounts and roles, with the own-transfer review, open from Questo mese.
+Android and iOS share all of it (`:core:finance` for the data, `:core:financeui` for the screens).
+
+- **Gating.** `cashflow/status` is read first and only the routes of the parts that are on are asked (`plan`: spendable and allocation; `forecast`; `reserves`:
+  reserves, detected costs and occurrences; `roles`: roles and pairing). A 404 on any cash-flow route, or a status that does not answer (an older server), hides the
+  block, it is never an error; when nothing answers the person sees plain Flussi. Edit buttons need `status.capabilities.app_writes`.
+- **Units are the server's.** `cashflow/spendable` and `cashflow/forecast` are whole cents; reserves, recurring, occurrences, roles and transfers are decimal
+  currency units. The routes carry no currency: the screens use the overview's, EUR until it is known. A figure the server cannot give is null and the screen says
+  «not available»: no balance gives no headline, no income gives no plan of the month, never a zero.
+- **Questo mese.** The hero is «Disponibile fino alla paga» (cash, daily allowance, share of the period elapsed, usual pace); under it «Spendibile nel mese» (the
+  income plan) with its locked lines (fixed, household, reserves, goals, debts); the allocation reads the envelopes' `spendable` block (the same pool, never
+  recomputed) and is read only; regularity counts come from the recurring queue and the occurrence states.
+- **Cassa e anno.** The projected cash of the personal pool for 30, 60 or 90 days. The chart is drawn without relying on colour: the median is a thick solid line,
+  the 10 to 90 range a filled band with dashed edges, the lowest day a ring with a dotted drop line, zero a dashed line. With `bands: false` only the line is drawn
+  and the screen says so. A button shows the same figures as a table (about a dozen days: first, lowest, last), the chart has a content description with the
+  facts, and the warning is said in words from `warning.level` (the server's English sentence is not shown). The buffer is not in the answer, so no buffer line is drawn.
+- **Edits.** Every edit is two steps and never optimistic: `plan/prepare` (the server validates and previews, nothing is written), a dialog with the server's
+  preview, then `plan/write` carrying the revision of the prepare; then everything is read again. 409 prepares the same edit again and says the data changed; 403
+  says this person approves plan changes from the chat; 404 says it is not available. Screens offer: mark paid, skip, confirm or refuse a suggested match, undo
+  (occurrences); accept, ignore and set a reserve (detected costs); clear a reserve and earmark it on a savings account (reserves); confirm or change a role;
+  confirm or undo an own-transfer pair; change or remove a goal's standing contribution and add or close a debt (from the goals and debts card of Questo mese,
+  which lists `lines.G` and `lines.D` of the spendable). The goals read of the contract carries no id, so a goal that has no contribution yet cannot be picked from
+  the app. The write sends the client's own arguments and the prepare's revision, never the server's cleaned-up arguments (a new debt comes back with `id: ""`, which
+  its own validator refuses).
+- **Proxy status codes.** `_raise` in `brain-assist/assist/finance/view.py` has no case for the service's 409 and 403 on a plan write: a stale write reaches the app as
+  502 `finance.provider_error` with «the data changed since the request», and a person who approves plan changes from the chat as 409 `finance.no_bank_accounts`. The
+  client reads both from the status and the detail (and also understands `finance.stale` and a plain 403). Mapping them to their own codes in the proxy is a follow-up.
+- **Not built here.** The year view and the trend alert (CF7, no route yet), activity accounts, income model and tax (CF14 and later).
+- **CF8 and CF9 on the phone.** The Month screen reads `cashflow/allocation` (only with the envelopes on) and `cashflow/report?months=` (6, 12 or 24). The **Allocation card** replaces the read-only one while its read answers (the old card stays as the fallback on 404): the live remainder, the banner only when the targets exceed the pool (its words are built from the numbers, never the server's sentence), the plan of the proportional reduction listed before the tap, a dialog with one field per flexible envelope and the suggested split (it only fills the fields). Both ways go through the usual two steps, `allocation_set {targets:[{id,target_cents}]}` and `allocation_reduce {}` (no month: only the current one has a pool), and the confirmation shows the server's preview. The **report card** lists the months newest first (in, bills, spending, kept, share of income to recurring bills), the best month, partial months labelled and never best, the set-aside as a line of its own for the current month, and where the money went; every row is text. No client flag: a 404 hides the card, and the layer's flags are off by default on the server.

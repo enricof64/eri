@@ -405,3 +405,45 @@ def test_a_message_archived_elsewhere_stays_in_a_store_that_keeps_the_whole_mail
         assert s2.get("f:in5") is None
     finally:
         s2.close()
+
+
+def test_reindex_after_the_index_was_dropped_is_batched_bounded_and_flips_the_state_only_when_done(st):
+    seed(st, 300)
+    st.fts.execute("DELETE FROM fts")                              # what a schema change does: every row gone, `fts_rcpt` 0
+    st.fts.commit()
+    st.set_state(fts_rcpt="0")
+    assert st.archive_status()["fts_missing"] == 300 and st.index_state()["state"] == "rebuilding"
+    assert st.reindex(batch=50, limit=120) == 120                  # a bounded step: still rebuilding
+    assert st.archive_status()["fts_missing"] == 180 and st.index_state()["state"] == "rebuilding"
+    assert st.reindex(batch=50) == 180                             # the rest
+    assert st.archive_status()["fts_missing"] == 0 and st.index_state() == {"state": "ready", "schema": S.FTS_SCHEMA}
+    assert st.to_indexed() and st.reindex() == 0
+    assert len(st.search_page(["invoice"], limit=100)[0]) == 100
+
+
+def test_a_sync_refills_a_dropped_index_a_step_at_a_time(st, monkeypatch):
+    from assist.mailclient import service
+    seed(st, 30)
+    st.fts.execute("DELETE FROM fts")
+    st.fts.commit()
+    st.set_state(fts_rcpt="0")
+    monkeypatch.setattr(service, "REINDEX_PER_SYNC", 10)
+    assert [service._reindex_step(st) for _ in range(4)] == [10, 10, 10, 0]
+    assert st.index_state()["state"] == "ready"
+
+
+def test_reindex_never_doubles_a_row_indexed_meanwhile(st):
+    seed(st, 20)
+    st.fts.execute("DELETE FROM fts WHERE rowid <= 10")
+    st.fts.commit()
+    orig = st._open
+    calls = {"n": 0}
+
+    def racing(mid, blob):                                       # a sync indexes row 1 while the refill is mid-batch
+        if calls["n"] == 0:
+            calls["n"] = 1
+            st.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (1,'x','x','x','','')")
+        return orig(mid, blob)
+    st._open = racing
+    assert st.reindex(batch=5) == 10
+    assert st.archive_status()["fts_missing"] == 0 and st.archive_status()["fts_rows"] == 20

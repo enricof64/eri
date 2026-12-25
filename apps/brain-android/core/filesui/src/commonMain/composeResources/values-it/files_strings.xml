@@ -93,6 +93,8 @@
     <string name="error_files_not_active">Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.</string>
     <string name="error_files_changed">Un file è cambiato mentre il link veniva creato. Riprova.</string>
     <string name="error_files_blocked">L’antivirus ha rifiutato un file, quindi il link non è stato creato.</string>
+    <string name="error_files_scan_unavailable">L’antivirus non è disponibile in questo momento, quindi il link non è stato creato. Riprova fra qualche minuto.</string>
+    <string name="error_files_unscanned">Un file è troppo grande per essere controllato dall’antivirus, quindi il link non è stato creato. Condividi un file più piccolo.</string>
     <string name="error_files_too_many_files">La selezione contiene troppi file per un solo link.</string>
     <string name="error_files_bad_name">Il nome di un file o di una cartella non può stare in un link condiviso. Rinominalo e riprova.</string>
     <string name="error_files_unknown">Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo.</string>
@@ -152,6 +154,7 @@
     <string name="server_ok">Connesso: è un server ERI Files e ha accettato il tuo token (%1$d spazi).</string>
     <string name="server_wrong_host">Qui risponde qualcosa, ma non è un server ERI Files. Controlla l'indirizzo.</string>
     <string name="server_token_rejected">È un server ERI Files, ma non ha accettato il tuo token.</string>
+    <string name="server_http_blocked">Questo server richiede https. L'app non invia http semplice. Usa l'indirizzo https del server.</string>
     <string name="server_unreachable">Nessuna risposta da questo indirizzo. Controlla la rete e l'indirizzo.</string>
     <string name="server_error">Il server ha risposto con un errore (%1$d).</string>
     <string name="server_no_address">Non c'è nessun indirizzo da interrogare. Scrivine uno.</string>
@@ -211,7 +214,7 @@
     <string name="link_base_invalid">Indirizzo non utilizzabile: serve https:// e un nome host, senza nulla dopo.</string>
     <string name="link_scan_clean">Controllato dall’antivirus: pulito</string>
     <string name="link_unscanned">Non controllato dall’antivirus</string>
-    <string name="link_unscanned_explain">L’antivirus non era disponibile, quindi il link è stato creato senza controllo. Anche chi apre il link vede questa etichetta.</string>
+    <string name="link_unscanned_explain">Almeno un file non è stato controllato dall’antivirus (è troppo grande per lo scanner, oppure il controllo è disattivato su questo server), quindi il link è stato creato senza un controllo completo. Chi apre il link vede quali file non sono stati controllati.</string>
     <string name="link_state_active">Attivo</string>
     <string name="link_state_expired">Scaduto</string>
     <string name="link_state_revoked">Revocato</string>
@@ -222,9 +225,9 @@
     <string name="link_extend">Prolunga</string>
     <string name="link_extend_title">Prolunga “%1$s”</string>
     <string name="link_extend_to">Nuova scadenza: %1$s da oggi (%2$s)</string>
-    <string name="link_extend_note">Conta da oggi, fino a 30 giorni, mai oltre la durata totale massima di un link. Se il link l’ha creato un’altra persona, viene avvisata.</string>
-    <string name="link_extend_note_untold">Conta da oggi, fino a 30 giorni, mai oltre la durata totale massima di un link.</string>
-    <string name="link_extend_note_told">Conta da oggi, fino a 30 giorni, mai oltre la durata totale massima di un link. La persona che ha creato il link viene avvisata.</string>
+    <string name="link_extend_note">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link. Se il link l’ha creato un’altra persona, viene avvisata.</string>
+    <string name="link_extend_note_untold">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link.</string>
+    <string name="link_extend_note_told">Conta da oggi, fino a 90 giorni, mai oltre la durata totale massima di un link. La persona che ha creato il link viene avvisata.</string>
     <string name="link_extend_none">Questo link non si può prolungare oltre. Creane uno nuovo.</string>
     <string name="link_regenerate">Nuova password</string>
     <string name="link_regenerate_confirm">Creare una nuova password? Quella vecchia smette di funzionare subito e chi è sulla pagina viene disconnesso.</string>
@@ -258,4 +261,6 @@
     <string name="server_connect">Collega</string>
     <string name="server_connected">Collegato</string>
     <string name="server_need_token">Incolla il token per provare questo indirizzo.</string>
+    <string name="about_privacy_policy">Informativa sulla privacy</string>
+    <string name="about_support">Assistenza</string>
 </resources>

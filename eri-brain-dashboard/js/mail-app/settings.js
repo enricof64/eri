@@ -16,15 +16,16 @@ import { canOrganise, organiseWhy } from '../mail/organise-model.js';
 import { FIELDS, ACTIONS, TRIAGE, describe, previewFacts, canEnable, targetBadge } from '../mail/rules-model.js';
 import { DENSITIES, SPLITS } from './prefs.js';
 import { importPageHtml, blankState } from './import.js';
+import { templatesPageHtml, blankTemplates } from './templates-ui.js';
 import { attFacts, pathLabel } from '../mail/filing-model.js';
 import { microsoftBlockHtml } from './microsoft-connect.js';
 
 const MASK = '••••••';
 const MODE_RANK = { live: 0, index: 1, full: 2 };
 
-export function settingsNavHtml(h, section, importOn = false) {
+export function settingsNavHtml(h, section, importOn = false, templatesOn = false) {
   // «Import from a file» is off by default on the server: its entry shows only when the server says it is on (or you are on its page)
-  const itemsHtml = SETTINGS.filter(s => s !== 'import' || importOn || s === section).map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
+  const itemsHtml = SETTINGS.filter(s => (s !== 'import' || importOn || s === section) && (s !== 'templates' || templatesOn || s === section)).map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
   return `<nav class="ma-setnav" aria-label="${escHtml(h.t('mail.app.set.title'))}"><ul class="ma-nav">${itemsHtml}</ul></nav>`;
 }
 
@@ -71,9 +72,14 @@ export function accountCardHtml(h, a, ctx) {
   const stateHtml = reauth ? `<p class="ma-banner" role="status">${icon('warning')}<span>${escHtml(h.t('mail.app.err.reauth.body'))}</span><a class="ma-btn" href="./">${escHtml(h.t('mail.app.set.reconnect'))}</a></p>` : '';
   const healthHtml = reauth ? '' : healthLineHtml(h, a, { hidden: ctx.hidden });          // a reauth state already has its own reconnect banner
   const usageHtml = a.usedBytes ? `<span class="ma-muted">${escHtml(h.t('mail.app.set.used', { size: bigSize(a.usedBytes) }))}</span>` : '';
+  const audKey = ['only_you', 'chat_read', 'chat_read_write'].includes(b.audience) ? b.audience : 'only_you';
+  const audHtml = a.audience ? `<span class="ma-tag" title="${escHtml(h.t('mail.app.set.aud_hint'))}">${escHtml(h.t(`mail.app.set.aud.${audKey}`) + (b.agents ? ' ' + h.t('mail.app.set.aud.plus_agents', { n: b.agents }) : ''))}</span>` : '';
+  const noteKey = String(a.mode_note || '').replace(/^mail\./, '');
+  const noteTxtHtml = ['store_unavailable', 'store_key_missing', 'store_key_invalid', 'full_later'].includes(noteKey) ? `<p class="ma-muted">${escHtml(h.t(`mail.app.set.mode_note.${noteKey}`))}</p>` : '';
+  const liveHtml = a.mode === 'live' && !reauth && a.owner_kind !== 'agent' ? `<p class="ma-muted">${escHtml(h.t('mail.app.set.live_note'))}</p>` : '';
   const chipAccHtml = chipHtml(h, a);
   return `<article class="ma-card ma-acc" data-account-card="${escHtml(a.id)}"><header>${chipAccHtml}<div><h3>${escHtml(name)}</h3><p class="ma-muted">${escHtml(addr)} · ${escHtml(h.t(`mail.app.set.kind.${a.kind === 'gmail' || a.kind === 'microsoft' || a.kind === 'shared' ? a.kind : 'imap'}`))}</p></div>` +
-    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${stateHtml}${healthHtml}` +
+    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${audHtml}${stateHtml}${healthHtml}${noteTxtHtml}${liveHtml}` +
     `<fieldset class="ma-modes"><legend>${escHtml(h.t('mail.app.set.sync_mode'))}</legend>${modesHtml}</fieldset>${downNoteHtml}${jobHtml}<div class="ma-card-btns">${btnsHtml}${usageHtml}</div>` +
     `<ul class="ma-perms" aria-label="${escHtml(h.t('mail.app.set.perms'))}">${permsHtml}</ul></article>`;
 }
@@ -214,7 +220,8 @@ export function settingsPageHtml(h, st) {
   else if (st.section === 'attachments') contentHtml = attachmentsPageHtml(h, st.att || {}, st);
   else if (st.section === 'appearance') contentHtml = appearancePageHtml(h, st.prefs, st.themeChoice);
   else if (st.section === 'import') contentHtml = importPageHtml(h, st.import || blankState());
+  else if (st.section === 'templates') contentHtml = templatesPageHtml(h, st.templates || blankTemplates());
   else contentHtml = `<div class="ma-set-head"><h2>${escHtml(h.t(`mail.app.set.nav.${st.section}`))}</h2></div>${soonHtml(h, st.section === 'labels' ? 'labels' : st.section)}`;
-  const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled));
+  const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled), !!(st.templates && st.templates.enabled));
   return `<div class="ma-settings">${navHtml}<div class="ma-set-body">${contentHtml}</div></div>`;
 }

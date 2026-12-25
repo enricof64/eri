@@ -102,6 +102,31 @@ def pin(host: str, port: int, resolver, policy) -> str:
     return str(ips[0])
 
 
+_SAVE_POOL = None
+
+
+def host_refused(host: str, port: int = 993, *, resolver=None, policy=None, wait: float = 3.0) -> bool:
+    """True when `host` resolves to an address the policy forbids (loopback, link-local, metadata, private unless the
+    operator listed it). Used when a mailbox is SAVED: an unresolvable host, or a resolver that takes longer than `wait`
+    seconds (the caller may be an async handler), is not refused here: it fails on its own when the mailbox connects, and
+    the connection checks again (a DNS answer can change in between)."""
+    global _SAVE_POOL
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as _Timeout
+    if _SAVE_POOL is None:
+        _SAVE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="mail-host-check")
+
+    def one() -> bool:
+        try:
+            pin(host, port, resolver or default_resolver, policy or default_policy)
+        except _Code as e:
+            return e.code == "blocked"
+        return False
+    try:
+        return _SAVE_POOL.submit(one).result(timeout=wait)
+    except _Timeout:
+        return False
+
+
 class _Code(Exception):
     def __init__(self, code: str):
         super().__init__(code)

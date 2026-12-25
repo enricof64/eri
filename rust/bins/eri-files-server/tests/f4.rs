@@ -629,7 +629,7 @@ fn concurrent_uploads_over_the_api_and_webdav_stop_at_the_quota_with_507() {
         .status,
         507
     );
-    // deleting frees room, replacing counts the old size as freed
+    // deleting moves bytes to the trash (still counted), replacing counts the old size as freed
     // (which of the twenty got in is a race: delete one that did)
     let kept = std::fs::read_dir(s.dir.join("vol/spaces/personal-alice"))
         .unwrap()
@@ -649,6 +649,29 @@ fn concurrent_uploads_over_the_api_and_webdav_stop_at_the_quota_with_507() {
         )
         .status,
         204
+    );
+    // ... but a deleted file sits in the trash, and the trash counts: the room comes back when the trash is emptied
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "PUT",
+            "/v1/files/personal-alice/content?path=bobs",
+            &[b'x'; 100]
+        )
+        .status,
+        507
+    );
+    assert_eq!(
+        call(
+            &s,
+            &s.alice,
+            "DELETE",
+            "/v1/files/personal-alice/trash",
+            b""
+        )
+        .status,
+        200
     );
     assert!(matches!(
         call(

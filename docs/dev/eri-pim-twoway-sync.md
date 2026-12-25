@@ -127,6 +127,7 @@ An event with attendees written to a remote calendar can make **the remote serve
 8. **A server that already schedules** (a mail-server DAV with automatic scheduling, with hundreds of invited events) is the reason for
    rules 2 and 3 and for "first sync never writes": linking such a calendar for write must show a dry-run before anything moves.
 9. The audit record carries **ids only** (below), so no attendee address is ever logged.
+10. **Guests written through `/v1/calendar` are held until a person says `send_invitations`** (`SCHEDULE-AGENT=CLIENT` plus the private `X-ERI-HELD`, see the contract, 3.2). They travel as data, with the link's `notify` policy as for every write; a link that lets the remote notify refuses new guests without the flag, and ERI's own gate is never asked on a calendar that writes to a remote one.
 
 ## Conflict policy: last writer wins, never silently
 

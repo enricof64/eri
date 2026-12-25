@@ -75,8 +75,41 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
   from absence; `eri-sync release PATH` lets a person decide.
 * Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
-  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written (mtime newer than
-  2 s) is not read yet; a share revoked mid-way ends the sync and deletes nothing.
+  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written is not read yet
+  (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
+  earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
+  sync and deletes nothing.
+* **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
+  the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
+  quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.
+  An ignored name on the server is reported as `blocked: ignored`. `eri-sync-fs` applies `DEFAULT_IGNORE` unless the folder's
+  configuration says otherwise (`init --ignore a,b`, `--ignore-add a,b`, `--no-ignore`); the core's default is no rule, so the
+  simulation is unchanged. The engine's own names (`.eri-part`, the state folder, `.eri-swap-*`) are not in the list.
+* **State outside the folder** (`--state-dir S` on every command). The database, status, lock, trash, uploads and observations
+  live in `S`; the folder holds nothing of ours (no `.eri-root`, no `.eri-sync`; only a staged `name.eri-part` during a
+  download). The folder is recognised by an identity record in `S` (`identity.json`: volume and inode): a deleted and
+  recreated folder, or a card mounted under the same name, is `root_missing` (a guard against mount and replace mishaps: a file system may hand a folder made right after the deletion of another the same inode, which looks like the same folder) (exit 3, nothing deleted or uploaded) until a
+  person runs `eri-sync rebind --dir D --state-dir S`. Rebind means "the folder as it is now is the truth": what is missing in it
+  is then an ordinary local deletion. The trash is moved with a copy, a hash check and an unlink when `S` is on another volume.
+  Without `--state-dir` the layout is exactly the old one (the Mac app reads `<folder>/.eri-sync/status.json`).
+* **A folder inside a space** (`init --folder "Inbox/Downloads"`). The configuration keeps the folder's id (looked up by path at
+  `init`) and its last known path; each session asks the server for the folder's current path (so a rename or a move of the folder
+  is followed; offline the last path serves) and wraps the HTTP transport in `Rooted`. This is the owner's view (a token with the
+  whole space). A person who sees only granted folders addresses everything by `root=<uid>` and has sealed cursors: not built
+  here, see the open list in `eri-files-shared-folders.md`.
+* **Direction** (`init --direction two-way|upload-only|download-only`, shown as `direction` in `status.json`). `upload-only` is a
+  mirror (a Desktop folder): new files, edits, renames and deletions here go to the server; nothing the server holds is brought
+  here and nothing here is changed or deleted because of the server. `download-only` is a read-only copy: server changes come
+  down (deletions through the sync trash); nothing is sent, a local edit stays local and a file deleted here stays deleted
+  here. The planner drops the operations the direction does not allow before the mass-delete guard, so the folder can still
+  be `idle`. Assumption of the mirror: others do not edit the same names on the server (a clash is not resolved, it is left).
+* **Left is not deleted.** A client may sync one folder of a space (`rooted::Rooted`: the folder is the session's root, mutation
+  paths get the folder's path in front). When the journal names an item whose ancestry no longer reaches the folder but which
+  still exists, the item **left**: it is removed from the remote view with a `Delta::Left` marker, its local copy goes to the sync
+  trash (hash-checked, as for any server-side deletion) and it does **not** count toward the mass-delete guard; a real delete
+  still does. A file edited here meanwhile is kept and uploaded again (edit beats delete). Through a folder-only token the server
+  answers 404 for an item that left (the same as a deletion, on purpose): there the client cannot tell the two apart and the
+  guard applies as before.
 
 ## Running the tests
 
@@ -303,9 +336,16 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   with a throwaway certificate: a trusted private authority works (listing, download, resumable upload); an unknown authority and a
   certificate for another name are refused at the handshake. The macOS Keychain's own trust (a root added in Keychain Access) is NOT
   read: use `--ca-file`.
-* **Not in the client yet:** packages as opaque units, Finder tags, Keychain for the token (it sits in
-  `.eri-sync/config.json`, mode 0600), a LaunchAgent. The Mac shell starts and stops
-  `eri-sync` as a child process.
+* **Token in the Keychain (2026-12-25).** `eri-sync init --token-keychain-account A [--token-keychain-service S]` (instead of
+  `--token-file`) keeps the device token out of `.eri-sync/config.json`: the file holds `"token": ""` and
+  `"token_keychain": {service, account}`, and the engine reads the item at each start through `/usr/bin/security find-generic-password -w`
+  (the token is never on a command line; `save_config` never writes it back). `ERI_SYNC_SECURITY_BIN` replaces the binary in tests.
+  A file with the token in it still works (Linux, a Mac without the shell). **Not yet tried on a real Mac** (the Mac was not reachable): that a
+  LaunchAgent in the GUI session can read the item without a prompt is expected, since the reader is `security` itself.
+* **Plain `http://` only to this machine.** `http://` is accepted for `localhost`, `127.0.0.0/8` and `::1`; any other host is refused by
+  `init` and by `HttpTransport::new` (the device token would cross the network in the clear). Use `https://` (`--ca-file` for a private authority).
+* **Not in the client yet:** packages as opaque units, Finder tags. The Mac shell starts and stops
+  `eri-sync` as a child process, or installs a LaunchAgent for a folder.
 
 ## The Mac checklist (what needs the owner's Mac, in order)
 
@@ -335,8 +375,8 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
    no `.eri-part` left, local files intact (the Linux twin is `mount -t tmpfs -o size=64k`).
 10. **Sleep and wake**, VPN changes, Wi-Fi roaming: run `eri-sync watch --interval 10`, close the lid mid-upload, reopen:
     the retry must reuse the operation id (`state.sqlite`, table `kv`, kind `opid`) and end quiet with nothing doubled.
-11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (today
-    the token sits in `.eri-sync/config.json`, mode 0600).
+11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (done: the
+    token is in the Keychain and the agent's engine reads it; check on the Mac that the agent starts at login with no prompt).
 12. **(implemented 2026-12-23: rustls, `--ca-file`; still to try)** **TLS**: check against the real server behind Caddy with its real certificate (a public one needs nothing; a private one needs `--ca-file`).
 13. **Time Machine / iCloud Drive / Spotlight**: exclude `.eri-sync/` from Spotlight (`.metadata_never_index`), decide about
     Time Machine; do not put the synced folder inside iCloud Drive.

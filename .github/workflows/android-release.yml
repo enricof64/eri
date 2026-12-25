@@ -27,8 +27,10 @@
 # Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
 # phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message), files=:app-files (ERI Files),
 # finance=:app-finance (ERI Finance), mail=:app-mail (ERI Mail).
-# ERI Mail (:app-mail, prefix `mail`) is in the catalog with release:false and github_release:false, like ERI Finance and ERI Auto: it is built and tested on
-# pull requests but is NOT in this plan (not even by `apps=auto` or `all`). The owner flips `github_release` in .github/android-apps.json to make it available here.
+# ERI Mail (:app-mail, prefix `mail`) is in the catalog with release:true (see .github/android-apps.json for the current flags): it is built and tested on
+# pull requests and planned here; `mail-v0.1.0` is a pre-release.
+# ERI Archive (:app-archive, prefix `archive`, tag `archive-vX.Y.Z`, APK `eri-archive-<ver>.apk`, Obtainium regex `eri-archive-([0-9.]+)`) is in the catalog with release:false and
+# github_release:false (spec 1000, skeleton): built and tested on pull requests, NOT in this plan (not even by `apps=auto` or `all`); `apps=archive` is refused until the owner flips `github_release`.
 # The plain `vX.Y.Z` tag is never created by this workflow.
 #
 # Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the
@@ -153,6 +155,9 @@ jobs:
     permissions:
       # gh release create / upload.
       contents: write
+      # Build provenance of every APK (actions/attest-build-provenance).
+      id-token: write
+      attestations: write
     env:
       PLAN_JSON: ${{ needs.plan.outputs.plan }}
       LANG: C.UTF-8
@@ -355,6 +360,13 @@ jobs:
             echo "::warning::BRAIN_RELEASE_CERT_SHA256 not set: the certificate is not pinned."
           fi
           echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      # Signed build provenance for each APK: `gh attestation verify <apk> --repo <owner/repo>` proves it came from this workflow.
+      # SHA256SUMS sits in the same release, so on its own it only catches corruption.
+      - name: Attest the APKs
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/*.apk
 
       # One Release per built app (see the header). Every tag is checked BEFORE the first one
       # is created, so a clash leaves nothing half published.

@@ -113,6 +113,9 @@ def test_chips_are_validated_and_a_cloud_model_needs_the_mailbox_to_allow_it(wor
     with pytest.raises(ApiError) as e:
         run(DR.reply("erin", box(), "t", chat=f))
     assert e.value.code == "mail.ai_cloud_off" and f.calls == []
+    with pytest.raises(ApiError):                                           # the mailbox allows it, the feature (reply_cloud) does not yet
+        run(DR.reply("erin", box(ai_cloud=True), "t", chat=f))
+    vault.set_prefs("erin", "work", {"reply_cloud": True})
     r = run(DR.reply("erin", box(ai_cloud=True), "t", chat=f))
     assert r["model"]["local"] is False
 
@@ -148,6 +151,7 @@ def test_style_learning_is_opt_in_local_sealed_and_used_only_by_local_models(wor
     r = run(DR.reply("erin", box(), "t", chat=f))
     assert r["style_used"] is True and "usual style" in f.calls[0]["messages"][0]["content"]
     monkeypatch.setenv("MAIL_AI_QUALITY_MODEL", "some-neutral-alias")
+    vault.set_prefs("erin", "work", {"reply_cloud": True})
     f2 = Fake()
     r2 = run(DR.reply("erin", box(ai_cloud=True), "t", chat=f2))
     assert r2["style_used"] is False and "usual style" not in f2.calls[0]["messages"][0]["content"]       # never leaves the server

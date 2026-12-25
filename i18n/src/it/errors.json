@@ -82,6 +82,8 @@
   "error.files.not_active": "Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.",
   "error.files.changed": "Un file è cambiato mentre il link veniva creato. Riprova.",
   "error.files.blocked": "L’antivirus ha rifiutato un file, quindi il link non è stato creato.",
+  "error.files.scan_unavailable": "L’antivirus non è disponibile in questo momento, quindi il link non è stato creato. Riprova fra qualche minuto.",
+  "error.files.unscanned": "Un file è troppo grande per essere controllato dall’antivirus, quindi il link non è stato creato. Condividi un file più piccolo.",
   "error.files.too_many_files": "La selezione contiene troppi file per un solo link.",
   "error.files.bad_name": "Il nome di un file o di una cartella non può stare in un link condiviso. Rinominalo e riprova.",
   "error.files.unknown": "Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo.",

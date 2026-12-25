@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from . import cashflow_occurrence as CO, cashflow_period as CP, cashflow_reserves as CRes
-from .cashflow_spendable import (Bill, DebtIn, GoalIn, Household, Inputs, MonthIn, Period, ReserveIn, daily_variable, month_bounds)
+from .cashflow_spendable import (Bill, DebtIn, GoalIn, Household, Inputs, MonthIn, Period, ReserveIn, daily_variable, month_bounds, month_window)
 from .merchants import normalise
 from .types import PlanAccount, PlanTx
 
+Attr = Callable[[PlanTx], Optional[Tuple[int, str]]]     # the person's part of one movement (cents, signed) and the source of the split, None when not joint
+
 LIVE = ("expected", "late")
-SHARE_BP = 5000                      # 3.9: until the attribution of the household account ships, the equal split of §920, said on the screen as «assumed 50%»
+SHARE_BP = 5000                      # 3.9: the equal split of §920, said on the screen as «assumed 50%». The fallback only: with the attribution on (books slice C) the person's own share is used
 HOUSEHOLD_MONTHS = 3
 FLOW_BACK_DAYS = 130
 
@@ -77,9 +79,11 @@ def _clamp(y: int, m: int, day: int) -> date:
     return date(y, m, min(day, calendar.monthrange(y, m)[1]))
 
 
-def household(pairs: Sequence[Mapping[str, Any]], pools: Mapping[str, Mapping[str, Any]], txs: Sequence[PlanTx], today: date, first_day: Optional[date]) -> Household:
+def household(pairs: Sequence[Mapping[str, Any]], pools: Mapping[str, Mapping[str, Any]], txs: Sequence[PlanTx], today: date, first_day: Optional[date], attr: Optional[Attr] = None) -> Household:
     """3.9: the person's recurring contribution to the household account when one exists (an own transfer personal -> household, seen in the last three full months),
-    else the assumed 50% share of the household account's own costs. Never both: counted once."""
+    else the person's share of the household account's own costs: the attribution's (`attr`, books slice C: an agreed or private percentage) where it knows one,
+    else the assumed 50%. `attr(tx)` is the person's part of that movement in cents (negative for an outflow) and where it comes from (`agreed`, `private`, `default`), or None
+    for an account that is not joint. Never both: counted once."""
     flows = [f for f in _flow_pairs(pairs, pools) if f[2] == "personal" and f[3] == "household"]
     full = [(y, m) for y, m in _months(today, HOUSEHOLD_MONTHS) if first_day is None or date(y, m, 1) >= first_day]
     by_month: Dict[Tuple[int, int], int] = {}
@@ -98,11 +102,23 @@ def household(pairs: Sequence[Mapping[str, Any]], pools: Mapping[str, Mapping[st
     hh = {a for a, p in pools.items() if p["pool"] == "household"}
     if not hh or not full:
         return Household()
+    plain = mine = 0                    # the outflows with no attribution (taken at SHARE_BP) and the person's own part of the others
     out = 0
+    explicit = False
     for t in txs:
         if t.account in hh and not t.pending and t.cents < 0 and t.tipo not in ("trasferimento", "investimento") and (t.day.year, t.day.month) in full:
             out += -t.cents
-    return Household("share", (out // len(full)) * SHARE_BP // 10000, None, False, SHARE_BP) if out else Household()
+            a = attr(t) if attr else None
+            if a is None:
+                plain += -t.cents
+            else:
+                mine += -a[0]
+                explicit = explicit or a[1] != "default"
+    if not out:
+        return Household()
+    n = len(full)
+    monthly = (plain // n) * SHARE_BP // 10000 + mine // n
+    return Household("share", monthly, None, False, (plain * SHARE_BP // 10000 + mine) * 10000 // out, explicit)
 
 
 def _income_dates(sch, stream: Mapping[str, Any], first: date, last: date, hol: frozenset) -> List[date]:
@@ -121,8 +137,14 @@ def _income_dates(sch, stream: Mapping[str, Any], first: date, last: date, hol: 
             out.append(d)
             d += timedelta(days=step)
         return out
-    e = CP.expected(sch.rule_kind, sch.anchor, first.year, first.month, hol)
-    return [e] if e is not None and first <= e <= last else []
+    out: List[date] = []
+    y, m = first.year, first.month
+    while date(y, m, 1) <= last:                                  # a calendar month is one pass; a pay-aligned month (3.8) can span two
+        e = CP.expected(sch.rule_kind, sch.anchor, y, m, hol)
+        if e is not None and first <= e <= last:
+            out.append(e)
+        y, m = y + (m == 12), m % 12 + 1
+    return out
 
 
 def month_income(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]], first: date, last: date, hol: frozenset) -> Tuple[List[Tuple[str, int]], int, List[str]]:
@@ -148,7 +170,7 @@ def month_income(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]],
 async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount], balances: Mapping[str, Optional[int]],
                    last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any], items_store, occ_store, reserve_store,
                    goal_store, pairs: Sequence[Mapping[str, Any]], env_rows: Sequence[Any] = (), auto: bool = False, holidays: Iterable[date] = (), min_runway: int = 3,
-                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, env=None, transport=None) -> Dict[str, Any]:
+                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, month_mode: str = "calendar", activity_sweep_cents: int = 0, attr: Optional[Attr] = None, env=None, transport=None) -> Dict[str, Any]:
     """Everything `spendable()` needs, plus `extra` (the numbers the screen shows beside it). Nothing is written."""
     hol = frozenset(holidays)
     pl = pay["period"]
@@ -169,7 +191,7 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
     bills: List[Bill] = []
     manual: List[Tuple[str, int]] = []
     other_pool = 0
-    first, last = month_bounds(today)
+    first, last, label, aligned = month_window(today, period.start, period.end, month_mode)
     fixed: List[Tuple[str, int]] = []
     for r in occ["occurrences"]:
         it = item_of.get(r["sid"])
@@ -215,14 +237,29 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
     fx = [(i.key, i.account) for i in items if i.state == "active" and i.direction == "out" and i.key]
     median, spent = daily_variable(rows, fx, pa, today, period.start)
     inc_rows, paydays, notes = month_income(schedules, pay.get("streams", ()), first, last, hol)
-    h = household(pairs, pools, txs, today, min((t.day for t in txs), default=None))
+    h = household(pairs, pools, txs, today, min((t.day for t in txs), default=None), attr)
     if not schedules:
         missing.append("no income schedule is confirmed: the month plan has no income")
-    month = MonthIn(today.strftime("%Y-%m"), inc_rows, fixed, max(1, paydays), spent_variable_in_month(txs, fx, pa, first, today))
+    sweep, landed = _sweep(activity_sweep_cents, pools, pairs, first, last, notes)
+    month = MonthIn(label, inc_rows, fixed, max(1, paydays), spent_variable_in_month(txs, fx, pa, first, today), sweep, landed, "pay_aligned" if aligned else "calendar",
+                    (first, last) if aligned else None)
     x = Inputs(today=today, period=period, liquidity=L, bills=bills, manual_paid=manual, reserves=reserves, irregular_cents=_c(res["totals"]["irregular_per_month"]),
                household=h, goals=gin, debts=din, envelopes_cents=E, pending_cards=pending_cards, month=month, spent_variable_cents=spent,
                median_daily_variable_cents=median, stale=stale, missing=missing, other_pool_bills=other_pool)
     return {"inputs": x, "notes": notes, "engine": {"occurrences": occ["engine"], "reserves": res["engine"]}}
+
+
+def _sweep(configured: int, pools: Mapping[str, Mapping[str, Any]], pairs: Sequence[Mapping[str, Any]], first: date, last: date, notes: List[str]) -> Tuple[int, int]:
+    """23.5, the part that needs no activity ledger: the fixed monthly amount the person expects from their side activity, as its own line of the month plan, and what of
+    it has already LANDED (a paired own transfer from an activity account to the personal pool inside the window). In cash terms it counts only once it has landed: the
+    balance of the personal pool already holds it, so `until_payday` is untouched. `(0, 0)` while it is off or there is no activity account (said in `notes`)."""
+    if configured <= 0:
+        return 0, 0
+    if not any(p["pool"] == "activity" for p in pools.values()):
+        notes.append("an expected sweep from a side activity is set but no account has the side-activity role: it is not in the month plan")
+        return 0, 0
+    landed = sum(c for d, c, a, b in _flow_pairs(pairs, pools) if a == "activity" and b == "personal" and first <= d <= last)
+    return configured, landed
 
 
 def spent_variable_in_month(txs: Sequence[PlanTx], fixed: Iterable[Tuple[str, str]], personal: Iterable[str], first: date, today: date) -> int:

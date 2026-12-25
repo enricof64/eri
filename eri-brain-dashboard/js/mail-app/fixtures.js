@@ -45,6 +45,9 @@ const ROWS = [
   ['demo-home', 'm14', 't14', 'promo', 'You left something in your basket', 'Two items are waiting. Complete your order before they sell out.', 120, ['seen'], false, 'promo', 1],
   ['demo-gmail', 'm15', 't15', 'carla', 'Notes from the Tuesday call', 'Summary of decisions: ship on the 15th, hold the pricing change, revisit in Q1.', 170, ['seen'], false, 'people', 6],
   ['demo-work', 'm16', 't16', 'ship', 'Delivered: your parcel', 'Your parcel was left with a neighbour. Photo proof attached.', 260, ['seen'], false, 'notification', 1],
+  // the assistant's own mailbox (read only, never in the all-accounts list): what people wrote to it
+  ['demo-agent', 'g1', 'tg1', 'dan', 'Lunch Thursday? (to the assistant)', 'Could you ask Ada whether she is free for lunch on Thursday?', 1, [], false, 'needs_reply', 1],
+  ['demo-agent', 'g2', 'tg2', 'news', 'The Weekly Byte: small tools, big wins', 'This week: a build cache that actually works.', 9, [], false, 'newsletter', 1],
 ];
 
 export function items(now = Date.now()) {

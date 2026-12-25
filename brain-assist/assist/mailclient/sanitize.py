@@ -9,7 +9,7 @@ that allows no network (`default-src 'none'; img-src data:; style-src 'unsafe-in
 
 What never comes out: scripts, event handlers, forms and inputs, iframes/objects/embeds, svg/math, `<meta>`,
 `<link>`, `<base>`, any `href` (a link in a sandboxed frame can still navigate the frame to a remote URL: real links
-live in the cleaned-text view, with `rel="noopener noreferrer"`), `srcset`, `background`, CSS `url()` / `@import` /
+live in the cleaned-text view, with `rel="noopener noreferrer"`), `srcset`, `background`, CSS `url()` / `image-set()` / `src()` / `@import` /
 `expression`, and every remote `src`. An image survives only as a `data:` URI built HERE from an inline `cid:` part
 of the same message (a raster type, size-capped); anything else becomes a visible `[image not loaded]` marker, so a
 tracking pixel does not load and a person sees that something was withheld.
@@ -22,7 +22,9 @@ import re
 from html.parser import HTMLParser
 from typing import Dict, List, Optional, Tuple
 
-CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+from . import safe
+
+CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox"
 MAX_INPUT = 600_000
 MAX_DEPTH = 60
 MAX_INLINE_IMAGE = 400_000
@@ -41,8 +43,10 @@ _ATTR_OK = {"colspan", "rowspan", "width", "height", "align", "valign", "dir", "
             "cellpadding", "cellspacing", "face", "size", "color", "bgcolor"}
 _NUM = re.compile(r"^\d{1,4}%?$")
 _COLOR = re.compile(r"^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})$")
-_BAD_CSS = re.compile(r"url\s*\(|@import|expression\s*\(|javascript:|vbscript:|behaviou?r\s*:|-moz-binding|\\|/\*|<|>|"
-                      r"position\s*:\s*(fixed|absolute)", re.I)
+_BAD_CSS = re.compile(r"url\s*\(|image-set\s*\(|\bsrc\s*\(|cross-fade\s*\(|element\s*\(|paint\s*\(|attr\s*\(|"
+                      r"@import|expression\s*\(|javascript:|vbscript:|behaviou?r\s*:|-moz-binding|\\|/\*|<|>|"
+                      r"position\s*:\s*(fixed|absolute|sticky)|z-index\s*:|(^|[\s;-])margin[a-z-]*\s*:[^;]*-\d|"
+                      r"(^|[\s;])(top|left|right|bottom)\s*:\s*-", re.I)
 _CID = re.compile(r"^cid:(.{1,200})$", re.I)
 _MARK = '<span class="eri-img-off">[image not loaded]</span>'
 
@@ -92,7 +96,9 @@ class _Clean(HTMLParser):
             elif k in ("color", "bgcolor"):
                 if _COLOR.match(v):
                     parts.append(f'{k}="{v}"')
-            elif k in ("align", "valign", "dir"):
+            elif k == "dir":
+                pass                                            # `dir="rtl"` reorders what a person reads: never from a sender
+            elif k in ("align", "valign"):
                 if re.fullmatch(r"[a-z]{3,10}", v.lower()):
                     parts.append(f'{k}="{v.lower()}"')
             elif k in ("lang", "title", "alt", "face") and k in _ATTR_OK:
@@ -131,7 +137,7 @@ class _Clean(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if not self.skip:
-            self.out.append(_html.escape(data, quote=False))
+            self.out.append(_html.escape(safe.neutralise(data), quote=False))
 
     # a comment, a doctype, a processing instruction, CDATA: dropped
     def handle_comment(self, data: str) -> None: ...

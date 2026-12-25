@@ -445,10 +445,13 @@ def test_the_floor_binds_the_defaults_with_no_policy_at_all(mode, cat):
 
 
 def test_only_an_administrators_full_auto_lifts_the_floor_and_only_on_host_categories():
-    for cat in (asklist.HOST_SERVICE, asklist.HOST_DATA, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+    for cat in (asklist.HOST_SERVICE, asklist.HOST_DATA):
         assert approval_policy.effective_level("full_auto", cat, {}, True) == "allow", cat           # the owner's explicit opt-in
+    for cat in (asklist.HOST_SERVICE, asklist.HOST_DATA, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
         assert approval_policy.effective_level("full_auto", cat, {}, False) == "ask", cat            # a member: floored
         assert approval_policy.effective_level("semi_auto", cat, {}, True) == "ask", cat             # an admin outside Full-auto: floored
+    for cat in (asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE, asklist.HOST_PROTECTED_READ):
+        assert approval_policy.effective_level("full_auto", cat, {}, True) == "ask", cat             # kept even for the admin's Full-auto
     for cat in (asklist.PUSH_DEFAULT, asklist.FORCE_PUSH, asklist.MERGE_DEFAULT, asklist.DELETE_OUTSIDE, asklist.EXFIL_UNKNOWN):
         assert approval_policy.effective_level("full_auto", cat, {}, True) == "ask", cat             # not a host category: floored for admins too
     assert approval_policy.effective_level("full_auto", asklist.DEPENDENCY, {}, True) == "deny"
@@ -466,7 +469,8 @@ def test_hostd_floors_every_automatic_id(monkeypatch):
     for cmd in ("docker restart app", "rm -rf /srv/other", "psql -c 'insert into t values (1)'"):
         r = call(cmd, "fullauto:abc")                                  # a member's Full-auto, or any `fullauto:` id: floored
         assert r["ok"] is False and "refused by code-hostd" in r["error"], cmd
-        assert call(cmd, "fullauto-admin:abc")["ok"] is True, cmd      # the administrator's signed Full-auto id
+        # the administrator's signed Full-auto id: runs, except a deletion (floor kept)
+        assert call(cmd, "fullauto-admin:abc")["ok"] is (cmd != "rm -rf /srv/other"), cmd
     r = call("docker restart brain-assist", "fullauto-admin:abc")      # ERI Code's own services: never
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
     # a member's Full-auto id runs what the positive allowlist knows (one structured curl GET) and nothing else (SPEC §998.4)

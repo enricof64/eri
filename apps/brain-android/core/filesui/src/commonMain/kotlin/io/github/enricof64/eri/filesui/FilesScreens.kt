@@ -13,10 +13,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.enricof64.eri.files.BrowseNav
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +31,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.NoteAdd
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Link
@@ -37,6 +47,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -111,7 +122,10 @@ private enum class Tab { FILES, SEARCH, SHARED }
 @Composable
 fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = false) {
     // a tapped invitation notification opens the inbox on the Shared tab
-    var tab by remember { mutableStateOf(if (openInvitations) Tab.SHARED else Tab.FILES) }
+    // the tab, the open folder and the search text survive a rotation and the death of the process (saved as plain text and numbers)
+    var tabIndex by rememberSaveable { mutableStateOf(if (openInvitations) Tab.SHARED.ordinal else Tab.FILES.ordinal) }
+    val tab = Tab.entries[tabIndex.coerceIn(0, Tab.entries.size - 1)]
+    fun selectTab(t: Tab) { tabIndex = t.ordinal }
     var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
     var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
@@ -121,6 +135,15 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     var about by remember(env) { mutableStateOf(false) }
     var links by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
+    // the folder stack: restored once into the new controller, then kept up to date; the key keeps one profile's stack from opening in another
+    var savedStack by rememberSaveable { mutableStateOf("") }
+    val navKey = "${env.demo}|${env.account?.name}|${env.account?.detail}"
+    // not keyed by env: false again after a rotation or process death (a new composition), true while the same one switches profile
+    var restoreDone by remember { mutableStateOf(false) }
+    LaunchedEffect(ctl) {
+        if (!restoreDone) { restoreDone = true; ctl.restore(BrowseNav.decode(navKey, savedStack)) }
+        ctl.state.map { it.crumbs }.distinctUntilChanged().collect { savedStack = BrowseNav.encode(navKey, it) }
+    }
     // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
     LaunchedEffect(openAt) { if (openAt != null) openDevPath(env, ctl, openAt) { preview = it } }
     Box(Modifier.fillMaxSize()) {
@@ -128,9 +151,9 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar {
-                    NavigationBarItem(tab == Tab.FILES, { tab = Tab.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(stringResource(Res.string.tab_files)) })
-                    NavigationBarItem(tab == Tab.SEARCH, { tab = Tab.SEARCH }, { Icon(Icons.Default.Search, null) }, label = { Text(stringResource(Res.string.tab_search)) })
-                    NavigationBarItem(tab == Tab.SHARED, { tab = Tab.SHARED }, { Icon(Icons.Default.People, null) }, label = { Text(stringResource(Res.string.tab_shared)) })
+                    NavigationBarItem(tab == Tab.FILES, { selectTab(Tab.FILES) }, { Icon(Icons.Default.Folder, null) }, label = { Text(stringResource(Res.string.tab_files)) })
+                    NavigationBarItem(tab == Tab.SEARCH, { selectTab(Tab.SEARCH) }, { Icon(Icons.Default.Search, null) }, label = { Text(stringResource(Res.string.tab_search)) })
+                    NavigationBarItem(tab == Tab.SHARED, { selectTab(Tab.SHARED) }, { Icon(Icons.Default.People, null) }, label = { Text(stringResource(Res.string.tab_shared)) })
                 }
             },
         ) { pad ->
@@ -139,7 +162,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                 when (tab) {
                     Tab.FILES -> FilesTab(env, ctl, { server = true }, { settings = true }, { about = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env) { preview = it }
-                    Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
+                    Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                 }
             }
         }
@@ -260,19 +283,33 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         }
         env.kickUploads?.invoke()
     } else null
+    // "Scan document": the platform's scanner hands back a PDF that goes through the same queue as an upload
+    val scan = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberDocumentScanner { f ->
+        val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        env.kickUploads?.invoke()
+    } else null
+    var sharing by remember { mutableStateOf(false) }
+    var shareFailed by remember { mutableStateOf(false) }
+    // the system share sheet sends the FILE itself: a local copy is made first (a cached one is reused)
+    fun shareFile(item: FileItem) {
+        sharing = true; shareFailed = false
+        scope.launch {
+            val h = runCatching { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
+            sharing = false
+            if (h == null) shareFailed = true else env.local.share(h, item.name)
+        }
+    }
+    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null
+    // saved with the screen (a rotation)
+    val listState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ scope.launch { if (!ctl.back()) ctl.closeAll() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
             Column(Modifier.weight(1f)) {
                 Text(crumb.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (crumb.path.isNotEmpty()) Text(crumb.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (may(FilesAction.CREATE_FOLDER) || pick != null) Box {
-                IconButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
-                DropdownMenu(addMenu, { addMenu = false }) {
-                    if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder })
-                    if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() })
-                }
             }
             // the trash is for those who can restore from it: the entry point of a reader stays hidden
             if (may(FilesAction.RESTORE_TRASH)) IconButton({ trashOpen = true }) { Icon(Icons.Default.Delete, stringResource(Res.string.action_open_trash)) }
@@ -295,14 +332,16 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (!state.loading && state.error == null && state.entries.isEmpty()) {
             Text(stringResource(Res.string.folder_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
-                EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM) || may(FilesAction.MOVE) || (e.item.isDir && may(FilesAction.SHARE_FOLDER)) || may(FilesAction.CREATE_EXTERNAL_LINK),
+                EntryRow(env, crumb.space, e, pinned = e.item.id in state.pinned,
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
                     onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
                     onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
                     onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
                     onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
+                    onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
+                    onInfo = { dialog = WriteDialog.Info(e) },
                     onClick = {
                     if (e.item.isDir) scope.launch { ctl.open(e) }
                     else {
@@ -318,6 +357,20 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (state.next != null) item { TextButton({ scope.launch { ctl.more() } }, Modifier.padding(8.dp)) { Text(stringResource(Res.string.load_more)) } }
         }
     }
+    if (canAdd) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
+        DropdownMenu(addMenu, { addMenu = false }) {
+            if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
+            if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
+            if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+            if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
+        }
+    }
+    if (sharing || shareFailed) Box(Modifier.align(Alignment.BottomCenter)) {
+        if (sharing) Banner(stringResource(Res.string.share_preparing))
+        else Banner(stringResource(Res.string.share_failed), stringResource(Res.string.dialog_ok) to { shareFailed = false })
+    }
+    }
     when (val d = dialog) {
         null -> Unit
         WriteDialog.NewFolder -> NameDialog(stringResource(Res.string.action_new_folder), "", { dialog = null }) { name -> dialog = null; write { writer.mkdir(crumb.path, name, siblings) } }
@@ -328,6 +381,16 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         }
         is WriteDialog.Share -> FolderShareDialog(env, crumb.space, d.item) { dialog = null }
         is WriteDialog.ShareLink -> ShareLinkDialog(env, crumb.space, listOf(d.item)) { dialog = null }
+        is WriteDialog.Info -> InfoSheet(env, crumb.space, d.entry, role) { dialog = null }
+        WriteDialog.NewTextFile -> NameDialog(stringResource(Res.string.action_new_text_file), stringResource(Res.string.new_text_file_default), { dialog = null }) { name ->
+            dialog = null
+            val f = env.local.stageText(name, "\n")
+            if (f != null && uploads != null) {
+                val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
+                if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+                env.kickUploads?.invoke()
+            }
+        }
         is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; write { writer.delete(d.item, d.path) } }
     }
     if (trashOpen) TrashScreen(env, crumb.space, role, { trashOpen = false }) { scope.launch { ctl.refresh() } }
@@ -390,33 +453,36 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSer
 @Composable
 private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -> Res.string.role_owner; SpaceRole.WRITE -> Res.string.role_write; SpaceRole.READ -> Res.string.role_read })
 
+/**
+ * One row of a folder, compact (56 dp, like a file manager): a 40 dp thumbnail or kind icon, the name on up to two lines (a long name is
+ * shortened in the middle so its end stays visible), size and date below. Every control is 48 dp or more.
+ */
 @Composable
-private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " · $it" })
-    ListItem(
-        headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (sub.isNotEmpty()) ({ Text(sub) }) else null,
-        leadingContent = { Icon(if (e.item.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
-        trailingContent = if (!e.item.isDir || canWrite) ({
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!e.item.isDir) IconButton(onPin) {
-                    Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin))
-                }
-                if (canWrite) Box {
-                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
-                    DropdownMenu(menu, { menu = false }) {
-                        if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
-                        if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
-                        if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
-                        if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
-                        if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
-                    }
-                }
+    val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " \u00b7 $it" })
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FileThumb(env, space, e.item)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(FilesFormat.shortName(e.item.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (!e.item.isDir) IconButton(onPin) {
+            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin))
+        }
+        Box {
+            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
+            DropdownMenu(menu, { menu = false }) {
+                if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
+                if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
+                if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
+                DropdownMenuItem({ Text(stringResource(Res.string.action_info)) }, { menu = false; onInfo() })
+                if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
+                if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
+                if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
             }
-        }) else null,
-        modifier = Modifier.clickable(onClick = onClick),
-    )
+        }
+    }
 }
 
 // board 3 (search): SearchUi.kt

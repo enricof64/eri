@@ -41,6 +41,7 @@ button { width: 100%; margin-top: 1rem; }
 .btn:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 .btn.ghost { background: transparent; color: var(--acc); border: 1px solid var(--line); padding: .45rem .8rem; font-size: .9rem; }
 .msg { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 12px; background: var(--ok-bg); color: var(--ink); font-size: .95rem; }
+.warn { color: var(--bad); font-size: .8rem; white-space: nowrap; }
 .msg.bad { color: var(--bad); border: 1px solid currentColor; background: transparent; }
 .note { white-space: pre-wrap; border-left: 3px solid var(--acc); padding: .2rem 0 .2rem .9rem; margin: 0 0 1.2rem; font-family: var(--serif); font-size: 1.05rem; }
 .meta { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; justify-content: center; color: var(--mute); font-size: .9rem; margin: 0 0 1.4rem; }

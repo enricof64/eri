@@ -781,6 +781,8 @@ services:
       PINGVIN_USER: ${PINGVIN_USER:-}
       PINGVIN_PASSWORD_FILE: ${PINGVIN_PASSWORD_FILE:-}
       SHARE_OWNERS: ${SHARE_OWNERS:-}
+      SHARE_PROVIDER: ${SHARE_PROVIDER:-}
+      SHARE_FILES_URL: ${SHARE_FILES_URL:-}
       SHARE_MAX_EXPIRY_DAYS: ${SHARE_MAX_EXPIRY_DAYS:-}
       SHARE_MAX_FILE_MB: ${SHARE_MAX_FILE_MB:-}
       SHARE_MAX_TOTAL_MB: ${SHARE_MAX_TOTAL_MB:-}
@@ -1314,10 +1316,50 @@ services:
       FINANCE_BROKER_JWKS: ${FINANCE_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}
       FINANCE_BROKER_AUDIENCE: ${FINANCE_BROKER_AUDIENCE:-http://finance-agent:8000}
       FINANCE_ALLOW_UNSIGNED_IDENTITY: ${FINANCE_ALLOW_UNSIGNED_IDENTITY:-}
+      # Empty = no numeric engine: the forecast has no bands and the tax estimate says it is unavailable. To use them start the
+      # `finance-engine` profile below and set this to http://127.0.0.1:8802 (docs/operate/finance-engine.md).
+      FINANCE_ENGINE_URL: ${FINANCE_ENGINE_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${FINANCE_SECRETS_DIR:-./secrets/finance}:/run/secrets/finance:ro
     # healthcheck: in the Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  finance-engine — the Rust numeric engine of ERI Finance (forecast bands, ERI Fiscale)
+  # ───────────────────────────────────────────────────────────────────────────
+  # NOT started by default and NOT needed unless FINANCE_ENGINE_URL is set on finance-agent: without it the cash forecast is the
+  # deterministic line (`bands: false`) and the tax estimate answers «not available». It shares the NETWORK NAMESPACE of finance-agent
+  # (`network_mode: service:`), so it listens on that container's 127.0.0.1 only (the server refuses any other address) and nothing else,
+  # on any network, can reach it. No port, no volume, no secret, no outgoing connection. The image is a static binary on `scratch`
+  # (user 10001) built by the Publish workflow (.github/images.json: eri-finance-engine).
+  #    docker compose --profile finance --profile finance-engine up -d finance-agent finance-engine
+  # Recreating finance-agent recreates the namespace: bring the sidecar up with it (same command). docs/operate/finance-engine.md
+  finance-engine:
+    logging: *default-logging
+    profiles: ["finance-engine"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-finance-engine:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-finance-engine-server/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    network_mode: "service:finance-agent"
+    depends_on:
+      - finance-agent
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: ${SB_FINANCE_ENGINE_MEM_LIMIT:-1g}
+    cpus: 4
+    pids_limit: 128
+    environment:
+      FINANCE_ENGINE_LISTEN: "127.0.0.1:8802"
+      FINANCE_ENGINE_THREADS: ${FINANCE_ENGINE_THREADS:-4}
+      FINANCE_ENGINE_CONCURRENCY: ${FINANCE_ENGINE_CONCURRENCY:-2}
+      FINANCE_ENGINE_TIMEOUT_SECS: ${FINANCE_ENGINE_TIMEOUT_SECS:-20}
+    # healthcheck: in the Dockerfile (`/eri-finance-engine --health`, no shell in the image).
 
   # ───────────────────────────────────────────────────────────────────────────
   #  health-agent — ERI Health: wristband, tests, medications, manual, triage
@@ -1656,7 +1698,10 @@ services:
       # av_only (default): a trusted sender's file is virus-scanned but not opened in the sandbox; sandbox: strangers' rules for everyone
       ATTACH_TRUSTED_MODE: ${ATTACH_TRUSTED_MODE:-av_only}
       ATTACH_MAX_BYTES: ${ATTACH_MAX_BYTES:-10485760}
-      ATTACH_SHARE_MAX_BYTES: ${ATTACH_SHARE_MAX_BYTES:-104857600}
+      # The gate's "maxscan": the largest file of the `share` channel it streams to clamd (default 2000 MiB: ClamAV cannot scan a
+      # file above 2 GB). Keep it at or below clamd's StreamMaxLength and MaxFileSize (attachment-clamav/clamd.conf). Bigger files are refused with 413, never loaded in RAM.
+      ATTACH_MAXSCAN_BYTES: ${ATTACH_MAXSCAN_BYTES:-${ATTACH_SHARE_MAX_BYTES:-2097152000}}
+      ATTACH_AV_MIN_MB_S: ${ATTACH_AV_MIN_MB_S:-2}
       ATTACH_MAX_TEXT_CHARS: ${ATTACH_MAX_TEXT_CHARS:-20000}
       ATTACH_MAX_PDF_PAGES: ${ATTACH_MAX_PDF_PAGES:-50}
       ATTACH_MAX_IMAGE_PIXELS: ${ATTACH_MAX_IMAGE_PIXELS:-24000000}
@@ -1719,6 +1764,12 @@ services:
     volumes:
       # read-write: the entrypoint expects to own it and a :ro mount made it exit (verified)
       - clamav-db:/var/lib/clamav
+      # Big files (docs/operate/share-gateway.md section 9): clamd's limits. A file, because the image's CLAMD_CONF_* variables are
+      # applied by its root entrypoint only (verified: this container runs as uid 100, which ignores them).
+      - ./attachment-clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      # clamd's temporary directory (TemporaryDirectory in that file): the body of every scan, and what it unpacks. A volume of its own,
+      # created with the image's 1777 /var/tmp. On a host whose Docker data sits on a small disk, make it a bind mount elsewhere.
+      - attachment-clamav-tmp:/var/tmp
     mem_limit: 3g
     pids_limit: 128
     security_opt:
@@ -1934,6 +1985,7 @@ volumes:
   attachment-state:   # attachment-gate: quarantine + audit log (only with --profile attachments); originals expire after ATTACH_RETENTION_DAYS
   attachment-docker-sock:  # unix socket of attachment-docker-proxy, shared with attachment-gate only
   clamav-db:          # ClamAV signatures, written by attachment-freshclam, read by attachment-clamav
+  attachment-clamav-tmp:  # clamd's TemporaryDirectory: the body of the scan in progress and what it unpacks (several GB for a big file)
 
 networks:
   # attachment-gate <-> clamd: no route out of it (internal), nothing else is attached.

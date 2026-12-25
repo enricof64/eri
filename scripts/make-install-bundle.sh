@@ -44,7 +44,7 @@ tar --version 2>/dev/null | grep -q 'GNU tar' || { echo "GNU tar is required (re
 FILES="install.sh LICENSE .env.essential .env.example
 docker-compose.yml docker-compose.memory.yml docker-compose.core.yml docker-compose.core-mcp.yml
 docker-compose.mcp-split.yml docker-compose.models.yml docker-compose.models-gpu.yml
-models/catalog.json models/eri_models.py scripts/demo-seed.py secrets/connectors/.gitignore
+models/catalog.json models/eri_models.py scripts/demo-seed.py scripts/demo_world.py secrets/connectors/.gitignore
 $(printf '%s ' install/*)"
 
 COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"

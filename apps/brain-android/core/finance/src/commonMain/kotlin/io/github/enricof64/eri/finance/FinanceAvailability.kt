@@ -29,6 +29,12 @@ object FinanceCapability {
 
     /** In `status.capabilities` only: a household is set up for this person (SPEC §917). */
     const val HOUSEHOLD = "household"
+
+    /** In `status.capabilities` only: the cash-flow layer is on for this person (master flag, layer flag and the person's own switch). */
+    const val CASHFLOW = "cashflow"
+
+    /** In `status.capabilities` only: the proxy accepts the person's own edits from a screen (`plan/prepare`, `plan/write`). */
+    const val APP_WRITES = "app_writes"
 }
 
 /** True only when the provider said so; a missing key means no. */

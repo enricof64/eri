@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-sync-ffi"
+description = "ERI Files sync engine behind a C ABI, one pass per call (E7 of docs/dev/eri-files-shared-folders.md): the library ERI Archive loads on Android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+# cdylib: the .so of the Android app. rlib: the tests.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The JNI entry points of the Android app (class io.github.enricof64.eri.archive.sync.NativeSync). Off on the host.
+jni = ["dep:jni"]
+
+[dependencies]
+eri-sync-fs = { path = "../eri-sync-fs" }
+eri-sync-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jni = { version = "=0.21.1", optional = true }
+
+[dev-dependencies]
+eri-files-core.workspace = true
+eri-files-server = { path = "../../bins/eri-files-server" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+axum.workspace = true
+
+# Same exception as eri-files-sync-ffi (docs/dev/rust.md): raw C pointers at the boundary, each block with a SAFETY comment.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

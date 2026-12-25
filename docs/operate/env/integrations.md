@@ -15,6 +15,12 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_ASSETS_PAPERLESS_DUE_FIELD` | `due_date` | Name of the custom field read as a document's due date. |
 | `FINANCE_EB_BASE_URL` | the provider's public API | Base URL of the open-banking provider; change it only to point the service at a test double. |
 | `FINANCE_PG_DSN` | unset | DSN (a URL) of the read-only role on the legacy bank-feed table; `FINANCE_PG_DSN_FILE` is the usual way and wins when both are set. Unset = the wrapper's bank feed is unavailable. |
+| `FINANCE_ENGINE_URL` | empty: no engine | On finance-agent: the numeric engine sidecar, `http://127.0.0.1:8802` (a non-local URL is ignored). Empty = the cash forecast has no bands (`bands: false`) and the tax estimate says it is unavailable. See [finance-engine](../finance-engine.md). |
+| `FINANCE_ENGINE_LISTEN` | `127.0.0.1:8802` | On the `finance-engine` sidecar: the address it listens on. Only loopback is accepted; anything else makes it refuse to start. |
+| `SB_FINANCE_ENGINE_MEM_LIMIT` | `1g` | Memory limit of the `finance-engine` sidecar container. |
+| `FINANCE_ENGINE_THREADS` | `4` | Sidecar: worker threads of one run. |
+| `FINANCE_ENGINE_CONCURRENCY` | `2` | Sidecar: runs at the same time; a third gets 429. |
+| `FINANCE_ENGINE_TIMEOUT_SECS` | `20` | Sidecar: the longest a run may take. |
 | `FINANCE_URL` | required by the registration script | Base URL of finance-agent as brain-assist sees it, for example `http://finance-agent:8000`. Read only by `integrations/wealthfolio/scripts/register.py`, not by the service. Add exactly the same URL to `MCP_BROKER_TRUSTED` in brain-assist. |
 | `FINANCE_BROKER_JWKS` | `http://brain-assist:8000/v1/broker/jwks` (compose) \| unset in the code | Where the service gets the public keys that verify the signed identity: a URL, or an inline JSON key set (a value starting with `{`). Unset: every request is refused with 503 unless `FINANCE_ALLOW_UNSIGNED_IDENTITY` is true. |
 | `FINANCE_BROKER_AUDIENCE` | `http://finance-agent:8000` | Audience the identity token must name. Comma-separated list accepted. Change it only if the service is reached under another internal URL. |
@@ -28,6 +34,7 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_PRICE_METALPRICE_MAX_CALLS_DAY` | 3 | Daily call cap for the metal price provider (it also has a built-in monthly cap of 60). |
 | `FINANCE_PRICE_USTREASURY_MAX_CALLS_DAY` | 10 | Daily call cap for the US Treasury provider. |
 | `FINANCE_PRICE_YAHOO_MAX_CALLS_DAY` | 300 | Daily call cap for the Yahoo provider. |
+| `FINANCE_CASHFLOW_AGENT_ENABLED` | unset: off | Read by brain-assist, not by the finance service. Turns on the agent's cash-flow surface (`finance_cashflow_write`: reserves, earmarks, expected payments, recurring items, a goal contribution and the snooze of an alert, always as an approval card; plus the read tools and the Allocation card ops). The service still needs the plan flags and the person's own cash-flow switch. See `docs/dev/eri-finance-cashflow.md` 19.8 |
 
 The per-provider caps keep free tiers from being burnt by a loop. Without an override the cap is the smaller of the provider's own default (the numbers above) and `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY` (default 300). The service refuses to call a provider at all if its call ledger cannot be read or written. See [finance market data](../finance-market-data.md).
 
@@ -179,3 +186,23 @@ The bridge alerts ntfy directly when WhatsApp gets unlinked, even if brain-assis
 | Variable | Default | What it does |
 |---|---|---|
 | `MEALIE_TOKEN_FILE` | none | No reader in the code except a start-up warning. `chef-agent` only logs a warning at start when it or `MEALIE_TOKEN` is set, because the single shared Mealie token was replaced by per-person tokens from brain-assist. |
+
+## Demo server (docker-compose.demo.yml)
+
+The isolated stack for store review ([../demo-server.md](../demo-server.md)). All of these are read by the compose overlay or by the model stub; none of them exists on a normal install.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DEMO_PUBLIC_BIND` | `127.0.0.1:8443` | Host address and port of the one published door (the apps' API). Put your TLS proxy in front; never publish it on all interfaces without one. |
+| `DEMO_FILES_BIND` | `127.0.0.1:8444` | Host address and port of the Files host listener (profile `files`). |
+| `DEMO_ADMIN_PORT` | `18769` | Loopback port of the dashboard for the operator (SSH tunnel). |
+| `DEMO_CORE_MEM`, `DEMO_ASSIST_MEM`, `DEMO_PG_MEM`, `DEMO_FILES_MEM` | `2g`, `768m`, `768m`, `384m` | Memory limit of eri-core, brain-assist, postgres and the Files server in the demo stack. |
+| `DEMO_RATE_USER`, `DEMO_RATE_EXPENSIVE`, `DEMO_RATE_IP` | `120`, `6`, `240` | Requests per minute per person, per person on the expensive routes, and per client address (they feed `ASSIST_RATE_USER`, `ASSIST_RATE_EXPENSIVE`, `ASSIST_RATE_IP`). |
+| `DEMO_NET_PREFIX`, `DEMO_SUBNET`, `DEMO_EDGE_IP` | `eri_demo`, a private /24, the `.10` address of that /24 (see the compose file) | Prefix of the two network names, the subnet of the internal network and the fixed address of the door on it (the brain-assist trusted proxy). Only `scripts/demo-smoke.sh` changes them, so a smoke boot never meets a running demo. |
+| `DEMO_FINANCE` | `0` | `1` turns the Finance screens on in the demo (needs the `finance` profile and its native store). |
+| `DEMO_LLM_KEY` | none: the stub refuses to start | Key the model stub requires; the compose file passes `LLM_API_KEY`. 16 characters or more. |
+| `DEMO_LLM_CHAT_MODEL`, `DEMO_LLM_EMBED_MODEL` | `demo-chat`, `demo-embed` | Names the stub answers to (the compose file passes `LLM_MODEL` and `EMBED_MODEL`). |
+| `DEMO_PUBLIC_URL` | unset | Public address printed in the review credentials by `scripts/demo-reviewer.py` (or pass `--server`). |
+
+The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
+

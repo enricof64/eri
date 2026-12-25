@@ -63,14 +63,32 @@ pub fn spawn(app: Arc<App>) -> Vec<JoinHandle<()>> {
     let mut hs = Vec::new();
     let pipe = Arc::new(build_pipeline(&app.cfg));
     if app.cfg.pipeline {
-        for _ in 0..app.cfg.workers {
+        for n in 0..app.cfg.workers {
             let (a, p) = (app.clone(), pipe.clone());
             hs.push(std::thread::spawn(move || {
                 let _ = a.store.reset_running_jobs();
+                let mut last_reconcile = std::time::Instant::now();
                 while !a.shutdown.load(Ordering::Relaxed) {
                     match p.run_one(&a.store) {
                         Ok(true) => {}
                         Ok(false) => {
+                            // idle: the first worker takes deleted and `.nobrain` documents out of the RAG (stage 6 only), once a minute
+                            if n == 0 && last_reconcile.elapsed() >= Duration::from_secs(60) {
+                                last_reconcile = std::time::Instant::now();
+                                match p.reconcile_index(&a.store) {
+                                    Ok(k) if k > 0 => {
+                                        eri_obs::tracing::info!(
+                                            removed = k,
+                                            "documents removed from the index"
+                                        );
+                                    }
+                                    Err(_) => eri_obs::tracing::warn!(
+                                        kind = "reconcile",
+                                        "index reconcile failed"
+                                    ),
+                                    _ => {}
+                                }
+                            }
                             if !nap(&a, 2) {
                                 break;
                             }
@@ -176,22 +194,9 @@ pub fn maintenance(a: &App, day: i64) {
             "maintenance done"
         );
     }
-    // abandoned resumable uploads (older than a day)
-    for (name, _) in a.store.volumes() {
-        if let Some(m) = a.store.meta_dir(&name)
-            && let Ok(rd) = std::fs::read_dir(m.join("tmp"))
-        {
-            for e in rd.flatten() {
-                let old = e
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|d| d > Duration::from_secs(86_400));
-                if old && e.file_name().to_string_lossy().starts_with("upl-") {
-                    let _ = std::fs::remove_file(e.path());
-                }
-            }
-        }
+    // abandoned resumable uploads: no activity for a day, both files together
+    let n = crate::uploads::sweep(&a.store, &a.uploads);
+    if n > 0 {
+        eri_obs::tracing::info!(removed = n, "abandoned uploads removed");
     }
 }

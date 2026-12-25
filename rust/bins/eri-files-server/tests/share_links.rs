@@ -53,6 +53,10 @@ fn start(extra: &[(&str, &str)]) -> Srv {
         ("ERI_FILES_FOLDER_SHARING", "1"),
     ];
     env.extend_from_slice(extra);
+    // the virus scan is required by default; most tests are not about it
+    if !extra.iter().any(|(k, _)| *k == "ERI_FILES_SHARE_SCAN") {
+        env.push(("ERI_FILES_SHARE_SCAN", "0"));
+    }
     if !extra
         .iter()
         .any(|(k, _)| *k == "ERI_FILES_SHARE_EVENTS_DIR")
@@ -310,7 +314,7 @@ fn a_chosen_password_must_be_strong_and_limits_are_enforced() {
     for bad in [
         json!({"password": "short"}),
         json!({"days": 0}),
-        json!({"days": 31}),
+        json!({"days": 91}),
         json!({"mode": "edit"}),
         json!({"max_downloads": 0}),
         json!({"note": "x".repeat(501)}),
@@ -543,7 +547,7 @@ fn extending_has_a_window_a_total_cap_and_an_audit() {
             &s.alice,
             "PATCH",
             &format!("/v1/share-links/{id}"),
-            &json!({"days": 31})
+            &json!({"days": 91})
         )
         .0,
         400
@@ -591,11 +595,11 @@ fn extending_has_a_window_a_total_cap_and_an_audit() {
         std::fs::read(shares_dir(&s).join(&id).join("f/1")).unwrap(),
         b"hello b"
     );
-    // the total life has a hard cap from the creation: age the link by hand to 170 days
+    // the total life has a hard cap from the creation: age the link by hand to 80 days
     let mpath = shares_dir(&s).join(&id).join("manifest.json");
     let mut m = manifest_of(&s, &id);
     let now = eri_files_core::time::now_secs();
-    m.created = now - 170 * 86_400;
+    m.created = now - 80 * 86_400;
     m.expires = now + 86_400;
     std::fs::write(&mpath, m.to_json().unwrap()).unwrap();
     s.store
@@ -611,7 +615,7 @@ fn extending_has_a_window_a_total_cap_and_an_audit() {
     assert_eq!(st, 200, "{r}");
     assert_eq!(
         manifest_of(&s, &id).expires,
-        m.created + 180 * 86_400,
+        m.created + 90 * 86_400,
         "cut at the cap"
     );
     let (st, r) = call(
@@ -1049,4 +1053,806 @@ fn the_events_directory_turned_into_a_link_is_not_read() {
     std::fs::rename(s.dir.join("events"), &elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, s.dir.join("events")).unwrap();
     assert_eq!(report(&s)["events"].as_array().unwrap().len(), 0);
+}
+
+// ---- limits are off by default, the scan is on ------------------------------------------------------------------------
+
+#[test]
+fn nothing_is_capped_unless_the_owner_of_the_installation_asks() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    // more links than the old default of 20, one of them bigger than the old 2 GiB cap would matter for (a sparse file is not
+    // needed: the point is that no count or size limit is read when the settings are absent)
+    for n in 0..25 {
+        assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201, "link {n}");
+    }
+    let big = put_file(&s, A, "big.bin", &vec![7_u8; 3 * 1024 * 1024]);
+    assert_eq!(create(&s, &s.alice, &[big], json!({})).0, 201);
+    // the default life is 7 days and the longest is 90: more is refused, and so is anything below 1
+    let j = create(&s, &s.alice, &[docs], json!({})).1;
+    let m = manifest_of(&s, j["id"].as_str().unwrap());
+    assert!((m.expires - m.created - 7 * 86_400).abs() <= 5);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 90})).0, 201);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 91})).0, 400);
+}
+
+#[test]
+fn the_longest_life_can_be_lowered() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "10"),
+    ]);
+    let (docs, _) = world(&s);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 10})).0, 201);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 11})).0, 400);
+    // asking for more than 90 changes nothing
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "365"),
+    ]);
+    let (docs, _) = world(&s);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 91})).0, 400);
+}
+
+#[test]
+fn a_person_can_have_their_own_limits() {
+    // the instance says 1, alice's own value says 2
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "1"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            r#"{"alice":{"max_active":2}}"#,
+        ),
+    ]);
+    let (docs, _) = world(&s);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (409, Some("quota")));
+    // 0 is "no limit for this person", over an instance limit
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "1"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            r#"{"alice":{"max_active":0}}"#,
+        ),
+    ]);
+    let (docs, _) = world(&s);
+    for _ in 0..3 {
+        assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    }
+    // a per-person size and total quota
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_PERSON_LIMITS", r#"{"alice":{"max_mb":1}}"#),
+    ]);
+    let big = put_file(&s, A, "big.bin", &vec![7_u8; 2 * 1024 * 1024]);
+    assert_eq!(
+        create(&s, &s.alice, &[big], json!({})).1["error"]["code"],
+        "too_large"
+    );
+}
+
+/// A scanner that answers every request with `body`, on a port of its own.
+fn gate(status: u16, body: &'static str) -> String {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            let Ok(mut c) = c else { break };
+            // read the whole request (the head, then Content-Length bytes): answering early would reset the client
+            let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut got = Vec::new();
+            let mut buf = [0_u8; 65536];
+            let (mut head_end, mut want) = (None, 0_usize);
+            while let Ok(n) = c.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                got.extend_from_slice(&buf[..n]);
+                if head_end.is_none()
+                    && let Some(i) = got.windows(4).position(|w| w == b"\r\n\r\n")
+                {
+                    head_end = Some(i + 4);
+                    let head = String::from_utf8_lossy(&got[..i]).to_ascii_lowercase();
+                    want = head
+                        .lines()
+                        .find_map(|l| {
+                            l.strip_prefix("content-length:")
+                                .and_then(|v| v.trim().parse().ok())
+                        })
+                        .unwrap_or(0);
+                }
+                if head_end.is_some_and(|h| got.len() >= h + want) {
+                    break;
+                }
+            }
+            let r = format!(
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = c.write_all(r.as_bytes());
+        }
+    });
+    url
+}
+
+#[test]
+fn a_link_whose_files_cannot_be_scanned_is_refused() {
+    // required by default, and no scanner configured: refused with a message that says what to do
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (503, Some("scan_unavailable"))
+    );
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ERI_FILES_SHARE_SCAN_URL")
+    );
+    // a scanner that does not answer (nothing listens): refused, nothing left behind
+    let dead = "http://127.0.0.1:1";
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", dead),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (503, Some("scan_unavailable"))
+    );
+    assert_eq!(
+        std::fs::read_dir(s.dir.join("vol/.eri/shares-work"))
+            .map(|d| d.count())
+            .unwrap_or(0),
+        0
+    );
+    assert_eq!(
+        std::fs::read_dir(s.dir.join("vol/.eri/shares"))
+            .map(|d| d.count())
+            .unwrap_or(0),
+        0
+    );
+    let listed = call(&s, &s.alice, "GET", "/v1/share-links", &Value::Null).1;
+    assert_eq!(listed["shares"].as_array().unwrap().len(), 0);
+    // a scanner that finds something: 422 blocked, as before
+    let url = gate(200, r#"{"verdict":"quarantined"}"#);
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", &url),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (422, Some("blocked")));
+    // a scanner that is clean: the link is made and says so
+    let url = gate(200, r#"{"verdict":"delivered"}"#);
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", &url),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 201, "{j}");
+    assert_eq!(j["scan"], "clean");
+    // a scanner that answers without a verdict is no scan
+    let url = gate(200, r#"{}"#);
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", &url),
+    ]);
+    let (docs, _) = world(&s);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 503);
+}
+
+#[test]
+fn with_the_scan_switched_off_the_link_is_made_and_labelled() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "0"),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")));
+}
+
+// ---- a file the scanner cannot take: published as "not scanned" (default) or refused; a scanner that is down stays fail closed ----
+
+fn scan_env<'a>(url: &'a str, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    let mut v = vec![
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", url),
+    ];
+    v.extend_from_slice(extra);
+    v
+}
+
+#[test]
+fn a_file_over_the_scanners_limit_is_published_marked_not_scanned() {
+    // every way the gate says "I cannot take this one": 413, the gate's `too_large`, clamd's own limit
+    for (st, body) in [
+        (413, r#"{"detail":"too large"}"#),
+        (200, r#"{"verdict":"rejected","reason":"too_large"}"#),
+        (200, r#"{"verdict":"rejected","reason":"av_size_limit"}"#),
+    ] {
+        let url = gate(st, body);
+        let s = start(&scan_env(&url, &[]));
+        let (docs, _) = world(&s);
+        let (code, j) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(code, 201, "{st} {body}: {j}");
+        assert_eq!(j["scan"], "unscanned", "{body}");
+        let m = manifest_of(&s, j["id"].as_str().unwrap());
+        assert_eq!(m.scan, "unscanned");
+        assert!(
+            m.entries.iter().all(|e| e.unscanned),
+            "every file the gate could not take is marked"
+        );
+    }
+}
+
+#[test]
+fn the_files_the_scanner_took_are_not_marked() {
+    // the scanner's limit as the Files server knows it: the big file is not even sent, the small ones are scanned clean
+    let url = gate(200, r#"{"verdict":"delivered"}"#);
+    let s = start(&scan_env(&url, &[("ERI_FILES_SHARE_SCAN_MAX_MB", "1")]));
+    let (docs, _) = world(&s);
+    let big = put_file(&s, A, "big.bin", &vec![9_u8; 2 * 1024 * 1024]);
+    let (code, j) = create(&s, &s.alice, &[docs, big], json!({}));
+    assert_eq!(code, 201, "{j}");
+    assert_eq!(
+        j["scan"], "unscanned",
+        "one file is enough to label the link"
+    );
+    let m = manifest_of(&s, j["id"].as_str().unwrap());
+    let marked: Vec<_> = m
+        .entries
+        .iter()
+        .filter(|e| e.unscanned)
+        .map(|e| e.path.as_str())
+        .collect();
+    assert_eq!(marked, ["big.bin"]);
+    assert!(m.entries.len() > 1);
+    // nothing too big: clean, nothing marked
+    let s = start(&scan_env(&url, &[]));
+    let (docs, _) = world(&s);
+    let (_, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(j["scan"], "clean");
+    assert!(
+        manifest_of(&s, j["id"].as_str().unwrap())
+            .entries
+            .iter()
+            .all(|e| !e.unscanned)
+    );
+}
+
+#[test]
+fn over_limit_block_refuses_the_link() {
+    let url = gate(413, "{}");
+    let s = start(&scan_env(
+        &url,
+        &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block")],
+    ));
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (422, Some("unscanned")));
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned")
+    );
+    assert_eq!(
+        std::fs::read_dir(s.dir.join("vol/.eri/shares"))
+            .map(|d| d.count())
+            .unwrap_or(0),
+        0
+    );
+}
+
+#[test]
+fn a_scanner_that_is_down_stays_fail_closed_whatever_over_limit_says() {
+    for (name, url) in [
+        ("nothing listens", "http://127.0.0.1:1".to_owned()),
+        ("a gateway error", gate(502, "{}")),
+        (
+            "the gate is up and clamd is not",
+            gate(200, r#"{"verdict":"blocked","reason":"av_unavailable"}"#),
+        ),
+        ("no verdict", gate(200, "{}")),
+    ] {
+        let s = start(&scan_env(
+            &url,
+            &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow_unscanned")],
+        ));
+        let (docs, _) = world(&s);
+        let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(
+            (st, e["error"]["code"].as_str()),
+            (503, Some("scan_unavailable")),
+            "{name}"
+        );
+    }
+    // only the explicit switch publishes without a scan (and then a file the scanner cannot take is published too, whatever `block` says)
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "0"),
+        ("ERI_FILES_SHARE_SCAN_URL", "http://127.0.0.1:1"),
+        ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block"),
+        ("ERI_FILES_SHARE_SCAN_MAX_MB", "1"),
+    ]);
+    let (docs, _) = world(&s);
+    let big = put_file(&s, A, "big.bin", &vec![9_u8; 2 * 1024 * 1024]);
+    let (st, j) = create(&s, &s.alice, &[docs, big], json!({}));
+    assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")), "{j}");
+}
+
+#[test]
+fn malware_is_refused_whatever_over_limit_says() {
+    let url = gate(200, r#"{"verdict":"blocked","reason":"malware"}"#);
+    let s = start(&scan_env(
+        &url,
+        &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow_unscanned")],
+    ));
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (422, Some("blocked")));
+}
+
+#[test]
+fn a_typo_in_over_limit_stops_the_server_rather_than_guess() {
+    let r = Config::from_source(
+        &[
+            ("ERI_FILES_VOLUMES", "main=/srv/x"),
+            ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow"),
+        ][..],
+    );
+    assert!(r.is_err());
+}
+
+#[test]
+fn the_config_tells_a_client_what_the_server_will_accept() {
+    // off: the route does not exist, like the others
+    let s = start(&[]);
+    assert_eq!(
+        call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null).0,
+        404
+    );
+    // defaults: 7 days, at most 90, no limit anywhere, the scan on and over-limit files allowed (the harness switches the scan off)
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let (st, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(st, 200, "{c}");
+    assert_eq!(
+        (
+            c["min_days"].as_i64(),
+            c["default_days"].as_i64(),
+            c["max_days"].as_i64()
+        ),
+        (Some(1), Some(7), Some(90))
+    );
+    assert_eq!(
+        c["limits"],
+        json!({"max_bytes": null, "max_active": null, "quota_bytes": null})
+    );
+    assert_eq!(c["over_limit"], "allow_unscanned");
+    assert_eq!(c["usage"], json!({"active": 0, "bytes": 0}));
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    let (_, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(c["usage"]["active"], 1);
+    // a lowered ceiling, a person's own limits and the block policy are what the client reads
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "5"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "3"),
+        ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            "{\"alice\":{\"max_mb\":2,\"max_active\":0}}",
+        ),
+    ]);
+    let (_, a) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        (a["max_days"].as_i64(), a["default_days"].as_i64()),
+        (Some(5), Some(5))
+    );
+    assert_eq!(a["over_limit"], "block");
+    assert_eq!(
+        a["limits"],
+        json!({"max_bytes": 2 * 1024 * 1024, "max_active": null, "quota_bytes": null})
+    );
+    let (_, b) = call(&s, &s.bob, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        b["limits"]["max_active"], 3,
+        "another person has the instance values"
+    );
+    // never a secret, never a path or an address
+    let text = b.to_string();
+    for bad in ["token", "password", "http", "/"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
+    assert_eq!(
+        call(
+            &s,
+            "not-a-token",
+            "GET",
+            "/v1/share-links/config",
+            &Value::Null
+        )
+        .0,
+        401
+    );
+}
+
+#[test]
+fn the_administrator_changes_the_limits_without_a_restart() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "5"),
+    ]);
+    let (docs, _) = world(&s);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let cfg = |who: &str| call(&s, who, "GET", "/v1/share-links/config", &Value::Null).1;
+
+    // a person who is not the administrator can neither read nor write the settings
+    for m in ["GET", "PATCH", "DELETE"] {
+        let (st, _) = call(&s, &s.alice, m, "/v1/share-links/settings", &json!({}));
+        assert_eq!(st, 403, "{m}");
+    }
+    assert_eq!(
+        call(&s, "nope", "GET", "/v1/share-links/settings", &Value::Null).0,
+        401
+    );
+    let (st, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["stored"], json!({}));
+    assert_eq!(v["environment"]["max_active"], 5);
+    assert_eq!(v["ceilings"]["max_days"], 90);
+
+    // a change is read by the very next request
+    let (st, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_days": 10, "default_days": 2, "max_active": 1, "over_limit": "block"}),
+    );
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["effective"]["max_days"], 10);
+    assert_eq!(
+        v["environment"]["max_days"], 90,
+        "the environment is untouched"
+    );
+    let c = cfg(&s.alice);
+    assert_eq!(
+        (c["default_days"].as_i64(), c["max_days"].as_i64()),
+        (Some(2), Some(10))
+    );
+    assert_eq!(c["limits"]["max_active"], 1);
+    assert_eq!(c["over_limit"], "block");
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 11})).0, 400);
+    let (st, made) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 201, "{made}");
+    let ahead = made["expires"].as_i64().unwrap() - eri_files_core::time::now_secs();
+    assert!(
+        (2 * 86_400 - 120..=2 * 86_400).contains(&ahead),
+        "the stored default is what a link gets: {ahead}"
+    );
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (409, Some("quota")));
+
+    // refused: above a ceiling, the scan off, a typo, a default above the maximum; nothing is stored
+    for bad in [
+        json!({"max_days": 91}),
+        json!({"scan": false}),
+        json!({"max_dayz": 3}),
+        json!({"default_days": 11}),
+    ] {
+        let (st, _) = call(&s, &admin, "PATCH", "/v1/share-links/settings", &bad);
+        assert_eq!(st, 400, "{bad}");
+    }
+    let (_, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(v["stored"]["max_days"], 10);
+
+    // null gives the environment value back; DELETE gives everything back
+    let (_, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_active": null}),
+    );
+    assert_eq!(v["effective"]["max_active"], 5);
+    let (st, v) = call(
+        &s,
+        &admin,
+        "DELETE",
+        "/v1/share-links/settings",
+        &Value::Null,
+    );
+    assert_eq!((st, v["stored"].clone()), (200, json!({})));
+    assert_eq!(cfg(&s.alice)["max_days"], 90);
+}
+
+#[test]
+fn stored_settings_survive_a_restart_and_the_settings_routes_follow_the_feature_flag() {
+    let off = start(&[]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    off.store.add_device("root", "all", &admin).unwrap();
+    assert_eq!(
+        call(
+            &off,
+            &admin,
+            "GET",
+            "/v1/share-links/settings",
+            &Value::Null
+        )
+        .0,
+        404
+    );
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let (st, _) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_mb": 3, "quota_mb": 8}),
+    );
+    assert_eq!(st, 200);
+    // a second App over the same volume (a restart) reads the file
+    let again = eri_files_server::App::new(s.store.clone(), s.app.cfg.clone(), Default::default());
+    let eff = again.share_settings.effective(&again.cfg);
+    assert_eq!(
+        (eff.share_max_bytes, eff.share_quota_bytes),
+        (3 * 1024 * 1024, 8 * 1024 * 1024)
+    );
+    // the file is private to the server and outside the part the gateway mounts
+    let meta = s.store.meta_dir(&s.app.cfg.share_volume).unwrap();
+    let f = meta.join("share-settings.json");
+    assert!(f.exists() && !meta.join("shares").join("share-settings.json").exists());
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&f).unwrap().permissions().mode() & 0o077,
+        0
+    );
+}
+
+// ---- creation rate (G7) and the hold of a reported link (G8) ------------------------------------------------------------
+
+#[test]
+fn creating_links_in_a_loop_is_stopped_and_a_person_can_have_their_own_rate() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_RATE_PER_HOUR", "3"),
+    ]);
+    let (docs, _) = world(&s);
+    let mut ids_made = Vec::new();
+    for _ in 0..3 {
+        let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(st, 201);
+        ids_made.push(j["id"].as_str().unwrap().to_owned());
+    }
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (429, Some("rate_limited"))
+    );
+    // revoking does not give the allowance back: create-and-revoke in a loop is the loop being stopped
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{}", ids_made[0]),
+        &Value::Null,
+    );
+    assert_eq!(st, 200);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 429);
+    // a person's own value wins over the instance's, and 0 is "no limit" for them
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_RATE_PER_HOUR", "1"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            r#"{"alice":{"rate_per_hour":0}}"#,
+        ),
+    ]);
+    let (docs, _) = world(&s);
+    for _ in 0..5 {
+        assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    }
+    // the setting is never silently ignored: a bad value stops the server
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_RATE_PER_HOUR", "often")][..]).is_err());
+}
+
+#[test]
+fn a_reported_link_is_held_audited_notified_and_released_by_its_owner() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/n", l.local_addr().unwrap());
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_NOTIFY_URL", url.as_str()),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let one = |tok: &str| {
+        call(
+            &s,
+            tok,
+            "GET",
+            &format!("/v1/share-links/{id}"),
+            &Value::Null,
+        )
+        .1
+    };
+    assert_eq!(one(&s.alice)["held"], false);
+    let h = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 2048];
+        while !String::from_utf8_lossy(&buf).contains("share_reported") || !buf.ends_with(b"}") {
+            let n = c.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    // the gateway (untrusted) logs the report
+    let at = eri_files_core::time::now_secs();
+    std::fs::write(
+        s.dir.join("events").join(event::file_name(&id)),
+        event::Event {
+            ts: at,
+            kind: "report".into(),
+            n: None,
+            client: "203.0.113.0/24".into(),
+        }
+        .line(),
+    )
+    .unwrap();
+    let j = one(&s.alice);
+    assert_eq!(
+        (j["held"].clone(), j["reported_at"].clone()),
+        (json!(true), json!(at))
+    );
+    // the minute sweep records it once and tells the owner, without the id or the link
+    sharelinks::sweep(&s.app, at);
+    sharelinks::sweep(&s.app, at + 60);
+    let req = h.join().unwrap();
+    assert!(
+        req.contains("\"to\":\"alice\"") && req.contains("share_reported"),
+        "{req}"
+    );
+    assert!(!req.contains(&id), "the link itself never travels");
+    let reported = s
+        .store
+        .share_audit(&id)
+        .unwrap()
+        .iter()
+        .filter(|a| a.2 == "reported")
+        .count();
+    assert_eq!(reported, 1);
+
+    // only the owner (or a manager, or the administrator) releases; a stranger does not even learn the link exists
+    let (st, _) = call(
+        &s,
+        &s.carol,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!(st, 404);
+    assert_eq!(one(&s.alice)["held"], true);
+    // the release is a stamp inside the bundle, which the gateway reads
+    let rel = shares_dir(&s).join(&id).join("released");
+    assert!(!rel.exists());
+    let (st, j) = call(
+        &s,
+        &s.alice,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!((st, j["held"].clone()), (200, json!(false)));
+    let stamp = eri_share_core::hold::parse_stamp(&std::fs::read(&rel).unwrap()).unwrap();
+    assert!(!eri_share_core::hold::is_held(Some(at), Some(stamp)));
+    // the audit says who released
+    assert!(
+        s.store
+            .share_audit(&id)
+            .unwrap()
+            .iter()
+            .any(|a| a.1 == "alice" && a.2 == "released")
+    );
+    // a revoked link cannot be released
+    call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{id}"),
+        &Value::Null,
+    );
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!(st, 409);
+}
+
+// ---- the sharer's name on the public page --------------------------------------------------------------------------------------
+
+#[test]
+fn the_manifest_carries_the_sharers_first_name_unless_it_is_switched_off() {
+    // the sign-in name is a plain first name: capitalised
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label.as_deref(), Some("Alice"));
+    // a link can ask for no name
+    let id = create(&s, &s.alice, &[docs], json!({"show_name": false})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label, None);
+    // a configured display name wins
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SHARER_NAMES", r#"{"alice":"Alice B."}"#),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        manifest_of(&s, &id).sharer_label.as_deref(),
+        Some("Alice B.")
+    );
+    // the installation can switch it off for everybody (the page then keeps its neutral title)
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SHOW_SHARER_NAME", "0"),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label, None);
+    // a bad setting stops the server rather than being guessed
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_SHARER_NAMES", "[1]")][..]).is_err());
+    assert!(
+        Config::from_source(&[("ERI_FILES_SHARE_SHARER_NAMES", "{\"a\":\"x\\u0007\"}")][..])
+            .is_err()
+    );
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_SHOW_SHARER_NAME", "maybe")][..]).is_err());
 }

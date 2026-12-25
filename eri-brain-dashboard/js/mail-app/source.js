@@ -16,6 +16,7 @@ import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.j
 import { createClient, htmlUrl } from '../mail/client.js';
 import { parse, matches, serialize } from './query.js';
 import { toRows } from './model.js';
+import { outcomeOf } from './sync.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
   if (!loc) return false;
@@ -53,7 +54,12 @@ function liveSource(client) {
         id: m.id, label: m.label || m.address || m.id, letter: String(m.label || m.address || '?').slice(0, 1).toUpperCase(), color: (i % 4) + 1,
         kind: m.kind || m.provider || 'imap', address: m.address || '', mode: m.mode || 'live', unread: m.unread || 0, state: m.state || 'ok',
         owner_kind: m.owner_kind, health: (m.status && m.status.health) || null, write: m.write || {}, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
-        audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note }));
+        audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note,
+        lastSync: (m.status && m.status.last_sync) || 0, index: (m.status && m.status.index) || null }));
+    },
+    /** «Sync now»: ask the provider for what is new, one call per mailbox that keeps a copy. Never throws: one outcome per id. */
+    async sync(ids, opts) {
+      return Promise.all(ids.map(async id => { try { return { id, outcome: outcomeOf((await client.sync(id, opts)).status) }; } catch (e) { return { id, outcome: outcomeOf(null, e) }; } }));
     },
     async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {
       // an archive imported from a file (kind `file`) is looked at on purpose, by picking it: years of old mail never bury today's in the all-accounts list
@@ -74,7 +80,7 @@ function liveSource(client) {
     },
     async thread(mailbox, id, { quotes = false } = {}, opts) {
       const d = await client.thread(mailbox, id, [], opts);
-      return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes };
+      return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes, truncated: d.truncated === true };
     },
     async search(text, { cursor = null, accounts = [], scope = '' } = {}, opts) {
       const t0 = Date.now();
@@ -142,6 +148,8 @@ function liveSource(client) {
     /** What the person's own address book says about a sender (M9 2), and recipient suggestions from it (M9 3, for the composer to come). */
     senderCard: address => client.senderCard(address),
     suggestContacts: q => client.suggestContacts(q).then(d => (d && d.contacts) || []),
+    /** Reply templates (M9 5): the list answers 404 while the server has them off. */
+    templates: { list: opts => client.templates(opts), save: (body, id, opts) => client.templateSave(body, id, opts), remove: (id, opts) => client.templateDelete(id, opts) },
     /** The safety signals of a message (M9 6): facts with stable codes, `[]` when there is nothing to say. */
     async signals(mailbox, mid) { const d = await client.signals(mailbox, mid); return (d && d.signals) || []; },
     /** The calendar invitation a message carries, for display (M9). `null` when there is none. */
@@ -174,6 +182,7 @@ function liveSource(client) {
     agents: {
       list: opts => client.agents(opts),
       pending: (agentId, opts) => client.agentTimeline(agentId, { outcome: 'pending', limit: 20 }, opts),
+      timeline: (agentId, params, opts) => client.agentTimeline(agentId, params, opts),
       entry: (agentId, entryId, opts) => client.agentEntry(agentId, entryId, opts),
       decide: (draftId, action, opts) => client.draftAction(draftId, action, opts),
     },
@@ -190,6 +199,12 @@ function demoSource() {
   let n = 0;
   const snaps = new Map();
   const accts = ACCOUNTS.map(a => ({ ...a, copy_modes: a.owner_kind === 'agent' ? ['live'] : ['live', 'index', 'full'] }));
+  // invented sync state: the work mailbox is still preparing its search index (12,000 of 41,649), each demo sync moves it on
+  for (const a of accts) {
+    if (a.mode === 'live') continue;
+    a.lastSync = Math.floor(now / 1000) - 600;
+    a.index = a.id === 'demo-work' ? { state: 'rebuilding', done: 12000, total: 41649 } : { state: 'ready' };
+  }
   const jobs = {};
   const ruleList = [
     { id: 'r1', name: 'Receipts get the Finance label', when: { field: 'sender_domain', op: 'is', value: 'northwind.example' }, then: [{ action: 'label', target: 'Finance' }], stop: false, target: 'eri', enabled: true, previewed: true },
@@ -212,8 +227,26 @@ function demoSource() {
     rule: { name: 'Screen news@promo.example', when: { field: 'sender', op: 'is', value: 'news@promo.example' }, then: [{ action: 'label', target: 'Screened' }, { action: 'archive' }], stop: false } }];
   const dAudit = [];
   let dDraft = true;
-  const dEntry = () => ({ id: 'a'.repeat(24), agent: 'profile:support', ts: now / 1000, outcome: 'drafted', drafted: true, from_domain: 'client.example', pending: dDraft, draft: { id: 'dabc123456789', state: dDraft ? 'pending' : 'sent' },
-    reply_text: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.', can_decide: true, message: { available: true, text: 'Hello, the export button does nothing for me. Can you help?' } });
+  // the agents' ledger (demo only): a live agent with a reply waiting, and the assistant's own address running as a dry run
+  const dRows = [
+    { id: 'a'.repeat(24), agent: 'profile:support', ago: 0.2, outcome: 'drafted', draft: true, from_domain: 'client.example', category: 'support', from: 'Client Example <client@client.example>', subject: 'Export button',
+      text: 'Hello, the export button does nothing for me. Can you help?', reply: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.' },
+    { id: 'b'.repeat(24), agent: 'profile:support', ago: 5, outcome: 'replied', replied: true, from_domain: 'shop.example', category: 'support', from: 'Shop Example <orders@shop.example>', subject: 'Where is my order?',
+      text: 'Hello, my order has not arrived yet.', reply: 'Hello, the parcel left yesterday and should arrive tomorrow.' },
+    { id: 'c'.repeat(24), agent: 'profile:support', ago: 20, outcome: 'filed', filed: { documents: 1 }, from_domain: 'northwind.example', category: 'invoice', from: 'Northwind Billing <billing@northwind.example>', subject: 'Invoice 2026-0412', text: 'Your invoice is attached.' },
+    { id: 'd'.repeat(24), agent: 'assistant:demo-agent', ago: 1, outcome: 'shadow', shadow: true, would: ['reply'], from_domain: 'friends.example', category: 'trigger', from: 'Alice Example <alice@friends.example>', subject: 'Lunch?', text: 'Are you free for lunch on Thursday?' },
+    { id: 'e'.repeat(24), agent: 'assistant:demo-agent', ago: 8, outcome: 'discarded', reason: 'looks like a newsletter', from_domain: 'promo.example', category: 'newsletter', from: 'Promo News <news@promo.example>', subject: 'Winter sale', text: 'Everything is 30% off.' },
+    { id: 'f'.repeat(24), agent: 'assistant:demo-agent', ago: 30, outcome: 'failed', error: 'timed out', from_domain: 'club.example', category: 'trigger', from: 'Dan Club <dan@club.example>', subject: 'Photos', text: 'Sending the photos tonight.' },
+  ];
+  const dPub = r => ({ id: r.id, agent: r.agent, ts: now / 1000 - r.ago * 3600, shadow: !!r.shadow, outcome: r.outcome, category: r.category || '', would: r.would || [], replied: !!r.replied, filed: r.filed || {}, reason: r.reason || '', error: r.error || '',
+    from_domain: r.from_domain, drafted: !!r.draft, pending: !!r.draft && dDraft, ...(r.draft ? { draft: { id: 'dabc123456789', state: dDraft ? 'pending' : 'sent' } } : {}) });
+  const dEntry = id => {
+    const r = dRows.find(x => x.id === id) || dRows[0];
+    return { ...dPub(r), reply_text: r.reply || '', summary: '', texts_kept: true, account: r.agent.startsWith('assistant') ? 'demo-agent' : '', can_decide: true,
+      message: { available: true, from: r.from, to: 'agent@home.example', subject: r.subject, date: '2026-12-24', text: r.text, attachments: [] } };
+  };
+  const dAgentRows = agent => dRows.filter(r => r.agent === agent);
+  const dCounts = agent => dAgentRows(agent).reduce((c, r) => { const k = r.shadow ? 'shadow' : r.outcome; c[k] = (c[k] || 0) + 1; return c; }, {});
   return {
     mode: 'demo',
     importer: demoImporter(wait),
@@ -265,13 +298,30 @@ function demoSource() {
       },
     },
     agents: {
-      list: async () => { await wait(20); return { agents: [{ id: 'profile:support', kind: 'profile', label: 'Support', pending: dDraft ? 1 : 0, mode: 'live', counts: {} }] }; },
-      pending: async () => { await wait(20); return { items: dDraft ? [dEntry()] : [] }; },
-      entry: async () => { await wait(20); return dEntry(); },
+      list: async () => { await wait(20); return { agents: [
+        { id: 'profile:support', kind: 'profile', label: 'Support', address: 'support@home.example', account: 'demo-support', pending: dDraft ? 1 : 0, mode: 'live', counts: dCounts('profile:support'), last_ts: now / 1000 - 720 },
+        { id: 'assistant:demo-agent', kind: 'assistant', label: 'Assistant', address: 'assistant@home.example', account: 'demo-agent', pending: 0, mode: 'dry_run', counts: dCounts('assistant:demo-agent'), last_ts: now / 1000 - 3600 }] }; },
+      pending: async agent => { await wait(20); return { items: dDraft ? dAgentRows(agent || 'profile:support').filter(r => r.draft).map(dPub) : [] }; },
+      timeline: async (agent, { outcome = '' } = {}) => {
+        await wait(20);
+        const items = dAgentRows(agent).filter(r => !outcome || (outcome === 'pending' ? r.draft && dDraft : outcome === 'shadow' ? r.shadow : !r.shadow && r.outcome === outcome)).map(dPub).sort((x, y) => y.ts - x.ts);
+        return { items, next_before: null };
+      },
+      entry: async (_agent, id) => { await wait(20); return dEntry(id); },
       decide: async () => { await wait(30); dDraft = false; return {}; },
     },
     htmlUrl: () => 'js/mail-app/demo/message.html',
     capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: true, compose: false, ai: false }),
+    async sync(ids) {
+      await wait(700);
+      return ids.map(id => {
+        const a = accts.find(x => x.id === id);
+        if (!a) return { id, outcome: 'error' };
+        a.lastSync = Math.floor(Date.now() / 1000);
+        if (a.index && a.index.state === 'rebuilding') { a.index = { ...a.index, done: Math.min(a.index.total, a.index.done + 14000) }; if (a.index.done >= a.index.total) a.index = { state: 'ready' }; }
+        return { id, outcome: 'ok' };
+      });
+    },
     async accounts() { await wait(30); return accts.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
     async list({ folder = 'inbox', account = '', unread = false } = {}) {
       await wait(40);
@@ -279,7 +329,7 @@ function demoSource() {
       if (folder === 'starred') r = r.filter(x => x.flags.includes('flagged'));
       else if (folder === 'attachments') r = r.filter(x => x.has_att);
       else if (folder !== 'inbox') r = [];
-      if (account) r = r.filter(x => x.mailbox === account);
+      r = account ? r.filter(x => x.mailbox === account) : r.filter(x => x.mailbox !== 'demo-agent');       // like the server: an agent mailbox is looked at on purpose
       if (unread) r = r.filter(x => !x.flags.includes('seen'));
       return { items: r.map(x => ({ ...x })), next: null, failed: [] };
     },
@@ -295,7 +345,7 @@ function demoSource() {
       await wait(40);
       const p = parse(text);
       const inF = (p.ops.find(o => o.key === 'in') || {}).value;
-      let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (!scope || x.mailbox === scope) && matches(x, p));
+      let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (scope ? x.mailbox === scope : x.mailbox !== 'demo-agent') && matches(x, p));
       return { rows: toRows(r.map(x => ({ ...x }))), next: null, ms: Math.max(1, Date.now() - t0) };
     },
     async setMode(mailbox, mode) {

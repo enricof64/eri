@@ -2,8 +2,8 @@
   "chatpage": {
     "open_dashboard": "Open the dashboard in its own window",
     "quick_open": "Open in the full chat",
-    "quick_state_listening": "ERI is listening",
-    "quick_state_thinking": "ERI is thinking",
+    "quick_state_listening": "{assistantName} is listening",
+    "quick_state_thinking": "{assistantName} is thinking",
     "quick_state_error": "Something went wrong",
     "apps": "ERI apps",
     "app_brain": "ERI Brain",
@@ -108,7 +108,7 @@
       "chat": "Chat",
       "accessi": "Memory access",
       "gestisci": "Manage users",
-      "eri": "ERI",
+      "eri": "{assistantName}",
       "lavoro": "Overview",
       "progetti": "Projects",
       "ticket": "Tickets",
@@ -245,6 +245,8 @@
       "not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
       "changed": "A file changed while the link was being made. Try again.",
       "blocked": "The virus scan refused a file, so no link was made.",
+      "scan_unavailable": "The virus scanner is not available right now, so no link was made. Try again in a few minutes.",
+      "unscanned": "A file is too big to be scanned for viruses, so no link was made. Share a smaller file.",
       "too_many_files": "There are too many files in this selection to share with one link.",
       "bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
       "unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
@@ -372,7 +374,7 @@
         "memaccess": "Memory access",
         "gestisci": "Manage users",
         "servizi": "Services",
-        "proattivo": "Proactive ERI",
+        "proattivo": "Proactive {assistantName}",
         "telefono": "Phone & apps",
         "importai": "Import from another assistant",
         "interview": "Get to know each other",
@@ -854,9 +856,9 @@
           "news_digest": "News digest",
           "news_digest_desc": "Ranks the feeds and writes the news editions.",
           "proactive": "Proactive suggestions",
-          "proactive_desc": "Decides what ERI proposes without being asked.",
+          "proactive_desc": "Decides what {assistantName} proposes without being asked.",
           "self_review": "Weekly self-review",
-          "self_review_desc": "Summarises how ERI did over the week.",
+          "self_review_desc": "Summarises how {assistantName} did over the week.",
           "memory_end": "Memory after a chat",
           "memory_end_desc": "Extracts what to remember when a conversation ends.",
           "mail_autoreply": "Mail auto-reply",
@@ -892,7 +894,7 @@
         "thinking_label": "Show reasoning",
         "ironic_label": "Ironic tone",
         "board_label": "Split several questions into cards",
-        "board_note": "When a message holds several independent questions, ERI can answer each on its own card, then write one final answer. It takes more time and tokens than a single reply, and works only when the server has the chat board turned on.",
+        "board_note": "When a message holds several independent questions, {assistantName} can answer each on its own card, then write one final answer. It takes more time and tokens than a single reply, and works only when the server has the chat board turned on.",
         "reasoning_default_label": "Thinking on in new chats",
         "reasoning_level_label": "Default reasoning level",
         "reasoning_level_default": "Model default",
@@ -911,13 +913,13 @@
         "sampling_code_label": "Local model style in ERI Code",
         "sampling_default": "{label} (default)",
         "sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
-        "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name.",
+        "feedback_project_note": "When you tap «Not right» on an answer, {assistantName} writes its diagnosis and opens it as a ticket in this project, in your name.",
         "style_label": "Response style",
         "style_standard": "Standard",
         "style_focus": "Focus (short, action-first)",
         "style_note": "Focus answers with the action first, one small step at a time, concrete times and no blame. It applies to you only, in every ERI app.",
-        "content_language_label": "ERI's language",
-        "content_language_note": "The language ERI writes in for you: notes it adds to your contacts, the morning brief, summaries, notifications. It is not the language you type or speak: ERI understands that on its own.",
+        "content_language_label": "{assistantName}'s language",
+        "content_language_note": "The language {assistantName} writes in for you: notes it adds to your contacts, the morning brief, summaries, notifications. It is not the language you type or speak: {assistantName} understands that on its own.",
         "content_language_it": "Italiano",
         "content_language_en": "English",
         "content_language_fr": "Français",
@@ -933,8 +935,8 @@
         "pins_down": "Move {model} down"
       },
       "selfreview": {
-        "title": "ERI's weekly review",
-        "intro": "Once a week ERI groups the answers marked «Not right», the failed eval cases and its loop and timeout limits into recurring problems, and proposes a general fix for each as a ticket in your «Not right» project. «Assign to ERI» on a ticket prepares the PR; nothing is merged without you.",
+        "title": "{assistantName}'s weekly review",
+        "intro": "Once a week {assistantName} groups the answers marked «Not right», the failed eval cases and its loop and timeout limits into recurring problems, and proposes a general fix for each as a ticket in your «Not right» project. «Assign to {assistantName}» on a ticket prepares the PR; nothing is merged without you.",
         "mode_label": "Review",
         "mode": {
           "off": "Off",
@@ -1018,7 +1020,7 @@
         "token_copied": "Token copied",
         "copy_unavailable": "Copy is not available here: select the token and copy it by hand.",
         "use_for_approvals": "Use this phone for approvals",
-        "roles_note": "For each phone: «Can ask for server actions» lets ERI on that phone request a restart or a model load; «Can approve» shows Confirm/Deny (with fingerprint) for those requests and for the other actions that need your OK. Phones set in the server configuration are shown locked.",
+        "roles_note": "For each phone: «Can ask for server actions» lets {assistantName} on that phone request a restart or a model load; «Can approve» shows Confirm/Deny (with fingerprint) for those requests and for the other actions that need your OK. Phones set in the server configuration are shown locked.",
         "role_request": "Can ask for server actions",
         "role_approve": "Can approve (Confirm/Deny)",
         "from_config": "from configuration",
@@ -1393,7 +1395,7 @@
           "image_models_paid": "Billed image models",
           "weather_enabled": "Weather",
           "webpush_enabled": "Browser notifications",
-          "proactive_enabled": "Proactive ERI",
+          "proactive_enabled": "Proactive {assistantName}",
           "mail_autoreply_mode": "Assistant mail replies",
           "mail_intake_mode": "Mail intake",
           "mail_triage_mode": "Mail triage",
@@ -1403,8 +1405,8 @@
           "system_jobs_mode": "Server-side job runner",
           "mail_assistant_accounts": "Assistant mailboxes",
           "mail_accounts_enabled": "Host mailboxes in use",
-          "mail_read_page_chars": "Characters per page when ERI reads a message",
-          "mail_client_writes": "Let ERI change mail",
+          "mail_read_page_chars": "Characters per page when {assistantName} reads a message",
+          "mail_client_writes": "Let {assistantName} change mail",
           "default_language": "Server language",
           "stt_language": "Speech language",
           "model_label": "Model display name",
@@ -1434,8 +1436,8 @@
           "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default).",
           "image_model": "LiteLLM alias used when nobody picks one (for example local-image). Empty: no picture can be drawn.",
           "image_models": "Other aliases people can pick in «Generate image», comma-separated. Only these are accepted.",
-          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and ERI asks for a yes before spending.",
-          "weather_enabled": "Lets ERI answer weather questions.",
+          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and {assistantName} asks for a yes before spending.",
+          "weather_enabled": "Lets {assistantName} answer weather questions.",
           "webpush_enabled": "Web push from this server to browsers. The keys stay in the environment.",
           "proactive_enabled": "Master switch for proactive messages (each person still has their own preferences). Turning it on after it was off at start needs a restart.",
           "mail_autoreply_mode": "off, dry run (computes, sends nothing) or live (answers from its own mailbox without asking).",
@@ -1445,9 +1447,9 @@
           "memory_end_mode": "dry run only reports what would be remembered; live writes facts into the Brain.",
           "checkins_mode": "dry run records what would be sent; live sends check-ins to people.",
           "system_jobs_mode": "off, every 15 minutes, or at the exact minute. Turning it on after it was off at start needs a restart.",
-          "mail_assistant_accounts": "The mailboxes ERI may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
-          "mail_accounts_enabled": "Limit ERI to some of the host mailboxes (none picked = all).",
-          "mail_read_page_chars": "How much of a message ERI sees in one read (1000-30000). A longer message is read in pages. Default 8000.",
+          "mail_assistant_accounts": "The mailboxes {assistantName} may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
+          "mail_accounts_enabled": "Limit {assistantName} to some of the host mailboxes (none picked = all).",
+          "mail_read_page_chars": "How much of a message {assistantName} sees in one read (1000-30000). A longer message is read in pages. Default 8000.",
           "mail_client_writes": "Allows ERI Mail to move, flag and delete messages on your behalf.",
           "default_language": "The language of what the server says when it does not know the person's. Applies after a restart.",
           "stt_language": "Pin the transcription language, or detect it automatically.",
@@ -1500,13 +1502,13 @@
           "long": "At most {max} characters."
         },
         "guard": {
-          "mail_autoreply_mode": "Going live lets ERI answer incoming mail on its own, from its mailbox, without asking.",
-          "mail_intake_mode": "Going live lets ERI act on documents and orders that arrive by mail.",
+          "mail_autoreply_mode": "Going live lets {assistantName} answer incoming mail on its own, from its mailbox, without asking.",
+          "mail_intake_mode": "Going live lets {assistantName} act on documents and orders that arrive by mail.",
           "memory_end_mode": "Going live writes facts from conversations into the Brain.",
           "checkins_mode": "Going live sends check-in messages to people.",
           "system_jobs_mode": "Turning it on starts the server-side job runner.",
-          "mail_assistant_accounts": "Changing this decides which mailboxes ERI may answer from without asking.",
-          "mail_client_writes": "Lets ERI move and delete mail on your behalf.",
+          "mail_assistant_accounts": "Changing this decides which mailboxes {assistantName} may answer from without asking.",
+          "mail_client_writes": "Lets {assistantName} move and delete mail on your behalf.",
           "model_byok": "Widening this lets more people connect their own cloud keys.",
           "model_paid_users": "These people can spend money on paid models.",
           "cloud_models": "Removing a name may let private content reach that model.",
@@ -1517,7 +1519,7 @@
       },
       "spazi": {
         "title": "Your spaces",
-        "intro": "Personal is your space as it has always been. A work space keeps work apart: its own chats, projects, memory and tools; ERI never reads your personal memory there.",
+        "intro": "Personal is your space as it has always been. A work space keeps work apart: its own chats, projects, memory and tools; {assistantName} never reads your personal memory there.",
         "open": "Open",
         "name": "Name",
         "default_name": "Lavoro",
@@ -1721,13 +1723,13 @@
         "addons_note": "Switched on by the server environment: shown here, changed in the server configuration."
       },
       "proactive": {
-        "title": "Proactive ERI",
-        "intro": "ERI does the first pass on what reaches you: server alerts, mail, new documents, the calendar. Rules drop almost everything without the model; the rest is analysed in batches, with a cap on calls per hour and per day, never at night and never while ERI is answering someone. Nothing happens on its own: fixes and replies wait for your ok.",
+        "title": "Proactive {assistantName}",
+        "intro": "{assistantName} does the first pass on what reaches you: server alerts, mail, new documents, the calendar. Rules drop almost everything without the model; the rest is analysed in batches, with a cap on calls per hour and per day, never at night and never while {assistantName} is answering someone. Nothing happens on its own: fixes and replies wait for your ok.",
         "server_off": "Turned off on the server (PROACTIVE_ENABLED=0): these settings have no effect until it is turned back on.",
         "enabled": "On",
-        "enabled_label": "ERI works by itself on the chosen sources",
+        "enabled_label": "{assistantName} works by itself on the chosen sources",
         "sources": "Sources",
-        "sources_note": "Off by default, except server alerts: turn on only what you want ERI to look at.",
+        "sources_note": "Off by default, except server alerts: turn on only what you want {assistantName} to look at.",
         "infra_inactive": "Alerts still go through as before: the diagnosis needs the read-only server checks or an agent below.",
         "source": {
           "infra": "Server alerts (Healthchecks, scripts, updates)",
@@ -1765,12 +1767,12 @@
           "important_keywords": "One word per line (e.g. invoice, deadline): an automatic notice containing it is analysed.",
           "infra_benign": "One piece of text per line: the alert goes into the digest, no notification.",
           "infra_critical": "One piece of text per line: the alert gets through during quiet hours too.",
-          "infra_agent": "Name of one of your agents with read-only server tools. Empty: ERI runs the read-only checks and one call.",
+          "infra_agent": "Name of one of your agents with read-only server tools. Empty: {assistantName} runs the read-only checks and one call.",
           "sensitive_senders": "One address or @domain per line (bank, airline, clinic). A mail from them with emergency phrases (cancelled, blocked, expires today) can notify you at once instead of waiting for the digest.",
           "digest_senders": "One address or @domain per line: their mail goes to the digest, never dropped. Usually filled by accepting a suggestion.",
-          "infra_daily_dedup": "When the same failure comes back every day, ERI writes «day N» with the earlier diagnosis and does not call the model again.",
+          "infra_daily_dedup": "When the same failure comes back every day, {assistantName} writes «day N» with the earlier diagnosis and does not call the model again.",
           "funnel": "All off by default. They change what reaches you only if you turn them on.",
-          "shadow": "Trial: ERI looks at and classifies mail or documents but does nothing (no notification, no model call) and stores no text. It shows in the log; after 14 days you know what it would do."
+          "shadow": "Trial: {assistantName} looks at and classifies mail or documents but does nothing (no notification, no model call) and stores no text. It shows in the log; after 14 days you know what it would do."
         },
         "quiet": "Quiet hours",
         "digest": "Evening digest",
@@ -1804,7 +1806,7 @@
         "saved": "Saved",
         "invalid": "To fix: {fields}",
         "error": "Error: {message}",
-        "log_title": "What ERI did today",
+        "log_title": "What {assistantName} did today",
         "day": "Day",
         "stats": "{events} events · {calls} model calls (≈ {gpu} s of GPU) · budget {used}/{max} · {pushed} notifications",
         "dropped_line": "Dropped by the rules:",
@@ -1844,7 +1846,7 @@
       },
       "context": {
         "title": "Places and times",
-        "intro": "ERI knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
+        "intro": "{assistantName} knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
         "no_router": "The local router (Valhalla) is not configured on the server: leave-time alerts cannot compute the trip.",
         "no_home": "Home is not set: add it below, it is the starting point when the phone does not say where you are.",
         "leave": "When to leave",
@@ -1864,7 +1866,7 @@
           "shop_reminders": "In the shops I marked: the shopping list",
           "home_summary": "Arriving home: parcels on the way, who is coming home, things to do at home",
           "announce_return": "Leaving work: let whoever is at home know I am on my way",
-          "llm_phrasing": "Sentences written by the model (uses the proactive ERI budget)",
+          "llm_phrasing": "Sentences written by the model (uses the proactive {assistantName} budget)",
           "leave_margin_min": "Margin",
           "places": "Places"
         },
@@ -1872,7 +1874,7 @@
           "leave": "Trip computed 90 minutes before and checked again shortly before leaving: one notification, with «Take me there». All-day, online events and events where you already are are skipped. It also arrives during quiet hours: you set the appointment.",
           "places": "Needs the «Allow all the time» location permission in the ERI Brain app (Settings → Places and times). At night (quiet hours) places send no notifications.",
           "phrasing": "By default notifications are fixed sentences: no model use.",
-          "places_list": "Home, work and the shops where you want ERI to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
+          "places_list": "Home, work and the shops where you want {assistantName} to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
         },
         "mode": {
           "auto": "by car",
@@ -1904,7 +1906,7 @@
           "unavailable": "No sound pack is available for your profile.",
           "volume": "Sound volume",
           "mute_in_dnd": "Mute in Do Not Disturb",
-          "note": "Only the short cues: ERI's spoken answers do not change."
+          "note": "Only the short cues: {assistantName}'s spoken answers do not change."
         },
         "calls": {
           "title": "Calls",
@@ -1935,7 +1937,7 @@
             "places_enabled": "Places check",
             "push_enabled": "Push notifications",
             "notifications_allowed": "Notifications allowed by Android",
-            "location_share": "Location shared with ERI",
+            "location_share": "Location shared with {assistantName}",
             "car_ready": "Ready for Android Auto",
             "exact_alarms": "Reminders at the exact time"
           }
@@ -1982,7 +1984,7 @@
             "normal": "Normal",
             "large": "Large"
           },
-          "eri_reads": "ERI reads the notes (ERI's button in the editor sends the note to the server's model)",
+          "eri_reads": "{assistantName} reads the notes ({assistantName}'s button in the editor sends the note to the server's model)",
           "list_hidden": "Hide the note list on a wide screen",
           "note": "The size applies to the notes' text, not to the rest of the app."
         }
@@ -1991,7 +1993,7 @@
         "title": "Import from another assistant",
         "intro": "Move what ChatGPT, Claude, Gemini or another assistant already knows about you. You copy a prompt, paste the answer here, and mark each fact. Nothing leaves this server and no model is used to read the paste; nothing is saved until you press «Save».",
         "warning": {
-          "memory_end_dry_run": "Heads up: at the end of a conversation ERI only simulates saving memories (MEMORY_END_SESSION_MODE is dry_run), so normal chats will NOT leave memories until the server administrator sets it to live. Facts imported here are saved either way.",
+          "memory_end_dry_run": "Heads up: at the end of a conversation {assistantName} only simulates saving memories (MEMORY_END_SESSION_MODE is dry_run), so normal chats will NOT leave memories until the server administrator sets it to live. Facts imported here are saved either way.",
           "memory_end_off": "Heads up: saving memories at the end of a conversation is switched off on this server. Facts imported here are saved either way."
         },
         "step1": "1. Copy the prompt",
@@ -2104,7 +2106,7 @@
       },
       "interview": {
         "title": "Get to know each other",
-        "intro": "A few short questions so ERI is useful from day one: about 7 minutes, every question can be skipped and you can stop and resume. The answers are read by a model running on this server. ERI never asks about health, money, religion, politics, sexuality, ID numbers or your home address, and nothing is saved before you have seen it and marked it «Right».",
+        "intro": "A few short questions so {assistantName} is useful from day one: about 7 minutes, every question can be skipped and you can stop and resume. The answers are read by a model running on this server. {assistantName} never asks about health, money, religion, politics, sexuality, ID numbers or your home address, and nothing is saved before you have seen it and marked it «Right».",
         "start": "Start",
         "resume": "Resume",
         "reset": "Throw away this interview",
@@ -2548,7 +2550,7 @@
       },
       "mail": {
         "policy_title": "Sending policy",
-        "policy_note": "What happens when ERI prepares an e-mail from this mailbox. Sending on its own is not available yet: for now you always press Send.",
+        "policy_note": "What happens when {assistantName} prepares an e-mail from this mailbox. Sending on its own is not available yet: for now you always press Send.",
         "policy_confirm": "Ask me before sending",
         "policy_auto": "Send on its own (not available yet)",
         "policy_saved": "Sending policy saved",
@@ -2557,7 +2559,7 @@
         "admin_note": "Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. You can see the name, provider and last test of their mailboxes, and remove one (revoke access); you cannot add, edit or test them.",
         "admin_remove": "Remove",
         "admin_confirm_remove": "Remove the mailbox «{name}»? Its stored secret is deleted and the person is told in her own activity log. She should also revoke the app password at her provider.",
-        "intro": "Connect your own mailboxes. ERI reads and sorts your mail for you, but it never sends from a personal mailbox on its own: it prepares the e-mail and you press Send. Each person connects only their own mailboxes.",
+        "intro": "Connect your own mailboxes. {assistantName} reads and sorts your mail for you, but it never sends from a personal mailbox on its own: it prepares the e-mail and you press Send. Each person connects only their own mailboxes.",
         "empty": "No mailbox connected yet.",
         "add": "Add mailbox",
         "later": "Coming later: {names}.",
@@ -2582,7 +2584,7 @@
         "rate_limited": "Too many tests: wait a few minutes and try again.",
         "error_generic": "The test could not be run. Try again in a moment.",
         "label": "Name of the mailbox",
-        "label_note": "The name you use when talking to ERI (personal, work…).",
+        "label_note": "The name you use when talking to {assistantName} (personal, work…).",
         "done": "Done",
         "saved": "Mailbox {name} connected.",
         "save_failed": "Could not save. Try again.",
@@ -2600,7 +2602,7 @@
         "unavailable": "The mailbox list is not available right now.",
         "advanced": "Advanced",
         "adv_default": "Default sender",
-        "adv_default_note": "The mailbox ERI proposes to write from when you do not say which one.",
+        "adv_default_note": "The mailbox {assistantName} proposes to write from when you do not say which one.",
         "adv_display_name": "Sender name",
         "adv_sent_folder": "«Sent» folder",
         "adv_sent_note": "Leave empty for the provider's usual one. Gmail in Italian uses [Gmail]/Posta inviata.",
@@ -2633,7 +2635,7 @@
       },
       "retention": {
         "title": "Raw data retention",
-        "intro": "ERI keeps what it understood (summaries, facts, action items, memories, graph entities) for good. The raw words — recordings, transcripts, raw events — are deleted automatically after the number of days you choose, and only once their summary exists.",
+        "intro": "{assistantName} keeps what it understood (summaries, facts, action items, memories, graph entities) for good. The raw words — recordings, transcripts, raw events — are deleted automatically after the number of days you choose, and only once their summary exists.",
         "keep_for": "Keep {what} for",
         "days": "days",
         "zero": "0 = keep forever. Shortening a period also applies to what is already stored; lengthening it cannot bring back what was already deleted.",
@@ -2863,6 +2865,42 @@
       "mailadmin": {
         "title": "Assistant mailboxes and mail switches",
         "intro": "Only the host's own mailboxes can be picked. Saving the list needs a typed confirmation."
+      },
+      "search": {
+        "title": "ERI Search",
+        "intro": "The web-search gateway: it picks a provider for each search, keeps each free tier under its cap and answers repeated searches from a cache. Changes apply after a restart of the gateway.",
+        "policy_label": "Order",
+        "policy": {
+          "api_first": "Hosted APIs first, self-hosted search last",
+          "free_first": "Self-hosted search first"
+        },
+        "daily": "Per day",
+        "monthly": "Per month",
+        "cost": "Cost per call",
+        "key_name": "Secret:",
+        "key_present": "present",
+        "key_missing": "missing",
+        "uncapped": "No cap is set, so this provider is not asked. Set a cap from your provider's dashboard.",
+        "ceiling": "Monthly spend ceiling",
+        "cache_entries": "Cached searches",
+        "secrets_note": "Keys are never shown or typed here: they are read by name from the server environment.",
+        "save": "Save",
+        "saved": "Saved. It applies after the gateway restarts.",
+        "clear_cache": "Empty the cache",
+        "cache_cleared": "Cache emptied.",
+        "restart_needed": "Saved changes are waiting for a restart.",
+        "restart": "Restart now",
+        "restarting": "Restarting the gateway.",
+        "invalid": "Check this field: {field}",
+        "error": "The gateway refused the request.",
+        "tokens": "Client tokens",
+        "tokens_note": "A token lets another service use the gateway. Its value is shown once, when you create it.",
+        "token_name": "Name (letters, digits, - and _)",
+        "token_add": "Create token",
+        "token_once": "Copy it now, it will not be shown again:",
+        "token_revoked": "revoked",
+        "token_calls": "{n} paid calls this month",
+        "revoke": "Revoke"
       }
     },
     "journal": {
@@ -2980,7 +3018,7 @@
       "overdraft_n_one": "{count} account overdrawn ({names}): {amount} in total.",
       "overdraft_n_other": "{count} accounts overdrawn ({names}): {amount} in total.",
       "overdraft_prompt": "Finanza shows an overdraft on {names} ({amount}). Help me understand why and how to get back in credit.",
-      "ask_eri": "Ask ERI",
+      "ask_eri": "Ask {assistantName}",
       "zero_accounts_one": "{count} account at zero",
       "zero_accounts_other": "{count} accounts at zero",
       "overdraft_single": "{name} is overdrawn: {amount}."
@@ -3288,14 +3326,86 @@
       "view": {
         "day": "Day",
         "week": "Week",
+        "agenda": "Agenda",
         "month": "Month"
       },
+      "x_agenda_empty": "Nothing in the next 30 days.",
+      "x_busy": "Busy",
+      "x_free": "Free",
+      "x_show_as": "Show me as",
+      "x_when": "Availability and repeat",
+      "x_repeat": "Repeats",
+      "x_freq_none": "Does not repeat",
+      "x_freq_DAILY": "Every day",
+      "x_freq_WEEKLY": "Every week",
+      "x_freq_MONTHLY": "Every month",
+      "x_freq_YEARLY": "Every year",
+      "x_every": "Every (interval)",
+      "x_on_days": "On these days",
+      "x_until": "Until",
+      "x_count": "Or after this many times",
+      "x_wd_MO": "Mon",
+      "x_wd_TU": "Tue",
+      "x_wd_WE": "Wed",
+      "x_wd_TH": "Thu",
+      "x_wd_FR": "Fri",
+      "x_wd_SA": "Sat",
+      "x_wd_SU": "Sun",
+      "x_locked_hint": "Availability and repeat are set when an event is created.",
+      "x_derived": "from contacts",
+      "x_readonly": "read-only",
+      "x_ro_derived": "This comes from your contacts ({name}). Change the date on the contact’s card.",
+      "x_ro_calendar": "{name} is read-only here: it cannot be changed.",
+      "x_people": "People",
+      "x_guests": "Guests (email addresses)",
+      "x_guests_ph": "name@example.com, another@example.com",
+      "x_guests_hint": "Guests get an invitation by mail when you save. To note a person on the event without inviting them, link them below.",
+      "x_guests_bad": "Not an email address: {list}",
+      "x_linked": "Linked people",
+      "x_link_pick": "Link a person…",
+      "x_not_invited": "not invited",
+      "x_unlink": "Unlink {name}",
+      "x_linked_hint": "A linked person only appears on the event and in their contact page. Nothing is ever sent to them.",
+      "x_inv_none": "No invitations will be sent.",
+      "x_inv_linked_only": "{names} is only linked to the event.",
+      "x_inv_send_one": "An invitation will be sent to {count} guest when you save:",
+      "x_inv_send_other": "Invitations will be sent to {count} guests when you save:",
+      "x_inv_update_one": "An update will be sent to {count} guest when you save:",
+      "x_inv_update_other": "An update will be sent to {count} guests when you save:",
+      "x_inv_removed_one": "{count} removed guest will be told the event no longer includes them:",
+      "x_inv_removed_other": "{count} removed guests will be told the event no longer includes them:",
+      "x_inv_linked_also": "Linked, not invited: {names}.",
+      "x_save_send_one": "Save and invite {count} guest",
+      "x_save_send_other": "Save and invite {count} guests",
+      "x_move_guests_one": "This event has {count} guest. Moving it sends them an update. Move it?",
+      "x_move_guests_other": "This event has {count} guests. Moving it sends them an update. Move it?",
+      "x_move_hint": "Alt with the arrow keys moves it, Shift too resizes it.",
+      "x_moving": "Moving to {start}",
+      "x_panes": "Invitations and tasks",
+      "x_inbox": "Invitations by mail",
+      "x_inbox_hint": "Accepting adds the event to your calendar. Nothing is sent back to the organizer.",
+      "x_inbox_empty": "No invitations waiting.",
+      "x_inbox_btn_one": "Invitations ({count})",
+      "x_inbox_btn_other": "Invitations ({count})",
+      "x_inbox_invite": "invitation",
+      "x_inbox_cancel": "cancellation",
+      "x_inbox_from": "From {sender}",
+      "x_inbox_not_organizer": "The sender is not the organizer.",
+      "x_inbox_accept": "Add to calendar",
+      "x_inbox_accept_cancel": "Mark as cancelled",
+      "x_inbox_dismiss": "Dismiss",
+      "x_inbox_accepted": "Added to the calendar",
+      "x_inbox_dismissed": "Invitation dismissed",
+      "x_tasks": "Tasks",
+      "x_tasks_empty": "No open tasks.",
+      "x_task_done": "Mark “{title}” done",
+      "x_task_overdue": "overdue since {date}",
       "new_event_short": "Event",
       "booking": "Booking",
-      "eri_label": "Ask ERI or add in plain words",
+      "eri_label": "Ask {assistantName} or add in plain words",
       "eri_placeholder": "«Dentist Thursday at 3pm» or «what do I have on Friday?»",
       "eri_week": "Summarise the week",
-      "eri_send": "Send to ERI",
+      "eri_send": "Send to {assistantName}",
       "eri_prompt": "About my calendar: {text}",
       "eri_week_prompt": "Summarise my calendar for this week: busy days, free slots, what needs preparing.",
       "all_day_short": "All day",
@@ -3399,15 +3509,15 @@
       "unavailable": "Data unavailable",
       "untitled": "Untitled",
       "tasks_not_linked": "No task store linked to your profile: link Nextcloud (or your own Vikunja) under Profiles → Connected modules → Tasks.",
-      "card_brief": "ERI's brief",
+      "card_brief": "{assistantName}'s brief",
       "welcome": {
         "kicker": "First steps",
         "title": "Welcome to ERI",
-        "what": "ERI is your private assistant with a memory. It runs on your server: what you tell it, and what it learns from the services you connect, stays with you.",
+        "what": "{assistantName} is your private assistant with a memory. It runs on your server: what you tell it, and what it learns from the services you connect, stays with you.",
         "now_title": "Works now",
         "core": {
-          "chat": "Chat with ERI",
-          "memory": "Memories: ERI remembers what you tell it",
+          "chat": "Chat with {assistantName}",
+          "memory": "Memories: {assistantName} remembers what you tell it",
           "search": "Search across memories and documents"
         },
         "state": {
@@ -3431,7 +3541,7 @@
           "files": "needs Nextcloud"
         },
         "try_title": "Try it now",
-        "try_text": "Tell ERI something to remember, then ask about it, even in a new chat. This works with the core alone.",
+        "try_text": "Tell {assistantName} something to remember, then ask about it, even in a new chat. This works with the core alone.",
         "try_remember": "Remember that I prefer green tea to coffee",
         "try_recall": "What do I prefer to drink, tea or coffee?",
         "next_title": "Next steps",
@@ -3440,7 +3550,7 @@
           "connect_btn": "Connected modules",
           "app": "Pair the phone app by scanning a QR code.",
           "app_btn": "Link the app",
-          "cli": "Use ERI from a terminal: install the ERI CLI and sign in with a token from «Link the app».",
+          "cli": "Use {assistantName} from a terminal: install the ERI CLI and sign in with a token from «Link the app».",
           "cli_btn": "Get a token"
         },
         "dismiss": "Got it, hide this",
@@ -3449,7 +3559,7 @@
         "firstrun": {
           "kicker": "A new start",
           "title": "Your brain is empty",
-          "text": "ERI knows nothing about you yet. The fastest way to start is to bring what another assistant already knows: ChatGPT, Claude, Gemini… You check every fact before it is saved.",
+          "text": "{assistantName} knows nothing about you yet. The fastest way to start is to bring what another assistant already knows: ChatGPT, Claude, Gemini… You check every fact before it is saved.",
           "import": "Import from another assistant",
           "later": "Not now",
           "interview": "Get to know each other (7 minutes)"
@@ -3633,7 +3743,7 @@
       "pim_commitments": "Open commitments",
       "pim_cm_add": "Add a commitment",
       "pim_cm_empty": "Nothing is open between you.",
-      "pim_cm_proposed_hint": "ERI noticed these. They only count once you confirm them.",
+      "pim_cm_proposed_hint": "{assistantName} noticed these. They only count once you confirm them.",
       "pim_cm_mine": "I owe",
       "pim_cm_theirs": "Owed to me",
       "pim_cm_done": "Done",
@@ -3916,7 +4026,7 @@
         "split_done_other": "{count} memories reassigned"
       },
       "add_short": "Memory",
-      "synth": "Synthesise with ERI",
+      "synth": "Synthesise with {assistantName}",
       "synth_prompt_l3": "Synthesise my persona (level L3) from my memories.",
       "synth_prompt_l2": "Synthesise the scenarios (level L2) from my memories, by category.",
       "nocat_short": "no category",
@@ -3925,7 +4035,7 @@
       "prov": {
         "document": "from the document «{title}»",
         "document_page": "from the document «{title}» p. {page}",
-        "chat_assistant": "from a chat · ERI said it",
+        "chat_assistant": "from a chat · {assistantName} said it",
         "chat_person": "from a chat · you said it",
         "chat_unknown": "from a chat",
         "stated": "said by you",
@@ -3962,7 +4072,7 @@
         "summary_other": "{count} memories",
         "conflicts_one": "{count} in conflict with a document",
         "conflicts_other": "{count} in conflict with a document",
-        "intro": "Memories that conflict with a document, facts taken from a chat that nobody confirmed, and facts imported from another assistant. Confirm, correct, mark as old or delete them: confirmed ones weigh more when ERI answers."
+        "intro": "Memories that conflict with a document, facts taken from a chat that nobody confirmed, and facts imported from another assistant. Confirm, correct, mark as old or delete them: confirmed ones weigh more when {assistantName} answers."
       },
       "outdated": "Old: it was true once",
       "outdated_done": "Marked as old: it no longer counts",
@@ -4068,8 +4178,8 @@
       "error": "Error: {message}",
       "back": "Notes",
       "brief_title": "In short",
-      "brief_body": "ERI reads the note and writes its gist in the ERI panel.",
-      "brief_go": "Summarise with ERI",
+      "brief_body": "{assistantName} reads the note and writes its gist in the {assistantName} panel.",
+      "brief_go": "Summarise with {assistantName}",
       "brief_prompt": "Briefly summarise the wiki note «{title}» (SiYuan, id {id}): the key points, in a few lines.",
       "unavailable": "The wiki is not available.",
       "siyuan_legacy": "SiYuan (legacy)"
@@ -4493,7 +4603,7 @@
         "badge": "Image"
       },
       "reason": "Reason",
-      "reason_hint": "Thinks before answering (slower). Applies to whoever answers this chat, ERI or an agent, and is remembered for the conversation",
+      "reason_hint": "Thinks before answering (slower). Applies to whoever answers this chat, {assistantName} or an agent, and is remembered for the conversation",
       "reason_on": "on",
       "reason_off": "off",
       "reason_select": {
@@ -4529,7 +4639,7 @@
         "limit": "Download limit",
         "limit_n": "{n} view(s)",
         "limit_none": "none",
-        "change_hint": "To change the files, the expiry, the password or the limit, tell ERI in chat: it shows a new preview.",
+        "change_hint": "To change the files, the expiry, the password or the limit, tell {assistantName} in chat: it shows a new preview.",
         "approve": "Approve and create the link",
         "cancel": "Cancel",
         "source": {
@@ -4546,7 +4656,7 @@
         "select_failed": "Could not save your selection: try again.",
         "password_typed": "yes (typed by you)",
         "account": "Account",
-        "account_eri": "ERI's shared account",
+        "account_eri": "{assistantName}'s shared account",
         "account_me": "your own Pingvin account",
         "result": {
           "title": "Your link is ready",
@@ -4555,7 +4665,7 @@
           "copy": "Copy",
           "copied": "Copied",
           "hint": "Anyone with the link can download for {n} day(s). Send the password by another channel than the link.",
-          "gone": "The link and password are shown only once. Ask ERI to list your links to see the link again."
+          "gone": "The link and password are shown only once. Ask {assistantName} to list your links to see the link again."
         }
       },
       "cat": {
@@ -4672,7 +4782,7 @@
           "model_unavailable": "this model is not available right now. Pick another one in the model selector.",
           "not_found": "the item no longer exists (deleted or moved). Reload the list.",
           "space_forbidden": "you are not a member of that space, or you cannot reach that project. Pick a project of one of your own spaces.",
-          "turn_running": "ERI is still answering in this chat. Wait for the answer to finish, then move it.",
+          "turn_running": "{assistantName} is still answering in this chat. Wait for the answer to finish, then move it.",
           "move_blocked": "this chat still has work tied to its current space (an approval, a background job, a follow-up or a schedule). Finish or remove it, then move the chat.",
           "move_unsupported": "this kind of chat cannot change space (shared folders, shared accounts, ERI Code and secretary chats stay where they are).",
           "project_unavailable": "that project is not available: it was deleted or you cannot reach it. Pick another one.",
@@ -5065,7 +5175,7 @@
       "filters_clear": "Clear the filters",
       "agent_filter": {
         "archived": "archived",
-        "roster_failed": "The agent list could not be loaded, so only ERI and your current choice are shown. Check your connection or the VPN.",
+        "roster_failed": "The agent list could not be loaded, so only {assistantName} and your current choice are shown. Check your connection or the VPN.",
         "empty": "No chats with {names} yet.",
         "empty_search": "No chats with {names} match “{q}”.",
         "show_all": "Show all agents",
@@ -5337,7 +5447,7 @@
             "state_offline": "offline",
             "mode": "Permissions",
             "stop": "Stop",
-            "asks": "ERI asks to run this",
+            "asks": "{assistantName} asks to run this",
             "expires": "expires in {s} s",
             "allow": "Yes",
             "allow_session": "Yes for this session",
@@ -5360,7 +5470,7 @@
           "tool": "tool",
           "result": "result",
           "error": "Could not load the terminal session.",
-          "note": "This session runs in the eri CLI on your machine. ERI shows it read-only."
+          "note": "This session runs in the eri CLI on your machine. {assistantName} shows it read-only."
         },
         "parked": "Workspace archived to free space: it will be restored with the next message (the branch is kept).",
         "resume_hint": "The last run did not finish: «Resume» picks it up where it stopped.",
@@ -5575,7 +5685,7 @@
         "first_message_help": "Leave it empty to enter the session with the environment ready and write it there.",
         "open_session": "Open session",
         "first_message_hint": "What should we do in this project?",
-        "ready": "Environment ready ({where}). Write the first message: what should ERI do in this project?",
+        "ready": "Environment ready ({where}). Write the first message: what should {assistantName} do in this project?",
         "work_no_projects": "No folder here holds the primary repository of one of your projects.",
         "vis_project_help": "Every member with ERI Code in the project sees it and can continue it.",
         "vis_private_help": "Only you see it; it writes nothing in the project's journal.",
@@ -5920,7 +6030,7 @@
           "expired": "Expired: nothing was run",
           "cancelled": "Cancelled"
         },
-        "image": "The page, with the element ERI will use outlined",
+        "image": "The page, with the element {assistantName} will use outlined",
         "remember_phone": "On the phone you can also choose «{what}».",
         "confirm": {
           "title": "Confirm this decision",
@@ -6110,7 +6220,7 @@
         "templates_hint": "Ready-made instructions to adapt: nothing is saved until you press Save.",
         "use_template": "Use",
         "presets": "Packaged agents",
-        "presets_hint": "ERI's own agents, in the same JSON format you export and import.",
+        "presets_hint": "{assistantName}'s own agents, in the same JSON format you export and import.",
         "presets_empty": "No packaged agents on this server.",
         "sub": {
           "agents": "Agents",
@@ -6173,11 +6283,11 @@
           "g_tools": "Tools ({n} of {total})",
           "extra": "Also allowed (patterns or sources not connected):",
           "trusted": "runs without approval",
-          "approval_hint": "Server-wide: applies to every agent and to ERI.",
-          "summary": "What it is for (for ERI)",
-          "summary_hint": "One short line: ERI reads it to know when to ask this agent. Empty: the first sentence of the description.",
-          "keywords": "Keywords (for ERI)",
-          "keywords_hint": "Comma-separated words or phrases: when a message contains one, ERI is reminded of this agent. A final * matches the start of a word (recip* → recipes).",
+          "approval_hint": "Server-wide: applies to every agent and to {assistantName}.",
+          "summary": "What it is for (for {assistantName})",
+          "summary_hint": "One short line: {assistantName} reads it to know when to ask this agent. Empty: the first sentence of the description.",
+          "keywords": "Keywords (for {assistantName})",
+          "keywords_hint": "Comma-separated words or phrases: when a message contains one, {assistantName} is reminded of this agent. A final * matches the start of a word (recip* → recipes).",
           "lang": "Agent language",
           "lang_hint": "Installed with several languages: switches name, description, instructions and starters (a new version; unsaved changes are lost).",
           "lang_confirm": "Switch the agent to {lang}? Name, description, instructions and starters are replaced (you can go back from the versions).",
@@ -6204,7 +6314,7 @@
           "conv_title": "Studio test · {name}"
         },
         "src": {
-          "lead": "The servers whose tools your agents can use: ERI's own agents, home services, remote MCP servers.",
+          "lead": "The servers whose tools your agents can use: {assistantName}'s own agents, home services, remote MCP servers.",
           "connected": "Connected",
           "add": "Add",
           "added": "added",
@@ -6218,7 +6328,7 @@
           "test_discover": "Test and discover tools",
           "missing": "Fill in: {list}",
           "group": {
-            "eri": "ERI's agents",
+            "eri": "{assistantName}'s agents",
             "home": "Home and self-hosted",
             "remote": "Remote MCP servers",
             "custom": "Anything else"
@@ -6241,7 +6351,7 @@
           "configured_in_links": "Configured in Links"
         },
         "sk": {
-          "lead": "Skills are text-only guidance that changes how ERI answers you. «Always on»: the full text is always in ERI's instructions. «On request»: ERI sees the name and description and reads the text when a request needs it. «Catalog»: ERI sees nothing of it until you ask it to use the skill («use the … skill»); then it finds it, reads it and follows it for the rest of the conversation. A skill never gives ERI tools or permissions.",
+          "lead": "Skills are text-only guidance that changes how {assistantName} answers you. «Always on»: the full text is always in {assistantName}'s instructions. «On request»: {assistantName} sees the name and description and reads the text when a request needs it. «Catalog»: {assistantName} sees nothing of it until you ask it to use the skill («use the … skill»); then it finds it, reads it and follows it for the rest of the conversation. A skill never gives {assistantName} tools or permissions.",
           "new": "New skill",
           "read": "Read",
           "reset": "Default",
@@ -6259,7 +6369,7 @@
           "err_body": "Write the skill's text.",
           "err_long": "Too long to be always on: choose «On request».",
           "origin": {
-            "builtin": "ERI's skills",
+            "builtin": "{assistantName}'s skills",
             "shared": "Of this installation",
             "personal": "My skills"
           },
@@ -6280,28 +6390,28 @@
           "f": {
             "name": "Name",
             "description": "Description",
-            "description_hint": "One line: when the skill applies. With «On request» it is all ERI sees until it reads the text.",
+            "description_hint": "One line: when the skill applies. With «On request» it is all {assistantName} sees until it reads the text.",
             "mode_hint": "Always on costs a little context in every answer; on request costs one step when used.",
             "body": "Text (Markdown)",
-            "body_hint": "Guidance for ERI, as in a SKILL.md. Text only: nothing in it is ever run."
+            "body_hint": "Guidance for {assistantName}, as in a SKILL.md. Text only: nothing in it is ever run."
           },
           "imp": {
             "open": "Import from URL",
             "title": "Import a skill",
             "url": "Address",
-            "url_hint": "A GitHub repository or folder with a SKILL.md, or the raw SKILL.md. From a GitHub folder the text files next to the SKILL.md (references, schemas, scripts) come too, as data: ERI never runs them.",
+            "url_hint": "A GitHub repository or folder with a SKILL.md, or the raw SKILL.md. From a GitHub folder the text files next to the SKILL.md (references, schemas, scripts) come too, as data: {assistantName} never runs them.",
             "preview": "Preview",
-            "review": "Read the text before adding it: it becomes guidance for ERI.",
+            "review": "Read the text before adding it: it becomes guidance for {assistantName}.",
             "enable_now": "Turn it on now",
             "add": "Add skill",
-            "note_scripts": "The skill mentions scripts or commands: they are not downloaded and ERI never runs them.",
+            "note_scripts": "The skill mentions scripts or commands: they are not downloaded and {assistantName} never runs them.",
             "note_tools": "The skill asks for tools («allowed-tools»): ignored, a skill grants nothing.",
             "note_licence": "No licence found: keep it for yourself and check the author's terms.",
             "check": "Check for updates",
             "up_to_date": "No changes at the source.",
             "apply": "Update to this text",
             "url_placeholder": "https://github.com/owner/repo",
-            "note_files": "The skill bundles files (listed below): they are stored as text, read them before adding it. ERI never runs them; in ERI Code they sit next to the SKILL.md in the session's sandbox.",
+            "note_files": "The skill bundles files (listed below): they are stored as text, read them before adding it. {assistantName} never runs them; in ERI Code they sit next to the SKILL.md in the session's sandbox.",
             "note_files_skipped": "Some files of the folder are not taken (binaries, links, too large or too many): see the list.",
             "note_files_unavailable": "The folder's files could not be listed: only the text is imported."
           },
@@ -6314,7 +6424,7 @@
             "filter_hint": "Words that must appear in the skill's path: to browse a huge collection one piece at a time.",
             "found": "{n} skills found",
             "truncated": "The collection has {n}: these are the first {max}. Use the filter or a subfolder for the others.",
-            "review": "Check what you tick: each skill becomes guidance for ERI. Flagged ones (risky, non-commercial, hidden characters, curl | sh commands, duplicates) start unticked.",
+            "review": "Check what you tick: each skill becomes guidance for {assistantName}. Flagged ones (risky, non-commercial, hidden characters, curl | sh commands, duplicates) start unticked.",
             "ticked": "{n} ticked · about {tokens} tokens if you use them all (in the catalog they cost nothing until you ask)",
             "tick_all": "Tick all",
             "tick_none": "None",
@@ -6325,7 +6435,7 @@
             "error": "cannot import ({code})",
             "excerpt": "Start of the text",
             "mode_suggested": "The hub's suggestion (otherwise Catalog)",
-            "mode_hint": "Catalog: no cost in the prompt, ERI uses it when you ask for it by name. «Always on» is chosen later, skill by skill.",
+            "mode_hint": "Catalog: no cost in the prompt, {assistantName} uses it when you ask for it by name. «Always on» is chosen later, skill by skill.",
             "add": "Add {n} skills",
             "done": "{n} skills added, {skipped} skipped",
             "err_none": "Tick at least one skill.",
@@ -6368,21 +6478,21 @@
             "work": "Work spaces only",
             "everywhere": "Everywhere",
             "default_label": "New skills of mine apply in",
-            "hint": "A personal skill never reaches ERI in a work space; a work skill never in Personal."
+            "hint": "A personal skill never reaches {assistantName} in a work space; a work skill never in Personal."
           },
           "target": {
             "label": "For",
-            "chat": "ERI",
+            "chat": "{assistantName}",
             "code": "ERI Code",
-            "both": "ERI and ERI Code",
+            "both": "{assistantName} and ERI Code",
             "show": "Show",
             "all": "All"
           },
           "learn": {
-            "title": "Procedures ERI learned",
-            "lead": "ERI saves on its own how to do a task that comes back: after a multi-step job that worked, when you correct it («no, do it like this»), when a «Not right» diagnosis finds a better way of working, or when you ask it to («remember how to do it»). They are short procedures, not facts: facts stay in the memories. ERI sees only the name and description (from the next day) and reads the text when needed. You can read, edit or turn them off, or undo ERI's last change.",
-            "toggle": "ERI saves procedures on its own",
-            "empty": "ERI has not learned any procedure yet.",
+            "title": "Procedures {assistantName} learned",
+            "lead": "{assistantName} saves on its own how to do a task that comes back: after a multi-step job that worked, when you correct it («no, do it like this»), when a «Not right» diagnosis finds a better way of working, or when you ask it to («remember how to do it»). They are short procedures, not facts: facts stay in the memories. {assistantName} sees only the name and description (from the next day) and reads the text when needed. You can read, edit or turn them off, or undo {assistantName}'s last change.",
+            "toggle": "{assistantName} saves procedures on its own",
+            "empty": "{assistantName} has not learned any procedure yet.",
             "why": {
               "task": "from a job that worked",
               "correction": "from your correction",
@@ -6396,16 +6506,16 @@
             "contested": "to review: answers marked «Not right»",
             "never_used": "Not used yet",
             "used": "Used {n} times, last on {date}",
-            "undo": "Undo ERI's last change",
-            "undo_confirm": "Put «{name}» back to the text before ERI's change?",
-            "undo_confirm_delete": "ERI just created «{name}»: undoing deletes it. Go ahead?",
+            "undo": "Undo {assistantName}'s last change",
+            "undo_confirm": "Put «{name}» back to the text before {assistantName}'s change?",
+            "undo_confirm_delete": "{assistantName} just created «{name}»: undoing deletes it. Go ahead?",
             "undone": "Undone",
             "export_mine": "Export my skills",
             "export_learned": "Export the procedures",
             "versions": "Versions",
             "version_line": "v{n} · {who} · {reason} · {date}",
             "current": "current",
-            "by_eri": "ERI",
+            "by_eri": "{assistantName}",
             "by_you": "you",
             "revert": "Restore",
             "revert_confirm": "Restore version {n}? The current text stays among the versions.",
@@ -6421,20 +6531,20 @@
               "import": "imported"
             },
             "note": {
-              "hermes_tools": "It names another assistant's tools (e.g. skill_view, terminal): ERI has different ones. Fix the steps before turning it on.",
+              "hermes_tools": "It names another assistant's tools (e.g. skill_view, terminal): {assistantName} has different ones. Fix the steps before turning it on.",
               "unused": "The other assistant never used it.",
-              "long": "Longer than an ERI procedure (4000 characters): consider shortening it."
+              "long": "Longer than an {assistantName} procedure (4000 characters): consider shortening it."
             }
           },
           "hub": {
             "title": "The Hub",
-            "lead": "ERI knows the public Hub exists. When a task is hard it can look for a ready-made skill or agent and offer it to you. It installs nothing: you decide on a card (Approve / Deny), and the scripts a skill bundles stay off.",
-            "toggle": "ERI may suggest skills and agents from the Hub"
+            "lead": "{assistantName} knows the public Hub exists. When a task is hard it can look for a ready-made skill or agent and offer it to you. It installs nothing: you decide on a card (Approve / Deny), and the scripts a skill bundles stay off.",
+            "toggle": "{assistantName} may suggest skills and agents from the Hub"
           },
           "files": {
             "title": "Bundled files",
             "summary": "{n} files · {size}",
-            "hint": "Text stored with the skill. In ERI Code they sit next to the SKILL.md; in chat ERI can read one when the skill refers to it. Scripts run only in ERI Code and QuERI, and only once you allow them.",
+            "hint": "Text stored with the skill. In ERI Code they sit next to the SKILL.md; in chat {assistantName} can read one when the skill refers to it. Scripts run only in ERI Code and QuERI, and only once you allow them.",
             "skipped_title": "Not taken",
             "open": "Show",
             "loading": "Loading…",
@@ -6921,7 +7031,7 @@
         "loading": "Loading…",
         "note_label": "What is wrong? (optional, one line)",
         "note_placeholder": "E.g.: the value is not the document's",
-        "intro": "ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat, it also opens a ticket. You get a notification when it is ready.",
+        "intro": "{assistantName} re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat, it also opens a ticket. You get a notification when it is ready.",
         "send": "Send",
         "pending": "Analysing: you get a notification when the diagnosis is ready.",
         "failed": "The diagnosis failed.",
@@ -7009,25 +7119,25 @@
         "steps_so_far_other": "{count} steps so far"
       },
       "browser": {
-        "label": "ERI's browser",
+        "label": "{assistantName}'s browser",
         "open": "Watch the browser",
         "address": "Address",
         "go": "Go",
-        "picture": "The page in ERI's browser: click to interact",
+        "picture": "The page in {assistantName}'s browser: click to interact",
         "type": "Type into the selected field…",
         "hide": "Hide (password)",
         "send": "Type",
         "up": "Scroll up",
         "down": "Scroll down",
         "back": "Back",
-        "state_you": "You are controlling the browser: ERI waits.",
-        "state_eri": "ERI is controlling the browser. Click or type to take over.",
+        "state_you": "You are controlling the browser: {assistantName} waits.",
+        "state_eri": "{assistantName} is controlling the browser. Click or type to take over.",
         "take": "Take control",
-        "give_back": "Hand back to ERI",
+        "give_back": "Hand back to {assistantName}",
         "save_login": "Save login",
         "close_browser": "Close browser",
         "done": "Done",
-        "privacy": "What you type here goes only to the browser: ERI does not see it. «Save login» keeps this site's login (encrypted) for next time; using it again asks your approval.",
+        "privacy": "What you type here goes only to the browser: {assistantName} does not see it. «Save login» keeps this site's login (encrypted) for next time; using it again asks your approval.",
         "login_saved": "Login to {site} saved.",
         "key": {
           "Enter": "Enter",
@@ -7103,7 +7213,7 @@
         },
         "err": {
           "generic": "Could not do that: {message}",
-          "gone": "This draft is no longer available. Ask ERI to prepare it again.",
+          "gone": "This draft is no longer available. Ask {assistantName} to prepare it again.",
           "rate": "Too many messages in a short time. Try again in a minute.",
           "person": "Only you can send from your mailbox, signed in.",
           "mailbox": "That mailbox is not yours.",
@@ -7116,7 +7226,7 @@
           "pending": "Finish or remove the address you typed: {address}",
           "attach_size": "The attachments are over the size limit. Remove one.",
           "attach_count": "Too many attachments. Remove one.",
-          "attach_gone": "A file is no longer available. Remove it, or ask ERI to attach it again.",
+          "attach_gone": "A file is no longer available. Remove it, or ask {assistantName} to attach it again.",
           "attach_gate": "Attachments cannot be sent right now. Remove them to send the message without.",
           "attach_failed": "The attachments could not be checked. Nothing was sent."
         },
@@ -7136,14 +7246,14 @@
             "nextcloud": "Nextcloud",
             "attachment": "attached to this chat",
             "paperless": "Paperless",
-            "artifact": "made by ERI",
+            "artifact": "made by {assistantName}",
             "other": "file"
           },
           "problem": {
             "gone": "No longer available",
             "changed": "Changed since the preview",
             "blocked": "Blocked by the safety scan",
-            "nobrain": "Marked private: ERI does not send it",
+            "nobrain": "Marked private: {assistantName} does not send it",
             "unreadable": "Cannot be read",
             "too_large": "Too big"
           }
@@ -7292,7 +7402,7 @@
         "open": "Open the board"
       },
       "voice": {
-        "start": "Start a voice chat with ERI"
+        "start": "Start a voice chat with {assistantName}"
       },
       "plus": {
         "label": "Add"
@@ -7307,7 +7417,7 @@
         "group_api": "Cloud API",
         "more": "More models",
         "more_count": "{count} API models",
-        "api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.",
+        "api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, {assistantName} asks you to confirm.",
         "space_note": "In this work project, cloud models use only the work space's own API keys, not your personal ones.",
         "effort_stale": "«{wanted}» is not available on this model: using «{used}».",
         "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.",
@@ -7383,18 +7493,18 @@
           "cancelled": "Cancelled.",
           "expired": "This card expired. Ask again.",
           "readonly": "Only the administrator can set this up. Ask them.",
-          "stored": "Password saved. ERI does not see it.",
+          "stored": "Password saved. {assistantName} does not see it.",
           "shown": "Link created."
         }
       },
       "setup": {
         "title": "Setup chat",
-        "intro": "Tell ERI what to connect. Nothing in this chat is saved.",
+        "intro": "Tell {assistantName} what to connect. Nothing in this chat is saved.",
         "not_saved": "This chat is not saved. Closing it clears it.",
         "placeholder": "e.g. connect Paperless at https://…",
         "send": "Send",
         "end": "End and clear",
-        "no_keys": "Never type a key here: ERI will show a secure card for it.",
+        "no_keys": "Never type a key here: {assistantName} will show a secure card for it.",
         "error": "Something went wrong. Try again.",
         "unavailable": "The setup chat is not available on this server.",
         "cards_off": "Secure cards are not enabled on this server: ask the administrator.",
@@ -7672,7 +7782,7 @@
         },
         "nextcloud_folder": {
           "title": "Nextcloud folder",
-          "hint": "ERI searches and reads here when you talk about the project. A linked folder, no copies.",
+          "hint": "{assistantName} searches and reads here when you talk about the project. A linked folder, no copies.",
           "placeholder": "/Work/Acme",
           "input": "Nextcloud folder path",
           "none": "No folder linked yet"
@@ -8195,7 +8305,7 @@
       "gallery_title": "Choose a template",
       "gallery_hint": "Ready-made crews from the ERI Hub. Pick one, then choose the installed agent for each role.",
       "src": {
-        "eri": "ERI",
+        "eri": "{assistantName}",
         "validated": "Validated",
         "community": "Community"
       },
@@ -8238,8 +8348,8 @@
         "host": "Hosted"
       },
       "depth_hint": {
-        "connect": "ERI can read this mailbox here; it cannot change anything in it",
-        "organize": "ERI may organise this mailbox from here (archive, star, trash); you can undo each action"
+        "connect": "{assistantName} can read this mailbox here; it cannot change anything in it",
+        "organize": "{assistantName} may organise this mailbox from here (archive, star, trash); you can undo each action"
       },
       "aud": {
         "only_you": "Only you",
@@ -8412,7 +8522,7 @@
         "save_limits": "Save the limits",
         "saved": "Saved.",
         "export": "Your own copy as a file",
-        "export_hint": "A file for you only, kept for 24 hours. A full copy exports as mbox; the index exports its list as NDJSON.",
+        "export_hint": "A file for you only, kept for an hour and deleted once you have downloaded it. A full copy exports as mbox; the index exports its list as NDJSON.",
         "export_format": "Format",
         "fmt": {
           "mbox": "mbox (messages)",
@@ -8462,7 +8572,7 @@
         "why": {
           "unsupported": "This mailbox cannot be organised from here.",
           "operator": "Organising mail from ERI is switched off on this server.",
-          "off": "Turn on «let ERI organise this mailbox» to archive, star or trash from here."
+          "off": "Turn on «let {assistantName} organise this mailbox» to archive, star or trash from here."
         },
         "error": {
           "generic": "That did not work. Try again in a moment.",
@@ -8918,7 +9028,7 @@
       "link_copied": "Copied",
       "link_copy_failed": "Could not copy: select the text and copy it by hand.",
       "link_unscanned": "Not scanned for viruses",
-      "link_unscanned_explain": "The virus scanner could not be used, so this link was made without a scan. The person who opens the link sees this label too.",
+      "link_unscanned_explain": "At least one file could not be scanned for viruses (it is too big for the scanner, or the scan is switched off on this server), so this link was made without a full scan. The person who opens the link sees which files were not scanned.",
       "link_scan_clean": "Scanned for viruses: clean",
       "link_days_one": "{n} day",
       "link_days_other": "{n} days",
@@ -8978,6 +9088,8 @@
       "link_err_quota": "There are too many active links, or too much data in them. Revoke one and try again.",
       "link_err_changed": "A file changed while the link was being made. Try again.",
       "link_err_blocked": "The virus scan refused a file, so no link was made.",
+      "link_err_scan_unavailable": "The virus scan is not available, so no link was made. Try again later, or ask the administrator of this server.",
+      "link_err_unscanned": "A file is too big to be scanned for viruses, so no link was made.",
       "link_err_bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
       "link_err_too_big": "This selection is too big or has too many files for one link.",
       "link_err_forbidden": "Only a person who manages this space can make a public link.",
@@ -9064,7 +9176,7 @@
       "unlocks": "ERI Chef: recipes, menus and shopping list in chat."
     },
     "email": {
-      "unlocks": "ERI reads and sorts your mail and answers questions about it."
+      "unlocks": "{assistantName} reads and sorts your mail and answers questions about it."
     },
     "home_assistant": {
       "unlocks": "Lights, climate, sensors and cameras from chat and by voice."
@@ -9177,7 +9289,7 @@
     },
     "note": {
       "title": "Notes",
-      "subtitle": "ERI's notes, the same as the ERI Note app"
+      "subtitle": "{assistantName}'s notes, the same as the ERI Note app"
     },
     "task": {
       "title": "Tasks",
@@ -9228,7 +9340,7 @@
       "subtitle": "Who can read whose memories — people, groups, agents"
     },
     "eri": {
-      "title": "ERI",
+      "title": "{assistantName}",
       "subtitle": "Your assistant"
     },
     "lavoro": {
@@ -9252,7 +9364,7 @@
     "local": "local",
     "close": "Close the dock",
     "conversation": "Conversation with the assistant",
-    "placeholder": "Write to ERI…",
+    "placeholder": "Write to {assistantName}…",
     "send": "Send",
     "thinking": "thinking…",
     "empty_answer": "The model reasoned but produced no answer. Try rephrasing the question.",
@@ -9276,7 +9388,7 @@
     "hello": "Hi, I'm {name}.",
     "blurb": "Memories, documents, calendar and the web. Ask me about this page.",
     "blurb_work": "Work space: I see the work memories, documents and sessions only.",
-    "voice": "Talk to ERI",
+    "voice": "Talk to {assistantName}",
     "blurb_page": "Memories, documents, calendar and the web. Tap the orb or write."
   },
   "work": {
@@ -9495,20 +9607,20 @@
     },
     "eri": {
       "plan": "Prepare a plan",
-      "work": "Let ERI work on it",
+      "work": "Let {assistantName} work on it",
       "open": "Open session",
       "execute": "Run the plan",
-      "hint": "A plan first (read-only, you approve it), or ERI works right away in its ERI Code session.",
-      "plan_started": "ERI is preparing a plan",
-      "work_started": "ERI is on it",
+      "hint": "A plan first (read-only, you approve it), or {assistantName} works right away in its ERI Code session.",
+      "plan_started": "{assistantName} is preparing a plan",
+      "work_started": "{assistantName} is on it",
       "executed": "The plan is running",
       "close_pr_prompt": "Close with the PR of {repo} that solves it: its number or link (empty = without a PR)",
       "close_pr_bad": "A number (12) or the link of the PR",
       "state": {
-        "plan_ready": "ERI's plan is ready: run it, or open the session to review it",
-        "planning": "ERI is preparing a plan",
-        "working": "ERI is working on it",
-        "idle": "ERI worked on this ticket: its session is still open"
+        "plan_ready": "{assistantName}'s plan is ready: run it, or open the session to review it",
+        "planning": "{assistantName} is preparing a plan",
+        "working": "{assistantName} is working on it",
+        "idle": "{assistantName} worked on this ticket: its session is still open"
       },
       "reason": {
         "closed": "The ticket is closed",
@@ -9516,7 +9628,7 @@
         "not_configured": "ERI Code is not configured on this server",
         "no_code_permission": "You cannot use ERI Code in this project",
         "client": "ERI Code is not enabled for this client",
-        "no_repo": "ERI needs a repository: the project has none",
+        "no_repo": "{assistantName} needs a repository: the project has none",
         "no_checkout": "The repository is neither on the server nor reachable through a connection of the space",
         "unavailable": "ERI Code is not answering right now"
       }
@@ -9579,7 +9691,7 @@
   },
   "live": {
     "open": "Live",
-    "open_title": "Show what ERI uses while it answers (Live Brain View)",
+    "open_title": "Show what {assistantName} uses while it answers (Live Brain View)",
     "controls_label": "Live Brain View",
     "source_label": "Source",
     "src_live": "Live",
@@ -9592,7 +9704,7 @@
     "badge_demo": "SYNTHETIC DATA - DEMO",
     "status_demo": "Scripted demo on a synthetic graph",
     "status_connecting": "Connecting...",
-    "status_live": "Live: waiting for ERI",
+    "status_live": "Live: waiting for {assistantName}",
     "status_reconnecting": "Reconnecting...",
     "status_off": "Live view is off on this server",
     "status_unreachable": "Live view unreachable",
@@ -9669,9 +9781,9 @@
       "error": "Could not save the choice. You can set it later in Settings → Chat."
     },
     "memories": {
-      "lead": "Upload the export of another assistant (ChatGPT, Claude, Google). ERI builds its own memories from everything you bring, and you check them before they are saved.",
+      "lead": "Upload the export of another assistant (ChatGPT, Claude, Google). {assistantName} builds its own memories from everything you bring, and you check them before they are saved.",
       "paste": "Or paste the answer of an assistant",
-      "background": "This runs in the background: you can go on and use ERI while it works."
+      "background": "This runs in the background: you can go on and use {assistantName} while it works."
     },
     "connect": {
       "calendar": "Calendar",
@@ -9732,7 +9844,7 @@
       },
       "me-notifications": {
         "title": "Notifications & proactive",
-        "sub": "What ERI does by itself, quiet hours"
+        "sub": "What {assistantName} does by itself, quiet hours"
       },
       "me-devices": {
         "title": "App & devices",
@@ -9799,7 +9911,7 @@
         "keywords": "api key openai anthropic claude cloud byok own models"
       },
       "proactive": {
-        "title": "What ERI does by itself",
+        "title": "What {assistantName} does by itself",
         "sub": "Sources, budget, quiet hours, digest",
         "keywords": "notifications briefing digest quiet hours budget sources automatic alerts"
       },
@@ -9884,7 +9996,7 @@
       },
       "setup": {
         "title": "Setup chat",
-        "sub": "Configure ERI by talking; nothing is saved",
+        "sub": "Configure {assistantName} by talking; nothing is saved",
         "keywords": "assistant chat configure talk wizard"
       },
       "safety": {
@@ -9941,7 +10053,7 @@
       "blocked": "Blocked by the browser"
     },
     "state": {
-      "on": "This device gets a notification when a long task finishes, an approval is waiting, something needs you or an agent has a proposal. Each one only says that ERI has something for you; what it is shows after you open it.",
+      "on": "This device gets a notification when a long task finishes, an approval is waiting, something needs you or an agent has a proposal. Each one only says that {assistantName} has something for you; what it is shows after you open it.",
       "off": "Turn on to get a notification on this device when a long task finishes, an approval is waiting, something needs you or an agent has a proposal.",
       "blocked": "The browser is blocking notifications for this site, so ERI cannot ask again. Allow them in the browser's settings for this site (Safari: Safari menu > Settings for This Website > Notifications; Chrome and Edge: the lock icon next to the address, then Notifications), then press «Check again».",
       "server_off": "Web notifications are not set up on this server. An administrator has to turn them on (WEBPUSH_ENABLED and the VAPID keys); until then ERI only notifies the phone apps.",
@@ -9957,7 +10069,7 @@
       "recheck": "Check again",
       "test": "Send a test"
     },
-    "privacy": "Notifications never contain your messages or task names: they say that ERI has something for you and open the chat.",
+    "privacy": "Notifications never contain your messages or task names: they say that {assistantName} has something for you and open the chat.",
     "test_sent": "Test sent. It should appear in a few seconds.",
     "err": {
       "permission": "Notifications were not allowed, so nothing was turned on. If you pressed Block, allow them in the browser's settings for this site and try again.",
@@ -9972,17 +10084,17 @@
       "unknown": "Something went wrong turning notifications on or off: {message}"
     },
     "push": {
-      "task": "ERI finished a task",
-      "approval": "ERI is waiting for your approval",
+      "task": "{assistantName} finished a task",
+      "approval": "{assistantName} is waiting for your approval",
       "needs_you": "Something needs you",
       "proposal": "An agent has a proposal",
-      "reminder": "A reminder from ERI",
+      "reminder": "A reminder from {assistantName}",
       "briefing": "Your briefing is ready",
-      "alert": "An ERI alert",
-      "message": "ERI has a message for you",
+      "alert": "An {assistantName} alert",
+      "message": "{assistantName} has a message for you",
       "test": "Notifications are working",
-      "generic": "ERI has something for you",
-      "body": "Open ERI to see the details."
+      "generic": "{assistantName} has something for you",
+      "body": "Open {assistantName} to see the details."
     }
   },
   "voice": {
@@ -10008,8 +10120,8 @@
       "blocked_by": "Blocked by {keys}"
     },
     "executor": {
-      "assigned": "ERI",
-      "linked": "ERI · session"
+      "assigned": "{assistantName}",
+      "linked": "{assistantName} · session"
     },
     "add": "+ add",
     "add_to": "Add a card to {column}",
@@ -10254,7 +10366,7 @@
   "tab.sistema.today.reset": "Back to the default set",
   "tab.sistema.today.saved": "Today updated",
   "tab.sistema.today.widget.kpi": "Numbers (memories, documents, tasks, history)",
-  "tab.sistema.today.widget.brief": "ERI's brief",
+  "tab.sistema.today.widget.brief": "{assistantName}'s brief",
   "tab.sistema.today.widget.agenda": "Agenda",
   "tab.sistema.today.widget.task": "Tasks",
   "tab.sistema.today.widget.people": "People",
@@ -10823,9 +10935,81 @@
         "country": "Type the two-letter country code, for example FR."
       }
     },
+    "conn": {
+      "title": "Bank connections",
+      "body": "How each bank feed is doing: when it last worked, when it runs next, how many bank calls are left today and when the consent ends.",
+      "note": "A feed is flagged when it has had no fresh data for more than {days} days.",
+      "none": "No bank is linked yet. Link one below, or add an account and upload statements.",
+      "without_feed": "{n} account(s) have no bank feed: they are filled from statement files.",
+      "load_failed": "The bank connections could not be read right now.",
+      "last_ok": "Last successful sync: {when}",
+      "never": "never",
+      "next": "Next planned sync: {when}",
+      "next_none": "Next planned sync: not scheduled",
+      "calls": "Bank calls today: {used} of {allowed} used, {left} left",
+      "calls_unknown": "Bank calls today: unknown, the call counter is unavailable",
+      "consent": {
+        "ok": "Consent valid until {date} ({days} days left)",
+        "expiring": "Consent ends on {date}: {days} days left. Renew it before then.",
+        "expired": "Consent expired on {date}. This feed is stopped until you renew it.",
+        "unknown": "The end of the consent is not known"
+      },
+      "stale": "No fresh data for more than {days} days",
+      "fresh": "Data is up to date",
+      "paused": "Sync paused: {why}",
+      "paused_until": "Sync paused: {why} It may run again after {when}.",
+      "pause": {
+        "blocked": "the bank refused with a rate limit, so ERI makes no call until the block ends.",
+        "rate_limited": "the bank asked ERI to slow down, so ERI makes no call until the block ends.",
+        "external_consumer": "another workflow still reads this bank session, so ERI makes no bank calls for now.",
+        "endpoint_not_allowed": "the policy of this connection allows no call that could fetch movements."
+      },
+      "err_line": "Last error: {why}",
+      "err": {
+        "consent_expired": "the bank consent is over: link the bank again.",
+        "rate_limited": "the bank asked ERI to slow down; ERI waits before trying again.",
+        "provider_error": "the bank did not answer properly; ERI will try again.",
+        "provider_unconfigured": "this bank provider is not set up on this server.",
+        "ledger_unavailable": "the call counter is unavailable, so ERI makes no bank call for now.",
+        "raw_ledger": "the movements could not be stored; nothing was lost and ERI will try again.",
+        "unexpected": "something unexpected stopped the last sync.",
+        "other": "the last sync did not finish."
+      },
+      "why": {
+        "daily_budget": "today's bank call allowance is used up.",
+        "already_synced_today": "this account was already synced today and the bank allows one run a day.",
+        "ledger_unavailable": "the call counter is unavailable, so no bank call is made.",
+        "consent_expired": "the bank consent is over: renew it first.",
+        "no_accounts": "this connection has no account to sync.",
+        "blocked": "the bank refused with a rate limit; ERI waits until the block ends.",
+        "rate_limited": "the bank asked ERI to slow down; ERI waits until the block ends.",
+        "external_consumer": "another workflow still reads this bank session.",
+        "endpoint_not_allowed": "the policy of this connection allows no call that could fetch movements.",
+        "min_interval": "the last call to this bank was too recent.",
+        "other": "a sync is not possible now."
+      },
+      "acct": {
+        "last": "last movement {date}",
+        "none": "no movement yet",
+        "behind": "{days} days behind",
+        "calls": "{used}/{allowed} calls today"
+      },
+      "sync": "Sync now",
+      "sync_all": "Sync all banks",
+      "sync_account": "Sync this account",
+      "sync_wait": "Syncing «{name}»",
+      "sync_wait_all": "Syncing your banks",
+      "renew": "Renew consent",
+      "renew_wait": "Renewing the consent with «{name}»",
+      "renew_note": "Renewing links the bank again: the accounts it shares appear as new accounts, and the history of the old ones stays.",
+      "renew_manual": "To renew this bank, find it again in «Link a bank» below.",
+      "remove": "Remove",
+      "remove_wait": "Removing «{name}»",
+      "remove_note": "Removing a connection keeps its accounts and their movements; they are then filled from statement files."
+    },
     "split": {
       "title": "Shared expenses",
-      "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. ERI records who owes whom; it never moves money.",
+      "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. {assistantName} records who owes whom; it never moves money.",
       "bucketname": "Bucket",
       "bucket": {
         "groceries": "Groceries",
@@ -10883,7 +11067,7 @@
         "due": "Settle-up is due",
         "period": "Current period: {from} to {to}",
         "settle": "Mark as settled",
-        "note": "Mark it as settled after the transfer has been made: ERI records it and does not move any money."
+        "note": "Mark it as settled after the transfer has been made: {assistantName} records it and does not move any money."
       },
       "hist": {
         "title": "Settled",
@@ -10901,11 +11085,11 @@
       "excludes_links": "Transfers between your own accounts that you linked are left out.",
       "write_done": "Done. You can undo it from this list.",
       "write_failed": "Could not save the change.",
-      "needs_card": "Your settings require a phone approval for every change: ask ERI in the chat.",
+      "needs_card": "Your settings require a phone approval for every change: ask {assistantName} in the chat.",
       "stale": "The data changed in the meantime: the screen was reloaded, try again.",
       "limits": {
         "title": "Limits for the month",
-        "none": "No limits yet. Ask ERI to set a limit for a category, or accept a suggestion below.",
+        "none": "No limits yet. Ask {assistantName} to set a limit for a category, or accept a suggestion below.",
         "hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar."
       },
       "kind": {
@@ -11025,7 +11209,7 @@
           "title": "Link sure matches automatically",
           "on": "On",
           "off": "Off",
-          "hint": "When on, ERI links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
+          "hint": "When on, {assistantName} links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
           "offer": "There are pairs waiting: you can turn this on to save the taps."
         }
       },
@@ -11045,7 +11229,7 @@
         },
         "events": "Worth a look",
         "maybe": "Maybe recurring ({n})",
-        "note": "ERI reports what it sees. It never cancels, pauses or contacts anyone.",
+        "note": "{assistantName} reports what it sees. It never cancels, pauses or contacts anyone.",
         "cad": {
           "weekly": "weekly",
           "biweekly": "every two weeks",
@@ -11106,7 +11290,7 @@
       },
       "roll": {
         "title": "Rollover and sinking funds",
-        "none": "No limit carries over yet. Ask ERI to set a rollover on a limit.",
+        "none": "No limit carries over yet. Ask {assistantName} to set a rollover on a limit.",
         "hint": "Top bar: what was carried in, then this month's limit. Bottom bar: what you spent. A hatched start means last month's overspend is already used.",
         "label": "{name}: carried in {carried}, limit {target}, spent {spent}",
         "carried": "carried in",
@@ -11246,10 +11430,13 @@
         "overview": "Overview",
         "accounts": "Accounts and holdings",
         "holdings": "Holdings",
-        "flows": "Cash flow and budget",
+        "flows": "Budget and cash",
         "goals": "Goals and forecasts",
         "analysis": "Analysis",
-        "legacy": "Classic views"
+        "legacy": "Classic views",
+        "roles": "Accounts and roles",
+        "flows_short": "Budget",
+        "settings": "Settings"
       },
       "person": {
         "label": "Whose finances",
@@ -11401,6 +11588,487 @@
         "back": "Back to holdings",
         "in_accounts": "Held in"
       }
+    },
+    "cash": {
+      "gd": {
+        "title": "Goals and debts in the plan",
+        "empty": "No goal has a standing contribution and no debt has a minimum payment in the plan.",
+        "goals": "Goals",
+        "goals_sub": "The amount you put toward a goal is taken out of the spendable amount before anything else. Use 0 to stop it.",
+        "goal": "A goal",
+        "debt": "A debt",
+        "this_period": "this period:",
+        "amount": "New standing amount",
+        "kind": "How often",
+        "per_month": "every month",
+        "per_payday": "every payday",
+        "save": "Set the amount",
+        "save_for": "Set the standing amount for {name}",
+        "debts": "Debts",
+        "due": "due {date}",
+        "debts_note": "The minimum payment of a debt is part of the debt's own record. {assistantName} uses it here and never pays anything."
+      },
+      "fc": {
+        "title": "Projected cash",
+        "horizon": "How far ahead",
+        "days_one": "{count} day",
+        "days_other": "{count} days",
+        "days_many": "{count} days",
+        "empty": "There is not enough history to project your cash yet.",
+        "chart": "Expected balance of your spendable accounts over the next {days} days, with the range from the 10th to the 90th percentile. {lowest}",
+        "chart_nav": "Projected cash. Use the left and right arrow keys to read each day.",
+        "tip": "{date}: about {mid} (10% of cases {low} or less, 90% of cases {high} or less)",
+        "lowest": "Lowest day: {date}, about {amount}.",
+        "lowest_p10": "In 1 case in 10 it goes down to {amount}.",
+        "lowest_mark": "lowest day, {date}",
+        "lowest_legend": "lowest day",
+        "level": {
+          "negative": "Your cash may go below zero on {date}.",
+          "under": "Your lowest day, {date}, is below your buffer.",
+          "dip": "Your lowest day, {date}, may dip below your buffer."
+        },
+        "first_below": "First day below the buffer: {date}, with a probability of {pct}.",
+        "median": "median",
+        "band": "range from the 10th to the 90th percentile",
+        "band_none": "no range: only the central line is available",
+        "table": "The projection as a table",
+        "table_caption": "Projected balance by day: low case, median and high case",
+        "col": {
+          "date": "Date",
+          "low": "Low (10th percentile)",
+          "mid": "Median",
+          "high": "High (90th percentile)"
+        },
+        "calendar": "Calendar by week",
+        "week": "Week of {date}",
+        "week_end": "Expected balance at the end of the week: {amount}",
+        "probable": "{pct} likely",
+        "assumptions": "Assumptions:",
+        "assume_income": "income is counted here (not in the spendable amount)",
+        "assume_variable": "variable spending is the median of the last {days} days",
+        "assume_paths": "{count} simulations",
+        "assume_line": "one central line, no simulations",
+        "assume_reserves": "reserves are set-asides, not outflows",
+        "assume_promise": "it is a projection, not a promise."
+      },
+      "occ": {
+        "title": "Coming up",
+        "window": "next 30 days",
+        "empty": "No payments are expected in the next 30 days.",
+        "note": "A payment you mark by hand counts once: when the bank movement arrives it is matched on its own.",
+        "manual_note": "paid by you, not yet in the bank",
+        "days_late_one": "{count} day late",
+        "days_late_other": "{count} days late",
+        "days_late_many": "{count} days late",
+        "state": {
+          "expected": "expected",
+          "paid": "paid",
+          "changed": "paid, amount changed",
+          "early": "paid early",
+          "late": "late",
+          "missing": "not seen",
+          "duplicate": "paid twice",
+          "skipped": "skipped",
+          "manual_paid": "marked as paid",
+          "suggested": "a movement looks like it",
+          "review": "to review"
+        },
+        "act": {
+          "mark_paid": "Mark as paid",
+          "skip": "Skip this time",
+          "undo": "Undo",
+          "confirm": "It is this one",
+          "reject": "Not this one"
+        }
+      },
+      "res": {
+        "title": "Reserves",
+        "sub": "How much to keep aside for what comes once a year or at irregular times. {assistantName} does not move money: it is an accounting reminder.",
+        "empty": "No reserves yet. Accept a yearly or irregular cost below and set a reserve up for it.",
+        "caption": "Reserves: planned amount, set aside so far and set aside at this payday",
+        "col": {
+          "name": "Reserve",
+          "planned": "Planned",
+          "earmarked": "Set aside so far",
+          "payday": "At this payday",
+          "status": "Status",
+          "actions": "Actions"
+        },
+        "total": "Total",
+        "status": {
+          "ahead": "ready",
+          "on_track": "on track",
+          "behind": "behind the plan"
+        },
+        "catch_up": "due soon",
+        "remove": "Remove",
+        "remove_for": "Remove the reserve for {name}",
+        "two": {
+          "q": "Two different numbers.",
+          "a": "«Set aside so far» is the stock you should already have put aside; «at this payday» is the flow of this period. The stock is taken out of the available amount; the flow is your next move."
+        },
+        "irregular": "Irregular costs",
+        "per_month": "{amount} a month",
+        "cap": "Together {total} a month, within the cap of {cap} against your discretionary spending.",
+        "cap_over": "Together {total} a month, above the cap of {cap} against your discretionary spending: the set-asides are cut to the cap."
+      },
+      "earmark": {
+        "title": "Earmark part of a savings account",
+        "sub": "You move the money yourself; {assistantName} only remembers that this part of the account is for the reserve. Use 0 to remove an earmark.",
+        "reserve": "Reserve",
+        "account": "Savings account",
+        "amount": "Amount",
+        "save": "Save the earmark"
+      },
+      "rev": {
+        "title": "Recurring costs to review",
+        "sub": "{assistantName} found these yearly and irregular costs in your payments. A cost is only counted after you accept it.",
+        "empty": "Nothing to review: no yearly or irregular costs were found.",
+        "waiting": "Waiting for you",
+        "accepted": "Accepted",
+        "accept": "Accept",
+        "accept_for": "Accept {name}",
+        "ignore": "Ignore",
+        "ignore_for": "Ignore {name}",
+        "reserve": "Set a reserve up",
+        "reserve_for": "Set a reserve up for {name}",
+        "has_reserve": "has a reserve",
+        "cadence": {
+          "annual": "yearly",
+          "semiannual": "twice a year",
+          "quarterly": "every quarter",
+          "irregular": "irregular"
+        },
+        "per_year": "about {amount} a year",
+        "season": "usually in {month}",
+        "drift": "{pct} a year",
+        "seen_one": "seen {count} time",
+        "seen_other": "seen {count} times",
+        "seen_many": "seen {count} times",
+        "note": "Accepting lists the cost and plans for it. Nothing is changed at the merchant or the bank."
+      },
+      "year": {
+        "title": "The year ahead",
+        "empty": "No big yearly expenses are planned in the next 12 months. Accept a yearly cost above and it appears here.",
+        "sub": "Big expenses planned in the next 12 months: {amount} in total.",
+        "chart": "Planned big expenses by month, next 12 months",
+        "table": "The year as a table",
+        "caption": "Planned big expenses with their date and amount",
+        "col": {
+          "date": "Date",
+          "name": "Expense",
+          "amount": "Planned"
+        }
+      },
+      "alert": {
+        "title": "Trend alerts",
+        "sub": "When on, {assistantName} tells you if, keeping the current trend, your cash would not reach what is coming. They are off until you turn them on.",
+        "on": "Warn me about the cash trend",
+        "quiet_from": "Quiet from",
+        "quiet_to": "until",
+        "save": "Save",
+        "note": "No alert is sent in the quiet hours. {assistantName} states what the numbers show; it never advises what to buy or sell."
+      },
+      "msg": {
+        "working": "Working…",
+        "done": "Done.",
+        "saved": "Saved.",
+        "fail": {
+          "cards": "Not done: you asked to approve every change on your phone.",
+          "stale": "Not done: the data changed in the meantime. It was read again, try once more.",
+          "invalid": "Not done: the value is not valid.",
+          "off": "Not done: this is not turned on for you.",
+          "error": "Not done: something went wrong. Nothing was changed."
+        }
+      },
+      "tabs_label": "Budget and cash sections",
+      "tab": {
+        "month": "This month",
+        "cash": "Cash and year",
+        "flows": "Flows"
+      },
+      "as_of": "Updated {date}",
+      "estimate": "estimate",
+      "part_off": "This part is not turned on for you yet.",
+      "part_error": "This part could not be loaded. Nothing was changed.",
+      "off": {
+        "title": "Budget and cash is not turned on here",
+        "body": "This server does not have the cash-flow layer switched on for you. The classic views still show the budget and the flows.",
+        "switch": {
+          "title": "Turn on Budget and cash in Settings",
+          "body": "This server offers Budget and cash, but it is switched off for you. Turn it on in Settings and this page fills in. Nothing is lost when you turn it off again.",
+          "button": "Open Settings"
+        }
+      },
+      "family": {
+        "title": "Budget and cash is personal",
+        "body": "Spendable, projected cash and reserves are computed for one person. Switch back to Me to see them."
+      },
+      "stale": "Out of date: {what}",
+      "month": {
+        "title": "Spendable this month",
+        "chip": "Month plan, based on income",
+        "formula": "Expected income minus what is already committed. It does not depend on today's balance.",
+        "bar": "How the expected income splits: committed lines and what is left to spend",
+        "missing": "There is no income-based plan yet: it needs a detected payday and an income account.",
+        "locked": "Already taken out of the spendable amount",
+        "locked_note": "Lines with a lock are already taken out of the spendable amount: they are not envelopes to draw from.",
+        "line": {
+          "income": "Expected income",
+          "fixed_recurring": "Fixed and recurring costs",
+          "household_contribution": "Share of the shared home",
+          "reserve_set_aside": "Reserves, set aside each month",
+          "goals": "Goals",
+          "debt_minimums": "Debts, minimum payments"
+        }
+      },
+      "until": {
+        "title": "Available until payday",
+        "missing": "There is no cash figure yet: it needs the balance of your personal accounts.",
+        "per_day_one": "a day, {count} day left",
+        "per_day_other": "a day, {count} days left",
+        "per_day_many": "a day, {count} days left",
+        "period_used": "{pct} of the pay period has passed",
+        "shortfall": "Shortfall: what is already decided is more than the cash you have until payday.",
+        "table": "How the available amount is worked out from today's balance",
+        "balance": "Balance of your spendable accounts",
+        "result": "Available",
+        "term": {
+          "R": "Coming up until payday (bills)",
+          "S": "Set aside so far (reserves)",
+          "G": "Goals of this period",
+          "D": "Debts of this period",
+          "E": "Envelopes already allocated",
+          "C": "Card payments still pending",
+          "P": "Paid by you, not yet in the bank"
+        },
+        "set_aside": "To set aside at this payday: {amount}",
+        "pace": "Your usual variable spending until payday is {usual}. Left or short against it: {diff}."
+      },
+      "why": {
+        "q": "Why two numbers?",
+        "a": "«Spendable this month» is the plan (income minus commitments). «Available until payday» looks at the real balance and what you already spent. The buffer is not subtracted: you find it in the projected cash."
+      },
+      "split": {
+        "title": "Split of the month",
+        "empty": "There are no envelopes yet. Set them up in the classic Budget view and they appear here.",
+        "assigned": "Assigned {amount}",
+        "over": "{amount} over the spendable amount",
+        "under": "{amount} still unassigned",
+        "over_note": "The split is more than the spendable amount. Reserves, goals and debts are not touched: choose where to cut.",
+        "over_limit": "over the limit",
+        "table": "The split as a table",
+        "caption": "Monthly limit, spent and left, by envelope",
+        "col": {
+          "env": "Envelope",
+          "limit": "Limit",
+          "spent": "Spent",
+          "left": "Left"
+        },
+        "note": "The monthly amounts are set in one place, the classic Budget view.",
+        "open": "Open the classic views"
+      },
+      "alloc": {
+        "title": "Allocation of the month",
+        "empty": "There are no flexible envelopes yet. Create them in the classic Budget view and they appear here.",
+        "no_pool": "Your spendable month cannot be worked out right now, so nothing is compared. You can still change the targets.",
+        "other_month": "Only the current month has a spendable month to compare with.",
+        "pool": "Spendable month {pool}, assigned {assigned}",
+        "over": "Your allocation is {amount} above your spendable month.",
+        "over_note": "Nothing was changed. Reserves, fixed bills, goals and debts are already taken out of it, so they are not touched.",
+        "reduce_preview": "Reducing in proportion would give:",
+        "becomes": "becomes",
+        "unfit": "Even at what is already spent it stays {amount} above your spendable month: edit by hand.",
+        "reduce": "Reduce in proportion",
+        "hand": "Edit by hand",
+        "target_for": "Target for {name}",
+        "spent": "spent",
+        "save": "Save the allocation",
+        "suggest": "Use the suggested split",
+        "suggest_note": "The suggestion is the median of your last three full months for each envelope. It only fills the fields: nothing is saved until you save.",
+        "suggest_note_scaled": "The suggestion is the median of your last three full months for each envelope, scaled down to fit your spendable month. It only fills the fields: nothing is saved until you save.",
+        "suggest_filled": "The suggested split is in the fields. Nothing is saved yet.",
+        "nothing": "Nothing to save: no target changed.",
+        "read_only": "Only the current month can be edited.",
+        "note": "This is the one place that sets the targets of a month. What is left over may stay unassigned."
+      },
+      "report": {
+        "title": "Monthly report",
+        "empty": "There are no movements to report yet.",
+        "window": "{n} months",
+        "window_label": "Months shown",
+        "best": "Best month",
+        "best_kept": "You kept {amount}, the most of the months shown.",
+        "no_best": "No best month yet: it needs a full month with movements.",
+        "chart": "Money in and money out, month by month",
+        "out": "Bills and spending",
+        "current": "in progress",
+        "partial": "partial",
+        "table": "The report as a table",
+        "caption": "Month by month: in, bills, spending, kept and the share of income that went to recurring bills",
+        "col": {
+          "month": "Month",
+          "in": "In",
+          "bills": "Bills",
+          "spending": "Spending",
+          "kept": "Kept",
+          "share": "Bills / in",
+          "amount": "Amount",
+          "part": "Share"
+        },
+        "uncategorised": "Uncategorised",
+        "other": "Other",
+        "donut": "Where the money went, by envelope",
+        "donut_center": "Went out",
+        "donut_table": "Where the money went, as a table",
+        "where": "Where the money went",
+        "set_aside": "This month you also set aside {amount} for your reserves. It is a plan and is not counted in what you kept.",
+        "partial_note": "A month in progress, or one your history does not cover entirely, is shown but never counts as the best month.",
+        "note": "Transfers between your own accounts are neither income nor spending. «Bills» are the payments of your active recurring items."
+      },
+      "reg": {
+        "title": "Regularity of recurring costs",
+        "sub_one": "{count} active item, last 12 months",
+        "sub_other": "{count} active items, last 12 months",
+        "sub_many": "{count} active items, last 12 months",
+        "none": "There are no recurring items to judge yet.",
+        "unnamed": "An item",
+        "class": {
+          "regular": "Regular",
+          "drifting": "Drifting",
+          "irregular_timing": "Irregular dates",
+          "at_risk": "At risk",
+          "new": "New",
+          "stopped": "Stopped"
+        },
+        "drift": "{pct} a year",
+        "late_one": "late {count} time",
+        "late_other": "late {count} times",
+        "late_many": "late {count} times",
+        "missing_one": "{count} missed",
+        "missing_other": "{count} missed",
+        "missing_many": "{count} missed",
+        "note": "{assistantName} shows facts. It never tells you to cancel anything."
+      }
+    },
+    "roles": {
+      "back": "Back to Budget and cash",
+      "intro": "Every account has a job. The role decides which money enters the spendable amount, the projection and the alerts. An account can have several roles.",
+      "edit": "Edit roles",
+      "edit_for": "Edit the roles of {name}",
+      "save": "Save roles",
+      "clear": "Remove all roles",
+      "cancel": "Cancel",
+      "several": "With several roles the account counts in every pool of its roles, and the most cautious cash class wins.",
+      "pick_role": "Pick at least one role, or remove all roles.",
+      "role": {
+        "income": "Income",
+        "spending": "Spending",
+        "shared_household": "Shared home",
+        "side_activity": "Side activity",
+        "savings": "Savings",
+        "other": "Other"
+      },
+      "meaning": {
+        "income": "its credits define your pay period and it counts in your spendable cash",
+        "spending": "it counts in your spendable cash",
+        "shared_household": "only your share reaches your own numbers",
+        "side_activity": "it stays out of your spendable cash and has its own books",
+        "savings": "it counts as a reserve, not as spendable cash",
+        "other": "it stays out of your numbers unless you mark it spendable"
+      },
+      "accounts": {
+        "title": "Accounts and their roles",
+        "sub": "The roles you confirmed are shown as tags. A suggestion is not applied until you confirm it.",
+        "empty": "No accounts to set up yet.",
+        "confirmed": "chosen by you",
+        "suggested": "suggested, not applied",
+        "none": "no role yet",
+        "note": "Changing a role recalculates the derived numbers. It never rewrites a movement or a balance, and you can change it back."
+      },
+      "sug": {
+        "title": "Guided setup",
+        "count_one": "{count} suggestion",
+        "count_other": "{count} suggestions",
+        "count_many": "{count} suggestions",
+        "none": "No suggestions: every account either has its roles or has no clear signal.",
+        "conf": {
+          "high": "high confidence",
+          "medium": "medium confidence",
+          "low": "low confidence"
+        },
+        "why": "Why: {reasons}.",
+        "confirm": "Confirm",
+        "confirm_for": "Confirm the suggested roles of {name}",
+        "change": "Change",
+        "note": "Only local, generic signals: regular credits, a linked card, several holders. A side activity is one you point out yourself."
+      },
+      "period": {
+        "title": "Pay period",
+        "none": "There is no pay period yet: it needs the credits of an income account.",
+        "range": "From {start} to {end}",
+        "left_one": "{count} day left",
+        "left_other": "{count} days left",
+        "left_many": "{count} days left",
+        "basis": {
+          "schedule": "Derived from the regular credits of your income accounts.",
+          "fallback": "A fallback: no regular payday was found, so the period is a guess.",
+          "fixed": "A fixed rule that you chose."
+        },
+        "primary": "main",
+        "next": "next {date}"
+      },
+      "pairs": {
+        "title": "Transfers between your own accounts",
+        "sub": "When money leaves one of your accounts and arrives in another, it is neither spending nor income. ERI pairs the two movements when only one pairing is possible and asks you when several are.",
+        "empty": "No transfers between your own accounts to review.",
+        "account": "an account",
+        "queue_one": "{count} to decide",
+        "queue_other": "{count} to decide",
+        "queue_many": "{count} to decide",
+        "ambiguous": "several options",
+        "ambiguous_note_one": "{count} possible pairing. Nothing is paired for you.",
+        "ambiguous_note_other": "{count} possible pairings. Nothing is paired for you: choose the right one.",
+        "ambiguous_note_many": "{count} possible pairings. Nothing is paired for you: choose the right one.",
+        "truncated": "Only the first options are shown.",
+        "option": "Option {n}",
+        "days_one": "{count} day apart",
+        "days_other": "{count} days apart",
+        "days_many": "{count} days apart",
+        "confirm": "They are a pair",
+        "confirm_option": "Option {n}: these two movements are a pair",
+        "refuse": "Not a pair",
+        "auto_h": "Paired by ERI",
+        "auto": "paired",
+        "not_pair": "Not a pair",
+        "confirmed_h": "Confirmed by you",
+        "confirmed": "confirmed",
+        "undo": "Undo",
+        "note": "Both movements of a pair are left out of income, spending, spendable, budget, flows and reserves. A pair you refuse is not proposed again."
+      }
+    },
+    "set": {
+      "title": "Budget and planning switches",
+      "intro": "Your own switches. They apply only to you, and turning one off hides the pages again without deleting anything.",
+      "plan": {
+        "name": "Planning",
+        "sub": "Envelopes, subscriptions, transfers between your own accounts and «can I afford it?»."
+      },
+      "cashflow": {
+        "name": "Budget and cash",
+        "sub": "What you can spend this month, projected cash, reserves and trend alerts. It needs Planning, so turning it on turns Planning on too.",
+        "na": "not available on this server, so there is nothing to turn on."
+      },
+      "save": "Save",
+      "note": "Changes are made here by you, never by the assistant on its own.",
+      "na": {
+        "title": "Planning is not available here",
+        "body": "This server does not offer the planning layer, so there are no switches to show."
+      },
+      "family": {
+        "title": "Settings are personal",
+        "body": "The switches belong to one person. Switch back to Me to change them."
+      }
     }
   },
   "booking": {
@@ -11524,6 +12192,7 @@
       "views": "Smart views",
       "bulk": "Actions on the selection",
       "selected": "{n} selected",
+      "more_actions": "More actions",
       "clear": "Clear selection",
       "select_row": "Select this conversation",
       "unread": "Unread",
@@ -11559,8 +12228,8 @@
         "quoted": "Quoted text ({n} lines)",
         "messages": "{n} messages",
         "tools": "Actions on this conversation",
-        "ask": "Ask ERI about this message",
-        "ask_soon": "Asking ERI about a message arrives in a later release.",
+        "ask": "Ask {assistantName} about this message",
+        "ask_soon": "Asking {assistantName} about a message arrives in a later release.",
         "explain": "Explain why",
         "view": "View",
         "clean": "Clean text",
@@ -11574,7 +12243,7 @@
         "preview": "Preview",
         "risky": "This type of file can run programs. Only open it if you expected it.",
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
-        "extract_title": "ERI found {n} things in this conversation",
+        "extract_title": "{assistantName} found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
         "extract_soon": "Sending this to the Brain arrives in a later release."
       },
@@ -11659,7 +12328,25 @@
       },
       "sync": {
         "title": "Sync",
-        "reauth": "sign in again"
+        "reauth": "sign in again",
+        "group": "Sync",
+        "now": "Sync",
+        "now_title": "Fetch new mail now",
+        "running": "Syncing…",
+        "done": "Mail updated",
+        "updated": "Updated {when}",
+        "just_now": "just now",
+        "ago_minutes_one": "{count} min ago",
+        "ago_minutes_other": "{count} min ago",
+        "ago_hours_one": "{count} h ago",
+        "ago_hours_other": "{count} h ago",
+        "ago_days_one": "{count} day ago",
+        "ago_days_other": "{count} days ago",
+        "failed": "Sync failed. Nothing was lost: try again.",
+        "reauth_status": "Sign in again to sync this account.",
+        "pull": "Pull to sync",
+        "release": "Release to sync",
+        "index_progress": "Preparing search: {done} of {total}"
       },
       "health": {
         "reauth": "{name}: the provider no longer accepts the saved access. Reconnect the account.",
@@ -11694,7 +12381,8 @@
         "switch": "Switch",
         "selection": "On the selection",
         "filter": "Filter",
-        "only": "Only {name}"
+        "only": "Only {name}",
+        "action": "Action"
       },
       "keys": {
         "title": "Keyboard shortcuts",
@@ -11728,7 +12416,8 @@
         "compose": "Write",
         "search": "Search",
         "palette": "Command palette",
-        "help": "This sheet"
+        "help": "This sheet",
+        "sync": "Sync now"
       },
       "nav": {
         "label": "Mail sections",
@@ -11742,6 +12431,7 @@
         "archive": "Archive",
         "spam": "Spam",
         "trash": "Trash",
+        "folders": "Folders",
         "search": "Search",
         "settings": "Settings",
         "agents": "Agent mailboxes",
@@ -11788,7 +12478,7 @@
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
-        "operator": "The server has not allowed changes to mail.",
+        "operator": "Changes to mail are not switched on.",
         "off": "Changes are switched off for this mailbox.",
         "soon": "Coming soon."
       },
@@ -11874,9 +12564,10 @@
           "vacation": "Vacation reply",
           "appearance": "Appearance",
           "import": "Import from a file",
-          "attachments": "Attachments"
+          "attachments": "Attachments",
+          "templates": "Templates"
         },
-        "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
+        "accounts_intro": "Each account is kept live, indexed or copied in full. {assistantName} does only what you allow on each one.",
         "add_account": "Add an account",
         "reconnect": "Reconnect",
         "copy_tools": "Export and delete the copy, limits and the plan before changing the mode are in the",
@@ -11903,14 +12594,28 @@
         "pause": "Pause",
         "resume": "Resume",
         "used": "{size} used on the server",
-        "perms": "What ERI may do on this account",
+        "perms": "What {assistantName} may do on this account",
+        "aud": {
+          "only_you": "Only you",
+          "chat_read": "ERI Chat: read",
+          "chat_read_write": "ERI Chat: read + propose replies",
+          "plus_agents": "+ {n} agents"
+        },
+        "aud_hint": "Who besides you may use this mailbox. The assistant never sends or changes mail by itself.",
+        "mode_note": {
+          "store_unavailable": "The mail store is not available on this server, so this mailbox is read live.",
+          "store_key_missing": "The mail store has no key file, so this mailbox is read live.",
+          "store_key_invalid": "The mail store key file is not the right one, so this mailbox is read live.",
+          "full_later": "The full copy is not available yet: this mailbox is read live."
+        },
+        "live_note": "This mailbox is read live from the provider: nothing is copied to your server.",
         "perm": {
           "organise": "Organise (archive, trash, star, read)",
           "send": "Send",
           "ai_cloud": "Cloud AI"
         },
         "perm_on": "Allowed",
-        "perm_send_soon": "Arrives with writing. ERI never sends on its own.",
+        "perm_send_soon": "Arrives with writing. {assistantName} never sends on its own.",
         "perm_ai_off": "Off. The model runs on your server.",
         "kind": {
           "gmail": "Gmail",
@@ -11938,8 +12643,9 @@
         "file_delete": "Delete this archive",
         "file_delete_confirm": "Delete the archive «{name}» from ERI? The file you imported is not touched."
       },
+      "thread_truncated": "Only the most recent messages of this conversation are shown.",
       "rule": {
-        "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
+        "intro": "If a message matches the conditions, {assistantName} applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
         "account": "Mailbox",
         "none": "No rules yet.",
         "new": "New rule",
@@ -12023,7 +12729,7 @@
       },
       "agents": {
         "title": "Agents and suggestions",
-        "intro": "ERI only proposes. Nothing here sends, moves or deletes mail until you decide.",
+        "intro": "{assistantName} only proposes. Nothing here sends, moves or deletes mail until you decide.",
         "mailbox": "Mailbox",
         "scan": "Look at the latest messages",
         "scanning": "Looking...",
@@ -12051,7 +12757,7 @@
           "none": "No sender qualifies yet (at least 3 bulk messages, never answered).",
           "line": "{n} messages, all {label}, never answered",
           "create": "Create rule (stays off until you preview it)",
-          "note": "ERI does not yet know your contacts or who you replied to: check the sender before you turn the rule on.",
+          "note": "{assistantName} does not yet know your contacts or who you replied to: check the sender before you turn the rule on.",
           "created": "Rule created, switched off. Preview it in Settings, Rules.",
           "open_rules": "Open rules",
           "failed": "The rule could not be created."
@@ -12096,13 +12802,163 @@
         },
         "err": "This could not be done. Try again."
       },
+      "ag": {
+        "agents": "Agents",
+        "kind": {
+          "profile": "Mail profile",
+          "assistant": "Assistant address",
+          "intake": "Document intake",
+          "agent": "Agent address"
+        },
+        "mode": {
+          "live": "Live",
+          "dry_run": "Dry run"
+        },
+        "mode_hint": {
+          "live": "Replies and filing really happen",
+          "dry_run": "Nothing is sent or filed: the timeline shows what it would have done"
+        },
+        "pending_n": "{n} waiting for you",
+        "count": "{n} {what}",
+        "nothing_yet": "Nothing handled yet",
+        "filter": {
+          "all": "Everything",
+          "pending": "Needs approval",
+          "replied": "Replied",
+          "drafted": "Reply drafts",
+          "filed": "Filed",
+          "proposed": "Proposals",
+          "task": "Tasks",
+          "notified": "Notified me",
+          "received": "Received only",
+          "discarded": "Set aside",
+          "deferred": "Waiting",
+          "failed": "Failed",
+          "shadow": "Would have done"
+        },
+        "outcome": {
+          "replied": "replied",
+          "drafted": "reply drafts",
+          "filed": "filed",
+          "proposed": "proposals",
+          "task": "tasks",
+          "notified": "notified me",
+          "received": "received",
+          "discarded": "set aside",
+          "deferred": "waiting",
+          "failed": "failed",
+          "shadow": "would-have-done"
+        },
+        "would": {
+          "reply": "Would have replied",
+          "task": "Would have created a task",
+          "notify": "Would have notified you",
+          "archive": "Would have filed the attachment",
+          "propose": "Would have proposed a transaction",
+          "nothing": "Would have done nothing"
+        },
+        "did": {
+          "replied": "Replied to the sender",
+          "filed": "Filed {n} document(s)",
+          "task": "Created a task",
+          "notified": "Notified you",
+          "discarded": "Set it aside",
+          "deferred": "Left it for the next run",
+          "failed": "Could not finish",
+          "received": "Received it",
+          "draft": {
+            "pending": "Wrote a reply that waits for your approval",
+            "sent": "Wrote a reply, you approved it and it was sent",
+            "rejected": "Wrote a reply, you rejected it",
+            "expired": "Wrote a reply that expired unanswered"
+          },
+          "proposal": {
+            "pending": "Proposed a transaction: the approval card is waiting for you",
+            "approved": "Proposed a transaction: you approved it",
+            "executed": "Proposed a transaction: you approved it and it was recorded",
+            "failed": "Proposed a transaction: approved, but recording it failed",
+            "denied": "Proposed a transaction: you denied it",
+            "expired": "Proposed a transaction: the card expired unanswered",
+            "unknown": "Proposed a transaction"
+          }
+        },
+        "timeline": "Timeline",
+        "dry_note": "This agent runs as a dry run: nothing it shows here was sent or filed.",
+        "empty": "Nothing handled yet. Entries appear here after the next run.",
+        "empty_filter": "Nothing matches this filter.",
+        "none": "There is no agent mailbox to show.",
+        "kind_of": "kind: {k}",
+        "needs_you": "needs you",
+        "detail": "One entry",
+        "pick": "Pick an entry to see what the agent did and the mail it received.",
+        "shadow_tag": "dry run",
+        "f": {
+          "time": "When",
+          "from": "From",
+          "to": "To",
+          "subject": "Subject",
+          "date": "Date",
+          "kind": "Kind",
+          "mode": "Reply mode",
+          "actions": "Actions planned",
+          "tools": "Tools used",
+          "denied": "Tool calls refused",
+          "reason": "Why",
+          "task": "Task",
+          "warning": "Warning",
+          "error": "Error"
+        },
+        "summary": "What the agent understood",
+        "summary_note": "Written by the agent about the mail: treat it as the agent's reading, not as a fact.",
+        "texts_not_kept": "The agent's summary and reply are not kept on this server (the mail store has no key file).",
+        "reply": "The reply",
+        "approve": "Approve and send",
+        "reject": "Reject",
+        "proposed_note": "The approval card is on your phone and in Needs you; you answer it there, not here.",
+        "mail": "The mail it received",
+        "mail_gone": "This message is no longer in the mailbox. What happened to it is above.",
+        "mail_none": "The message cannot be shown for this entry.",
+        "mail_untrusted": "This is text from an outside sender, shown as plain text only: no formatting, no images, no links.",
+        "attachments": "Attachments (names only): {names}",
+        "error": {
+          "generic": "That could not be loaded. Try again in a moment.",
+          "no_agents": "There is no agent mailbox to show.",
+          "person_only": "Only you, signed in, can see the agents' mailboxes.",
+          "rate": "Too many requests. Slow down a little.",
+          "disabled": "ERI Mail is not enabled on this server."
+        },
+        "filter_label": "Show only",
+        "title": "Agent mailboxes",
+        "intro": "What each agent did with the mail it received. It is a record: you can read it and approve or reject a waiting reply, nothing else.",
+        "last": "Last activity {when}",
+        "never": "No activity yet",
+        "unread": "{n} unread",
+        "queue": {
+          "title": "Replies waiting for your approval",
+          "none": "No agent is waiting for you.",
+          "open": "Review"
+        },
+        "none_title": "No agent mailbox yet",
+        "none_body": "When the assistant or a project agent has an address of its own, it appears here with everything it did.",
+        "proposals_off": "Suggestions and sender screening for your own mailboxes are switched off on this server.",
+        "approve_ask": "Send this reply now? It leaves the mailbox as soon as you confirm.",
+        "approve_yes": "Yes, send it",
+        "done_approve": "Approved: the reply was sent.",
+        "done_reject": "Rejected: nothing was sent.",
+        "failed": "That did not work: the draft may have expired.",
+        "can_not": "Only the owner of this agent can approve or reject.",
+        "open_mailbox": "Open the mailbox (read only)",
+        "banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
+        "back": "Back to my mailboxes",
+        "more": "Show more"
+      },
       "explain": {
-        "title": "Why did ERI do this?",
+        "title": "Why did {assistantName} do this?",
         "close": "Close",
         "loading": "Working it out...",
         "error": "Explain is not available right now.",
-        "verdict": "ERI called this «{label}» ({pct}% sure).",
-        "no_verdict": "ERI has not given this message a label yet.",
+        "verdict": "{assistantName} called this «{label}» ({pct}% sure).",
+        "no_verdict": "{assistantName} has not given this message a label yet.",
         "by_headers": "Decided by the message headers alone.",
         "by_model": "Decided by reading the text with the local model: {reason}",
         "factors": "What it looked at",
@@ -12137,18 +12993,18 @@
         },
         "summary": "In plain words",
         "citations": "Quoted from the message",
-        "no_summary": "No sentence is shown: ERI shows one only when it quotes your message and adds no figure that is not in it.",
+        "no_summary": "No sentence is shown: {assistantName} shows one only when it quotes your message and adds no figure that is not in it.",
         "warn": {
-          "model_not_local": "The model for this mailbox is not local, so ERI did not ask it.",
+          "model_not_local": "The model for this mailbox is not local, so {assistantName} did not ask it.",
           "ai_off": "AI is off for this mailbox.",
           "model_unavailable": "The model did not answer.",
           "no_citation": "The sentence had no quotation that is really in the message.",
           "quote_not_in_message": "A quotation was not in the message and was left out.",
           "unverified": "A figure in the sentence is not in the message: {token}.",
-          "relationship_not_wired": "ERI does not know your contacts or replies yet."
+          "relationship_not_wired": "{assistantName} does not know your contacts or replies yet."
         },
         "evidence": "Based on {n} messages.",
-        "nothing": "ERI did nothing with this message. Explain only reads it."
+        "nothing": "{assistantName} did nothing with this message. Explain only reads it."
       },
       "file_tag": "Archive",
       "import": {
@@ -12238,7 +13094,7 @@
       },
       "att": {
         "title": "Search inside attachments",
-        "intro": "Off by default. When you switch it on for a mailbox, ERI reads the text of new PDF, Office and OpenDocument attachments on this server (in a sandbox, never in the cloud), keeps it encrypted with the mailbox, and lets you search it with attachment:word. Only you can search it: the assistant and agents cannot.",
+        "intro": "Off by default. When you switch it on for a mailbox, {assistantName} reads the text of new PDF, Office and OpenDocument attachments on this server (in a sandbox, never in the cloud), keeps it encrypted with the mailbox, and lets you search it with attachment:word. Only you can search it: the assistant and agents cannot.",
         "no_boxes": "No mailbox keeps a copy on the server yet. Switch a mailbox to the index or full copy first.",
         "operator_off": "The server's administrator has not turned this on.",
         "existing": "Also read the attachments of mail already stored",
@@ -12270,7 +13126,7 @@
       },
       "file": {
         "title": "File to ERI Files",
-        "intro": "ERI can suggest the folder of your ERI Files where this attachment belongs. Nothing is saved until you tap a folder.",
+        "intro": "{assistantName} can suggest the folder of your ERI Files where this attachment belongs. Nothing is saved until you tap a folder.",
         "find": "Find the right folder",
         "loading": "Looking at your folders…",
         "nothing": "No attachment here looks like a document worth filing.",
@@ -12312,15 +13168,15 @@
         },
         "set": {
           "title": "File attachments into ERI Files",
-          "intro": "ERI proposes a folder for the useful attachments you open; you approve each one. It learns from your choices and never files anything by itself.",
+          "intro": "{assistantName} proposes a folder for the useful attachments you open; you approve each one. It learns from your choices and never files anything by itself.",
           "off": "Not available: the server's administrator has not turned this on.",
-          "rules": "What ERI learned from your choices",
+          "rules": "What {assistantName} learned from your choices",
           "no_rules": "Nothing yet.",
           "rule": "{domain}, .{ext} files go to {path} (chosen {n} times)",
           "stale": "a folder that no longer exists",
           "forget": "Forget",
           "folders": "Your folders",
-          "folders_note": "Write a few words to tell ERI what belongs in a folder. Hints follow a folder when you move it.",
+          "folders_note": "Write a few words to tell {assistantName} what belongs in a folder. Hints follow a folder when you move it.",
           "no_folders": "No folder you can write to was found.",
           "hint": "What belongs in {path}",
           "hint_ph": "for example: home insurance, policy, claims",
@@ -12367,6 +13223,7 @@
           "generic": "The answer could not be prepared: try again.",
           "invite_cancelled": "This event was cancelled: there is nothing to answer.",
           "invite_not_invited": "This mailbox is not on the list of guests (the invitation may have been forwarded to you), so it cannot answer.",
+          "invite_organizer_differs": "The organiser of this invitation is not who sent the message, so {assistantName} does not answer on its own: answer it from your calendar.",
           "invite_occurrence": "This answer would apply to one date of a repeating event: answer it in your calendar.",
           "invite_not_request": "This message does not ask for an answer.",
           "invite_no_organizer": "The invitation names no one to answer to.",
@@ -12400,11 +13257,11 @@
         "close": "Close",
         "working": "Working...",
         "do_one_click": "Unsubscribe now ({host})",
-        "one_click_note": "ERI tells that site to remove you, with one request. Nothing from this message is sent.",
+        "one_click_note": "{assistantName} tells that site to remove you, with one request. Nothing from this message is sent.",
         "do_mailto": "Write to {to}",
-        "mailto_note": "ERI prepares a message for you to read and send.",
-        "link_only": "The sender only offers a web page ({host}). ERI does not open it for you.",
-        "none": "This message offers no way to unsubscribe that ERI can use.",
+        "mailto_note": "{assistantName} prepares a message for you to read and send.",
+        "link_only": "The sender only offers a web page ({host}). {assistantName} does not open it for you.",
+        "none": "This message offers no way to unsubscribe that {assistantName} can use.",
         "result_done": "Done: {host} accepted the request. It may take a few days to stop.",
         "result_redirect": "{host} did not confirm: it answered with a redirect. Nothing else was done.",
         "result_refused": "{host} refused the request. You may need to use the sender's own page.",
@@ -12442,6 +13299,31 @@
         "link_ip_host": "A link goes to a bare number address ({detail}) instead of a site name.",
         "attachment_runs": "An attachment is a program or a file that can run ({detail}).",
         "attachment_double_extension": "An attachment hides a program behind a document name ({detail})."
+      },
+      "tpl": {
+        "off": "Templates are not switched on on this server.",
+        "loading": "Loading...",
+        "intro": "Short texts you reuse in replies. Nothing is sent from here.",
+        "none": "No template yet.",
+        "no_subject": "(no subject)",
+        "edit": "Edit",
+        "delete": "Delete",
+        "delete_confirm": "Delete this template?",
+        "new": "New template",
+        "name": "Name",
+        "subject": "Subject (optional)",
+        "body": "Text",
+        "save": "Save",
+        "cancel": "Cancel",
+        "vars": "Variables {assistantName} fills in: {name} the person you write to, {date} today, {me} your name. Anything else is left as written.",
+        "insert_later": "Inserting a template into a message arrives with writing from this client.",
+        "err": {
+          "generic": "The template could not be saved: try again.",
+          "template_limit": "You reached the limit of templates: delete one first.",
+          "template_name": "A template needs a name of up to 80 characters.",
+          "template_body": "A template needs a text of up to 8000 characters.",
+          "template_subject": "The subject is too long."
+        }
       }
     }
   },

@@ -21,7 +21,8 @@ from .types import PlanAccount, PlanTx
 HISTORY_DAYS = 365
 MAX_HISTORY = 800
 LIVE = ("expected", "late")
-POOL_ORDER = ("personal", "household", "activity", "savings")
+POOL_ORDER = ("personal", "personal_income", "household", "activity", "savings")
+TOP_UP_MONTHS = 3
 
 
 def seed_of(person: str, today: date) -> int:
@@ -30,9 +31,34 @@ def seed_of(person: str, today: date) -> int:
 
 
 def pool_name(pool: str) -> Optional[str]:
-    if pool == "personal" or pool == "household" or pool == "savings":
+    if pool in ("personal", "personal_income", "household", "savings"):
         return pool
     return "activity" if pool.startswith("activity") else None
+
+
+def split_pools(pools: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """`split_personal` (3.9): the accounts the person tagged ONLY as income form the pool `personal_income`; every other account of the personal pool, the ones tagged as
+    spending (with or without income) and the untagged ones, stay in `personal`. Both are of kind `personal`; the standing top-up joins them (`top_up`)."""
+    return {a: ({**i, "pool": "personal_income"} if i["pool"] == "personal" and "income" in i.get("roles", ()) and "spending" not in i.get("roles", ()) else dict(i)) for a, i in pools.items()}
+
+
+def top_up(pairs: Sequence[Mapping[str, Any]], pools: Mapping[str, Mapping[str, Any]], today: date, first_day: Optional[date]) -> Optional[Tuple[int, date, bool]]:
+    """The standing top-up of the spending pool from the income pool: the person's own transfers `personal_income` -> `personal` of the last three full months (a pool
+    flow after the pairing of 24.1: never income, never spend). `(monthly cents, the next usual day, already booked this month)`, None when none was seen."""
+    flows = [f for f in CSR._flow_pairs(pairs, pools) if f[2] == "personal_income" and f[3] == "personal"]
+    full = [(y, m) for y, m in CSR._months(today, TOP_UP_MONTHS) if first_day is None or date(y, m, 1) >= first_day]
+    by_month: Dict[Tuple[int, int], int] = {}
+    for d, c, _a, _b in flows:
+        by_month[(d.year, d.month)] = by_month.get((d.year, d.month), 0) + c
+    seen = [by_month[k] for k in full if k in by_month]
+    if not seen:
+        return None
+    days = sorted(d.day for d, _, _, _ in flows if (d.year, d.month) in full)
+    due = CSR._clamp(today.year, today.month, days[len(days) // 2])
+    booked = (today.year, today.month) in by_month
+    if due < today or booked:
+        due = CSR._clamp(today.year + (today.month == 12), today.month % 12 + 1, days[len(days) // 2])
+    return sum(seen) // len(seen), due, booked
 
 
 def variable_history(rows: Iterable[Tuple[date, int, str, str]], fixed: Iterable[Tuple[str, str]], personal: Iterable[str], today: date) -> Tuple[List[int], Optional[date]]:
@@ -89,10 +115,12 @@ def _income_items(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]]
 async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount],
                    balances: Mapping[str, Optional[int]], last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any],
                    items_store, occ_store, reserve_store, goal_store, pairs: Sequence[Mapping[str, Any]], buffer_cents: int = 0, auto: bool = False, holidays: Iterable[date] = (),
-                   stale_days: int = 3, env=None, transport=None) -> Dict[str, Any]:
+                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     hol = frozenset(holidays)
     last = today + timedelta(days=days)
-    pools = CSR.pools_of(accounts, roles)
+    pools = merged = CSR.pools_of(accounts, roles)
+    if split_personal:
+        pools = split_pools(pools)
     L, stale, missing = CSR.liquidity(accounts, pools, balances, last_booked, today, stale_days)
     gaps = list(missing)
     start: Dict[str, int] = {}
@@ -100,10 +128,13 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         name = pool_name(info["pool"])
         if name is None or a not in accounts or accounts[a].is_card:
             continue
-        if name == "personal":
+        if name in ("personal", "personal_income"):
             if info["liquidity"] != "spendable":
                 continue
-            start["personal"] = L or 0
+            if split_personal:
+                start[name] = start.get(name, 0) + (balances.get(a) or 0)       # a balance that is missing is already in `gaps` (CSR.liquidity)
+            else:
+                start["personal"] = L or 0
             continue
         b = balances.get(a)
         if b is None:
@@ -111,7 +142,7 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         start[name] = start.get(name, 0) + (b or 0)
     start.setdefault("personal", 0)
     order = [n for n in POOL_ORDER if n in start]
-    pool_rows = [{"id": n, "kind": n, "start_balance_cents": start[n], "buffer_cents": buffer_cents if n == "personal" else 0} for n in order]
+    pool_rows = [{"id": n, "kind": "personal" if n == "personal_income" else n, "start_balance_cents": start[n], "buffer_cents": buffer_cents if n == "personal" else 0} for n in order]
     items_in = await items_store.items(person)
     item_of = {i.sid: i for i in items_in}
     recent = [t for t in txs if (today - t.day).days <= CO.HISTORY_DAYS]
@@ -143,19 +174,29 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
             continue
         items.append({**base, "window": w, "low_cents": cents(r["low"]), "expected_cents": cents(r["expected"]), "high_cents": cents(r["high"])})
     inc, notes = _income_items(schedules, pay.get("streams", ()), today, last, hol)
+    if income_model and income_model.get("income"):                       # CF16: confirmed income versions take precedence over the income guessed from the transactions (25.4a)
+        inc, notes = [dict(i) for i in income_model["income"]], list(income_model.get("notes", ()))
     for i in inc:
         i["pool"] = (lambda p: p if p in start else "personal")(pool_name(pools.get(i["_account"], {}).get("pool", "personal")) or "personal")
     items += inc
+    items += [{**b, "pool": "personal"} for b in (income_model or {}).get("bills", ())]       # the tax balance on its window, a bill of the pool that pays (27.4)
     transfers: List[Dict[str, Any]] = []
     pay_dates = sorted(date.fromisoformat(i["_date"]) for i in inc if i["_primary"])
     first_pay = pay_dates[0] if pay_dates else None
-    h = CSR.household(pairs, pools, txs, today, min((t.day for t in txs), default=None))
+    h = CSR.household(pairs, merged, txs, today, min((t.day for t in txs), default=None), attr)
     if "household" in start and h.basis != "none" and h.monthly_cents > 0:
         due = h.due if h.basis == "transfer" and h.due else date(today.year + (today.month == 12), today.month % 12 + 1, 1)
         if h.basis == "transfer" and h.booked_this_month and due.month == today.month:
             due = add_months(due, 1)
         transfers.append({"id": "household", "from": "personal", "to": "household", "window": [due.isoformat()] * 2, "expected_cents": h.monthly_cents, "p": 1.0,
-                          "repeat": {"every_months": 1}, "_label": "household contribution" + (" (assumed 50% share)" if h.basis == "share" else ""), "_source": "household"})
+                          "repeat": {"every_months": 1}, "_label": "household contribution" + ((" (your attributed share)" if h.attributed else f" (assumed {h.assumed_bp / 100:g}% share)") if h.basis == "share" else ""), "_source": "household"})
+    if split_personal and "personal_income" in start:
+        tu = top_up(pairs, pools, today, min((t.day for t in txs), default=None))
+        if tu is not None and tu[0] > 0:
+            transfers.append({"id": "top_up", "from": "personal_income", "to": "personal", "window": [tu[1].isoformat()] * 2, "expected_cents": tu[0], "p": 1.0,
+                              "repeat": {"every_months": 1}, "_label": "top-up of the spending accounts", "_source": "top_up"})
+        else:
+            notes.append("the personal pool is split but no standing top-up from the income accounts was seen in the last three full months: the spending accounts run on their own balance and may look short")
     day_one = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
     for g in goals:
         if g.achieved or g.recurring_sid:

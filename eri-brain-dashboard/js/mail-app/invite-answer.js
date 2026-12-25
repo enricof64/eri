@@ -10,7 +10,7 @@ export const PHASES = ['making', 'review', 'sending', 'sent', 'error'];
 
 /** The words of a refusal the server gives with a stable code; anything else is the general sentence. */
 export function failText(h, code) {
-  const known = ['invite_cancelled', 'invite_not_invited', 'invite_occurrence', 'invite_not_request', 'invite_no_organizer', 'invite_none', 'reply_not_enabled', 'invites_disabled', 'send_off', 'rate'];
+  const known = ['invite_cancelled', 'invite_not_invited', 'invite_organizer_differs', 'invite_occurrence', 'invite_not_request', 'invite_no_organizer', 'invite_none', 'reply_not_enabled', 'invites_disabled', 'send_off', 'rate'];
   const k = String(code || '').replace(/^mail\./, '');
   return h.t(known.includes(k) ? `mail.app.invite.err.${k}` : 'mail.app.invite.err.generic');
 }

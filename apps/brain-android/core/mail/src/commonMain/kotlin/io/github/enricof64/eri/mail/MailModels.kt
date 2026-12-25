@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MailAddress(val name: String = "", val addr: String = "") {
     /** What a row shows: the display name, else the address. */
-    val display: String get() = name.ifBlank { addr }
+    val display: String get() = MailText.clean(name.ifBlank { addr })
 }
 
 /** The account chip of a conversation: which of the person's mailboxes it lives in. */

@@ -35,7 +35,7 @@
     <string name="account_logout_body_generic">You will need to sign in again to use this app. Nothing else is kept on this phone.</string>
     <string name="account_logout">Log out</string>
     <string name="account_logout_title">Log out of «%1$s»?</string>
-    <string name="account_logout_server_note">The token is erased from this phone. On the server it stays valid until you revoke it (dashboard → Settings → Access).</string>
+    <string name="account_logout_server_note">The token is erased from this phone and the server is asked to revoke it. If the server cannot be reached it stays valid there until you revoke it (dashboard → Settings → Access).</string>
     <plurals name="account_unsynced">
         <item quantity="one">%1$d change is not on the server yet.</item>
         <item quantity="other">%1$d changes are not on the server yet.</item>
@@ -134,7 +134,7 @@
     <string name="onboarding_profile_name">Profile name</string>
     <string name="onboarding_profile_name_example">e.g. Anna</string>
     <string name="onboarding_server">Server</string>
-    <string name="onboarding_server_hint">LAN or VPN only</string>
+    <string name="onboarding_server_hint">Address of your ERI server</string>
     <string name="onboarding_token">Token</string>
     <string name="onboarding_paste">Paste</string>
     <string name="onboarding_show_hide">Show or hide the token</string>
@@ -163,6 +163,7 @@
     <string name="onboarding_err_oidc_no_browser">No browser available to open the sign-in page.</string>
     <string name="onboarding_err_oidc_other">Sign-in failed: %1$s</string>
     <string name="onboarding_err_token_rejected">The server rejected the token. Check that it is valid and not revoked.</string>
+    <string name="onboarding_err_cleartext">This server needs https. This app does not send plain http. Use the server's https address.</string>
     <string name="onboarding_err_network">Server not reachable. Are you on the LAN or connected to the VPN? (%1$s)</string>
     <string name="onboarding_err_pairing_invalid">The link code expired or was already used: generate a new QR from the dashboard (valid for 5 minutes, once).</string>
     <string name="onboarding_err_not_found">The server does not know this address (404): it may not be updated yet.</string>
@@ -171,4 +172,6 @@
     <string name="onboarding_err_paste_token">Paste the profile token (sbmcp_…).</string>
     <string name="onboarding_err_http_lan">The server address must use https://, or be on your LAN or a VPN for plain http://.</string>
     <string name="onboarding_err_bad_url">The server address is not valid.</string>
+    <string name="legal_privacy_policy">Privacy policy</string>
+    <string name="legal_support">Support</string>
 </resources>

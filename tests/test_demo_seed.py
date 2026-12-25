@@ -292,3 +292,14 @@ def test_ask_shows_sources_for_each_person_and_nothing_across_scopes(capsys):
     assert "Boiler maintenance contract" not in out and "nothing found" in out
     assert run(f, "ask", "carol", "x") == 2 and run(f, "ask", "alice") == 2
     assert not [c for c in f.calls if c[0] not in ("GET", "POST")]
+
+
+def test_a_store_nobody_has_written_to_yet_is_empty_not_an_error():
+    class Fresh(Fake):
+        def _mem0(self, method, p, qs, body):
+            if p == "/v1/memories/" and method == "GET" and not self.mem:
+                return 500, {"detail": "internal server error"}      # what a fresh demo stack answers to the first list
+            return super()._mem0(method, p, qs, body)
+    f = Fresh()
+    f.users["demo-admin"] = {"user_id": "demo-admin", "kind": "human", "active": True, "emails": ["a@example.com"]}
+    assert run(f, "seed") == 0 and f.mem

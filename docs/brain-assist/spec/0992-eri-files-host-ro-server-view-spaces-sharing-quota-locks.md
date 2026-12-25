@@ -11,7 +11,7 @@ the RAG index (stage 6 stays off) or touches a client.
 
 ### 992.1 Goal and non-goals (part A)
 
-The owner can open ERI Files, go to **Server** and see: the logical shares (`Enrico`, `appdata`, `media`...), where each
+The owner can open ERI Files, go to **Server** and see: the logical shares (`alex`, `appdata`, `media`...), where each
 one physically lives (cache pool, array disk N), the folders and files of any approved root, sizes **on request**, and a
 preview of a file **only where an explicit directory policy allows content**.
 
@@ -217,15 +217,18 @@ An upload opened while somebody was a member cannot be committed after the grant
 
 ### 992.15 Quota
 
-* `space.quota_bytes` counts **live file bytes** of the space. Trash and versions do not count toward it (they have their
-  own `versions_bytes`, reported next to it) so that deleting something never makes an upload fail and so that a user
-  cannot be filled up by history they did not write. The volume reserve (`ERI_FILES_RESERVE_MB`) protects the disk.
-* The check runs when an upload is opened (declared size), and again inside the commit under the one writer lock, so N
-  concurrent uploads cannot jointly exceed the quota: the sum stays at or below the limit and the rest are refused.
+* `space.quota_bytes` counts **live file bytes plus the version history plus the trash** of the space (changed from the first
+  design, which left history and trash out). Deleting or overwriting a file therefore moves bytes into history: the room comes
+  back when the trash is purged or the versions are pruned, not at the delete. The volume reserve (`ERI_FILES_RESERVE_MB`)
+  still protects the disk.
+* The check runs when an upload is opened (declared size, **reserved** against quota and free space together with the other
+  open uploads, and capped per person and for the server), when each PATCH arrives, while a body of unknown length streams
+  (it stops at the headroom that is left), and again inside the commit under the one writer lock, so N concurrent uploads
+  cannot jointly exceed the quota: the sum stays at or below the limit and the rest are refused.
 * The refusal is **507 Insufficient Storage** over the native API and WebDAV, nothing is written, and the JSON body is
   `{"error":{"code":"quota","message":...,"used_bytes":U,"quota_bytes":Q,"incoming_bytes":N}}` (`no_space` for the volume).
-* A replacement counts the file it replaces as freed. A **trash restore** counts the restored bytes again (the trash is free, so
-  a full space could not otherwise refuse the restore) and can answer 507.
+* A replacement counts the file it replaces as freed. A **trash restore** only moves bytes from the trash to the live tree, both
+  counted, so it never answers 507 on quota.
 
 ### 992.16 Advisory locks
 

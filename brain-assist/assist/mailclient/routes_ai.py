@@ -41,6 +41,7 @@ class PrefsIn(BaseModel):
     extraction: Optional[str] = Field(None, max_length=4)
     style_learning: Optional[bool] = None
     triage_live: Optional[bool] = None
+    reply_cloud: Optional[bool] = None
 
 
 @router.put("/mailboxes/{mailbox}/ai")
@@ -168,6 +169,17 @@ async def post_reply(mailbox: str, tid: str, req: ReplyIn, p: Principal = Depend
     box = await _box(uid, mailbox)
     return await _guard(DR.reply(uid, box, _check_ref(tid), instruction=req.instruction, tone=req.tone, length=req.length, lang=req.lang,
                                  variants=req.variants, use_context=req.use_context))
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/smart-replies")
+async def post_smart_replies(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    """2-3 one-line suggestions for the last message. Behind `MAIL_AI_REPLIES` (off). Never sent."""
+    from .ai import draft as DR, flags
+    flags.require("replies")
+    uid = _person(p)
+    _rate(uid, "ai-gen", 60)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.smart(uid, box, _check_ref(tid)))
 
 
 class RewriteIn(BaseModel):

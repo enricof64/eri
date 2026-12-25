@@ -15,6 +15,7 @@ the area and lists its variables in tables with three columns: `Variable`, `Defa
 | [ingest.md](ingest.md) | Ingest: connector schedule, retention windows, distillation limits, media, OCR, vision and speech endpoints. |
 | [brain-api-and-core.md](brain-api-and-core.md) | Brain API, RAG API, shared core features, REST auth limits, the models catalogue, the repository graph tooling. |
 | [integrations.md](integrations.md) | The finance, health and chef agents, capture, the bridges, calendar sync and the browser agent. |
+| [mail-client.md](mail-client.md) | ERI Mail: the core switches (client, writes, send, import, contacts, invitations, events, watch, JMAP) and where a mailbox may connect. |
 | [code-sandbox.md](code-sandbox.md) | ERI Code runner, the Docker proxy and the attachment gate (antivirus). |
 | [host-scripts-and-ci.md](host-scripts-and-ci.md) | Host scripts (guards, insights, wiki import) and the variables GitHub Actions provides. |
 | [compose-and-tests.md](compose-and-tests.md) | Variables only compose interpolates or a third-party container reads, and test-only knobs. |

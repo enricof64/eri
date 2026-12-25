@@ -127,6 +127,7 @@ def test_export_round_trip_mbox_and_ndjson_for_the_index(client, fb):
     open(path, "wb").write(body.content)
     ids = sorted(m["Message-ID"] for m in mbox_lib.mbox(path))
     assert ids == sorted(e.message_id for e in fb.envs.values())                      # the same messages come back
+    assert get(client, f"/mailboxes/{IM.name}/exports/{ex['export_id']}").status_code == 404   # the plaintext copy is gone once downloaded
     nd = post(client, f"/mailboxes/{IM.name}/export", {"format": "ndjson"}).json()
     assert nd["messages"] == 13
     assert get(client, f"/mailboxes/{FM.name}/exports/{ex['export_id']}").status_code == 404           # not Frank's
@@ -473,3 +474,23 @@ def test_a_reply_defaults_to_the_identity_the_message_was_addressed_to(monkeypat
     assert run(C._addressed_identity("erin", home, e(["erin@shop.example.test"]), msg)) == (home, "", "mailbox")          # cannot send: kept here
     fwd = NS(headers={"X-Original-To": "erin@work.example.test"})
     assert run(C._addressed_identity("erin", home, e(["info@public.example.net"]), fwd))[0] is work                        # delivery header
+
+
+def test_exports_nobody_downloaded_and_crash_leftovers_are_swept(tmp_path, monkeypatch):
+    from assist.mailclient import manage
+    d = tmp_path / "store" / "erin" / "box" / "exports"
+    d.mkdir(parents=True)
+    old, fresh, tmp_old = d / "xaaaaaaaaaaaaaaaa.mbox", d / "xbbbbbbbbbbbbbbbb.mbox", d / "xcccccccccccccccc.mbox.tmp"
+    for f in (old, fresh, tmp_old):
+        f.write_bytes(b"x")
+    import time
+    os.utime(old, (time.time() - manage.EXPORT_TTL_S - 5,) * 2)
+    os.utime(tmp_old, (time.time() - 700,) * 2)
+    monkeypatch.setenv("MAIL_STORE_DIR", str(tmp_path / "store"))
+    assert manage.sweep_all_exports() == 2
+    assert fresh.exists() and not old.exists() and not tmp_old.exists()
+
+
+def test_the_export_ttl_is_an_hour_by_default_and_bounded():
+    from assist.mailclient import manage
+    assert manage.EXPORT_TTL_S == 3600

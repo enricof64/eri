@@ -30,6 +30,7 @@ from .send import switch as _sw
 from .write import actions as W
 from .routes_common import _STATUS, _MSG, _person, _rate, _err, _box, _check_ref, _guard  # noqa: F401
 from . import contacts as _contacts
+from . import templates as _templates
 from . import unsub as _unsub
 from . import store as S
 
@@ -83,6 +84,10 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
     out = []
     for box in await V.boxes_of(uid):
         j = _box_json(box)
+        if box.is_agent:                                                                      # additive and read only: the agents page shows it
+            n = await V.agent_unread(box)
+            if n is not None:
+                j["unread"] = n
         st = V._STORES.get((uid, box.id)) if j["mode"] in ("index", "full") else None     # never opens (or creates) a store just to list
         if st is not None:
             j["status"] = V.status_of(st)
@@ -152,7 +157,7 @@ async def features(p: Principal = Depends(require_principal)):
     """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
     uid = _person(p)
     _rate(uid, "features", 60)
-    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled()}
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled()}
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/invite")
@@ -273,7 +278,7 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_contacts, routes_copy, routes_events, routes_filing, routes_import, routes_rules, routes_signals, routes_unified, routes_unsub, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_contacts, routes_copy, routes_events, routes_filing, routes_import, routes_rules, routes_signals, routes_templates, routes_unified, routes_unsub, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
 router.include_router(routes_filing.router)      # attachments into ERI Files: proposals the person approves (SPEC §941.3.8)
@@ -282,6 +287,7 @@ router.include_router(routes_write.router)
 router.include_router(routes_unified.router)      # M2a: unified inbox, global search
 router.include_router(routes_contacts.router)     # M9: sender card and recipient suggestions from the address book (off unless MAIL_CONTACTS_ENABLED)
 router.include_router(routes_unsub.router)         # M9: the unsubscribe assistant (off unless MAIL_UNSUBSCRIBE_ENABLED)
+router.include_router(routes_templates.router)    # M9: reply templates with a closed set of variables (off unless MAIL_TEMPLATES_ENABLED)
 router.include_router(routes_signals.router)      # M9: the safety signals of a message (off unless MAIL_SIGNALS_ENABLED)
 router.include_router(routes_import.router)       # mail from a file: upload, check, confirm, run (off unless MAIL_IMPORT_ENABLED)
 router.include_router(routes_rules.router)

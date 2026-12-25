@@ -1,0 +1,571 @@
+{
+ "engine_result": {
+  "advance_vs_due": {
+   "advanced_cents": 500000,
+   "difference_cents": 390000,
+   "direction": "owed",
+   "due_cents": 890000,
+   "informational": true,
+   "paid_cents": 500000,
+   "withheld_cents": 0
+  },
+  "at_risk_rules": [],
+  "balance_cents": {
+   "expected": 390000,
+   "high": 390000,
+   "low": 390000
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 710000,
+    "confidence": "unverified",
+    "effect": "tax",
+    "primitive": "bracket_schedule",
+    "rule": "irpef_brackets",
+    "source": "camera_dossier_lb2026"
+   },
+   {
+    "at_risk": false,
+    "cents": 180000,
+    "confidence": "unverified",
+    "effect": "flat_tax",
+    "primitive": "regime_flat_tax",
+    "rule": "cedolare_secca",
+    "source": "ade_730_istruzioni_2026"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [],
+  "currency": "EUR",
+  "deductions_applied": [],
+  "disclaimer": "estimate, not tax advice",
+  "estimate": true,
+  "liability_cents": {
+   "expected": 890000,
+   "high": 890000,
+   "low": 890000
+  },
+  "lowest_confidence": "unverified",
+  "not_modelled": [
+   {
+    "id": "employee_work_deduction",
+    "note": "The employee work deduction (a piecewise formula by income band, prorated to days worked, with a fixed minimum) is not expressible with the current vocabulary: an estimate for an employee is overstated by that deduction. Needs a piecewise primitive.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "payroll_wedge_relief",
+    "note": "The payroll 'wedge' relief (an untaxed payroll sum below an income ceiling, a further deduction between two ceilings) and the integration treatment (a cash credit) are not modelled: both are zero below or above an income band, which a single taper cannot say.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "family_dependants",
+    "note": "Dependent children aged 21-29, a dependent spouse and cohabiting ascendants (income-dependent deductions with day or month proration) are not modelled. Children under 21 give no deduction (a separate universal allowance, outside income tax).",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "high_income_recapture",
+    "note": "The 440 euro reduction of certain deductions above 200000 euro of total income, the phase-out of the 19% deductions above 120000 and the cap on deductible expenses above 75000 (which counts substitute-taxed income) are not modelled.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "regional_surcharge",
+    "note": "The regional surcharge is tiered by income band (and one region applies a single rate to the whole base up to a threshold): a flat per-code rate cannot say it. Not modelled; full tables are on the finance ministry page.",
+    "source": "finanze_addreg"
+   },
+   {
+    "id": "municipal_surcharge_coverage",
+    "note": "Only three municipalities are listed as examples from a DRAFT official list, with their flat rate and exemption threshold (a cliff: below it nothing, above it the whole base). About 7900 municipalities exist and some have tiered rates; any code not listed gets no surcharge and a warning, never a guess.",
+    "source": "ade_elenco_addcom_2026"
+   },
+   {
+    "id": "employee_substitute_taxes",
+    "note": "Reduced flat taxes on productivity bonuses, contract renewals, night and holiday work and the tourism sector, the meal-voucher exemptions and the fringe-benefit threshold are not modelled.",
+    "source": "ade_circ_2e_2026"
+   },
+   {
+    "id": "building_bonuses",
+    "note": "Renovation, energy and furniture deductions are spread over ten annual instalments (50% or 36% by case, 96000 euro cap per unit): the vocabulary has no instalment primitive. Not modelled.",
+    "source": "camera_dossier_lb2026"
+   },
+   {
+    "id": "tenant_deductions",
+    "note": "Tenant deductions (fixed amounts by income band and contract type) are not modelled.",
+    "source": "ade_730_istruzioni_2026"
+   },
+   {
+    "id": "deduction_details",
+    "note": "Ceilings that apply per person (school expenses and children's sport per student), income limits on some deductions, the health-expense instalment rule above 15493.71 euro, the minimum amount of party donations, the alternative treatment of third-sector donations (deduction instead of deduction from tax) and the carry-over rules are not modelled; ceilings are applied to the sum of the declared items of a kind.",
+    "source": "ade_730_istruzioni_2026"
+   },
+   {
+    "id": "foreign_assets",
+    "note": "Foreign-asset wealth taxes, the foreign tax credit and the foreign account stamp duty are not modelled."
+   },
+   {
+    "id": "severance_pay",
+    "note": "Severance pay (separate taxation at the average rate of the previous five years) is not modelled."
+   },
+   {
+    "id": "social_contributions",
+    "note": "Employee social-insurance contributions are taken from the payslip: the estimate expects the taxable gross after mandatory contributions, as printed on the annual statement, and does not compute them."
+   },
+   {
+    "id": "law_2027_pending",
+    "note": "The 2027 budget bill (higher second-bracket ceiling, a reduced flat tax on agreed rents, other changes) is not law at the as-of date: no pack for income year 2027 yet, and none of its content is in this pack.",
+    "source": "camera_dossier_lb2027"
+   },
+   {
+    "id": "code_renumbering",
+    "note": "A new income-tax code (Legislative Decree 117/2026) renumbers the articles from 2027; the substance of the rules used here is unchanged, only the legal references move.",
+    "source": "tuir_new"
+   },
+   {
+    "id": "declaration_without_730",
+    "note": "The paper-style income return (for people who do not file the simplified form 730) is due about 2027-11-02, inferred from the 2026 pattern: not in the calendar, which lists the 730 window.",
+    "source": "ade_info_calendario"
+   },
+   {
+    "id": "refund_timing",
+    "note": "Refund and balance timing through the payroll (from July) or by bank transfer is not published as a fixed window: no refund event is in the calendar.",
+    "source": "ade_pagamenti_rimborsi"
+   }
+  ],
+  "pack": {
+   "as_of": "2026-12-24",
+   "country": "IT",
+   "label": "custom, unverified",
+   "origin": "custom",
+   "tax_year": 2026,
+   "used": "custom",
+   "version": 1
+  },
+  "proposals_ignored": [],
+  "proposals_only": true,
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "ordinary"
+   },
+   {
+    "kind": "rental",
+    "reason": "input",
+    "regime": "cedolare_secca"
+   }
+  ],
+  "reserve": {
+   "due_by": "2027-06-30",
+   "monthly_cents": 65000,
+   "months_left": 6,
+   "planned_cents": 390000
+  },
+  "schedule": [
+   {
+    "estimated": true,
+    "from": "2026-06-30",
+    "kind": "instalment",
+    "to": "2026-06-30"
+   },
+   {
+    "estimated": true,
+    "from": "2026-11-30",
+    "kind": "instalment",
+    "to": "2026-11-30"
+   },
+   {
+    "cents": {
+     "expected": 390000,
+     "high": 390000,
+     "low": 390000
+    },
+    "estimated": true,
+    "from": "2027-06-30",
+    "kind": "balance",
+    "to": "2027-06-30"
+   },
+   {
+    "estimated": true,
+    "from": "2027-04-30",
+    "kind": "declaration",
+    "to": "2027-09-30"
+   }
+  ],
+  "skipped_unknown": [
+   "relief_transit_pass"
+  ],
+  "warnings": [
+   "`municipal_surcharge`: no municipality given, so no local surcharge is computed",
+   "custom, unverified: the person's own parameters, not reviewed"
+  ]
+ },
+ "expect": {
+  "advance_note": "Advance paid against tax due, from the withholdings you entered and the payments you recorded. Informational.",
+  "advance_vs_due": {
+   "advanced_cents": 500000,
+   "difference_cents": 390000,
+   "direction": "owed",
+   "due_cents": 890000,
+   "informational": true,
+   "paid_cents": 500000,
+   "withheld_cents": 0
+  },
+  "at_risk_rules": [],
+  "balance_cents": {
+   "expected": 390000,
+   "high": 390000,
+   "low": 390000
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 710000,
+    "confidence": "unverified",
+    "effect": "tax",
+    "primitive": "bracket_schedule",
+    "rule": "irpef_brackets",
+    "source": "camera_dossier_lb2026"
+   },
+   {
+    "at_risk": false,
+    "cents": 180000,
+    "confidence": "unverified",
+    "effect": "flat_tax",
+    "primitive": "regime_flat_tax",
+    "rule": "cedolare_secca",
+    "source": "ade_730_istruzioni_2026"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [],
+  "currency": "EUR",
+  "custom": {
+   "label": "custom, unverified",
+   "used": true
+  },
+  "deductions_applied": [],
+  "disclaimer": "estimate, not tax advice",
+  "dismissed": 0,
+  "engine": "rust",
+  "estimate": true,
+  "informational": true,
+  "items": [],
+  "known_kinds": [
+   "donation_amateur_sport",
+   "donation_humanitarian_abroad",
+   "donation_political_party",
+   "donation_third_sector",
+   "donation_volunteer_org",
+   "funeral_expenses",
+   "health_expenses",
+   "life_accident_insurance",
+   "mandatory_contributions",
+   "mortgage_interest",
+   "pension_contributions",
+   "property_agent_fees",
+   "school_expenses",
+   "student_rent",
+   "transit_pass",
+   "vet_expenses"
+  ],
+  "liability_cents": {
+   "expected": 890000,
+   "high": 890000,
+   "low": 890000
+  },
+  "lowest_confidence": "unverified",
+  "not_modelled": [
+   {
+    "id": "employee_work_deduction",
+    "note": "The employee work deduction (a piecewise formula by income band, prorated to days worked, with a fixed minimum) is not expressible with the current vocabulary: an estimate for an employee is overstated by that deduction. Needs a piecewise primitive.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "payroll_wedge_relief",
+    "note": "The payroll 'wedge' relief (an untaxed payroll sum below an income ceiling, a further deduction between two ceilings) and the integration treatment (a cash credit) are not modelled: both are zero below or above an income band, which a single taper cannot say.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "family_dependants",
+    "note": "Dependent children aged 21-29, a dependent spouse and cohabiting ascendants (income-dependent deductions with day or month proration) are not modelled. Children under 21 give no deduction (a separate universal allowance, outside income tax).",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "high_income_recapture",
+    "note": "The 440 euro reduction of certain deductions above 200000 euro of total income, the phase-out of the 19% deductions above 120000 and the cap on deductible expenses above 75000 (which counts substitute-taxed income) are not modelled.",
+    "source": "ade_allegato_c_730_2026"
+   },
+   {
+    "id": "regional_surcharge",
+    "note": "The regional surcharge is tiered by income band (and one region applies a single rate to the whole base up to a threshold): a flat per-code rate cannot say it. Not modelled; full tables are on the finance ministry page.",
+    "source": "finanze_addreg"
+   },
+   {
+    "id": "municipal_surcharge_coverage",
+    "note": "Only three municipalities are listed as examples from a DRAFT official list, with their flat rate and exemption threshold (a cliff: below it nothing, above it the whole base). About 7900 municipalities exist and some have tiered rates; any code not listed gets no surcharge and a warning, never a guess.",
+    "source": "ade_elenco_addcom_2026"
+   },
+   {
+    "id": "employee_substitute_taxes",
+    "note": "Reduced flat taxes on productivity bonuses, contract renewals, night and holiday work and the tourism sector, the meal-voucher exemptions and the fringe-benefit threshold are not modelled.",
+    "source": "ade_circ_2e_2026"
+   },
+   {
+    "id": "building_bonuses",
+    "note": "Renovation, energy and furniture deductions are spread over ten annual instalments (50% or 36% by case, 96000 euro cap per unit): the vocabulary has no instalment primitive. Not modelled.",
+    "source": "camera_dossier_lb2026"
+   },
+   {
+    "id": "tenant_deductions",
+    "note": "Tenant deductions (fixed amounts by income band and contract type) are not modelled.",
+    "source": "ade_730_istruzioni_2026"
+   },
+   {
+    "id": "deduction_details",
+    "note": "Ceilings that apply per person (school expenses and children's sport per student), income limits on some deductions, the health-expense instalment rule above 15493.71 euro, the minimum amount of party donations, the alternative treatment of third-sector donations (deduction instead of deduction from tax) and the carry-over rules are not modelled; ceilings are applied to the sum of the declared items of a kind.",
+    "source": "ade_730_istruzioni_2026"
+   },
+   {
+    "id": "foreign_assets",
+    "note": "Foreign-asset wealth taxes, the foreign tax credit and the foreign account stamp duty are not modelled."
+   },
+   {
+    "id": "severance_pay",
+    "note": "Severance pay (separate taxation at the average rate of the previous five years) is not modelled."
+   },
+   {
+    "id": "social_contributions",
+    "note": "Employee social-insurance contributions are taken from the payslip: the estimate expects the taxable gross after mandatory contributions, as printed on the annual statement, and does not compute them."
+   },
+   {
+    "id": "law_2027_pending",
+    "note": "The 2027 budget bill (higher second-bracket ceiling, a reduced flat tax on agreed rents, other changes) is not law at the as-of date: no pack for income year 2027 yet, and none of its content is in this pack.",
+    "source": "camera_dossier_lb2027"
+   },
+   {
+    "id": "code_renumbering",
+    "note": "A new income-tax code (Legislative Decree 117/2026) renumbers the articles from 2027; the substance of the rules used here is unchanged, only the legal references move.",
+    "source": "tuir_new"
+   },
+   {
+    "id": "declaration_without_730",
+    "note": "The paper-style income return (for people who do not file the simplified form 730) is due about 2027-11-02, inferred from the 2026 pattern: not in the calendar, which lists the 730 window.",
+    "source": "ade_info_calendario"
+   },
+   {
+    "id": "refund_timing",
+    "note": "Refund and balance timing through the payroll (from July) or by bank transfer is not published as a fixed window: no refund event is in the calendar.",
+    "source": "ade_pagamenti_rimborsi"
+   }
+  ],
+  "overrides": [
+   {
+    "applied": false,
+    "field": "no_such_bp",
+    "rule": "rental_cedolare_secca"
+   },
+   {
+    "applied": true,
+    "field": "rate_bp",
+    "rule": "rental_cedolare_secca"
+   }
+  ],
+  "pack": {
+   "as_of": "2026-12-24",
+   "country": "IT",
+   "label": "custom, unverified",
+   "origin": "custom",
+   "tax_year": 2026,
+   "used": "custom",
+   "version": 1
+  },
+  "profile": {
+   "country": "IT",
+   "filing_mode": "individual",
+   "members": 1,
+   "situation": "single"
+  },
+  "proposals_ignored": [],
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "ordinary"
+   },
+   {
+    "kind": "rental",
+    "reason": "input",
+    "regime": "cedolare_secca"
+   }
+  ],
+  "reserve": {
+   "due_by": "2027-06-30",
+   "monthly_cents": 65000,
+   "months_left": 6,
+   "planned_cents": 390000
+  },
+  "reserve_note": "The reserve is what to set aside for the balance; it is an estimate and changes no other number here.",
+  "schedule": [
+   {
+    "estimated": true,
+    "from": "2026-06-30",
+    "kind": "instalment",
+    "to": "2026-06-30"
+   },
+   {
+    "estimated": true,
+    "from": "2026-11-30",
+    "kind": "instalment",
+    "to": "2026-11-30"
+   },
+   {
+    "cents": {
+     "expected": 390000,
+     "high": 390000,
+     "low": 390000
+    },
+    "estimated": true,
+    "from": "2027-06-30",
+    "kind": "balance",
+    "to": "2027-06-30"
+   },
+   {
+    "estimated": true,
+    "from": "2027-04-30",
+    "kind": "declaration",
+    "to": "2027-09-30"
+   }
+  ],
+  "skipped_unknown": [
+   "relief_transit_pass"
+  ],
+  "state": "ok",
+  "tax_year": 2026,
+  "warnings": [
+   "`municipal_surcharge`: no municipality given, so no local surcharge is computed",
+   "custom, unverified: the person's own parameters, not reviewed"
+  ]
+ },
+ "input": {
+  "incomes": [
+   {
+    "gross_cents": 3000000,
+    "id": "i1",
+    "kind": "employment",
+    "tax_year": 2026
+   },
+   {
+    "gross_cents": 1200000,
+    "id": "i2",
+    "kind": "rental",
+    "regime": "cedolare_secca",
+    "tax_year": 2026
+   }
+  ],
+  "items": [],
+  "overrides": [
+   {
+    "field": "rate_bp",
+    "rule": "rental_cedolare_secca",
+    "value": 1500
+   },
+   {
+    "field": "no_such_bp",
+    "rule": "rental_cedolare_secca",
+    "value": 1
+   }
+  ],
+  "payments": [
+   {
+    "cents": 300000,
+    "id": "p1",
+    "kind": "instalment",
+    "paid_on": "2026-06-30"
+   },
+   {
+    "cents": 200000,
+    "id": "p2",
+    "kind": "instalment",
+    "paid_on": "2026-11-30"
+   }
+  ],
+  "profile": {
+   "country": "IT",
+   "members": 1,
+   "situation": "single"
+  },
+  "tax_year": 2026,
+  "today": "2026-12-24"
+ },
+ "name": "IT 2026: employment plus a flat-taxed rental, instalments paid; the person overrides the flat rate, so the whole custom set is used and labelled",
+ "request": {
+  "country": "IT",
+  "custom_owner": "p-7ba11bb47e7eb35c4773",
+  "declared": [],
+  "household": {
+   "members": 1,
+   "situation": "single"
+  },
+  "incomes": [
+   {
+    "costs_cents": 0,
+    "gross_cents": 3000000,
+    "kind": "employment",
+    "withheld_cents": 0
+   },
+   {
+    "costs_cents": 0,
+    "gross_cents": 1200000,
+    "kind": "rental",
+    "regime": "cedolare_secca",
+    "withheld_cents": 0
+   }
+  ],
+  "packs": [
+   {
+    "country": "IT",
+    "origin": "pack",
+    "tax_year": 2026,
+    "version": 1
+   },
+   {
+    "country": "IT",
+    "currency": "EUR",
+    "mode": "rules",
+    "origin": "custom",
+    "owner": "p-7ba11bb47e7eb35c4773",
+    "rules_changed": [
+     {
+      "confidence": "unverified",
+      "id": "rental_cedolare_secca",
+      "rule": {
+       "primitive": "regime_flat_tax",
+       "rate_bp": 1500,
+       "regime": "cedolare_secca"
+      },
+      "source": "ade_730_istruzioni_2026"
+     }
+    ],
+    "tax_year": 2026,
+    "unverified_only": true,
+    "version": 1
+   }
+  ],
+  "payments": [
+   {
+    "cents": 300000,
+    "date": "2026-06-30",
+    "kind": "instalment"
+   },
+   {
+    "cents": 200000,
+    "date": "2026-11-30",
+    "kind": "instalment"
+   }
+  ],
+  "residence": {},
+  "tax_year": 2026,
+  "today": "2026-12-24",
+  "use_custom": true
+ }
+}

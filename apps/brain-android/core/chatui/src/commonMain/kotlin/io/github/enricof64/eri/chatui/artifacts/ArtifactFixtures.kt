@@ -5,6 +5,11 @@ import io.github.enricof64.eri.shared.history.ArtifactContent
 import io.github.enricof64.eri.shared.history.ArtifactList
 import io.github.enricof64.eri.shared.history.ArtifactPage
 import io.github.enricof64.eri.shared.history.ArtifactRef
+import io.github.enricof64.eri.shared.history.ArtifactShareConfig
+import io.github.enricof64.eri.shared.history.ArtifactShareInfo
+import io.github.enricof64.eri.shared.history.ArtifactShareLink
+import io.github.enricof64.eri.shared.history.ArtifactShareMade
+import io.github.enricof64.eri.shared.history.ArtifactShareSaved
 import io.github.enricof64.eri.shared.history.ArtifactSummary
 import io.github.enricof64.eri.shared.history.ArtifactVersion
 import io.github.enricof64.eri.shared.history.HistoryMessage
@@ -44,6 +49,26 @@ class FixtureArtifactSource : ArtifactSource {
     override suspend fun download(id: String, version: Int?): ByteArray = ArtifactFixtures.sourceOf(id, version ?: 1).encodeToByteArray()
 
     override suspend fun serverBaseUrl(): String? = null
+
+    // «Share with a link»: an in-memory pretend server, so the demo run shows the whole flow (every address and password is invented)
+    private val shares = mutableListOf<Pair<String, ArtifactShareLink>>()
+    private var shareSeq = 0
+
+    override suspend fun shareConfig() = ArtifactShareConfig(enabled = true, folder = "Shared from chat")
+
+    override suspend fun shareLinks(id: String) = shares.filter { it.first == id }.map { it.second }
+
+    override suspend fun createShare(id: String, version: Int?, days: Int, password: String?, maxDownloads: Int?): ArtifactShareMade {
+        val a = items.firstOrNull { it.id == id } ?: throw IllegalStateException("no such artifact")
+        val n = ++shareSeq
+        val url = "https://share.example/files/Demo$n"
+        shares += id to ArtifactShareLink(id = "Demo$n", url = url, version = version ?: a.latestVersion, names = listOf("${a.id}.md"),
+            expires = 4_102_444_800.0, downloads = 0, maxDownloads = maxDownloads)
+        return ArtifactShareMade(ArtifactShareInfo("Demo$n", url), password = password ?: "demo-password-0$n", generated = password == null,
+            saved = listOf(ArtifactShareSaved("${a.id}.md", "Shared from chat/${a.id}.md")), days = days)
+    }
+
+    override suspend fun revokeShare(id: String, shareId: String) { shares.removeAll { it.first == id && it.second.id == shareId } }
 }
 
 object ArtifactFixtures {

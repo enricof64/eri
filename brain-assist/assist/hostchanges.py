@@ -37,7 +37,7 @@ OVERRIDE = "docker-compose.override.yml"
 # The ERI services a change may name: the base compose's own (a test pins this list to docker-compose.yml).
 ERI_SERVICES = frozenset({
     "postgres", "eri-brain-api", "eri-rag-api", "reranker", "eri-mcp", "brain-assist", "eri-brain-dashboard", "eri-brain-ingest",
-    "brain-auth", "codegraph", "chef-agent", "finance-agent", "health-agent", "gotenberg",
+    "brain-auth", "codegraph", "chef-agent", "finance-agent", "finance-engine", "health-agent", "gotenberg",
     "radicale", "caldav", "searxng", "browser-agent", "browser-egress", "wa-bridge", "radicale-config", "caldav-proxy",
     "searxng-settings", "browser", "attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "attachment-sandbox",
     "attachments", "mail-worker"})

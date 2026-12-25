@@ -147,6 +147,8 @@ jobs:
     needs: [checks, modo]
     if: needs.modo.outputs.completo == 'true'
     uses: ./.github/workflows/tests.yml
+    secrets:
+      ERI_PRIVATE_MARKERS: ${{ secrets.ERI_PRIVATE_MARKERS }}
     permissions:
       contents: read
       # fail-fast (.github/actions/fail-fast): write "Full CI" + cancel THIS run

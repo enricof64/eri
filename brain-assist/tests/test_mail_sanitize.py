@@ -78,3 +78,19 @@ def test_deep_nesting_and_huge_input_do_not_break_it():
     assert out.count("<div>") <= Z.MAX_DEPTH
     big, _ = Z.sanitize("<p>y</p>" * 400_000)
     assert len(big) < 3 * Z.MAX_INPUT
+
+
+@pytest.mark.parametrize("css", [
+    "background:image-set('http://t.example.com/a.png' 1x)", "background:-webkit-image-set(url(http://t.example.com/a.png) 1x)",
+    "-webkit-mask:image-set(\"http://t.example.com/a.png\" 1x)", "list-style-image:src('http://t.example.com/a.png')",
+    "background:IMAGE-SET ( 'x' 1x )", "background:cross-fade(url(x), url(y), 50%)", "content:attr(data-x)",
+    "position:sticky;top:0", "z-index:999", "margin-top:-400px", "margin:-1px", "left:-200px",
+])
+def test_css_that_can_fetch_or_overlay_is_dropped(css):
+    out, _ = Z.sanitize(f'<div style="color:#111;{css}">x</div>')
+    assert "image-set" not in out.lower() and "src(" not in out.lower() and "sticky" not in out and "z-index" not in out
+    assert "-400" not in out and "margin" not in out and "left:" not in out and "color:#111" in out
+
+
+def test_the_document_csp_sandboxes_the_response():
+    assert Z.CSP.rstrip().endswith("sandbox")

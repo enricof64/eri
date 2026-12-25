@@ -170,6 +170,7 @@ async def compose(mailbox: str, req: ComposeIn, p: Principal = Depends(require_p
 class InviteAnswerIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     response: str = Field(..., max_length=10)               # accept | decline | tentative
+    organizer_confirmed: bool = False                       # the person saw «the organiser is not the sender» and still wants to answer
 
 
 @router.post("/mailboxes/{mailbox}/messages/{mid}/invite/answer")
@@ -180,7 +181,7 @@ async def invite_answer(mailbox: str, mid: str, req: InviteAnswerIn, p: Principa
     _rate(uid, "compose", 30)
     box = await _box(uid, mailbox)
     try:
-        return await _guard(C.invite_answer(uid, box, _check_ref(mid), req.response))
+        return await _guard(C.invite_answer(uid, box, _check_ref(mid), req.response, organizer_confirmed=req.organizer_confirmed))
     except C.ComposeError as e:
         raise ApiError(e.status, e.code, str(e)) from None
 

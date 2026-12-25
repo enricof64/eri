@@ -1,6 +1,6 @@
 # ERI Files on macOS: design and milestone plan
 
-Status: **design, with M0 started** (crate `eri-files-sync`, this PR). Everything marked *(verified)* was read from a
+Status: **the Mac app syncs folders** (crate `eri-files-sync`, Compose app). It is **not** a File Provider: that work (M3) has not started and there is no Swift File Provider code, so there is no Finder integration and no on-demand files yet (see `eri-files-file-provider.md`). The rest of this page is the original design and milestone plan. Everything marked *(verified)* was read from a
 primary source on the day of writing (the macOS 26 SDK headers of Xcode 26.6, this repository, the running server code).
 Everything marked *(unverified)* is from memory or from documentation that could not be fetched (Apple's pages are
 rendered by script and came back empty) and **must be checked in M1 before anything is built on it**.
@@ -339,7 +339,10 @@ invitations and keeps real folders in step. The File Provider path (M1 to M6) is
     (the secret is on its standard input, never in a command line); `config.json` says `"tokenIn": "keychain"` and has no token. A file
     written by the first version is moved the first time it is read. A token the interactive parser would read differently (a space, a
     quote, a backslash) stays in the 0600 file, as does everything when the Keychain refuses. A scratch `ERI_FILES_HOME` never touches
-    the Keychain. The engine still gets the token through its own folder (`.eri-sync/config.json`, 0600): that is the engine's contract.
+    the Keychain. The engine's own folder holds NO token any more (2026-12-25): its `.eri-sync/config.json` names the Keychain item
+    (`sync-<hash of the path>`) and `eri-sync` reads it through `security`; a folder set up by an earlier version is moved on the next start (the
+    login item's engine copy is replaced first). With no Keychain (a scratch home) the file keeps the token, 0600, as before. The app and the engine
+    both refuse a plain `http://` address to any host but this Mac.
   * *LaunchAgent.* "Keep in step when the app is closed" per folder: `~/Library/LaunchAgents/io.github.enricof64.eri-sync.<hash>.plist`
     (RunAtLoad, KeepAlive, logs in `~/Library/Logs/ERI Files/`), loaded with `launchctl bootstrap gui/<uid>`. It runs a copy of the
     engine kept in `Application Support/ERI Files/bin/eri-sync`, so moving or replacing the app does not break it. While an agent keeps a

@@ -32,6 +32,7 @@ pub mod tests_support {
             mode: "download".into(),
             note: String::new(),
             title: "t".into(),
+            sharer_label: None,
             scan: "clean".into(),
             entries: vec![Entry {
                 n: 0,
@@ -40,6 +41,7 @@ pub mod tests_support {
                 blake3: "0".repeat(64),
                 kind: "other".into(),
                 inline: false,
+                unscanned: false,
             }],
         }
     }

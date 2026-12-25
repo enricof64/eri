@@ -46,6 +46,8 @@ internal fun BrainApiException.humanMessageRes(): Pair<StringResource, List<Any>
     code == "oidc.no_browser" -> Res.string.onboarding_err_oidc_no_browser to emptyList()
     code.startsWith("oidc.") -> Res.string.onboarding_err_oidc_other to listOf(message)
     isAuth -> Res.string.onboarding_err_token_rejected to emptyList()
+    // Android refuses plain http before the request leaves the phone: "CLEARTEXT communication to ... not permitted". "Are you on the LAN?" would mislead: it needs https.
+    isNetwork && message.contains("CLEARTEXT", ignoreCase = true) -> Res.string.onboarding_err_cleartext to emptyList()
     isNetwork -> Res.string.onboarding_err_network to listOf(message)
     code == "pairing.invalid" -> Res.string.onboarding_err_pairing_invalid to emptyList()
     code == "pairing.rate_limited" -> Res.string.onboarding_err_rate_limited to emptyList()
