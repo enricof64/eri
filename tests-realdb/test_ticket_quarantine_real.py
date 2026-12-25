@@ -74,8 +74,8 @@ def world(migrated_db):
                  for r in rows}
         return {"users": users, "primary": "alice", "grants": [], "groups": {}, **space_store.snapshot()}
 
-    def client(policy=None):
-        env = {"SPACES_ENABLED": "1", **({"TICKETS_SYNC_EXTERNAL": policy} if policy else {})}
+    def client(policy=None, **extra):
+        env = {"SPACES_ENABLED": "1", **({"TICKETS_SYNC_EXTERNAL": policy} if policy else {}), **extra}
         c = hx.build_client(space_store, ticket_store, registry, sync_store=sync_store, env=env,
                             quarantine=True)
         tickets_api.OUTBOX["on"] = True
@@ -261,12 +261,21 @@ def test_outbound_never_auto_sends_for_external_origin(world):
     assert r.status_code == 200 and ob(held) == []
     r = world.c.post(f"/v1/spaces/{world.ws}/tickets/{held}/comments", headers=hx.H("bob"), json={"body": "grazie"})
     assert r.status_code == 201 and ob(held) == [("create_comment", "held")]
-    # a trusted (collaborator) issue is not external-origin by trust? it is trust=external too: same rule
+    # an unmapped COLLABORATOR is trusted by the gate: its ticket syncs both ways as before, whatever `trust` says
     collab = apply(world, issue(author="maint", author_association="COLLABORATOR"))["ticket_id"]
+    assert world.sql("SELECT sync_gate, trust FROM brain_tickets WHERE id=%s", (collab,), fetch=True) == [("trusted", "external")]
     t = world.c.get(f"/v1/spaces/{world.ws}/tickets/{collab}", headers=hx.H("bob")).json()
     world.c.patch(f"/v1/spaces/{world.ws}/tickets/{collab}", headers=hx.H("bob"),
                   json={"version": t["version"], "title": "Altro"})
-    assert ob(collab) == []
+    assert ob(collab) == [("update_issue", "pending")]
+    world.c.post(f"/v1/spaces/{world.ws}/tickets/{collab}/comments", headers=hx.H("bob"), json={"body": "ok"})
+    assert ob(collab)[-1] == ("create_comment", "pending")
+    # a ticket synced before 0043 (no sync_gate): the old rule, trust=external from a tracker = a stranger
+    world.sql("UPDATE brain_tickets SET sync_gate = NULL WHERE id=%s", (held,))
+    t = world.c.get(f"/v1/spaces/{world.ws}/tickets/{held}", headers=hx.H("bob")).json()
+    world.c.patch(f"/v1/spaces/{world.ws}/tickets/{held}", headers=hx.H("bob"),
+                  json={"version": t["version"], "title": "Ancora mio"})
+    assert ob(held) == [("create_comment", "held")]
     # a native ticket synced out keeps working: its updates queue as before
     mapped = apply(world, issue(author="OctoBob", author_association="NONE"))["ticket_id"]
     assert q_of(world, mapped) == (None, "member")
@@ -274,6 +283,29 @@ def test_outbound_never_auto_sends_for_external_origin(world):
     world.c.patch(f"/v1/spaces/{world.ws}/tickets/{mapped}", headers=hx.H("bob"),
                   json={"version": t["version"], "title": "Titolo del team"})
     assert ob(mapped) == [("update_issue", "pending")]
+
+
+def test_a_requarantined_ticket_leaves_the_agents_board(world):
+    """Real SQL for the hand-off lists: an approved ticket handed to an agent, then held again."""
+    agent = {"as_user": "bob", "via": "mcp:seo"}
+    c = world.client(AGENT_HANDOFF_RECORD="1")
+    iss = issue(title="Titolo ostile")
+    tid = apply(world, iss, c=c)["ticket_id"]
+    assert c.post(f"/v1/spaces/{world.ws}/quarantine/{tid}/approve", headers=hx.H("bob")).status_code == 200
+    key = c.get(f"/v1/spaces/{world.ws}/tickets/{tid}", headers=hx.H("bob")).json()["key"]
+    r = c.post(f"/v1/internal/spaces/{world.ws}/tickets/{key}/assignments", headers=hx.SVC, params=agent,
+               json={"to": "writer"})
+    assert r.status_code == 201, r.text
+    aid = r.json()["assignment"]["id"]
+    board = lambda: c.get(f"/v1/internal/spaces/{world.ws}/agents/writer/board", headers=hx.SVC, params=agent)  # noqa: E731
+    assert key in board().text
+    apply(world, {**iss, "body": "Cambiato dopo l'approvazione.", "updated_at": "2026-12-09T10:00:00Z"}, c=c)
+    assert q_of(world, tid)[0] == "pending"
+    assert key not in board().text and "Titolo ostile" not in board().text
+    assert key not in c.get(f"/v1/internal/spaces/{world.ws}/assignments", headers=hx.SVC, params=agent).text
+    assert c.get(f"/v1/internal/spaces/{world.ws}/assignments/{aid}", headers=hx.SVC, params=agent).status_code == 404
+    running = c.get("/v1/internal/assignments/running", headers=hx.SVC).json()
+    assert aid not in {a["id"] for a in running.get("assignments", [])}
 
 
 def test_the_mirror_applies_once_and_the_rollback_removes_the_columns(world):

@@ -209,9 +209,9 @@ def ensure_board_schema(get_pg_conn: Callable[[], Any], log=print) -> str:
         conn.close()
 
 
-_QUARANTINE_PROBE = ("SELECT count(*) = 2 FROM information_schema.columns WHERE table_schema = 'public' "
-                     "AND table_name IN ('brain_tickets', 'brain_ticket_comments') "
-                     "AND column_name = 'quarantine'")
+_QUARANTINE_PROBE = ("SELECT count(*) = 3 FROM information_schema.columns WHERE table_schema = 'public' "
+                     "AND ((table_name IN ('brain_tickets', 'brain_ticket_comments') AND column_name = 'quarantine') "
+                     "OR (table_name = 'brain_tickets' AND column_name = 'sync_gate'))")
 
 
 def ensure_quarantine_columns(get_pg_conn: Callable[[], Any], log=print) -> str:

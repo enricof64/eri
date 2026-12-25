@@ -221,3 +221,38 @@ def test_external_policy_values_and_fallbacks():
         assert sync.external_policy({"TICKETS_SYNC_EXTERNAL": "accept"}) == "accept"
     finally:
         api.QUARANTINE["on"] = False
+
+
+def test_a_requarantined_ticket_leaves_the_agents_board_and_assignment_lists():
+    """An approved ticket is handed to an agent; its author then edits it and it is held again (0043): the
+    hand-off must not keep it on the board, in the lists, by id, or in the recovery list."""
+    reg = shx.base_registry()
+    store = shx.MemorySpaceStore(reg)
+    for u in ("alice", "bob"):
+        store.ensure_personal(u)
+    tickets = hx.MemoryTicketStore(store)
+    c = hx.build_client(store, tickets, lambda: reg, quarantine=True,
+                        env={"SPACES_ENABLED": "1", "AGENT_HANDOFF_RECORD": "1"})
+    try:
+        w = hx.setup_world(c)
+        sid = w["ws"]
+        t = hx._new(c, sid, w["Acme Care"], title="Titolo da approvare")
+        tickets.tickets[t["id"]].update(origin="github", trust="external")
+        agent = {"as_user": "bob", "via": "mcp:seo"}
+        r = c.post(f"/v1/internal/spaces/{sid}/tickets/{t['key']}/assignments", headers=hx.SVC,
+                   params=agent, json={"to": "writer"})
+        assert r.status_code == 201, r.text
+        aid = r.json()["assignment"]["id"]
+        board = lambda: c.get(f"/v1/internal/spaces/{sid}/agents/writer/board", headers=hx.SVC, params=agent)  # noqa: E731
+        assert t["key"] in board().text
+        tickets.tickets[t["id"]]["quarantine"] = "pending"               # the author edited it: held again
+        assert t["key"] not in board().text
+        lst = c.get(f"/v1/internal/spaces/{sid}/assignments", headers=hx.SVC, params=agent)
+        assert t["key"] not in lst.text
+        assert c.get(f"/v1/internal/spaces/{sid}/assignments/{aid}", headers=hx.SVC, params=agent).status_code == 404
+        running = c.get("/v1/internal/assignments/running", headers=hx.SVC).json()
+        assert aid not in {a["id"] for a in running.get("assignments", [])}
+        r = c.get(f"/v1/internal/spaces/{sid}/tickets/{t['key']}/assignments", headers=hx.SVC, params=agent)
+        assert r.status_code == 403 and hx.code(r) == "tickets.quarantined"
+    finally:
+        api.QUARANTINE["on"] = False

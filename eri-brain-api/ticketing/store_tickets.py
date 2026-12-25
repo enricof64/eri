@@ -292,8 +292,8 @@ class _TicketRows:
 
 
     # -- quarantine (0043) -----------------------------------------------------------------
-    def quarantine_pending(self, space_id: str, project_ids: Optional[Sequence[str]]
-                           ) -> Dict[str, List[Dict[str, Any]]]:
+    def quarantine_pending(self, space_id: str, project_ids: Optional[Sequence[str]],
+                           comment_id: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
         """What waits for the owner: quarantined tickets, and quarantined comments of tickets
         that are themselves visible. Callers filter by right."""
         if not QUARANTINE["on"] or (project_ids is not None and not project_ids):
@@ -301,9 +301,10 @@ class _TicketRows:
         extra, args = "", [space_id]
         if project_ids is not None:
             extra, args = " AND t.project_id = ANY(%s)", [space_id, list(project_ids)]
-        tickets = [_ticket(r) for r in self._q(
+        tickets = [] if comment_id else [_ticket(r) for r in self._q(
             _select() + "WHERE p.space_id=%s AND t.quarantine = 'pending'" + _live() + extra +
             " ORDER BY t.updated_at DESC, t.id DESC LIMIT 200", tuple(args))]
+        c_extra, c_args = ("", ()) if not comment_id else (" AND c.id=%s", (comment_id,))
         comments = [{"id": r[0], "ticket_id": r[1], "project_id": r[2], "author": r[3],
                      "author_external": r[4], "body": r[5], "created_at": _iso(r[6]),
                      "ticket_key": tk.ticket_key(r[8], r[7]), "ticket_title": r[9]}
@@ -312,7 +313,8 @@ class _TicketRows:
             "c.created_at, t.number, p.key, t.title FROM brain_ticket_comments c "
             "JOIN brain_tickets t ON t.id = c.ticket_id JOIN brain_projects p ON p.id = t.project_id "
             "WHERE p.space_id=%s AND c.quarantine = 'pending' AND t.quarantine IS NULL" + _live() +
-            _live("c") + extra + " ORDER BY c.created_at DESC, c.id DESC LIMIT 200", tuple(args))]
+            _live("c") + extra + c_extra + " ORDER BY c.created_at DESC, c.id DESC LIMIT 200",
+            (*args, *c_args))]
         return {"tickets": tickets, "comments": comments}
 
     def quarantine_count(self, space_id: str, project_ids: Optional[Sequence[str]]) -> int:

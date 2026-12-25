@@ -35,7 +35,9 @@ class TestStatic(unittest.TestCase):
         adds = re.findall(r"ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS quarantine text\s+"
                           r"CHECK \(quarantine IN \('pending', 'dismissed'\)\);", code)
         self.assertEqual(set(adds), TABLES)
-        self.assertEqual(code.count("ADD COLUMN"), 2)
+        self.assertEqual(re.findall(r"ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS sync_gate text\s+"
+                                    r"CHECK \(sync_gate IN \('trusted', 'external'\)\);", code), ["brain_tickets"])
+        self.assertEqual(code.count("ADD COLUMN"), 3)
         self.assertNotIn("NOT NULL", code.upper().replace("IS NOT NULL", ""))
         self.assertNotIn("DEFAULT", code.upper())           # no table rewrite, no backfill
         idx = re.findall(r"CREATE INDEX IF NOT EXISTS (\w+)\s+ON \w+ \(\w+\) WHERE quarantine IS NOT NULL;", code)
@@ -46,6 +48,7 @@ class TestStatic(unittest.TestCase):
     def test_rollback(self):
         down = _code(DOWN)
         self.assertEqual(set(re.findall(r"ALTER TABLE (\w+) DROP COLUMN IF EXISTS quarantine;", down)), TABLES)
+        self.assertEqual(re.findall(r"ALTER TABLE (\w+) DROP COLUMN IF EXISTS sync_gate;", down), ["brain_tickets"])
         self.assertEqual(set(re.findall(r"DROP INDEX IF EXISTS (\w+);", down)), INDEXES)
         self.assertLess(down.index("DELETE FROM brain_ticket_comments WHERE quarantine"),
                         down.index("DELETE FROM brain_tickets WHERE quarantine"))

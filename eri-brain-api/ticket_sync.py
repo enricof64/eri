@@ -390,15 +390,17 @@ class PgSyncStore:
 
 
 def _enrich(cur, row: Dict[str, Any]) -> Dict[str, Any]:
+    import tickets
     tid = row["ticket_id"]
     cur.execute("SELECT t.project_id, p.space_id, p.key, t.number, t.title, t.body, t.status, t.status_category, "
-                "t.labels, t.assignee, t.trust, t.origin FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id "
-                "WHERE t.id=%s", (tid,))
+                "t.labels, t.assignee, t.trust, t.origin, "
+                + ("t.sync_gate" if tickets.QUARANTINE["on"] else "NULL") +
+                " FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id WHERE t.id=%s", (tid,))
     t = cur.fetchone()
     row["ticket"] = None if t is None else {
         "id": tid, "project_id": t[0], "space_id": t[1], "key": tk.ticket_key(t[2], t[3]), "title": t[4],
         "body": t[5], "status": t[6], "status_category": t[7], "labels": list(t[8] or []), "assignee": t[9],
-        "trust": t[10], "origin": t[11]}
+        "trust": t[10], "origin": t[11], "sync_gate": t[12]}
     cur.execute("SELECT provider, repo_key, remote_id, remote_number, synced FROM brain_ticket_remote "
                 "WHERE ticket_id=%s", (tid,))
     m = cur.fetchone()
@@ -481,8 +483,12 @@ def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, peopl
              member_author or f"sync:{provider}", None if member_author else f"{provider}:{author}",
              f["labels"], provider, "member" if member_author else "external",
              f["status_category"] in tk.CLOSED_CATEGORIES))
+        import tickets
+        if tickets.QUARANTINE["on"]:
+            # what the gate decided stays on the row (the outbound rules read it); the hold is the policy's
+            cur.execute("UPDATE brain_tickets SET sync_gate=%s" + (", quarantine='pending'" if external and policy == "quarantine" else "")
+                        + " WHERE id=%s", ("external" if external else "trusted", tid))
         if external and policy == "quarantine":
-            cur.execute("UPDATE brain_tickets SET quarantine='pending' WHERE id=%s", (tid,))
             out["quarantined"] = True
         for lb in f["labels"]:
             cur.execute("INSERT INTO brain_ticket_labels (project_id, name) VALUES (%s,%s) ON CONFLICT DO NOTHING",
@@ -639,14 +645,20 @@ def _two_way(cur, project_id: str, link_ref: Optional[str] = None) -> bool:
 
 
 def _external_origin(cur, tid: str) -> Tuple[bool, bool]:
-    """(the ticket came from the tracker with ``trust=external``, it is quarantined)."""
+    """(the ticket came from a stranger on the tracker, it is quarantined). «From a stranger» is what the
+    gate decided at the sync (`sync_gate`: an unmapped OWNER/MEMBER/COLLABORATOR is trusted); a ticket synced
+    before 0043 has none, and falls back to `trust=external` coming from a tracker."""
     import tickets
-    cols = "trust, origin" + (", quarantine" if tickets.QUARANTINE["on"] else "")
-    cur.execute(f"SELECT {cols} FROM brain_tickets WHERE id=%s", (tid,))
+    if not tickets.QUARANTINE["on"]:
+        cur.execute("SELECT trust, origin FROM brain_tickets WHERE id=%s", (tid,))
+        r = cur.fetchone()
+        return bool(r and r[0] == "external" and r[1] != "native"), False
+    cur.execute("SELECT trust, origin, quarantine, sync_gate FROM brain_tickets WHERE id=%s", (tid,))
     r = cur.fetchone()
     if not r:
         return False, False
-    return (r[0] == "external" and r[1] != "native"), bool(len(r) > 2 and r[2])
+    stranger = r[3] == "external" if r[3] else (r[0] == "external" and r[1] != "native")
+    return stranger, bool(r[2])
 
 
 def enqueue(cur, ev: Mapping[str, Any]) -> None:

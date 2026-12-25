@@ -42,7 +42,7 @@ class _Assignments:
                      json.dumps(ev.get("diff") or {}, default=str)))
 
     def get_assignment(self, space_id: str, aid: str) -> Optional[Dict[str, Any]]:
-        r = self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE p.space_id=%s AND a.id=%s" + _live(),
+        r = self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE p.space_id=%s AND a.id=%s" + _live() + _visible(),
                     (space_id, aid), one=True)
         return self._asg(r) if r else None
 
@@ -55,7 +55,7 @@ class _Assignments:
                          status: Optional[str], limit: int) -> List[Dict[str, Any]]:
         if project_ids is not None and not project_ids:
             return []
-        where, args = ["p.space_id=%s" + _live()], [space_id]
+        where, args = ["p.space_id=%s" + _live() + _visible()], [space_id]
         if project_ids is not None:
             where.append("t.project_id = ANY(%s)")
             args.append(list(project_ids))
@@ -141,7 +141,7 @@ class _Assignments:
         for r in self._q(
                 "SELECT " + self._ASG + ", (SELECT e.actor FROM brain_ticket_events e WHERE e.ticket_id = a.ticket_id "
                 "AND e.kind = 'handoff.created' AND e.diff->>'assignment' = a.id ORDER BY e.seq LIMIT 1)" +
-                self._ASG_FROM + "WHERE a.status='running'" + _live() + " ORDER BY a.updated_at LIMIT %s",
+                self._ASG_FROM + "WHERE a.status='running'" + _live() + _visible() + " ORDER BY a.updated_at LIMIT %s",
                 (int(limit),)):
             d = self._asg(r)
             d["person"] = r[22]

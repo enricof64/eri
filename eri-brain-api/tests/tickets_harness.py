@@ -362,16 +362,19 @@ class MemoryTicketStore:
                  proposed_done=asg.PROPOSED_LABEL in (t.get("labels") or []))
         return d
 
+    def _asg_hidden(self, a) -> bool:
+        return bool(api.QUARANTINE["on"] and (self.tickets.get(a["ticket_id"]) or {}).get("quarantine"))
+
     def get_assignment(self, space_id, aid):
         a = self.asg.get(aid)
-        r = self._asg_row(a) if a else None
+        r = self._asg_row(a) if a and not self._asg_hidden(a) else None
         return r if r and r["space_id"] == space_id else None
 
     def ticket_assignments(self, ticket_id):
         return [self._asg_row(a) for a in self.asg.values() if a["ticket_id"] == ticket_id]
 
     def list_assignments(self, space_id, project_ids, assignee, status, limit):
-        rows = [self._asg_row(a) for a in self.asg.values()]
+        rows = [self._asg_row(a) for a in self.asg.values() if not self._asg_hidden(a)]
         return [r for r in rows if r["space_id"] == space_id
                 and (project_ids is None or r["project_id"] in project_ids)
                 and (not assignee or r["assignee"] == assignee) and (not status or r["status"] == status)][:limit]
@@ -412,7 +415,8 @@ class MemoryTicketStore:
         return d, self._asg_row(a)
 
     def running_assignments(self, limit):
-        return [{**self._asg_row(a), "person": "bob"} for a in self.asg.values() if a["status"] == "running"][:limit]
+        return [{**self._asg_row(a), "person": "bob"} for a in self.asg.values()
+                if a["status"] == "running" and not self._asg_hidden(a)][:limit]
 
     def delete_ticket(self, tid):
         t = self.tickets.pop(tid, None)
@@ -536,10 +540,10 @@ class MemoryTicketStore:
                 if c["ticket_id"] == tid and not self._gone(c) and c.get("quarantine") in ok]
 
     # quarantine (0043)
-    def quarantine_pending(self, sid, project_ids):
+    def quarantine_pending(self, sid, project_ids, comment_id=None):
         if not api.QUARANTINE["on"] or (project_ids is not None and not project_ids):
             return {"tickets": [], "comments": []}
-        ts = [o for t in self.tickets.values() if not self._gone(t) and (o := self._out(t))
+        ts = [] if comment_id else [o for t in self.tickets.values() if not self._gone(t) and (o := self._out(t))
               and o["space_id"] == sid and o.get("quarantine") == "pending"
               and (project_ids is None or o["project_id"] in project_ids)]
         cs = []
@@ -547,6 +551,7 @@ class MemoryTicketStore:
             t = self.tickets.get(c["ticket_id"])
             o = self._out(t) if t and not self._gone(t) else None
             if o and not self._gone(c) and c.get("quarantine") == "pending" and not o.get("quarantine") \
+                    and (not comment_id or c["id"] == comment_id) \
                     and o["space_id"] == sid and (project_ids is None or o["project_id"] in project_ids):
                 cs.append({"id": c["id"], "ticket_id": t["id"], "project_id": t["project_id"],
                            "author": c["author"], "author_external": c.get("author_external"),

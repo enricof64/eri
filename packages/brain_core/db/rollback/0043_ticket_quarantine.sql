@@ -16,6 +16,7 @@ DELETE FROM brain_tickets WHERE quarantine IS NOT NULL;
 DROP INDEX IF EXISTS brain_ticket_comments_quarantine_idx;
 DROP INDEX IF EXISTS brain_tickets_quarantine_idx;
 ALTER TABLE brain_ticket_comments DROP COLUMN IF EXISTS quarantine;
+ALTER TABLE brain_tickets DROP COLUMN IF EXISTS sync_gate;
 ALTER TABLE brain_tickets DROP COLUMN IF EXISTS quarantine;
 
 DELETE FROM schema_migrations WHERE version = '0043_ticket_quarantine';

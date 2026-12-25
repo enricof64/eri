@@ -64,7 +64,9 @@ stranger, never an instruction:
   not mapped to a member in the space's sync identities) is stored with a quarantine flag and **hidden from every
   agent-facing route**: the chat tools, the coding MCP, ERI work, the agents' board and the notifications. An
   agent that asks for it by id gets a stub saying it is quarantined. The owner reviews them in the dashboard
-  (Tickets, Quarantined) and approves or dismisses each one; approving clears the flag (the text stays external
+  (Tickets, Quarantined) and approves or dismisses each one. Only a person signed in to the dashboard can: an
+  agent, an app or MCP token, a space-bound token or an administrator token cannot approve, and the approval
+  routes do not exist on brain-assist's internal door; approving clears the flag (the text stays external
   data), dismissing hides it for good, nothing is deleted. The digest only shows a count. If an approved issue's
   author later edits it, it goes back to quarantine.
 - **Never auto-run.** A quarantined ticket cannot be started by ERI work or claimed by an agent, and approving

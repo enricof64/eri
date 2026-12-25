@@ -533,7 +533,11 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
                                    "urgent": sum(1 for t in assigned if t["priority"] == "urgent"),
                                    "due_soon": len(due), "in_review": len(review[:WORK_LIST_MAX]),
                                    "more": len(assigned) > WORK_LIST_MAX or len(review) > WORK_LIST_MAX},
-                        **({"quarantined": st.quarantine_count(s["id"], allowed)}
+                        # a count, and only for who may review: the people with the right to delete
+                        **({"quarantined": st.quarantine_count(s["id"], [
+                            p for p in (allowed if allowed is not None else
+                                        [x["id"] for x in get_space_store().list_projects(s["id"])])
+                            if sp.can(ms, sp.C_TICKETS_DELETE, p)])}
                            if QUARANTINE["on"] else {}),
                         "assigned": [brief(t) for t in assigned[:WORK_LIST_MAX]],
                         "due_soon": [brief(t) for t in due[:WORK_LIST_MAX]],
@@ -1376,7 +1380,7 @@ def _register_quarantine(router: APIRouter, ns: SimpleNamespace) -> None:
         need(act)
         st = get_store()
         if item_id.startswith(tk.COMMENT_PREFIX):
-            got = st.quarantine_pending(s["id"], readable_projects(s, ms))
+            got = st.quarantine_pending(s["id"], readable_projects(s, ms), comment_id=item_id)
             c = next((x for x in got["comments"] if x["id"] == item_id), None)
             if c is None:
                 raise _err(404, "quarantine.not_found", "nothing pending with this id")

@@ -515,8 +515,9 @@ async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optio
         return await _fail(row, "inbound_only", final=True)
     # defence in depth (eri-brain-api never queues these): nothing edits a stranger's issue or
     # comment on the forge; only a comment a person published goes out
-    if t.get("trust") == "external" and t.get("origin") not in (None, "native") \
-            and op in ("update_issue", "update_comment"):
+    gate = t.get("sync_gate")             # what the sync's trust gate decided; none before 0043
+    stranger = gate == "external" if gate else (t.get("trust") == "external" and t.get("origin") not in (None, "native"))
+    if stranger and op in ("update_issue", "update_comment"):
         return await _fail(row, "external_origin", final=True)
     if not (tr.get("state") or {}).get("imported_at"):
         return await _fail(row, "not_imported", 900, count=False)
