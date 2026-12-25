@@ -252,7 +252,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
 | `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS`; takes `{"preset":"qwen4"}`; the levels it declares are the ones the apps show (SPEC §839) |
-| `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
+| `ASSISTANT_NAME` | no | (empty) | Default name of the assistant (instance setting, up to 24 characters: letters, digits, space, hyphen, apostrophe). Each person may choose their own (Settings, or `PUT /v1/me/assistant-name`); theirs wins, then this one, then `ERI` |
 
 ## Instance settings (dashboard: System, Instance)
 
@@ -448,6 +448,10 @@ Export and import are on by default (`GET /v1/notes/export`, `POST /v1/notes/imp
 |---|---|---|---|
 | `NOTES_MIRROR_ROOTS` | no | (empty = mirror off) | `alice=/srv/alice/notes;bob=/srv/bob/notes`: folders (bind-mounted into brain-assist, writable) that the `notes-mirror` job fills, one way, with each person's notes as an Obsidian-compatible vault. ERI only overwrites files it wrote itself |
 | `NOTES_IMPORT_MAX_MB` | no | `200` | Largest `.zip` the import accepts |
+| `NOTES_FILES_URL` | no | falls back to `SHARE_FILES_URL`, then `MAIL_FILING_FILES_URL` | The ERI Files server's internal address, for people whose notes are on the `files` provider (Markdown files in their notes space). Nobody is on it until `python -m assist.notes_migrate --user <id> --to files --apply` |
+| `NOTES_FILES_SPACES` | no | (empty = `notes`, `notes-<id>`, `<id>-notes`) | `alice=notes-alice,bob=bob-notes`: the name of each person's notes space when it is not the default |
+| `ERI_NOTES_ADOPT_FILES` | no | off | `1`: on the files provider, a `.md` file with no `eri_id` (an editor's file, a copied folder) gets the next id and is rewritten in place with its front matter, so it becomes a note. Off by default: a space that already holds a copy of the old notes would turn into duplicates; the migration adopts what it can match on its own |
+| `ERI_NOTES_STALE_MAX_RATIO`, `ERI_NOTES_STALE_MAX_COUNT` | no | `0.2`, `3` | The deletion breaker of the files provider: a rescan that would drop more than this share of the notes (and more than this many) is not applied; the list fails (502) instead of going empty |
 
 Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror` (body `{"dry_run": true}` shows what it would do).
 
@@ -633,8 +637,12 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `EARCONS_USERS` | no | (empty) | Users allowed to use the pack; empty = the owner |
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
 | `SEARXNG_URL` | no | (empty) | Search endpoint for `web_search` and deep research. **Unset/empty = web search is off** and the web tools are not offered. `http://searxng:8080` with the `search` profile (`./install.sh --with-search`) |
-| `WEB_SEARCH_FALLBACK` | no | (empty) | Comma-separated providers (`searxng`, `brave`, `tavily`, `exa`) tried **in order** when the primary returns nothing or fails (unavailable, rate limited, quota). Empty = no fallback. Needs a primary: a fallback alone never turns web search on. See [Web search fallback](#web-search-fallback) |
+| `WEB_SEARCH_FALLBACK` | no | (empty) | Comma-separated providers (`searxng`, `brave`, `tavily`, `exa`, `eri-search`) tried **in order** when the primary returns nothing or fails (unavailable, rate limited, quota). Empty = no fallback. Needs a primary: a fallback alone never turns web search on. See [Web search fallback](#web-search-fallback) |
+| `ERI_SEARCH_URL` | no | (empty) | Base URL of the [ERI Search](eri-search.md) gateway (e.g. `http://eri-search:8811`). Used only when `WEB_SEARCH_PROVIDER=eri-search` (or it is named in `WEB_SEARCH_FALLBACK`); web search stays **off** otherwise, even with this set. Also the address the settings page talks to |
+| `ERI_SEARCH_TOKEN` | no | (empty) | Client token of the gateway (`ers_...`), sent in a header only. Not needed when brain-assist's network is in the gateway's `allow_cidrs` |
+| `ERI_SEARCH_ADMIN_TOKEN` | no | (empty) | Admin token of the gateway: opens Settings → Services → ERI Search for administrators. Empty = no such page. Never returned or logged |
 | `WEB_SEARCH_CAPS` | no | (empty) | Most calls per calendar month (UTC) **per provider**, `brave:1000,tavily:900,exa:900`. Counts the primary too; `searxng` is never capped; a provider with no entry falls back to `WEB_SEARCH_FALLBACK_MONTHLY_CAP` (fallbacks only). When a provider reaches its cap it is skipped and logged once. Counts are in `GET /health/deep` (`web_search`, names and numbers only). Check your provider dashboard for what your plan allows |
+| `WEB_SEARCH_CACHE_TTL_S` | no | `1800` | Seconds an identical search (same language, query and count, case and spacing ignored) is answered from memory instead of the provider; `0` = off. Only answers with results are kept, never errors; a hit uses no provider call and no cap budget. Stored as a hash of the query plus the public results in `WEB_SEARCH_CACHE_STORE` (default: next to the counter file, `web_search_cache.json`), at most 100 entries |
 | `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
 | `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
 | `CRAWL4AI_URL` | no | (empty) | Base URL of a Crawl4AI server (e.g. `http://crawl4ai:11235`), an alternative web reader for research (SPEC §929). Empty = off |

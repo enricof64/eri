@@ -35,6 +35,8 @@ const USAGE: &str = "usage: eri-files-migrate <run|verify> --mapping FILE --stat
   --report-file FILE      per-path detail (names!), mode 0600
   --ca-file FILE          an extra certificate authority (PEM) for https
 
+A document manager instead of a WebDAV tree: `eri-files-migrate paperless --help`.
+
 Secrets only through the environment or a file: ERI_MIGRATE_SOURCE_USER, ERI_MIGRATE_SOURCE_PASSWORD[_FILE],
 ERI_MIGRATE_DEST_TOKEN[_FILE] (a device token, erif_...), ERI_MIGRATE_CA_FILE.";
 
@@ -45,6 +47,9 @@ fn fail(code: &str) -> ExitCode {
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("paperless") {
+        return eri_files_migrate::paperless::cli(args.skip(1));
+    }
     let Some(cmd) = args.next() else {
         eprintln!("{USAGE}");
         return ExitCode::from(64);

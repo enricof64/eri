@@ -217,10 +217,10 @@ def test_secretary_persona_is_the_whatsapp_one():
     from assist import prompt
     sys = ma._persona("Alice")
     assert "answer people looking for Alice who are NOT Alice" in sys and "e-mail address" in sys
-    rules = prompt.SECRETARY.split("Rules, no exceptions")[1].split("{availability}")[0].format(owner="Alice")
+    rules = prompt.SECRETARY.split("Rules, no exceptions")[1].split("{availability}")[0].format(owner="Alice", assistant="ERI")
     assert rules in sys                                                              # the very same rules, from the same constant
     assert prompt.secretary_persona("Alice", "WhatsApp number") == prompt.SECRETARY.format(
-        owner="Alice", where="WhatsApp number", availability=prompt.AVAIL_OFF.format(owner="Alice"))
+        owner="Alice", where="WhatsApp number", availability=prompt.AVAIL_OFF.format(owner="Alice"), assistant="ERI")
 
 
 def test_without_owner_addresses_the_legacy_path_is_untouched(w, monkeypatch):

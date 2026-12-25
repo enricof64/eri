@@ -44,8 +44,10 @@ TIMEOUT_S = 10.0
 SEARXNG = "searxng"
 
 # provider -> (env var of the key, or "" when none is needed)
-_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY"}
+_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY",
+              "eri-search": ""}
 PROVIDERS = tuple(_PROVIDERS)
+GATEWAY = "eri-search"   # the ERI Search gateway: a SearXNG-compatible endpoint that applies caps, cache and the chain itself
 
 NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE, CAP = (
     searchcore.NO_KEY, searchcore.AUTH, searchcore.RATE_LIMITED, searchcore.QUOTA, searchcore.UNAVAILABLE,
@@ -82,6 +84,15 @@ def _key(name: str, s: Any) -> str:
     return (getattr(s, var.lower(), "") or "").strip() if var else ""
 
 
+def _ready(name: str, s: Any) -> bool:
+    """The provider has what it needs: a URL (searxng, the gateway) or a key."""
+    if name == SEARXNG:
+        return bool(s.searxng_url)
+    if name == GATEWAY:
+        return bool(getattr(s, "eri_search_url", ""))
+    return bool(_key(name, s))
+
+
 def configured(s: Any = None) -> bool:
     """True when `web_search` can be offered: a known provider with what it needs."""
     from .config import settings
@@ -89,9 +100,7 @@ def configured(s: Any = None) -> bool:
     name = provider_name(s)
     if not name:
         return False
-    if name == SEARXNG:
-        return bool(s.searxng_url)
-    return bool(_key(name, s))
+    return _ready(name, s)
 
 
 def problem(s: Any = None) -> str:
@@ -104,7 +113,9 @@ def problem(s: Any = None) -> str:
         return f"unknown provider '{raw[:30]}' (use one of: {', '.join(PROVIDERS)})"
     name = provider_name(s)
     if name and not configured(s):
-        return "SEARXNG_URL is empty" if name == SEARXNG else f"{_PROVIDERS[name]} is empty"
+        if name in (SEARXNG, GATEWAY):
+            return "SEARXNG_URL is empty" if name == SEARXNG else "ERI_SEARCH_URL is empty"
+        return f"{_PROVIDERS[name]} is empty"
     return ""
 
 
@@ -243,7 +254,33 @@ async def _exa(q: str, lang: str, n: int, s: Any) -> SearchResponse:
     return SearchResponse(results=rows[:n])
 
 
-_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa}
+async def _gateway(q: str, lang: str, n: int, s: Any) -> SearchResponse:
+    """ERI Search: one call; the gateway picks the provider, keeps the caps and answers repeated queries from its cache.
+    The answer has the SearXNG shape. The token (when there is one) goes in a header only."""
+    params: Dict[str, Any] = {"q": q, "format": "json"}
+    if re.fullmatch(r"[a-z]{2}", lang or ""):
+        params["language"] = lang
+    headers = {"Authorization": f"Bearer {s.eri_search_token}"} if getattr(s, "eri_search_token", "") else {}
+    r = await _send(GATEWAY, "GET", f"{s.eri_search_url}/search", params=params, headers=headers)
+    if r.status_code in (401, 403):
+        raise SearchError(AUTH, GATEWAY)
+    if r.status_code == 429:
+        raise SearchError(RATE_LIMITED, GATEWAY)
+    if r.status_code == 503:   # no_provider_available: every provider of the gateway is capped or down
+        raise SearchError(QUOTA, GATEWAY)
+    if r.status_code >= 400:
+        raise SearchError(UNAVAILABLE, GATEWAY)
+    d = _json(r, GATEWAY)
+    out = SearchResponse()
+    for a in (d.get("answers") or [])[:2]:
+        out.answers.append(a if isinstance(a, str) else str(a.get("answer", "")))
+    for ib in (d.get("infoboxes") or [])[:1]:
+        out.infoboxes.append({"infobox": str(ib.get("infobox", "")), "content": _clip(ib.get("content"))})
+    out.results = _rows(d)[:n]
+    return out
+
+
+_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa, GATEWAY: _gateway}
 
 
 # ── fallback (SPEC §931) ────────────────────────────────────────────────────
@@ -256,10 +293,30 @@ _warned: set = set()          # one warning per distinct value / month, never pe
 
 
 def reset_fallback() -> None:
-    """Forget the negative cache, the per-turn counts and the logged-once flags (tests)."""
+    """Forget the negative cache, the per-turn counts, the logged-once flags and the result cache (tests)."""
+    global _cache
+    _cache = None
     _down_until.clear()
     _turn_calls.clear()
     _warned.clear()
+
+
+_cache: Optional["searchcore.ResultCache"] = None
+
+
+def _cache_path() -> str:
+    return os.getenv("WEB_SEARCH_CACHE_STORE") or os.path.join(os.path.dirname(_store_path()) or ".",
+                                                               "web_search_cache.json")
+
+
+def _result_cache(s: Any) -> "searchcore.ResultCache":
+    """The process-wide result cache (SPEC §931). Holds a query HASH and public results, nothing per person."""
+    global _cache
+    ttl = max(0, int(getattr(s, "web_search_cache_ttl_s", 1800) or 0))
+    if _cache is None or _cache.file.path != _cache_path():
+        _cache = searchcore.ResultCache(ttl, searchcore.JsonCacheFile(_cache_path()))
+    _cache.ttl_s = float(ttl)
+    return _cache
 
 
 def _store_path() -> str:
@@ -326,7 +383,11 @@ def status(s: Any = None) -> Dict[str, Any]:
             return {}
         names = {n: cap_for(n, s, "primary" if n == provider_name(s) else "fallback") for n in PROVIDERS}
         snap = _tracker().snapshot({n: c for n, c in names.items() if c})
-        return {"month": snap["month"], "providers": snap["providers"]}
+        out: Dict[str, Any] = {"month": snap["month"], "providers": snap["providers"]}
+        c = _result_cache(s)
+        if c.ttl_s > 0:
+            out["cache"] = c.stats()
+        return out
     except Exception:  # noqa: BLE001 - a status page must not fail on a counter
         return {}
 
@@ -340,7 +401,7 @@ def fallback_chain(s: Any, primary: str) -> List[str]:
         if not n or n in out:
             continue
         why = ("unknown" if n not in _PROVIDERS else "is the primary" if n == primary
-               else "not configured" if not (s.searxng_url if n == SEARXNG else _key(n, s)) else "")
+               else "not configured" if not _ready(n, s) else "")
         if why:
             if n not in _warned:
                 _warned.add(n)
@@ -390,12 +451,24 @@ async def search(query: str, *, language: str = "", n: int = 6,
     name = provider or provider_name(s)
     if not name or name not in _IMPL:
         raise SearchError(NO_KEY, name or "")
-    if name != SEARXNG and not _key(name, s):
-        raise SearchError(NO_KEY, name)
-    if name == SEARXNG and not s.searxng_url:
+    if not _ready(name, s):
         raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
+    ck, cache = "", None
+    if provider is None:      # an explicitly chosen provider is a different question: not cached
+        cache = _result_cache(s)
+        ck = searchcore.cache_key(lang, q, n)
+        hit = cache.get(ck)
+        if hit is not None:
+            return hit      # no provider call, no counter, no per-turn spend
+    resp = await _search_uncached(q, lang, n, s, name, turn)
+    if cache is not None and resp.results:
+        cache.put(ck, resp)
+    return resp
+
+
+async def _search_uncached(q: str, lang: str, n: int, s: Any, name: str, turn: str) -> SearchResponse:
     err: Optional[SearchError] = None
     pcap = cap_for(name, s, "primary")      # 0 unless WEB_SEARCH_CAPS names it (SPEC §931)
     try:

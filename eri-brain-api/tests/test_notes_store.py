@@ -283,6 +283,16 @@ def test_every_change_moves_the_version_and_a_lost_race_is_a_412(env):
 
 # ── the store of a person ───────────────────────────────────────────────────
 
+def test_the_files_provider_can_be_recorded_but_only_by_force(env):
+    """SPEC 1001: `files` is a valid record (migration 0041 widens the CHECK), and like any switch it needs `force`."""
+    q = {"user_id": "alice"}
+    assert env.put("/v1/internal/notes/choice", params=q, json={"backend": "internal"}).status_code == 200
+    assert env.put("/v1/internal/notes/choice", params=q, json={"backend": "files"}).status_code == 409
+    r = env.put("/v1/internal/notes/choice", params=q, json={"backend": "files", "force": True})
+    assert r.status_code == 200 and r.json()["backend"] == "files"
+    assert env.get("/v1/internal/notes/choice", params=q).json()["backend"] == "files"
+
+
 def test_choice_is_written_once_and_switched_only_on_purpose(env):
     q = {"user_id": "alice"}
     assert env.get("/v1/internal/notes/choice", params=q).json()["backend"] is None
