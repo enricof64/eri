@@ -248,7 +248,11 @@ fn a_mirror_sends_and_never_receives() {
     assert!(!dir.join("from-laptop.txt").exists(), "nothing came back");
     let dir2 = tmpdir("phone-mirror2");
     let (_, t2) = until_idle(&cfg(&srv, &dir2));
-    assert_eq!(std::fs::read(dir2.join("camera-1.jpg")).unwrap(), b"invented picture", "{t2}");
+    assert_eq!(
+        std::fs::read(dir2.join("camera-1.jpg")).unwrap(),
+        b"invented picture",
+        "{t2}"
+    );
     // an unknown word is a configuration error
     let mut c = cfg(&srv, &tmpdir("phone-mirror3"));
     c["direction"] = json!("sideways");
