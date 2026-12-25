@@ -272,6 +272,48 @@ impl HttpTransport {
     fn sp(&self) -> String {
         utf8_percent_encode(&self.space, NON_ALPHANUMERIC).to_string()
     }
+
+    /// Where a folder stands in the space now (`Da sistemare/Downloads`), by id. `None`: no such folder (gone, or not a
+    /// folder) for this device. This is the owner's view: a person who sees only granted folders has no such path.
+    pub fn folder_path(&mut self, id: &Rid) -> TResult<Option<String>> {
+        let (st, v) = self.json("GET", &format!("/{}/items/{}", self.sp(), id.0), None)?;
+        match st {
+            200 if v["is_dir"].as_bool() == Some(true) => {
+                Ok(v["path"].as_str().map(|p| p.trim_matches('/').to_owned()))
+            }
+            200 => Ok(None),
+            404 => match refusal(st, &v) {
+                TErr::Forbidden => Err(TErr::Forbidden),
+                _ => Ok(None),
+            },
+            _ => Err(refusal(st, &v)),
+        }
+    }
+
+    /// The folder at `path` of the space (names compared as the server spells them), found by walking down from the root.
+    pub fn find_folder(&mut self, path: &str) -> TResult<Option<Rid>> {
+        let mut cur = self.head()?.root;
+        for name in path.split('/').filter(|c| !c.is_empty()) {
+            let mut after: Option<String> = None;
+            let mut found = None;
+            loop {
+                let pg = self.list(&cur, after.as_deref())?;
+                if let Some(it) = pg.items.iter().find(|i| i.is_dir && i.name == name) {
+                    found = Some(it.id.clone());
+                    break;
+                }
+                match pg.next {
+                    Some(n) => after = Some(n),
+                    None => break,
+                }
+            }
+            match found {
+                Some(f) => cur = f,
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(cur))
+    }
 }
 
 fn item_of(v: &Value) -> Option<RItem> {

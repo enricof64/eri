@@ -790,3 +790,90 @@ fn state_outside_the_folder_leaves_nothing_of_ours_in_it_and_a_recreated_folder_
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&state);
 }
+
+#[test]
+fn one_folder_of_a_space_syncs_alone_and_a_file_moved_out_of_it_is_not_a_deletion() {
+    let s = Server::start();
+    let a = Folder::new(&s, true); // the whole space
+    a.write("Downloads/x.txt", "x");
+    a.write("Downloads/sub/z.txt", "z");
+    a.write("Other/y.txt", "y");
+    a.until_synced();
+    // a device that syncs only Downloads
+    let dir = tmp("one-folder");
+    let tokf = tmp("one-folder-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let o = Command::new(SYNC)
+        .args([
+            "init",
+            "--dir",
+            &dir.display().to_string(),
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+        ])
+        .args([
+            "--token-file",
+            &tokf.display().to_string(),
+            "--device",
+            "phone",
+            "--folder",
+            "/Downloads/",
+        ])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let b = Folder { dir };
+    b.until_synced();
+    let keys: Vec<String> = b.tree().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        ["sub", "sub/z.txt", "x.txt"],
+        "only the folder came down"
+    );
+    // what it writes lands in the folder, not at the root of the space
+    b.write("new.txt", "fresh");
+    b.until_synced();
+    assert_eq!(
+        s.tree().get("Downloads/new.txt"),
+        Some(&Some(b"fresh".to_vec()))
+    );
+    assert!(!s.tree().contains_key("new.txt"));
+    // somebody files x.txt away (moved out of Downloads, alive in Other): it leaves this device, the server keeps it
+    std::fs::rename(a.dir.join("Downloads/x.txt"), a.dir.join("Other/x.txt")).unwrap();
+    a.until_synced();
+    b.until_synced();
+    assert!(!b.dir.join("x.txt").exists(), "it left the folder");
+    assert_eq!(
+        s.tree().get("Other/x.txt"),
+        Some(&Some(b"x".to_vec())),
+        "and it is alive elsewhere"
+    );
+    assert!(b.dir.join("sub/z.txt").exists() && b.dir.join("new.txt").exists());
+    // a change elsewhere in the space is none of this device's business
+    a.write("Other/more.txt", "more");
+    a.until_synced();
+    b.until_synced();
+    assert!(!b.dir.join("more.txt").exists());
+    // a folder that does not exist is refused at setup
+    let o = Command::new(SYNC)
+        .args([
+            "init",
+            "--dir",
+            &tmp("nofolder").display().to_string(),
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+        ])
+        .args([
+            "--token-file",
+            &tokf.display().to_string(),
+            "--folder",
+            "Nope",
+        ])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+}

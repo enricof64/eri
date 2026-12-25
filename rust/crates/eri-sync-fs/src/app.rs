@@ -8,7 +8,9 @@ use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
 use eri_sync_core::ignore::IgnoreRules;
+use eri_sync_core::rooted::Rooted;
 use eri_sync_core::state::{Delta, StateStore};
+use eri_sync_core::transport::{TErr, Transport};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -34,6 +36,13 @@ pub struct Config {
     /// How long (seconds) a file must have been quiet before it is read; `None`: `DEFAULT_SETTLE_SECS`.
     #[serde(default)]
     pub settle_secs: Option<i64>,
+    /// Sync only this folder of the space (its path, `Da sistemare/Downloads`) instead of the whole space: the folder is the root
+    /// of the session. The path is what was last seen; the folder is followed by `folder_id` when it is renamed or moved.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The folder's id on the server, found when the folder was chosen.
+    #[serde(default)]
+    pub folder_id: Option<String>,
 }
 
 impl Config {
@@ -268,11 +277,63 @@ fn reopen_marker(area: &Path) -> PathBuf {
     area.join("reopen")
 }
 
+/// The folder this session syncs: its id and its path in the space NOW (it may have been renamed or moved: the id is what
+/// the configuration trusts, the path is asked again). Offline, the last known path serves.
+fn folder_root(
+    t: &mut HttpTransport,
+    place: &Place,
+    c: &Config,
+) -> Result<(eri_sync_core::Rid, String), String> {
+    let cached = c.folder.clone().unwrap_or_default();
+    let Some(id) = c.folder_id.clone().map(eri_sync_core::Rid) else {
+        return Err("this folder has no folder id: run `eri-sync init` again".into());
+    };
+    match t.folder_path(&id) {
+        Ok(Some(p)) => {
+            if p != cached
+                && let Ok(mut c2) = load_config(&place.area)
+            {
+                c2.folder = Some(p.clone());
+                let _ = save_config(&place.area, &c2);
+            }
+            Ok((id, p))
+        }
+        Ok(None) => Err(format!(
+            "the folder \"{cached}\" no longer exists on the server (or is not a folder for this device): nothing is synced and nothing is deleted"
+        )),
+        Err(TErr::Net(_) | TErr::Other(_)) => Ok((id, cached)),
+        Err(e) => Err(format!("cannot reach the folder \"{cached}\": {e:?}")),
+    }
+}
+
+/// Look the folder up by path (the owner's view) and remember its id: `init --folder`.
+pub fn resolve_folder(c: &mut Config, ca: Option<&[u8]>) -> Result<(), String> {
+    let Some(path) = c.folder.clone() else {
+        return Ok(());
+    };
+    let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;
+    if let Some(pem) = ca {
+        t = t.with_ca_pem(pem)?;
+    }
+    match t.find_folder(&path) {
+        Ok(Some(id)) => {
+            c.folder_id = Some(id.0);
+            c.folder = Some(path.trim_matches('/').to_owned());
+            Ok(())
+        }
+        Ok(None) => Err(format!(
+            "there is no folder \"{path}\" in the space \"{}\"",
+            c.space
+        )),
+        Err(e) => Err(format!("cannot look the folder up: {e:?}")),
+    }
+}
+
 pub struct Session {
     pub place: Place,
     pub fs: DirFs,
     pub store: SqliteState,
-    pub tr: HttpTransport,
+    pub tr: Box<dyn Transport>,
     pub engine: Engine,
 }
 
@@ -312,7 +373,13 @@ impl Session {
                 }
                 // a cut upload continues from the byte the server holds, also after a restart of this process
                 t.resume_dir = Some(place.area.join("uploads"));
-                t
+                match &c.folder {
+                    None => Box::new(t),
+                    Some(_) => {
+                        let (id, path) = folder_root(&mut t, place, &c)?;
+                        Box::new(Rooted::new(t, id, &path))
+                    }
+                }
             },
             engine,
         })
@@ -403,7 +470,12 @@ impl Session {
         for _ in 0..max_rounds {
             let r = self
                 .engine
-                .round(&mut self.tr, &mut self.fs, &mut self.store, &mut RealEnv)
+                .round(
+                    self.tr.as_mut(),
+                    &mut self.fs,
+                    &mut self.store,
+                    &mut RealEnv,
+                )
                 .map_err(|e| match e {
                     EngineErr::Crash => "interrupted".to_owned(),
                     EngineErr::Fatal(s) => s,
