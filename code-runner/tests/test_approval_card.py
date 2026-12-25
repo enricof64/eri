@@ -16,9 +16,10 @@ def test_the_card_shows_the_tail_the_summary_hides():
 
 
 def test_multiline_is_kept_and_hidden_characters_are_made_visible():
-    out = full_command("bash", {"command": "ls\n\x1b[2Jrm‮ x​"})
+    out = full_command("bash", {"command": "ls\n\x1b[2Jrm\u202e x\u200b\r\u2028y"})
     assert out.startswith("ls\n") and "\\u001b" in out and "\\u202e" in out and "\\u200b" in out
-    assert "\x1b" not in out and "‮" not in out
+    assert "\\u000d" in out and "\\u2028" in out and "\r" not in out
+    assert "\x1b" not in out and "\u202e" not in out
 
 
 def test_a_huge_command_is_cut_with_a_loud_notice():

@@ -37,6 +37,11 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
                          "proactive" if body else "azione_server")
 
 
+# an ERI Code card shows the WHOLE command the owner is asked to approve (the tail is where a payload sits); the push
+# notification still carries only its first 1000 characters (notify._clean_payload)
+CODE_BODY_MAX = 6000
+
+
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
                         verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
                         body: str, source: str, open_link: Optional[str] = None,
@@ -249,7 +254,7 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
            (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
             kind, label, payload, app, conv, agent,
             json.dumps({"params": _ap.redact_params(params or {}), **meta}, ensure_ascii=False),
-            title[:200], body[:1000],
+            title[:200], body[:(CODE_BODY_MAX if source == "eri-code" else 1000)],
             (grp or {}).get("group_id"), (grp or {}).get("batch_key"), (grp or {}).get("risk"),
             _ap._fp(kind, verb, arg, payload, label)))
     if sid is not None:

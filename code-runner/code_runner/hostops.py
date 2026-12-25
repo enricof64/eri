@@ -769,7 +769,7 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         reason = forbidden_reason(cmd)
         if reason:
             return {"error": f"refused: {reason}"}
-        shown = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]",
+        shown = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]",
                        lambda m: f"\\u{ord(m.group()):04x}", cmd)        # control and invisible characters made visible
         if len(shown) > EXEC_PREVIEW_CHARS:
             shown = (shown[:EXEC_PREVIEW_CHARS]
