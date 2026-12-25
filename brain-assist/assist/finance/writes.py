@@ -431,7 +431,8 @@ SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # docs/dev/eri-finance-cashflow.md CF12: the cash-flow ops the AGENT may propose as a card (`finance_cashflow_write`, registered only while
 # `FINANCE_CASHFLOW_AGENT_ENABLED` is on). Left to the screens on purpose: `role_set`/`role_clear` (they decide which accounts are the personal pool),
 # `income_*`, `pair_*` (the transfers tool owns pairing) and `debt_terms_set` (a screen that only knows the minimum would overwrite the debt record).
-CASHFLOW_AGENT_OPS = ("reserve_set", "earmark_set", "occurrence_set", "recurring_set", "goal_contribution_set", "alert_snooze")
+CASHFLOW_AGENT_OPS = ("reserve_set", "earmark_set", "occurrence_set", "recurring_set", "goal_contribution_set", "alert_snooze", "allocation_set",
+                      "allocation_reduce")
 
 
 def cashflow_agent_enabled() -> bool:
