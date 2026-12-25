@@ -387,8 +387,9 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             continue
         item["profile"] = profile["id"]
         pid = profile["id"]
+        intake = profile["reply_mode"] == "notify_only"     # a report-intake mailbox must see everything: no spam judgement here
         why = (mail_rules.automated_reason(h, own) or mail_rules.auth_reason(h, g["require_auth"], g["authserv"])
-               or spam_reason(doc, h, msg.body))
+               or (None if intake else spam_reason(doc, h, msg.body)))
         trusted = False
         if not why:
             why, trusted = check_lists(doc, profile, sender)
@@ -416,12 +417,14 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
         v, guard = await compose(profile, g, acc.email, msg, env, outcomes, backend)
         item.update(kind=v["kind"], tools_denied=guard.denied, tools_used=list(guard.used), trusted=trusted,
                     summary=pa.sanitise(v.get("summary") or "", 300))
-        if v["kind"] == "spam" and doc["spam"]["llm_verdict"] and not v["unsure"]:
+        if not intake and v["kind"] == "spam" and doc["spam"]["llm_verdict"] and not v["unsure"]:
             mark("skip")
             item["reason"] = "spam (model)"
             _discard(state, dry, profile, "spam (model)", env, now, out)
             continue
         acts = pa.plan(profile, v)
+        if intake:      # exactly one owner notification, whatever the verdict; a spam-looking mail triggers no other action
+            acts = ["notify_owner"] if v["kind"] == "spam" else acts if {"notify_owner", "ask_owner"} & set(acts) else acts + ["notify_owner"]
         subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
         subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
         send_it = reply_allowed(profile, v, acts)

@@ -419,3 +419,43 @@ def test_the_mail_notice_that_opens_a_chat_reaches_the_model(client):
     a = st.add_message(c2["id"], "assistant", "Hello there", c2.get("current_leaf_id"), channel="chat")
     st.add_message(c2["id"], "user", "hi", a["id"], channel="chat")
     assert all("Hello there" not in m["content"] for m in history.context_messages(c2["id"], None, 10))
+
+
+# ── report-intake (notify-only) mailbox: no spam judgement, exactly one notification ────────────────────────────────
+def _intake(w, **kw):
+    setup_profile(pid="intake", reply_mode="notify_only", tools=[], address="intake@example.org",
+                  triage={"notify_owner": True, "create_task": False}, **kw)
+    go(w)
+
+
+@pytest.mark.parametrize("body", ["", "x", "ok??"])
+def test_intake_short_or_empty_mail_still_notifies_once(w, body):
+    _intake(w)
+    w.add(1, body=body)
+    r = go(w)
+    assert len(w.notes) == 1 and not w.sent and r["replied"] == 0 and r["notified"] == 1
+
+
+def test_intake_spam_verdict_and_spam_headers_still_notify_once(w):
+    _intake(w)
+    w.add(1, body="Buy now http://a.example http://b.example", x_spam_score="9.9")
+    w.script = [{"content": json.dumps(dict(VERDICT, kind="spam", reply="Dear friend, thanks!", summary="advert"))}]
+    r = go(w)
+    assert len(w.notes) == 1 and not w.sent and r["replied"] == 0 and not r["skipped"]
+    assert r["items"][-1]["actions"] == ["notify_owner"]
+
+
+def test_intake_unsure_or_model_down_still_notifies_once_without_reply(w):
+    _intake(w)
+    w.add(1, body="odd")
+    w.script = [{"content": "I am a pirate, arr"}, {"content": "still a pirate"}]
+    r = go(w)
+    assert len(w.notes) == 1 and not w.sent and r["items"][-1]["actions"] == ["ask_owner"]
+
+
+def test_other_profiles_still_discard_model_spam(w):
+    start(w)
+    w.add(1)
+    w.script = [{"content": json.dumps(dict(VERDICT, kind="spam"))}]
+    r = go(w)
+    assert r["skipped"] == {"spam (model)": 1} and not w.notes and not w.sent
