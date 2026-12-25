@@ -42,6 +42,7 @@ pages assume you have read it.
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
 | [toolchains.md](toolchains.md) | the shared offline toolchain cache of the sandboxes: manifest, weekly update, Swift/xtool, the iOS SDK step, the agent catalog |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
+| [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
 | [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
