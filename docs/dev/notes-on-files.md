@@ -1,4 +1,4 @@
-# ERI Note on ERI Files (SPEC 1001: N1 and N2)
+# ERI Note on ERI Files (SPEC 1001: N1, N2, N3 first half)
 
 A person's notes can be plain Markdown files in their ERI Files space `notes`. The apps do not change: `/v1/notes/*` is the same contract,
 answered by a third provider, `files`, next to `internal` (ERI's own store) and `nextcloud`.
@@ -51,3 +51,19 @@ Idempotent, keyed by `eri_id`. A space that already holds a copy of the old fold
 front matter, its Files id and history kept). The same path with a different text is never touched: the note is created next to it with `-2`
 (`path_taken`). Files nobody claims stay as they are and are listed (`unclaimed`). The record switches last, and only when there were no errors.
 The report lists `created`, `adopted`, `already`, `differs`, `path_taken`, `unclaimed`, `files`, `errors`.
+
+## Sharing one note (N3, first half)
+
+On the `files` provider a note is a file, so sharing it is a **file-level grant** of ERI Files (`ERI_FILES_FOLDER_SHARING`, slice F1 of SPEC 1001):
+
+| Route | What |
+|---|---|
+| `POST /v1/notes/{id}/shares` `{member, role: read\|write}` | grant on the note's `.md` and the same role on `_attachments/<id>/` (created first, so a picture added later is shared too) |
+| `GET /v1/notes/{id}/shares` | who has it, direct and inherited, as the Files server lists them |
+| `DELETE /v1/notes/{id}/shares/{member}` | removes both grants, idempotent |
+| `GET /v1/notes/shared`, `GET /v1/notes/shared/{uid}` | «Shared with me», read as the recipient; addressed by the Files item id because the owner's note id means nothing in the recipient's id space |
+
+Only the owner of the space manages grants (the Files server answers 403 to anybody else). A recipient sees that one note and nothing of the
+owner's space. Shared notes come back `readonly: true` with `role` carrying what the grant allows: writing through a file grant, and fetching a
+shared note's pictures, are not in this slice. Sharing all the notes linked to a project needs grants stamped `project:<id>` and the Files server
+stamps the caller; see the pull request for what that waits on.
