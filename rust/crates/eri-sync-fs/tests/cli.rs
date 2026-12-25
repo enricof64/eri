@@ -641,3 +641,53 @@ fn two_passes_on_one_folder_never_run_together() {
     let (code, out) = f.once(&[]);
     assert_eq!(code, 0, "{out}");
 }
+
+#[test]
+fn partial_downloads_and_system_files_stay_home_and_the_finished_file_goes_up() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    f.write("movie.mkv.crdownload", "half a movie");
+    f.write(".DS_Store", "finder");
+    f.write("~$budget.xlsx", "lock");
+    f.write("report.pdf", "the report");
+    f.until_synced();
+    let t = s.tree();
+    assert_eq!(t.get("report.pdf"), Some(&Some(b"the report".to_vec())));
+    for hidden in ["movie.mkv.crdownload", ".DS_Store", "~$budget.xlsx"] {
+        assert!(!t.contains_key(hidden), "{hidden} must not be uploaded");
+    }
+    assert_eq!(
+        status_json(&f)["quarantined"].as_array().map(Vec::len),
+        Some(0)
+    );
+    // the download finishes: the browser renames it to its final name, and from then on it is an ordinary new file
+    std::fs::rename(f.dir.join("movie.mkv.crdownload"), f.dir.join("movie.mkv")).unwrap();
+    f.until_synced();
+    assert_eq!(
+        s.tree().get("movie.mkv"),
+        Some(&Some(b"half a movie".to_vec()))
+    );
+    // a second device gets the real files and none of the ignored ones
+    let g = Folder::new(&s, false);
+    g.until_synced();
+    assert!(!g.tree().contains_key("movie.mkv.crdownload") && g.tree().contains_key("report.pdf"));
+}
+
+#[test]
+fn a_file_still_being_written_waits_and_goes_up_once_it_has_been_quiet() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    std::fs::write(f.dir.join("big.iso"), "still arriving").unwrap(); // mtime: now
+    let (code, _) = f.once(&[]);
+    assert_eq!(code, 2, "not in step yet: the file is still warm");
+    assert!(!s.tree().contains_key("big.iso"));
+    let _ = File_set_mtime(
+        &f.dir.join("big.iso"),
+        std::time::SystemTime::now() - Duration::from_secs(120),
+    );
+    f.until_synced();
+    assert_eq!(
+        s.tree().get("big.iso"),
+        Some(&Some(b"still arriving".to_vec()))
+    );
+}

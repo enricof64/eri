@@ -1,6 +1,6 @@
 # ERI Files: one Downloads folder on every device (shared folders, design)
 
-Status: **design**, nothing built. Written 2026-12-24 for the owner's request: *one Downloads folder that is the same on my Mac
+Status: **design**; E3, E4 and E5 of section 8 are built in the engine (see [the sync engine](eri-files-sync.md): ignore rules, settle, left versus deleted); the rest is not. Written 2026-12-24 for the owner's request: *one Downloads folder that is the same on my Mac
 and on my Android phone* (and the same for the partner's Mac and iPhone), and *the Mac Desktop visible in ERI Files*.
 Read first: [the sync engine](eri-files-sync.md) (invariants, the Mac client contract), [ERI Files on the Mac](eri-files-mac.md),
 [folder sharing](eri-files-folder-sharing.md), and the specs §1000 (ERI Archive, the Android app) and §999 (the filing assistant).

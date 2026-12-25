@@ -2,6 +2,7 @@
 //! `eri-sync`: keep ONE local folder in step with a space of a running eri-files-server.
 //!
 //!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
+//!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
@@ -13,6 +14,7 @@
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
 //! `--confirm-mass-delete`.
 
+use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{Config, Session, init, load_config, read_status, wait};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,6 +28,30 @@ fn arg(a: &[String], k: &str) -> Option<String> {
 
 fn flag(a: &[String], k: &str) -> bool {
     a.iter().any(|x| x == &format!("--{k}"))
+}
+
+/// `--ignore a,b` replaces the default ignore list; `--ignore-add a,b` adds to it; `--no-ignore` ignores nothing.
+fn ignore_arg(a: &[String]) -> Option<Vec<String>> {
+    let list = |v: String| {
+        v.split(',')
+            .map(|p| p.trim().to_owned())
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+    };
+    if flag(a, "no-ignore") {
+        return Some(Vec::new());
+    }
+    let extra = arg(a, "ignore-add").map(list);
+    match (arg(a, "ignore").map(list), extra) {
+        (None, None) => None,
+        (Some(l), None) => Some(l),
+        (base, Some(x)) => {
+            let mut l =
+                base.unwrap_or_else(|| DEFAULT_IGNORE.iter().map(|s| (*s).to_owned()).collect());
+            l.extend(x);
+            Some(l)
+        }
+    }
 }
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
@@ -55,6 +81,8 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 first_sync: flag(a, "adopt"),
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
                 ca_file: arg(a, "ca-file"),
+                ignore: ignore_arg(a),
+                settle_secs: arg(a, "settle-secs").and_then(|v| v.parse().ok()),
             };
             init(&d, &c)?;
             println!(

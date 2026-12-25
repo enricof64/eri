@@ -2,11 +2,12 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DirFs, SENTINEL};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
+use eri_sync_core::ignore::IgnoreRules;
 use eri_sync_core::state::{Delta, StateStore};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,23 @@ pub struct Config {
     /// A PEM file with the certificate authority of a server whose certificate is not from a public one (`https://`).
     #[serde(default)]
     pub ca_file: Option<String>,
+    /// Names that are never synced (globs, see `eri_sync_core::ignore`). `None`: the defaults for a Downloads-style folder
+    /// (`DEFAULT_IGNORE`: partial downloads, temporary and lock files, system metadata). `Some(list)`: exactly that list
+    /// (an empty list ignores nothing).
+    #[serde(default)]
+    pub ignore: Option<Vec<String>>,
+    /// How long (seconds) a file must have been quiet before it is read; `None`: `DEFAULT_SETTLE_SECS`.
+    #[serde(default)]
+    pub settle_secs: Option<i64>,
+}
+
+impl Config {
+    pub fn ignore_rules(&self) -> IgnoreRules {
+        match &self.ignore {
+            Some(l) => IgnoreRules::new(l),
+            None => IgnoreRules::defaults(),
+        }
+    }
 }
 
 pub fn config_path(dir: &Path) -> PathBuf {
@@ -216,6 +234,7 @@ impl Session {
             ci_volume: c.case_insensitive,
             strict_names: cfg!(target_os = "macos"),
             confirm_mass: confirm_mass_delete,
+            ignore: c.ignore_rules(),
             ..PlanCfg::default()
         };
         let engine = Engine::open(
@@ -228,7 +247,12 @@ impl Session {
         )?;
         Ok(Session {
             dir: dir.to_owned(),
-            fs: DirFs::new(dir),
+            fs: {
+                let mut f = DirFs::new(dir);
+                f.ignore = c.ignore_rules();
+                f.settle_secs = c.settle_secs.unwrap_or(DEFAULT_SETTLE_SECS).max(0);
+                f
+            },
             store,
             tr: {
                 let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;

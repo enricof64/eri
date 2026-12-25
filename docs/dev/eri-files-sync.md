@@ -75,8 +75,23 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
   from absence; `eri-sync release PATH` lets a person decide.
 * Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
-  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written (mtime newer than
-  2 s) is not read yet; a share revoked mid-way ends the sync and deletes nothing.
+  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written is not read yet
+  (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
+  earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
+  sync and deletes nothing.
+* **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
+  the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
+  quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.
+  An ignored name on the server is reported as `blocked: ignored`. `eri-sync-fs` applies `DEFAULT_IGNORE` unless the folder's
+  configuration says otherwise (`init --ignore a,b`, `--ignore-add a,b`, `--no-ignore`); the core's default is no rule, so the
+  simulation is unchanged. The engine's own names (`.eri-part`, the state folder, `.eri-swap-*`) are not in the list.
+* **Left is not deleted.** A client may sync one folder of a space (`rooted::Rooted`: the folder is the session's root, mutation
+  paths get the folder's path in front). When the journal names an item whose ancestry no longer reaches the folder but which
+  still exists, the item **left**: it is removed from the remote view with a `Delta::Left` marker, its local copy goes to the sync
+  trash (hash-checked, as for any server-side deletion) and it does **not** count toward the mass-delete guard; a real delete
+  still does. A file edited here meanwhile is kept and uploaded again (edit beats delete). Through a folder-only token the server
+  answers 404 for an item that left (the same as a deletion, on purpose): there the client cannot tell the two apart and the
+  guard applies as before.
 
 ## Running the tests
 
