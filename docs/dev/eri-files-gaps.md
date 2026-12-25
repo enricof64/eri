@@ -15,7 +15,7 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Content routes never follow a symlink; uploads reserve quota and never interleave | done | |
 | Request limits, persisted session denylist | owned | #454 |
 | Stage 6 removes deleted and `.nobrain` documents from the RAG | owned | #455; stays off until the cutover |
-| File names with control characters or a backslash | missing | `valid_name` only rejects `/`, NUL, `.` and `..`; such a name can break a PROPFIND answer |
+| File names with control characters | in review | #510; a backslash stays legal (valid on Linux) |
 | Trash list has no paging | missing | the list is unbounded |
 | Dead WebDAV properties per item are unbounded; lock table has no cap | missing | |
 | Thumbnail cache is keyed by the index hash, not checked on the file | missing | low |
@@ -30,8 +30,8 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Feature | State | Note |
 |---|---|---|
 | Dry-run-first WebDAV import, modification times kept | done | needs a server newer than #398 |
-| A remote href ending in `/..` | missing | becomes an entry the walk recurses into; no depth limit |
-| A future or negative remote mtime | missing | the file fails with 400 instead of being clamped |
+| A remote href ending in `/..` | in review | #510 (skipped, depth cap 64) |
+| A future or negative remote mtime | in review | #510 (clamped) |
 | Plain `http://` with Basic auth | missing | should warn or refuse unless told |
 
 ## Sync engine and clients
@@ -65,7 +65,7 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Item | State | Note |
 |---|---|---|
 | Stable channel for Files | done (mechanism) | `android-promote.yml -f app=files -f channel=stable` flips a dev release; a release is still pre-release until someone runs it |
-| Build provenance for APK and Mac zip | missing | images are attested, client files only carry `SHA256SUMS` |
+| Build provenance for APK and Mac zip | in review | #511 |
 | Mac release | partial | the signing job needs approval and a macOS runner |
 | User guide for ERI Files | missing | only developer pages existed (this PR adds `docs/guide/eri-files.md`) |
 | Restore drill from the off-site copy | missing | only a local restore was tried |
