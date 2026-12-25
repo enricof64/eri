@@ -14,7 +14,8 @@
  * - the content cannot close the block or open a new one: any `<dati_esterni` / `</dati_esterni` in it (any case, any spacing)
  *   is neutralised, so a page cannot write "outside" the block. Deterministic output (no nonce): the loop guard and the prompt
  *   cache keep working;
- * - `installUntrusted` wraps, in the `tool_result` of Pi, the text of every MCP and web tool that is not already wrapped.
+ * - `installUntrusted` wraps, in the `tool_result` of Pi, the text of every MCP and web tool (the ERI Code sandbox installs it from
+ *   runner/gate.ts, the CLI as a module). A result from a third party is ALWAYS neutralised and wrapped, even if it looks wrapped.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerModule } from "./registry.ts";
@@ -58,6 +59,14 @@ export function isWrapped(text: string): boolean {
   return String(text ?? "").trimStart().startsWith(OPEN_PREFIX);
 }
 
+/** Exactly ONE block that spans the whole text: what our own web tools return. Never true for content that carries a second
+ *  or a forged tag (the content of a block is neutralised, so a real tag appears once at each end and nowhere else). */
+export function isOneBlock(text: string): boolean {
+  const t = String(text ?? "").trim();
+  return t.startsWith(OPEN_PREFIX) && t.endsWith(CLOSE) && t.split(OPEN_PREFIX).length === 2 && t.split(CLOSE).length === 2;
+}
+
+const OWN_WEB_TOOLS = new Set(["fetch_content", "web_search"]); // wrapped by web.ts itself (the CLI); the runner's tools are not
 const MCP_PREFIXES = ["eri-brain_", "eri-coding_", "agentmemory_", "context7_", "codegraph_", "mcp__"];
 const WEB_TOOLS = new Set(["web_search", "fetch_content", "source_check", "get_search_content"]);
 
@@ -79,7 +88,9 @@ export function installUntrusted(pi: ExtensionAPI): void {
     if (!src || !Array.isArray(content)) return undefined;
     let changed = false;
     const out = content.map((b: any) => {
-      if (b?.type !== "text" || typeof b.text !== "string" || !b.text || isWrapped(b.text)) return b;
+      if (b?.type !== "text" || typeof b.text !== "string" || !b.text) return b;
+      // never decided on the content of a THIRD party: only our own web tools may arrive already wrapped, and only as one block
+      if (OWN_WEB_TOOLS.has(String(event.toolName)) && isOneBlock(b.text)) return b;
       changed = true;
       return { ...b, text: wrapUntrusted(src, b.text) };
     });
