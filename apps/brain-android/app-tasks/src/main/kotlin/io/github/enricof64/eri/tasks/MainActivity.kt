@@ -142,11 +142,9 @@ private fun TasksApp(app: TasksContainer, openTask: MutableStateFlow<String?>, q
         TasksPushManager.registerAll(ctx.applicationContext)
     }
     val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
-    var assistantName by remember(active.id) { mutableStateOf(fallbackName) }
-    LaunchedEffect(active.id) {
-        runCatching { app.repository.api().me() }.getOrNull()?.assistantName?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { assistantName = it }
-    }
+    val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active.assistantName, fallbackName)
+    // cached in the profile, so the name is there at the next start; per person, decided by the server
+    LaunchedEffect(active.id) { app.repository.refreshAssistantName(active.id) }
     val tasks = remember(active.id) { app.tasksFor(active.id) }
     val vm = viewModel(key = "tasks-${active.id}") {
         TasksViewModel(tasks.store, tasks.actions, serverParse = { text, lists, labels ->
@@ -164,12 +162,14 @@ private fun TasksApp(app: TasksContainer, openTask: MutableStateFlow<String?>, q
                 t.fields.title, t.fields.notes, Locale.getDefault().language).steps
         })
     }
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
     TasksHome(
         app = app, profile = active, vm = vm, account = account, assistantName = assistantName,
         openTask = openTask, onOpenTaskHandled = { openTask.value = null },
         openLink = openLink, onOpenLinkHandled = { openLink.value = null },
         quickRequests = quick, onQuickHandled = { quick.value = null },
     )
+    }
 }
 
 /** Onboarding from core:onboarding, plus "use the Second Brain profile" when that app can share it. */

@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .. import brain, llm, memory_end
+from .. import assistant_identity, brain, llm, memory_end
 from ..auth import Principal, require_principal
 from ..config import settings
 from ..errors import ApiError
@@ -186,7 +186,7 @@ async def start(req: StartIn, p: Principal = Depends(require_principal)):
         st = iv.new_state(req.lang, req.mode, bool(shown), time.time())
         _go(st)
         await _save(uid, st)
-        return _view(st, opening=bank.OPENING[st["lang"]], resumed=False)
+        return _view(st, opening=assistant_identity.fill(bank.OPENING[st["lang"]], assistant_identity.name_for(uid)), resumed=False)
 
 
 @router.post("/pause")

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ fun SettingsWebCard(backend: SectionsBackend) {
             Icon(Icons.Rounded.Language, null, tint = c.t2, modifier = Modifier.size(28.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Res.string.settings_web_title), style = BrainType.cardTitle, color = c.t1)
-                Text(stringResource(Res.string.settings_web_blurb), style = BrainType.bodySmall, color = c.t2)
+                Text(stringResource(Res.string.settings_web_blurb, assistantLabel()), style = BrainType.bodySmall, color = c.t2)
             }
         }
         if (asked && base == null) {
@@ -73,7 +74,7 @@ fun SettingsWebCard(backend: SectionsBackend) {
                             WebSettingsPage.MEMORY -> Res.string.settings_web_memory
                             WebSettingsPage.LINKS -> Res.string.settings_web_links
                             WebSettingsPage.CHAT -> Res.string.settings_web_chat
-                        }),
+                        }, assistantLabel()),
                         style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f),
                     )
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = c.t3, modifier = Modifier.size(18.dp))

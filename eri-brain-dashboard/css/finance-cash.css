@@ -102,3 +102,18 @@
 .fa-gd { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .fa-gd:last-child { border-bottom: 0; }
 .fa-gd-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+
+/* CF8 · the Allocation editor, CF9 · the monthly report */
+.fa-alloc { gap: 14px; }
+.fa-alloc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+.fa-alloc-row .fa-bar-track { grid-column: 1 / -1; grid-row: 2; }
+.fa-alloc-row .fa-env-v { grid-column: 1 / -1; grid-row: 3; text-align: left; }
+.fa-alloc-in input { width: 7.5em; text-align: right; background: var(--s2); color: var(--t1); border: 1px solid var(--line2); border-radius: var(--r-btn); padding: 7px 10px; font: inherit; min-height: 36px; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.fa-alloc-banner { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fa-alloc-banner p { margin: 0; }
+.fa-alloc-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fa-alloc-plan li { display: flex; justify-content: space-between; gap: 12px; }
+.fa-alloc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fa-report-best { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; }
+.fa-report-where { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.fa-legend-v { flex-direction: column; align-items: flex-start; }

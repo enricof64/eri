@@ -35,6 +35,16 @@ Raw ledger (SPEC §925): the same history also goes into the encrypted ledger wi
 `external_consumer` on, so ERI's allowance is 0 and it makes **no bank call**. Check: the account uids equal the workflow's, the workflow ran today. If the answer is `different_application`: STOP. A new consent
 could expire the live session on banks that allow one session per user: the owner decides (recommended: stay on the workflow for that bank until its natural renewal). Rollback: delete the native connection (no bank call).
 
+### Adopting several sessions from the other workflow's file (hand-over file)
+The workflow keeps its sessions in a plain file next to its data (`banking/sessions.json`, under its data volume), not in its database: no database client is needed. That file also holds account numbers, so ERI never reads it directly; the operator makes a copy with ONLY the session ids and end dates, on tmpfs:
+
+1. `umask 077; python -m finance_agent.native.adopt --export-from <data dir>/banking/sessions.json --to /dev/shm/eb-handover.json` (writes a new 0600 file with `session_id` + `consent_expires_at` only; refuses to overwrite).
+2. Dry run (the default; no bank call, nothing written, only the local store is read): `python -m finance_agent.native.adopt --from-file /dev/shm/eb-handover.json --person P` prints one line per session (`would_adopt`, `expired`, `already_linked`) and the number of bank calls planned. A file readable by others is refused.
+3. Only with the owner's go: the same command plus `--apply` (add `--one-fetch-per-day` / `--one-session-per-user` for a restricted bank). One counted `GET /sessions/{id}` per session, in shadow mode (ERI makes no fetch). Output has counts and stable codes only; the run stops at the first `rate_limited` / `daily_budget`.
+4. The file is shredded after a clean `--apply` (`--keep-file` to keep it); otherwise `shred -u /dev/shm/eb-handover.json`.
+
+Limits to know first: a session past its end date (`consent_expires_at`) is reported `expired` locally and is never sent to the bank; ERI must run with the SAME application id and key as the workflow (otherwise `different_application` and nothing else is tried); an application in the provider's *restricted* mode only serves accounts pre-authorised in its portal; each GET counts against the connection's call budget (3 per session and day), and the real per-account daily limit of the bank is the operator's figure (`n8n_reference`).
+
 ## Phase 4: parallel run (at least 2 sync cycles and a month end)
 Give ERI a share: on a normal bank set `external_reserved_per_day` to the workflow's measured use (ERI gets `max_calls_per_day - reserved`, raw ledger and pending included only if they fit); on a one-fetch bank keep ERI at 0.
 Compare daily with the parity report (read only). Check: no 429 in the call ledger, no `deferred: blocked`, zero missing/extra, tolerated differences signed. Rollback: set the allowance back to 0.

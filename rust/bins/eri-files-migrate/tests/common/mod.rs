@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #![allow(dead_code)]
 pub mod fakedav;
+pub mod fakepl;
 
 use eri_files_core::{Store, StoreConfig};
 use eri_files_server::config::Config;
