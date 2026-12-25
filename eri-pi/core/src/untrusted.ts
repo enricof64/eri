@@ -78,10 +78,13 @@ export function externalSource(toolName: string): string | null {
   return null;
 }
 
+/** `systemPrompt` plus the rule about external text, never twice (the CLI's prompt handler and the runner's gate both call it). */
+export function withUntrustedRule(systemPrompt: string): string {
+  const sp = systemPrompt ?? "";
+  return sp.includes(PROMPT_RULE) ? sp : `${sp}\n\n${PROMPT_RULE}`;
+}
+
 export function installUntrusted(pi: ExtensionAPI): void {
-  pi.on("before_agent_start", (e: { systemPrompt: string }) =>
-    e.systemPrompt.includes(PROMPT_RULE) ? undefined : { systemPrompt: `${e.systemPrompt}\n\n${PROMPT_RULE}` },
-  );
   pi.on("tool_result", (event: any) => {
     const src = externalSource(String(event?.toolName ?? ""));
     const content = event?.content;

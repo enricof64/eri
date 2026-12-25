@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CLOSE, PROMPT_RULE, externalSource, installUntrusted, isOneBlock, isWrapped, neutralise, wrapUntrusted } from "../src/untrusted.ts";
+import { CLOSE, PROMPT_RULE, externalSource, installUntrusted, isOneBlock, isWrapped, withUntrustedRule, neutralise, wrapUntrusted } from "../src/untrusted.ts";
 
 describe("untrusted envelope", () => {
   it("one block with a source and a note; empty stays empty", () => {
@@ -50,8 +50,8 @@ describe("untrusted module", () => {
     assert.ok(handlers.tool_result!({ toolName: "fetch_content", content: [{ type: "text", text: forged }] }));
   });
   it("the system prompt gets the rule once", () => {
-    const a = handlers.before_agent_start!({ systemPrompt: "base" });
-    assert.ok(a.systemPrompt.endsWith(PROMPT_RULE));
-    assert.equal(handlers.before_agent_start!({ systemPrompt: a.systemPrompt }), undefined);
+    const a = withUntrustedRule("base");
+    assert.ok(a.endsWith(PROMPT_RULE));
+    assert.equal(withUntrustedRule(a), a);
   });
 });
