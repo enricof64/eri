@@ -119,6 +119,48 @@ class ChatMoreTest {
         assertTrue(m.state.value.saveError.orEmpty().startsWith("SAVE"), m.state.value.saveError)
     }
 
+    private class Named(inner: ChatBackend, var info: io.github.enricof64.eri.shared.model.AssistantNameInfo? = io.github.enricof64.eri.shared.model.AssistantNameInfo("ERI", "default")) : ChatBackend by inner {
+        val sent = mutableListOf<String?>()
+        override suspend fun assistantName() = info
+        override suspend fun setAssistantName(name: String?): io.github.enricof64.eri.shared.model.AssistantNameInfo? {
+            sent += name
+            if (name == "Refused") throw BrainApiException(422, "assistant_name.invalid", "no")
+            info = io.github.enricof64.eri.shared.model.AssistantNameInfo(name ?: "ERI", if (name == null) "default" else "user")
+            return info
+        }
+    }
+
+    @Test fun theAssistantNameLoadsSavesAndResets() = runTest {
+        val b = Named(backend())
+        val m = ChatSettingsModel(b, scope, say)
+        m.load(); advanceUntilIdle()
+        assertEquals("ERI", m.state.value.assistantName?.name)
+        m.setAssistantName("  Nova "); advanceUntilIdle()
+        assertEquals(listOf<String?>("Nova"), b.sent)
+        assertEquals("Nova", m.state.value.assistantName?.name)
+        assertTrue(m.state.value.assistantName!!.isOwn)
+        m.setAssistantName(null); advanceUntilIdle()
+        assertEquals("ERI", m.state.value.assistantName?.name)
+    }
+
+    @Test fun anInvalidNameIsRefusedOnThePhoneAndTheServersRefusalIsShown() = runTest {
+        val b = Named(backend())
+        val m = ChatSettingsModel(b, scope, say)
+        m.load(); advanceUntilIdle()
+        m.setAssistantName("1234"); advanceUntilIdle()
+        assertNotNull(m.state.value.assistantNameError?.problem)
+        assertTrue(b.sent.isEmpty())
+        m.setAssistantName("Refused"); advanceUntilIdle()
+        assertEquals("assistant_name.invalid", m.state.value.assistantNameError?.serverCode)
+        assertEquals("ERI", m.state.value.assistantName?.name)
+    }
+
+    @Test fun aBackendWithoutANameShowsNoField() = runTest {
+        val m = ChatSettingsModel(backend(), scope, say)
+        m.load(); advanceUntilIdle()
+        assertNull(m.state.value.assistantName)
+    }
+
     // ── archive and trash ──
 
     @Test fun archiveThenUnarchiveBringsTheChatBack() = runTest {

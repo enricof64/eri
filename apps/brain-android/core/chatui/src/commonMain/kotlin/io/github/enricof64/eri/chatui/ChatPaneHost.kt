@@ -105,7 +105,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val reading = readAloud?.playing?.collectAsState()?.value
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val sourceOpener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
-    val speaker = stringResource(Res.string.chat_reply_assistant)
+    // the person's own name for the assistant (LocalAssistantName, set at each app root); the string is the fallback
+    val speaker = io.github.enricof64.eri.ui.theme.LocalAssistantName.current.ifBlank { stringResource(Res.string.chat_reply_assistant) }
     val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
     val pdfPlatform = io.github.enricof64.eri.chatui.sources.LocalPdfPlatform.current
     var openPdf by remember { mutableStateOf<io.github.enricof64.eri.chat.conversation.PdfView?>(null) }

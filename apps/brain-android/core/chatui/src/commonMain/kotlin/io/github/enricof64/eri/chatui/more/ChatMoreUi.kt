@@ -143,6 +143,13 @@ private fun SettingsPage(model: ChatSettingsModel, host: ChatSettingsHost?, onCl
         PanelPageHeader(stringResource(Res.string.settings_title), onClose, subtitle = stringResource(Res.string.settings_sub))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             host?.account?.invoke()
+            // the person's own name for the assistant (the same field as Android's Settings); absent on an older server
+            s.assistantName?.let { info ->
+                io.github.enricof64.eri.chat.ui.AssistantNameField(
+                    info, s.assistantNameError, s.assistantNameSaving,
+                    onSave = model::setAssistantName, onReset = { model.setAssistantName(null) }, onEdit = model::dismissAssistantNameError,
+                )
+            }
             Text(stringResource(Res.string.settings_chat), style = BrainType.cardTitle, color = c.t1, modifier = Modifier.padding(top = Space.sm))
             val prefs = s.prefs
             when {
