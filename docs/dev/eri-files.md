@@ -153,6 +153,10 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 - **`.eri-*` names are ERI's own control files** (the filing policy `.eri-filing.json`, SPEC §999): ordinary files for sync and
   WebDAV, but no stage reads, classifies or indexes them, and at the root of a space only whoever manages the space writes them.
 
+- **Delegated sessions** (SPEC §999.7): a session token with `agt`, `sp` and `ops` claims acts for a person narrowed to some spaces and operations
+  (the filing assistant). Only an allowlist of routes works, content writes are create-only, the journal actor is `filing:<person>`, and it never
+  manages a space. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`.
+
 ## Commands
 
 `serve`, `health`, `space-add`, `space-move` (below), `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new

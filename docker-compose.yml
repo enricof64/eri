@@ -866,6 +866,51 @@ services:
       retries: 3
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  eri-mail: the Rust core of ERI Mail (profile `mail-core`), optional, OFF by default
+  # ───────────────────────────────────────────────────────────────────────────
+  # The /v1/mail read side (inbox, conversations, search, sender pins) and the outbox of sending, in a static binary
+  # (rust/bins/eri-mail, docs/dev/eri-mail.md). NOTHING calls it yet: brain-assist's Python mail client is still the live
+  # path, so starting this changes no behaviour. To start it next to a store brain-assist already writes:
+  #   COMPOSE_PROFILES=mail-core  in .env      and      ERI_MAIL_ENABLED=1  in .env
+  #   ERI_MAIL_ACTOR_SECRET (openssl rand -hex 32)       the secret the caller signs its actor with (eri-actorsig)
+  #   ERI_MAIL_STORE_HOST_DIR / ERI_MAIL_KEY_HOST_FILE / ERI_MAIL_MAILBOXES_HOST_FILE   the SAME store, key and chips file
+  #   that brain-assist uses (host paths, never a docker volume; key mode 0600 for uid 10001)
+  # Without ERI_MAIL_ENABLED the container serves only /health and `404 mail.disabled`, and reads no store or key.
+  # With it, every /v1/mail request needs a signed actor: there is no unsigned path, so the port is safe on the compose
+  # network; it still has NO published port and must never be put behind a reverse proxy that is reachable from outside.
+  # Sending is a second switch (ERI_MAIL_SEND_DIR + ERI_MAIL_SEND_KEY_FILE + ERI_MAIL_SEND_MAILBOXES_FILE, mode off|dry_run|live)
+  # and stays off here: add those variables and their mounts in an overlay when you mean to send.
+  eri-mail:
+    logging: *default-logging
+    profiles: ["mail-core"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-mail:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-mail/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_MAIL_CORE_MEM_LIMIT:-256m}
+    pids_limit: 128
+    environment:
+      ERI_MAIL_LISTEN: 0.0.0.0:8799
+      ERI_MAIL_ENABLED: ${ERI_MAIL_ENABLED:-0}
+      ERI_MAIL_PIN_WRITES: ${ERI_MAIL_PIN_WRITES:-0}
+      ERI_MAIL_ACTOR_SECRET: ${ERI_MAIL_ACTOR_SECRET:-}
+      ERI_MAIL_STORE_DIR: /store
+      ERI_MAIL_KEY_FILE: /run/secrets/mail-store.key
+      ERI_MAIL_MAILBOXES_FILE: /run/mailboxes.json
+    volumes:
+      - ${ERI_MAIL_STORE_HOST_DIR:-./mail/store}:/store
+      - ${ERI_MAIL_KEY_HOST_FILE:-./mail/store.key}:/run/secrets/mail-store.key:ro
+      - ${ERI_MAIL_MAILBOXES_HOST_FILE:-./mail/mailboxes.json}:/run/mailboxes.json:ro
+    # healthcheck: in the Dockerfile (`/eri-mail health`: the image is `scratch`, no shell, no curl).
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  eri-brain-dashboard: web interface and reverse proxy in front of the APIs
   # ───────────────────────────────────────────────────────────────────────────
   eri-brain-dashboard:

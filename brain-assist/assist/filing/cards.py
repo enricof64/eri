@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Decision cards of the filing assistant (SPEC §999.5): one item, one question, one tap.
+
+A card is what the person sees when the filer is not sure (or the mode is `ask`): the file's name, ONE proposed folder, a reason line
+composed by code, the shared-space warning when there is one, and three buttons: «yes, there», «another place», «later». Nothing is
+filed until the person answers; an unanswered card changes nothing (the file stays in `To sort`).
+
+Stored in `filing_cards.sqlite` beside the move log (same directory, WAL, mode 0600). What is in clear: ids, states, evidence codes, scores
+and the sender's DOMAIN and the pipeline's `doc_type` (the same non-content features the move log keeps for habits). What is SEALED (the
+log's key): the file's name, every folder path, the reason and the warning. No document text is ever stored.
+
+The same table is the SHADOW record of SPEC §999.11: when the deterministic layers alone would have filed the item by themselves
+(`auto_*` columns), the person's answer says whether they agree. The evaluation gate counts those.
+
+A correction (another folder chosen on the card) zeroes the habit that pointed to the wrong folder and counts toward a RULE CANDIDATE:
+after two corrections pointing the same way, or at once when the person says «always», the candidate becomes one question of the weekly
+session. Nothing is promoted silently.
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sqlite3
+import time
+from typing import Any, Dict, List, Optional, Sequence
+
+from . import decide as D
+from .log import DAY, FilingLog, log_dir
+
+STATES = ("open", "later", "approved", "kept", "failed", "expired")
+CARD_TTL_DAYS = 60
+CANDIDATE_AFTER = 2
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS card (
+  id TEXT PRIMARY KEY, person TEXT NOT NULL, ts INTEGER NOT NULL, day TEXT NOT NULL, state TEXT NOT NULL, source TEXT NOT NULL,
+  source_ref TEXT NOT NULL DEFAULT '', item_uid TEXT NOT NULL DEFAULT '', space_from TEXT, content_hash TEXT NOT NULL DEFAULT '',
+  nonce TEXT NOT NULL, domain TEXT NOT NULL DEFAULT '', doc_type TEXT NOT NULL DEFAULT '', correspondent_key TEXT NOT NULL DEFAULT '',
+  confidence REAL NOT NULL DEFAULT 0, evidence TEXT NOT NULL DEFAULT '[]', must_ask TEXT NOT NULL DEFAULT '[]', sensitive TEXT NOT NULL DEFAULT '[]',
+  space_to TEXT, folder_to TEXT, auto_space TEXT, auto_folder TEXT,
+  answered_ts INTEGER, chosen_space TEXT, chosen_folder TEXT, log_id TEXT, payload BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS card_person_state ON card(person, state, ts);
+CREATE INDEX IF NOT EXISTS card_person_day ON card(person, day);
+CREATE TABLE IF NOT EXISTS candidate (
+  person TEXT NOT NULL, domain TEXT NOT NULL, doc_type TEXT NOT NULL, correspondent_key TEXT NOT NULL, space TEXT NOT NULL, folder TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0, always INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'counting', ts INTEGER NOT NULL,
+  PRIMARY KEY(person, domain, doc_type, correspondent_key, space, folder));
+"""
+
+
+def day_of(ts: float) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+
+class CardStore:
+    def __init__(self, directory: Optional[str] = None, log: Optional[FilingLog] = None):
+        self.dir = directory or log_dir()
+        self.path = os.path.join(self.dir, "filing_cards.sqlite")
+        self.log = log or FilingLog(self.dir)
+
+    def _c(self) -> sqlite3.Connection:
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
+        new = not os.path.exists(self.path)
+        c = sqlite3.connect(self.path, timeout=10)
+        c.row_factory = sqlite3.Row
+        if new:
+            os.chmod(self.path, 0o600)
+        c.execute("PRAGMA journal_mode=WAL")
+        c.executescript(_SCHEMA)
+        return c
+
+    # ── creating ────────────────────────────────────────────────────────────
+    def create(self, person: str, item: D.Item, dec: D.Decision, *, max_per_day: int = 3, auto: Optional[D.Folder] = None,
+               now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """The card for one decision, or None when an open card for the same item exists. Beyond `max_per_day` new cards a day the card is
+        created as `later`: it waits for the weekly session and never reaches the person's phone."""
+        if dec.kind == "stay" or (dec.folder is None and not dec.blocked_shared):
+            return None
+        t = float(now if now is not None else time.time())
+        top = dec.folder or dec.blocked_shared[0].folder
+        key = item.uid or item.name
+        c = self._c()
+        try:
+            dup = c.execute("SELECT id FROM card WHERE person=? AND source=? AND item_uid=? AND state IN ('open','later')", (person, item.source, key)).fetchone()
+            if dup:
+                return None
+            today = day_of(t)
+            n_today = c.execute("SELECT COUNT(*) FROM card WHERE person=? AND day=? AND state='open'", (person, today)).fetchone()[0]
+            state = "open" if n_today < max_per_day else "later"
+            cid = secrets.token_urlsafe(12)
+            payload = {"name": item.name, "reason": dec.reason, "warning": dec.warning, "mime": item.mime,
+                       "folder": _folder_json(top), "suggestions": [_scored_json(s) for s in dec.suggestions],
+                       "blocked": [_scored_json(s) for s in dec.blocked_shared]}
+            c.execute("INSERT INTO card(id,person,ts,day,state,source,source_ref,item_uid,space_from,content_hash,nonce,domain,doc_type,correspondent_key,"
+                      "confidence,evidence,must_ask,sensitive,space_to,folder_to,auto_space,auto_folder,payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (cid, person, int(t), today, state, item.source, item.uid if item.source == "mail_attachment" else "", key, item.space_from,
+                       item.content_hash, secrets.token_urlsafe(12), item.domain, item.doc_type, D.fold(item.correspondent)[:80], float(dec.confidence),
+                       json.dumps(dec.evidence), json.dumps(dec.must_ask), json.dumps(dec.sensitive), top.space, top.uid,
+                       auto.space if auto else None, auto.uid if auto else None, self.log.seal(person, cid, json.dumps(payload))))
+            c.commit()
+        finally:
+            c.close()
+        return self.get(person, cid)
+
+    # ── reading ─────────────────────────────────────────────────────────────
+    def _row(self, person: str, r: sqlite3.Row) -> Dict[str, Any]:
+        d = dict(r)
+        d["payload"] = json.loads(self.log.unseal(person, r["id"], r["payload"]) or "{}")
+        for k in ("evidence", "must_ask", "sensitive"):
+            d[k] = json.loads(d[k])
+        return d
+
+    def get(self, person: str, cid: str) -> Optional[Dict[str, Any]]:
+        if not os.path.exists(self.path):
+            return None
+        c = self._c()
+        try:
+            r = c.execute("SELECT * FROM card WHERE id=? AND person=?", (cid, person)).fetchone()
+            return self._row(person, r) if r else None
+        finally:
+            c.close()
+
+    def list(self, person: str, states: Sequence[str] = ("open",), limit: int = 20) -> List[Dict[str, Any]]:
+        if not os.path.exists(self.path):
+            return []
+        c = self._c()
+        try:
+            q = ",".join("?" * len(states))
+            return [self._row(person, r) for r in c.execute(f"SELECT * FROM card WHERE person=? AND state IN ({q}) ORDER BY ts LIMIT ?",
+                                                              (person, *states, int(limit)))]
+        finally:
+            c.close()
+
+    def counts(self, person: str) -> Dict[str, int]:
+        if not os.path.exists(self.path):
+            return {}
+        c = self._c()
+        try:
+            return {r[0]: r[1] for r in c.execute("SELECT state, COUNT(*) FROM card WHERE person=? GROUP BY state", (person,))}
+        finally:
+            c.close()
+
+    # ── answering ───────────────────────────────────────────────────────────
+    def set_state(self, person: str, cid: str, state: str, *, chosen_space: Optional[str] = None, chosen_folder: Optional[str] = None,
+                  log_id: Optional[str] = None, now: Optional[float] = None) -> None:
+        if state not in STATES:
+            raise ValueError("state")
+        c = self._c()
+        try:
+            c.execute("UPDATE card SET state=?, answered_ts=?, chosen_space=COALESCE(?,chosen_space), chosen_folder=COALESCE(?,chosen_folder), "
+                      "log_id=COALESCE(?,log_id) WHERE id=? AND person=?",
+                      (state, int(now if now is not None else time.time()), chosen_space, chosen_folder, log_id, cid, person))
+            c.commit()
+        finally:
+            c.close()
+
+    def expire(self, person: str, now: Optional[float] = None) -> int:
+        t = int(now if now is not None else time.time())
+        c = self._c()
+        try:
+            n = c.execute("UPDATE card SET state='expired' WHERE person=? AND state IN ('open','later') AND ts<?", (person, t - CARD_TTL_DAYS * DAY)).rowcount
+            c.commit()
+            return n
+        finally:
+            c.close()
+
+    # ── shadow: the data of the evaluation gate (SPEC §999.11) ──────────────
+    def shadow(self, person: str, space: str, since: Optional[float] = None) -> Dict[str, int]:
+        """`{decisions, agreed}` for one space: cards where the deterministic layers would have filed by themselves and the person answered
+        «yes» (agreed, same folder) or chose another place (disagreed). `later` and unanswered cards say nothing and are not counted."""
+        if not os.path.exists(self.path):
+            return {"decisions": 0, "agreed": 0}
+        c = self._c()
+        try:
+            q = ("SELECT auto_folder, chosen_folder FROM card WHERE person=? AND auto_space=? AND state='approved' "
+                 "AND chosen_folder IS NOT NULL AND answered_ts>=?")
+            rows = c.execute(q, (person, space, int(since or 0))).fetchall()
+        finally:
+            c.close()
+        return {"decisions": len(rows), "agreed": sum(1 for r in rows if r[0] == r[1])}
+
+    # ── corrections and rule candidates ─────────────────────────────────────
+    def note_correction(self, person: str, card: Dict[str, Any], space: str, folder: str, *, always: bool = False,
+                        now: Optional[float] = None) -> None:
+        """The person chose `folder` where ERI proposed another: count it toward a rule candidate for (sender domain, doc_type, correspondent)."""
+        if not (card["domain"] or card["correspondent_key"]) or not card["doc_type"]:
+            return
+        t = int(now if now is not None else time.time())
+        c = self._c()
+        try:
+            c.execute("INSERT INTO candidate(person,domain,doc_type,correspondent_key,space,folder,n,always,ts) VALUES (?,?,?,?,?,?,1,?,?) "
+                      "ON CONFLICT(person,domain,doc_type,correspondent_key,space,folder) DO UPDATE SET n=n+1, always=MAX(always,?), ts=?",
+                      (person, card["domain"], card["doc_type"], card["correspondent_key"], space, folder, int(always), t, int(always), t))
+            c.commit()
+        finally:
+            c.close()
+
+    def rule_candidates(self, person: str, limit: int = 2) -> List[Dict[str, Any]]:
+        """At most `limit` candidates ready to be ASKED in the weekly session: two corrections the same way, or an explicit «always»."""
+        if not os.path.exists(self.path):
+            return []
+        c = self._c()
+        try:
+            rows = c.execute("SELECT * FROM candidate WHERE person=? AND state='counting' AND (n>=? OR always=1) ORDER BY always DESC, n DESC, ts LIMIT ?",
+                             (person, CANDIDATE_AFTER, int(limit))).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            c.close()
+
+    def close_candidate(self, person: str, cand: Dict[str, Any], state: str) -> None:
+        c = self._c()
+        try:
+            c.execute("UPDATE candidate SET state=? WHERE person=? AND domain=? AND doc_type=? AND correspondent_key=? AND space=? AND folder=?",
+                      (state, person, cand["domain"], cand["doc_type"], cand["correspondent_key"], cand["space"], cand["folder"]))
+            c.commit()
+        finally:
+            c.close()
+
+
+def _folder_json(f: D.Folder) -> Dict[str, Any]:
+    return {"space": f.space, "uid": f.uid, "path": list(f.path), "role": f.role, "key": f.key, "sensitive": f.sensitive, "nobrain": f.nobrain,
+            "planned": f.planned}
+
+
+def _scored_json(s: D.Scored) -> Dict[str, Any]:
+    return {**_folder_json(s.folder), "score": s.score}
+
+
+def folder_of(j: Dict[str, Any]) -> D.Folder:
+    return D.Folder(j["space"], j.get("uid", ""), tuple(j["path"]), j.get("role", "bucket"), j.get("key", ""), "", j.get("sensitive", ""),
+                    bool(j.get("nobrain")), bool(j.get("planned")))
+
+
+def view(card: Dict[str, Any], *, locale: str = "en") -> Dict[str, Any]:
+    """What the clients get: names and paths resolved from the sealed payload, ids and the nonce for the answer. No document text."""
+    p = card["payload"]
+    warn = bool(card["must_ask"]) and "sensitive_shared" in card["must_ask"]
+    folder = p["folder"]
+    out = {"id": card["id"], "nonce": card["nonce"], "state": card["state"], "source": card["source"], "name": p["name"], "created": card["ts"],
+           "folder": {"space": folder["space"], "uid": folder["uid"], "path": folder["path"]}, "reason": p["reason"], "warning": p["warning"],
+           "confidence": card["confidence"], "sensitive": card["sensitive"], "must_ask": card["must_ask"],
+           "others": [{"space": s["space"], "uid": s["uid"], "path": s["path"]} for s in p["suggestions"] if s["uid"] != folder["uid"]][:2],
+           # on a shared-space warning the default button keeps the file where it is
+           "default": "keep" if warn and card.get("space_from") else "folder"}
+    if warn:
+        out["anyway"] = [{"space": s["space"], "uid": s["uid"], "path": s["path"]} for s in p["blocked"]][:5]
+    return out

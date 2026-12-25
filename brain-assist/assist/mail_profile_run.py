@@ -28,8 +28,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import mail_agent_ledger as ledger
 from . import himalaya, job_models, notify, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
-from . import mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
+from . import mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
 from .errors import ApiError
+from .mailclient.send import switch as send_switch
 from .speaker import speaker_name
 from .untrusted import wrap_untrusted
 
@@ -392,6 +393,37 @@ async def _intake_one(g, doc, acc, profile, env, msg, sender, dry, out, item, st
     await pa.execute(ctx, sinks, item)
     if item.get("notified"):
         out["notified"] += 1
+    await _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid)
+
+
+async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) -> None:
+    """The fixed automatic reply of the report mailbox (see mail_abuse_autoreply). Off unless MAIL_ABUSE_AUTOREPLY is on."""
+    if not aar.enabled():
+        return
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),)
+    domains = tuple({a.rpartition("@")[2].lower() for a in own if "@" in a})
+    ok, code = aar.decide(verdict, h, env.subject, sender, own, domains)
+    if ok and send_switch.mode(acc) != send_switch.LIVE:
+        ok, code = False, "send_switch"
+    item["autoreply"] = "would_send" if (ok and dry) else ("sent" if ok else "skipped:" + code)
+    if not ok or dry:
+        mp.audit("mail-run", "abuse_autoreply.skipped" if not ok else "abuse_autoreply.dry", profile=pid, verdict=verdict, code=code)
+        return
+    if not aar.reserve(sender):                       # no durable de-dup record: no reply (it could repeat after a restart)
+        item["autoreply"] = "skipped:store"
+        mp.audit("mail-run", "abuse_autoreply.skipped", profile=pid, verdict=verdict, code="store")
+        return
+    try:
+        m = aar.build(acc, sender, h, himalaya.build_message)
+        try:
+            await himalaya.send_raw(acc, m, autoreply_job=True)
+        except himalaya.SentButNotSaved:
+            item["warning"] = "copy not saved in Sent"
+        out["replied"] += 1
+        mp.audit("mail-run", "abuse_autoreply.sent", profile=pid, verdict=verdict, sender_hash=aar.sender_key(sender)[:12])
+    except himalaya.MailError:
+        item["autoreply"] = "failed"
+        mp.audit("mail-run", "abuse_autoreply.failed", profile=pid, verdict=verdict)
 
 
 async def _digest(g, state, now, sp) -> None:

@@ -61,7 +61,8 @@ def _err(e: WikiError) -> JSONResponse:
 
 
 def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: Callable[[], bool] = wiki_enabled,
-                internal: bool = False, extra: Optional[Callable[..., None]] = None) -> APIRouter:
+                internal: bool = False, extra: Optional[Callable[..., None]] = None,
+                get_share: Optional[Callable[[], Any]] = None) -> APIRouter:
     router = APIRouter()
     from . import transfer as _transfer
     extra = extra or _transfer.add_routes
@@ -330,4 +331,7 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
 
     if extra:
         extra(router, guarded, B, svc, any_actor)
+    if get_share is not None:                                     # sharing a Files-backed wiki (SPEC 1001, W3)
+        from . import share as _share
+        _share.add_routes(router, guarded, B, get_share, any_actor)
     return router

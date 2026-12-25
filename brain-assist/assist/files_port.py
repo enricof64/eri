@@ -25,6 +25,13 @@ class FilesPort(Protocol):
     async def put(self, space: str, folder: str, name: str, data: bytes, op_id: str, if_match: Optional[str] = None) -> Dict[str, Any]: ...
     async def get(self, space: str, folder: Optional[str], name: str) -> Optional[Tuple[bytes, str]]: ...
     async def delete(self, space: str, folder: str, name: str, op_id: str) -> None: ...
+    # the filing executor's part (SPEC §999.6): by item uid, never by a name that may have moved
+    async def item(self, space: str, uid: str) -> Optional[Dict[str, Any]]: ...
+    async def ops(self, space: str, ops: List[Dict[str, Any]]) -> List[Dict[str, Any]]: ...
+    async def ops_lookup(self, space: str, op_id: str) -> Optional[Dict[str, Any]]: ...
+    async def download(self, space: str, uid: str) -> bytes: ...
+    async def trash_list(self, space: str) -> List[Dict[str, Any]]: ...
+    async def trash_restore(self, space: str, trash_id: int) -> None: ...
 
 
 class HttpFilesPort:
@@ -90,3 +97,46 @@ class HttpFilesPort:
 
     async def delete(self, space: str, folder: str, name: str, op_id: str) -> None:
         await self._req("POST", f"/v1/files/{space}/ops", json={"ops": [{"op": "delete", "path": name, "root": folder, "op_id": op_id}]})
+
+    # ── by item uid (the filing executor, SPEC §999.6) ──────────────────────
+
+    async def _get(self, path: str, **kw: Any) -> Optional[httpx.Response]:
+        try:
+            async with httpx.AsyncClient(timeout=30.0, transport=self._t, follow_redirects=False) as c:
+                r = await c.request("GET", self.base + path, headers=self._h, **kw)
+        except httpx.HTTPError:
+            raise FilesError("files_unreachable") from None
+        if r.status_code == 404:
+            return None
+        if r.status_code in (401, 403):
+            raise FilesError("files_forbidden")
+        if r.status_code >= 400:
+            raise FilesError("files_error")
+        return r
+
+    async def item(self, space: str, uid: str) -> Optional[Dict[str, Any]]:
+        """One item (id, name, parent, hash, size, is_dir, path, doc), or None when it does not exist."""
+        r = await self._get(f"/v1/files/{space}/items/{uid}")
+        return r.json() if r is not None else None
+
+    async def ops(self, space: str, ops: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        r = await self._req("POST", f"/v1/files/{space}/ops", json={"ops": ops})
+        return list((r.json() or {}).get("results") or [])
+
+    async def ops_lookup(self, space: str, op_id: str) -> Optional[Dict[str, Any]]:
+        """Was the operation applied? The stored result, or None («unknown_op»: never applied, or older than the retention)."""
+        r = await self._get(f"/v1/files/{space}/ops/{op_id}")
+        return r.json() if r is not None else None
+
+    async def download(self, space: str, uid: str) -> bytes:
+        r = await self._get(f"/v1/files/{space}/items/{uid}/content")
+        if r is None:
+            raise FilesError("files_error")
+        return r.content
+
+    async def trash_list(self, space: str) -> List[Dict[str, Any]]:
+        r = await self._get(f"/v1/files/{space}/trash")
+        return list((r.json() if r is not None else {}).get("trash") or [])
+
+    async def trash_restore(self, space: str, trash_id: int) -> None:
+        await self._req("POST", f"/v1/files/{space}/trash/{int(trash_id)}/restore")
