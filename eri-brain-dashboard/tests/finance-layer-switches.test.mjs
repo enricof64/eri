@@ -18,10 +18,10 @@ const SERVER_ON = { available: true, features: { cashflow: true }, enabled: fals
 const prefs = { hidden: false, person: 'me', range: '1Y' };
 const rc = lang => ({ h: makeApp(lang), width: 900 });
 
-test('router: the settings screen has its own route and lights up Budget e cassa', () => {
+test('router: the settings screen has its own route and its own nav entry', () => {
   assert.deepEqual(parseRoute('#/settings'), { name: 'settings', id: '' });
   assert.equal(routeHref('settings'), '#/settings');
-  assert.equal(navFor({ name: 'settings' }), 'flows');
+  assert.equal(navFor({ name: 'settings' }), 'settings');
 });
 
 test('switchesModel and switchesPatch: both layers, the cash-flow layer forces the plan on', () => {

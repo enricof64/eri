@@ -14,6 +14,7 @@ export const NAV = [
   { id: 'goals', icon: 'flag' },
   { id: 'analysis', icon: 'auto_awesome' },
   { id: 'legacy', icon: 'history' },
+  { id: 'settings', icon: 'settings' },
 ];
 
 const SAFE = /^[\w.\-:]{1,80}$/;
@@ -40,9 +41,9 @@ export function routeHref(name, id = '') {
   return '#/' + n + (id && SAFE.test(String(id)) ? '/' + encodeURIComponent(id) : '');
 }
 
-/** The nav item a route lights up (`holdings` belongs to `accounts`, «Conti e ruoli» to «Budget e cassa»). */
+/** The nav item a route lights up (`holdings` belongs to `accounts`, «Conti e ruoli» to «Budget e cassa»; «Impostazioni» has its own entry). */
 export function navFor(route) {
-  if (route && (route.name === 'roles' || route.name === 'settings')) return 'flows';
+  if (route && (route.name === 'roles')) return 'flows';
   const item = NAV.find(n => n.id === route.name || (n.also || []).includes(route.name));
   return item ? item.id : 'overview';
 }
