@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 import httpx
 from fastapi.responses import JSONResponse, Response
 
-from . import brain, http, notes_files, trash
+from . import brain, http, trash
 from .errors import ApiError
 
 TIMEOUT_S = 30.0
@@ -32,6 +32,7 @@ async def call(method: str, path: str, user: str, *, params: Optional[dict] = No
                content: Optional[bytes] = None, timeout: float = TIMEOUT_S) -> httpx.Response:
     """One call to eri-brain-api for `user`. Transport and server failures are 502/504 `notes.provider_error`.
     For a person on the `files` provider (SPEC 1001) the same call is answered by `notes_files`, in the same shape."""
+    from . import notes_files          # here, not at the top: notes_files -> notes_markdown -> notes_internal would be a cycle
     if notes_files.bound(user):
         return await notes_files.handle(method, path, user, params=params, json=json, content=content)
     try:
