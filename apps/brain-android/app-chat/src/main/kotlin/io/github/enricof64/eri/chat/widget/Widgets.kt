@@ -52,6 +52,7 @@ import io.github.enricof64.eri.chat.ChatContainer
 import io.github.enricof64.eri.chat.MainActivity
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.chat.chatContainerOrNull
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.net.AgendaApi
 import kotlinx.coroutines.launch
@@ -157,7 +158,7 @@ private const val SECOND_BRAIN_ASSIST = "io.github.enricof64.eri.assist.AssistLa
 private fun QuickContent(agents: List<WidgetAgent>, mic: Action) {
     val context = LocalContext.current
     // Glance has no CompositionLocal of ours: the name is read from the profile (per person, cached from /v1/me)
-    val aName = context.chatContainer.profiles.assistantSentenceName()
+    val aName = (context.chatContainerOrNull?.profiles?.assistantSentenceName() ?: "ERI")
     val size = LocalSize.current
     val ask = actionStartActivity(MainActivity.newChatIntent(context).setIdentifier("widget:ask"))
     Column(

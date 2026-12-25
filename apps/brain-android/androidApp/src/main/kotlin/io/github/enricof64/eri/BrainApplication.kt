@@ -216,3 +216,6 @@ open class BrainApplication : Application() {
 }
 
 val Context.container: AppContainer get() = (applicationContext as BrainApplication).container
+
+/** The container when this really is ERI Brain's application (a unit test or a preview runs with a plain one). */
+val Context.containerOrNull: AppContainer? get() = (applicationContext as? BrainApplication)?.container
