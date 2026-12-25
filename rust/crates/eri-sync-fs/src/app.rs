@@ -16,11 +16,16 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Config {
     pub url: String,
     pub space: String,
+    /// The device token. Empty when it is kept in the macOS Keychain ([`Config::token_keychain`]): then this file holds no secret.
+    #[serde(default)]
     pub token: String,
+    /// The Keychain item that holds the token (read at start through `/usr/bin/security`, the secret never on a command line).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_keychain: Option<KeychainRef>,
     pub device: String,
     /// The folder's own files are the user's to upload on the very first sync.
     pub first_sync: bool,
@@ -66,6 +71,38 @@ impl Config {
             None => IgnoreRules::defaults(),
         }
     }
+}
+
+/// A generic-password item of the macOS Keychain.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct KeychainRef {
+    pub service: String,
+    pub account: String,
+}
+
+/// The token stored in [`KeychainRef`]. `ERI_SYNC_SECURITY_BIN` replaces `/usr/bin/security` (the tests' stand-in).
+pub fn keychain_token(r: &KeychainRef) -> Result<String, String> {
+    let bin = std::env::var("ERI_SYNC_SECURITY_BIN").unwrap_or_else(|_| "/usr/bin/security".into());
+    let out = std::process::Command::new(bin)
+        .args([
+            "find-generic-password",
+            "-s",
+            &r.service,
+            "-a",
+            &r.account,
+            "-w",
+        ])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("the Keychain could not be read: {e}"))?;
+    let t = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !out.status.success() || t.is_empty() {
+        return Err(format!(
+            "the Keychain has no token for \"{}\" ({})",
+            r.account, r.service
+        ));
+    }
+    Ok(t)
 }
 
 /// Where a folder's sync keeps its files. Without a state folder everything lives in `<folder>/.eri-sync` (the original layout:
@@ -115,16 +152,30 @@ pub fn load_config(area: &Path) -> Result<Config, String> {
             area.display()
         )
     })?;
-    serde_json::from_str(&t).map_err(|e| format!("unreadable {}: {e}", config_path(area).display()))
+    let mut c: Config = serde_json::from_str(&t)
+        .map_err(|e| format!("unreadable {}: {e}", config_path(area).display()))?;
+    if c.token.is_empty() {
+        let r = c
+            .token_keychain
+            .as_ref()
+            .ok_or("the sync configuration has no token")?;
+        c.token = keychain_token(r)?;
+    }
+    Ok(c)
 }
 
 pub fn save_config(area: &Path, c: &Config) -> Result<(), String> {
     std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
     let p = config_path(area);
     let tmp = p.with_extension("json.tmp");
+    // a token that lives in the Keychain was read into `c` for this process only: it never goes back into the file
+    let mut c = c.clone();
+    if c.token_keychain.is_some() {
+        c.token.clear();
+    }
     std::fs::write(
         &tmp,
-        serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?,
+        serde_json::to_vec_pretty(&c).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
     #[cfg(unix)]
