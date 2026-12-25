@@ -150,11 +150,10 @@ private fun NotesApp(app: NotesContainer, shareRequests: MutableStateFlow<String
     LaunchedEffect(active.id) { SyncScheduler.schedulePeriodic(ctx.applicationContext) }
     // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back.
     val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
-    var assistantName by remember(active.id) { mutableStateOf(fallbackName) }
-    LaunchedEffect(active.id) {
-        runCatching { app.repository.api().me() }.getOrNull()?.assistantName?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { assistantName = it }
-    }
+    val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active.assistantName, fallbackName)
+    // cached in the profile, so the name is there at the next start; per person, decided by the server
+    LaunchedEffect(active.id) { app.repository.refreshAssistantName(active.id) }
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
     AndroidNotes(
         app = app,
         profile = active,
@@ -163,6 +162,7 @@ private fun NotesApp(app: NotesContainer, shareRequests: MutableStateFlow<String
         shareRequests = shareRequests,
         onShareHandled = onShareHandled,
     )
+    }
 }
 
 /** Onboarding from core:onboarding, plus "use the Second Brain profile" when that app can share it. */

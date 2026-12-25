@@ -41,6 +41,7 @@ struct RawConfig {
     clients: RawClients,
     profiles: BTreeMap<String, RawProfile>,
     loop_guard: RawLoop,
+    fetch: RawFetch,
 }
 
 #[derive(Deserialize, Default)]
@@ -50,6 +51,68 @@ struct RawProfile {
     order: Vec<String>,
     ttl_secs: Option<i64>,
     count: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawFetch {
+    enabled: bool,
+    ports: Vec<u16>,
+    max_bytes: usize,
+    max_chars: usize,
+    max_redirects: usize,
+    timeout_ms: u64,
+    ttl_secs: i64,
+    cache_entries: usize,
+    respect_robots: bool,
+    user_agent: String,
+    per_host_per_sec: f64,
+    per_host_burst: u32,
+    per_consumer_per_min: u64,
+    /// when not empty, only these host names (and their subdomains) are fetched
+    allow_hosts: Vec<String>,
+    deny_hosts: Vec<String>,
+}
+
+impl Default for RawFetch {
+    fn default() -> Self {
+        RawFetch {
+            enabled: false,
+            ports: vec![80, 443],
+            max_bytes: 2 * 1024 * 1024,
+            max_chars: 40_000,
+            max_redirects: 5,
+            timeout_ms: 15_000,
+            ttl_secs: 3600,
+            cache_entries: 300,
+            respect_robots: true,
+            user_agent: "eri-search-fetch/1.0".into(),
+            per_host_per_sec: 1.0,
+            per_host_burst: 3,
+            per_consumer_per_min: 20,
+            allow_hosts: vec![],
+            deny_hosts: vec![],
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct FetchCfg {
+    pub enabled: bool,
+    pub ports: Vec<u16>,
+    pub max_bytes: usize,
+    pub max_chars: usize,
+    pub max_redirects: usize,
+    pub timeout_ms: u64,
+    pub ttl_secs: i64,
+    pub cache_entries: usize,
+    pub respect_robots: bool,
+    pub user_agent: String,
+    pub per_host_per_sec: f64,
+    pub per_host_burst: u32,
+    pub per_consumer_per_min: u64,
+    pub allow_hosts: Vec<String>,
+    pub deny_hosts: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -349,6 +412,7 @@ pub struct Config {
     pub profiles: BTreeMap<String, ProfileCfg>,
     pub loop_max_repeats: u32,
     pub loop_window_secs: i64,
+    pub fetch: FetchCfg,
 }
 
 impl Config {
@@ -586,6 +650,50 @@ impl Config {
             profiles,
             loop_max_repeats: raw.loop_guard.max_repeats,
             loop_window_secs: raw.loop_guard.window_secs.clamp(1, 3600),
+            fetch: {
+                let f = raw.fetch;
+                if f.user_agent.is_empty()
+                    || f.user_agent.chars().any(|c| c.is_control())
+                    || f.user_agent.len() > 200
+                {
+                    return Err("fetch.user_agent: 1 to 200 printable characters".into());
+                }
+                FetchCfg {
+                    enabled: f.enabled,
+                    ports: if f.ports.is_empty() {
+                        vec![80, 443]
+                    } else {
+                        f.ports
+                    },
+                    max_bytes: f.max_bytes.clamp(1024, 20 * 1024 * 1024),
+                    max_chars: f.max_chars.clamp(500, 500_000),
+                    max_redirects: f.max_redirects.min(5),
+                    timeout_ms: f.timeout_ms.clamp(1000, 60_000),
+                    ttl_secs: f.ttl_secs.clamp(1, 30 * 86_400),
+                    cache_entries: f.cache_entries.clamp(1, 10_000),
+                    respect_robots: f.respect_robots,
+                    user_agent: f.user_agent,
+                    per_host_per_sec: if f.per_host_per_sec.is_finite() {
+                        f.per_host_per_sec.max(0.0)
+                    } else {
+                        1.0
+                    },
+                    per_host_burst: f.per_host_burst.clamp(1, 100),
+                    per_consumer_per_min: f.per_consumer_per_min,
+                    allow_hosts: f
+                        .allow_hosts
+                        .iter()
+                        .map(|h| h.trim().to_lowercase())
+                        .filter(|h| !h.is_empty())
+                        .collect(),
+                    deny_hosts: f
+                        .deny_hosts
+                        .iter()
+                        .map(|h| h.trim().to_lowercase())
+                        .filter(|h| !h.is_empty())
+                        .collect(),
+                }
+            },
         })
     }
 

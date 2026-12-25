@@ -327,11 +327,11 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
                              "docker restart litellm"]
     assert by["semi_auto"] == ["docker restart app", "docker volume rm data", "/boot/config/go",
                                "docker restart litellm"]           # a plain restart is HOST_SERVICE (SPEC §744)
-    assert by["full_auto"] == []
+    assert by["full_auto"] == ["docker volume rm data"]                # the floor on destruction holds in the admin's Full-auto
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
         ("semi_auto", "/srv/app.conf", "semiauto-admin"),
-        ("full_auto", "docker restart app", "fullauto-admin"), ("full_auto", "docker volume rm data", "fullauto-admin"),
+        ("full_auto", "docker restart app", "fullauto-admin"),
         ("full_auto", "/srv/app.conf", "fullauto-admin"), ("full_auto", "/boot/config/go", "fullauto-admin")]
 
 

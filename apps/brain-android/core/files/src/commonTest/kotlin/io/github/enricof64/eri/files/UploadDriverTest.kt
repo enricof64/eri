@@ -91,4 +91,80 @@ class UploadDriverTest {
         d.cancel("j1")
         assertEquals(UploadState.CHECKING, store.load().single().state)
     }
+
+    // ---- the content hash ----
+
+    private fun sentHash() = store.load().single().request.hash
+
+    @Test fun theHashOfTheContentIsSentAndTheServerChecksIt() = runTest {
+        enqueue()
+        assertEquals(UploadDriver.Step.Idle, driver().run("j1"))
+        assertEquals(UploadState.DONE, store.load().single().state)
+        assertEquals(Blake3.hex(Blake3.hash(bytes)), sentHash())
+        assertContentEquals(bytes, contentOf("Notes/scan.bin"))
+    }
+
+    @Test fun bytesThatAreNotTheDeclaredOnesAreRefusedEvenWithTheRightSize() = runTest {
+        enqueue()
+        var served = bytes
+        val moving = object : UploadSource {
+            override suspend fun read(source: String, offset: Long, max: Int) = served.copyOfRange(offset.toInt(), minOf(served.size, offset.toInt() + max))
+        }
+        val d = UploadDriver(fake, store, moving, { now }, 300)
+        assertEquals(UploadDriver.Step.Progressed, d.step("j1")) // hashed and opened
+        served = ByteArray(bytes.size) { 9 }                     // the file changed before the chunks went: same length, other bytes
+        runThrough(d)
+        val j = store.load().single()
+        assertEquals(UploadState.BLOCKED, j.state)
+        assertEquals(BlockReason.GAVE_UP, j.blocked)
+        assertTrue(fake.callLog.contains("commitUpload"))
+        assertTrue(runCatching { contentOf("Notes/scan.bin") }.isFailure, "nothing was written")
+    }
+
+    @Test fun aServerThatDoesNotKnowTheHashStillGetsTheFile() = runTest {
+        enqueue()
+        fake.rejectHash = true
+        assertEquals(UploadDriver.Step.Idle, runThrough(driver()))
+        val j = store.load().single()
+        assertEquals(UploadState.DONE, j.state)
+        assertEquals(null, j.request.hash)
+        assertTrue(j.hashSkipped)
+        assertContentEquals(bytes, contentOf("Notes/scan.bin"))
+        assertEquals(2, fake.callLog.count { it == "openUpload" }, "once with the hash, once without")
+    }
+
+    @Test fun theHashIsChosenOnceAndSurvivesARestart() = runTest {
+        enqueue()
+        val d1 = driver()
+        assertEquals(UploadDriver.Step.Progressed, d1.step("j1"))
+        val first = sentHash()
+        assertEquals(Blake3.hex(Blake3.hash(bytes)), first)
+        val d2 = driver(); d2.afterRestart()
+        assertEquals(UploadDriver.Step.Idle, runThrough(d2))
+        assertEquals(first, sentHash())
+        assertEquals(UploadState.DONE, store.load().single().state)
+        assertEquals(1, fake.callLog.count { it == "openUpload" })
+    }
+
+    @Test fun aSourceThatIsGoneIsFoundWhileHashingBeforeAnyRequest() = runTest {
+        enqueue()
+        val gone = object : UploadSource { override suspend fun read(source: String, offset: Long, max: Int) = ByteArray(0) }
+        UploadDriver(fake, store, gone, { now }, 300).run("j1")
+        assertEquals(UploadState.BLOCKED, store.load().single().state)
+        assertTrue(!fake.callLog.contains("openUpload"))
+    }
+
+    @Test fun anEmptyFileHasTheHashOfNothing() = runTest {
+        store.save(UploadJob("j1", "alice", UploadRequest(opId, "Notes/empty.txt", 0, createOnly = true), "src", 1))
+        assertEquals(UploadDriver.Step.Idle, runThrough(driver()))
+        assertEquals(UploadState.DONE, store.load().single().state)
+        assertEquals("af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262", sentHash())
+    }
+
+    @Test fun hashingCanBeTurnedOff() = runTest {
+        enqueue()
+        UploadDriver(fake, store, src, { now }, 300, hashContent = false).run("j1")
+        assertEquals(UploadState.DONE, store.load().single().state)
+        assertEquals(null, sentHash())
+    }
 }

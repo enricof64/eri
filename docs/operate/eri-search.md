@@ -48,6 +48,46 @@ top result's title shares no meaningful word with the query), so lookups do not 
 its own order (`[routing.types.news] order = [...]`). Every routing decision is a metric
 (`eri_search_routing_total{type,rule,provider}`) and a log line with the type, the rule and the provider; never the query.
 
+## Page fetcher
+
+`POST /v1/fetch` with `{"url": "...", "max_chars": 20000}` (or `GET /fetch?url=...`) downloads one page and returns clean
+Markdown. It is **off by default**: set `[fetch] enabled = true`. It needs a client like search does.
+
+The answer carries `title`, `final_url`, `fetched_at`, `content_type`, `truncated`, `cached`, and `content`: the Markdown inside a
+fixed envelope that says it is untrusted web content, data and not instructions, the same way mail and chat messages are
+treated. A marker inside the page cannot close the envelope. No script runs: scripts, styles, menus, comments and hidden
+nodes (`display:none`, `hidden`, `aria-hidden`, zero size) are dropped; headings, lists, tables, links, emphasis and code
+are kept. A page over `max_bytes` (2 MiB) or `max_chars` (40,000) is cut and flagged `truncated`. HTML, plain text, Markdown,
+JSON and XML are returned; PDF and other types are refused (`unsupported_content_type`).
+
+**What it will never fetch.** The URL comes from a client, so it is checked as hostile input:
+
+- only `http` and `https`, no credentials in the URL, only the ports in `[fetch] ports` (default 80 and 443);
+- the name is resolved by the gateway itself and **every** address it resolves to must be public: loopback, private ranges,
+  link-local (including the cloud metadata address), shared address space (CGNAT, Tailscale), IPv6 unique-local and
+  link-local, multicast, unspecified and documentation ranges are refused, and so is an IPv4 address hidden inside an IPv6 one
+  (mapped, compatible, NAT64, 6to4). A name that points both outside and inside is refused whole;
+- the connection goes to the address that was checked (it is pinned; the name is looked up once per hop), so the name cannot
+  change its answer between the check and the connection (DNS rebinding);
+- IP literals in any spelling other than plain dotted decimal or bracketed IPv6, names such as `localhost` and `*.local`, and
+  non-ASCII names are refused;
+- every redirect hop is checked again, with the same rules, at most 5 hops;
+- no proxy is used, the answer is size- and time-capped, compressed answers and unknown content types are refused.
+
+Politeness: `respect_robots` (default on; the site's `robots.txt`, cached for an hour), a user agent you can set
+(`user_agent`), a per-host rate (`per_host_per_sec`, `per_host_burst`), a per-consumer rate (`per_consumer_per_min`), a cache
+(`ttl_secs`, `cache_entries`), and optional `allow_hosts` / `deny_hosts` lists (a name covers its subdomains).
+
+```toml
+[fetch]
+enabled = true
+respect_robots = true
+per_consumer_per_min = 20
+allow_hosts = []                    # empty = any public host
+```
+
+Metrics: `eri_search_fetch_total{consumer,result}`. Logs: status and latency, never the URL.
+
 ## Caps, spend, cache
 
 - **Caps** per provider, per UTC day and month (`daily_cap`, `monthly_cap`; 0 = none). Counters are persisted (SQLite in
@@ -116,6 +156,29 @@ Other variables: `ERI_SEARCH_KILL=1` starts the service switched off; `ERI_LOG_L
 
 The hosted providers have fixed hosts. Only the operator's file can name a URL; a request never can. A provider with an API
 key must be reached over https (plain http only for a loopback host).
+
+## Reading a page
+
+Searching returns addresses; reading a page is a separate chain used by `read_url` and deep research (brain-assist,
+`research_read.read_chain`). Every address is first checked to be public. Then, in order:
+
+1. a **plain fetch** (fast, no extra service);
+2. the **browser-grade readers** that are configured, for pages that need scripts: `FIRECRAWL_URL` (a self-hosted Firecrawl) and
+   `CRAWL4AI_URL` (a self-hosted Crawl4AI, `CRAWL4AI_API_TOKEN` if it asks for one, `CRAWL4AI_FILTER` `raw` by default or `fit`);
+   `WEB_READER` chooses: `auto` (every configured one, Firecrawl first, so a failure of one falls through to the other),
+   `firecrawl` or `crawl4ai` (only that one);
+3. the optional **last-resort reader** at `RESEARCH_READER_URL` (off by default; it sends the page address to that service, so name only one you run or trust).
+
+A reader that answers a short anti-bot notice instead of the page is treated as a failure and the chain goes on. A reader that
+fails with a retryable status is tried twice. The reason of every failed link is kept and shown when nothing could read the page,
+for example `crawl4ai_timeout`, `firecrawl_429`, `thin`. Crawl4AI has no search, so the search fallback stays with Firecrawl
+whatever `WEB_READER` says; `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays set. Contract: SPEC
+sections 929 and 948. Check: read a page that needs scripts and look at which reader the step timeline names.
+
+## Where the settings are today
+
+The gateway's behaviour is in its TOML file and the secrets in its environment (above). The assistant's own provider choice is in
+`WEB_SEARCH_PROVIDER`, `WEB_SEARCH_FALLBACK` and `WEB_SEARCH_CAPS` ([Web search](../install/web-search.md)). Nothing shows a key.
 
 ## Metrics
 

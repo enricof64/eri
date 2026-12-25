@@ -52,6 +52,8 @@ class FakeBackend(
     var loseNextCommitAnswer = false
     /** When true a commit never answers (a request cut by the system): lets a test cancel a drain in the middle of one. */
     var hangOnCommit = false
+    /** Plays a server that refuses the `hash` field of an upload (one that predates it). */
+    var rejectHash = false
     /** Where the stored operation results begin: results with a `ts` at or before it count as expired. */
     var opFloorSec = 0L
     var callLog = ArrayList<String>()
@@ -359,6 +361,8 @@ class FakeBackend(
     override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle {
         call("openUpload"); val st = spaceOf(space); requireWrite(st)
         checkPath(request.path)
+        // like the server: a hash that is not 64 hex characters is refused up front, and `rejectHash` plays a server that predates the field
+        if (request.hash != null && (rejectHash || !HASH_FORMAT.matches(request.hash))) throw FilesError.BadRequest("bad_request", "hash must be the BLAKE3 of the content as 64 hex characters")
         val quota = st.info.quotaBytes
         if (quota != null && used(st.root) + request.size > quota) throw FilesError.Quota(used(st.root), quota, request.size)
         if (st.opFingerprints[request.opId].let { it != null && it != uploadFp(request) }) throw FilesError.OpIdReused()
@@ -388,6 +392,8 @@ class FakeBackend(
         val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
         val r = u.request
         if (u.data.size.toLong() != r.size) throw FilesError.SizeMismatch()
+        // the server checks the bytes it received against the hash that was declared, not only their number
+        if (r.hash != null && !r.hash.equals(Blake3.hex(Blake3.hash(u.data)), ignoreCase = true)) { uploads.remove("$space/$uploadId"); throw FilesError.HashMismatch() }
         if (st.opFingerprints[r.opId].let { it != null && it != uploadFp(r) }) throw FilesError.OpIdReused()
         st.opResults[r.opId]?.let { rec -> uploads.remove("$space/$uploadId"); return json(findById(st.root, rec.item.orEmpty()) ?: throw FilesError.NotFound(), st) }
         val parts = FilePath.split(r.path)
@@ -630,3 +636,5 @@ class FakeBackend(
         return shown(l)
     }
 }
+
+private val HASH_FORMAT = Regex("[0-9a-fA-F]{64}")

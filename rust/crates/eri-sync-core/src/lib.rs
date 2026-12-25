@@ -13,8 +13,10 @@
 //! trees (local, remote, base) and conflict COPIES instead of any silent loss.
 
 pub mod engine;
+pub mod ignore;
 pub mod names;
 pub mod plan;
+pub mod rooted;
 pub mod sim;
 pub mod state;
 pub mod transport;

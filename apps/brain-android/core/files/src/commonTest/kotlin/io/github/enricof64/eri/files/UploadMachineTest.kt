@@ -158,6 +158,20 @@ class UploadMachineTest {
         assertEquals(UploadState.QUEUED, j.state); assertNull(j.uploadId); assertEquals(0L, j.offset); assertEquals(opId, j.request.opId)
     }
 
+    @Test fun aFileThatKeepsChangingUnderTheUploadStopsAfterFewSessions() {
+        // every new session opens fine (which resets the attempts), so only the count of mismatches can end this
+        var j = job().copy(state = UploadState.UPLOADING, uploadId = "u1", offset = 3, offsetVerified = true)
+        repeat(UploadMachine.MAX_MISMATCHES - 1) {
+            j = r(j, UploadEvent.Failed(FilesError.HashMismatch(), 0))
+            assertEquals(UploadState.QUEUED, j.state)
+            j = r(r(j, UploadEvent.Begin(0)), UploadEvent.Opened(UploadHandle("u2", 0)))
+        }
+        j = r(j, UploadEvent.Failed(FilesError.HashMismatch(), 0))
+        assertEquals(UploadState.BLOCKED, j.state); assertEquals(BlockReason.GAVE_UP, j.blocked)
+        // a person's retry starts the count again
+        assertEquals(0, r(j, UploadEvent.Retry(5)).mismatches)
+    }
+
     @Test fun terminalJobsDoNotMove() {
         val d = job().copy(state = UploadState.DONE)
         assertEquals(d, r(d, UploadEvent.Cancel)); assertEquals(d, r(d, UploadEvent.Failed(FilesError.Busy(), 0)))

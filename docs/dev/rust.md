@@ -41,6 +41,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-sync-core          ERI Files sync engine, the part testable without a Mac
     eri-sync-fs            ERI Files sync, the folder side
     eri-sync-watch         wake-up on folder changes from FSEvents (the one crate with `unsafe`, macOS only)
+    eri-sync-ffi           the sync engine behind a C ABI and JNI, one pass per call: the library of ERI Archive on Android (E7, eri-files-shared-folders.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
     eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)
@@ -224,12 +225,14 @@ by more than 15%, and never quote a result from a single round. Reports are resu
   Every member has `[lints] workspace = true`. An exception (FFI) is declared
   in that crate's manifest, with the reason. A `forbid` cannot be lowered inside a
   crate, so the exception crate does not inherit the table: it sets `unsafe_code =
-  "allow"` and repeats the clippy rule. Two today: `eri-sync-watch`
+  "allow"` and repeats the clippy rule. Three today: `eri-sync-watch`
   (FSEvents on macOS: nine C declarations and one callback, every `unsafe` block
   carries a `SAFETY` comment, the module exists on macOS only) and
   `eri-files-sync-ffi` (the C ABI of the File Provider extension, `src/lib.rs`
   only, `SAFETY` on every block, a test keeps the hand-written header in step
-  with the exports; `docs/dev/eri-files-file-provider.md`).
+  with the exports; `docs/dev/eri-files-file-provider.md`) and `eri-sync-ffi`
+  (the sync pass for Android: `src/lib.rs` and the `jni` feature's `jni_entry.rs`,
+  `SAFETY` on every block, header `include/eri_sync.h`).
 - `cargo fmt --all --check` and
   `cargo clippy --locked --workspace --all-targets -- -D warnings`.
 

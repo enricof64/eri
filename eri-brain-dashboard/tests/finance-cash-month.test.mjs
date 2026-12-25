@@ -104,7 +104,7 @@ test('the Questo mese tab renders the four cards from the demo data, in both lan
   const data = await flows.load(loadCtx());
   for (const lang of ['en', 'it']) {
     const html = flows.render(data, ctxFor(lang));
-    for (const id of ['fa-cash-month', 'fa-cash-until', 'fa-cash-split', 'fa-cash-reg']) assert.match(html, new RegExp(`id="${id}"`), `${lang} ${id}`);
+    for (const id of ['fa-cash-month', 'fa-cash-until', 'fa-cash-alloc', 'fa-cash-reg'] /* CF8: the Allocation editor takes the split card's place while its read answers */) assert.match(html, new RegExp(`id="${id}"`), `${lang} ${id}`);
     assert.match(html, /aria-current="page"[^>]*>(This month|Questo mese)</);
     assert.match(html, /href="#\/flows\/cash"/); assert.match(html, /href="#\/legacy"[^>]*>(Flows|Flussi)</);
     assert.match(html, /<details class="fa-tbl">/);
@@ -123,7 +123,7 @@ test('hidden amounts: no figure is in the markup, only the mask and a plain phra
 });
 
 test('a part that fails says so in place; the rest of the tab stays', async () => {
-  const data = await flows.load(loadCtx({ envelopes: rej('disabled'), 'cashflow/recurring': rej('provider', 502) }));
+  const data = await flows.load(loadCtx({ envelopes: rej('disabled'), 'cashflow/allocation': rej('disabled'), 'cashflow/recurring': rej('provider', 502) }));
   const html = flows.render(data, ctxFor('en'));
   assert.match(html, /id="fa-cash-month"/);
   assert.match(html, /This part is not turned on for you yet\./);

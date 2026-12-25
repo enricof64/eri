@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.archive.app
+
+import android.app.Application
+import android.content.Context
+import io.github.enricof64.eri.archive.BuildConfig
+import io.github.enricof64.eri.security.KeystoreSecretStorage
+import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.shared.profile.ProfileDefaults
+
+/** Hand-written dependencies, as in the other apps: this app's own profiles and tokens (its own Keystore key) and one HTTP client. */
+class ArchiveContainer(context: Context) {
+    val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    val http = brainHttpClient()
+    val repository = BrainRepository(profiles, http)
+    val roots = AndroidStorageRoots(context)
+    val sync = io.github.enricof64.eri.archive.sync.SyncStore(io.github.enricof64.eri.archive.sync.AndroidSyncPrefs(context))
+
+    /** "Paste a token": a Files-only profile whose server IS the Files host and whose token is the `erif_` device token (checked by the screen first). */
+    suspend fun addFilesTokenProfile(url: String, token: String) {
+        val p = Profile(id = Profile.newId(), name = "ERI Files", serverUrl = url, filesUrl = url)
+        profiles.save(p, token)
+        profiles.setActive(p.id)
+    }
+
+    /** Forgets the profile on this phone (its token goes with it); nothing on the server is touched. */
+    suspend fun signOut(id: String) = profiles.remove(id)
+}
+
+class ArchiveApplication : Application() {
+    lateinit var container: ArchiveContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
+        container = ArchiveContainer(this)
+    }
+}
+
+val Context.archiveContainer: ArchiveContainer get() = (applicationContext as ArchiveApplication).container

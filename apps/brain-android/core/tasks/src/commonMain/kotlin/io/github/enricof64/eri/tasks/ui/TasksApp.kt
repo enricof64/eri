@@ -199,7 +199,7 @@ fun TasksApp(env: TasksEnv) {
     }
 
     val voiceSnack = remember { SnackbarHostState() }
-    val assistant = env.assistantName.ifBlank { stringResource(Res.string.assistant_fallback_name) }
+    val assistant = env.assistantName.ifBlank { io.github.enricof64.eri.ui.theme.LocalAssistantName.current }.ifBlank { stringResource(Res.string.assistant_fallback_name) }
     val slots = TasksHomeSlots(
         backHandler = env.backHandler,
         withBanner = { content -> content() },

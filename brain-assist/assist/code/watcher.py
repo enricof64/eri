@@ -147,7 +147,7 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
             from .. import spaces
             p = session_store.principal_of(r)
             notify_to = spaces.person(p) if r.get("space_id") else r["owner"]
-            await notify.notify(notify_to, {"title": t("risky_action_notification", assistant=assistant(), what=what),
+            await notify.notify(notify_to, {"title": t("risky_action_notification", assistant=assistant(notify_to), what=what),
                                            "deep_link": f"brain://code/{sid}"}, category="job",
                                source="eri-code", space=spaces.notify_space(p) if r.get("space_id") else None)
     elif typ == "pr_status":
@@ -255,14 +255,14 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     mins = max(1, round(life / 60))
     label = t("label_tool", reason=reason)
     body = t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins)
-    card_title = t("approval_tool_title", assistant=assistant(), reason=reason)
+    card_title = t("approval_tool_title", assistant=assistant(r["owner"]), reason=reason)
     payload: Dict[str, Any] = {"session_id": r["id"], "request_id": rid, "action": "tool"}
     if re.fullmatch(r"[a-z_]{3,40}", str(ev.get("category") or "")):
         payload["cat"] = str(ev["category"])          # the rate cap is per category of action (approval policy)
     if advisor_mid:
         model = advisor_view({"advisor_model": advisor_mid}).get("label") or advisor_mid
         body = t("approval_advisor_body", title=r.get("title") or "", model=model, mins=mins)
-        card_title = t("approval_advisor_title", assistant=assistant(), model=model)
+        card_title = t("approval_advisor_title", assistant=assistant(r["owner"]), model=model)
         payload = {**payload, "action": "advisor", "model": advisor_mid}
     if ev.get("net_session"):
         # SPEC §138.2: the exfiltration guard's request; the Code screen also
@@ -334,7 +334,7 @@ async def _approval_limited(r: Dict[str, Any], p: Principal, rid: str, res: Dict
     _LIMIT_NOTIFIED[notify_to] = now + retry
     mins = max(1, round(float(res.get("window_s") or approvals.WINDOW_S) / 60))
     try:
-        await notify.notify(notify_to, {"title": t("approval_limit_title", assistant=assistant(),
+        await notify.notify(notify_to, {"title": t("approval_limit_title", assistant=assistant(notify_to),
                                                    n=int(res.get("max") or 0), mins=mins),
                                         "body": t("approval_limit_body", title=r.get("title") or "",
                                                   wait=max(1, round(retry / 60))),
@@ -463,6 +463,6 @@ async def stop_gone(r: Dict[str, Any], why: str) -> None:
         await runner_client.runner("POST", f"/sessions/{r['id']}/abort")
     except ApiError as e:
         log.warning("code: abort of %s failed (%s)", r["id"], e.code)
-    history_add(r.get("conversation_id"), "assistant", t("member_gone", who=who, assistant=assistant()),
+    history_add(r.get("conversation_id"), "assistant", t("member_gone", who=who, assistant=assistant(r.get("owner"))),
                 {"code": {"stopped": why}})
     update(r["id"], status="idle")

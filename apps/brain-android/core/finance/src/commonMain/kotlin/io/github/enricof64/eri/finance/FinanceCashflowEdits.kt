@@ -120,6 +120,19 @@ sealed class CashflowEdit(val operation: String) {
         }
     }
 
+    /**
+     * `allocation_set`: the targets of the CURRENT month's flexible envelopes, in whole cents. Only the envelopes that change are listed (the server ignores an unchanged one);
+     * no month is sent (only the current month has a pool). Each entry is exactly `{id, target_cents}`: an extra key is a 422.
+     */
+    data class AllocationSet(val targets: List<Pair<String, Long>>) : CashflowEdit("allocation_set") {
+        override fun toArgs() = args("targets" to JsonArray(targets.map { (id, cents) -> JsonObject(linkedMapOf("id" to str(id), "target_cents" to int(cents))) }))
+    }
+
+    /** `allocation_reduce`: take the excess out of the flexible targets in proportion, never below what is already spent. Takes no argument: the server computes the plan the person saw. */
+    data object AllocationReduce : CashflowEdit("allocation_reduce") {
+        override fun toArgs() = JsonObject(emptyMap())
+    }
+
     companion object {
         private fun str(v: String): JsonElement = JsonPrimitive(v)
         private fun int(v: Long): JsonElement = JsonPrimitive(v)
