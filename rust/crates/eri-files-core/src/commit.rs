@@ -865,10 +865,15 @@ impl Store {
 
     /// Trash of a space, newest first: (id, original path, size, is_dir, ts).
     pub fn trash_list(&self, space: i64) -> Result<Vec<TrashRow>> {
+        self.trash_page(space, i64::MAX, 0)
+    }
+
+    /// One page of the trash, newest first. `limit` rows after skipping `offset`.
+    pub fn trash_page(&self, space: i64, limit: i64, offset: i64) -> Result<Vec<TrashRow>> {
         self.read(|c| {
-            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC")?;
+            let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC LIMIT ?2 OFFSET ?3")?;
             let v = st
-                .query_map([space], |r| {
+                .query_map(params![space, limit.max(0), offset.max(0)], |r| {
                     Ok((
                         r.get(0)?,
                         r.get(1)?,
