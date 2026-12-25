@@ -31,10 +31,11 @@ import os
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from . import dedup
 from .model import FeedTransaction
 from .rawledger import BookedRecord, RawSink
 from .store import CONN_OPTIONS, MemoryStore, NativeStore, StoreError, raw_row
@@ -228,10 +229,12 @@ class AccountResult:
     account_id: str
     raw_booked: int = 0              # booked records the ledger holds for this account
     already: int = 0                 # already linked to a native row
-    attach: int = 0                  # would attach / attached to an existing row without raw_id
+    attach: int = 0                  # would attach / attached to an existing row without raw_id (exact tier + shifted tier)
+    shifted: int = 0                 # of `attach`: matched by amount alone, one candidate each side, within the pending window
     insert: int = 0                  # would insert / inserted as new native rows
     legacy_only: int = 0             # native rows with no raw record (kept, never deleted)
-    loose_pairs: int = 0             # insert vs legacy_only pairs with the same day and amount but a different text (report only)
+    needs_review: int = 0            # records that would be INSERTED although a legacy-only row has their amount within the window
+    refused: bool = False            # `apply` wrote nothing for this account because of `needs_review`
 
 
 @dataclass
@@ -243,7 +246,7 @@ class DeriveReport:
     skipped_accounts: int = 0        # native accounts with no ledger ref at all
 
     def totals(self) -> Dict[str, int]:
-        return {k: sum(getattr(a, k) for a in self.accounts) for k in ("raw_booked", "already", "attach", "insert", "legacy_only", "loose_pairs")}
+        return {k: sum(getattr(a, k) for a in self.accounts) for k in ("raw_booked", "already", "attach", "shifted", "insert", "legacy_only", "needs_review")}
 
 
 async def candidate_refs(sink: RawSink, store: NativeStore, person: str, accounts) -> Dict[str, List[str]]:
@@ -268,6 +271,10 @@ async def candidate_refs(sink: RawSink, store: NativeStore, person: str, account
 
 
 def _plan_account(account_id: str, records: Sequence[BookedRecord], rows: Sequence[NativeRow]):
+    """Tier 1: same day, amount and folded text (a multiset). Tier 2 (a record keeps the FIRST sighting's day and text, the native row
+    the booked one, so a pending-then-booked movement or a migrated row differs in both): the same amount within the pending window,
+    exactly ONE candidate on each side, one-to-one, text never compared, amount never fuzzy. What is left near a legacy-only row is
+    `needs_review`: not guessed, and `apply` refuses the account until a person looks."""
     res = AccountResult(account_id, raw_booked=len(records))
     linked = {r.raw_id for r in rows if r.raw_id is not None}
     free: Dict[Tuple[date, int, str], List[NativeRow]] = defaultdict(list)
@@ -275,7 +282,7 @@ def _plan_account(account_id: str, records: Sequence[BookedRecord], rows: Sequen
         if r.raw_id is None:
             free[(r.day, r.cents, r.text)].append(r)
     attach: List[Tuple[str, int]] = []
-    insert: List[BookedRecord] = []
+    left_records: List[BookedRecord] = []
     for rec in sorted(records, key=lambda x: (x.booked_at, x.raw_id)):
         if rec.raw_id in linked:
             res.already += 1
@@ -284,22 +291,35 @@ def _plan_account(account_id: str, records: Sequence[BookedRecord], rows: Sequen
         if pool:
             attach.append((pool.pop(0).key, rec.raw_id))
         else:
-            insert.append(rec)
-    res.attach, res.insert = len(attach), len(insert)
-    left = [r for pool in free.values() for r in pool]
-    res.legacy_only = len(left)
-    loose = Counter((r.day, r.cents) for r in left)
-    for rec in insert:
-        k = (rec.booked_at, rec.cents)
-        if loose.get(k, 0) > 0:
-            loose[k] -= 1
-            res.loose_pairs += 1
+            left_records.append(rec)
+    left_rows = sorted((r for pool in free.values() for r in pool), key=lambda r: (r.day, r.key))
+    window = timedelta(days=dedup.PENDING_WINDOW_DAYS)
+
+    def near(rec: BookedRecord, row: NativeRow) -> bool:
+        return row.cents == rec.cents and abs((row.day - rec.booked_at).days) <= window.days
+    taken_rows: set = set()
+    taken_recs: set = set()
+    for rec in left_records:
+        cands = [r for r in left_rows if near(rec, r)]
+        if len(cands) != 1:
+            continue
+        back = [x for x in left_records if near(x, cands[0])]
+        if len(back) == 1:
+            attach.append((cands[0].key, rec.raw_id))
+            taken_rows.add(cands[0].key)
+            taken_recs.add(rec.raw_id)
+            res.shifted += 1
+    insert = [r for r in left_records if r.raw_id not in taken_recs]
+    left_rows = [r for r in left_rows if r.key not in taken_rows]
+    res.attach, res.insert, res.legacy_only = len(attach), len(insert), len(left_rows)
+    res.needs_review = sum(1 for rec in insert if any(near(rec, r) for r in left_rows))
     return res, attach, insert
 
 
 async def derive_person(store: NativeStore, dstore: DeriveStore, sink: RawSink, person: str, *, apply: bool = False,
-                        account_ids: Optional[Sequence[str]] = None) -> DeriveReport:
-    """Copies the person's booked ledger records into `finance.transaction` (`apply`), or only says what it would do."""
+                        account_ids: Optional[Sequence[str]] = None, allow_needs_review: bool = False) -> DeriveReport:
+    """Copies the person's booked ledger records into `finance.transaction` (`apply`), or only says what it would do.
+    Fails closed: an account with `needs_review` records is not written unless `allow_needs_review` (the operator looked)."""
     rep = DeriveReport(applied=apply)
     # ambiguity is judged over ALL the person's active accounts: `account_ids` only narrows what is derived, never what is known
     everyone = [a for a in await store.accounts(person) if a.person == person and a.active]
@@ -325,12 +345,34 @@ async def derive_person(store: NativeStore, dstore: DeriveStore, sink: RawSink, 
             rep.skipped_accounts += 1
             continue
         res, attach, insert = _plan_account(a.id, mine, await dstore.rows(a.id))
-        if apply and (attach or insert):
+        if apply and res.needs_review and not allow_needs_review:
+            res.refused = True
+        elif apply and (attach or insert):
             ins = [Insert(r.raw_id, r.booked_at, r.cents / 100.0, r.currency, r.counterparty, r.description,
                           r.provider or "raw", r.provider_account_uid) for r in insert]
             await dstore.apply(person, a.id, attach, ins)
         rep.accounts.append(res)
     return rep
+
+
+async def make_deriver(store: NativeStore, sink: RawSink, dsn: str):
+    """The `deriver` the sync job takes (derive mode): `async (person, account_id) -> (attached, inserted)`. A ledger account that
+    maps to two active native accounts raises, so the sync report names it and the rows stay safe in the ledger."""
+    dstore = PgDeriveStore(dsn)
+    await dstore.ensure_schema()
+    return derive_callable(store, dstore, sink)
+
+
+def derive_callable(store: NativeStore, dstore: DeriveStore, sink: RawSink):
+    async def deriver(person: str, account_id: str) -> Tuple[int, int]:
+        rep = await derive_person(store, dstore, sink, person, apply=True, account_ids=[account_id])
+        if rep.ambiguous_refs:
+            raise StoreError("derive: ambiguous_account_ref")
+        if any(a.refused for a in rep.accounts):
+            raise StoreError("derive: needs_review")
+        t = rep.totals()
+        return t["attach"], t["insert"]
+    return deriver
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -339,11 +381,13 @@ def render(rep: DeriveReport) -> str:
     """Counts and opaque ids only: no amount, description or account number."""
     t = rep.totals()
     lines = [f"{'applied' if rep.applied else 'preview (nothing written)'}: raw_booked={t['raw_booked']} already={t['already']} "
-             f"attach={t['attach']} insert={t['insert']} legacy_only={t['legacy_only']} loose_pairs={t['loose_pairs']}",
+             f"attach={t['attach']} (shifted={t['shifted']}) insert={t['insert']} legacy_only={t['legacy_only']} needs_review={t['needs_review']}",
              f"ambiguous_refs={rep.ambiguous_refs} unmapped_refs={rep.unmapped_refs} accounts_without_ledger={rep.skipped_accounts}"]
     for a in rep.accounts:
         lines.append(f"  {a.account_id}: raw={a.raw_booked} already={a.already} attach={a.attach} insert={a.insert} "
-                     f"legacy_only={a.legacy_only} loose={a.loose_pairs}")
+                     f"legacy_only={a.legacy_only} needs_review={a.needs_review}{' REFUSED' if a.refused else ''}")
+    if any(a.refused for a in rep.accounts):
+        lines.append("WARNING: an account has records near a legacy-only row of the same amount: NOT written (look, then --allow-needs-review).")
     if rep.ambiguous_refs:
         lines.append("WARNING: a ledger account maps to two active native accounts (a re-link?): its records were NOT derived.")
     return "\n".join(lines)
@@ -359,6 +403,7 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
     ap.add_argument("action", choices=["preview", "status", "apply"])
     ap.add_argument("--person", action="append", default=[], help="only this person (repeatable); default: everybody with a native account")
     ap.add_argument("--account", action="append", default=[], help="only this native account id (repeatable)")
+    ap.add_argument("--allow-needs-review", action="store_true", help="write accounts that have records near a legacy-only row (you looked at preview)")
     args = ap.parse_args(argv)
     if not enabled() or not rawcrypto.raw_enabled():
         print("FINANCE_NATIVE_ENABLED / FINANCE_RAW_ENABLED are off: nothing to do")
@@ -377,7 +422,8 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
         sink = RawSink(rs)
         people = args.person or sorted({a.person for a in await store.accounts()})
         for p in people:
-            rep = await derive_person(store, dstore, sink, p, apply=args.action == "apply", account_ids=args.account or None)
+            rep = await derive_person(store, dstore, sink, p, apply=args.action == "apply", account_ids=args.account or None,
+                                     allow_needs_review=args.allow_needs_review)
             from .syncjob import ref as opaque
             print(f"person {opaque(p)}\n{render(rep)}")
     except (StoreError, rawcrypto.RawLedgerUnavailable) as e:
