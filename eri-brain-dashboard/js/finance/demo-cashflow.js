@@ -8,6 +8,8 @@
  * Served only on a development host (`client.js` never lets the demo in elsewhere), like the rest of the demo.
  */
 
+import { activityGet, activityPlan } from './demo-activity.js';
+
 const TODAY = '2026-12-11';
 
 const addDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
@@ -213,7 +215,7 @@ export function cfGet(name_, params = {}) {
     case 'cashflow/period': return cfPeriod();
     case 'native/plan/setting': return cfSetting();
     case 'envelopes': return cfEnvelopes();
-    default: return null;
+    default: return activityGet(name_);
   }
 }
 
@@ -242,7 +244,11 @@ export function cfPlan(step, operation, args = {}) {
     case 'earmark_set': if (state.reserves[a.sid]) state.reserves[a.sid].earmark = Math.round((a.amount_cents || 0) / 100); return { ok: true, message: 'Done' };
     case 'goal_contribution_set': state.goalContribution = Math.round((a.amount_cents || 0) / 100); return { ok: true, message: 'Done' };
     case 'debt_terms_set': if (a.action !== 'close') state.debtMin = Math.round((a.min_payment_cents || 0) / 100); return { ok: true, message: 'Done' };
-    default: throw fail(422, 'finance.invalid', 'unknown operation');
+    default: {
+      const r = activityPlan(operation, a);
+      if (r) return r;
+      throw fail(422, 'finance.invalid', 'unknown operation');
+    }
   }
 }
 

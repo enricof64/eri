@@ -41,10 +41,10 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|native/plan/setting|transfers|cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast)|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|books/(accounts|securities|security-links|sale-matches|categories|classification|attribution)|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|assets/[A-Za-z0-9_.\-]{1,100}/(valuations|profitability|transactions|documents|stake|shareholder-loans)|entities|entities/[A-Za-z0-9_.\-]{1,100}|entities/[A-Za-z0-9_.\-]{1,100}/(register|accounts)|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|native/plan/setting|transfers|cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|activities|role-report)|cashflow/activities/[0-9]{1,9}/(ledger|plan)|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|books/(accounts|securities|security-links|sale-matches|categories|classification|attribution)|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|assets/[A-Za-z0-9_.\-]{1,100}/(valuations|profitability|transactions|documents|stake|shareholder-loans)|entities|entities/[A-Za-z0-9_.\-]{1,100}|entities/[A-Za-z0-9_.\-]{1,100}/(register|accounts)|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("status", "period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "day", "top", "country", "amount", "date", "with_income", "envelope", "state", "from", "to", "confirmed", "asset",
-              "tolerance", "window", "ids", "days")
+              "tolerance", "window", "ids", "days", "months")
 
 
 def enabled() -> bool:
