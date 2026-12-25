@@ -9110,6 +9110,8 @@
   "finance.plan.limits.title": "Limits for the month",
   "finance.plan.limits.none": "No limits yet. Ask {assistantName} to set a limit for a category, or accept a suggestion below.",
   "finance.plan.limits.hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar.",
+  "finance.plan.limits.in_allocation": "This month's amounts are set in one place, the Allocation. Here you see them; the envelopes' definitions (categories, rollover, protection) stay editable.",
+  "finance.plan.limits.open_allocation": "Open the Allocation",
   "finance.plan.kind.fixed": "fixed",
   "finance.plan.kind.flexible": "flexible",
   "finance.plan.kind.system": "everything else",

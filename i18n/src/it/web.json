@@ -9241,6 +9241,8 @@
   "finance.plan.limits.title": "Limiti del mese",
   "finance.plan.limits.none": "Nessun limite per ora. Chiedi a {assistantName} di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
   "finance.plan.limits.hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario.",
+  "finance.plan.limits.in_allocation": "Gli importi del mese si impostano in un solo punto, la Ripartizione. Qui si vedono soltanto; le definizioni delle buste (categorie, riporto, protezione) restano modificabili.",
+  "finance.plan.limits.open_allocation": "Apri la Ripartizione",
   "finance.plan.kind.fixed": "fisso",
   "finance.plan.kind.flexible": "flessibile",
   "finance.plan.kind.system": "tutto il resto",

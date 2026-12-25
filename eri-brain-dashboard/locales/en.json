@@ -11090,7 +11090,9 @@
       "limits": {
         "title": "Limits for the month",
         "none": "No limits yet. Ask {assistantName} to set a limit for a category, or accept a suggestion below.",
-        "hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar."
+        "hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar.",
+        "in_allocation": "This month's amounts are set in one place, the Allocation. Here you see them; the envelopes' definitions (categories, rollover, protection) stay editable.",
+        "open_allocation": "Open the Allocation"
       },
       "kind": {
         "fixed": "fixed",

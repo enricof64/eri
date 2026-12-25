@@ -11221,7 +11221,9 @@
       "limits": {
         "title": "Limiti del mese",
         "none": "Nessun limite per ora. Chiedi a {assistantName} di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
-        "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario."
+        "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario.",
+        "in_allocation": "Gli importi del mese si impostano in un solo punto, la Ripartizione. Qui si vedono soltanto; le definizioni delle buste (categorie, riporto, protezione) restano modificabili.",
+        "open_allocation": "Apri la Ripartizione"
       },
       "kind": {
         "fixed": "fisso",
