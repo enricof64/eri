@@ -41,6 +41,22 @@ interface LocalFileHost {
 
     /** Drops what was downloaded for an item no longer pinned (the file the index named). */
     fun forget(space: String, itemId: String) {}
+
+    /** The first page of the PDF at [handle] drawn [widthPx] wide, for a list row; null when this platform cannot (the icon stays). */
+    suspend fun pdfThumbnail(handle: String, widthPx: Int): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /**
+     * "Scan a document": returns a launcher that captures one or more pages and hands the finished PDF to [onScanned] (a [PickedFile] the
+     * upload queue can read), or null when this platform has no scanner (the action is then not offered).
+     */
+    @Composable
+    fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? = null
+
+    /** Whether [stageText] works here. */
+    val canStageText: Boolean get() = false
+
+    /** Stages [text] as a file the upload queue can read (a new text file made in the app); null when the platform cannot. */
+    fun stageText(name: String, text: String): PickedFile? = null
 }
 
 /** A file the person picked to upload: [ref] is opaque to the app (a content URI) and goes to [UploadSource.read]. */

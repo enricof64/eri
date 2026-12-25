@@ -318,3 +318,25 @@ The addresses people outside open are on the gateway, one public host with the p
 
 Reference screenshots of the three screens (invented data, light theme, en and it) are in `docs/design/assets/files-share-links/`; they come from
 `./gradlew :app-files:recordParityShots -Pparity.out=/abs/dir` (same harness as the other apps; `app-files/src/testDebug/.../parity`).
+
+## File-manager list: compact rows, thumbnails, Share, Info, "+" and scanning (2026-12-25)
+
+What a folder shows now (`:core:filesui`, `FilesScreens.kt`, `FilesThumbs.kt`, `FilesInfoUi.kt`):
+
+- **Compact rows.** 56 dp minimum, 40 dp thumbnail, controls at least 48 dp. A name takes up to two lines; a name over 56 characters is shortened in the
+  middle (`FilesFormat.shortName`) so the end and the extension stay visible.
+- **Thumbnails.** Pictures the server decodes (JPEG, PNG, WebP, GIF, TIFF, BMP) come from `GET /v1/files/{space}/items/{uid}/thumb?size=128`
+  (already there, SPEC F2/993). A PDF smaller than 3 MB is downloaded once (kept by the local index) and its first page is drawn on the phone, one at a
+  time. **Not available:** video, HEIC/AVIF and Office documents have no thumbnail on the server (SPEC 993.2 and 993.3 say why); they show the icon of their
+  kind. A video frame would need the whole file on the phone; an Office thumbnail needs a server-side rendition (SPEC 993.4, not built).
+- **Row menu** (for every role): Share (system share sheet, sends the file: downloaded to the cache first, handed over as a read-only content URI),
+  Share with link (the ERI public-link action, unchanged), Share folder, Info, Rename, Move, Move to trash. The write items still depend on the role.
+- **Info** (bottom sheet): name, path, space, type, size, date, versions, lock, and, to the owner, who has access to the space. If the pipeline has read
+  the file, `item_get` carries `doc` (title, type, correspondent, document date, amount, language, summary, tags, deadlines) and the sheet shows it.
+  **Missing:** the extracted full text and per-page text are not exposed by the Files server (only by the Brain RAG search); the access list of a single
+  folder grant is not shown for files; there is no "re-analyse" action.
+- **"+" button** (bottom right, inside a folder, to a person who may write): New folder, New text file, Upload files, Scan document.
+- **Scanning.** The repository has no ML Kit or Play services (by decision, `gradle/libs.versions.toml`) and Android has no system scanner intent, so
+  the scanner is the phone's own camera app (`ACTION_IMAGE_CAPTURE` through `TakePicture`, no CAMERA permission), one photo per page, then one PDF
+  (`android.graphics.pdf.PdfDocument`, upright by EXIF, A4 width, long side at most 1654 px) queued as an ordinary upload in the current folder.
+  **Not done:** edge detection, perspective correction and filters. An optional build flavour with the Google document scanner could add them.
