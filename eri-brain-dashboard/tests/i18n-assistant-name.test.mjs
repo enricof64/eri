@@ -65,3 +65,16 @@ test('real catalogs: every speaker key carries the placeholder in en and it', ()
     }
   }
 });
+
+test('first render: the name is asked in parallel with the catalog; failure keeps ERI', async () => {
+  const isMe = (u) => String(u).includes('/assist/v1/me');
+  stub('fetch', async (u) => (isMe(u) ? { ok: true, json: async () => ({ assistant_name: 'Luna' }) } : { ok: true, json: async () => cat }));
+  const a = await import('../js/i18n.js?with-name');
+  assert.equal(a.t('x.listening'), '⁨Luna⁩ is listening');
+  stub('fetch', async (u) => { if (isMe(u)) throw new Error('offline'); return { ok: true, json: async () => cat }; });
+  const b = await import('../js/i18n.js?offline');
+  assert.equal(b.t('x.listening'), 'ERI is listening');
+  stub('fetch', async (u) => (isMe(u) ? { ok: false, status: 401, json: async () => ({}) } : { ok: true, json: async () => cat }));
+  const c = await import('../js/i18n.js?signed-out');
+  assert.equal(c.t('x.listening'), 'ERI is listening');
+});

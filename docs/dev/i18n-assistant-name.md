@@ -11,7 +11,7 @@ or the actor must therefore use the name placeholder instead of the literal word
 
 | Surface | Placeholder | Source of the value |
 |---|---|---|
-| Web catalogs (`i18n/src/<lang>/web.json`, `errors.json`) | `{assistantName}` (ICU argument, same name in every language) | `t()` fills it from `setAssistantName()` (`eri-brain-dashboard/js/i18n.js`), set from `/v1/me`; an explicit `assistantName` var still wins |
+| Web catalogs (`i18n/src/<lang>/web.json`, `errors.json`) | `{assistantName}` (ICU argument, same name in every language) | `t()` fills it from `setAssistantName()` (`eri-brain-dashboard/js/i18n.js`). `i18n.js` asks `/assist/v1/me` itself, in parallel with the catalog, so the first render of every page already has the name (failure or sign-in pages keep `ERI`); `app.js` and the chat page boot call `setAssistantName()` again after a rename. An explicit `assistantName` var still wins |
 | Android `values*/strings.xml` (owned by the Android work) | the generator output for the same argument, `%1$s` when the pipeline renders ICU to Android format | resolved name from `/v1/me`, build fallback |
 | iOS strings | `%@` / String(format:) positional argument `%1$@`, same catalog argument | same |
 | Notification and backend texts | the same `{assistantName}` argument, filled by the code that sends them | per-recipient name |
@@ -69,8 +69,8 @@ New key = decide on the spot; there is no third option.
 |---|---|---|
 | A. Chat, dock, voice, work, push, projects, memories, today | 110 | 110 |
 | B. Settings (Sistema, settings2) | 47 | 47 |
-| C. Mail, finance, connectors | 45 | 0 |
-| **Total** | **202** | **157** |
+| C. Mail, finance, connectors | 45 | 45 |
+| **Total** | **202** | **202** |
 
 All 121 platform keys are tagged. Keys with a bare `ERI` in the catalogs before the work: 473 (322 after masking module names: 202 speaker + 120 platform).
 

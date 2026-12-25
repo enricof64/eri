@@ -22,7 +22,7 @@ export function makeH(lang = 'en') {
       key = k in cat ? k : (`${key}_other` in cat ? `${key}_other` : key);
     }
     if (!(key in cat)) throw new Error('missing i18n key ' + key);
-    return String(cat[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : '{' + k + '}'));
+    return String(cat[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : k === 'assistantName' ? 'ERI' : '{' + k + '}'));
   };
   return { t, href: routeHref, lang };
 }
