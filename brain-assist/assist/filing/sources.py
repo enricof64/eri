@@ -36,8 +36,9 @@ def is_image(name: str, mime: str = "") -> bool:
 
 
 def skip_reason(name: str, *, mime: str = "", doc_type: str = "", is_dir: bool = False, size: int = 0, locked: bool = False,
-                hidden: bool = False) -> Optional[str]:
-    """None when the thing is a filing item, else a stable code for why it is not."""
+                hidden: bool = False, doc_known: bool = True) -> Optional[str]:
+    """None when the thing is a filing item, else a stable code for why it is not. `doc_known=False`: the pipeline has not been asked about this
+    file yet, so a picture is not judged (a receipt photographed and a holiday photo look the same by name): ask again once `doc_type` is known."""
     low = name.lower()
     if is_dir:
         return "folder"                                  # a dropped folder is one batch card of the weekly session, never a single decision
@@ -49,7 +50,7 @@ def skip_reason(name: str, *, mime: str = "", doc_type: str = "", is_dir: bool =
         return "too_big"
     if ext_of(name) in MEDIA_EXT or mime.lower().startswith(("video/", "audio/")):
         return "media"
-    if is_image(name, mime) and doc_type.lower() not in DOCUMENT_IMAGE_TYPES:
+    if doc_known and is_image(name, mime) and doc_type.lower() not in DOCUMENT_IMAGE_TYPES:
         return "photo"                                   # photos stay out of the filer: only documents, receipts and scans are filed
     return None
 
