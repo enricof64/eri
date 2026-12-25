@@ -42,6 +42,9 @@ data class Profile(
     @SerialName("files_url") val filesUrl: String? = null,
     /** Indirizzo pubblico della pagina di condivisione (`https://share.example`): vuoto = lo si ricava da [filesUrl] (`files.` diventa `share.`) o lo si chiede una volta. */
     @SerialName("share_url") val shareUrl: String? = null,
+    /** The assistant's name the server last gave this person (`/v1/me`), cached so no screen flashes a generic one at start; not a secret. */
+    @SerialName("assistant_name") val assistantName: String? = null,
+    @SerialName("assistant_name_source") val assistantNameSource: String? = null,
 ) {
     val initials: String
         get() = (displayName ?: name).trim().split(' ', '-', '_')

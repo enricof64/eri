@@ -193,25 +193,19 @@ def test_start_opens_with_the_transparency_text_and_the_first_question(client, b
     assert brain_fake["state_calls"].count(("PUT", "erin")) == 1
 
 
-def test_the_opening_introduces_the_assistant_by_the_persons_own_name():
-    for lang in ("en", "it"):
-        assert bank.opening(lang) == bank.OPENING[lang] == bank.opening(lang, "ERI")      # default: byte for byte
-        text = bank.opening(lang, "Nova")
-        assert "Nova" in text and "ERI" not in text and text.count("Nova") == 1
-    assert "Anne-Marie" in bank.opening("en", "  Anne-Marie ")
-    assert bank.opening("fr", "Luna") == bank.opening("en", "Luna")                       # unknown language: English
-
-
-@pytest.mark.parametrize("hostile", ["<b>Nova</b>", "{0}", "Nova\n; DROP", "a" * 25, "1234", "", None, "Nova`", "\u202eNova"])
-def test_a_hostile_assistant_name_never_reaches_the_opening(hostile):
-    assert bank.opening("en", hostile) == bank.OPENING["en"]
-
-
-def test_start_uses_the_callers_assistant_name(client, brain_fake, monkeypatch):
-    from assist import config
-    monkeypatch.setattr(config, "assistant_name", lambda person=None: "Luna", raising=False)
+def test_the_opening_introduces_the_assistant_by_the_persons_own_name(client, brain_fake, monkeypatch):
+    from assist import assistant_identity
+    monkeypatch.setattr(assistant_identity, "name_for", lambda person=None: "Luna")
     d = start(client)
-    assert "Luna" in d["opening"] and "ERI" not in d["opening"]
+    assert "I am Luna" in d["opening"] and "ERI" not in d["opening"] and "{assistant}" not in d["opening"]
+
+
+def test_the_default_name_keeps_the_opening_and_a_name_is_never_formatted_again():
+    from assist import assistant_identity
+    for lang in ("en", "it"):
+        assert "ERI" in assistant_identity.fill(bank.OPENING[lang], "ERI")
+        out = assistant_identity.fill(bank.OPENING[lang], "{0}")
+        assert "{0}" in out and "{assistant}" not in out
 
 
 def test_the_whole_interview_writes_only_what_the_person_confirmed(client, brain_fake, fake):

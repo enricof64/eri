@@ -9,7 +9,6 @@ the person) and the scientific ground it comes from (kept here, not shown).
 """
 from __future__ import annotations
 
-import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 VERSION = 1
@@ -119,44 +118,24 @@ QUESTIONS: Dict[str, Dict[str, Any]] = {
 CHOICE_TEXT = {
     "length": {"short": "Prefers short answers.", "detailed": "Prefers detailed answers."},
     "tone": {"direct": "Prefers a direct tone.", "gentle": "Prefers a gentle tone."},
-    "autonomy": {"ask": "Wants to be asked before ERI acts.", "act": "Prefers ERI to act without asking."},
+    "autonomy": {"ask": "Wants to be asked before the assistant acts.", "act": "Prefers the assistant to act without asking."},
 }
 
 # tags the answer of a question adds (the end-of-conversation memory reads `red-line` as a block-list)
 QUESTION_TAGS = {"q8": ["first-goal"], "q9": ["red-line"]}
 
 OPENING = {
-    "en": ("Hi, I am ERI, an AI assistant. A few short questions so I can be useful from day one: about 7 minutes, "
+    "en": ("Hi, I am {assistant}, an AI assistant. A few short questions so I can be useful from day one: about 7 minutes, "
            "and you can say «skip» to any of them. Your answers stay on this server and are read by a model "
            "running here; nothing is saved before you have seen it and said «right». I never ask about health, "
            "money, religion, politics, sexuality, ID numbers or your home address. You can stop, come back "
            "later, or delete everything I learned from the settings."),
-    "it": ("Ciao, sono ERI, un assistente AI. Qualche domanda breve per esserti utile fin dal primo giorno: circa 7 "
+    "it": ("Ciao, sono {assistant}, un assistente AI. Qualche domanda breve per esserti utile fin dal primo giorno: circa 7 "
            "minuti, e a ogni domanda puoi dire «salta». Le risposte restano su questo server e le legge un modello "
            "che gira qui; non salvo nulla prima che tu l'abbia visto e detto «giusto». Non chiedo mai di salute, "
            "soldi, religione, politica, sessualità, documenti o del tuo indirizzo di casa. Puoi fermarti, "
            "riprendere più tardi, o cancellare tutto ciò che ho imparato dalle impostazioni."),
 }
-
-def _name_ok(nm: str) -> bool:
-    """Letters, marks, digits, space, hyphen, apostrophe; 1-24 characters; at least one letter."""
-    if not 1 <= len(nm) <= 24:
-        return False
-    cats = [unicodedata.category(c) for c in nm]
-    return (any(k.startswith("L") for k in cats)
-            and all(k[0] in "LMN" or c in " -'’" for c, k in zip(nm, cats)))
-
-
-def opening(lang: str, name: str = "ERI") -> str:
-    """The interview's opening line under the person's own assistant name. The default name gives
-    the text above byte for byte. The name is untrusted: anything outside the allowed shape (letters,
-    marks, digits, space, hyphen, apostrophe, 1-24 characters) falls back to ERI, and it is placed
-    ONCE into a fixed sentence, never into a template formatted again."""
-    text = OPENING[lang if lang in OPENING else "en"]
-    nm = unicodedata.normalize("NFC", str(name or "")).strip()
-    if nm in ("", "ERI") or not _name_ok(nm):
-        return text
-    return text.replace("ERI", nm, 1)
 
 
 def weight(slot: str) -> float:

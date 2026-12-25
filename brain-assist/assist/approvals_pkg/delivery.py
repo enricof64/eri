@@ -68,7 +68,7 @@ async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryRes
     meta = _ap._meta(row)
     push = {
         "type": "approval",
-        "title": row.get("title") or f"{_ap.assistant_name()} vuole {_ap._text(row)}",
+        "title": row.get("title") or f"{_ap.assistant_name(_ap.target(row))} vuole {_ap._text(row)}",
         "body": row.get("body") or "",
         "deep_link": f"brain://approvals/{aid}",
         # Data for the Approve/Deny buttons. They do NOT end up in the notification
@@ -112,7 +112,7 @@ def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
     meta = _ap._meta(row)
     d = _ap.public(row)
     d.update({"title": row.get("title") or "", "body": row.get("body") or "",
-              "agent": row.get("agent") or _ap.assistant_name(), "params": meta.get("params") or {},
+              "agent": row.get("agent") or _ap.assistant_name(row.get("owner")), "params": meta.get("params") or {},
               "params_text": _ap.params_text(meta.get("params") or {}),
               "conversation_id": row.get("conversation_id"), "can_approve": False})
     if meta.get("open_link"):

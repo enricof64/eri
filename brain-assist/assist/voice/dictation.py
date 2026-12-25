@@ -60,7 +60,7 @@ async def dictation_ws(websocket: WebSocket):
         if not isinstance(hello, dict) or hello.get("type") != "hello":
             raise ApiError(400, "ws.hello_required", "first message must be 'hello'")
         if p is None:
-            await verify_token(str(hello.get("token") or ""))
+            p = await verify_token(str(hello.get("token") or ""))
     except (ApiError, asyncio.TimeoutError, ValueError, WebSocketDisconnect) as e:
         if isinstance(e, ApiError):
             try:
@@ -72,6 +72,7 @@ async def dictation_ws(websocket: WebSocket):
         return
 
     lang = _lang(hello.get("lang"))
+    person = getattr(p, "user_id", None)
     audio = bytearray()
     ms = config.settings().stt_partials_ms
 
@@ -79,7 +80,7 @@ async def dictation_ws(websocket: WebSocket):
         await _send(websocket, {"type": "partial", "text": text})
 
     async def stt(pcm: bytes) -> str:
-        return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", lang)
+        return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", lang, person=person)
 
     live = live_stt.LivePartials(audio, emit, stt, interval_s=ms / 1000).start()
     await _send(websocket, {"type": "ready", "partials": ms > 0})
@@ -114,7 +115,7 @@ async def dictation_ws(websocket: WebSocket):
                 return
             try:
                 text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "dictation.wav", lang=lang,
-                                                   mime="audio/wav")
+                                                   mime="audio/wav", person=person)
             except ApiError as e:
                 await _send(websocket, {"type": "error", "code": e.code, "message": e.message})
                 await _close(websocket, 4502)
