@@ -50,7 +50,12 @@ class FilesClient:
                       headers={"X-Op-Id": uuid.uuid4().hex, "Content-Type": "application/octet-stream"})
         if r.status_code >= 400:
             raise VaultError(507 if r.status_code == 507 else 502, "wiki.store_error", f"Files answered {r.status_code}")
-        return r.headers.get("etag", "") or str(r.json().get("etag", "")) if r.content else ""
+        if r.headers.get("etag"):
+            return r.headers["etag"]
+        try:
+            return str(r.json().get("etag", "")) if r.content else ""
+        except ValueError:
+            return ""
 
     def ops(self, ops: List[Dict[str, Any]]) -> httpx.Response:
         return self._req("POST", "/ops", json={"ops": [{**o, "op_id": uuid.uuid4().hex} for o in ops]})
@@ -89,15 +94,16 @@ def _version(etag: str) -> int:
 class FilesVault:
     """Same contract as `FsVault` / `MemVault`."""
 
-    def __init__(self, client: FilesClient, max_files: int = MAX_FILES):
+    def __init__(self, client: FilesClient, max_files: int = MAX_FILES, base_dir: str = ""):
         self.c, self.max_files = client, max_files
+        self.base = "/".join(clean_rel(base_dir).split("/")) if base_dir else ""   # e.g. `Projects/acme-kitchen` (SPEC 1001.3)
 
-    @staticmethod
-    def _files_path(rel: str) -> str:
+    def _files_path(self, rel: str) -> str:
         parts = clean_rel(rel).split("/")
         if len(parts) < 2:
             raise VaultError(422, "wiki.bad_path", "a page lives in a wiki folder")
-        return "/".join(parts[1:])                         # drop the space dir
+        inner = "/".join(parts[1:])                        # drop the space dir
+        return f"{self.base}/{inner}" if self.base else inner
 
     def read(self, rel: str) -> Optional[Tuple[str, int]]:
         got = self.c.get(self._files_path(rel))
@@ -142,6 +148,8 @@ class FilesVault:
         pre = clean_rel(prefix).rstrip("/")
         space_dir, _, folder = pre.partition("/")
         uid: Optional[str] = None
+        if self.base:
+            folder = f"{self.base}/{folder}" if folder else self.base
         for part in [p for p in folder.split("/") if p]:
             hit = next((i for i in self.c.tree(uid) if i.get("name") == part and i.get("is_dir")), None)
             if hit is None:

@@ -29,7 +29,7 @@ MAX_FILES = 20000
 MAX_ASSET_BYTES = 20 * 1024 * 1024
 _COMPONENT = re.compile(r"^[^\x00/\\]{1,120}$")
 #: dot-names ERI writes itself; any other dot-name is refused.
-_OWNED_DOT = {".wiki.yml", ".trash"}
+_OWNED_DOT = {".wiki.yml", ".trash", ".eri-moved-to-files.json"}
 
 SPACE_RE = re.compile(r"^(personal:[a-z][a-z0-9_-]{1,30}|shared:[a-z][a-z0-9_-]{1,30}|ws_[0-9A-HJKMNP-TV-Z]{26})$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
