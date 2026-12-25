@@ -18,6 +18,7 @@ from .session_common import (
     ModeError,
     _clip,
     log,
+    full_command,
     summarize_args,
 )
 from .session_model import (
@@ -129,6 +130,14 @@ class DecideMixin:
         if key is not None and self._rule_hit(sess, key) is not None:
             await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="rule")
+        # the CARD shows the whole command, not the 160-character summary (the tail of a command is where a payload sits);
+        # a push card also shows what would be sent and the scanners' verdicts
+        card = full_command(tool, args)
+        if d.runner == "git_push":
+            try:
+                card = f"{card}\n---\n{await asyncio.to_thread(workspace.push_preview, sess.ws)}"
+            except Exception:  # noqa: BLE001
+                log.exception("session %s: push preview failed", sess.id)
         guard = d.no_auto and netguard.guarded(d.reason)
         if guard:
             # SPEC §138.2: the card offers «Consenti per la sessione» (internet
@@ -136,10 +145,10 @@ class DecideMixin:
             # session rule of the request's own kind comes with it
             base = d.reason[:-len(": " + netguard.GUARD_WHY)] if d.reason.endswith(netguard.GUARD_WHY) else ""
             key = self._rule_key(tool, base, "") if tool == "bash" and base else None
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key,
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key,
                                                         net_offer=True, category=cat)
         else:
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key, category=cat)
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key, category=cat)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
         return {"allow": False, "reason": self.refused_text(why, netguard.refusal(d.reason, why, guard))}

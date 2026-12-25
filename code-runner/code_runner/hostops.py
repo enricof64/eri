@@ -95,7 +95,7 @@ PREVIEW_LINES = 40      # diff / new-file lines shown
 PREVIEW_CHARS = 700     # total characters of the preview
 PREVIEW_LINE_CHARS = 200
 PREVIEW_MAX_FILE = 2_000_000   # bigger current files: no diff, sizes only
-EXEC_PREVIEW_CHARS = 600       # an exec's command is shown whole up to this
+EXEC_PREVIEW_CHARS = 4000      # an exec's command is shown whole up to this (the tail is where a payload sits)
 REASON_CHARS = 160
 
 PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -769,7 +769,11 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         reason = forbidden_reason(cmd)
         if reason:
             return {"error": f"refused: {reason}"}
-        shown = cmd if len(cmd) <= EXEC_PREVIEW_CHARS else cmd[:EXEC_PREVIEW_CHARS - 1] + "…"
+        shown = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]",
+                       lambda m: f"\\u{ord(m.group()):04x}", cmd)        # control and invisible characters made visible
+        if len(shown) > EXEC_PREVIEW_CHARS:
+            shown = (shown[:EXEC_PREVIEW_CHARS]
+                     + f"\n... ({len(shown) - EXEC_PREVIEW_CHARS} more characters not shown / caratteri non mostrati: refuse if you cannot read it all / rifiuta se non riesci a leggerlo tutto)")
         if req.get("cwd"):
             shown += f"\n(cwd: {_clip1(req.get('cwd'), 120)})"
         return {"reason": f"run a command on the server: {_clip1(cmd, REASON_CHARS - 30)}",
