@@ -100,6 +100,9 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
+| `ERI_FILES_REQUEST_TIMEOUT_SECS` (120), `ERI_FILES_BODY_IDLE_SECS` (60) | a request without an upload is answered 503 after the first; an upload body that sends nothing for the second is aborted. The time to send the request headers is the reverse proxy's to bound (keep a read timeout there) |
+| `ERI_FILES_RUNTIME_THREADS` (CPUs, 2 to 64), `ERI_FILES_BLOCKING_THREADS` (32) | async workers and the blocking pool (SQLite, file system) |
+| `ERI_FILES_SESSION_MAX_TTL` (900, clamped 60 to 3600) | longest life of an app session token; a revoked token lives at most this long (+30 s). Denials by device or `jti` are kept in `.eri/session-denylist` and survive a restart |
 | `ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON` (16), `ERI_FILES_MAX_OPEN_UPLOADS` (128) | resumable uploads that may be open at once; each reserves its declared size against quota and free space, and answers 429 `too_many_uploads` past the cap |
 
 The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the installation network and refuses
