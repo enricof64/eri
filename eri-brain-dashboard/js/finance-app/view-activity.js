@@ -74,7 +74,7 @@ export function planHtml(h, data) {
   const line = (key, v) => `<li class="fa-line"><span>${escHtml(h.t(key))}</span><span>${String(amtHtml(h, eur(v)))}</span></li>`;
   const lumpy = p.categories.filter(c => c.lumpy).map(c => `<li class="fa-line"><span>${escHtml(c.key)}</span><span>${String(amtHtml(h, eur(c.perMonth)))} <span class="fa-muted">${escHtml(h.t('finance.activity.plan.per_month'))}</span></span></li>`).join('');
   const last = p.months[p.months.length - 1];
-  const body = `<ul class="fa-lines">${line('finance.activity.plan.avg_net', p.avgNet)}${line('finance.activity.plan.tax_month', p.taxPerMonth)}${line('finance.activity.plan.reserves', p.setAside)}${line('finance.activity.plan.sweepable', p.sweepable)}` +
+  const body = `<ul class="fa-lines">${String(line('finance.activity.plan.avg_net', p.avgNet))}${String(line('finance.activity.plan.tax_month', p.taxPerMonth))}${String(line('finance.activity.plan.reserves', p.setAside))}${String(line('finance.activity.plan.sweepable', p.sweepable))}` +
     (last && last.free !== null ? line('finance.activity.plan.free', last.free) : '') + `</ul>` +
     (lumpy ? `<h3 class="fa-h3">${escHtml(h.t('finance.activity.plan.lumpy'))}</h3><ul class="fa-lines">${String(lumpy)}</ul>` : '') +
     (p.notes.length ? `<p class="fa-note">${escHtml(h.t('finance.activity.plan.thin'))}</p>` : '') + `<p class="fa-note">${escHtml(h.t('finance.activity.plan.note'))}</p>`;
@@ -106,7 +106,7 @@ export function rulesHtml(h, a) {
     `<button type="button" class="fa-btn fa-btn-s" data-act-del="${escHtml(String(r.id))}" aria-label="${escHtml(h.t('finance.activity.rule.delete_for', { text: r.text.value || '' }))}">${escHtml(h.t('finance.activity.rule.delete'))}</button></li>`).join('');
   const cats = [opt('', h.t('finance.activity.rule.no_category'), true)].concat(a.categories.map(c => opt(c.key, c.key, false))).join('');
   const form = `<form class="fa-form" data-act-form="rule"><label class="fa-lbl" for="fa-act-rf">${escHtml(h.t('finance.activity.rule.when'))}</label>` +
-    `<select id="fa-act-rf" name="field" class="fa-field">${opt('merchant', h.t('finance.activity.rule.field.merchant'), true)}${opt('contains', h.t('finance.activity.rule.field.contains'), false)}</select>` +
+    `<select id="fa-act-rf" name="field" class="fa-field">${String(opt('merchant', h.t('finance.activity.rule.field.merchant'), true))}${String(opt('contains', h.t('finance.activity.rule.field.contains'), false))}</select>` +
     `<label class="fa-lbl" for="fa-act-rv">${escHtml(h.t('finance.activity.rule.value'))}</label><input id="fa-act-rv" name="value" class="fa-field" maxlength="80" autocomplete="off" required>` +
     `<label class="fa-lbl" for="fa-act-rc">${escHtml(h.t('finance.activity.rule.category'))}</label><select id="fa-act-rc" name="category" class="fa-field">${String(cats)}</select>` +
     `<div class="fa-actions"><button type="submit" class="fa-btn fa-btn-s fa-btn-primary">${escHtml(h.t('finance.activity.rule.save'))}</button></div></form>`;
@@ -145,9 +145,9 @@ export const activity = {
     if (data.family) return back + messageHtml(h, { kind: 'info', title: h.t('finance.cash.family.title'), body: h.t('finance.cash.family.body') });
     if (data.off) return back + messageHtml(h, { kind: 'empty', title: h.t('finance.cash.off.title'), body: h.t('finance.cash.off.body'), action: { href: h.href('legacy'), label: h.t('finance.app.open_legacy') } });
     const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;
-    const detail = data.cur ? `${String(ledgerHtml(h, data))}${String(planHtml(h, data))}${String(taxHtml(h, data.cur))}${String(categoriesHtml(h, data.cur))}${String(rulesHtml(h, data.cur))}` : '';
-    const title = data.cur ? `<h2 class="fa-h2">${escHtml(data.cur.label)}</h2>` : '';
-    return `${String(back)}<p class="fa-muted">${escHtml(h.t('finance.activity.intro'))}</p>${String(msg)}<div class="fa-grid-ov">${String(chooserHtml(h, data))}${title}${detail}${String(reportHtml(h, data))}</div>`;
+    const detailHtml = data.cur ? `${String(ledgerHtml(h, data))}${String(planHtml(h, data))}${String(taxHtml(h, data.cur))}${String(categoriesHtml(h, data.cur))}${String(rulesHtml(h, data.cur))}` : '';
+    const titleHtml = data.cur ? `<h2 class="fa-h2">${escHtml(data.cur.label)}</h2>` : '';
+    return `${String(back)}<p class="fa-muted">${escHtml(h.t('finance.activity.intro'))}</p>${String(msg)}<div class="fa-grid-ov">${String(chooserHtml(h, data))}${titleHtml}${detailHtml}${String(reportHtml(h, data))}</div>`;
   },
 
   after(el, data, ctx) {
