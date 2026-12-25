@@ -22,6 +22,13 @@ For people (a work space's owners/admins write, members read):
 A remote author or assignee becomes a member only through that table, and only
 while they can read the project; anyone else is ``external`` (their text is
 untrusted for ERI, §39) and never a member.
+
+Trust gate (SECURITY.md «Tracker sync (public repos)»): a remote author who is not an
+OWNER/MEMBER/COLLABORATOR of the repository, and not mapped in the identities table, is
+*external*. ``TICKETS_SYNC_EXTERNAL`` decides what happens to their issues and comments:
+``quarantine`` (default) stores them hidden from every agent-facing route until a person
+approves them in the dashboard, ``accept`` stores them as before (``trust=external``),
+``drop`` never stores them.
 """
 from __future__ import annotations
 
@@ -49,6 +56,35 @@ _LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,98}")
 MAX_COMMENTS = 200
 #: issue labels → ticket type, for a NEW ticket only (design §6.6)
 TYPE_LABELS = {"bug": "bug", "enhancement": "feature", "feature": "feature", "question": "question"}
+
+
+#: GitHub's ``author_association`` values that mean «has a role on the repository». CONTRIBUTOR only
+#: means a merged PR once, FIRST_TIMER / NONE / MANNEQUIN are strangers: they are not in this set.
+TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+EXTERNAL_POLICIES = ("quarantine", "accept", "drop")
+
+
+def classify(association: Any, author_type: Any, mapped: Any) -> str:
+    """``trusted`` or ``external`` for one remote author. A login mapped to a member in the sync
+    identities table is trusted; so is a User with a role on the repository. A Bot is trusted
+    only through the mapping; a missing association (an older sync, another forge) is external."""
+    if mapped:
+        return "trusted"
+    if str(author_type or "").strip().lower() == "bot":
+        return "external"
+    return "trusted" if str(association or "").strip().upper() in TRUSTED_ASSOCIATIONS else "external"
+
+
+def external_policy(env: Optional[Mapping[str, str]] = None) -> str:
+    """``TICKETS_SYNC_EXTERNAL``: quarantine (default, and for any garbage), accept or drop. Without
+    the 0043 column the quarantine cannot hold anything, so it degrades to ``drop`` (never to accept)."""
+    raw = str((os.environ if env is None else env).get("TICKETS_SYNC_EXTERNAL") or "").strip().lower()
+    pol = raw if raw in EXTERNAL_POLICIES else "quarantine"
+    if pol == "quarantine":
+        import tickets
+        if not tickets.QUARANTINE["on"]:
+            return "drop"
+    return pol
 
 
 def _err(status: int, code: str, msg: str) -> HTTPException:
@@ -221,12 +257,14 @@ class PgSyncStore:
 
     # the apply
     def apply(self, project_id: str, provider: str, repo_key: str, issue: Mapping[str, Any],
-              comments: List[Mapping[str, Any]], workflow, people: Mapping[str, Optional[str]]
-              ) -> Dict[str, Any]:
+              comments: List[Mapping[str, Any]], workflow, people: Mapping[str, Optional[str]],
+              policy: str = "accept") -> Dict[str, Any]:
         """One remote issue and its comments, in one transaction. `people`:
-        remote login (lower) → member id, or None (external)."""
+        remote login (lower) → member id, or None (external). `policy`: what to do with an
+        external author's text (:func:`external_policy`; the store's own default keeps the old
+        behaviour, the route always passes the configured one)."""
         def run(cur):
-            return _apply(cur, project_id, provider, repo_key, issue, comments, workflow, people)
+            return _apply(cur, project_id, provider, repo_key, issue, comments, workflow, people, policy)
         return self._tx(run)
 
     # the outbox (PR 10)
@@ -354,12 +392,13 @@ class PgSyncStore:
 def _enrich(cur, row: Dict[str, Any]) -> Dict[str, Any]:
     tid = row["ticket_id"]
     cur.execute("SELECT t.project_id, p.space_id, p.key, t.number, t.title, t.body, t.status, t.status_category, "
-                "t.labels, t.assignee FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id "
+                "t.labels, t.assignee, t.trust, t.origin FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id "
                 "WHERE t.id=%s", (tid,))
     t = cur.fetchone()
     row["ticket"] = None if t is None else {
         "id": tid, "project_id": t[0], "space_id": t[1], "key": tk.ticket_key(t[2], t[3]), "title": t[4],
-        "body": t[5], "status": t[6], "status_category": t[7], "labels": list(t[8] or []), "assignee": t[9]}
+        "body": t[5], "status": t[6], "status_category": t[7], "labels": list(t[8] or []), "assignee": t[9],
+        "trust": t[10], "origin": t[11]}
     cur.execute("SELECT provider, repo_key, remote_id, remote_number, synced FROM brain_ticket_remote "
                 "WHERE ticket_id=%s", (tid,))
     m = cur.fetchone()
@@ -412,7 +451,8 @@ def _remote_fields(issue: Mapping[str, Any], workflow, current_status: Optional[
             "labels": labels, "assignee": assignee, "type": typ}
 
 
-def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, people) -> Dict[str, Any]:
+def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, people,
+           policy: str = "accept") -> Dict[str, Any]:
     rid = str(issue["remote_id"])
     cur.execute("SELECT ticket_id, synced, remote_updated_at, last_pushed_hash FROM brain_ticket_remote "
                 "WHERE provider=%s AND remote_id=%s FOR UPDATE", (provider, rid))
@@ -421,7 +461,10 @@ def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, peopl
     member_author = people.get(author)
     externals = [str(a) for a in issue.get("assignees") or [] if not people.get(str(a).lower())]
     out: Dict[str, Any] = {"created": False, "changed": [], "conflicts": [], "comments": 0}
+    external = classify(issue.get("author_association"), issue.get("author_type"), member_author) == "external"
     if m is None:
+        if external and policy == "drop":
+            return {**out, "dropped": True}                       # never stored
         f = _remote_fields(issue, workflow, None, people)
         cur.execute("INSERT INTO brain_ticket_counters (project_id, next_number) VALUES (%s, 2) "
                     "ON CONFLICT (project_id) DO UPDATE SET next_number = brain_ticket_counters.next_number + 1 "
@@ -438,6 +481,9 @@ def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, peopl
              member_author or f"sync:{provider}", None if member_author else f"{provider}:{author}",
              f["labels"], provider, "member" if member_author else "external",
              f["status_category"] in tk.CLOSED_CATEGORIES))
+        if external and policy == "quarantine":
+            cur.execute("UPDATE brain_tickets SET quarantine='pending' WHERE id=%s", (tid,))
+            out["quarantined"] = True
         for lb in f["labels"]:
             cur.execute("INSERT INTO brain_ticket_labels (project_id, name) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                         (project_id, lb))
@@ -475,6 +521,11 @@ def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, peopl
             for lb in changes.get("labels") or []:
                 cur.execute("INSERT INTO brain_ticket_labels (project_id, name) VALUES (%s,%s) "
                             "ON CONFLICT DO NOTHING", (project_id, lb))
+            if external and policy == "quarantine" and ({"title", "body"} & set(changes)):
+                # an approved external issue whose text its author changed is held again; a
+                # dismissed one stays dismissed (only NULL moves)
+                cur.execute("UPDATE brain_tickets SET quarantine='pending' WHERE id=%s AND quarantine IS NULL",
+                            (tid,))
             _event(cur, tid, project_id, f"sync:{provider}", "sync_in",
                    {**tk.event_diff({k: v for k, v in changes.items()}),
                     "remote": f"{repo_key}#{issue['number']}"})
@@ -490,11 +541,11 @@ def _apply(cur, project_id, provider, repo_key, issue, comments, workflow, peopl
                      issue.get("url"), tid))
         out.update(ticket_id=tid, changed=sorted(k for k in changes if k != "status"),
                    conflicts=sorted(conflicts))
-    out["comments"] = _apply_comments(cur, tid, project_id, provider, comments, people)
+    out["comments"] = _apply_comments(cur, tid, project_id, provider, comments, people, policy)
     return out
 
 
-def _apply_comments(cur, tid, project_id, provider, comments, people) -> int:
+def _apply_comments(cur, tid, project_id, provider, comments, people, policy: str = "accept") -> int:
     n = 0
     for c in (comments or [])[:MAX_COMMENTS]:
         crid = str(c.get("remote_id") or "")
@@ -509,12 +560,17 @@ def _apply_comments(cur, tid, project_id, provider, comments, people) -> int:
         m = cur.fetchone()
         author = str(c.get("author") or "").lower()
         member = people.get(author)
+        external = classify(c.get("author_association"), c.get("author_type"), member) == "external"
         if m is None:
+            if external and policy == "drop":
+                continue                                           # never stored
             cid = tk.new_comment_id()
             cur.execute("INSERT INTO brain_ticket_comments (id, ticket_id, author, author_external, body, "
                         "origin, trust) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                         (cid, tid, member or f"sync:{provider}", None if member else f"{provider}:{author}",
                          body, provider, "member" if member else "external"))
+            if external and policy == "quarantine":
+                cur.execute("UPDATE brain_ticket_comments SET quarantine='pending' WHERE id=%s", (cid,))
             cur.execute("INSERT INTO brain_comment_remote (comment_id, ticket_id, provider, remote_id, "
                         "remote_updated_at, synced_hash) VALUES (%s,%s,%s,%s,%s,%s)",
                         (cid, tid, provider, crid, c.get("updated_at"), h))
@@ -522,6 +578,9 @@ def _apply_comments(cur, tid, project_id, provider, comments, people) -> int:
             n += 1
         elif m[1] != h:
             cur.execute("UPDATE brain_ticket_comments SET body=%s, edited_at=now() WHERE id=%s", (body, m[0]))
+            if external and policy == "quarantine":                 # an edited stranger's comment is held again
+                cur.execute("UPDATE brain_ticket_comments SET quarantine='pending' WHERE id=%s "
+                            "AND quarantine IS NULL", (m[0],))
             cur.execute("UPDATE brain_comment_remote SET synced_hash=%s, remote_updated_at=%s WHERE comment_id=%s",
                         (h, c.get("updated_at"), m[0]))
             _event(cur, tid, project_id, f"sync:{provider}", "comment_edit", {"comment_id": m[0], "remote": True})
@@ -579,6 +638,17 @@ def _two_way(cur, project_id: str, link_ref: Optional[str] = None) -> bool:
     return bool(metas) and all((m.get("direction") or "two_way") != "inbound_only" for m in metas)
 
 
+def _external_origin(cur, tid: str) -> Tuple[bool, bool]:
+    """(the ticket came from the tracker with ``trust=external``, it is quarantined)."""
+    import tickets
+    cols = "trust, origin" + (", quarantine" if tickets.QUARANTINE["on"] else "")
+    cur.execute(f"SELECT {cols} FROM brain_tickets WHERE id=%s", (tid,))
+    r = cur.fetchone()
+    if not r:
+        return False, False
+    return (r[0] == "external" and r[1] != "native"), bool(len(r) > 2 and r[2])
+
+
 def enqueue(cur, ev: Mapping[str, Any]) -> None:
     """The outbox row a local change needs, if any (never for the sync's own
     writes). Same transaction as the change: at-least-once delivery."""
@@ -602,14 +672,22 @@ def enqueue(cur, ev: Mapping[str, Any]) -> None:
         return
     if not (mapped or _pending(cur, tid, "create_issue")) or not _two_way(cur, pid):
         return
+    ext_origin, held_back = _external_origin(cur, tid)
+    if held_back:
+        return                                          # quarantined text: nothing leaves for it
     if kind in ("field", "status"):
+        if ext_origin:
+            return                                      # a stranger's issue is never edited on the forge by us
         if set(diff.get("fields") or ()) & _OUT_FIELDS and not _pending(cur, tid, "update_issue") \
                 and not _pending(cur, tid, "create_issue"):
             _put(cur, tid, "update_issue", {})
     elif kind == "comment" and diff.get("comment_id"):
+        # an external-origin ticket never auto-sends: its comments wait for a person to publish them
         _put(cur, tid, "create_comment", {"comment_id": diff["comment_id"]},
-             "held" if via.startswith(HELD_VIA) or ev.get("bound") else "pending")
+             "held" if ext_origin or via.startswith(HELD_VIA) or ev.get("bound") else "pending")
     elif kind == "comment_edit" and diff.get("comment_id"):
+        if ext_origin:
+            return
         cid = diff["comment_id"]
         if _pending(cur, tid, "create_comment", cid) or _pending(cur, tid, "update_comment", cid):
             return                                       # the queued write sends the current body
@@ -646,6 +724,9 @@ class RemoteIssue(BaseModel):
     author: str = Field(default="", max_length=100)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    #: the trust gate's inputs (GitHub ``author_association`` and user ``type``); absent = unknown = external
+    author_association: Optional[str] = Field(default=None, max_length=40)
+    author_type: Optional[str] = Field(default=None, max_length=40)
 
 
 class RemoteComment(BaseModel):
@@ -654,6 +735,8 @@ class RemoteComment(BaseModel):
     body: str = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    author_association: Optional[str] = Field(default=None, max_length=40)
+    author_type: Optional[str] = Field(default=None, max_length=40)
 
 
 class ApplyBody(BaseModel):
@@ -762,7 +845,8 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
                             [req.issue.author, *req.issue.assignees, *[c.author for c in req.comments]])
         wf = get_ticket_store().workflow(req.project_id)
         res = get_store().apply(req.project_id, provider, req.repo_key, req.issue.model_dump(mode="json"),
-                                [c.model_dump(mode="json") for c in req.comments], wf, people)
+                                [c.model_dump(mode="json") for c in req.comments], wf, people,
+                                external_policy(os.environ if env is None else env))
         return res
 
     # the outbox (PR 10): brain-assist claims, sends, then reports

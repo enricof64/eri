@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
 from brain_core.scopes import tickets as tk
-from .common import BOARD, GOALS, OUTBOX, TRASH, _iso, _live
+from .common import BOARD, GOALS, OUTBOX, QUARANTINE, TRASH, _iso, _live
 from .rows import BOARD_WRITABLE, WRITABLE, _select, _ticket
 
 
@@ -95,6 +95,10 @@ class _TicketRows:
         if project_ids is not None and not project_ids:
             return []
         where, args = ["p.space_id=%s" + _live()], [space_id]
+        # quarantine: hidden unless the owner's review asks for the pending ones
+        if QUARANTINE["on"]:
+            where.append("t.quarantine = 'pending'" if f.get("quarantine") == "only"
+                         else "t.quarantine IS NULL")
         if project_ids is not None:
             where.append("t.project_id = ANY(%s)")
             args.append(list(project_ids))
@@ -285,3 +289,56 @@ class _TicketRows:
                         "AND deleted_at < now() - make_interval(days => %s)", (int(days),))
             return cur.rowcount
         return {"tickets": int(self._tx(run) or 0), "comments": n_c}
+
+
+    # -- quarantine (0043) -----------------------------------------------------------------
+    def quarantine_pending(self, space_id: str, project_ids: Optional[Sequence[str]]
+                           ) -> Dict[str, List[Dict[str, Any]]]:
+        """What waits for the owner: quarantined tickets, and quarantined comments of tickets
+        that are themselves visible. Callers filter by right."""
+        if not QUARANTINE["on"] or (project_ids is not None and not project_ids):
+            return {"tickets": [], "comments": []}
+        extra, args = "", [space_id]
+        if project_ids is not None:
+            extra, args = " AND t.project_id = ANY(%s)", [space_id, list(project_ids)]
+        tickets = [_ticket(r) for r in self._q(
+            _select() + "WHERE p.space_id=%s AND t.quarantine = 'pending'" + _live() + extra +
+            " ORDER BY t.updated_at DESC, t.id DESC LIMIT 200", tuple(args))]
+        comments = [{"id": r[0], "ticket_id": r[1], "project_id": r[2], "author": r[3],
+                     "author_external": r[4], "body": r[5], "created_at": _iso(r[6]),
+                     "ticket_key": tk.ticket_key(r[8], r[7]), "ticket_title": r[9]}
+                    for r in self._q(
+            "SELECT c.id, c.ticket_id, t.project_id, c.author, c.author_external, c.body, "
+            "c.created_at, t.number, p.key, t.title FROM brain_ticket_comments c "
+            "JOIN brain_tickets t ON t.id = c.ticket_id JOIN brain_projects p ON p.id = t.project_id "
+            "WHERE p.space_id=%s AND c.quarantine = 'pending' AND t.quarantine IS NULL" + _live() +
+            _live("c") + extra + " ORDER BY c.created_at DESC, c.id DESC LIMIT 200", tuple(args))]
+        return {"tickets": tickets, "comments": comments}
+
+    def quarantine_count(self, space_id: str, project_ids: Optional[Sequence[str]]) -> int:
+        """The count only (the digest never carries the text)."""
+        got = self.quarantine_pending(space_id, project_ids)
+        return len(got["tickets"]) + len(got["comments"])
+
+    def set_quarantine(self, kind: str, item_id: str, state: Optional[str],
+                       event: Mapping[str, Any]) -> bool:
+        """`state` None = approve, ``dismissed`` = hide for good. Only a PENDING row changes
+        (a dismissed one never comes back through here). Approving a ticket also clears its
+        pending comments: the owner read them in the same review."""
+        if not QUARANTINE["on"] or state not in (None, "dismissed") or kind not in ("ticket", "comment"):
+            return False
+
+        def run(cur):
+            table = "brain_tickets" if kind == "ticket" else "brain_ticket_comments"
+            cur.execute(f"UPDATE {table} SET quarantine=%s WHERE id=%s AND quarantine = 'pending'",
+                        (state, item_id))
+            if not cur.rowcount:
+                return False
+            if kind == "ticket" and state is None:
+                cur.execute("UPDATE brain_ticket_comments SET quarantine = NULL WHERE ticket_id=%s "
+                            "AND quarantine = 'pending'", (item_id,))
+            if kind == "ticket":
+                cur.execute("UPDATE brain_tickets SET updated_at=now() WHERE id=%s", (item_id,))
+            self._event(cur, event)
+            return True
+        return bool(self._tx(run))

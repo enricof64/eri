@@ -17,6 +17,9 @@ Rules enforced here, before any network call:
 * the credential is the space connection named by ``meta.connection_id``
   (its own token, or a person's linked one read at use time) and its forge
   must be the tracker's provider; nothing is copied, nothing is logged;
+* what the tracker's strangers write is gated in eri-brain-api (``TICKETS_SYNC_EXTERNAL``: quarantine by
+  default); this engine only carries each author's ``author_association`` and account type, and never
+  sends an edit for a ticket that came from a stranger;
 * errors are stored as codes (never a response body); rate limits wait for
   their reset, a rejected token waits ``AUTH_BACKOFF_S``; other failures back
   off exponentially (with jitter) up to 15 minutes.
@@ -510,6 +513,11 @@ async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optio
         return await _fail(row, "no_tracker", final=True)
     if (tr.get("meta") or {}).get("direction") == "inbound_only":
         return await _fail(row, "inbound_only", final=True)
+    # defence in depth (eri-brain-api never queues these): nothing edits a stranger's issue or
+    # comment on the forge; only a comment a person published goes out
+    if t.get("trust") == "external" and t.get("origin") not in (None, "native") \
+            and op in ("update_issue", "update_comment"):
+        return await _fail(row, "external_origin", final=True)
     if not (tr.get("state") or {}).get("imported_at"):
         return await _fail(row, "not_imported", 900, count=False)
     try:

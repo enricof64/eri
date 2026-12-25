@@ -380,6 +380,12 @@ except Exception as _e:
     print(f"trash schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
+    # 0043: the quarantine column exists → external tracker text can be held for review
+    _tickets_api.QUARANTINE["on"] = _tickets_api.ensure_quarantine_columns(get_pg_conn) in ("present", "applied")
+except Exception as _e:
+    print(f"quarantine schema init failed (will be retried at next start): {type(_e).__name__}")
+
+try:
     # SPEC §106.1: the 0013 table exists → project goals are available
     _tickets_api.GOALS["on"] = _tickets_api.ensure_goals_schema(get_pg_conn) in ("present", "applied")
 except Exception as _e:

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-from .common import BOARD_VERSION, GOALS_VERSION, TRASH_VERSION
+from .common import BOARD_VERSION, GOALS_VERSION, QUARANTINE_VERSION, TRASH_VERSION
 
 
 # ── Schema mirror of migration 0007 (`ensure_tickets_tables`) ────────────────
@@ -198,6 +198,52 @@ def ensure_board_schema(get_pg_conn: Callable[[], Any], log=print) -> str:
                             (BOARD_VERSION, _mig.compute_checksum(sql)))
         conn.commit()
         log(f"tickets: schema {BOARD_VERSION} applied")
+        return "applied"
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+_QUARANTINE_PROBE = ("SELECT count(*) = 2 FROM information_schema.columns WHERE table_schema = 'public' "
+                     "AND table_name IN ('brain_tickets', 'brain_ticket_comments') "
+                     "AND column_name = 'quarantine'")
+
+
+def ensure_quarantine_columns(get_pg_conn: Callable[[], Any], log=print) -> str:
+    """Apply 0043 when missing (the §49.4 pattern): a read-only probe first, so a database that
+    has it takes no ALTER (no lock) at start. Needs 0007 (the ticket tables)."""
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_QUARANTINE_PROBE)
+            row = cur.fetchone()
+            cur.execute("SELECT to_regclass('public.brain_ticket_comments') IS NOT NULL")
+            r2 = cur.fetchone()
+        conn.rollback()
+        if row and row[0]:
+            return "present"
+        if not (r2 and r2[0]):
+            log("tickets: schema 0043 waits for 0007")
+            return "waiting"
+        import brain_core
+        sql = (Path(brain_core.__file__).resolve().parent / "db" / "migrations"
+               / f"{QUARANTINE_VERSION}.sql").read_text(encoding="utf-8")
+        from brain_core.db import migrate as _mig
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            cur.execute("SELECT to_regclass('public.schema_migrations') IS NOT NULL")
+            has = cur.fetchone()
+            if has and has[0]:
+                cur.execute("INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s) "
+                            "ON CONFLICT (version) DO NOTHING",
+                            (QUARANTINE_VERSION, _mig.compute_checksum(sql)))
+        conn.commit()
+        log(f"tickets: schema {QUARANTINE_VERSION} applied")
         return "applied"
     except Exception:
         try:

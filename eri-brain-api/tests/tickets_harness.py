@@ -98,6 +98,10 @@ class MemoryTicketStore:
         else:
             d.pop("rank", None)
             d.pop("agent_prompt", None)
+        if api.QUARANTINE["on"]:
+            d.setdefault("quarantine", None)
+        else:
+            d.pop("quarantine", None)
         return d
 
     @staticmethod
@@ -267,6 +271,9 @@ class MemoryTicketStore:
             o = self._out(t)
             if not o or o["space_id"] != sid:
                 continue
+            if api.QUARANTINE["on"] and (o.get("quarantine") != "pending" if f.get("quarantine") == "only"
+                                         else o.get("quarantine") is not None):
+                continue                                  # hidden unless the review asks for the pending ones
             if project_ids is not None and o["project_id"] not in project_ids:
                 continue
             if any(f.get(k) and o[k] != f[k] for k in ("project_id", "status", "status_category",
@@ -521,10 +528,50 @@ class MemoryTicketStore:
         d["created_at"], d["edited_at"] = _iso(d["created_at"]), _iso(d["edited_at"])
         return d
 
-    def comments(self, tid):
+    def comments(self, tid, quarantined="hide"):
+        ok = ((None, "pending") if quarantined == "show" else (None,)) if api.QUARANTINE["on"] \
+            else (None, "pending", "dismissed")
         return [self._c(c) for c in sorted(self.comments_.values(),
                                            key=lambda c: (c["created_at"], c["id"]))
-                if c["ticket_id"] == tid and not self._gone(c)]
+                if c["ticket_id"] == tid and not self._gone(c) and c.get("quarantine") in ok]
+
+    # quarantine (0043)
+    def quarantine_pending(self, sid, project_ids):
+        if not api.QUARANTINE["on"] or (project_ids is not None and not project_ids):
+            return {"tickets": [], "comments": []}
+        ts = [o for t in self.tickets.values() if not self._gone(t) and (o := self._out(t))
+              and o["space_id"] == sid and o.get("quarantine") == "pending"
+              and (project_ids is None or o["project_id"] in project_ids)]
+        cs = []
+        for c in self.comments_.values():
+            t = self.tickets.get(c["ticket_id"])
+            o = self._out(t) if t and not self._gone(t) else None
+            if o and not self._gone(c) and c.get("quarantine") == "pending" and not o.get("quarantine") \
+                    and o["space_id"] == sid and (project_ids is None or o["project_id"] in project_ids):
+                cs.append({"id": c["id"], "ticket_id": t["id"], "project_id": t["project_id"],
+                           "author": c["author"], "author_external": c.get("author_external"),
+                           "body": c["body"], "created_at": _iso(c["created_at"]),
+                           "ticket_key": tk.ticket_key(o["project_key"], o["number"]),
+                           "ticket_title": o["title"]})
+        return {"tickets": ts, "comments": cs}
+
+    def quarantine_count(self, sid, project_ids):
+        got = self.quarantine_pending(sid, project_ids)
+        return len(got["tickets"]) + len(got["comments"])
+
+    def set_quarantine(self, kind, item_id, state, event):
+        if not api.QUARANTINE["on"] or state not in (None, "dismissed"):
+            return False
+        row = (self.tickets if kind == "ticket" else self.comments_).get(item_id)
+        if not row or row.get("quarantine") != "pending":
+            return False
+        row["quarantine"] = state
+        if kind == "ticket" and state is None:
+            for c in self.comments_.values():
+                if c["ticket_id"] == item_id and c.get("quarantine") == "pending":
+                    c["quarantine"] = None
+        self._event(event)
+        return True
 
     def get_comment(self, tid, cid):
         c = self.comments_.get(cid)
@@ -589,7 +636,7 @@ class MemoryTicketStore:
             return []
         out = []
         for e, o in self._ev_rows():
-            if o["space_id"] != sid or e["seq"] <= after:
+            if o["space_id"] != sid or e["seq"] <= after or o.get("quarantine"):
                 continue
             if project_ids is not None and o["project_id"] not in project_ids:
                 continue
@@ -603,7 +650,7 @@ class MemoryTicketStore:
         out = []
         for e, o in self._ev_rows():
             s = self.sp.spaces.get(o["space_id"]) or {}
-            if e["seq"] <= after or s.get("kind") != "work":
+            if e["seq"] <= after or s.get("kind") != "work" or o.get("quarantine"):
                 continue
             p = self.sp.projects[o["project_id"]]
             out.append({"seq": e["seq"], "ticket_id": e["ticket_id"], "project_id": o["project_id"],
@@ -640,7 +687,7 @@ class MemoryTicketStore:
             return None
         t = self.tickets.get(a["ticket_id"]) if a else None
         o = self._out(t) if t and not self._gone(t) else None
-        if not o or o["space_id"] != sid:
+        if not o or o["space_id"] != sid or o.get("quarantine"):
             return None
         return {**dict(a, created_at=_iso(a["created_at"])), "project_id": o["project_id"]}
 
@@ -678,18 +725,20 @@ def build_client(space_store, ticket_store, get_registry: Callable[[], Mapping[s
                  env: Optional[Dict[str, str]] = None, doc_store=None,
                  memories: Optional[Dict[str, List[Dict[str, Any]]]] = None,
                  sync_store=None, trash: bool = True, goals: bool = True,
-                 board: bool = True, faces_store=None) -> TestClient:
+                 board: bool = True, faces_store=None, quarantine: bool = False) -> TestClient:
     env = {"SPACES_ENABLED": "1"} if env is None else env
     api.TRASH["on"] = trash          # SPEC §74: 0011 applied (the default since)
     api.GOALS["on"] = goals          # SPEC §106.1: 0013 applied (the default since)
     api.BOARD["on"] = board          # SPEC §778: 0022 applied
+    api.QUARANTINE["on"] = quarantine  # 0043 applied
 
     def any_actor(request: Request) -> Actor:
         uid = (request.headers.get("X-Test-User") or "").strip().lower()
         d = (get_registry().get("users") or {}).get(uid)
         if not d or not d.get("active"):
             raise HTTPException(401, "unknown test user")
-        return Actor(user_id=uid, is_admin=bool(d.get("is_admin")), via="oidc", scopes=[uid],
+        return Actor(user_id=uid, is_admin=bool(d.get("is_admin")),
+                     via=(request.headers.get("X-Test-Via") or "oidc"), scopes=[uid],
                      bound_space=(request.headers.get("X-Test-Bound") or "").strip())
 
     def admin_only(request: Request) -> Actor:

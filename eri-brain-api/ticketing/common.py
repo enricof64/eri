@@ -42,6 +42,15 @@ BOARD = {"on": False}
 BOARD_VERSION = "0022_ticket_board"
 
 
+#: Quarantine of external tracker text (0043, SECURITY.md «Tracker sync (public repos)»): on once
+#: the column exists (mounts.py sets it). Off, nothing is quarantined and the sync's `quarantine`
+#: policy behaves as `drop`.
+QUARANTINE = {"on": False}
+
+
+QUARANTINE_VERSION = "0043_ticket_quarantine"
+
+
 def _saved_trash_days() -> str:
     try:
         import instance_settings
@@ -67,6 +76,12 @@ def trash_retention_days(env: Optional[Mapping[str, str]] = None) -> int:
 def _live(a: str = "t") -> str:
     """The «not in the trash» predicate of a ticket / comment alias."""
     return f" AND {a}.deleted_at IS NULL" if TRASH["on"] else ""
+
+
+def _visible(a: str = "t") -> str:
+    """Quarantine (0043): what an agent-facing read may see. A quarantined row (pending or
+    dismissed) is hidden here; only the owner's review routes read it, on purpose."""
+    return f" AND {a}.quarantine IS NULL" if QUARANTINE["on"] else ""
 
 
 def _flag(env: Mapping[str, str], name: str) -> bool:

@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from brain_core.scopes import assignments as asg
 from brain_core.scopes import tickets as tk
-from .common import _iso, _live
+from .common import _iso, _live, _visible
 
 
 class _Assignments:
@@ -155,7 +155,7 @@ class _Assignments:
         the ticket's project's NOW: a moved project's history moves with it)."""
         if project_ids is not None and not project_ids:
             return []
-        where, args = ["p.space_id=%s" + _live(), "e.seq > %s"], [space_id, int(after)]
+        where, args = ["p.space_id=%s" + _live() + _visible(), "e.seq > %s"], [space_id, int(after)]
         if project_ids is not None:
             where.append("t.project_id = ANY(%s)")
             args.append(list(project_ids))
@@ -178,7 +178,7 @@ class _Assignments:
             "JOIN brain_tickets t ON t.id = e.ticket_id "
             "JOIN brain_projects p ON p.id = t.project_id "
             "JOIN brain_spaces s ON s.id = p.space_id "
-            "WHERE e.seq > %s AND s.kind = 'work'" + _live() + " ORDER BY e.seq LIMIT %s",
+            "WHERE e.seq > %s AND s.kind = 'work'" + _live() + _visible() + " ORDER BY e.seq LIMIT %s",
             (int(after), int(limit)))
         return [{"seq": r[0], "ticket_id": r[1], "project_id": r[2], "space_id": r[3],
                  "space_name": r[4], "actor": r[5], "via": r[6], "kind": r[7], "diff": r[8] or {},
@@ -191,7 +191,7 @@ class _Assignments:
         """The last `n` events (oldest first) — the hub's «recent activity»."""
         if project_ids is not None and not project_ids:
             return []
-        where, args = ["p.space_id=%s" + _live()], [space_id]
+        where, args = ["p.space_id=%s" + _live() + _visible()], [space_id]
         if project_ids is not None:
             where.append("t.project_id = ANY(%s)")
             args.append(list(project_ids))
