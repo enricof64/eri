@@ -106,10 +106,10 @@ class FinanceReportSource:
         view = (ref or "").strip().lower()
         if view not in FINANCE_VIEWS:
             raise ApiError(422, "share.ref", "Name a report: " + ", ".join(FINANCE_VIEWS) + ".")
-        from .finance import view as fv
-        if not fv.enabled():
+        from . import finance
+        if not finance.enabled():
             raise ApiError(409, "share.source_off", "ERI Finance is not available on this server.")
-        data = await fv._call(principal, view, {})           # the person's own identity and connector, never anybody else's
+        data = await finance.view_data(principal, view)         # the person's own identity and connector, never anybody else's
         day = _dt.date.today().isoformat()
         name = f"finance-{view}-{day}.md"
         return Resolved([Payload(name, render_report(view, data, day), "text/markdown")], f"Finance {view}", f"finance:{view}:{day}",
