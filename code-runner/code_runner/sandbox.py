@@ -39,13 +39,45 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import hostplatform
+from . import gateway, hostplatform
 from .config import Settings, settings
 from .workspace import Workspace
 
 LABEL = "eri.code.session"
 HOME = "/home/agent"
 AGENT_DIR = f"{HOME}/.pi/agent"
+
+
+def gateway_on(s: Settings) -> bool:
+    """The egress gateway regime: full access AND CODE_GATEWAY=1 (docs/dev/eri-code-egress-gateway.md)."""
+    return bool(s.full_access and s.gateway)
+
+
+def sandbox_net(s: Settings) -> str:
+    """The network the engine sandboxes join: the gateway's INTERNAL one in the gateway regime."""
+    return s.gateway_network if gateway_on(s) else s.sandbox_network
+
+
+def egress_url_for(s: Settings) -> str:
+    """The egress proxy as the SANDBOX reaches it: in the gateway regime by address (its DNS is the gateway,
+    which answers allowlisted names only)."""
+    return (s.gateway_egress_url or s.egress_url) if gateway_on(s) else s.egress_url
+
+
+def gateway_args(s: Settings, token: str) -> List[str]:
+    """`docker run` flags that point a sandbox at the gateway: proxy variables (both spellings: curl reads only
+    the lower-case `http_proxy`), the egress proxy kept direct, the gateway as DNS server."""
+    if not (gateway_on(s) and token and s.gateway_ip):
+        return []
+    from urllib.parse import urlsplit
+    purl = gateway.proxy_url(s.gateway_ip, s.gateway_port, token)
+    host = urlsplit(egress_url_for(s)).hostname or ""
+    no_proxy = ",".join(x for x in (host, "localhost", "127.0.0.1") if x)
+    out = ["--dns", s.gateway_ip]
+    for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        out += ["-e", f"{k}={purl}"]
+    out += ["-e", f"NO_PROXY={no_proxy}", "-e", f"no_proxy={no_proxy}", "-e", "NODE_USE_ENV_PROXY=1"]
+    return out
 
 
 def container_name(sid: str, run: int) -> str:
@@ -80,14 +112,16 @@ REGISTRY_ENV = ["-e", f"PIP_CONFIG_FILE={AGENT_DIR}/pip.conf", "-e", f"NPM_CONFI
 
 def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
                 engine_cmd: List[str], registries: bool = False,
-                full_access: bool = False, toolchains: Sequence[str] = ()) -> List[str]:
+                full_access: bool = False, toolchains: Sequence[str] = (),
+                gateway_token: str = "") -> List[str]:
     """`docker run -i …` for the engine (stdin/stdout = the RPC pipe).
     `registries`: pip/npm read their config (the egress registry routes, with
     the session token) from the agent dir (Auto mode, SPEC §25.16).
     `full_access`: git reads its identity from the agent-dir gitconfig
     (SPEC §83); it holds no credential.
-    `toolchains`: the shared read-only toolchain mount + env (SPEC §135)."""
-    argv = base_args(s, container_name(sid, run), sid, s.sandbox_network)
+    `toolchains`: the shared read-only toolchain mount + env (SPEC §135).
+    `gateway_token`: in the gateway regime, the session's token for the egress gateway (proxy + DNS flags)."""
+    argv = base_args(s, container_name(sid, run), sid, sandbox_net(s))
     argv.insert(2, "-i")
     argv += ["-e", f"PI_CODING_AGENT_DIR={AGENT_DIR}"]
     # the host tools' wording follows the host platform profile (eri-pi gate.ts)
@@ -98,6 +132,7 @@ def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
         argv += ["-e", f"GIT_CONFIG_GLOBAL={AGENT_DIR}/gitconfig"]
     if registries:
         argv += REGISTRY_ENV
+    argv += gateway_args(s, gateway_token)
     argv += workspace_mounts(s, ws)
     argv += list(toolchains)
     argv += ["-v", f"{s.host_path(agent_dir)}:{AGENT_DIR}:rw", "-w", "/work", s.sandbox_image]
@@ -116,10 +151,12 @@ def check_argv(s: Settings, ws: Workspace, sid: str, command: str, name: str = "
 
 
 def selftest_argv(s: Settings, token: str, blocked: List[str],
-                  expect_blocked: bool = True) -> List[str]:
+                  expect_blocked: bool = True, gateway_token: str = "") -> List[str]:
     """A throwaway sandbox that tries the internet and the egress proxy.
     `expect_blocked` (default regime): the internet must FAIL; in full access
     it must succeed (the policy matrix, not the network, is the gate).
+    Gateway regime (`gateway_token`): direct internet must FAIL, a tunnel to an allowlisted host must open,
+    a tunnel to an unlisted host and to a private address must be refused by the gateway.
     Prints one JSON line."""
     script = (
         "import json,os,sys,urllib.request\n"
@@ -134,9 +171,39 @@ def selftest_argv(s: Settings, token: str, blocked: List[str],
         "  out['egress']=urllib.request.urlopen(r,timeout=15).status\n"
         "except Exception as e: out['egress']='error: '+type(e).__name__+' '+str(e)[:80]\n"
         "print(json.dumps(out))\n")
-    argv = base_args(s, f"eri-code-selftest-{os.getpid()}", "selftest", s.sandbox_network)
-    return argv + ["-e", f"BLOCKED={json.dumps(blocked)}", "-e", f"EGRESS={s.egress_url}",
-                   "-e", f"TOK={token}", s.sandbox_image, "python3", "-c", script]
+    if gateway_token:
+        script = (
+            "import base64,json,os,socket,urllib.request\n"
+            "out={}\n"
+            "op=urllib.request.build_opener(urllib.request.ProxyHandler({}))\n"
+            "for u in json.loads(os.environ['BLOCKED']):\n"
+            "  try:\n"
+            "    op.open(u,timeout=6); out[u]='REACHABLE'\n"
+            "  except Exception as e: out[u]='blocked: '+type(e).__name__\n"
+            "def via(t):\n"
+            "  try:\n"
+            "    c=socket.create_connection((os.environ['GW_IP'],int(os.environ['GW_PORT'])),timeout=15)\n"
+            "    a=base64.b64encode(('eri:'+os.environ['GW_TOK']).encode()).decode()\n"
+            "    c.sendall(('CONNECT %s HTTP/1.1\\r\\nHost: %s\\r\\nProxy-Authorization: Basic %s\\r\\n\\r\\n'%(t,t,a)).encode())\n"
+            "    l=c.recv(300).split(b'\\r\\n')[0].decode(); c.close(); return l\n"
+            "  except Exception as e: return 'error: '+type(e).__name__\n"
+            "out['gw_allowed']=via(os.environ['GW_PROBE'])\n"
+            "out['gw_unlisted']=via('unlisted.example.org:443')\n"
+            "out['gw_private']=via('192.0.2.1:443')\n"
+            "r=urllib.request.Request(os.environ['EGRESS']+'/models',"
+            "headers={'Authorization':'Bearer '+os.environ['TOK']})\n"
+            "try:\n"
+            "  out['egress']=op.open(r,timeout=15).status\n"
+            "except Exception as e: out['egress']='error: '+type(e).__name__+' '+str(e)[:80]\n"
+            "print(json.dumps(out))\n")
+    argv = base_args(s, f"eri-code-selftest-{os.getpid()}", "selftest", sandbox_net(s))
+    extra: List[str] = []
+    if gateway_token:
+        extra = ["--dns", s.gateway_ip] if s.gateway_ip else []
+        extra += ["-e", f"GW_IP={s.gateway_ip}", "-e", f"GW_PORT={s.gateway_port}", "-e", f"GW_TOK={gateway_token}",
+                  "-e", f"GW_PROBE={s.gateway_probe}"]
+    return argv + extra + ["-e", f"BLOCKED={json.dumps(blocked)}", "-e", f"EGRESS={egress_url_for(s)}",
+                           "-e", f"TOK={token}", s.sandbox_image, "python3", "-c", script]
 
 
 # ── docker CLI ──────────────────────────────────────────────────────────────
@@ -154,20 +221,39 @@ async def exec_cmd(argv: List[str], timeout: float = 60.0) -> Dict[str, Any]:
             "err": err.decode(errors="replace")}
 
 
-async def network_internal(s: Optional[Settings] = None) -> Optional[bool]:
+async def network_internal(s: Optional[Settings] = None, name: str = "") -> Optional[bool]:
     """True/False = the sandbox network is/isn't `internal`; None = missing."""
     s = s or settings()
-    r = await exec_cmd([s.docker_bin, "network", "inspect", "-f", "{{.Internal}}", s.sandbox_network])
+    r = await exec_cmd([s.docker_bin, "network", "inspect", "-f", "{{.Internal}}", name or s.sandbox_network])
     if r["rc"] != 0:
         return None
     return r["out"].strip() == "true"
 
 
+async def gateway_healthy(s: Settings) -> bool:
+    """The gateway answers /health with 200 (it has its key and is up). Tests replace this."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as c:
+            return (await c.get(s.gateway_health_url)).status_code == 200
+    except (httpx.HTTPError, OSError):
+        return False
+
+
 async def network_ok(s: Optional[Settings] = None) -> Optional[bool]:
     """True = the sandbox network exists with the right egress posture for the
     regime: `internal` in the default regime, NOT internal in full access
-    (SPEC §83). None = missing."""
+    (SPEC §83); in full access WITH the gateway: the gateway network is
+    `internal` AND the gateway is healthy AND the runner holds its key. Never
+    a fallback to the open network. None = the network is missing."""
     s = s or settings()
+    if gateway_on(s):
+        internal = await network_internal(s, s.gateway_network)
+        if internal is None:
+            return None
+        if not internal or len(s.gateway_key) < 32 or not s.gateway_ip:
+            return False
+        return await gateway_healthy(s)
     internal = await network_internal(s)
     if internal is None:
         return None
