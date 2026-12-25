@@ -8274,7 +8274,18 @@
       "none": "Nessun ticket",
       "none_mine": "Niente assegnato a te",
       "task_hint": "Gli stessi ticket possono comparire in ERI Task, nella lista «Lavoro: assegnati a me», se la attivi lì.",
-      "pick_project": "Hai più spazi di lavoro: scegli prima il progetto del ticket"
+      "pick_project": "Hai più spazi di lavoro: scegli prima il progetto del ticket",
+      "quarantined": "In quarantena",
+      "quarantine": {
+        "hint": "Le segnalazioni e i commenti scritti su un tracker sincronizzato da persone che non fanno parte del team restano qui. L'assistente e gli agenti non li vedono, e nulla viene eseguito su di essi, finché non li approvi. Il testo approvato resta comunque un dato, mai un'istruzione.",
+        "none": "Niente in attesa di revisione",
+        "approve": "Approva",
+        "dismiss": "Scarta",
+        "comment_on": "Commento su {key}",
+        "by": "di {author}",
+        "approved": "Approvato",
+        "dismissed": "Scartato"
+      }
     },
     "altro": {
       "section": {

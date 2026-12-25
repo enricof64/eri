@@ -22,7 +22,7 @@ import { loadChips, chipHtml, chipTarget, openBoard } from '../work/handoff-chip
 const KEY = 'sb-work-tickets';
 let root = null;
 // `projects`: every space's, each with `_sid`; `members`: per space id.
-let S = { sids: [], view: 'mine', scope: 'open', project: '', q: '', projects: [], members: {}, chips: {} };
+let S = { sids: [], view: 'mine', scope: 'open', project: '', q: '', projects: [], members: {}, chips: {}, held: {} };
 const projectsOf = sid => S.projects.filter(p => p._sid === sid);
 const membersOf = sid => S.members[sid] || [];
 
@@ -32,7 +32,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ view: S.view,
 export async function init(el) {
   root = el;
   const saved = load();
-  S.view = ['mine', 'all', 'board'].includes(saved.view) ? saved.view : 'mine';
+  S.view = ['mine', 'all', 'board', 'quarantine'].includes(saved.view) ? saved.view : 'mine';
   S.scope = saved.scope === 'all' ? 'all' : 'open';
   S.project = saved.project || '';
   root.onclick = onClick;
@@ -52,6 +52,7 @@ export async function refresh() {
   S.projects = per.flatMap(([projects], i) => projects.map(p => ({ ...p, _sid: S.sids[i] })));
   S.members = Object.fromEntries(per.map(([, members], i) => [S.sids[i], members]));
   S.chips = await loadChips(S.sids).catch(() => ({}));    // SPEC §434: {} unless the hand-off record is on
+  await loadHeld();
   if (!root.isConnected) return;
   if (S.project && !S.projects.some(p => p.id === S.project)) S.project = '';
   root.innerHTML = `<div class="wk-page">
@@ -66,16 +67,63 @@ export async function refresh() {
   await list();
 }
 
+/** What waits in quarantine, per space: `{count, tickets, comments}` (a space where it is unavailable counts 0). */
+async function loadHeld() {
+  const got = await Promise.all(S.sids.map(sid => W.quarantine(sid).catch(() => null)));
+  S.held = Object.fromEntries(S.sids.map((sid, i) => [sid, got[i] || { count: 0, tickets: [], comments: [] }]));
+  if (S.view === 'quarantine' && !heldCount()) S.view = 'mine';
+}
+const heldCount = () => Object.values(S.held).reduce((n, h) => n + (h.count || 0), 0);
+
+function heldHtml() {
+  const cards = [];
+  for (const sid of S.sids) {
+    const h = S.held[sid] || {};
+    for (const x of h.tickets || []) {
+      cards.push(`<div class="wk-card" data-held="${escHtml(x.id)}" data-sid="${escHtml(sid)}">
+        <div class="wk-mono wk-meta">${escHtml(x.key)} · ${escHtml(t('tab.ticket.quarantine.by', { author: x.reporter_external || '' }))}</div>
+        <h3>${escHtml(x.title || '')}</h3>
+        <p class="wk-meta" style="white-space:pre-wrap">${escHtml(String(x.body || '').slice(0, 600))}</p>
+        ${(x.comments || []).map(c => `<p class="wk-meta">${escHtml(c.author_external || '')}: ${escHtml(String(c.body || '').slice(0, 300))}</p>`).join('')}
+        ${heldButtonsHtml()}</div>`);
+    }
+    for (const c of h.comments || []) {
+      cards.push(`<div class="wk-card" data-held="${escHtml(c.id)}" data-sid="${escHtml(sid)}">
+        <div class="wk-mono wk-meta">${escHtml(t('tab.ticket.quarantine.comment_on', { key: c.ticket_key }))} · ${escHtml(t('tab.ticket.quarantine.by', { author: c.author_external || '' }))}</div>
+        <p class="wk-meta" style="white-space:pre-wrap">${escHtml(String(c.body || '').slice(0, 600))}</p>
+        ${heldButtonsHtml()}</div>`);
+    }
+  }
+  return note(t('tab.ticket.quarantine.hint')) + (cards.join('') || empty(t('tab.ticket.quarantine.none')));
+}
+const heldButtonsHtml = () => `<div class="wk-actions">
+  <button type="button" class="wk-btn wk-btn--primary" data-held-act="approve">${escHtml(t('tab.ticket.quarantine.approve'))}</button>
+  <button type="button" class="wk-btn" data-held-act="dismiss">${escHtml(t('tab.ticket.quarantine.dismiss'))}</button></div>`;
+
+async function decideHeld(btn) {
+  const card = btn.closest('[data-held]');
+  const act = btn.dataset.heldAct;
+  btn.disabled = true;
+  try {
+    await W.quarantineDecide(card.dataset.sid, card.dataset.held, act);
+    toast(t(act === 'approve' ? 'tab.ticket.quarantine.approved' : 'tab.ticket.quarantine.dismissed'));
+    await loadHeld();
+    toolbar();
+    await list();
+  } catch (e) { btn.disabled = false; toast(e.message || String(e)); }
+}
+
 function toolbar() {
   const el = root.querySelector('[data-toolbar]');
   if (!el) return;
-  const views = [['mine', t('tab.ticket.mine')], ['all', t('tab.ticket.all')], ['board', t('work.view.board')]];
+  const views = [['mine', t('tab.ticket.mine')], ['all', t('tab.ticket.all')], ['board', t('work.view.board')]]
+    .concat(heldCount() ? [['quarantine', `${t('tab.ticket.quarantined')} (${heldCount()})`]] : []);
   const projOptsHtml = [`<option value="">${escHtml(t('tab.ticket.all_projects'))}</option>`]
     .concat(S.projects.filter(p => p.status !== 'archived').map(p =>
       `<option value="${escHtml(p.id)}"${p.id === S.project ? ' selected' : ''}>${escHtml(p.name)}</option>`)).join('');
   el.innerHTML = `<div class="wk-seg" role="tablist" aria-label="${escHtml(t('work.view.label'))}">` + views.map(([v, l]) =>
       `<button type="button" role="tab" class="wk-seg-item${v === S.view ? ' active' : ''}" data-tview="${escHtml(v)}" aria-selected="${v === S.view}">${escHtml(l)}</button>`).join('') + '</div>'
-    + (S.view === 'board' ? '' : chips('tscope', [['open', t('tab.progetti.tickets_open')], ['all', t('tab.progetti.tickets_all')]], S.scope, t('tab.progetti.tickets_scope')))
+    + (S.view === 'board' || S.view === 'quarantine' ? '' : chips('tscope', [['open', t('tab.progetti.tickets_open')], ['all', t('tab.progetti.tickets_all')]], S.scope, t('tab.progetti.tickets_scope')))
     + `<label class="wk-select"><span class="visually-hidden">${escHtml(t('work.ticket.project'))}</span><select name="tproject">${projOptsHtml}</select></label>`
     + `<label class="wk-search">${icon('search', { size: 17 })}<span class="visually-hidden">${escHtml(t('tab.ticket.search'))}</span>
         <input name="tq" type="search" value="${escHtml(S.q)}" placeholder="${escHtml(t('tab.ticket.search'))}"></label>`;
@@ -84,6 +132,7 @@ function toolbar() {
 async function list() {
   const el = root && root.querySelector('[data-list]');
   if (!el) return;
+  if (S.view === 'quarantine') { el.innerHTML = heldHtml(); return; }
   const params = { limit: 200 };
   if (S.view === 'mine') params.assignee = 'me';
   if (S.view === 'board' || S.scope === 'open') params.open = 'true';
@@ -128,6 +177,8 @@ async function list() {
 function onClick(e) {
   const bk = chipTarget(e);
   if (bk) return openBoard(bk);
+  const hb = e.target.closest('[data-held-act]');
+  if (hb) return decideHeld(hb);
   const v = e.target.closest('[data-tview]');
   if (v) { S.view = v.dataset.tview; save(); toolbar(); return list(); }
   const sc = e.target.closest('[data-tscope]');
