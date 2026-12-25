@@ -61,6 +61,10 @@ pub struct PassConfig {
     /// set up; the engine then follows the folder by id.
     #[serde(default)]
     pub folder: Option<String>,
+    /// `two-way` (default), `upload-only` (a mirror: nothing comes back) or `download-only` (nothing is sent). Read only when the
+    /// folder is set up.
+    #[serde(default)]
+    pub direction: Option<String>,
 }
 
 fn yes() -> bool {
@@ -129,6 +133,8 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
     } else {
         let mut c = c;
         c.folder = cfg.folder.clone().filter(|f| !f.is_empty());
+        c.direction = cfg.direction.clone().filter(|d| !d.is_empty());
+        c.direction().map_err(|e| fail("bad_config", e))?;
         let ca = match &c.ca_file {
             Some(p) => Some(std::fs::read(p).map_err(|e| fail("bad_config", format!("{p}: {e}")))?),
             None => None,
