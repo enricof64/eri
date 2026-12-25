@@ -6,6 +6,7 @@ This is the PUBLIC API of the area; the rest of `assist` imports from here and f
 
 - `enabled()`: is the Finance view switched on in this process.
 - `intake_hint(principal, subject)`: how many of the person's own assets a mail subject names (mail intake).
+- `view_data(principal, view)`: one read view of the person's own Finance, for the share producer (a rendered report).
 - `register_setup_tools()`: the two read-only tools of the Settings chat (SPEC §937).
 - `ROUTERS` / `REGISTERS`: what `assist.modules` loads when the module mounts (relative to `assist`).
 
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Tuple
 
-__all__ = ["enabled", "intake_hint", "register_setup_tools", "ROUTERS", "REGISTERS"]
+__all__ = ["enabled", "intake_hint", "view_data", "register_setup_tools", "ROUTERS", "REGISTERS"]
 
 #: submodules of `assist` whose `router` main.py includes, in registration order (see `assist.modules.TABLE`)
 ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.screen_writes", "finance.portfolio_switch", "finance.view")
@@ -39,6 +40,12 @@ async def intake_hint(principal: Any, subject: str) -> int:
     from . import view
     r: Dict[str, Any] = await view._call(principal, "assets/intake-hint", {}, "POST", {"subject": subject[:200]})
     return min(9, max(0, int(r.get("matches") or 0)))
+
+
+async def view_data(principal: Any, name: str) -> Dict[str, Any]:
+    """One read view (`net_worth`, `allocation`...) as the person's own identity and connector, never anybody else's."""
+    from . import view
+    return await view._call(principal, name, {})
 
 
 def register_setup_tools() -> None:

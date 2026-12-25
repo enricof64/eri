@@ -71,8 +71,8 @@ export function changedFields(before, after) {
 
 /** The sections of the page, in order. `id` keys the label `tab.files.<id>`. */
 export const SECTIONS = ['archive', 'browse', 'review', 'deadlines', 'trash'];
-/** The "Server" section exists only where the owner's read-only helper answers (spec 992). */
-export const sectionsFor = (hostro, links = false) => [...SECTIONS, ...(links ? ['links'] : []), ...(hostro ? ['server'] : [])];
+/** The "Organisation" section (SPEC §999) exists only where the filing assistant is on (its settings route answers). The "Server" section exists only where the owner's read-only helper answers (spec 992). */
+export const sectionsFor = (hostro, links = false, organisation = false) => [...SECTIONS, ...(links ? ['links'] : []), ...(organisation ? ['organisation'] : []), ...(hostro ? ['server'] : [])];
 
 // ---- the read-only server view (host-ro, spec 992): its own helper, its own URL prefix ------------------------
 

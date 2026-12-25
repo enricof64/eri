@@ -7,9 +7,9 @@
 
     <string name="widget_quick_label">ERI rapido</string>
     <string name="widget_quick_description">Parla con ERI, inizia una chat o apri un agente recente</string>
-    <string name="widget_ask">Chiedi a ERI…</string>
+    <string name="widget_ask">Chiedi a %1$s…</string>
     <string name="widget_ask_short">Chiedi…</string>
-    <string name="widget_mic">Parla con ERI</string>
+    <string name="widget_mic">Parla con %1$s</string>
     <string name="widget_no_agents">Qui compaiono i tuoi agenti recenti, appena li usi in ERI Chat.</string>
     <string name="widget_today_label">Oggi</string>
     <string name="widget_today_description">Prossimi impegni, attività in scadenza e la cena di stasera</string>

@@ -41,6 +41,15 @@ pub fn routes() -> axum::Router<Arc<App>> {
             "/v1/files/{space}/items/{uid}/members/{member}",
             put(folder_member_set).delete(folder_member_remove),
         )
+        .route(
+            "/v1/files/{space}/items/{uid}/service-members/{member}",
+            put(service_member_set).delete(service_member_remove),
+        )
+        .route(
+            "/v1/files/{space}/service-members",
+            get(service_members_list),
+        )
+        .route("/v1/files/{space}/visible", post(visible))
         .route("/v1/files/shared", get(shared))
         .route("/v1/files/{space}/invitations", post(offer_create))
         .route("/v1/files/invitations", get(offers_list))
@@ -356,6 +365,182 @@ async fn folder_member_remove(
     } else {
         Err(err(StatusCode::NOT_FOUND, "not_found", "no such member"))
     }
+}
+
+// ---- service grants and batch visibility (SPEC 1001 F2, F3) ----------------------------------------------
+
+/// The installation's owner credential only, and only for a space that exists. These routes write grants on behalf of a service (the
+/// projects reconciler) and never on behalf of a person, so there is no folder-admin path here.
+fn service_space(
+    app: &App,
+    pr: &Principal,
+    name: &str,
+) -> Result<eri_files_core::SpaceInfo, ApiErr> {
+    sharing_on(app)?;
+    if !pr.admin {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "service credential only",
+        ));
+    }
+    app.store
+        .space(name)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))
+}
+
+fn tag_of(v: Option<&str>) -> Result<String, ApiErr> {
+    match v {
+        Some(t) if eri_files_core::folder::valid_service_tag(t) => Ok(t.to_owned()),
+        _ => Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "granted_by is a tag like project:<id>",
+        )),
+    }
+}
+
+/// `PUT .../items/{uid}/service-members/{member}` `{role, granted_by}`. Writes a grant tagged `granted_by`; a row that already
+/// carries another tag (a manual share, another service) is NEVER replaced: 409 `held_by_other` with that tag.
+async fn service_member_set(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid, member)): Path<(String, String, String)>,
+    Json(b): Json<Value>,
+) -> R {
+    let sp = service_space(&app, &pr, &space)?;
+    let by = tag_of(b["granted_by"].as_str())?;
+    let member = member.to_ascii_lowercase();
+    let role = b["role"]
+        .as_str()
+        .and_then(Role::parse_folder)
+        .ok_or_else(|| {
+            err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "role is read, write or admin",
+            )
+        })?;
+    if !valid_member(&member) || member == sp.scope {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "that is not a scope that can be a member",
+        ));
+    }
+    let st = app.store.clone();
+    let (by2, m2) = (by.clone(), member.clone());
+    let held = blk(move || {
+        let m = folder_of(&st, sp.id, &uid)?;
+        let wrote = st
+            .set_service_grant(sp.id, &sp.scope, &m.uid, &m2, role, &by2)
+            .map_err(|e| from_core(e, &st))?;
+        if wrote {
+            return Ok(None);
+        }
+        let other = st
+            .folder_members_on(sp.id, &m.uid)
+            .map_err(|e| from_core(e, &st))?
+            .into_iter()
+            .find(|d| d.member == m2)
+            .map(|d| d.granted_by);
+        Ok(Some(other.unwrap_or_default()))
+    })
+    .await?;
+    if let Some(other) = held {
+        let mut r = Json(json!({"error": "held_by_other", "member": member, "granted_by": other}))
+            .into_response();
+        *r.status_mut() = StatusCode::CONFLICT;
+        return Ok(r);
+    }
+    Ok(Json(json!({"member": member, "role": role.as_str(), "granted_by": by})).into_response())
+}
+
+/// `DELETE .../service-members/{member}?granted_by=` removes the grant only if it carries that tag: 204, 404 (no grant) or
+/// 409 `held_by_other` (a manual grant stays).
+async fn service_member_remove(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid, member)): Path<(String, String, String)>,
+    Query(q): Query<HashMap<String, String>>,
+) -> R {
+    let sp = service_space(&app, &pr, &space)?;
+    let by = tag_of(q.get("granted_by").map(String::as_str))?;
+    let (st, member) = (app.store.clone(), member.to_ascii_lowercase());
+    let res = blk(move || {
+        let m = folder_of(&st, sp.id, &uid)?;
+        st.remove_service_grant(sp.id, &m.uid, &member, &by)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
+    match res {
+        Some(true) => Ok(StatusCode::NO_CONTENT.into_response()),
+        Some(false) => {
+            let mut r = Json(json!({"error": "held_by_other"})).into_response();
+            *r.status_mut() = StatusCode::CONFLICT;
+            Ok(r)
+        }
+        None => Err(err(StatusCode::NOT_FOUND, "not_found", "no such member")),
+    }
+}
+
+/// `GET /v1/files/{space}/service-members?granted_by=project:<id>`: every live grant of the space carrying the tag.
+async fn service_members_list(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> R {
+    let sp = service_space(&app, &pr, &space)?;
+    let by = tag_of(q.get("granted_by").map(String::as_str))?;
+    let st = app.store.clone();
+    let rows = blk(move || st.service_grants(sp.id, &by).map_err(|e| from_core(e, &st))).await?;
+    Ok(Json(json!({"grants": rows.iter().map(|(u, m, r)| json!({
+        "item": crate::api::uuid_str(u), "member": m, "role": r.as_str()
+    })).collect::<Vec<_>>()}))
+    .into_response())
+}
+
+/// `POST /v1/files/{space}/visible` `{uids: [..<=100]}` -> `{visible: [..]}`: which of these items the CALLER may read. One batch for
+/// a search layer to re-check its hits; an unknown, trashed, foreign or hidden uid is simply absent (no distinction, nothing learned).
+async fn visible(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    sharing_on(&app)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let uids: Vec<&str> = b["uids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "uids is a list"))?;
+    if uids.len() > 100 || uids.len() != b["uids"].as_array().map_or(0, Vec::len) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "uids is a list of at most 100 ids",
+        ));
+    }
+    let uids: Vec<String> = uids.into_iter().map(str::to_owned).collect();
+    let st = app.store.clone();
+    let out = blk(move || {
+        let mut v = Vec::new();
+        for u in &uids {
+            let Some(m) = uid_of(u).and_then(|k| st.get_uid(&k).ok().flatten()) else {
+                continue;
+            };
+            if m.space != sc.sp.id {
+                continue;
+            }
+            if sc.rights(&st, m.id)?.0 {
+                v.push(m.uid_string());
+            }
+        }
+        Ok(v)
+    })
+    .await?;
+    Ok(Json(json!({"visible": out})).into_response())
 }
 
 /// The Shared tab in one call: what others gave me (`with_me`) and what I gave (`by_me`), for spaces and for single folders.

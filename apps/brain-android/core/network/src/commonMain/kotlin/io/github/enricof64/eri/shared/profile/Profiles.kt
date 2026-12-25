@@ -141,3 +141,18 @@ class PersistentProfileStore(
         const val KEY_PROFILES_UNREADABLE = "profiles.v1.unreadable"
     }
 }
+
+/**
+ * The assistant's name for places that are not composable (notifications, the car, widgets, services): what the server
+ * last told [profileId] (the active profile when null), else [fallback]. A standalone label uses it as is; inside a
+ * sentence wrap it with [io.github.enricof64.eri.shared.model.AssistantNames.isolate] (or use [assistantSentenceName]).
+ */
+fun ProfileStore.assistantName(profileId: String? = null, fallback: String = "ERI"): String {
+    val s = state.value
+    val p = if (profileId != null) s.profiles.firstOrNull { it.id == profileId } else s.active
+    return io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, p?.assistantName, fallback)
+}
+
+/** [assistantName] ready to be placed inside a sentence (bidi-isolated). */
+fun ProfileStore.assistantSentenceName(profileId: String? = null, fallback: String = "ERI"): String =
+    io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName(profileId, fallback))

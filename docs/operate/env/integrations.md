@@ -11,6 +11,10 @@ This page covers the optional services that sit next to brain-assist: the financ
 | Variable | Default | What it does |
 |---|---|---|
 | `FINANCE_API_KEY` | unset: no bearer check | Service key. When set, every request must carry `Authorization: Bearer <key>`. Read from `FINANCE_API_KEY_FILE` when that is set (the compose file mounts `/run/secrets/finance/api_key`). If the file is set but unreadable the key is treated as empty and the check is skipped, so keep the mount in place. The registration script sends the same key as the tool server's auth header. |
+| `FINANCE_ASSETS_PAPERLESS_AMOUNT_FIELD` | `amount` | Name of the document-store custom field read as the amount of an asset document (only when `FINANCE_ASSETS_PAPERLESS_URL` is set). |
+| `FINANCE_ASSETS_PAPERLESS_DUE_FIELD` | `due_date` | Name of the custom field read as a document's due date. |
+| `FINANCE_EB_BASE_URL` | the provider's public API | Base URL of the open-banking provider; change it only to point the service at a test double. |
+| `FINANCE_PG_DSN` | unset | DSN (a URL) of the read-only role on the legacy bank-feed table; `FINANCE_PG_DSN_FILE` is the usual way and wins when both are set. Unset = the wrapper's bank feed is unavailable. |
 | `FINANCE_ENGINE_URL` | empty: no engine | On finance-agent: the numeric engine sidecar, `http://127.0.0.1:8802` (a non-local URL is ignored). Empty = the cash forecast has no bands (`bands: false`) and the tax estimate says it is unavailable. See [finance-engine](../finance-engine.md). |
 | `FINANCE_ENGINE_LISTEN` | `127.0.0.1:8802` | On the `finance-engine` sidecar: the address it listens on. Only loopback is accepted; anything else makes it refuse to start. |
 | `SB_FINANCE_ENGINE_MEM_LIMIT` | `1g` | Memory limit of the `finance-engine` sidecar container. |

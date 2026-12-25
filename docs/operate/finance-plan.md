@@ -46,7 +46,7 @@ working); a `via: card` without a valid proof is refused (403) and never skips `
 
 1. **Per person.** After the flags, each person turns the plan on from their own Finance setup screen (`PUT native/plan/setting`, `enabled`). Until then every
    route answers 404 and the screens and the agent show nothing: the behaviour is byte-identical to before (a test pins it).
-2. **Schema.** `PgStore.ensure_schema()` applies `schema_plan_b1.sql` ... `schema_plan_b4.sql` (additive, idempotent) only with `FINANCE_PLAN_ENABLED`. Each has a
+2. **Schema.** `PgStore.ensure_schema()` applies `schema_plan_b1.sql` ... `schema_plan_b4.sql` and the cash-flow files (`cf0`, `cf1`, `cf1b`, `cf3`, `cf4`, `cf5`; additive, idempotent) only with `FINANCE_PLAN_ENABLED`, **even while `FINANCE_PLAN_CASHFLOW` is off** (the tables exist, nothing reads them). CI applies them all twice on a real Postgres and through their rollbacks. Each has a
    `_rollback.sql` next to it; take a dump first if the links, rules or limits must be kept.
 3. **Transfers.** Two movements on two own accounts with the same amount to the cent (or a small fee / FX difference), within 0 to 3 business days, are scored;
    `>= 0.90` is linked automatically only after the person's one-time opt-in (`transfers_auto`, offered as a card), `0.60..0.90` is a suggestion with a one-tap
@@ -89,4 +89,6 @@ Suggestions and the lookup summary run on the local model only. No amount or mer
 ## Not done, on purpose
 
 ERI never cancels, pauses or contacts a merchant or bank, never moves money, never writes to Wealthfolio, gives no financial advice (the affordability answer
-is arithmetic with its basis). Split transactions, tags, zero-based budgeting and the forecast band are later slices (SPEC §943.17).
+is arithmetic with its basis). Split transactions, tags and zero-based budgeting are later slices (SPEC §943.17). The forecast **bands** exist as the cash-flow part CF6 and need the numeric engine sidecar ([finance-engine](finance-engine.md)); without it the forecast is the deterministic line.
+
+**Household account share.** The spendable amount and the forecast of the cash-flow layer (CF5, CF6) assume a **50% share** of a household account and label it «assumed 50% share». A person with another split (60/40, say) sees the spendable amount at 50% until the attribution of Books C (per-account shares with history) is read by the cash-flow layer: a known gap, not a bug in the arithmetic.

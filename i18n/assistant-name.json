@@ -333,6 +333,14 @@
     "mail.app.unsub.mailto_note",
     "mail.app.unsub.link_only",
     "mail.app.unsub.none",
-    "mail.app.tpl.vars"
+    "mail.app.tpl.vars",
+    "tab.files.org_allow",
+    "tab.files.org_drift",
+    "tab.files.org_gate_closed",
+    "tab.files.org_gate_open",
+    "tab.files.org_intro",
+    "tab.files.org_invalid",
+    "tab.files.org_modes",
+    "tab.files.org_no_rules"
   ]
 }

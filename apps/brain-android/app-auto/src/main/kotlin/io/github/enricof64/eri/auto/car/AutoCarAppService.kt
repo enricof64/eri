@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.auto.car
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.content.Intent
 import android.util.Log
 import androidx.car.app.CarAppService
@@ -122,7 +123,7 @@ class AutoCarSession : Session() {
         sm.push(screen)
         approvalJob = lifecycleScope.launch {
             val answer = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) {
-                when (confirmer.ask(CarApprovalScreen.approvalText(card, carContext.getString(R.string.car_approval_fallback)).trimEnd('.', '?') + ". " + carContext.getString(R.string.car_approve_ask))) {
+                when (confirmer.ask(CarApprovalScreen.approvalText(card, carContext.getString(R.string.car_approval_fallback, carContext.autoContainer.profiles.assistantSentenceName())).trimEnd('.', '?') + ". " + carContext.getString(R.string.car_approve_ask))) {
                     YesNo.YES -> true
                     YesNo.NO -> false
                     // not understood: the buttons stay, until the timeout

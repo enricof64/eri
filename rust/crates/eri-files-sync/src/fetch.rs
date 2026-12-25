@@ -5,7 +5,6 @@
 
 use eri_sync_core::transport::{TErr, Transport};
 use eri_sync_core::types::{Hash, RItem};
-use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -35,12 +34,20 @@ pub enum FetchErr {
     Io(String),
 }
 
+/// A part file of its own for each fetch: two fetches to one target (two threads, two processes) never write the same bytes.
+/// The name still ends in `.eri-part`, so every tool that skips staging files skips it.
 pub fn part_path(dest: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let mut n = dest
         .file_name()
         .map(|s| s.to_os_string())
         .unwrap_or_default();
-    n.push(".eri-part");
+    n.push(format!(
+        ".{}-{}.eri-part",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     dest.with_file_name(n)
 }
 
@@ -48,7 +55,11 @@ pub fn part_path(dest: &Path) -> PathBuf {
 pub fn fetch_to(t: &mut dyn Transport, it: &RItem, dest: &Path) -> Result<Hash, FetchErr> {
     let part = part_path(dest);
     let io = |e: std::io::Error| FetchErr::Io(e.to_string());
-    let f = File::create(&part).map_err(io)?;
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&part)
+        .map_err(io)?;
     let mut w = HashingWriter {
         inner: f,
         h: blake3::Hasher::new(),

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.push
 
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.containerOrNull
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -215,7 +217,7 @@ object Notifier {
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
     private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
-        val eri = androidx.core.app.Person.Builder().setName("ERI").setIcon(orbIcon(context)).setBot(true).build()
+        val eri = androidx.core.app.Person.Builder().setName(context.containerOrNull?.profiles?.assistantName() ?: "ERI").setIcon(orbIcon(context)).setBot(true).build()
         val me = androidx.core.app.Person.Builder().setName("Tu").build()
         return NotificationCompat.MessagingStyle(me)
             .setConversationTitle(msg.title.ifBlank { null })
