@@ -25,7 +25,7 @@ use eri_files_core::scan::ScanOpts;
 use eri_files_core::{Store, maint};
 use eri_files_server::config::Config;
 use eri_files_server::{App, corpus, golden, router, runner};
-use eri_obs::tracing::{error, info};
+use eri_obs::tracing::{error, info, warn};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -421,7 +421,7 @@ fn serve(cfg: Config) -> Result<(), String> {
         "eri-files starting"
     );
     if cfg.stage6 {
-        eri_obs::tracing::warn!(
+        warn!(
             "stage 6 (RAG writer) is ON: it must be on only after the cutover from Nextcloud and Paperless"
         );
     }
@@ -447,6 +447,12 @@ fn serve(cfg: Config) -> Result<(), String> {
             .await
         });
         if let Some(addr) = &cfg.internal_listen {
+            if !listen_is_loopback(addr) {
+                warn!(
+                    kind = "internal_listen",
+                    "ERI_FILES_INTERNAL_LISTEN is {addr}, not a loopback address: a trusted identity header is accepted there, keep it off any network a client can reach"
+                );
+            }
             let l = tokio::net::TcpListener::bind(addr)
                 .await
                 .map_err(|e| format!("bind {addr}: {e}"))?;
@@ -485,4 +491,33 @@ async fn shutdown(flag: Arc<std::sync::atomic::AtomicBool>) {
     };
     tokio::select! { _ = t.recv() => {}, _ = i.recv() => {} }
     flag.store(true, Ordering::Relaxed);
+}
+
+/// True when the listen address is `127.0.0.0/8` or `::1` (or a name that is `localhost`).
+pub(crate) fn listen_is_loopback(addr: &str) -> bool {
+    let host = addr
+        .rsplit_once(':')
+        .map_or(addr, |(h, _)| h)
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
+#[cfg(test)]
+mod listen_tests {
+    use super::listen_is_loopback as l;
+
+    #[test]
+    fn loopback_only() {
+        assert!(l("127.0.0.1:8081"));
+        assert!(l("[::1]:8081"));
+        assert!(l("localhost:8081"));
+        assert!(!l("0.0.0.0:8081"));
+        assert!(!l("192.0.2.7:8081"));
+        assert!(!l("[::]:8081"));
+    }
 }

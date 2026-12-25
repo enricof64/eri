@@ -448,6 +448,10 @@ Export and import are on by default (`GET /v1/notes/export`, `POST /v1/notes/imp
 |---|---|---|---|
 | `NOTES_MIRROR_ROOTS` | no | (empty = mirror off) | `alice=/srv/alice/notes;bob=/srv/bob/notes`: folders (bind-mounted into brain-assist, writable) that the `notes-mirror` job fills, one way, with each person's notes as an Obsidian-compatible vault. ERI only overwrites files it wrote itself |
 | `NOTES_IMPORT_MAX_MB` | no | `200` | Largest `.zip` the import accepts |
+| `NOTES_FILES_URL` | no | falls back to `SHARE_FILES_URL`, then `MAIL_FILING_FILES_URL` | The ERI Files server's internal address, for people whose notes are on the `files` provider (Markdown files in their notes space). Nobody is on it until `python -m assist.notes_migrate --user <id> --to files --apply` |
+| `NOTES_FILES_SPACES` | no | (empty = `notes`, `notes-<id>`, `<id>-notes`) | `alice=notes-alice,bob=bob-notes`: the name of each person's notes space when it is not the default |
+| `ERI_NOTES_ADOPT_FILES` | no | off | `1`: on the files provider, a `.md` file with no `eri_id` (an editor's file, a copied folder) gets the next id and is rewritten in place with its front matter, so it becomes a note. Off by default: a space that already holds a copy of the old notes would turn into duplicates; the migration adopts what it can match on its own |
+| `ERI_NOTES_STALE_MAX_RATIO`, `ERI_NOTES_STALE_MAX_COUNT` | no | `0.2`, `3` | The deletion breaker of the files provider: a rescan that would drop more than this share of the notes (and more than this many) is not applied; the list fails (502) instead of going empty |
 
 Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror` (body `{"dry_run": true}` shows what it would do).
 

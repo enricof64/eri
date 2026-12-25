@@ -41,6 +41,8 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
     fun envFor(c: MacConfig, changed: () -> Unit): FilesEnv? {
         MacTrust.caFile = c.caFile?.takeIf { it.isNotBlank() }?.let(::File)
         val base = FilesEndpoint.resolve(c.serverUrl, c.filesUrl) ?: return null
+        // the token would cross the network in the clear: no screen is built for such an address (the shell says why)
+        if (TransportPolicy.refusesAny(c.serverUrl, c.filesUrl, base)) return null
         val provider = FilesSessionProvider(mint = { eri -> SessionExchange(c.serverUrl, { eri }, http).mint(eri) }, nowMs = now)
         val token: suspend () -> String = { provider.tokenFor(c.token) }
         val backend: FilesBackend = GatedBackend(NativeBackend(base, token, http, onUnauthorized = { provider.rejected() }))

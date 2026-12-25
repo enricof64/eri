@@ -75,14 +75,14 @@ def _steps(first: date, months: int, last: date) -> List[date]:
 async def assemble(*, person: str, today: date, months: int, pay: Mapping[str, Any], txs: Sequence[Any], accounts: Mapping[str, Any], balances: Mapping[str, Optional[int]],
                    last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any], items_store, occ_store, reserve_store,
                    goal_store, pairs: Sequence[Mapping[str, Any]], buffer_cents: int, monthly_ref_cents: Optional[int], ratio_bp: int = 5000, paths: int = 1000, auto: bool = False,
-                   holidays: Iterable[date] = (), stale_days: int = 3, min_runway: int = 3, cap_bp: int = 1500, env=None, transport=None) -> Dict[str, Any]:
+                   holidays: Iterable[date] = (), stale_days: int = 3, min_runway: int = 3, cap_bp: int = 1500, attr=None, env=None, transport=None) -> Dict[str, Any]:
     """The `cf_coverage` request (`params`) and what the screen needs to label it (`meta`). `monthly_ref_cents` is the person's monthly spendable (None: only the reserves are
     big expenses)."""
     months = max(1, min(MAX_MONTHS, months))
     last = _end_of_month(today, months)
     built = await FR.assemble(person=person, today=today, days=max(7, (last - today).days), paths=0, pay=pay, txs=txs, accounts=accounts, balances=balances, last_booked=last_booked,
                               roles=roles, schedules=schedules, items_store=items_store, occ_store=occ_store, reserve_store=reserve_store, goal_store=goal_store, pairs=pairs,
-                              buffer_cents=buffer_cents, auto=auto, holidays=holidays, stale_days=stale_days, env=env, transport=transport)
+                              buffer_cents=buffer_cents, auto=auto, holidays=holidays, stale_days=stale_days, attr=attr, env=env, transport=transport)
     base = built["params"]
     pool_ids = {q["id"] for q in base["pools"]}
     listed = built["listed"]
