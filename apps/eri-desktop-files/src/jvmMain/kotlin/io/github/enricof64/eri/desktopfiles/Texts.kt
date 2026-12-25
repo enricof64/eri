@@ -14,13 +14,13 @@ class PresetTexts(
 class MacTexts(
     val title: String, val subtitle: String, val serverAddress: String, val filesAddress: String, val token: String,
     val connect: String, val demo: String, val notConfigured: String, val signOut: String, val leaveDemo: String,
-    val files: String, val folders: String,
+    val files: String, val folders: String, val filed: String,
     val foldersTitle: String, val foldersIntro: String, val noFolders: String, val addFolder: String, val space: String, val chooseFolder: String,
     val caFile: String, val needsDeviceToken: String,
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String, val presets: PresetTexts,
+    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -28,7 +28,7 @@ class MacTexts(
         val ENGLISH = MacTexts(
             "ERI Files", "Your files on your own server, and the folders of this Mac kept in step with it.",
             "Server address", "Files address (only if it differs)", "Token", "Connect", "Try the demo with invented files",
-            "This account has no usable files address.", "Sign out", "Leave the demo", "Files", "Folders",
+            "This account has no usable files address.", "Sign out", "Leave the demo", "Files", "Folders", "Filed",
             "Folders on this Mac", "A folder here and a space on the server stay the same: what you save appears there, what is saved there appears here. Nothing is deleted on a guess.",
             "No folder is kept in step yet.", "Keep a folder in step", "Space", "Choose the folder",
             "Certificate authority file (PEM), only for a server with a private certificate",
@@ -62,12 +62,22 @@ class MacTexts(
                     PresetRefusal.SERVER to "The server could not be reached or refused. Nothing was changed.",
                 ),
             ),
+            NoticeTexts(
+                "Filed for you", "What the filing assistant moved out of your folders, newest first. One tap puts a file back.",
+                "Nothing has been filed yet.", "The filing assistant is not turned on on this server.",
+                "This list needs your ERI sign-in (not a device token).", "The list could not be loaded. It is tried again in a moment.",
+                "Undo", "Put back", "You moved it yourself since: it was left where it is.", "This cannot be put back.", "It could not be put back. Nothing was changed.",
+                "Refresh", "a file", "Filed by ERI: %1 -> %2", "to",
+                mapOf("done" to "Done", "undone" to "Put back", "failed" to "Failed", "unknown" to "Checking", "planned" to "Under way"),
+                mapOf("rule" to "one of your rules", "habit" to "your habit", "name" to "its name", "content" to "its content"),
+                mapOf("mkdir" to "Folder made", "rename" to "Renamed", "move" to "Moved", "save" to "Saved", "copy_delete" to "Moved"),
+            ),
         )
 
         val ITALIAN = MacTexts(
             "ERI Files", "I tuoi file sul tuo server, e le cartelle di questo Mac tenute allineate.",
             "Indirizzo del server", "Indirizzo dei file (solo se diverso)", "Token", "Collega", "Prova la demo con file inventati",
-            "Questo account non ha un indirizzo dei file utilizzabile.", "Esci", "Esci dalla demo", "File", "Cartelle",
+            "Questo account non ha un indirizzo dei file utilizzabile.", "Esci", "Esci dalla demo", "File", "Cartelle", "Smistati",
             "Cartelle su questo Mac", "Una cartella qui e uno spazio sul server restano uguali: ciò che salvi compare di là, ciò che si salva di là compare qui. Niente si cancella a sentimento.",
             "Nessuna cartella è ancora allineata.", "Allinea una cartella", "Spazio", "Scegli la cartella",
             "File dell'autorità di certificazione (PEM), solo per un server con certificato privato",
@@ -100,6 +110,16 @@ class MacTexts(
                     PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Un'altra cartella allineata ne copre già una parte, o è al suo interno. Ferma prima quella.",
                     PresetRefusal.SERVER to "Il server non è raggiungibile o ha rifiutato. Non è stato cambiato nulla.",
                 ),
+            ),
+            NoticeTexts(
+                "Smistati per te", "Ciò che l'assistente ha spostato fuori dalle tue cartelle, dal più recente. Un tocco rimette a posto un file.",
+                "Non è stato ancora smistato nulla.", "L'assistente di archiviazione non è attivo su questo server.",
+                "Questo elenco richiede il tuo accesso ERI (non un token del dispositivo).", "Non è stato possibile caricare l'elenco. Si riprova fra poco.",
+                "Annulla", "Rimesso a posto", "Nel frattempo l'hai spostato tu: è rimasto dove sta.", "Questo non si può rimettere a posto.", "Non è stato possibile rimetterlo a posto. Non è cambiato nulla.",
+                "Aggiorna", "un file", "Archiviato da ERI: %1 -> %2", "in",
+                mapOf("done" to "Fatto", "undone" to "Rimesso a posto", "failed" to "Non riuscito", "unknown" to "In verifica", "planned" to "In corso"),
+                mapOf("rule" to "una tua regola", "habit" to "la tua abitudine", "name" to "il nome", "content" to "il contenuto"),
+                mapOf("mkdir" to "Cartella creata", "rename" to "Rinominato", "move" to "Spostato", "save" to "Salvato", "copy_delete" to "Spostato"),
             ),
         )
     }
