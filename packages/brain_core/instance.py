@@ -462,8 +462,8 @@ def stt_prompt(vals: Mapping[str, Any], registry: Optional[Mapping[str, Any]] = 
     either way. A name Whisper really
     gets wrong can still go in `stt_vocabulary`.
 
-    Stdlib only, on purpose: brain-assist copies this single file into its
-    image (it does not ship the rest of brain_core)."""
+    Stdlib only, on purpose: brain-assist copies this file, with assistant_name.py (the name validator it imports), into
+    its image (it does not ship the rest of brain_core)."""
     if not vals.get("stt_hints", True):
         return ""
     custom = (vals.get("stt_prompt") or "").strip()
