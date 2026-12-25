@@ -21,6 +21,9 @@ export function assistantName() {
   return pending;
 }
 
+/** Forget the cached name (after the person renamed their assistant). */
+export function resetAssistantName() { pending = null; }
+
 // Model-facing text is English (rule of 2026-10-29). The language the model
 // answers in is decided by the page's locale (`lang`, from i18n.js), never by
 // the language the prompt is written in.
