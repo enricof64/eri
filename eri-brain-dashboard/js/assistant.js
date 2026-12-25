@@ -11,11 +11,33 @@ export const DEFAULT_ASSISTANT_NAME = 'ERI';
 
 let pending = null;
 
+/**
+ * Render-side hygiene of a name coming from the server (per user, else the
+ * instance, else ERI; the server already validates it). The value is untrusted:
+ * control, format and bidi characters are dropped, spaces collapsed, length
+ * capped; nothing usable left means the product default.
+ */
+export function cleanName(raw) {
+  const s = String(raw ?? '').normalize('NFC')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return s || DEFAULT_ASSISTANT_NAME;
+}
+
+/**
+ * The name for display next to text in another direction: wrapped in
+ * first-strong isolate / pop (U+2068 ... U+2069) so an Arabic or Hebrew name
+ * cannot reorder the surrounding sentence, nor the other way round. Use for
+ * rendering only: search, comparisons and prompts take the plain name.
+ */
+export function isolateName(name) {
+  return `\u2068${name}\u2069`;
+}
+
 export function assistantName() {
   if (!pending) {
     pending = fetch('/assist/v1/me', { headers: { Accept: 'application/json' } })
       .then(r => (r.ok ? r.json() : {}))
-      .then(d => String(d?.assistant_name || '').trim().slice(0, 40) || DEFAULT_ASSISTANT_NAME)
+      .then(d => cleanName(d?.assistant_name))
       .catch(() => DEFAULT_ASSISTANT_NAME);
   }
   return pending;

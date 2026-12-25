@@ -767,7 +767,7 @@ renderNavs();
 // dock must not weigh on startup for people who never open it.
 import('./dock.js').then(m => m.initDock()).catch(e => console.error('dock:', e));
 // The name on the dock button: the server decides it, not the markup.
-import('./assistant.js').then(m => m.assistantName()).then(name => {
+import('./assistant.js').then(m => m.assistantName().then(name => m.isolateName(name))).then(name => {
   const el = document.getElementById('dock-btn-name');
   if (el) el.textContent = name;
 }).catch(() => {});
