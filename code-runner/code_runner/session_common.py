@@ -153,6 +153,24 @@ def summarize_args(tool: str, args: Optional[Dict[str, Any]]) -> str:
     return _clip(a.get("path") or a.get("file_path") or "", ARGS_CHARS)
 
 
+FULL_COMMAND_CHARS = 4000
+_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+
+
+def full_command(tool: str, args: Optional[Dict[str, Any]]) -> str:
+    """The text of an approval CARD for a command: the WHOLE command (up to FULL_COMMAND_CHARS, newlines kept), with control and
+    invisible characters made visible (`\\x1b`), so nothing can hide behind a clip or a terminal trick. Other tools keep the
+    short summary. The tail of a long command is exactly where a payload would sit."""
+    a = args or {}
+    if tool not in ("bash", "host_exec"):
+        return summarize_args(tool, a)
+    text = str(a.get("command") or "")
+    text = _CTRL.sub(lambda m: f"\\u{ord(m.group()):04x}", text).strip()
+    if len(text) > FULL_COMMAND_CHARS:
+        text = text[:FULL_COMMAND_CHARS] + f"\n... ({len(text) - FULL_COMMAND_CHARS} more characters not shown / caratteri non mostrati: refuse if you cannot read it all / rifiuta se non riesci a leggerlo tutto)"
+    return text
+
+
 _CLEANUP_PROGS = {"rm", "rmdir", "unlink", "shred"}
 
 

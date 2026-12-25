@@ -211,7 +211,7 @@ fun NoteEditorContent(
                             menu = false; onTogglePreview()
                         }
                         if (onAskEri != null) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.ask_eri, assistantName)) },
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.ask_eri, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))) },
                                 leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
                                 onClick = { menu = false; onAskEri() })
                         }

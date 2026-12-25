@@ -484,3 +484,24 @@ async def scale_balances(request: Any, person: str, balances: Dict[str, Optional
             sh, _ = r.shares(aid, "", today)
             out[aid] = int(round(Fraction(c) * sh.get(person, 0) / BP))
     return out
+
+
+async def household_attr(request: Any, person: str):
+    """The person's part of one movement of a joint account, for the household-share line of the cash-flow plan: `attr(tx) -> (signed cents, source)` or None for an
+    account that is not joint. None as a whole (the caller keeps the assumed 50%) while `FINANCE_BOOKS_ATTRIBUTION` is off, with no joint account, or with the store down."""
+    from . import flags
+    if not flags.attribution():
+        return None
+    try:
+        r = await resolver_for(BooksCtx(request=request), person)
+    except StoreError:
+        return None
+    if r is None:
+        return None
+
+    def attr(t: Any):
+        j = r.joint.get(t.account)
+        if j is None or j.n < 2:
+            return None
+        return r.mine(t.account, t.category, t.day, t.cents), r.shares(t.account, t.category, t.day)[1]
+    return attr

@@ -182,6 +182,7 @@ MCP_READ_VERBS = {
 }
 # servers that return the owner's PRIVATE data (SPEC §83.2)
 PRIVATE_MCP_SERVERS = ("eri-brain", "eri-coding", "agentmemory")
+LOCAL_MCP_SERVERS = ("codegraph",)          # answers from the worktree itself: no third-party text
 MCP_WRITE_ACTIONS = ("install", "auth-start", "auth-complete")
 # gateway actions that only look around (safe to allow); anything else without
 # a tool name is a phone tap (fail closed)
@@ -432,6 +433,17 @@ class Policy:
             return False
         srv = self._mcp_server(tool, args or {})
         return bool(srv) and (srv in PRIVATE_MCP_SERVERS or srv not in MCP_SERVERS)
+
+    def reaches_web(self, tool: str, args: Optional[Dict[str, Any]]) -> bool:
+        """The call pulls text from OUTSIDE (the web, or an MCP server that is neither private nor local: its answer is written
+        by third parties, so it can carry an injection). Used to keep such tools away from a Full-auto session that also holds
+        the server's own tools."""
+        if tool in EGRESS_TOOLS:
+            return True
+        if not self._is_mcp(tool):
+            return False
+        srv = self._mcp_server(tool, args or {})
+        return bool(srv) and srv not in PRIVATE_MCP_SERVERS and srv not in LOCAL_MCP_SERVERS
 
     def _exfil_guard(self, tool: str, d: Decision, args: Optional[Dict[str, Any]] = None) -> Decision:
         """After a private read: outbound requests that can carry data ask.

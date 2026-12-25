@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -286,7 +287,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     )
     val voiceSession = voiceHost?.session?.collectAsState()?.value
     val voiceProblem = voiceHost?.problem?.collectAsState()?.value
-    val micDenied = stringResource(Res.string.voice_mic_denied)
+    val micDenied = stringResource(Res.string.voice_mic_denied, assistantLabel())
     val toast = rememberToaster()
     LaunchedEffect(voiceProblem) { if (voiceProblem != null) { toast(micDenied); voiceHost?.problemShown() } }
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }

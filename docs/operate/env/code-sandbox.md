@@ -16,6 +16,7 @@ The runner starts the coding sandboxes through the restricted Docker proxy and t
 | `CODE_SANDBOX_CPUS` | `6` | CPU limit of each coding sandbox (decimal, as accepted by `docker run --cpus`). Compose passes the same value to the runner and, as `DOCKER_PROXY_MAX_CPUS`, to the proxy, so the proxy never refuses what the runner asks for. Pairs with `CODE_SANDBOX_MEM`. |
 | `CODE_HOSTD_KEY` | unset: mutating host operations are refused | Shared signing key (hex, at least 32 bytes, for example the output of `openssl rand -hex 32`) used to sign the phone approval of host writes and host commands. Set the same value on `code-runner` and `code-hostd` and nowhere else. |
 | `CODE_HOSTD_KEY_FILE` | unset | Alternative to `CODE_HOSTD_KEY`: path of a file holding the key. Read only when `CODE_HOSTD_KEY` is empty. The file must be a regular file, not a symlink, with no group or other permissions (mode 600). Otherwise the key counts as missing. |
+| `CODE_HOST_READ_ROOTS` | unset: only the read denylist applies | Comma-separated absolute paths; set the same value on `code-runner` and `code-hostd` (hostd reads the files). When set, `host_read`, `host_ls` and read-only server commands may read only below these roots without the owner's approval; any other path (a file nobody has listed yet) asks. The denylist still applies inside the roots. |
 | `CODE_HOST_OWNERS` | unset: only administrators and the full-access owner | Comma-separated list of people (case-insensitive) who may use the server's tools from ERI Code at all, whatever the project, grant or defaults say. Unset or empty does not mean everybody: only an administrator (decided by brain-assist from its own roles) or the full-access owner is allowed, and a session without a valid policy gets no server tools. Set it on `code-runner`. |
 | `ERI_PY_WORK` | `/work` | Inside the Python sandbox: the working folder that holds `inputs/`. The runner sets it to `/work` for each launch; do not change it. |
 | `ERI_PY_OUT` | `/tmp/eri-py` | Inside the Python sandbox: where generated figures and output files are written. Nothing in the runner sets it, so the default always applies; tests override it. |
@@ -34,6 +35,37 @@ The proxy is the only holder of the Docker socket for these features and allows 
 | `ERI_PLATFORMS_FILE` | unset: `platforms.json` shipped in the image | Path of a JSON file of host platform profiles (forbidden bind paths and read-deny trees) that replaces the built-in one. Read by `code-runner` and `code-docker-proxy`, together with `ERI_HOST_PLATFORM`, which selects the profile. |
 
 Keep `DOCKER_PROXY_MAX_CPUS` and `DOCKER_PROXY_MAX_PIDS` at or above what the caller requests, otherwise the sandbox is refused at creation. These are limits that protect the host, so do not raise them past what a sandbox really needs. `ERI_PLATFORMS_FILE` is a security control: it lists the host paths sandboxes must never see. A custom file can only weaken the defaults, so mount it read-only and prefer the shipped file. If neither the override nor the bundled file is found, the service fails at start with `platform profiles not found`.
+
+## code-gateway
+
+The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gateway` service.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_GATEWAY_KEY` | unset: the gateway reports not configured and refuses every tunnel | Signing key for session tokens (hex, at least 32 bytes). Different from `CODE_EGRESS_KEY` on purpose. Set the same value on the gateway and, once supported, on `code-runner`, and nowhere else. |
+| `CODE_GATEWAY_KEY_FILE` | unset | Alternative to the key: path of a file holding it. Read only when `CODE_GATEWAY_KEY` is empty. |
+| `CODE_GATEWAY_ALLOW` | empty | Comma-separated extra hosts: `docs.example.org` (exact) or `*.cdn.example.net` (subdomains only). Entries under paste, file-sharing, object-storage, static-hosting or chat domains, IPs and one-label wildcards are rejected and logged. |
+| `CODE_GATEWAY_NO_DEFAULTS` | unset | `1` drops the built-in list (git forge, package registries, documentation, model hub): only `CODE_GATEWAY_ALLOW` applies. |
+| `CODE_GATEWAY_PORTS` | `443` | Comma-separated destination ports a tunnel may use. |
+| `CODE_GATEWAY_BIND` | `0.0.0.0` | Address the proxy and the DNS forwarder listen on inside the container. |
+| `CODE_GATEWAY_PORT` | `3128` | TCP port of the proxy (and of `/health`). |
+| `CODE_GATEWAY_DNS_PORT` | `53` | UDP port of the DNS forwarder; `0` turns it off. Port 53 as an unprivileged user needs the sysctl the compose file sets. |
+| `CODE_GATEWAY_ALERT_UP_MB` | `50` | Upload volume per session after which an `alert` is logged (once). |
+| `CODE_GATEWAY_MAX_UP_MB` | `200` | Hard cap of upload per session: the tunnels are cut and new ones refused. |
+| `CODE_GATEWAY_DENY_BURST` | `20` | Denied requests within a minute that raise a `deny_burst` alert. |
+| `CODE_GATEWAY_MAX_CONNS` | `64` | Open tunnels per session. |
+| `CODE_GATEWAY_IDLE_S` | `120` | Seconds without data after which a tunnel is closed. |
+| `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
+| `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |
+| `CODE_GATEWAY_IP` | `172.29.240.2` | Fixed address of the gateway on that network (read by compose); the sandboxes will use it as their DNS server. | <!-- privacy-guard: allow (example default) -->
+## Host facts (code-hostd)
+
+A typed, read-only tool set for sessions that need to know about the server ([design](../../dev/eri-code-host-facts.md)). Set on `code-hostd`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_HOST_FACTS` | unset: the broker answers «not enabled» | `1` enables the fixed operations: container status, listening ports, folder listings, size and mode of a path, free disk space. No file contents, no environment, no command lines. |
+| `CODE_FACTS_ROOTS` | unset: path operations refuse everything | Comma-separated absolute folders (on the server) under which listings and stats are allowed, after resolving links. Secret-bearing names are omitted from listings whatever the folder. |
 
 ## attachment gate
 

@@ -602,6 +602,22 @@ impl Engine {
         Ok(Refresh::Ok)
     }
 
+    /// `id` and everything below it in `known`.
+    fn known_subtree(known: &BTreeMap<Rid, RItem>, id: &Rid) -> Vec<Rid> {
+        let mut gone = vec![id.clone()];
+        let mut i = 0;
+        while i < gone.len() {
+            let cur = gone[i].clone();
+            for (k, v) in known {
+                if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
+                    gone.push(k.clone());
+                }
+            }
+            i += 1;
+        }
+        gone
+    }
+
     fn apply_touched(
         &mut self,
         cx: &mut Cx,
@@ -612,29 +628,27 @@ impl Engine {
         let mut known: BTreeMap<Rid, RItem> = self.st.remote.clone();
         let root = self.st.root.clone();
         let mut seen = BTreeSet::new();
+        // folders met on the way up that are above or beside the synced folder (so a busy space is not stat-ed twice)
+        let mut outside: BTreeSet<Rid> = BTreeSet::new();
         for id in touched {
             if !seen.insert(id.clone()) {
                 continue;
             }
             match cx.tr.stat(id)? {
                 None => {
-                    // gone: it and everything below it
-                    let mut gone = vec![id.clone()];
-                    let mut i = 0;
-                    while i < gone.len() {
-                        let cur = gone[i].clone();
-                        for (k, v) in &known {
-                            if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
-                                gone.push(k.clone());
-                            }
-                        }
-                        i += 1;
+                    if root.as_ref() == Some(id) {
+                        // the folder this client syncs is gone: that ends the sync (nothing is deleted here for it)
+                        return Err(TErr::NotFound);
                     }
-                    for g in gone {
+                    // gone: it and everything below it
+                    for g in Self::known_subtree(&known, id) {
                         if known.remove(&g).is_some() {
                             d.push(Delta::RemoteDel(g));
                         }
                     }
+                }
+                Some(it) if root.as_ref() == Some(id) && it.parent.is_some() => {
+                    // the folder this client syncs, inside a larger space: where it stands is not our business
                 }
                 Some(it) => {
                     // ancestors first
@@ -642,8 +656,12 @@ impl Engine {
                     let mut cur = it.parent.clone();
                     let mut ok = true;
                     for _ in 0..4096 {
-                        match cur {
-                            Some(p) if Some(&p) != root.as_ref() && !known.contains_key(&p) => {
+                        match cur.clone() {
+                            Some(p)
+                                if Some(&p) != root.as_ref()
+                                    && !known.contains_key(&p)
+                                    && !outside.contains(&p) =>
+                            {
                                 match cx.tr.stat(&p)? {
                                     Some(pi) => {
                                         cur = pi.parent.clone();
@@ -659,6 +677,26 @@ impl Engine {
                         }
                     }
                     if !ok {
+                        continue;
+                    }
+                    // The chain ran out above the folder without meeting it: the item is OUTSIDE the synced folder (this
+                    // client syncs a folder inside a space). One we knew has LEFT: it still exists, elsewhere, so it is
+                    // marked as left (not a deletion for the mass-delete guard); one we never knew is none of our business.
+                    if root.as_ref().is_some_and(|r| *r != it.id)
+                        && cur.as_ref().is_none_or(|p| outside.contains(p))
+                    {
+                        outside.extend(chain.iter().map(|c| c.id.clone()));
+                        if it.is_dir {
+                            outside.insert(it.id.clone());
+                        }
+                        for g in Self::known_subtree(&known, &it.id) {
+                            if known.remove(&g).is_some() {
+                                d.push(Delta::RemoteDel(g.clone()));
+                                if self.st.base.contains_key(&g) {
+                                    d.push(Delta::Left(g)); // (what was never here has nothing to protect)
+                                }
+                            }
+                        }
                         continue;
                     }
                     for pi in chain.into_iter().rev() {

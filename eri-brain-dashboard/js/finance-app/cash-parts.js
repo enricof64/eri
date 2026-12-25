@@ -20,7 +20,7 @@ export function tabsHtml(h, current, asOf = '') {
   const when = asOf ? `<span class="fa-muted fa-asof">${escHtml(h.t('finance.cash.as_of', { date: h.f.day(asOf) }))}</span>` : '';
   return `<div class="fa-tabrow"><nav class="fa-tabs" aria-label="${escHtml(h.t('finance.cash.tabs_label'))}">` +
     link('month', h.t('finance.cash.tab.month'), routeHref('flows', 'month')) + link('cash', h.t('finance.cash.tab.cash'), routeHref('flows', 'cash')) +
-    link('flows', h.t('finance.cash.tab.flows'), routeHref('legacy')) + `</nav><span class="fa-tabrow-end">${String(when)}<a class="fa-link" href="${escHtml(routeHref('roles'))}">${escHtml(h.t('finance.app.nav.roles'))}</a></span></div>`;
+    link('flows', h.t('finance.cash.tab.flows'), routeHref('legacy')) + `</nav><span class="fa-tabrow-end">${String(when)}<a class="fa-link" href="${escHtml(routeHref('roles'))}">${escHtml(h.t('finance.app.nav.roles'))}</a> <a class="fa-link" href="${escHtml(routeHref('settings'))}">${escHtml(h.t('finance.app.nav.settings'))}</a></span></div>`;
 }
 
 /** The value of a named field of a form (`checkbox` → boolean), read through the form's own `querySelector` so a fake form drives it in the node tests. */

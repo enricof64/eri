@@ -49,12 +49,12 @@
     <string name="nav_eri">ERI</string>
     <string name="nav_memories">Memories</string>
     <string name="nav_more">More</string>
-    <string name="nav_open_eri">Open ERI</string>
+    <string name="nav_open_eri">Open %1$s</string>
     <string name="nav_profile_settings">Profiles and settings</string>
-    <string name="nav_talk_eri">Talk to ERI</string>
+    <string name="nav_talk_eri">Talk to %1$s</string>
     <string name="notif_all">All</string>
     <string name="notif_all_read">All read</string>
-    <string name="notif_empty">No notifications in the last 90 days.\nThe morning briefing, reminders and ERI messages stay here.</string>
+    <string name="notif_empty">No notifications in the last 90 days.\nThe morning briefing, reminders and %1$s messages stay here.</string>
     <string name="notif_empty_filter">Nothing here with this filter</string>
     <string name="notif_expires_in">%1$s · expires in %2$s</string>
     <string name="notif_load_older">Load older</string>
@@ -62,7 +62,7 @@
     <string name="notif_resume_no_app">ERI Chat is not installed on this device.</string>
     <string name="notif_mark_read">Mark read</string>
     <string name="notif_offline">Server unreachable: showing the latest notifications saved on the phone.</string>
-    <string name="notif_permission_title">ERI asks for permission</string>
+    <string name="notif_permission_title">%1$s asks for permission</string>
     <string name="notif_reply">Reply</string>
     <string name="notif_undelivered">Not delivered</string>
     <string name="notif_unread">Unread</string>
@@ -109,7 +109,7 @@
     <string name="section_news">News</string>
     <string name="section_news_blurb">News from your feeds, filtered</string>
     <string name="section_notifications">Notifications</string>
-    <string name="section_notifications_blurb">ERI alerts and briefs</string>
+    <string name="section_notifications_blurb">%1$s alerts and briefs</string>
     <string name="section_oggi">Today</string>
     <string name="section_oggi_blurb">Your day</string>
     <string name="section_projects">Projects</string>

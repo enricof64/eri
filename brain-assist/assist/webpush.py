@@ -55,6 +55,7 @@ from pydantic import BaseModel, Field
 from . import http, push
 from .auth import Principal, require_principal
 from .errors import ApiError
+from .speaker import speaker_name
 from . import instance as _inst
 
 log = logging.getLogger("brain-assist.webpush")
@@ -66,11 +67,11 @@ router = APIRouter(prefix="/v1/app/webpush")
 KINDS = ("task", "approval", "needs_you", "proposal", "reminder", "briefing", "alert", "message", "test")
 LABEL_KEYS = KINDS + ("generic", "body")
 DEFAULT_LABELS = {
-    "task": "ERI finished a task", "approval": "ERI needs your approval",
+    "task": "{name} finished a task", "approval": "{name} needs your approval",
     "needs_you": "Something needs you", "proposal": "An agent has a proposal",
-    "reminder": "Reminder", "briefing": "Your briefing is ready", "alert": "ERI alert",
-    "message": "New message from ERI", "test": "Notifications are working",
-    "generic": "ERI", "body": "Open ERI to see the details.",
+    "reminder": "Reminder", "briefing": "Your briefing is ready", "alert": "{name} alert",
+    "message": "New message from {name}", "test": "Notifications are working",
+    "generic": "{name}", "body": "Open ERI to see the details.",  # speaker-name:allow (the app)
 }
 # Push services we agree to call (exact host or `.suffix`).
 DEFAULT_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com",
@@ -294,6 +295,7 @@ def web_link(deep_link: Optional[str]) -> str:
 def build_payload(sub: Dict[str, Any], kind: str, link: str, notification_id: Optional[str]) -> bytes:
     labels = sub.get("labels") or {}
     title = labels.get(kind) or DEFAULT_LABELS.get(kind) or labels.get("generic") or DEFAULT_LABELS["generic"]
+    title = title.replace("{name}", speaker_name(sub.get("user_id")))      # speaker voice; «Open ERI» is the app
     body = labels.get("body") or DEFAULT_LABELS["body"]
     d: Dict[str, Any] = {"v": 1, "k": kind, "t": title, "b": body, "u": link}
     if notification_id and _ID_RE.match(str(notification_id)):

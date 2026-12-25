@@ -25,18 +25,19 @@ def registry_config(egress_url: str, token: str) -> Dict[str, str]:
     return {"pip.conf": pip, "npmrc": npm}
 
 
-def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[Dict[str, Any]]:
+def _mcp_config(s: Settings, egress_url: str = "", token: str = "", brain: bool = True) -> Optional[Dict[str, Any]]:
     """The MCP servers of a full-access session (SPEC §83.3). The remote
     servers (eri-brain, eri-coding) are reached ONLY through the egress
     proxy, which adds their bearer itself: the sandbox holds just the
     session's short-lived egress token (the same one models.json carries),
-    never the MCP credential. `codegraph` is a local stdio server of the
+    never the MCP credential. `brain` False: the Brain MCP (personal data) is not written at all, only the Coding MCP.
+    `codegraph` is a local stdio server of the
     sandbox image (same package the host runs): it indexes the workspace."""
     servers: Dict[str, Any] = {}
     base = egress_url[:-3] if egress_url.endswith("/v1") else egress_url
     if base and token:
         for name, url in (("eri-brain", s.mcp_brain_url), ("eri-coding", s.mcp_coding_url)):
-            if url:
+            if url and (brain or name != "eri-brain"):
                 servers[name] = {"url": f"{base}/mcp/{name}",
                                  "headers": {"Authorization": f"Bearer {token}"},
                                  "lifecycle": "lazy", "directTools": True}
