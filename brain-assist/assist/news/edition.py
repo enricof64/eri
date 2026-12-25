@@ -186,7 +186,7 @@ def corner_title(items: List[Dict[str, Any]]) -> str:
 
 
 EDITION_SYSTEM = (
-    "You are ERI and you edit «ERI News», {name}'s personal news bulletin: the «{label}» edition. {framing} "
+    "You are {assistant} and you edit «ERI News», {name}'s personal news bulletin: the «{label}» edition. {framing} "
     "Write like the newsroom of a good TV news programme for an educated reader: neutral, factual, in <<language>> "
     "(even when the sources are in French or English), in plain markdown, between 400 and 700 words. Structure:\n"
     "## Il punto\n2-3 lines of prose on the news marked `apertura`: what matters today.\n"
@@ -206,13 +206,13 @@ CORNER = (
 )
 
 def messages(items: List[Dict[str, Any]], *, name: str, label: str, framing: str,
-             day_line: str, lang: Optional[str] = None) -> List[Dict[str, Any]]:
+             day_line: str, lang: Optional[str] = None, assistant: str = "ERI") -> List[Dict[str, Any]]:
     """Build system and user messages for the edition LLM call."""
     corner_items = [item for item in items if item.get("role") == "corner"]
     corner_heading = corner_title(corner_items)
     corner_str = CORNER.format(title=corner_heading, n=len(corner_items)) if corner_items else ""
 
-    system = localize(EDITION_SYSTEM, lang).format(name=name, label=label, framing=framing, corner=corner_str)
+    system = localize(EDITION_SYSTEM, lang).format(name=name, label=label, framing=framing, corner=corner_str, assistant=assistant)
     user = day_line + "\n" + wrap_untrusted(
         "news chosen for the edition",
         json.dumps(facts(items), ensure_ascii=False, indent=1)

@@ -32,7 +32,7 @@ import build_launcher_icons as bl  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
 KITS = {"files": "eri-files", "finance": "eri-finance", "mail": "eri-mail"}
-BASE = {"files": (0x5F, 0xA8, 0xFF), "finance": (0x3D, 0xDC, 0x97), "mail": (0xFF, 0x7A, 0x8A)}  # own hue each: Files sky blue, Finance emerald, Mail rose
+BASE = {"files": (0xB3, 0xA6, 0xFF), "finance": (0xB3, 0xA6, 0xFF), "mail": (0xB3, 0xA6, 0xFF)}  # the canonical orb lavender (#B3A6FF), same as Brain/Chat/Note/Task: only the glyph differs per app
 TITLE = {"files": "ERI Files", "finance": "ERI Finance", "mail": "ERI Mail"}
 TAGLINE = {"files": ("Every document,", "right where you left it."),
            "finance": ("Your money,", "calmly in focus."),

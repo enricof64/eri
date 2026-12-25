@@ -11,12 +11,13 @@ every consumer shares. The adapter (`websearch.py`) wires the assistant's settin
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Awaitable, Callable, Dict, Iterable, List, Optional, Tuple
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ class SearchError(Exception):
     def __init__(self, kind: str, provider: str = ""):
         super().__init__(f"{provider}:{kind}")
         self.kind, self.provider = kind, provider
+        # (provider, reason) of every chain member that did not answer; reasons are the SKIP_* names
+        self.skipped: List[Tuple[str, str]] = []
 
 
 @dataclass
@@ -146,3 +149,214 @@ class CapTracker:
         names = sorted(set(counts) | set(caps))
         return {"month": month,
                 "providers": {n: {"used": counts.get(n, 0), "cap": caps.get(n, 0)} for n in names}}
+
+
+# ── result cache ────────────────────────────────────────────────────────────
+def cache_key(lang: str, query: str, n: int) -> str:
+    """Identical normalised searches share one key: language + query (whitespace collapsed,
+    lower-cased) + count. A hash, so a stored file never holds the query text."""
+    norm = " ".join((query or "").split()).lower()
+    return hashlib.sha256(f"{(lang or '').strip().lower()}\x00{norm}\x00{int(n)}".encode("utf-8")).hexdigest()[:32]
+
+
+class JsonCacheFile:
+    """The persisted half of the cache: `{key: {"t": epoch, "r": response}}`, one atomic file."""
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def load(self) -> Dict[str, dict]:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def save(self, data: Dict[str, dict]) -> bool:
+        try:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self.path)
+            return True
+        except OSError:
+            return False
+
+
+def _dump(r: SearchResponse) -> dict:
+    return {"results": [dict(x) for x in r.results], "answers": list(r.answers),
+            "infoboxes": [dict(x) for x in r.infoboxes], "provider": r.provider}
+
+
+def _load(d: object) -> Optional[SearchResponse]:
+    if not isinstance(d, dict) or not isinstance(d.get("results"), list) or not d["results"]:
+        return None
+    try:
+        return SearchResponse(results=[{str(k): str(v) for k, v in x.items()} for x in d["results"]],
+                              answers=[str(x) for x in d.get("answers") or []],
+                              infoboxes=[{str(k): str(v) for k, v in x.items()} for x in d.get("infoboxes") or []],
+                              provider=str(d.get("provider") or ""))
+    except (AttributeError, TypeError):
+        return None
+
+
+class ResultCache:
+    """In-memory result cache with a small persisted copy. Only responses WITH results are
+    kept (an empty one is what triggers a fallback; an error is never a response). Bounded:
+    the oldest entries go first. A hit hands out a copy, so callers may edit the rows."""
+
+    def __init__(self, ttl_s: float, file: Optional[JsonCacheFile] = None, max_entries: int = 100,
+                 now_fn: Optional[Callable[[], float]] = None):
+        self.ttl_s, self.file, self.max_entries = float(ttl_s), file, max_entries
+        self.now = now_fn or (lambda: time.time())
+        self.hits = self.misses = 0
+        self._mem: Dict[str, dict] = {}
+        self._loaded = False
+
+    def _ensure(self) -> None:
+        if not self._loaded:
+            self._loaded = True
+            if self.file is not None:
+                self._mem = {k: v for k, v in self.file.load().items()
+                             if isinstance(v, dict) and isinstance(v.get("t"), (int, float))}
+
+    def get(self, key: str) -> Optional[SearchResponse]:
+        if self.ttl_s <= 0:
+            return None
+        self._ensure()
+        e = self._mem.get(key)
+        resp = _load(e.get("r")) if e else None
+        if e is None or resp is None or self.now() - e["t"] > self.ttl_s or e["t"] > self.now() + 60:
+            if e is not None:
+                self._mem.pop(key, None)
+            self.misses += 1
+            return None
+        self.hits += 1
+        return resp
+
+    def put(self, key: str, resp: SearchResponse) -> None:
+        if self.ttl_s <= 0 or not resp.results:
+            return
+        self._ensure()
+        t = self.now()
+        self._mem.pop(key, None)
+        self._mem[key] = {"t": t, "r": _dump(resp)}
+        for k in [k for k, v in self._mem.items() if t - v["t"] > self.ttl_s]:
+            del self._mem[k]
+        while len(self._mem) > self.max_entries:
+            del self._mem[next(iter(self._mem))]
+        if self.file is not None:
+            self.file.save(self._mem)
+
+    def stats(self) -> Dict[str, object]:
+        total = self.hits + self.misses
+        return {"hits": self.hits, "misses": self.misses, "hit_rate": round(self.hits / total, 3) if total else 0.0,
+                "entries": len(self._mem), "ttl_s": int(self.ttl_s)}
+
+
+# ── ordered chain ───────────────────────────────────────────────────────────
+SKIP_CAP, SKIP_NO_KEY, SKIP_DOWN, SKIP_AUTH, SKIP_FAILED, SKIP_TURN = (
+    "cap", "no_key", "down", "auth", "failed", "turn_limit")
+
+Provider = Callable[[str, str, int], Awaitable[SearchResponse]]
+
+
+def parse_chain(raw: str, known: Iterable[str]) -> Tuple[List[str], List[str]]:
+    """`brave,tavily,exa,searxng` -> (names in order, each once; ignored entries)."""
+    names, bad, ok = [], [], set(known)
+    for part in (raw or "").split(","):
+        n = part.strip().lower()
+        if not n or n in names:
+            continue
+        (names if n in ok else bad).append(n if n in ok else n[:30])
+    return names, bad
+
+
+@dataclass
+class ChainState:
+    """In-memory state of the chain: who failed recently and how many calls a turn spent."""
+    down_until: Dict[str, float] = field(default_factory=dict)
+    turn_calls: Dict[str, int] = field(default_factory=dict)
+    warned: set = field(default_factory=set)
+
+    def clear(self) -> None:
+        self.down_until.clear()
+        self.turn_calls.clear()
+        self.warned.clear()
+
+
+@dataclass
+class ChainConfig:
+    names: List[str]
+    caps: Dict[str, int]                       # effective cap per provider, 0/absent = none
+    has_key: Callable[[str], bool]
+    count: Callable[[str], bool]               # True when a call of this provider is counted (hosted ones)
+    down_s: float = 60.0
+    per_turn: int = 3                          # calls beyond the first that one turn may spend
+
+
+async def run_chain(q: str, lang: str, n: int, providers: Dict[str, Provider], cfg: ChainConfig,
+                    tracker: CapTracker, state: ChainState, turn: str = "",
+                    clock: Callable[[], float] = time.monotonic) -> SearchResponse:
+    """Ask the providers in order until one returns results. A provider with no key, at its
+    monthly cap, or that failed in the last `down_s` seconds is skipped (and said so). Every
+    failure moves on, an auth one included. Raises `SearchError` only when nobody answered
+    and at least one provider failed or was skipped; an honest empty answer is returned
+    as such. `SearchError.skipped` names each provider that did not answer and why."""
+    skipped: List[Tuple[str, str]] = []
+    errors: List[SearchError] = []
+    empty: Optional[SearchResponse] = None
+    made = 0
+    for name in cfg.names:
+        if not cfg.has_key(name):
+            skipped.append((name, SKIP_NO_KEY))
+            continue
+        if clock() < state.down_until.get(name, 0.0):
+            skipped.append((name, SKIP_DOWN))
+            continue
+        cap = cfg.caps.get(name, 0)
+        if tracker.reached(name, cap):
+            if (name, tracker.month_fn()) not in state.warned:
+                state.warned.add((name, tracker.month_fn()))
+                log.warning("web_search %s: monthly cap reached (%d), skipped", name, cap)
+            skipped.append((name, SKIP_CAP))
+            continue
+        if made and turn and state.turn_calls.get(turn, 0) >= cfg.per_turn:
+            skipped.append((name, SKIP_TURN))
+            continue
+        if made and turn:
+            if len(state.turn_calls) > 256:
+                state.turn_calls.clear()
+            state.turn_calls[turn] = state.turn_calls.get(turn, 0) + 1
+        made += 1
+        if cfg.count(name):
+            tracker.count(name)
+        try:
+            resp = await providers[name](q, lang, n)
+        except SearchError as e:
+            state.down_until[name] = clock() + cfg.down_s
+            errors.append(e)
+            skipped.append((name, SKIP_AUTH if e.kind == AUTH else SKIP_FAILED))
+            log.warning("web_search chain %s failed: %s", name, e.kind)
+            continue
+        if resp.results:
+            resp.provider = name
+            return resp
+        if empty is None:
+            empty = SearchResponse(provider=name)
+    if empty is not None:
+        return empty
+    reasons = {r for _, r in skipped}
+    if errors:
+        kind, who = errors[-1].kind, errors[-1].provider
+    elif reasons == {SKIP_CAP}:
+        kind, who = CAP, skipped[0][0]
+    elif reasons <= {SKIP_NO_KEY}:
+        kind, who = NO_KEY, skipped[0][0] if skipped else ""
+    else:
+        kind, who = UNAVAILABLE, skipped[0][0]
+    err = SearchError(kind, who)
+    err.skipped = skipped
+    raise err

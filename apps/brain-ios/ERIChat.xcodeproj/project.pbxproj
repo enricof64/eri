@@ -591,7 +591,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ERI Chat connects to your ERI server on your home network.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to your assistant in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
@@ -677,7 +677,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ERI Chat connects to your ERI server on your home network.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to your assistant in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;

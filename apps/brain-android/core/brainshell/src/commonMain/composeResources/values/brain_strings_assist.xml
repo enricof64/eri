@@ -8,7 +8,7 @@
     <string name="assist_goes_with_next">Goes with the next message</string>
     <string name="assist_goes_with_next_voice">Goes with the next question, typed or spoken</string>
     <string name="assist_image_sent">Image sent</string>
-    <string name="assist_intro">Memories, agenda, tasks and contacts. ERI searches your ERI Brain and acts on the phone.</string>
+    <string name="assist_intro">Memories, agenda, tasks and contacts. %1$s searches your ERI Brain and acts on the phone.</string>
     <string name="assist_listening">Listening…</string>
     <string name="assist_listening_again">Still listening…</string>
     <string name="assist_mic_unavailable">Microphone unavailable</string>
@@ -36,12 +36,12 @@
     <string name="assist_t_voice">voice %1$s</string>
     <string name="assist_tap_mic">Tap the microphone to talk</string>
     <string name="assist_thinking">Thinking…</string>
-    <string name="assist_title_error">ERI is unreachable</string>
-    <string name="assist_title_idle">Ask ERI</string>
+    <string name="assist_title_error">%1$s is unreachable</string>
+    <string name="assist_title_idle">Ask %1$s</string>
     <string name="assist_title_speaking">Here is what I found</string>
     <string name="assist_tool_error">error: %1$s</string>
     <string name="assist_tools_used">Tools used (%1$d)</string>
     <string name="assist_typing_reasoning">Thinking it through…</string>
     <string name="assist_typing_search">Searching the memories…</string>
-    <string name="assist_write">Write to ERI…</string>
+    <string name="assist_write">Write to %1$s…</string>
 </resources>

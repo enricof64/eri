@@ -809,6 +809,57 @@ def privacy_check(ws: Workspace) -> None:
         raise GitError("push refused: privacy-guard could not read the commits in time") from None
 
 
+PREVIEW_STAT_LINES = 25
+
+
+def push_preview(ws: Workspace) -> str:
+    """What the push card shows besides the command: a diffstat of the commits the push would send, the privacy-guard verdict and the
+    secret-scanner (gitleaks) verdict when it is installed. Read-only, never raises (a failure is said in the text, the card still
+    asks). Values are never shown: only counts, file names and rule names."""
+    from . import privacy
+    own = os.path.join(_repo_dir(ws), ".git")
+    uid, gid = _owner(own)
+    lines: List[str] = []
+    try:
+        loc, extra = locate(ws)
+        env = {"GIT_OPTIONAL_LOCKS": "0", **extra}
+        r = run(["git", *loc, "log", "--stat=100", "--format=", "--no-color", "HEAD", "--not", "--remotes", "--"],
+                cwd=ws.path, uid=uid, gid=gid, env=env, timeout=60)
+        stat = [x for x in r.stdout.splitlines() if x.strip()]
+        shown = stat[:PREVIEW_STAT_LINES]
+        lines.append("Changes this push would send / Modifiche che il push invierebbe:" if shown else "No new commits to send / Nessun commit nuovo da inviare.")
+        lines += shown
+        if len(stat) > len(shown):
+            lines.append(f"... (+{len(stat) - len(shown)} more lines)")
+        try:
+            p = run(["git", *loc, *privacy.push_log_args()], cwd=ws.path, uid=uid, gid=gid, env=env, timeout=120)
+            privacy.check_patch(p.stdout, privacy_config(ws))
+            lines.append("privacy-guard: clean")
+        except privacy.PrivacyBlocked as e:
+            lines.append("privacy-guard: BLOCKED. " + str(e)[:600])
+        lines.append(_gitleaks_verdict(ws, loc, uid, gid, env))
+    except Exception as e:  # noqa: BLE001 - a preview never stops the question
+        lines.append(f"(preview unavailable: {type(e).__name__})")
+    return "\n".join(lines)
+
+
+def _gitleaks_verdict(ws: Workspace, loc: List[str], uid: Any, gid: Any, env: Dict[str, str]) -> str:
+    import shutil
+    exe = shutil.which("gitleaks")
+    if not exe:
+        return "gitleaks: not installed here / non installato (privacy-guard still scans the push)"
+    try:
+        r = run([exe, "git", "--no-banner", "--redact", "--exit-code", "7", "--log-opts", "HEAD --not --remotes", ws.path],
+                cwd=ws.path, uid=uid, gid=gid, env=env, timeout=120, check=False)
+    except Exception as e:  # noqa: BLE001
+        return f"gitleaks: could not run ({type(e).__name__})"
+    if r.returncode == 0:
+        return "gitleaks: clean"
+    if r.returncode == 7:
+        return "gitleaks: LEAKS FOUND (values not shown)"
+    return f"gitleaks: failed (exit {r.returncode})"
+
+
 def privacy_check_text(ws: Workspace, title: str, body: str) -> None:
     """privacy-guard on a draft PR's title and body (GitError if blocked)."""
     from . import privacy

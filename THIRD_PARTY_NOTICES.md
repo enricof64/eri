@@ -318,6 +318,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `rusqlite` (with `libsqlite3-sys`, bundled SQLite; build time: `cc`, `pkg-config`, `vcpkg`) | MIT (SQLite itself: public domain) | `eri-files-core`: the index of ERI Files, a private SQLite file; `eri-sync-fs`: the sync client's own state database |
 | `rustls` (with `rustls-webpki`, `rustls-pki-types`, `ring`, `untrusted`, `subtle`, `zeroize`; the `ring` provider) | Apache-2.0 OR ISC OR MIT (rustls); ISC (rustls-webpki, untrusted); Apache-2.0 AND ISC (ring) | `eri-sync-fs`: TLS of the sync client (`https://`), no system OpenSSL; `eri-files-sync` tests: the TLS front of the tests |
 | `webpki-roots` | CDLA-Permissive-2.0 | `eri-sync-fs`: the Mozilla root certificates (data) the sync client trusts for `https://` |
+| `jni` 0.21.1 (with `jni-sys`, `cesu8`, `combine`, `thiserror`) | MIT OR Apache-2.0 | `eri-sync-ffi` (feature `jni`): the JNI entry points of the sync library that ERI Archive loads on Android |
 | `rcgen` (with `pem`, `yasna`, `x509-parser` and their dependencies; dev only) | MIT OR Apache-2.0 | `eri-files-sync` tests: a throwaway certificate for the TLS test front; never in a built binary |
 | `blake3` (with `arrayref`, `arrayvec`, `cfg-if`, `constant_time_eq`, `cpufeatures`) | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | `eri-files-core`: content hash of every file; `eri-sync-core`, `eri-sync-fs`: the same hash on the client |
 | `chrono` (with `iana-time-zone`, `num-traits`) | MIT OR Apache-2.0 | `eri-mail-send`: time stamps and send-later arithmetic |

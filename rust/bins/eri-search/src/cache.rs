@@ -70,31 +70,33 @@ pub fn normalise(text: &str) -> String {
     words.join(" ").to_lowercase()
 }
 
-struct Entry {
+struct Entry<T> {
     expires: i64,
-    value: Cached,
+    value: T,
 }
 
-#[derive(Default)]
-struct Inner {
-    map: HashMap<String, Entry>,
+struct Inner<T> {
+    map: HashMap<String, Entry<T>>,
     order: VecDeque<String>,
 }
 
-pub struct Cache {
+pub struct Cache<T: Clone = Cached> {
     max: usize,
-    inner: Mutex<Inner>,
+    inner: Mutex<Inner<T>>,
 }
 
-impl Cache {
-    pub fn new(max: usize) -> Cache {
+impl<T: Clone> Cache<T> {
+    pub fn new(max: usize) -> Cache<T> {
         Cache {
             max: max.max(1),
-            inner: Mutex::new(Inner::default()),
+            inner: Mutex::new(Inner {
+                map: HashMap::new(),
+                order: VecDeque::new(),
+            }),
         }
     }
 
-    pub fn get(&self, key: &str, now: i64) -> Option<Cached> {
+    pub fn get(&self, key: &str, now: i64) -> Option<T> {
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         match g.map.get(key) {
             Some(e) if e.expires > now => Some(e.value.clone()),
@@ -107,7 +109,7 @@ impl Cache {
     }
 
     /// Insert; the oldest entry goes when the bound is reached.
-    pub fn put(&self, key: String, expires: i64, value: Cached) {
+    pub fn put(&self, key: String, expires: i64, value: T) {
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         if g.map
             .insert(key.clone(), Entry { expires, value })

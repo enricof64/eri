@@ -175,7 +175,7 @@ pub async fn gateway_with(toml: &str, env: &[(&str, &str)], allow_loopback: bool
         (true, true) => toml.replacen("[clients]", "[clients]\nallow_cidrs = [\"127.0.0.0/8\"]", 1),
         (true, false) => format!("[clients]\nallow_cidrs = [\"127.0.0.0/8\"]\n{toml}"),
     };
-    let cfg = Config::from_toml(&toml, env).expect("config");
+    let cfg = Config::from_toml(&toml, env).unwrap_or_else(|e| panic!("config: {e}"));
     let (clock, now) = Clock::fixed(T0);
     let app = App::new(Engine::new(cfg, clock).expect("engine"));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -314,5 +314,204 @@ impl Rig {
             px,
             extra,
         )
+    }
+}
+
+/// The gateway with a fetcher that resolves from a table and connects to `target` whatever address it was given (it records them).
+pub struct Dial {
+    pub target: std::net::SocketAddr,
+    pub seen: Mutex<Vec<(std::net::IpAddr, u16)>>,
+}
+
+impl eri_search::http::Dialer for Dial {
+    fn dial<'a>(
+        &'a self,
+        ip: std::net::IpAddr,
+        port: u16,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = std::io::Result<tokio::net::TcpStream>> + Send + 'a>,
+    > {
+        self.seen.lock().unwrap().push((ip, port));
+        Box::pin(async move { tokio::net::TcpStream::connect(self.target).await })
+    }
+}
+
+/// name -> answers, one list per lookup (the last one repeats); counts the lookups.
+pub struct Table {
+    pub answers: Mutex<std::collections::HashMap<String, Vec<Vec<std::net::IpAddr>>>>,
+    pub lookups: AtomicUsize,
+}
+
+impl eri_search::fetch::Resolver for Table {
+    fn resolve<'a>(
+        &'a self,
+        host: &'a str,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = std::io::Result<Vec<std::net::IpAddr>>> + Send + 'a>,
+    > {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        let mut g = self.answers.lock().unwrap();
+        let r = match g.get_mut(host) {
+            Some(v) if v.len() > 1 => Ok(v.remove(0)),
+            Some(v) => Ok(v[0].clone()),
+            None => Err(std::io::Error::other("no such name")),
+        };
+        Box::pin(async move { r })
+    }
+}
+
+pub fn table(rows: &[(&str, Vec<Vec<&str>>)]) -> Arc<Table> {
+    let mut m = std::collections::HashMap::new();
+    for (h, lookups) in rows {
+        m.insert(
+            h.to_string(),
+            lookups
+                .iter()
+                .map(|l| l.iter().map(|a| a.parse().unwrap()).collect())
+                .collect(),
+        );
+    }
+    Arc::new(Table {
+        answers: Mutex::new(m),
+        lookups: AtomicUsize::new(0),
+    })
+}
+
+pub async fn gateway_fetch(
+    toml: &str,
+    env: &[(&str, &str)],
+    target: std::net::SocketAddr,
+    t: Arc<Table>,
+) -> (Gw, Arc<Dial>) {
+    use eri_search::fetch::Fetcher;
+    let toml = format!(
+        "[clients]\nallow_cidrs = [\"127.0.0.0/8\"]\ndefault_rate_per_min = 0\n[server]\ndata_dir = \":memory:\"\n{toml}"
+    );
+    let cfg = Config::from_toml(&toml, env).unwrap_or_else(|e| panic!("config: {e}"));
+    let (clock, now) = Clock::fixed(T0);
+    let dial = Arc::new(Dial {
+        target,
+        seen: Mutex::new(vec![]),
+    });
+    let fetcher = Fetcher::with(
+        cfg.fetch.clone(),
+        clock.clone(),
+        Client::new().with_dialer(dial.clone()),
+        t,
+    );
+    let app = App::with_fetcher(Engine::new(cfg, clock).expect("engine"), fetcher);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let a2 = app.clone();
+    tokio::spawn(async move {
+        let _ =
+            eri_search::server::serve(l, a2, std::future::pending(), Duration::from_secs(1)).await;
+    });
+    (
+        Gw {
+            addr,
+            app,
+            now,
+            client: Client::new(),
+        },
+        dial,
+    )
+}
+
+type PageMap = std::collections::HashMap<String, (u16, Vec<(String, String)>, Vec<u8>)>;
+
+/// A fake web site: path -> (status, headers, body). Records every path asked and every User-Agent and Host seen.
+pub struct Site {
+    pub addr: std::net::SocketAddr,
+    pub pages: Arc<Mutex<PageMap>>,
+    pub paths: Arc<Mutex<Vec<String>>>,
+    pub heads: Arc<Mutex<Vec<String>>>,
+}
+
+impl Site {
+    pub fn page(&self, path: &str, status: u16, headers: &[(&str, &str)], body: &str) {
+        self.pages.lock().unwrap().insert(
+            path.to_string(),
+            (
+                status,
+                headers
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                body.as_bytes().to_vec(),
+            ),
+        );
+    }
+    pub fn html(&self, path: &str, body: &str) {
+        self.page(
+            path,
+            200,
+            &[("content-type", "text/html; charset=utf-8")],
+            body,
+        );
+    }
+    pub fn count(&self, path: &str) -> usize {
+        self.paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|p| *p == path)
+            .count()
+    }
+}
+
+pub async fn site() -> Site {
+    type Pages =
+        Arc<Mutex<std::collections::HashMap<String, (u16, Vec<(String, String)>, Vec<u8>)>>>;
+    #[derive(Clone)]
+    struct S {
+        pages: Pages,
+        paths: Arc<Mutex<Vec<String>>>,
+        heads: Arc<Mutex<Vec<String>>>,
+    }
+    async fn h(State(s): State<S>, req: Request) -> Response {
+        let path = req
+            .uri()
+            .path_and_query()
+            .map(|p| p.to_string())
+            .unwrap_or_default();
+        s.paths.lock().unwrap().push(path.clone());
+        s.heads.lock().unwrap().push(
+            req.headers()
+                .iter()
+                .map(|(k, v)| format!("{}: {}\n", k.as_str(), v.to_str().unwrap_or("")))
+                .collect(),
+        );
+        let page = s.pages.lock().unwrap().get(&path).cloned();
+        match page {
+            Some((st, hs, body)) => {
+                let mut b = Response::builder().status(st);
+                for (k, v) in hs {
+                    b = b.header(k, v);
+                }
+                b.body(Body::from(body)).unwrap()
+            }
+            None => Response::builder()
+                .status(404)
+                .body(Body::from("not found"))
+                .unwrap(),
+        }
+    }
+    let s = S {
+        pages: Arc::new(Mutex::new(Default::default())),
+        paths: Arc::new(Mutex::new(vec![])),
+        heads: Arc::new(Mutex::new(vec![])),
+    };
+    let app = Router::new().fallback(h).with_state(s.clone());
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(l, app).await;
+    });
+    Site {
+        addr,
+        pages: s.pages,
+        paths: s.paths,
+        heads: s.heads,
     }
 }

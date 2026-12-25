@@ -26,8 +26,8 @@
     <string name="sec_agenda_empty">Nothing in the next two weeks.</string>
     <string name="sec_journal_title">Journal</string>
     <string name="settings_web_title">More settings on the web</string>
-    <string name="settings_web_blurb">Notifications, proactive ERI, memory access and linked apps are edited on the web.</string>
-    <string name="settings_web_notifications">Notifications and proactive ERI</string>
+    <string name="settings_web_blurb">Notifications, proactive %1$s, memory access and linked apps are edited on the web.</string>
+    <string name="settings_web_notifications">Notifications and proactive %1$s</string>
     <string name="settings_web_memory">Memory access</string>
     <string name="settings_web_links">Linked apps and accounts</string>
     <string name="settings_web_chat">Chat and models</string>
@@ -84,7 +84,7 @@
     <string name="voice_listening">Listening…</string>
     <string name="voice_hearing">I hear you…</string>
     <string name="voice_thinking">Thinking…</string>
-    <string name="voice_speaking">ERI is speaking</string>
+    <string name="voice_speaking">%1$s is speaking</string>
     <string name="voice_error">Something went wrong. Tap the orb to try again.</string>
     <string name="voice_idle">Say something</string>
     <string name="voice_muted">Microphone off</string>
@@ -92,8 +92,8 @@
     <string name="voice_end">End the conversation</string>
     <string name="voice_mute">Mute the microphone</string>
     <string name="voice_unmute">Turn the microphone on</string>
-    <string name="voice_mic_denied">The microphone is off. Turn it on in Settings to talk to ERI.</string>
-    <string name="voice_hold_hint">Talk to ERI</string>
+    <string name="voice_mic_denied">The microphone is off. Turn it on in Settings to talk to %1$s.</string>
+    <string name="voice_hold_hint">Talk to %1$s</string>
     <string name="mem_text">Text</string>
     <string name="mem_to_review">To review · %1$d</string>
     <string name="mem_review_empty">Nothing to review.</string>
@@ -105,7 +105,7 @@
     <string name="mem_src_document">From the document «%1$s»%2$s</string>
     <string name="mem_page"> p. %1$d</string>
     <string name="mem_src_chat">From a chat</string>
-    <string name="mem_src_chat_eri">From a chat · ERI said it</string>
+    <string name="mem_src_chat_eri">From a chat · %1$s said it</string>
     <string name="mem_src_chat_you">From a chat · you said it</string>
     <string name="mem_src_stated">Said by you</string>
     <string name="mem_src_imported">Imported</string>

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.FinanceSection
 import io.github.enricof64.eri.finance.FinanceStatus
+import io.github.enricof64.eri.finance.supports
 import io.github.enricof64.eri.finance.visibleSections
 import io.github.enricof64.eri.financeui.resources.*
 import io.github.enricof64.eri.shared.profile.InviteParse
@@ -248,7 +249,9 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
             }
         }
     }
-    if (settings) FinanceSettingsScreen(env.appLock) { settings = false }
+    // the page may ask for cards (sync, renew, remove) only where the server says it takes the app's writes; the demo answers them itself
+    val writes = session.demo || ((loaded as? FinanceLoad.Ready)?.data?.supports(io.github.enricof64.eri.finance.FinanceCapability.APP_WRITES) == true)
+    if (settings) FinanceSettingsScreen(env.appLock, session, writes) { settings = false }
     if (about) FinanceAboutDialog(env.version) { about = false }
     }
 }

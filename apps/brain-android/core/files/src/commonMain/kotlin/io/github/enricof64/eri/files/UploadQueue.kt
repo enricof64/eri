@@ -54,6 +54,10 @@ data class UploadJob(
     /** Unix seconds when the commit was first sent: the lookup's `sent`, so an expired answer is told apart from "never applied". */
     val commitSentAtSec: Long? = null,
     val resultItemId: String? = null,
+    /** The server refused the content hash (an older one): the job goes on without it, and the driver does not hash it again. */
+    val hashSkipped: Boolean = false,
+    /** Sessions that ended because the received bytes were not the declared ones (size or hash). Not reset by progress: a file that keeps changing stops. */
+    val mismatches: Int = 0,
 ) {
     val terminal: Boolean get() = state == UploadState.DONE || state == UploadState.CANCELLED
     /** Part of the queue that still has to be settled (a BLOCKED job is waiting for a person, and holds its path). */
@@ -94,6 +98,7 @@ sealed interface UploadEffect {
 
 object UploadMachine {
     const val MAX_ATTEMPTS = 8
+    const val MAX_MISMATCHES = 3
     const val BACKOFF_BASE_MS = 2_000L
     const val BACKOFF_CAP_MS = 15 * 60_000L
 
@@ -140,7 +145,7 @@ object UploadMachine {
                     BlockReason.TOO_LARGE, BlockReason.UNSUPPORTED -> job
                     // quota, sign-in, forbidden, gave up: nothing was stored under the id (the server records an operation only
                     // when it succeeds), so the same request may be sent again
-                    else -> job.copy(state = if (job.uploadId != null) UploadState.UPLOADING else UploadState.QUEUED, blocked = null, attempts = 0, offsetVerified = false, notBeforeMs = e.nowMs)
+                    else -> job.copy(state = if (job.uploadId != null) UploadState.UPLOADING else UploadState.QUEUED, blocked = null, attempts = 0, mismatches = 0, offsetVerified = false, notBeforeMs = e.nowMs)
                 }
             is UploadEvent.Restarted -> when (job.state) {
                 // the answer of a commit may have been lost: ask before doing anything
@@ -213,8 +218,9 @@ object UploadMachine {
                 else retryLater(j, err, nowMs)
             is FilesError.SizeMismatch, is FilesError.HashMismatch -> {
                 // the bytes the server staged are not the bytes we declared: start the session again (bounded)
-                val r = restartSession(j).copy(attempts = j.attempts + 1)
-                if (r.attempts >= MAX_ATTEMPTS) block(r, BlockReason.GAVE_UP, err.code) else r.copy(notBeforeMs = nowMs + backoffMs(r.attempts))
+                val r = restartSession(j).copy(attempts = j.attempts + 1, mismatches = j.mismatches + 1)
+                // a session that opens fine resets `attempts`, so a file that changes under the upload would loop for ever: count these apart
+                if (r.attempts >= MAX_ATTEMPTS || r.mismatches >= MAX_MISMATCHES) block(r, BlockReason.GAVE_UP, err.code) else r.copy(notBeforeMs = nowMs + backoffMs(r.attempts))
             }
             else -> retryLater(j, err, nowMs)
         }

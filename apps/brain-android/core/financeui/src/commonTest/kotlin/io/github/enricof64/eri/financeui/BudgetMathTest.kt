@@ -179,4 +179,39 @@ class BudgetMathTest {
         // nothing loaded yet: a blank subject, never a crash
         assertEquals("", BudgetMath.describe(CashflowEdit.RecurringSet("zzz", "ignore"), io.github.enricof64.eri.finance.CashflowUi()).subject)
     }
+
+    @Test fun theTypedAllocationBecomesOnlyTheTargetsThatChanged() {
+        val a = FinanceDemoCashflow().allocation()
+        // a blank field is unchanged, an equal one is not sent, a changed one goes out in cents
+        assertEquals(listOf("food" to 17_050L), BudgetMath.allocationTargets(a.flexible, mapOf("food" to "170,50", "eat" to "225", "move" to "")))
+        for (bad in listOf("-5", "1.234", "abc", "1e3")) assertNull(BudgetMath.allocationTargets(a.flexible, mapOf("food" to bad)), bad)
+        assertTrue(BudgetMath.allocationTargets(a.flexible, emptyMap())!!.isEmpty())
+        val live = BudgetMath.allocationLive(a, mapOf("food" to "100"))!!
+        assertEquals(a.allocatedCents - 18_000 + 10_000, live.allocatedCents)
+        assertEquals(a.poolCents!! - live.allocatedCents, live.remainderCents)
+        assertEquals(0L, live.overCents)
+        assertEquals(500L, BudgetMath.allocationLive(a, emptyMap())!!.overCents)
+        assertNull(BudgetMath.allocationLive(a.copy(poolCents = null), emptyMap()))
+        assertEquals("120.50", BudgetMath.centsText(12_050)); assertEquals("120", BudgetMath.centsText(12_000)); assertEquals("0.05", BudgetMath.centsText(5))
+    }
+
+    @Test fun theSuggestionOnlyFillsTheFieldsAndFitsThePool() {
+        val a = FinanceDemoCashflow().allocation()
+        val fill = BudgetMath.suggestedFill(a)
+        assertEquals(a.flexible.size, fill.size)
+        assertTrue(fill.values.all { BudgetMath.parseCents(it) != null })
+        assertTrue(fill.values.sumOf { BudgetMath.parseCents(it)!! } <= a.poolCents!!)
+        assertTrue(BudgetMath.suggestedFill(a.copy(poolCents = null)).isEmpty())
+    }
+
+    @Test fun theAllocationEditsAreDescribedForTheConfirmation() {
+        val demo = FinanceDemoCashflow()
+        val ui = io.github.enricof64.eri.finance.CashflowUi(allocation = io.github.enricof64.eri.finance.FinanceLoad.Ready(demo.allocation()))
+        val set = BudgetMath.describe(CashflowEdit.AllocationSet(listOf("food" to 10_000L)), ui)
+        assertEquals("alloc_set", set.kind); assertEquals("1", set.subject); assertEquals(60_500L - 8_000L, set.amountCents)
+        val reduce = BudgetMath.describe(CashflowEdit.AllocationReduce, ui)
+        assertEquals("alloc_reduce", reduce.kind); assertEquals(500L, reduce.amountCents)
+        assertEquals("May 26", BudgetMath.reportMonthLabel("2026-05", months)); assertEquals("x", BudgetMath.reportMonthLabel("x", months))
+        assertNull(BudgetMath.outShare(0, 5)); assertEquals(1f, BudgetMath.outShare(100, 500)); assertEquals(0.5f, BudgetMath.outShare(200, 100))
+    }
 }

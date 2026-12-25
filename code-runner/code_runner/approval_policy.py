@@ -138,10 +138,19 @@ def validate(raw: Any) -> Dict[str, Dict[str, str]]:
     return out
 
 
+# the server categories whose floor holds EVEN for an administrator in Full-auto: reading what the denylist protects, sending
+# data or publishing from the server, and destroying. A prompt-injected page must not be able to turn one tap at the start of a
+# session into a tap-free read, exfiltration or deletion. The rest of `host_*` (exec, write, move, service, data, boot, ...) keeps
+# the Full-auto opt-in. Data (shipped to the clients), not a branch in the code.
+FULL_AUTO_ADMIN_FLOOR = frozenset({A.HOST_PROTECTED_READ, A.HOST_NET_WRITE, A.HOST_DESTRUCTIVE})
+
+
 def _exempt_from_floor(mode: str, category: str, admin: bool) -> bool:
     """The one place the floor does not bind: an ADMINISTRATOR in Full-auto (an explicit opt-in) on the server's own
-    `host_*` categories. Everyone else, every other mode and every other category are floored, defaults included."""
-    return admin and mode == "full_auto" and category.startswith("host_")
+    `host_*` categories, EXCEPT `FULL_AUTO_ADMIN_FLOOR`. Everyone else, every other mode and every other category are
+    floored, defaults included."""
+    return (admin and mode == "full_auto" and category.startswith("host_")
+            and category not in FULL_AUTO_ADMIN_FLOOR)
 
 
 def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
@@ -179,6 +188,7 @@ def shipped() -> Dict[str, Any]:
             "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_non_admin": dict(FLOOR_NON_ADMIN),
             "non_admin_may_auto": sorted(NON_ADMIN_MAY_AUTO), "non_admin_auto_modes": list(NON_ADMIN_AUTO_MODES),
             "allowlist_version": allowlist.VERSION, "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
+            "full_auto_admin_floor": sorted(FULL_AUTO_ADMIN_FLOOR),
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
             "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)},
             "presets": {n: preset_overrides(n) for n in PRESETS}, "preset_default": PRESET_DEFAULT}

@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub struct Events {
     dir: PathBuf,
     counters: PathBuf,
+    holds: PathBuf,
     share_max: u64,
     full: AtomicBool,
 }
@@ -29,16 +30,22 @@ impl Events {
             .recursive(true)
             .mode(0o750)
             .create(&counters)?;
+        let holds = state.join("holds");
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o750)
+            .create(&holds)?;
         Ok(Events {
             dir,
             counters,
+            holds,
             share_max,
             full: AtomicBool::new(false),
         })
     }
 
     pub fn log(&self, id: &str, kind: &str, n: Option<u32>, client: IpAddr, now: i64) {
-        let important = matches!(kind, "download" | "zip" | "unlock_fail");
+        let important = matches!(kind, "download" | "zip" | "unlock_fail" | "report");
         let path = self.dir.join(event::file_name(id));
         let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         // page views stop first; downloads are kept up to twice the cap; nothing stops serving
@@ -82,6 +89,20 @@ impl Events {
         }
     }
 
+    /// When the link was last reported (the gateway's own record: the event log is capped and best effort, this file is not).
+    pub fn hold_load(&self, id: &str) -> Option<i64> {
+        let raw = std::fs::read(self.holds.join(ids::short(id))).ok()?;
+        eri_share_core::hold::parse_stamp(&raw)
+    }
+
+    /// Record a report. `Err` when it could not be written: the caller must not claim the link is held.
+    pub fn hold_store(&self, id: &str, now: i64) -> std::io::Result<()> {
+        let p = self.holds.join(ids::short(id));
+        let tmp = self.holds.join(format!("{}.new", ids::short(id)));
+        std::fs::write(&tmp, now.to_string())?;
+        std::fs::rename(&tmp, &p)
+    }
+
     /// Housekeeping: files of bundles that are gone for 30 days are removed; the total size decides `full`.
     pub fn sweep(&self, bundles: &Path, total_max: u64) {
         let live: std::collections::HashSet<String> = crate::bundle::present(bundles)
@@ -108,7 +129,10 @@ impl Events {
             }
         }
         self.full.store(total >= total_max, Ordering::Relaxed);
-        if let Ok(rd) = std::fs::read_dir(&self.counters) {
+        for d in [&self.counters, &self.holds] {
+            let Ok(rd) = std::fs::read_dir(d) else {
+                continue;
+            };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 let stem = name.strip_suffix(".new").unwrap_or(&name);
