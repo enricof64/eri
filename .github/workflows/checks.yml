@@ -386,6 +386,11 @@ jobs:
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
 
+      # Where the assistant speaks (push, approval cards, auto-replies, reports) it uses the person's
+      # assistant name, not the bare platform name «ERI». Ratchet with a baseline that only shrinks.
+      - name: assistant-name-check
+        run: python3 .github/scripts/assistant-name-check.py
+
       # English-only docs and catalogues: no .it.md twins, no Italian .md outside the
       # allow-list, no Italian string in an English catalogue; the baseline only shrinks.
       - name: docs-language-check

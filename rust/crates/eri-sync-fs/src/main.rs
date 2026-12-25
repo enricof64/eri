@@ -6,6 +6,7 @@
 //!
 //!     eri-sync init   --dir D --url https://host:8795 --space NAME --token-file F | --token-keychain-account A [--token-keychain-service S] [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
 //!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
+//!                                                                        [--folder PATH]   sync only that folder of the space (e.g. "Inbox/Downloads")
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
@@ -21,7 +22,7 @@
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{
     Config, KeychainRef, Place, Session, init, keychain_token, load_config, read_status, rebind,
-    wait,
+    resolve_folder, wait,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -114,7 +115,17 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 ca_file: arg(a, "ca-file"),
                 ignore: ignore_arg(a),
                 settle_secs: arg(a, "settle-secs").and_then(|v| v.parse().ok()),
+                folder: arg(a, "folder"),
+                folder_id: None,
             };
+            let mut c = c;
+            let ca = c
+                .ca_file
+                .as_ref()
+                .map(std::fs::read)
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            resolve_folder(&mut c, ca.as_deref())?;
             init(&p, &c)?;
             let st = if p.external {
                 format!(" --state-dir {}", p.area.display())

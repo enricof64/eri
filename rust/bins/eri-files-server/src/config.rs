@@ -60,6 +60,28 @@ fn parse_over_limit(v: Option<&str>) -> Result<OverLimit, String> {
     }
 }
 
+/// `{"alice":"Alice"}`: plain first names, at most 60 characters, no control characters.
+fn parse_names(v: Option<&str>) -> Result<std::collections::HashMap<String, String>, String> {
+    let Some(t) = v.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(Default::default());
+    };
+    let bad = || "ERI_FILES_SHARE_SHARER_NAMES: expected {\"name\":\"Display name\"}".to_owned();
+    let j: serde_json::Value = serde_json::from_str(t).map_err(|_| bad())?;
+    let mut out = std::collections::HashMap::new();
+    for (k, v) in j.as_object().ok_or_else(bad)? {
+        let n = v.as_str().ok_or_else(bad)?.trim();
+        if n.is_empty()
+            || n.chars().count() > 60
+            || n.chars().any(char::is_control)
+            || eri_share_core::names::has_bidi(n)
+        {
+            return Err(bad());
+        }
+        out.insert(k.clone(), n.to_owned());
+    }
+    Ok(out)
+}
+
 /// `{"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}`: the keys are the sign-in names (scopes).
 fn parse_person_limits(
     v: Option<&str>,
@@ -167,6 +189,10 @@ pub struct Config {
     /// the default: these are policy, set only when the owner of the installation wants them.
     pub share_max_bytes: u64,
     pub share_max_active: u64,
+    /// `ERI_FILES_SHARE_SHOW_SHARER_NAME` (default ON): the public page says "<first name> shared files with you". Off: it stays neutral.
+    pub share_show_name: bool,
+    /// `ERI_FILES_SHARE_SHARER_NAMES`: `{"alice":"Alice"}`, the name shown for a sign-in name (the identity has no display name of its own).
+    pub share_names: std::collections::HashMap<String, String>,
     /// `ERI_FILES_SHARE_RATE_PER_HOUR` (default 120, 0 = no limit): links one person may create per hour. Generous on purpose: it
     /// only stops a loop, never a person.
     pub share_rate_per_hour: u64,
@@ -276,6 +302,11 @@ impl Config {
                 .saturating_mul(1024 * 1024),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 0)?.saturating_mul(1024 * 1024),
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 0)?,
+            share_show_name: parse_flag_default_on(
+                get(src, "ERI_FILES_SHARE_SHOW_SHARER_NAME").as_deref(),
+            )
+            .map_err(|_| "ERI_FILES_SHARE_SHOW_SHARER_NAME: expected 1 or 0".to_owned())?,
+            share_names: parse_names(get(src, "ERI_FILES_SHARE_SHARER_NAMES").as_deref())?,
             share_rate_per_hour: num("ERI_FILES_SHARE_RATE_PER_HOUR", 120)?,
             share_person: parse_person_limits(
                 get(src, "ERI_FILES_SHARE_PERSON_LIMITS").as_deref(),
@@ -345,6 +376,25 @@ impl Config {
                     .map_err(|e| e.to_string())?
                     .clamp(0.0, 1.0),
             },
+        })
+    }
+
+    /// The first name the public page shows for the person who creates a link: the configured display name, else their sign-in name when it
+    /// is a plain first name (letters only), capitalised. `None` (neutral title) when the switch is off or nothing sensible is known.
+    pub fn share_sharer_label(&self, subject: &str) -> Option<String> {
+        if !self.share_show_name {
+            return None;
+        }
+        if let Some(n) = self.share_names.get(subject) {
+            return Some(n.clone());
+        }
+        let plain = (2..=30).contains(&subject.chars().count())
+            && subject.chars().all(|c| c.is_ascii_alphabetic())
+            && subject != "all";
+        plain.then(|| {
+            let mut c = subject.chars();
+            let first = c.next().map(|f| f.to_ascii_uppercase()).unwrap_or_default();
+            format!("{first}{}", c.as_str().to_ascii_lowercase())
         })
     }
 

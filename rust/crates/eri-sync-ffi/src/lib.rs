@@ -57,6 +57,10 @@ pub struct PassConfig {
     /// then recognised by an identity record; `rebind` (the app's decision) accepts a recreated folder.
     #[serde(default)]
     pub state_dir: Option<String>,
+    /// Sync only this folder of the space (its path, `Inbox/Downloads`) instead of the whole space. Read only when the folder is
+    /// set up; the engine then follows the folder by id.
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 fn yes() -> bool {
@@ -124,6 +128,13 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         cur.ca_file = c.ca_file;
         app::save_config(&place.area, &cur).map_err(|e| fail("io", e))?;
     } else {
+        let mut c = c;
+        c.folder = cfg.folder.clone().filter(|f| !f.is_empty());
+        let ca = match &c.ca_file {
+            Some(p) => Some(std::fs::read(p).map_err(|e| fail("bad_config", format!("{p}: {e}")))?),
+            None => None,
+        };
+        app::resolve_folder(&mut c, ca.as_deref()).map_err(|e| fail("bad_config", e))?;
         app::init(&place, &c).map_err(|e| fail("io", e))?;
     }
     let mut s =

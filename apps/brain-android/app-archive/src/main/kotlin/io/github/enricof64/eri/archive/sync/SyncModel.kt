@@ -16,7 +16,19 @@ import kotlinx.serialization.json.Json
 
 /** One folder of the phone paired with one space of ERI Files (spec 1000.8). The token is NOT here: it stays in the profile store. */
 /** [profileId]: the profile whose server the folder is paired with; a switch of the active profile never repoints a folder. */
-data class SyncFolder(val dir: String, val space: String, val device: String, val profileId: String = "")
+data class SyncFolder(
+    val dir: String,
+    val space: String,
+    val device: String,
+    val profileId: String = "",
+    /** The badge of this device and the name of its subfolder under the Downloads area of the space (see [DeviceLabel]). */
+    val label: String = DeviceLabel.DEFAULT,
+    /** Where the engine keeps its own files, in the app's private storage: nothing of ours among the person's downloads. */
+    val stateDir: String = "",
+) {
+    /** The folder of the space this phone sends its downloads to. */
+    val remoteFolder: String get() = DownloadsArea.folderFor(label)
+}
 
 /** What the person chose for the sync folder (spec 1000.2, screen 9). Wi-Fi only is the default; nothing else is on by default. */
 data class SyncSettings(val wifiOnly: Boolean = true, val chargingOnly: Boolean = false)
@@ -36,6 +48,11 @@ object SyncRules {
 
     /** The config text for one pass (docs of `eri_sync.h`). [adopt]: the folder already holds files and they are the person's. */
     fun passConfig(f: SyncFolder, url: String, token: String, adopt: Boolean, caFile: String? = null): String = buildJsonObject {
+        // Owner decision 25/12: this phone only SENDS its downloads (`upload-only`) into `Downloads/<label>`; other devices' downloads
+        // are listed from the server and fetched on tap. Needs the engine of E1 and E6 (a library built before them syncs two-way).
+        put("direction", "upload-only")
+        put("folder", f.remoteFolder)
+        if (f.stateDir.isNotEmpty()) put("state_dir", f.stateDir)
         put("dir", f.dir)
         put("url", url)
         put("space", f.space)
@@ -131,7 +148,7 @@ class SyncRunner(private val engine: SyncEngine) {
 
     fun status(f: SyncFolder): PassResult {
         if (!engine.available) return PassResult(SyncState.NO_ENGINE, false)
-        return PassResult.parse(engine.readStatus(f.dir))
+        return PassResult.parse(engine.readStatus(f.stateDir.ifEmpty { f.dir }))
     }
 }
 

@@ -169,6 +169,11 @@
  "floor_non_admin": {
   "host_unchecked": "ask"
  },
+ "full_auto_admin_floor": [
+  "host_destructive",
+  "host_net_write",
+  "host_protected_read"
+ ],
  "levels": [
   "allow",
   "ask",

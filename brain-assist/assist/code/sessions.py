@@ -178,7 +178,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         res = await approvals.create_custom(
             p, {"channel": "code", "conversation_id": cid}, None, "code", "direct", shown,
             t("label_direct", path=shown), {"session_id": sid, "action": "direct"},
-            t("approval_direct_title", assistant=assistant(), path=shown),
+            t("approval_direct_title", assistant=assistant(p.user_id), path=shown),
             t("approval_direct_body", title=title) + f" ({mins} min)", "eri-code", hold_for=p)
         if res.get("status") not in ("created", "duplicate"):
             update(sid, status="error")

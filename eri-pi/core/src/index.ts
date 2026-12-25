@@ -53,6 +53,7 @@ export { MAX_TTL_S, RemoteApprovals, commandHash, fingerprintOf, frameText, pars
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import "./modules.ts";
 import { installModules } from "./registry.ts";
+import { withUntrustedRule } from "./untrusted.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 import { installSecrets } from "./secrets.ts";
@@ -242,7 +243,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     }
     installContextFit(pi, { env, lang });
     // SPEC §152.2: the same working principles as the runner's sessions
-    pi.on("before_agent_start", (e) => ({ systemPrompt: withCommitTrailers(withWorkingPrompt(e.systemPrompt), o.commitTrailers) }));
+    pi.on("before_agent_start", (e) => ({ systemPrompt: withUntrustedRule(withCommitTrailers(withWorkingPrompt(e.systemPrompt), o.commitTrailers)) }));
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
     const home = env.HOME || env.USERPROFILE || homedir();
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/(?<=.)[\\/]+$/, "");

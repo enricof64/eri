@@ -30,6 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.archive.R
+import io.github.enricof64.eri.archive.sync.DeviceLabel
+import io.github.enricof64.eri.archive.sync.DownloadsArea
 import io.github.enricof64.eri.archive.sync.NativeSync
 import io.github.enricof64.eri.archive.sync.PassResult
 import io.github.enricof64.eri.archive.sync.SyncFolder
@@ -41,6 +43,11 @@ import io.github.enricof64.eri.archive.sync.SyncWorker
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.Space
+import io.github.enricof64.eri.files.FileOp
+import io.github.enricof64.eri.files.OpIds
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -60,7 +67,7 @@ private fun stateText(r: PassResult): Int = when (r.state) {
 
 /** The «Sync folders» block of the home screen: one line with the state, «Sync now», and the way to turn it off. */
 @Composable
-internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit) {
+internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () -> Unit = {}) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val folder = remember(tick) { app.sync.folder() }
@@ -80,6 +87,7 @@ internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit) {
                     Text(stringResource(stateText(it)), style = MaterialTheme.typography.bodyMedium)
                     if (it.kept > 0) Text(stringResource(R.string.sync_kept, it.kept), style = MaterialTheme.typography.bodyMedium)
                 }
+                OutlinedButton(downloads, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.dl_open)) }
                 Button({ SyncWorker.now(ctx, app.sync.settings()); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_now)) }
                 OutlinedButton({ SyncWorker.cancel(ctx); app.sync.remove(); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_remove)) }
                 Text(stringResource(R.string.sync_remove_note), style = MaterialTheme.typography.bodySmall)
@@ -101,6 +109,9 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
     var token by remember { mutableStateOf("") }
     // the space the person tapped: the next step says what the first pass will do with the files already in Download
     var chosen by remember { mutableStateOf<Space?>(null) }
+    var label by remember { mutableStateOf(DeviceLabel.DEFAULT) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     BackHandler { if (chosen != null) chosen = null else back() }
     LaunchedEffect(active?.id) {
         val p = active ?: return@LaunchedEffect
@@ -129,16 +140,31 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
                 fun start(adopt: Boolean) {
                     val settings = SyncSettings(wifiOnly, charging)
                     val device = Build.MODEL.orEmpty().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "phone" }
-                    app.sync.save(SyncFolder(dir, sp.name, device, active!!.id), adopt)
-                    app.sync.saveSettings(settings)
-                    SyncWorker.schedule(ctx, settings)
-                    SyncWorker.now(ctx, settings)
-                    back()
+                    val clean = DeviceLabel.clean(label)
+                    val state = java.io.File(ctx.filesDir, "sync-state/" + sp.name.filter { it.isLetterOrDigit() || it == '-' } + "-" + clean.filter { it.isLetterOrDigit() }).path
+                    val base = FilesEndpoint.resolve(active!!) ?: return
+                    busy = true
+                    scope.launch {
+                        // the folders must exist before the engine looks them up: Downloads, then Downloads/<label> (an existing one is fine)
+                        runCatching {
+                            val b = NativeBackend(base, { token }, app.http)
+                            b.apply(sp.name, listOf(FileOp.Mkdir(OpIds.newId(), DownloadsArea.ROOT)))
+                            b.apply(sp.name, listOf(FileOp.Mkdir(OpIds.newId(), DownloadsArea.folderFor(clean))))
+                        }
+                        app.sync.save(SyncFolder(dir, sp.name, device, active.id, clean, state), adopt)
+                        app.sync.saveSettings(settings)
+                        SyncWorker.schedule(ctx, settings)
+                        SyncWorker.now(ctx, settings)
+                        busy = false
+                        back()
+                    }
                 }
+                OutlinedTextField(label, { label = it.take(24) }, singleLine = true, label = { Text(stringResource(R.string.dl_label)) }, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.dl_label_note), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.sync_confirm_intro, sp.name), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.sync_confirm_count, count, StorageRules.size(bytes)), style = MaterialTheme.typography.titleMedium)
-                Button({ start(true) }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_confirm_send)) }
-                OutlinedButton({ start(false) }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_confirm_keep)) }
+                Button({ start(true) }, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !busy) { Text(stringResource(R.string.sync_confirm_send)) }
+                OutlinedButton({ start(false) }, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !busy) { Text(stringResource(R.string.sync_confirm_keep)) }
                 Text(stringResource(R.string.sync_confirm_keep_note), style = MaterialTheme.typography.bodySmall)
             }
             else -> {

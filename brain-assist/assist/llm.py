@@ -17,6 +17,7 @@ import logging
 
 from . import http, model_sampling, trace, sampling, thinking, thinking_presets, toolcall_text
 from . import voice as _voice
+from . import config as _config
 from .config import settings
 from .errors import ApiError
 from .lang import SERVER_DEFAULT, resolve
@@ -785,17 +786,22 @@ def _voice_ms(sp: Optional[int]) -> str:
 
 
 async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = SERVER_DEFAULT,
-                            mime: str = "audio/wav", timeout: float = 60) -> str:
+                            mime: str = "audio/wav", timeout: float = 60, person: Optional[str] = None) -> str:
     """Transcription of a sentence said to ERI (voice turn, dictation).
 
     Compared with [transcribe]: Italian context for Whisper (`STT_PROMPT`, only
     with `lang=it`: with automatic language it would push toward Italian), direct
     STT with VAD and probabilities if `STT_BASE` is set, voice check
     (Silero, only for short texts) and no invented sentences on
-    noise ("Grazie.", "Grazie a tutti.", see stt_filter)."""
+    noise ("Grazie.", "Grazie a tutti.", see stt_filter).
+
+    `person`: whose turn it is, so the context sentence carries THEIR name for the assistant
+    (`config.stt_prompt_for`); without it, the instance's."""
     s = settings()
     lang = resolve(lang)
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
+    if prompt and person:
+        prompt = _config.stt_prompt_for(person) or prompt
     if s.stt_base:
         out = await _transcribe_speech_direct(audio, filename, lang, mime, prompt, timeout)
         if out is not None:
@@ -808,7 +814,7 @@ async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Opti
 
 
 async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: Optional[str] = SERVER_DEFAULT,
-                             timeout: float = 8) -> str:
+                             timeout: float = 8, person: Optional[str] = None) -> str:
     """A TENTATIVE transcription while the person is still speaking (SPEC
     §91): the same model and Italian context as [transcribe_speech], but one
     request only (no speech evidence, no LiteLLM retry) and the text filter
@@ -816,6 +822,8 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
     s = settings()
     lang = resolve(lang)
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
+    if prompt and person:
+        prompt = _config.stt_prompt_for(person) or prompt
     if s.stt_base:
         data = {"model": s.stt_direct_model, "response_format": "json", "temperature": "0"}
         lang = stt_language(lang)

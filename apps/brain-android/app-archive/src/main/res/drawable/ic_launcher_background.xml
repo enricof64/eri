@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PLACEHOLDER of ERI Archive: the ERI Files orb with an amber tint, so the launcher shows two different apps. Replace with the artwork of design/icons (build_launcher_icons.py) when it exists. -->
+<!-- ERI Archive launcher: the ERI orb v2 palette (scripts/launcher-icons-check.py) with an archive-box glyph of its own. Hand-kept until design/icons/build_launcher_icons.py has an archive option. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     xmlns:tools="http://schemas.android.com/tools"
@@ -17,8 +17,8 @@
     <path android:pathData="M87.047,54a33.047,33.047 0 1,1 -66.094,0a33.047,33.047 0 1,1 66.094,0z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="33.047">
-                <item android:offset="0" android:color="#42FFB454" />
-                <item android:offset="1" android:color="#00FFB454" />
+                <item android:offset="0" android:color="#42B3A6FF" />
+                <item android:offset="1" android:color="#00B3A6FF" />
             </gradient>
         </aapt:attr>
     </path>

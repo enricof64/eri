@@ -208,8 +208,8 @@ class Settings:
     # SPEC §25.22: the server tools are on from the start in every personal
     # session of a person who may turn them on (0 = the §27.9 on-request flow)
     host_default_on: bool = True
-    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-docker-proxy",
-                                             "brain-assist", "llama-swap", "litellm")
+    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-gateway",
+                                             "code-docker-proxy", "brain-assist", "llama-swap", "litellm")
     # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
     # in it (mounted at the same path in the runner); the age of an
     # «abbandonato» fork; the wait after the last activity before a git-only
@@ -381,7 +381,7 @@ class Settings:
             known_hosts=tuple(x.strip().lower() for x in e.get("CODE_KNOWN_HOSTS", "").split(",") if x.strip()),
             exfil_download_hosts=netguard.parse_hosts(e.get("CODE_EXFIL_DOWNLOAD_HOSTS")),
             protected_containers=tuple(x.strip() for x in e.get(
-                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-docker-proxy,brain-assist,"
+                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-gateway,code-docker-proxy,brain-assist,"
                 "llama-swap,litellm").split(",") if x.strip()),
             forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
                                     if x.strip().startswith("/")),
