@@ -216,9 +216,12 @@ Decided by the owner on 2026-12-25. They replace the recommendations that stood 
 
 Still open:
 
-6. The SMB library for A5 is delegated to the build: a short spike first (smbj, Apache-2.0, SMB2/3; jcifs-ng, LGPL-2.1, as the
-   fallback; never an SMB1-only library), checking maintenance, licence fit inside an MPL-2.0 APK, transitive crypto dependencies
-   for the Gradle verification metadata, SMB3 signing and encryption, and minSdk. The lean is recorded here when the spike is done.
+6. **SMB library for A5: lean smbj** (spike of 25/12, Maven metadata and POMs read; nothing built yet). smbj 0.15.0 (released 2026-08-21, 28
+   releases), Apache-2.0, SMB 2.0.2 to 3.1.1 only (no SMB1), signing and SMB3 encryption in the library. Runtime dependencies to put in
+   the Gradle verification metadata: `bcprov-jdk18on` (MIT, the SMB3 crypto), `slf4j-api` (MIT), `mbassador` (MIT), `asn-one`
+   (Apache-2.0). Licence fits inside an MPL-2.0 APK. To check in the A5 slice, with a real device: the minSdk (Java 8 bytecode, the
+   Android keystore's provider conflict with BouncyCastle) and the APK size cost of BouncyCastle. Fallback: jcifs-ng (LGPL-2.1), never an
+   SMB1-only jcifs.
 
 ### 1000.11 Tests and what is verified
 
