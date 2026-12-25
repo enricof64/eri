@@ -80,6 +80,8 @@ NATURAL = {
     "finance_sync_now", "finance_split_write",
     "finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set",
     "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write", "finance_cashflow_write",
+    "cashflow_spendable", "cashflow_forecast", "cashflow_upcoming", "cashflow_reserves", "cashflow_year", "cashflow_regularity", "cashflow_allocation",
+    "cashflow_alerts",
 }
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {
