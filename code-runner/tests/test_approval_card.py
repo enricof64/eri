@@ -32,8 +32,8 @@ def test_other_tools_keep_the_short_summary():
 
 
 def test_the_host_card_marks_hidden_characters():
-    pv = hostops.approval_preview({"op": "exec", "command": "ls ‮ x"})
-    assert "\\u202e" in pv["args"] and "‮" not in pv["args"]
+    pv = hostops.approval_preview({"op": "exec", "command": "ls \u202e x"})
+    assert "\\u202e" in pv["args"] and "\u202e" not in pv["args"]
 
 
 @requires_git
