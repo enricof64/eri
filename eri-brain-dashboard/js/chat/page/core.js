@@ -3,6 +3,7 @@
  * Shared state of the Chat page: the `S` state object, the module-level handles (root, socket, artifacts panel, timers) with their setters, and small helpers every other page module uses.
  */
 import { t } from '../../i18n.js';
+import { cleanName, isolateName } from '../../assistant.js';
 import { toast } from '../../ui.js';
 import { assist as rawAssist } from '../client.js';
 import { spaceById } from '../../space-state.js';
@@ -172,7 +173,10 @@ export const REATTACH_TRIES = 6;
 export let searchTimer = null;
 export const setSearchTimer = v => { searchTimer = v; };
 
-export const assistantName = () => (S.me && S.me.assistant_name) || t('tab.chat.assistant_fallback');
+/** The caller's own assistant name (`/v1/me`: user > instance > ERI, sanitised); ERI until /v1/me has answered. */
+export const assistantName = () => cleanName(S.me && S.me.assistant_name);
+/** The same name for display, bidi-isolated (never for search or comparisons). */
+export const assistantLabel = () => isolateName(assistantName());
 export const reasoningModel = () => String(CFG().assistReasoningModel || '').trim();
 /**
  * SPEC §123: the reasoning caps of whoever answers the next turn — the picked
@@ -204,7 +208,7 @@ export const turnStyleField = () => ST.turnStyle(styleCaps(), S.style, reasoning
 export const projectById = id => S.projects.find(p => p.id === id) || null;
 const CAT_ICON = c => UI[c === 'chat' ? 'chat' : c] || UI.chat;
 export const currentAgent = () => findAgent(S.agents, S.current?.conv ? S.current.conv.agent_id : S.pendingAgent);
-export const speakerName = () => currentAgent()?.name || assistantName();
+export const speakerName = () => currentAgent()?.name || assistantLabel();
 export const alive = () => root && root.isConnected;
 
 // ── opened from another page (Lavoro's project page) ────────────────────────
