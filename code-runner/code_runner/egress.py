@@ -88,6 +88,7 @@ def cfg() -> Dict[str, Any]:
             "mcp": {"eri-brain": e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
                     "eri-coding": e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/")},
             "mcp_token": read_secret(e.get("CODE_MCP_TOKEN_FILE", "")),
+            "brain_needs_claim": e.get("CODE_EGRESS_BRAIN_REQUIRES_CLAIM", "") in ("1", "true", "yes"),
             "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/"),
             "max_body": max_body_mb * 1024 * 1024,
             "max_image_bytes": max_image_mb * 1024 * 1024,
@@ -350,6 +351,9 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     if not claims.get("mcp"):
         STATS["denied"] += 1
         return _err(403, "egress.mcp", "this session may not use the MCP servers")
+    if server == "eri-brain" and conf["brain_needs_claim"] and not claims.get("brain"):
+        STATS["denied"] += 1
+        return _err(403, "egress.mcp_brain", "this session may not use the Brain MCP")
     base = conf["mcp"].get(server) or ""
     if not base or not conf["mcp_token"]:
         STATS["denied"] += 1
