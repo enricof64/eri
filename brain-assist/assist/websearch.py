@@ -44,8 +44,10 @@ TIMEOUT_S = 10.0
 SEARXNG = "searxng"
 
 # provider -> (env var of the key, or "" when none is needed)
-_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY"}
+_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY",
+              "eri-search": ""}
 PROVIDERS = tuple(_PROVIDERS)
+GATEWAY = "eri-search"   # the ERI Search gateway: a SearXNG-compatible endpoint that applies caps, cache and the chain itself
 
 NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE, CAP = (
     searchcore.NO_KEY, searchcore.AUTH, searchcore.RATE_LIMITED, searchcore.QUOTA, searchcore.UNAVAILABLE,
@@ -82,6 +84,15 @@ def _key(name: str, s: Any) -> str:
     return (getattr(s, var.lower(), "") or "").strip() if var else ""
 
 
+def _ready(name: str, s: Any) -> bool:
+    """The provider has what it needs: a URL (searxng, the gateway) or a key."""
+    if name == SEARXNG:
+        return bool(s.searxng_url)
+    if name == GATEWAY:
+        return bool(getattr(s, "eri_search_url", ""))
+    return bool(_key(name, s))
+
+
 def configured(s: Any = None) -> bool:
     """True when `web_search` can be offered: a known provider with what it needs."""
     from .config import settings
@@ -89,9 +100,7 @@ def configured(s: Any = None) -> bool:
     name = provider_name(s)
     if not name:
         return False
-    if name == SEARXNG:
-        return bool(s.searxng_url)
-    return bool(_key(name, s))
+    return _ready(name, s)
 
 
 def problem(s: Any = None) -> str:
@@ -104,7 +113,9 @@ def problem(s: Any = None) -> str:
         return f"unknown provider '{raw[:30]}' (use one of: {', '.join(PROVIDERS)})"
     name = provider_name(s)
     if name and not configured(s):
-        return "SEARXNG_URL is empty" if name == SEARXNG else f"{_PROVIDERS[name]} is empty"
+        if name in (SEARXNG, GATEWAY):
+            return "SEARXNG_URL is empty" if name == SEARXNG else "ERI_SEARCH_URL is empty"
+        return f"{_PROVIDERS[name]} is empty"
     return ""
 
 
@@ -243,7 +254,33 @@ async def _exa(q: str, lang: str, n: int, s: Any) -> SearchResponse:
     return SearchResponse(results=rows[:n])
 
 
-_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa}
+async def _gateway(q: str, lang: str, n: int, s: Any) -> SearchResponse:
+    """ERI Search: one call; the gateway picks the provider, keeps the caps and answers repeated queries from its cache.
+    The answer has the SearXNG shape. The token (when there is one) goes in a header only."""
+    params: Dict[str, Any] = {"q": q, "format": "json"}
+    if re.fullmatch(r"[a-z]{2}", lang or ""):
+        params["language"] = lang
+    headers = {"Authorization": f"Bearer {s.eri_search_token}"} if getattr(s, "eri_search_token", "") else {}
+    r = await _send(GATEWAY, "GET", f"{s.eri_search_url}/search", params=params, headers=headers)
+    if r.status_code in (401, 403):
+        raise SearchError(AUTH, GATEWAY)
+    if r.status_code == 429:
+        raise SearchError(RATE_LIMITED, GATEWAY)
+    if r.status_code == 503:   # no_provider_available: every provider of the gateway is capped or down
+        raise SearchError(QUOTA, GATEWAY)
+    if r.status_code >= 400:
+        raise SearchError(UNAVAILABLE, GATEWAY)
+    d = _json(r, GATEWAY)
+    out = SearchResponse()
+    for a in (d.get("answers") or [])[:2]:
+        out.answers.append(a if isinstance(a, str) else str(a.get("answer", "")))
+    for ib in (d.get("infoboxes") or [])[:1]:
+        out.infoboxes.append({"infobox": str(ib.get("infobox", "")), "content": _clip(ib.get("content"))})
+    out.results = _rows(d)[:n]
+    return out
+
+
+_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa, GATEWAY: _gateway}
 
 
 # ── fallback (SPEC §931) ────────────────────────────────────────────────────
@@ -340,7 +377,7 @@ def fallback_chain(s: Any, primary: str) -> List[str]:
         if not n or n in out:
             continue
         why = ("unknown" if n not in _PROVIDERS else "is the primary" if n == primary
-               else "not configured" if not (s.searxng_url if n == SEARXNG else _key(n, s)) else "")
+               else "not configured" if not _ready(n, s) else "")
         if why:
             if n not in _warned:
                 _warned.add(n)
@@ -390,9 +427,7 @@ async def search(query: str, *, language: str = "", n: int = 6,
     name = provider or provider_name(s)
     if not name or name not in _IMPL:
         raise SearchError(NO_KEY, name or "")
-    if name != SEARXNG and not _key(name, s):
-        raise SearchError(NO_KEY, name)
-    if name == SEARXNG and not s.searxng_url:
+    if not _ready(name, s):
         raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]

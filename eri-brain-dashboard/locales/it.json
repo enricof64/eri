@@ -2880,6 +2880,42 @@
       "mailadmin": {
         "title": "Caselle dell'assistente e interruttori della posta",
         "intro": "Si possono scegliere solo le caselle dell'host. Salvare l'elenco chiede una conferma scritta."
+      },
+      "search": {
+        "title": "ERI Search",
+        "intro": "Il gateway di ricerca web: sceglie un fornitore per ogni ricerca, tiene ogni piano gratuito sotto il suo tetto e risponde dalla cache alle ricerche ripetute. Le modifiche valgono dopo un riavvio del gateway.",
+        "policy_label": "Ordine",
+        "policy": {
+          "api_first": "Prima le API a pagamento o gratuite, per ultima la ricerca sul tuo server",
+          "free_first": "Prima la ricerca sul tuo server"
+        },
+        "daily": "Al giorno",
+        "monthly": "Al mese",
+        "cost": "Costo per chiamata",
+        "key_name": "Segreto:",
+        "key_present": "presente",
+        "key_missing": "mancante",
+        "uncapped": "Nessun tetto impostato: questo fornitore non viene interpellato. Imposta un tetto dal pannello del fornitore.",
+        "ceiling": "Tetto di spesa mensile",
+        "cache_entries": "Ricerche in cache",
+        "secrets_note": "Le chiavi non si vedono né si scrivono qui: il server le legge per nome dal suo ambiente.",
+        "save": "Salva",
+        "saved": "Salvato. Vale dopo il riavvio del gateway.",
+        "clear_cache": "Svuota la cache",
+        "cache_cleared": "Cache svuotata.",
+        "restart_needed": "Le modifiche salvate aspettano un riavvio.",
+        "restart": "Riavvia ora",
+        "restarting": "Riavvio il gateway.",
+        "invalid": "Controlla questo campo: {field}",
+        "error": "Il gateway ha rifiutato la richiesta.",
+        "tokens": "Token dei client",
+        "tokens_note": "Un token permette a un altro servizio di usare il gateway. Il valore si vede una volta sola, alla creazione.",
+        "token_name": "Nome (lettere, cifre, - e _)",
+        "token_add": "Crea token",
+        "token_once": "Copialo adesso, non verrà mostrato di nuovo:",
+        "token_revoked": "revocato",
+        "token_calls": "{n} chiamate a pagamento questo mese",
+        "revoke": "Revoca"
       }
     },
     "journal": {
