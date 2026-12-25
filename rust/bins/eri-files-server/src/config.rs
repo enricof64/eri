@@ -156,6 +156,8 @@ pub struct Config {
     pub share_person: std::collections::HashMap<String, PersonLimits>,
     /// The longest total life of a link (creation plus extensions), in seconds: 1 to 90 days, default 90.
     pub share_max_life_secs: i64,
+    /// `ERI_FILES_SHARE_DEFAULT_DAYS` (default 7, never above the ceiling): the life a link gets when its creator does not ask for one.
+    pub share_default_days: i64,
     /// Where the creator is told that somebody else extended a link (best effort): `POST` of a small JSON, optional bearer.
     pub share_notify_url: Option<String>,
     pub share_notify_token: Option<String>,
@@ -260,6 +262,9 @@ impl Config {
             .unwrap_or(MAX_LIFE_DAYS)
             .clamp(1, MAX_LIFE_DAYS)
                 * 86_400,
+            share_default_days: i64::try_from(num("ERI_FILES_SHARE_DEFAULT_DAYS", 7)?)
+                .unwrap_or(7)
+                .clamp(1, MAX_LIFE_DAYS),
             share_notify_url: get(src, "ERI_FILES_SHARE_NOTIFY_URL"),
             share_notify_token: sec("ERI_FILES_SHARE_NOTIFY_TOKEN")?,
             share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 0)?.saturating_mul(1024 * 1024),
