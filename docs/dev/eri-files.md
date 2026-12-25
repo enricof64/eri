@@ -27,7 +27,7 @@ later phase (F3).
 - A **volume** is a direct disk path on **one** filesystem. Never `/mnt/user` (FUSE): there `RENAME_NOREPLACE` and
   reflinks fail, and the server **refuses to start** on a volume that cannot do the no-replace rename.
 - By default the files live on the volume of the archive (an HDD is fine); a space can sit on another volume
-  (`space-add --volume`) or at an explicit directory on the same filesystem (`--dir`).
+  (`space-add --volume`, or later `space-move`) or at an explicit directory on the same filesystem (`--dir`).
 - Versions are reflinks where the filesystem has them (independent inode: an in-place write by a shell or `rsync
   --inplace` never alters a version) and full copies otherwise. Restoring a trashed or versioned file needs the same
   space on the volume as the file itself.
@@ -150,13 +150,63 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 - **Stage 6 is not even queued unless an indexer is configured**, and `nobrain` (a `.nobrain` file in a folder, or an
   item policy) keeps a subtree out of it. The compat root shows the policy as `nc:system-tags` so the ingest in use
   skips it too.
+- **`.eri-*` names are ERI's own control files** (the filing policy `.eri-filing.json`, SPEC §999): ordinary files for sync and
+  WebDAV, but no stage reads, classifies or indexes them, and at the root of a space only whoever manages the space writes them.
 
 ## Commands
 
-`serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
+`serve`, `health`, `space-add`, `space-move` (below), `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
 index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
 (a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `identity-import`, `golden-check`, `gen-corpus`, `eval-classify`. See the
 header of `bins/eri-files-server/src/main.rs`.
+
+### `space-move`: re-home a space on another volume
+
+```
+eri-files space-move --space N --to-volume V [--dry-run] [--verify]
+```
+
+Use: all the bytes of the archive on an array-disk volume while `meta.sqlite` stays on the first (cache) volume. The
+volumes are the ones in `ERI_FILES_VOLUMES`; the target must be configured there. **Offline**: stop the server first, as for
+`space-add`. It prints counts only (no names, no paths).
+
+What is copied, per space: the tree (`<volume>/spaces/<name>`, or the explicit `root_path`), `.eri/versions/<name>`,
+`.eri/trash/<name>`, and the content-addressed caches of the hashes the space holds (`.eri/text/<hash>.txt`,
+`.eri/thumbs/ab/<hash>-<edge>.jpg`; other spaces' caches are not touched). `version.rel` and `trash.rel` are relative to
+those folders and the layout is kept, so no row of them changes.
+
+Order of the steps, each safe to interrupt:
+
+1. Refused if: the target volume is unknown or is where the space already is; the destination folders hold data that is not
+   from an interrupted move; the space has an unfinished operation (`pending`: start the server once so it recovers, stop it,
+   retry).
+2. A marker `<target>/.eri/tmp/space-move-<name>.marker` says the destination folders are ours.
+3. Every file goes to `.eri-space-move.part` next to its final name, the source stream is hashed while it is written, the
+   copy is `fsync`ed and read back (size + BLAKE3 must match), then mode, owner (best effort) and mtime are set and it is
+   renamed over the final name. Directories get their times last and their parent `fsync`. No hard-link or reflink is assumed:
+   a file is always a new, independent inode. Symlinks are recreated; sockets and devices are skipped and counted.
+4. `--verify` then compares both trees entry by entry, re-hashing every file on both sides (a re-run trusts a file already
+   copied only by size + mtime).
+5. **One** SQLite transaction (`BEGIN IMMEDIATE`): it first checks that nothing changed since the start (volume, journal head,
+   item count and highest id: else it aborts and nothing is switched, "is the server running?"), refreshes `item.dev` and
+   `item.ino` of every live item from the copy, sets `space.volume = <target>` and clears `space.root_path`.
+   Shares, journal, identities, members, docs, jobs, versions and trash rows are not touched (they point at item ids).
+6. The old tree and the old `.eri` slice are **left where they are**. A scan after the move finds nothing to change.
+
+A crash before step 5 leaves the database exactly as it was (the copy is inert: nothing reads it). Re-running resumes: files
+already there with the same size and mtime are skipped (`resumed`), debris and entries the source no longer has are pruned
+(`pruned`). `--dry-run` walks the source, counts, and creates nothing on the target. A run after success is refused ("already
+on volume").
+
+**Rollback** (before the old tree is deleted by hand): stop the server and put the old location back, e.g.
+`UPDATE space SET volume='<old volume>', root_path=<old root_path or NULL> WHERE name='<space>';` on
+`meta.sqlite` (note the old values and take a `snapshot` before the move). Writes made after the move are only in the new
+tree: copy them back first if there were any. `dev`/`ino` of the old tree are then re-read by one `scan --space N`. After a few
+quiet days remove the old `spaces/<name>` and `.eri/{versions,trash}/<name>` by hand; nothing deletes them for you.
+
+Known limits: the whole tree is copied (no reflink shortcut), so the time is the size over the slowest disk; a file that
+changes in the source during the copy is not detected until `--verify` or the final check of the journal head (offline use
+only); the explicit-directory (`--dir`) spaces end up under `<target>/spaces/<name>`.
 
 ### The href test of the cutover (`golden-check`)
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist.voice
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
+import io.github.enricof64.eri.containerOrNull
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -46,7 +48,7 @@ object PillNotification {
             .setSmallIcon(DS.drawable.ic_stat_eri_orb)
             .setColor(Notifier.ORB_ACCENT)
             .setLargeIcon(Icon.createWithResource(context, DS.drawable.eri_orb_color))
-            .setContentTitle("ERI ti ascolta")
+            .setContentTitle(context.getString(io.github.enricof64.eri.R.string.pill_notif_title, (context.containerOrNull?.profiles?.assistantSentenceName() ?: "ERI")))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)

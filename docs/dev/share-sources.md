@@ -40,7 +40,7 @@ Rules every adapter must keep:
 
 Write a class with `kind`, `policy`, `materializes`, `resolve`; call `share_sources.register(...)` in `share_adapters.register_all()`. The REST routes of the
 artifact (`artifact_share.py`) and the assistant tool (`share_stage` with `artifact_id` / `document_id`) are the model: a new source gets a stage argument
-in `tools/share.py` and, if a screen needs it, its own route file. Planned next, each its own small PR: mail attachment (through the gate, only from
+in `tools/share.py` and, if a screen needs it, its own route file. Planned next (the ones marked * are in `share_producers.py`, below): mail attachment (through the gate, only from
 messages the person can read), Paperless/archive document, Brain note, Immich item or album, finance export, files and images generated in chat.
 
 ## REST (artifacts)
@@ -55,3 +55,21 @@ messages the person can read), Paperless/archive document, Brain note, Immich it
 Errors use stable codes a client localises: `share.scan_unavailable`, `share.unscanned`, `share.blocked`, `share.quota`, `share.too_large`,
 `share.disabled` (public links are off), `share.not_allowed`, `share.not_configured`, `share.days`, `share.password`, `share.ephemeral`, `share.not_shareable`.
 When the link fails after the copy, the file stays in Files and the message names its path.
+
+## Second producers and read-only adapters (`share_producers.py`)
+
+All off unless their own switch is on (`1`/`true`/`yes`/`on`); a switched-off kind answers 409 `share.source_off`. The assistant offers them through
+`share_stage` with `source_kind` + `source_ref` (only the kinds that are on appear in the tool), always staged, previewed and approved by the person;
+no job or agent reaches them on its own. Each is read-only toward its source and hands bytes to `materialize_and_share`, so expiry, scan, hold and
+limits are the Files server's.
+
+| Kind | Switch | `ref` | Policy | Notes |
+|---|---|---|---|---|
+| `finance_report` | `SHARE_PRODUCER_FINANCE` | `net-worth`, `allocation`, `overview`, `cashflow`, `goals` | 7 days, max 14, no zip | the person's own finance view as escaped Markdown; `extras` carries `contains_net_worth` for the warning |
+| `brain_export` | `SHARE_PRODUCER_BRAIN` | up to 20 document ids, comma separated | 7 days, max 30 | one Markdown dossier; each document goes through the Brain's own check |
+| `mail_attachment` | `SHARE_SOURCE_MAIL` | `mailbox/message/attachment` | 7 days, max 30, 10 MiB | only the person's own mailbox; goes through the attachment gate (channel `share`) BEFORE it is copied; refused if the gate is not set up |
+| `paperless` | `SHARE_SOURCE_PAPERLESS` | document number | 7 days, max 30 | the original file, after the Brain's check |
+| `photo` | `SHARE_SOURCE_PHOTOS` | photo id | 7 days, max 30 | the person's own library key; the original file |
+
+Gaps G9 and G10 of [share-gaps.md](share-gaps.md) are closed by these kinds. Still true: they are `files` links for the gateway (no separate producer tag
+in the bundle area), so the per-producer quota of the design page is not enforced here.

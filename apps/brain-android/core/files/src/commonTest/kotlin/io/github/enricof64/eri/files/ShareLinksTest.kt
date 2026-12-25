@@ -263,4 +263,126 @@ class ShareLinksTest {
         assertFalse(FilesGate.allowed(FilesAction.CREATE_EXTERNAL_LINK, caps, SpaceRole.WRITE))
         assertFalse(FilesGate.allowed(FilesAction.CREATE_EXTERNAL_LINK, Capabilities.NATIVE, SpaceRole.OWNER))
     }
+
+    // ---- the server's own range (GET /v1/share-links/config) ----
+    @Test fun theRangeComesFromTheServerNotFromTheBuiltInNinety() = runTest {
+        val b = fake().apply { shareSettingsNow = shareSettingsNow.copy(defaultDays = 14, maxDays = 30) }
+        val c = ctl(b)
+        assertEquals(ShareRules.MAX_DAYS, c.config.maxDays)                        // before the answer: the built-in range
+        assertEquals(30, c.loadConfig().maxDays)
+        assertEquals(14, c.config.defaultDays)
+        val id = itemId(b, "alice", "shopping.md")
+        assertEquals(ShareLinksController.Why.DAYS, assertIs<ShareLinksController.Created.Invalid>(c.create("alice", listOf(id), ShareOptions(days = 31))).why)
+        assertIs<ShareLinksController.Created.Done>(c.create("alice", listOf(id), ShareOptions(days = 30)))
+        val link = assertIs<ShareLinksController.Listing.Ready>(c.list()).links.first { it.isActive && it.daysLeft(clock) >= 5 }
+        assertEquals(ShareLinksController.Changed.Invalid(ShareLinksController.Why.DAYS), c.extend(link, 31))
+    }
+
+    @Test fun aServerWithoutTheRouteKeepsTheBuiltInRange() = runTest {
+        val b = fake().apply { shareConfigRoute = false }
+        val c = ctl(b)
+        assertEquals(ShareConfig.FALLBACK, c.loadConfig())
+        assertEquals(90, c.config.maxDays)
+        assertEquals(7, c.config.defaultDays)
+        // an unreachable server too: the creation is checked by the server anyway
+        b.failures.addLast(FilesError.Unreachable("down"))
+        assertEquals(ShareConfig.FALLBACK, ctl(b).loadConfig())
+    }
+
+    @Test fun nonsenseFromTheServerNeverGivesAnEmptyRange() {
+        val s = ShareConfig(minDays = 0, defaultDays = 99, maxDays = -3).sane()
+        assertEquals(1, s.minDays); assertEquals(1, s.maxDays); assertEquals(1, s.defaultDays)
+        assertEquals(1..1, s.range)
+    }
+
+    @Test fun thePersonsLimitsAreShownAsNullMeansNone() = runTest {
+        val b = fake().apply { shareCallerLimits = ShareLimits(maxBytes = 50L * 1024 * 1024, maxActive = 5, quotaBytes = null) }
+        val c = ctl(b).loadConfig()
+        assertTrue(c.limits.hasMaxBytes); assertTrue(c.limits.hasMaxActive); assertFalse(c.limits.hasQuota)
+    }
+
+    @Test fun configIsReadFromTheRouteAndDecoded() = runTest {
+        val b = native(body = { """{"min_days":1,"default_days":10,"max_days":45,"scan":true,"over_limit":"block","scan_max_bytes":1048576,"limits":{"max_bytes":null,"max_active":3,"quota_bytes":null},"usage":{"active":2,"bytes":2048},"future_field":1}""" })
+        val c = b.shareConfig()
+        assertEquals("https://files.example.test/v1/share-links/config", seen.last().url.toString())
+        assertEquals(HttpMethod.Get, seen.last().method)
+        assertEquals(45, c.maxDays); assertTrue(c.blocksOverLimit); assertEquals(3L, c.limits.maxActive); assertEquals(2L, c.usage.active)
+    }
+
+    // ---- the administrator's settings (PATCH /v1/share-links/settings) ----
+    @Test fun onlyTheAdministratorGetsTheSettings() = runTest {
+        val b = fake()
+        assertEquals(ShareSettingsController.Loaded.NotAvailable, ShareSettingsController(b).load())          // 403
+        b.shareAdmin = true
+        assertIs<ShareSettingsController.Loaded.Ready>(ShareSettingsController(b).load())
+        b.failures.addLast(FilesError.Unreachable("down"))
+        assertIs<ShareSettingsController.Loaded.Failed>(ShareSettingsController(b).load())
+    }
+
+    @Test fun saveSendsOnlyWhatChangedAndTheServerObeysIt() = runTest {
+        val b = fake().apply { shareAdmin = true }
+        val ctl = ShareSettingsController(b)
+        val v = assertIs<ShareSettingsController.Loaded.Ready>(ctl.load()).view
+        val form = ShareSettingsForm.of(v.effective).copy(defaultDays = 3, maxDays = 20, maxMb = 200, maxActive = 4)
+        assertEquals("""{"default_days":3,"max_days":20,"max_mb":200,"max_active":4}""", ShareSettingsController.patch(v.effective, form).toString())
+        val after = assertIs<ShareSettingsController.Saved.Done>(ctl.save(v, form)).view
+        assertEquals(20, after.effective.maxDays); assertEquals(200L, after.effective.maxMb)
+        assertEquals(20, ShareLinksController(b) { clock }.loadConfig().maxDays)                              // what people see follows
+        // nothing changed: no call at all
+        val calls = b.callLog.size
+        assertIs<ShareSettingsController.Saved.Done>(ctl.save(after, ShareSettingsForm.of(after.effective)))
+        assertEquals(calls, b.callLog.size)
+        // "no limit" goes back as 0
+        val cleared = ShareSettingsForm.of(after.effective).copy(maxMb = null)
+        assertEquals("""{"max_mb":0}""", ShareSettingsController.patch(after.effective, cleared).toString())
+    }
+
+    @Test fun theFormIsCheckedBeforeAnythingIsSent() = runTest {
+        val b = fake().apply { shareAdmin = true }
+        val ctl = ShareSettingsController(b)
+        val v = assertIs<ShareSettingsController.Loaded.Ready>(ctl.load()).view
+        val ok = ShareSettingsForm.of(v.effective)
+        suspend fun why(f: ShareSettingsForm) = assertIs<ShareSettingsController.Saved.Invalid>(ctl.save(v, f)).why
+        assertEquals(ShareSettingsController.Why.DAYS, why(ok.copy(maxDays = 91)))
+        assertEquals(ShareSettingsController.Why.DAYS, why(ok.copy(defaultDays = 0)))
+        assertEquals(ShareSettingsController.Why.DEFAULT_ABOVE_MAX, why(ok.copy(defaultDays = 10, maxDays = 5)))
+        assertEquals(ShareSettingsController.Why.SIZE, why(ok.copy(maxMb = 100_000_001)))
+        assertEquals(ShareSettingsController.Why.COUNT, why(ok.copy(maxActive = 1_000_001)))
+        assertEquals(ShareSettingsController.Why.OVER_LIMIT, why(ok.copy(overLimit = "maybe")))
+        assertFalse(b.callLog.contains("patchShareSettings"))
+    }
+
+    @Test fun theScanCanBeTurnedOnHereButNeverOff() = runTest {
+        val b = fake().apply { shareAdmin = true; shareSettingsNow = shareSettingsNow.copy(scan = false) }
+        val ctl = ShareSettingsController(b)
+        val off = assertIs<ShareSettingsController.Loaded.Ready>(ctl.load()).view
+        assertEquals("""{"scan":true}""", ShareSettingsController.patch(off.effective, ShareSettingsForm.of(off.effective).copy(scan = true)).toString())
+        val on = assertIs<ShareSettingsController.Saved.Done>(ctl.save(off, ShareSettingsForm.of(off.effective).copy(scan = true))).view
+        assertTrue(on.effective.scan)
+        assertEquals(ShareSettingsController.Why.SCAN_OFF, assertIs<ShareSettingsController.Saved.Invalid>(ctl.save(on, ShareSettingsForm.of(on.effective).copy(scan = false))).why)
+    }
+
+    @Test fun aNonAdministratorsWriteIsRefusedByTheServer() = runTest {
+        val b = fake()
+        val v = ShareSettingsView()
+        val r = ShareSettingsController(b).save(v, ShareSettingsForm.of(v.effective).copy(maxDays = 10))
+        assertIs<FilesError.Forbidden>(assertIs<ShareSettingsController.Saved.Failed>(r).error)
+    }
+
+    @Test fun settingsUseTheSettingsRouteAndAPatchBody() = runTest {
+        val view = """{"stored":{},"environment":{"default_days":7,"max_days":90,"max_mb":0,"max_active":0,"quota_mb":0,"scan":true,"over_limit":"allow_unscanned","scan_max_mb":25},"effective":{"default_days":7,"max_days":30,"max_mb":0,"max_active":0,"quota_mb":0,"scan":true,"over_limit":"block","scan_max_mb":25},"ceilings":{"max_days":90,"max_mb":100000000,"max_active":1000000,"scan_max_mb":25}}"""
+        val b = native(body = { view })
+        assertEquals("block", b.shareSettings().effective.overLimit)
+        assertEquals("https://files.example.test/v1/share-links/settings", seen.last().url.toString())
+        b.patchShareSettings(kotlinx.serialization.json.buildJsonObject { put("max_days", kotlinx.serialization.json.JsonPrimitive(30)) })
+        assertEquals(HttpMethod.Patch, seen.last().method)
+        assertEquals("""{"max_days":30}""", (seen.last().body as TextContent).text)
+        assertEquals(25L, b.patchShareSettings(kotlinx.serialization.json.JsonObject(emptyMap())).ceilings.scanMaxMb)
+    }
+
+    @Test fun theGateRefusesTheNewRoutesWithoutTheCapability() = runTest {
+        val b = GatedBackend(FakeBackend(capabilities = Capabilities.NATIVE))
+        assertIs<FilesError.CapabilityMissing>(runCatching { b.shareConfig() }.exceptionOrNull())
+        assertIs<ShareSettingsController.Loaded.Failed>(ShareSettingsController(b).load())
+    }
 }

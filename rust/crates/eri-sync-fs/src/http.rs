@@ -127,6 +127,14 @@ fn net(e: impl std::fmt::Display) -> TErr {
     TErr::Net(e.to_string())
 }
 
+/// `localhost`, `127.0.0.0/8` or `::1` (with or without brackets).
+pub fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_start_matches('[').trim_end_matches(']');
+    h.eq_ignore_ascii_case("localhost")
+        || h.parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 /// A plain `http://` address to a host that is not this machine would carry the device token in the clear: refused
 /// (`Some(reason)`). `https://` and `http://` to loopback (`localhost`, `127.0.0.0/8`, `::1`) are fine.
 pub fn plain_http_refused(base: &str) -> Option<String> {
@@ -148,7 +156,8 @@ pub fn plain_http_refused(base: &str) -> Option<String> {
 }
 
 impl HttpTransport {
-    /// `base`: `http://host:port`.
+    /// `base`: `https://host[:port]`, or `http://host[:port]` when the host is this machine (loopback): a token sent over plain
+    /// HTTP to another machine is readable by anyone on the path, so that address is refused.
     pub fn new(base: &str, space: &str, token: &str) -> Result<HttpTransport, String> {
         if let Some(why) = plain_http_refused(base) {
             return Err(why);
@@ -160,9 +169,14 @@ impl HttpTransport {
         };
         let hp = rest.trim_end_matches('/');
         let (host, port) = match hp.rsplit_once(':') {
-            Some((h, p)) => (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?),
-            None => (hp.to_owned(), if secure { 443 } else { 80 }),
+            Some((h, p)) if !p.ends_with(']') => {
+                (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?)
+            }
+            _ => (hp.to_owned(), if secure { 443 } else { 80 }),
         };
+        if !secure && !is_loopback_host(&host) {
+            return Err("plain http:// is only accepted for this machine (localhost); use https:// for a server".into());
+        }
         Ok(HttpTransport {
             host,
             port,
