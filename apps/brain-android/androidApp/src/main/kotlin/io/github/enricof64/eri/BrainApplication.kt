@@ -117,6 +117,8 @@ class AppContainer(context: Context) : BrainServices {
         }
     }
     val offlineVoice = OfflineVoice(context, appScope, downloads).also { ov ->
+        // the person's assistant name (cached from /v1/me): the custom wake word is made from it
+        ov.assistantName = { profiles.state.value.active?.assistantName }
         // P4a ↔ P4b: sul telefono rispondono le regole e il modello locale, non più l'eco.
         ov.brain = LocalOfflineBrain(
             agent = { deviceAgent },
