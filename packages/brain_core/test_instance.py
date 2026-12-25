@@ -271,3 +271,17 @@ def test_mail_read_page_chars_range_and_pin():
     assert (r["value"], r["source"]) == (4000, "stored")
     assert spec.resolve({}, {"MAIL_READ_PAGE_CHARS": "abc"})["mail_read_page_chars"]["value"] == 8000
     assert spec.FIELDS and spec.BY_KEY["mail_read_page_chars"].page == "mail"
+
+
+def test_assistant_name_goes_through_the_shared_validator_on_write_and_on_read():
+    # write: the same rules as a person's own name
+    for bad in ("<b>Nova</b>", "No‮va", "{name}", "root", "x" * 25, "123"):
+        with pytest.raises(spec.InvalidSetting):
+            spec.coerce("assistant_name", bad)
+    assert spec.coerce("assistant_name", "  Mary   Ann ") == "Mary Ann"
+    # read: a value stored before the validator existed (or written by hand) never reaches a client or a prompt
+    assert spec.values({"assistant_name": "Nova<script>"}, {})["assistant_name"] == "ERI"
+    assert spec.values({}, {"ASSISTANT_NAME": "{{x}}"})["assistant_name"] == "ERI"
+    assert spec.values({"assistant_name": "Luna"}, {})["assistant_name"] == "Luna"
+    # the Whisper sentence cleans it as well
+    assert "<" not in spec.stt_prompt({"assistant_name": "Nova<"}, {}) and "ERI" in spec.stt_prompt({"assistant_name": "Nova<"}, {})

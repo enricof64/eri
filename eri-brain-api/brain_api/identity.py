@@ -62,6 +62,9 @@ def _ensure_users_tables():
                 -- ownership; stessa colonna di migrations/0005_agent_owner.sql.
                 ALTER TABLE brain_users ADD COLUMN IF NOT EXISTS owner_id TEXT
                     REFERENCES brain_users(user_id) ON DELETE SET NULL;
+                -- Nome che la persona da' al proprio assistente (NULL = quello
+                -- dell'istanza); stessa colonna di migrations/0042_user_assistant_name.sql.
+                ALTER TABLE brain_users ADD COLUMN IF NOT EXISTS assistant_name TEXT;
                 -- Impostazioni di impianto che non appartengono a un
                 -- connettore ne' a un utente: l'orario dell'ingest e' la prima.
                 -- Tabella separata da brain_service_config di proposito: quella
