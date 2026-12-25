@@ -115,6 +115,7 @@ jobs:
       #   code-sandbox   → code-sandbox/ + the requirements it preinstalls
       #                    (brain-assist/, code-runner/ requirements.txt)
       #   code-docker-proxy → code-docker-proxy/docker_proxy (stdlib only)
+      #   code-gateway   → code-gateway/Dockerfile + the gateway modules of code_runner (stdlib only)
       #   noop-bridge    → noop-bridge/noop_bridge (stdlib + tzdata)
       # Tests that live next to the code (eri-brain-ingest/test_*.py,
       # brain-assist/tests/) do NOT enter the image and do not rebuild it.

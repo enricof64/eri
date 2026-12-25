@@ -104,13 +104,13 @@ class ShareLinksUiTest {
 
     @Test fun anUnscannedLinkSaysSoToTheOwner() {
         val (e, fake) = env(withLinks)
-        fake.scanDown = true
+        fake.scanOff = true
         val notes = item(fake, "alice", "Notes")
         rule.setContent { BrainTheme { ShareLinkDialog(e, "alice", listOf(notes)) {} } }
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithText("Create link").assertIsEnabled() }.isSuccess }
         rule.onNodeWithText("Create link").performScrollTo().performClick()
         waitText("Not scanned for viruses")
-        rule.onNodeWithText("The virus scanner could not be used, so this link was made without a scan. The person who opens the link sees this label too.").assertIsDisplayed()
+        rule.onNodeWithText("At least one file could not be scanned for viruses (it is too big for the scanner, or the scan is switched off on this server), so this link was made without a full scan. The person who opens the link sees which files were not scanned.").assertIsDisplayed()
     }
 
     @Test fun aChosenPasswordNeedsTwelveCharacters() {

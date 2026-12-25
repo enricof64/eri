@@ -9,10 +9,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Dict, Optional
 
-from . import cashflow_match, cashflow_occurrence, cashflow_pairs, cashflow_recurring, cashflow_reserves, ops_transfers as OT, registry, store_occ, store_reserve, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs`, `occ`, `reserve` and `links` stores)
+from . import cashflow_alerts, cashflow_match, cashflow_occurrence, cashflow_pairs, cashflow_recurring, cashflow_reserves, ops_transfers as OT, registry, store_alert, store_occ, store_reserve, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs`, `occ`, `reserve`, `alert` and `links` stores)
 from .cashflow_period import ROLES
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
 from .types import Link
@@ -627,3 +627,56 @@ for _op in (Op("pair_confirm", _v_pair, p_pair_confirm, e_pair_confirm), Op("pai
 for _op in (Op("recurring_set", v_recurring_set, p_recurring_set, e_recurring_set), Op("role_set", v_role_set, p_role_set, e_role_set), Op("role_clear", v_role_clear, p_role_clear, e_role_clear),
             Op("income_confirm", v_income_confirm, p_income_confirm, e_income_confirm), Op("income_clear", v_income_clear, p_income_clear, e_income_clear)):
     registry.register_op(_op)
+
+
+# ── trend alerts: silence one item for a while, or end the silence (CF7, 9.5) ────────────────────────────────
+
+_ALERT_REF = re.compile(r"^(trend|reserve):[A-Za-z0-9@:_.-]{1,80}$")
+MAX_SNOOZE_DAYS = 400
+
+
+def v_alert_snooze(a):
+    a = _base(dict(a), ("item", "until"))
+    ref = a.get("item")
+    if not isinstance(ref, str) or not _ALERT_REF.match(ref):
+        raise OpError("give the item to silence (the reference the alert card carries)")
+    until = a.get("until")
+    if until is None:
+        return {"item": ref, "until": None}
+    try:
+        d = date.fromisoformat(until)
+    except (TypeError, ValueError):
+        raise OpError("until is a date (YYYY-MM-DD), or empty to end the silence") from None
+    return {"item": ref, "until": d.isoformat()}
+
+
+async def _snooze_now(ctx: Ctx, person: str, ref: str):
+    return next((r for r in await (await ctx.get("alert")).states(person) if r.item_ref == ref), None)
+
+
+async def p_alert_snooze(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    cur = await _snooze_now(ctx, person, a["item"])
+    rev = _rev(a["item"], cur.snoozed_until if cur else None)
+    if a["until"] is None:
+        return Prepared(rev, "End the silence of this alert: it speaks again by the usual rules. Nothing else changes.")
+    if date.fromisoformat(a["until"]) > _today(ctx) + timedelta(days=MAX_SNOOZE_DAYS):
+        raise OpError(f"the silence lasts at most {MAX_SNOOZE_DAYS} days")
+    return Prepared(rev, f"Silence the notifications of this item until {a['until']}. It stays in your year view and its card is still shown; only the notification is held back. "
+                         "No number changes.")
+
+
+async def e_alert_snooze(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    cur = await _snooze_now(ctx, person, a["item"])
+    if a.get("rev") and a["rev"] != _rev(a["item"], cur.snoozed_until if cur else None):
+        raise StaleRequest("the silence changed")
+    until = None if a["until"] is None else date.fromisoformat(a["until"])
+    if until is not None and until > _today(ctx) + timedelta(days=MAX_SNOOZE_DAYS):
+        raise OpError(f"the silence lasts at most {MAX_SNOOZE_DAYS} days")
+    if (cur.snoozed_until if cur else None) == until:
+        return "It was already like that."
+    await (await ctx.get("alert")).put(person, cashflow_alerts.snooze_row(cur, a["item"], until))
+    await _audit(ctx, person, "alert_snooze" if until else "alert_unsnooze")
+    return "Done: the notifications of this item are silent until that date." if until else "Done: the silence is over."
+
+
+registry.register_op(Op("alert_snooze", v_alert_snooze, p_alert_snooze, e_alert_snooze))

@@ -75,7 +75,7 @@ private fun forget(profileId: String) {
 
 private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-/** DEBUG SEAM (never in a release binary): `-eriDevDemo YES` opens straight in the demo, for screenshots. */
+/** DEBUG SEAM (never in a release binary): `-eriDevDemo YES` opens straight in the demo, for screenshots, and skips the biometric lock (the demo holds invented figures only). */
 @OptIn(ExperimentalNativeApi::class)
 private fun devDemo(): Boolean = Platform.isDebugBinary && NSUserDefaults.standardUserDefaults.stringForKey("eriDevDemo")?.isNotBlank() == true
 
@@ -86,15 +86,16 @@ fun MainViewController(): UIViewController {
     val watch = SessionWatch(profiles, ::nowMillis)
     val repository = BrainRepository(profiles, brainHttpClient(observer = watch::observe))
     // Face ID / Touch ID with the passcode fallback; memory-only state, so every launch starts locked
-    val lock = AppLockController(LocalAuthenticator(), DefaultsLockSettings(), ::nowMillis)
-    LockLifecycle.install(lock)
+    val demoShot = devDemo()
+    val lock = if (demoShot) AppLockController.off() else AppLockController(LocalAuthenticator(), DefaultsLockSettings(), ::nowMillis)
+    if (!demoShot) LockLifecycle.install(lock)
     val env = FinanceAppEnv(
         repository = repository,
         cacheFor = ::cacheFor,
         nowMs = ::nowMillis,
         appLock = lock,
         onSignedOut = ::forget,
-        startInDemo = devDemo(),
+        startInDemo = demoShot,
     )
     return ComposeUIViewController { FinanceApp(env) }
 }

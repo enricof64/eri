@@ -62,3 +62,12 @@ object DrawerAgentsTab {
     fun chips(agents: List<ChatAgent>?, selected: Set<String>): List<ChatAgent> =
         agents.orEmpty().filter { it.id.isNotBlank() && ((!it.archived && !it.hidden) || it.id in selected) }.sortedBy { it.name.lowercase() }
 }
+
+/**
+ * Whether the modal drawer may be swiped open/closed. With the artifact panel beside the chat the drawer's
+ * whole-screen horizontal drag detector would grab scrolls inside the panel (long documents, wide tables), so
+ * the drawer then opens only from the menu button; an already open drawer can still be swiped shut.
+ */
+object DrawerGestures {
+    fun enabled(sideViewerOpen: Boolean, drawerOpen: Boolean): Boolean = drawerOpen || !sideViewerOpen
+}

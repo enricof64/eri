@@ -1,0 +1,14 @@
+{
+  "query": "ERI test",
+  "number_of_results": 3,
+  "results": [
+    {"url": "https://example.org/bing/0", "title": "Title bing", "content": "Snippet from bing", "engine": "bing", "engines": ["bing"], "category": "general", "score": 1.0},
+    {"url": "https://example.org/duckduckgo/1", "title": "Title duckduckgo", "content": "Snippet from duckduckgo", "engine": "duckduckgo", "engines": ["duckduckgo"], "category": "general", "score": 0.5},
+    {"url": "https://example.org/wikipedia/2", "title": "Title wikipedia", "content": "Snippet from wikipedia", "engine": "wikipedia", "engines": ["wikipedia"], "category": "general", "score": 0.3333333333333333}
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": []
+}

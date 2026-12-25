@@ -2,6 +2,7 @@
 """SPEC 943.12: flags and the person's switch gate every plan route (404 = today's behaviour), the write family validates, freezes a
 revision and refuses stale arguments, the screens' direct edits honour `require_cards`. Invented data."""
 import pytest
+from planwrite import pw
 
 from finance_agent import app as appmod
 from finance_agent.plan.settings import MemorySettings
@@ -48,16 +49,22 @@ def test_the_person_switch_gates_everything_and_turns_on_from_their_own_screen(p
     assert c.put(P + "/native/plan/setting", json={"bogus": True}).status_code == 422
 
 
-def test_prepare_and_write_validate_and_refuse_stale_and_cards_only(plan):
+def test_prepare_and_write_validate_and_refuse_stale_and_cards_only(plan, monkeypatch):
     c, st = plan
+    monkeypatch.setenv("FINANCE_CARD_SECRET", "test-card-secret")
     c.put(P + "/native/plan/setting", json={"enabled": True})
     assert c.post(P + "/native/plan/prepare", json={"operation": "nope", "args": {}}).status_code == 422
     assert c.post(P + "/native/plan/prepare", json={"operation": "transfer_unlink", "args": {"link_id": "x"}}).status_code == 422
     assert c.post(P + "/native/plan/prepare", json=BODY).status_code == 409                       # nothing linked: stale, not a 500
-    assert c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "b"}}).status_code == 200
+    assert pw(c, "transfer_rule_set", {"account_a": "a", "account_b": "b"}).status_code == 200
     c.put(P + "/native/plan/setting", json={"require_cards": True})
-    assert c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "c"}}).status_code == 403
-    r = c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "c"}, "via": "card"})
+    assert pw(c, "transfer_rule_set", {"account_a": "a", "account_b": "c"}).status_code == 403
+    from finance_agent.plan import cardproof
+    args = {"account_a": "a", "account_b": "c"}
+    rev = c.post(P + "/native/plan/prepare", json={"operation": "transfer_rule_set", "args": args}).json()["rev"]
+    args = {**args, "rev": rev}                                                                   # what the card froze
+    r = c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": args, "via": "card"},
+               headers={"X-Finance-Card-Proof": cardproof.sign(b"test-card-secret", "alice", "transfer_rule_set", args)})
     assert r.status_code == 200 and "saved" in r.json()["message"]
     assert [a[2] for a in st.plan_settings.audits if a[2].startswith("transfer_rule_set")]       # audited
 

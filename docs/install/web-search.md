@@ -12,6 +12,7 @@ provider. Pick one with `WEB_SEARCH_PROVIDER` in `brain-assist.env` and restart
 | `brave` | `BRAVE_API_KEY` | yes | Brave Search API |
 | `tavily` | `TAVILY_API_KEY` | yes | Tavily API |
 | `exa` | `EXA_API_KEY` | yes | Exa API |
+| `eri-search` | `ERI_SEARCH_URL` (+ `ERI_SEARCH_TOKEN` unless its network is allow-listed) | no | the [ERI Search gateway](../operate/eri-search.md), which applies the provider chain, caps and cache itself. Off unless named here |
 
 Unset keeps the old rule: SearXNG when `SEARXNG_URL` is set, otherwise search is off. An unknown
 name turns web search off (Settings → Features shows it as missing); a typo never falls back to another engine.

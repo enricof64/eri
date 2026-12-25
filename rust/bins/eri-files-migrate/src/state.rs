@@ -39,6 +39,18 @@ pub struct Rec {
     pub up: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub code: String,
+    /// document-manager import: the id of the item in the destination
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
+    /// document-manager import: the user the Second Brain ingest routes the document to
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub owner: String,
+    /// document-manager import: fingerprint of the metadata that was sent
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fp: String,
+    /// document-manager import: md5 of the text, the content hash the ingest keys on
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub md5: String,
 }
 
 pub struct State {

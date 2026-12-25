@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from planwrite import pw
 
 from finance_agent import app as appmod
 from finance_agent.native import store as nstore
@@ -366,13 +367,13 @@ def test_period_and_roles_end_to_end_with_a_confirmation_that_changes_the_answer
     r = c.get(P + "/cashflow/roles").json()
     assert r["roles"] == [] and {s["account"]: s["role"] for s in r["suggestions"]} == {"cur": "income"} and r["unassigned"] == ["spend"]
     assert "Nothing is applied" in r["note"]
-    w = c.post(P + "/native/plan/write", json={"operation": "role_set", "args": {"account": "spend", "role": "income"}})
+    w = pw(c, "role_set", {"account": "spend", "role": "income"})
     assert w.status_code == 200
     r = c.get(P + "/cashflow/roles").json()
     assert [(x["account"], x["role"], x["origin"]) for x in r["roles"]] == [("spend", "income", "person")]
     assert "spend" not in [s["account"] for s in r["suggestions"]]                                       # a confirmed account is not suggested again
     assert c.get(P + "/cashflow/period").json()["period"]["basis"] == "fallback"                         # the person said the income account is another one
-    assert c.post(P + "/native/plan/write", json={"operation": "role_set", "args": {"account": "nope", "role": "income"}}).status_code == 422
+    assert pw(c, "role_set", {"account": "nope", "role": "income"}).status_code == 422
     c.put(P + "/native/plan/setting", json={"period_mode": "manual_day", "period_day": 15})
     p = c.get(P + "/cashflow/period").json()["period"]
     assert (p["basis"], p["start"], p["end"]) == ("manual", "2026-11-15", "2026-12-15")
@@ -384,7 +385,7 @@ def test_one_person_never_sees_another_persons_roles_streams_or_a_planted_marker
     bob = {"X-Brain-User": "bob"}
     for h in ({}, bob):
         assert c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True}, headers=h).status_code == 200
-    assert c.post(P + "/native/plan/write", json={"operation": "role_set", "args": {"account": "spend", "role": "savings"}}, headers=bob).status_code == 200
+    assert pw(c, "role_set", {"account": "spend", "role": "savings"}, headers=bob).status_code == 200
     mine = [c.get(P + "/cashflow/period").text, c.get(P + "/cashflow/roles").text]
     assert not any("MARKERBO" in t or "savings" in t for t in mine)                         # alice sees neither bob's income nor his role
     theirs = c.get(P + "/cashflow/period", headers=bob).text + c.get(P + "/cashflow/roles", headers=bob).text

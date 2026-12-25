@@ -9,7 +9,7 @@ export const SHARE_BASE = '/files-api/v1/share-links';
 export const DAY = 86400;
 export const DEFAULT_DAYS = 7;
 export const MIN_DAYS = 1;
-export const MAX_DAYS = 30;
+export const MAX_DAYS = 90;      // the server's ceiling (ERI_FILES_SHARE_MAX_LIFE_DAYS can only lower it: a lower one answers 400)
 export const MIN_PASSWORD = 12;
 export const MAX_NOTE = 500;
 export const MAX_ITEMS = 50;
@@ -30,7 +30,7 @@ export function stateOf(link, now) {
 
 /**
  * The server sets the expiry to now + n days, so a value below the days left would SHORTEN the link: the least offered is the days left
- * plus one. Above 30 there is nothing to offer.
+ * plus one. Above MAX_DAYS there is nothing to offer.
  */
 export function minExtendDays(link, now) {
   return Math.max(MIN_DAYS, daysLeft(link?.expires, now) + 1);
@@ -105,6 +105,8 @@ export function errorKey(status, code) {
   if (code === 'quota') return 'tab.files.link_err_quota';
   if (code === 'changed') return 'tab.files.link_err_changed';
   if (code === 'blocked') return 'tab.files.link_err_blocked';
+  if (code === 'scan_unavailable') return 'tab.files.link_err_scan_unavailable';
+  if (code === 'unscanned') return 'tab.files.link_err_unscanned';
   if (code === 'bad_name') return 'tab.files.link_err_bad_name';
   if (code === 'too_large' || code === 'too_many_files') return 'tab.files.link_err_too_big';
   if (status === 401) return 'tab.files.denied';

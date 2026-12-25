@@ -293,13 +293,16 @@ do_export() {
 }
 
 do_check() {   # offline checks: what App Store processing rejects most often (on the signed .ipa when there is one, else on the archive)
-  local app ipa; app="$(echo "$ARCHIVE"/Products/Applications/*.app)"
+  local app ipa v; app="$(echo "$ARCHIVE"/Products/Applications/*.app)"
   ipa="$(echo "$EXPORT"/*.ipa)"
   if [ -f "$ipa" ]; then rm -rf "$WORK/ipa-check"; mkdir -p "$WORK/ipa-check"; unzip -q "$ipa" -d "$WORK/ipa-check"; app="$(echo "$WORK/ipa-check"/Payload/*.app)"; fi
   local plist="$app/Info.plist"
   echo "== $app"
   for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption CFBundleIconName; do
-    printf '%-34s %s\n' "$k" "$(plutil -extract "$k" raw -o - "$plist" 2>/dev/null || echo MISSING)"
+    v="$(plutil -extract "$k" raw -o - "$plist" 2>/dev/null || true)"
+    # the icon name lives under CFBundleIcons (iPhone) / CFBundleIcons~ipad, not at the top level
+    [ -n "$v" ] || { [ "$k" = CFBundleIconName ] && v="$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw -o - "$plist" 2>/dev/null || true)"; }
+    printf '%-34s %s\n' "$k" "${v:-MISSING}"
   done
   echo "== usage strings"; plutil -p "$plist" | grep "UsageDescription" || echo "(none)"
   echo "== privacy manifest"; ls "$app"/PrivacyInfo.xcprivacy 2>&1 || true
@@ -311,7 +314,7 @@ do_check() {   # offline checks: what App Store processing rejects most often (o
   nm -u "$bin" 2>/dev/null | grep -E "_mach_absolute_time|_stat$|_fstat|_lstat|_getattrlist|_statfs|_fstatfs|_systemUptime|_clock_gettime_nsec_np|volumeAvailableCapacity|_NSUserDefaults|systemUptime" || true
   echo "== signature"; codesign -dvv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Identifier=" || true
   echo "== entitlements of the signature"; codesign -d --entitlements :- "$app" 2>/dev/null | plutil -p - 2>/dev/null || true
-  for x in "$app"/PlugIns/*.appex; do [ -d "$x" ] && { echo "== extension $(basename "$x")"; codesign -d --entitlements :- "$x" 2>/dev/null | plutil -p - 2>/dev/null; }; done
+  for x in "$app"/PlugIns/*.appex; do [ -d "$x" ] && { echo "== extension $(basename "$x")"; codesign -d --entitlements :- "$x" 2>/dev/null | plutil -p - 2>/dev/null; } || true; done  # unsigned archive: no entitlements, not a failure
   echo "== embedded profile entitlements"; [ -f "$app/embedded.mobileprovision" ] && security cms -D -i "$app/embedded.mobileprovision" | plutil -extract Entitlements xml1 -o - - | head -30 || echo "(no profile: unsigned archive)"
 }
 

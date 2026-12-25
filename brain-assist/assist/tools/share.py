@@ -34,7 +34,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_card, share_links
+from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_adapters, share_card, share_eri, share_links, share_sources
 from ..docstores import StoreError
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -46,7 +46,8 @@ log = logging.getLogger("brain-assist.share")
 
 CREATE = "share_create"
 _PL_ID = re.compile(r"^(?:paperless:)?(\d{1,12})$")
-SRC_LABEL = {"nextcloud": "Nextcloud", "attachment": "attached to this chat", "paperless": "Paperless"}
+SRC_LABEL = {"nextcloud": "Nextcloud", "attachment": "attached to this chat", "paperless": "Paperless", "eri": "ERI Files",
+             "artifact": "this chat (saved to ERI Files first)", "brain_document": "the Second Brain (saved to ERI Files first)"}
 
 
 def _lab(s: str, n: int = 80) -> str:
@@ -57,14 +58,19 @@ def _owners() -> Tuple[str, ...]:
     return authz.owners("SHARE_OWNERS")
 
 
+def _eri() -> bool:
+    """`SHARE_PROVIDER=eri`: the links are made by ERI Share through the Files server (`share_eri.py`)."""
+    return share_links.provider() == "eri"
+
+
 def _offered(principal: Any) -> bool:
     uid = (getattr(principal, "user_id", "") or "").strip().lower()
-    return share_links.configured() and bool(uid) and uid in _owners() and not str(
+    return share_links.available() and bool(uid) and uid in _owners() and not str(
         getattr(principal, "token_name", "")).startswith("channel:")
 
 
 def _check(ctx: ToolContext) -> Optional[str]:
-    if not share_links.configured():
+    if not share_links.available():
         return "Share links are not set up on this server."
     if not ftools.allowed(ctx) or ctx.principal.user_id not in _owners():
         return "Creating share links is not available from this profile."
@@ -140,8 +146,9 @@ def _days(args: Dict[str, Any]) -> Tuple[int, str]:
         return 0, "expires_days must be a whole number of days."
     if d < 1:
         return 0, "expires_days must be at least 1."
-    if d > share_links.max_days():
-        return 0, (f"A link can last at most {share_links.max_days()} days here; there are no permanent links. "
+    top = share_eri.MAX_DAYS if _eri() else share_links.max_days()     # eri: the Files server enforces any lower setting
+    if d > top:
+        return 0, (f"A link can last at most {top} days here; there are no permanent links. "
                    "Ask the user for a shorter time.")
     return d, ""
 
@@ -280,6 +287,8 @@ def _reshow(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if pw is True or (isinstance(pw, str) and pw.strip().lower() in ("true", "yes", "generate")):
         d.params["password"], d.params["pw_typed"] = secrets.token_urlsafe(9), False
     elif pw in (False, "none", "no"):
+        if _eri():
+            return "Every ERI Share link has a password: ask for one (password=\"ask\") or generate one (password=true)."
         d.params["password"], d.params["pw_typed"] = "", False
     elif isinstance(pw, str) and pw.strip() and pw.strip().lower() != "ask":
         return "Never put a password in the arguments: the person types it on the card (password=\"ask\")."
@@ -302,8 +311,11 @@ async def _stage(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if err:
         return err
     cid = str(args.get("confirm_id") or "").strip()
-    if cid and not (args.get("nextcloud") or args.get("attachments") or args.get("paperless")):
+    if cid and not (args.get("nextcloud") or args.get("attachments") or args.get("paperless") or args.get("files")
+                    or args.get("artifact_id") or args.get("document_id")):
         return _reshow(ctx, cid, args)
+    if _eri():
+        return await _stage_eri(ctx, args)
     if not attachment_gate.enabled():
         return "Share links are not available: the attachment gate is not configured (a file is never shared unscanned)."
     days, why = _days(args)
@@ -455,6 +467,8 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
     d, w = ftools._take_draft(ctx, CREATE, cid)
     if d is None:
         return w
+    if _eri():
+        return await _create_eri(ctx, d)
     if not attachment_gate.enabled():
         return "Nothing shared: the attachment gate is not configured, and a file is never shared unscanned."
     p = d.params
@@ -525,6 +539,8 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
     err = _check(ctx)
     if err:
         return err
+    if _eri():
+        return await _list_eri(ctx)
     rows = share_links.ledger_active(ctx.principal.user_id)
     if not rows:
         return "No active share links."
@@ -554,6 +570,8 @@ async def _revoke(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return err
     uid = ctx.principal.user_id
     cid = str(args.get("confirm_id") or "").strip()
+    if _eri():
+        return await _revoke_eri(ctx, args, cid)
     if cid:
         d, w = ftools._take_draft(ctx, "share_revoke", cid)
         if d is None:
@@ -582,12 +600,270 @@ async def _revoke(ctx: ToolContext, args: Dict[str, Any]) -> str:
     return ftools._new_draft(ctx, "share_revoke", [], {"id": sid}, summary)
 
 
+# ── provider `eri`: ERI Share through the Files server ─────────────────────
+
+async def _stage_eri(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    """Stage the files of ERI Files named in `files` (`<space>/<path>`). Changes nothing: no byte is read, no link made."""
+    if not share_eri.configured():
+        return "ERI Share links are not set up on this server."
+    if args.get("nextcloud") or args.get("attachments") or args.get("paperless"):
+        return ("With ERI Share only files that are already in ERI Files, a chat artifact (artifact_id) or a Second Brain document "
+                "(document_id) can be shared: save the file to ERI Files first, then give files=[\"<space>/<path>\"].")
+    if str(args.get("account") or "").strip().lower() in ("me", "own", "mine"):
+        return "A link as the user's own external account is not available here: every link is made as the user, by ERI Share."
+    days, why = _days(args)
+    if why:
+        return why
+    try:
+        max_views = max(0, min(int(args.get("max_views") or 0), share_eri.MAX_VIEWS))
+    except (TypeError, ValueError):
+        return "max_views must be a whole number."
+    pw_arg = args.get("password")
+    password, ask_pw = "", False
+    if isinstance(pw_arg, str) and pw_arg.strip().lower() == "ask":
+        if not _cards(ctx):
+            return ("This chat cannot draw the secure password card. Offer a generated password instead "
+                    "(password=true): it is shown to the person after they approve.")
+        ask_pw = True
+    elif isinstance(pw_arg, str) and pw_arg.strip().lower() not in ("true", "yes", "generate", "none", "no", ""):
+        return ("Never put a password in the arguments: you must not see it. Use password=\"ask\" so the person types it "
+                "on a secure card, or password=true to generate one.")
+    elif pw_arg in (False,) or (isinstance(pw_arg, str) and pw_arg.strip().lower() in ("none", "no")):
+        return "Every ERI Share link has a password: ask for one (password=\"ask\") or generate one (password=true)."
+    if not ask_pw:
+        password = secrets.token_urlsafe(12)              # 16 characters (the Files server asks for 12 at least)
+    title = str(args.get("title") or "").strip()[:30]
+    if args.get("artifact_id") or args.get("document_id"):
+        return await _stage_source(ctx, args, days, max_views, password or secrets.token_urlsafe(12), title)
+    refs = _as_list(args.get("files"))
+    if not refs:
+        return "Nothing to share: give files=[\"<space>/<path>\"], items that are already in ERI Files."
+    if len(refs) > share_eri.MAX_ITEMS:
+        return f"At most {share_eri.MAX_ITEMS} items per link."
+    try:
+        cl = share_eri.Client(ctx.principal)
+        spaces = await cl.spaces()
+        items: List[Item] = []
+        problems: List[str] = []
+        for r in refs:
+            it, w = await cl.resolve(r, spaces)
+            items.append(Item(it)) if it else problems.append(w)
+    except share_eri.ShareError as e:
+        report(source="eri-share", err="share.error")
+        return f"Could not read ERI Files: {e}"
+    if problems:
+        return "Nothing staged. " + " ".join(problems[:6])
+    if len({i["space"] for i in items}) > 1:
+        return "One link can hold items of ONE space only: stage the other space's files as a separate link."
+    seen, uniq = set(), []
+    for it in items:
+        if it["ref"] not in seen:
+            seen.add(it["ref"])
+            it["name"] = it["name"] + ("/" if it["is_dir"] and not it["name"].endswith("/") else "")
+            uniq.append(it)
+    items = uniq
+    _unique(items)
+    for k in [k for k, d in ftools.DRAFTS.items() if d.tool == CREATE and d.user_id == ctx.principal.user_id
+              and d.session_id == ctx.session.id]:
+        ftools.DRAFTS.pop(k, None)
+    d = ftools.Draft(id=uuid.uuid4().hex[:8], tool=CREATE, user_id=ctx.principal.user_id,
+                     token_name=ctx.principal.token_name, session_id=ctx.session.id, turn_id=ctx.turn_id, files=[],
+                     params={"items": list(items), "days": days, "password": password, "max_views": max_views,
+                             "title": title, "off": [], "pw_typed": False, "acct": "eri", "space": items[0]["space"]})
+    ftools.DRAFTS[d.id] = d
+    if ask_pw:
+        card = await _card(ctx, "share_password", d.id)
+        if card is not None:
+            ctx.secret_card = card
+            report(results=len(items), source="share:draft")
+            return ("NOT DONE YET. A secure card asks the person for the link password: you cannot see it and must not ask "
+                    "for it in the chat. Say in ONE line that they type it on the card, then stop: the outcome arrives as the "
+                    f"next message, and then you call share_stage with confirm_id=\"{d.id}\" to show the approval card.")
+        d.params["password"] = secrets.token_urlsafe(12)        # no card could be drawn: a generated one
+        password = d.params["password"]
+    ctx.confirm = _confirm_card(d, items)
+    report(results=len(items), source="share:draft")
+    table = "\n".join(f"{_lab(i['name'], 70)} | {SRC_LABEL[i['src']]}" for i in items)
+    return (f"NOT DONE YET — needs the user's confirmation.\n" + wrap_untrusted("files to share", "name | from\n" + table)
+            + f"\nExpires in {days} day(s); {_pw_line(password)}; "
+            + (f"limited to {max_views} download(s)" if max_views else "no download limit") + ".\n"
+            f"Read this to the user: anyone with the link and the password can download these files. "
+            + (APPROVE_CARD if _has_share_card(ctx) else APPROVE_WORDS)
+            + f"Only if their NEXT message is a yes, call {CREATE} with confirm_id=\"{d.id}\" (valid 10 minutes). "
+            f"To change the expiry, password or limit call share_stage with ONLY confirm_id and the new value (the "
+            f"draft is updated, the files stay), read the new FINAL values back, and ask for the yes once more. "
+            f"A yes given before the final preview never counts. The server scans every file for viruses; if one cannot be scanned nothing is shared.")
+
+
+async def _stage_source(ctx: ToolContext, args: Dict[str, Any], days: int, max_views: int, password: str, title: str) -> str:
+    """An artifact of this chat, or a Second Brain document: it is saved into the person's ERI Files (folder
+    `Condivisi dalla chat`) and shared from there. Stage reads it (access-checked) and writes nothing."""
+    kind, ref = ("artifact", str(args["artifact_id"]).strip()) if args.get("artifact_id") else ("brain_document", str(args["document_id"]).strip())
+    opts: Dict[str, Any] = {"preview": True}
+    if kind == "artifact" and args.get("version"):
+        try:
+            opts["version"] = int(args["version"])
+        except (TypeError, ValueError):
+            return "version must be a whole number."
+    try:
+        res = await share_sources.source(kind).resolve(ctx.principal, ref, opts)
+    except ApiError as e:
+        report(source="eri-share", err="share.error")
+        return f"Nothing staged: {e.message}"
+    names = [p.name for p in res.payloads] + ([res.payloads[0].name.rsplit(".", 1)[0] + ".pdf"] if "pdf" in res.extras else [])
+    items = [Item({"src": kind, "ref": "", "name": n, "size": len(res.payloads[0].data) if i == 0 else 0, "space": "", "is_dir": False})
+             for i, n in enumerate(names)]
+    for k in [k for k, d in ftools.DRAFTS.items() if d.tool == CREATE and d.user_id == ctx.principal.user_id and d.session_id == ctx.session.id]:
+        ftools.DRAFTS.pop(k, None)
+    d = ftools.Draft(id=uuid.uuid4().hex[:8], tool=CREATE, user_id=ctx.principal.user_id, token_name=ctx.principal.token_name,
+                     session_id=ctx.session.id, turn_id=ctx.turn_id, files=[],
+                     params={"items": items, "days": days, "password": password, "max_views": max_views, "title": title or res.title[:30],
+                             "off": [], "pw_typed": False, "acct": "eri", "space": "", "source": kind, "ref": res.source_ref,
+                             "opts": {k: v for k, v in opts.items() if k == "version"}})
+    ftools.DRAFTS[d.id] = d
+    ctx.confirm = _confirm_card(d, items)
+    report(results=len(items), source="share:draft")
+    folder = "/".join(share_sources.folder_segments())
+    table = "\n".join(f"{_lab(i['name'], 70)} | {SRC_LABEL[i['src']]}" for i in items)
+    return (f"NOT DONE YET — needs the user's confirmation.\n" + wrap_untrusted("files to share", "name | from\n" + table)
+            + f"\nIt is first saved (never overwriting) in the user's ERI Files folder «{folder}», then shared from there. "
+            f"Expires in {days} day(s); {_pw_line(password)}; "
+            + (f"limited to {max_views} download(s)" if max_views else "no download limit") + ".\n"
+            "Read this to the user: anyone with the link and the password can download it. "
+            + (APPROVE_CARD if _has_share_card(ctx) else APPROVE_WORDS)
+            + f"Only if their NEXT message is a yes, call {CREATE} with confirm_id=\"{d.id}\" (valid 10 minutes). "
+            "To change the expiry, password or limit call share_stage with ONLY confirm_id and the new value.")
+
+
+async def _create_source(ctx: ToolContext, d: Any) -> str:
+    p, uid = d.params, ctx.principal.user_id
+    if not share_card.selected(d):
+        return "Nothing shared: the person unticked every file. Stage it again."
+    try:
+        out = await share_sources.materialize_and_share(ctx.principal, p["source"], p["ref"], days=p["days"], password=p["password"],
+                                                        max_downloads=p["max_views"], options=dict(p.get("opts") or {}))
+    except ApiError as e:
+        report(source="eri-share", err="share.error")
+        return f"Nothing was shared: {e.message}"
+    link, names = out["share"]["url"], [s["name"] for s in out["saved"]]
+    report(source="eri-share", results=len(names))
+    log.info("SHARE_CREATE user=%s provider=eri source=%s items=%d days=%d", uid, p["source"], len(names), p["days"])
+    exp_txt = f"{len(names)} file(s) saved in ERI Files, expires in {p['days']} day(s)" + (f", limited to {p['max_views']} download(s)" if p["max_views"] else "") + "."
+    if out["share"].get("scan") != "clean":
+        exp_txt += " NOT scanned for viruses (the server has the scan switched off): say so."
+    card = await _card(ctx, "share_result", "") if _cards(ctx) else None
+    if card is not None:
+        share_card.put_reveal(card["id"], uid, link, p["password"], names, p["days"])
+        ctx.secret_card = card
+        return (f"Link created and shown to the person on a card, with the password: {exp_txt} Do NOT repeat the link or the password. "
+                "Say in one line that it is ready and to send the password by another channel than the link.")
+    return clip("\n".join([f"Link created: {link}", exp_txt, "Files: " + "; ".join(_lab(n, 60) for n in names),
+                           f"Password: {p['password']} (shown once and not stored; send it by another channel than the link)."]), 1800)
+
+
+async def _create_eri(ctx: ToolContext, d: Any) -> str:
+    p, uid = d.params, ctx.principal.user_id
+    if p.get("source"):
+        return await _create_source(ctx, d)
+    items = share_card.selected(d)             # what the person left ticked on the card (all of it by default)
+    if not items:
+        return "Nothing shared: the person unticked every file. Stage the files again."
+    body: Dict[str, Any] = {"space": p["space"], "items": [i["ref"] for i in items], "days": p["days"],
+                            "password": p["password"], "mode": "download"}
+    if p["max_views"]:
+        body["max_downloads"] = int(p["max_views"])
+    if p["title"]:
+        body["title"] = p["title"]
+    try:
+        made = await share_eri.Client(ctx.principal).create(body)
+    except share_eri.ShareError as e:
+        report(source="eri-share", err="share.error")
+        return f"Nothing was shared: {e}"
+    link = share_eri.link_of(made)
+    names = [i["name"] for i in items]
+    report(source="eri-share", results=len(items))
+    log.info("SHARE_CREATE user=%s provider=eri items=%d days=%d", uid, len(items), p["days"])
+    exp_txt = (f"{len(items)} item(s), expires in {p['days']} day(s)"
+               + (f", limited to {p['max_views']} download(s)" if p["max_views"] else "") + ".")
+    if made.get("scan") != "clean":
+        exp_txt += " NOT scanned for viruses (the server has the scan switched off): say so."
+    if not link.startswith(("http://", "https://")):
+        exp_txt += (f" This server has no public address set for ERI Share: the link is the path {link} on the share host "
+                    "(the administrator sets ERI_FILES_SHARE_PUBLIC_URL).")
+    card = await _card(ctx, "share_result", "") if _cards(ctx) else None
+    if card is not None:
+        share_card.put_reveal(card["id"], uid, link, p["password"], names, p["days"])
+        ctx.secret_card = card
+        return (f"Link created and shown to the person on a card, with the password: {exp_txt} "
+                "Do NOT repeat the link or the password. Say in one line that it is ready, that anyone with the link and "
+                "the password can download, and to send the password by another channel than the link. "
+                "share_list shows their links later.")
+    out = [f"Link created: {link}", exp_txt, "Files: " + "; ".join(_lab(n, 60) for n in names[:15]),
+           f"Password: {p['password']} (shown once and not stored; send it by another channel than the link).",
+           "To cancel it early: share_revoke with this link. Share it only with the people it is meant for."]
+    return clip("\n".join(out), 1800)
+
+
+async def _list_eri(ctx: ToolContext) -> str:
+    try:
+        rows = await share_eri.Client(ctx.principal).mine_active()
+    except share_eri.ShareError as e:
+        return f"Could not read the links: {e}"
+    if not rows:
+        return "No active share links."
+    out = []
+    for r in rows[:30]:
+        left = max(0, int((float(r.get("expires") or 0) - time.time()) // 3600))
+        link = share_eri.link_of(r) or str(r.get("id") or "")
+        lim = f", at most {r['max_downloads']} download(s)" if r.get("max_downloads") else ""
+        out.append(f"{link} — {int(r.get('entries') or 0)} file(s), expires in {left // 24}d {left % 24}h{lim}: "
+                   + _lab(str(r.get("title") or ""), 60))
+    report(source="eri-share", results=len(rows))
+    return clip(f"{len(rows)} active link(s):\n" + wrap_untrusted("share links", "\n".join(out)), 4000)
+
+
+async def _revoke_eri(ctx: ToolContext, args: Dict[str, Any], cid: str) -> str:
+    uid = ctx.principal.user_id
+    if cid:
+        d, w = ftools._take_draft(ctx, "share_revoke", cid)
+        if d is None:
+            return w
+        sid = d.params["id"]
+        try:
+            cl = share_eri.Client(ctx.principal)
+            if not any(r.get("id") == sid for r in await cl.mine_active()):      # again at the moment of the action
+                return "That link is not among your active links."
+            await cl.revoke(sid)
+        except share_eri.ShareError as e:
+            return f"Not revoked: {e}"
+        report(source="eri-share", results=1)
+        log.info("SHARE_REVOKE user=%s provider=eri", uid)
+        return "Link revoked: it no longer works and its files were deleted from the share host."
+    sid = share_links.id_from(str(args.get("link") or args.get("id") or ""))
+    try:
+        row = next((r for r in await share_eri.Client(ctx.principal).mine_active() if sid and r.get("id") == sid), None)
+    except share_eri.ShareError as e:
+        return f"Could not read the links: {e}"
+    if row is None:
+        return "That link is not among your active links (share_list shows them)."
+    summary = (f"Revoke the link {share_eri.link_of(row) or sid} ({int(row.get('entries') or 0)} file(s))? It stops working at once "
+               "and cannot be restored.")
+    return ftools._new_draft(ctx, "share_revoke", [], {"id": sid}, summary)
+
+
 # ── registry ────────────────────────────────────────────────────────────────
 
 _TWO_STEP = ("Changes nothing on the first call; only if the user's NEXT message is a yes, call again with confirm_id.")
-TOOLS = [
-    ServerTool("share_stage",
-               "FIRST step of creating a public download link (Pingvin). Collects the files and shows the user a preview "
+_STAGE_PROPS: Dict[str, Any] = {
+    "nextcloud": {"type": "array", "items": {"type": "string"}, "description": "file paths in the user's Nextcloud"},
+    "attachments": {"type": "array", "items": {"type": "string"}, "description": "ids or names of attached files, or «all»"},
+    "paperless": {"type": "array", "items": {"type": "string"}, "description": "Paperless document ids"},
+    "expires_days": {"type": "integer"},
+    "password": {"description": "\"ask\" = the user types it on a secure card; true = generate one. Never the password text."},
+    "confirm_id": {"type": "string", "description": "an open draft: with it alone the approval is shown again; with expires_days, max_views, title or password the draft is UPDATED in place (the files stay)"},
+    "account": {"type": "string", "enum": ["eri", "me"], "description": "eri (default) = ERI's shared Pingvin account; me = the user's own linked Pingvin account"},
+    "max_views": {"type": "integer"}, "title": {"type": "string", "description": "3-30 characters, optional"}}
+_STAGE_DESC = ("FIRST step of creating a public download link (Pingvin). Collects the files and shows the user a preview "
                "card: nextcloud = paths in their Nextcloud, attachments = ids or names of the files attached to this "
                "chat («all» = every one), paperless = document ids. expires_days (default 7, no permanent links), "
                "password = true to generate one (or a text of 3-30 characters), max_views = optional limit. Nothing is "
@@ -595,16 +871,30 @@ TOOLS = [
                "the confirm_id. Never offer a link for private files unless the user asked for one. Ask the user whether "
                "they want a password: if yes call with password=\"ask\" (they type it on a secure card, you never see it; "
                "then call again with only confirm_id to show the approval card); never take a password from the chat. "
-               "The user can untick files on the card.",
-               {"type": "object", "properties": {
-                   "nextcloud": {"type": "array", "items": {"type": "string"}, "description": "file paths in the user's Nextcloud"},
-                   "attachments": {"type": "array", "items": {"type": "string"}, "description": "ids or names of attached files, or «all»"},
-                   "paperless": {"type": "array", "items": {"type": "string"}, "description": "Paperless document ids"},
-                   "expires_days": {"type": "integer"},
-                   "password": {"description": "\"ask\" = the user types it on a secure card; true = generate one. Never the password text."},
-                   "confirm_id": {"type": "string", "description": "an open draft: with it alone the approval is shown again; with expires_days, max_views, title or password the draft is UPDATED in place (the files stay)"},
-                   "account": {"type": "string", "enum": ["eri", "me"], "description": "eri (default) = ERI's shared Pingvin account; me = the user's own linked Pingvin account"},
-                   "max_views": {"type": "integer"}, "title": {"type": "string", "description": "3-30 characters, optional"}}},
+               "The user can untick files on the card.")
+if share_links.provider() == "eri":
+    # ERI Share: only what is already in ERI Files, always a password, 1 to 90 days. The options that do not apply are not offered.
+    _STAGE_PROPS = {k: v for k, v in _STAGE_PROPS.items() if k not in ("nextcloud", "attachments", "paperless", "account")}
+    _STAGE_PROPS["files"] = {"type": "array", "items": {"type": "string"},
+                             "description": "items already in ERI Files, as <space>/<path> (a file or a folder); one space per link"}
+    _STAGE_PROPS["max_views"] = {"type": "integer", "description": "optional limit on downloads"}
+    _STAGE_PROPS["artifact_id"] = {"type": "string", "description": "share an artifact of this chat instead of files: it is saved to the user's ERI Files first"}
+    _STAGE_PROPS["version"] = {"type": "integer", "description": "with artifact_id: the version (default the latest)"}
+    _STAGE_PROPS["document_id"] = {"type": "string", "description": "share a Second Brain document (its text as Markdown) instead of files"}
+    _STAGE_DESC = ("FIRST step of creating a public download link (ERI Share). Collects the items and shows the user a preview "
+                   "card: files = items that are ALREADY in ERI Files, as <space>/<path> (a file or a folder, one space per link), "
+                   "OR artifact_id (+ optional version) for a document, code or page made in this chat, OR document_id for a Second Brain "
+                   "document: those are saved to the user's ERI Files first (folder «Condivisi dalla chat», never overwriting) and shared from there. expires_days 1 to 90 (default 7, no permanent links), "
+                   "max_views = optional limit on downloads. Every link has a password: ask the user whether they want to choose "
+                   "it: if yes call with password=\"ask\" (they type it, 12 characters or more, on a secure card, you never see it; "
+                   "then call again with only confirm_id to show the approval card), otherwise password=true generates one. "
+                   "Nothing is created. Read the preview to the user; only if their NEXT message is a yes, call share_create with "
+                   "the confirm_id. Never offer a link for private files unless the user asked for one; never take a password from "
+                   "the chat. The server scans every file for viruses and creates nothing if one cannot be scanned. "
+                   "The user can untick items on the card.")
+TOOLS = [
+    ServerTool("share_stage", _STAGE_DESC,
+               {"type": "object", "properties": _STAGE_PROPS},
                _stage, timeout_s=120, source="pingvin", allow=_offered, idempotency="natural",
                ability="create public download links for files, after showing a preview"),
     ServerTool(CREATE,
@@ -634,5 +924,5 @@ def register_all() -> None:
         register(t)
 
 
-if share_links.configured():       # like the mail tools: not even in the registry without a configuration
+if share_links.available():        # like the mail tools: not even in the registry without a configuration
     register_all()

@@ -318,6 +318,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `rusqlite` (with `libsqlite3-sys`, bundled SQLite; build time: `cc`, `pkg-config`, `vcpkg`) | MIT (SQLite itself: public domain) | `eri-files-core`: the index of ERI Files, a private SQLite file; `eri-sync-fs`: the sync client's own state database |
 | `rustls` (with `rustls-webpki`, `rustls-pki-types`, `ring`, `untrusted`, `subtle`, `zeroize`; the `ring` provider) | Apache-2.0 OR ISC OR MIT (rustls); ISC (rustls-webpki, untrusted); Apache-2.0 AND ISC (ring) | `eri-sync-fs`: TLS of the sync client (`https://`), no system OpenSSL; `eri-files-sync` tests: the TLS front of the tests |
 | `webpki-roots` | CDLA-Permissive-2.0 | `eri-sync-fs`: the Mozilla root certificates (data) the sync client trusts for `https://` |
+| `jni` 0.21.1 (with `jni-sys`, `cesu8`, `combine`, `thiserror`) | MIT OR Apache-2.0 | `eri-sync-ffi` (feature `jni`): the JNI entry points of the sync library that ERI Archive loads on Android |
 | `rcgen` (with `pem`, `yasna`, `x509-parser` and their dependencies; dev only) | MIT OR Apache-2.0 | `eri-files-sync` tests: a throwaway certificate for the TLS test front; never in a built binary |
 | `blake3` (with `arrayref`, `arrayvec`, `cfg-if`, `constant_time_eq`, `cpufeatures`) | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | `eri-files-core`: content hash of every file; `eri-sync-core`, `eri-sync-fs`: the same hash on the client |
 | `chrono` (with `iana-time-zone`, `num-traits`) | MIT OR Apache-2.0 | `eri-mail-send`: time stamps and send-later arithmetic |
@@ -360,6 +361,8 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `aes-gcm` 0.10.3 (`aes`, `alloc`; with `aes`, `aead`, `cipher`, `ctr`, `ghash`, `polyval`, `universal-hash`, `inout`, `opaque-debug`) | Apache-2.0 OR MIT | `eri-mail-core`: AES-256-GCM seal of the rows of the per-mailbox store |
 | `hkdf` 0.12.4 | MIT OR Apache-2.0 | `eri-mail-core`: the wrap key and the per-purpose subkeys of the mail store |
 | `hmac` 0.12.1 | MIT OR Apache-2.0 | `eri-mail-core`: keyed hashes of senders, subjects and directory names of the mail store |
+| `toml` 1.2.3 (`std`, `serde`, `parse`; with `toml_parser`, `toml_datetime`, `serde_spanned`, `winnow`, `serde_core`) | MIT OR Apache-2.0 | `eri-search`: the configuration file |
+| `http-body-util` 0.1.5 | MIT | `eri-search`: reads the answer body of a provider with a size cap (the outgoing client is hyper's connection API over tokio-rustls) |
 
 ### 2.4 Android (the four APKs)
 

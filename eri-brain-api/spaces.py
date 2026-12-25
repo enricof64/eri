@@ -991,6 +991,16 @@ def _register_spaces(router: APIRouter, ns: SimpleNamespace) -> None:
         return {"status": "deleted", "id": s["id"], "data_purge": purge}
 
 
+def _changed(ns: SimpleNamespace, space_id: str, project_id: Optional[str] = None) -> None:
+    """SPEC 1001 P2: tell the project-storage reconciler that who reaches a project changed. Best effort by contract."""
+    hook = getattr(ns, "members_changed", None)
+    if hook is not None:
+        try:
+            hook(space_id, project_id)
+        except Exception:     # noqa: BLE001 - the membership change is already committed
+            pass
+
+
 def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
     """Routes of make_router(): members and candidates. Names come from `ns` (see make_router)."""
     admin_read_all, any_actor, audit, ensure, get_registry, get_store, load, refresh, users = ns.admin_read_all, ns.any_actor, ns.audit, ns.ensure, ns.get_registry, ns.get_store, ns.load, ns.refresh, ns.users
@@ -1108,6 +1118,7 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
             set_code(s["id"], uid, get_store().member(s["id"], uid), True)
         _set_history(get_store(), s["id"], uid, ["*"] if scope == sp.PROJECT_SCOPE_ALL else sorted(projects), req.share_history)
         refresh()
+        _changed(ns, s["id"])
         audit(s["id"], act, action, uid, role=role, project_scope=scope, projects=sorted(projects),
               share_history=bool(req.share_history), **({"code": True} if req.code else {}))
         return member_view(get_store().member(s["id"], uid) or
@@ -1145,6 +1156,7 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
         if req.code is not None:
             set_code(s["id"], uid, cur, bool(req.code))
         refresh()
+        _changed(ns, s["id"])
         audit(s["id"], act, "member.update", uid, role=role, project_scope=scope,
               role_changed=role != cur["role"],
               projects=sorted(projects) if projects is not None else None,
@@ -1166,6 +1178,7 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
             raise _err(422, "space.last_owner", "a space keeps at least one owner")
         get_store().remove_member(s["id"], uid)
         refresh()
+        _changed(ns, s["id"])
         audit(s["id"], act, "member.leave" if uid == act.user_id else "member.remove", uid)
         return {"status": "removed", "user_id": uid}
     ns.member_view = member_view
@@ -1229,6 +1242,7 @@ def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
         if joined or not cur or cur.get("project_scope") == sp.PROJECT_SCOPE_SELECTED:
             _set_history(get_store(), s["id"], uid, [pid], req.share_history)
         refresh()
+        _changed(ns, s["id"], pid)
         audit(s["id"], act, "project_member.set", uid, project=pid, role=role,
               share_history=bool(req.share_history), **({"joined": True} if joined else {}))
         return {"status": "set", "project_id": pid, "user_id": uid, "role": role, "joined": joined}
@@ -1253,6 +1267,7 @@ def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
                 get_store().remove_member(s["id"], uid)
                 pruned = True
         refresh()
+        _changed(ns, s["id"], pid)
         audit(s["id"], act, "project_member.remove", uid, project=pid,
               **({"left_space": True} if pruned else {}))
         return {"status": "removed", "project_id": pid, "user_id": uid, "left_space": pruned}
@@ -1525,14 +1540,16 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
                 list_memories: Callable[[str, int], List[Dict[str, Any]]],
                 env: Optional[Mapping[str, str]] = None,
                 clock: Callable[[], float] = time.time,
-                require_service=None) -> APIRouter:
-    """`get_store()` returns a PgSpaceStore (tests: an in-memory double).
+                require_service=None,
+                members_changed: Optional[Callable[..., Any]] = None) -> APIRouter:
+    """`members_changed(space_id, project_id=None)`: SPEC 1001 P2, called after a member or a project member changed (never raises).
+    `get_store()` returns a PgSpaceStore (tests: an in-memory double).
     `list_memories(scope, limit)` is the admin's read-only content path."""
     router = APIRouter()
     admin_reads: Dict[Tuple[str, str, str], float] = {}
     ns = SimpleNamespace(get_store=get_store, any_actor=any_actor, admin_only=admin_only,
                          get_registry=get_registry, refresh=refresh, list_memories=list_memories,
-                         env=env, clock=clock, require_service=require_service, router=router,
+                         env=env, clock=clock, require_service=require_service, router=router, members_changed=members_changed,
                          admin_reads=admin_reads)
     _register_helpers(router, ns)
     _register_spaces(router, ns)

@@ -52,6 +52,8 @@ class FakeBackend(
     var loseNextCommitAnswer = false
     /** When true a commit never answers (a request cut by the system): lets a test cancel a drain in the middle of one. */
     var hangOnCommit = false
+    /** Plays a server that refuses the `hash` field of an upload (one that predates it). */
+    var rejectHash = false
     /** Where the stored operation results begin: results with a `ts` at or before it count as expired. */
     var opFloorSec = 0L
     var callLog = ArrayList<String>()
@@ -98,14 +100,21 @@ class FakeBackend(
     private class LinkState(var link: ShareLink, val spaceName: String, var password: String)
     private val links = ArrayList<LinkState>()
     private var linkCounter = 0
-    /** The attachment gate is down: new links are made, marked `unscanned`. */
+    /** The attachment gate is down: creating a link fails 503 `scan_unavailable` (the server's default, `ERI_FILES_SHARE_SCAN=1`). */
     var scanDown = false
+    /** The installation has the scan switched off (`ERI_FILES_SHARE_SCAN=0`): new links are made, marked `unscanned`. */
+    var scanOff = false
+    /** A file the scanner cannot take (by name, too big for it). By default the link is made and marked `unscanned` (the server's
+     *  `ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned`); with [overLimitBlocks] it fails 422 `unscanned`. */
+    var unscannableName: String? = null
+    /** `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block`. */
+    var overLimitBlocks = false
     /** A file the gate refuses (by name): creating a link with it fails 422 `blocked`. */
     var infectedName: String? = null
     /** Spaces of which the caller sees only one folder: creating there is 404 (the route "does not exist" for them). */
     val folderOnlySpaces = HashSet<String>()
     /** The total life of a link, creation plus extensions (the server's `ERI_FILES_SHARE_MAX_LIFE_DAYS`). */
-    var shareLifeCapDays = 180
+    var shareLifeCapDays = 90
 
     init { seedLinks() }
 
@@ -352,6 +361,8 @@ class FakeBackend(
     override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle {
         call("openUpload"); val st = spaceOf(space); requireWrite(st)
         checkPath(request.path)
+        // like the server: a hash that is not 64 hex characters is refused up front, and `rejectHash` plays a server that predates the field
+        if (request.hash != null && (rejectHash || !HASH_FORMAT.matches(request.hash))) throw FilesError.BadRequest("bad_request", "hash must be the BLAKE3 of the content as 64 hex characters")
         val quota = st.info.quotaBytes
         if (quota != null && used(st.root) + request.size > quota) throw FilesError.Quota(used(st.root), quota, request.size)
         if (st.opFingerprints[request.opId].let { it != null && it != uploadFp(request) }) throw FilesError.OpIdReused()
@@ -381,6 +392,8 @@ class FakeBackend(
         val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
         val r = u.request
         if (u.data.size.toLong() != r.size) throw FilesError.SizeMismatch()
+        // the server checks the bytes it received against the hash that was declared, not only their number
+        if (r.hash != null && !r.hash.equals(Blake3.hex(Blake3.hash(u.data)), ignoreCase = true)) { uploads.remove("$space/$uploadId"); throw FilesError.HashMismatch() }
         if (st.opFingerprints[r.opId].let { it != null && it != uploadFp(r) }) throw FilesError.OpIdReused()
         st.opResults[r.opId]?.let { rec -> uploads.remove("$space/$uploadId"); return json(findById(st.root, rec.item.orEmpty()) ?: throw FilesError.NotFound(), st) }
         val parts = FilePath.split(r.path)
@@ -574,7 +587,7 @@ class FakeBackend(
         if (space in folderOnlySpaces) throw FilesError.NotFound("no such space")
         if (!st.info.manage) throw FilesError.Forbidden("only the owner of this space can publish a link outside")
         if (items.isEmpty() || items.size > ShareRules.MAX_ITEMS) throw FilesError.BadRequest("bad_request", "items must have between 1 and 50 entries")
-        if (options.days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 30")
+        if (options.days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 90")
         if (options.password != null && options.password.length < ShareRules.MIN_PASSWORD) throw FilesError.BadRequest("bad_request", "password too short")
         val nodes = items.map { id ->
             fun walk(n: Node): Node? = if (n.id == id && !n.deleted) n else n.children.firstNotNullOfOrNull { walk(it) }
@@ -583,12 +596,15 @@ class FakeBackend(
         fun count(n: Node): Int = if (n.isDir) n.children.filter { !it.deleted }.sumOf { count(it) } else 1
         fun total(n: Node): Long = used(n)
         infectedName?.let { bad -> if (nodes.any { hasName(it, bad) }) throw FilesError.Other("blocked", 422, "the scan refused `$bad`") }
+        if (scanDown && !scanOff) throw FilesError.Other("scan_unavailable", 503, "the virus scanner does not answer")
+        val overLimit = unscannableName?.let { big -> nodes.any { hasName(it, big) } } == true
+        if (overLimit && overLimitBlocks && !scanOff) throw FilesError.Other("unscanned", 422, "`$unscannableName` is too big to scan")
         linkCounter++
         val now = clockSec()
         val id = "fakeLink" + linkCounter.toString().padStart(14, '0')
         val pw = options.password ?: ("Gen-Pass-Fake-" + linkCounter.toString().padStart(2, '0'))
         val title = options.title.ifBlank { nodes.first().name + if (nodes.size > 1) " +${nodes.size - 1}" else "" }
-        val scan = if (scanDown) ShareRules.SCAN_UNSCANNED else ShareRules.SCAN_CLEAN
+        val scan = if (scanOff || overLimit) ShareRules.SCAN_UNSCANNED else ShareRules.SCAN_CLEAN
         val link = ShareLink(id, "files", title, ShareRules.STATE_ACTIVE, now, now + options.days * ShareRules.DAY_SEC, nodes.sumOf { total(it) }, nodes.sumOf { count(it) }, null, if (options.viewOnly) "view" else "download", scan, space)
         links.add(LinkState(link, space, pw))
         return CreatedShare(id, "/files/$id", title, link.expires, link.entries, link.bytes, scan, if (options.password == null) pw else null)
@@ -602,7 +618,7 @@ class FakeBackend(
         if (days == null && !regeneratePassword) throw FilesError.BadRequest("bad_request", "nothing to change")
         var out = l.link
         if (days != null) {
-            if (days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 30")
+            if (days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 90")
             val wanted = now + days * ShareRules.DAY_SEC
             val capped = minOf(wanted, l.link.created + shareLifeCapDays * ShareRules.DAY_SEC)
             if (wanted > l.link.expires && capped <= l.link.expires) throw FilesError.Other("lifetime_cap", 409, "this link already has the longest life it can have")
@@ -620,3 +636,5 @@ class FakeBackend(
         return shown(l)
     }
 }
+
+private val HASH_FORMAT = Regex("[0-9a-fA-F]{64}")

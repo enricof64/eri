@@ -67,14 +67,46 @@ test('keyboard: Alt + arrows, Shift resizes, anything without Alt is left alone'
   assert.equal(M.keyDelta({ key: 'ArrowDown' }), null);
 });
 
-test('canDrag: timed, writable, not derived and not one occurrence of a repeating event', () => {
+test('canDrag: timed, writable, not derived, and one occurrence of a repeating event only when the server edits one occurrence', () => {
   const cals = [{ name: 'Personal', writable: true }, { name: 'Council', writable: false }];
+  const caps = { occurrence_edit: true, series_scopes: ['all', 'this'] };
   assert.equal(M.canDrag(EV, cals, [EV]), true);
   assert.equal(M.canDrag({ ...EV, all_day: true }, cals, [EV]), false);
   assert.equal(M.canDrag({ ...EV, calendar: 'Council' }, cals, [EV]), false);
   assert.equal(M.canDrag({ ...EV, uid: 'birthday-7' }, cals, []), false);
-  assert.equal(M.canDrag(EV, cals, [EV, { ...EV, start: '2026-12-31T09:00' }]), false, 'two occurrences of one uid: a repeating event');
   assert.equal(M.canDrag(null, cals, []), false);
+  // a repeating event, told apart by the server's flag or (an older server) by the same uid twice
+  const occ = { ...EV, recurring: true, recurrence_id: '2026-12-24T09:00:00Z' };
+  const twin = [EV, { ...EV, start: '2026-12-31T09:00', recurrence_id: '2026-12-31T09:00:00Z' }];
+  for (const [ev, list] of [[occ, [occ]], [{ ...twin[0], recurrence_id: 'x' }, twin]]) {
+    assert.equal(M.canDrag(ev, cals, list), false, 'no capability read: the change would hit them all');
+    assert.equal(M.canDrag(ev, cals, list, {}), false);
+    assert.equal(M.canDrag(ev, cals, list, { occurrence_edit: true }), false, 'the scope must be declared too');
+    assert.equal(M.canDrag(ev, cals, list, { occurrence_edit: false, series_scopes: ['all', 'this'] }), false);
+    assert.equal(M.canDrag(ev, cals, list, caps), true);
+  }
+  assert.equal(M.canDrag({ ...occ, recurrence_id: undefined }, cals, [occ], caps), false, 'an occurrence the server cannot name is not draggable');
+  assert.equal(M.canDrag(occ, cals, [occ], { occurrence_edit: true, series_scopes: ['all'] }), false);
+  assert.equal(M.canDrag(EV, cals, [EV], caps), true, 'a single event never needed it');
+});
+
+test('moveBody: one occurrence is written as that occurrence, a single event as itself, guests are told only when the person agreed', () => {
+  const change = { start: '2026-12-24T10:00', end: '2026-12-24T11:00' };
+  assert.deepEqual(M.moveBody(EV, change, { user: 'ada', events: [EV] }), { ...change, all_day: false, user_id: 'ada' });
+  const occ = { ...EV, recurring: true, recurrence_id: '2026-12-24T09:00:00Z' };
+  assert.deepEqual(M.moveBody(occ, change, { user: 'ada', events: [occ] }), { ...change, all_day: false, user_id: 'ada', scope: 'this', recurrence_id: '2026-12-24T09:00:00Z' });
+  assert.equal(M.moveBody(EV, change, { user: 'ada', guestsTold: true }).send_invitations, true);
+  assert.equal('send_invitations' in M.moveBody(EV, change, { user: 'ada' }), false);
+});
+
+test('sendsOnSave: only what the screen said would send', () => {
+  for (const g of [['a@x.example'], []]) {
+    assert.equal(M.sendsOnSave(M.inviteSummary({ guests: g, existing: false })), g.length > 0);
+  }
+  assert.equal(M.sendsOnSave(M.inviteSummary({ guests: ['a@x.example'], existing: true, had: ['a@x.example'] })), true, 'an update');
+  assert.equal(M.sendsOnSave(M.inviteSummary({ guests: [], existing: true, had: ['a@x.example'] })), true, 'a removed guest is told');
+  assert.equal(M.sendsOnSave(M.inviteSummary({ guests: [], linked: [{ id: 4 }] })), false, 'a linked person is never a message');
+  assert.equal(M.sendsOnSave(null), false);
 });
 
 test('guests: addresses lower-cased once, what is not an address is reported and never sent', () => {
@@ -114,4 +146,20 @@ test('tasks pane: overdue and the shown days first, undated after, done ones nev
   assert.deepEqual(v.dated.map((t) => [t.ref, t.overdue]), [['a', true], ['b', false]]);
   assert.deepEqual(v.undated.map((t) => t.ref), ['d']);
   assert.equal(v.total, 4);
+});
+
+test('demo: it declares the occurrence edit, and an edit of one occurrence leaves the other alone', async () => {
+  const { demoSource } = await import('../js/calendar/source.js');
+  const src = demoSource({ today: '2026-12-24' });
+  assert.equal(M.canEditOccurrence((await src.calendars()).capabilities), true);
+  assert.equal(M.canEditOccurrence({}), false);
+  assert.equal(M.canEditOccurrence(undefined), false);
+  const { events } = await src.events({ start: '2026-12-01', end: '2027-02-01' });
+  const runs = events.filter((e) => e.summary === 'Weekly run');
+  assert.equal(runs.length, 2);
+  assert.ok(runs.every((e) => e.recurring && e.recurrence_id));
+  await src.updateEvent(runs[1].uid, { scope: 'this', recurrence_id: runs[1].recurrence_id, summary: 'Weekly run (rest)', user_id: 'ada' });
+  const after = (await src.events({ start: '2026-12-01', end: '2027-02-01' })).events.filter((e) => e.uid === runs[0].uid);
+  assert.deepEqual(after.map((e) => e.summary).sort(), ['Weekly run', 'Weekly run (rest)']);
+  await assert.rejects(() => src.updateEvent(runs[0].uid, { scope: 'this', recurrence_id: 'no-such', summary: 'x' }), { status: 404 });
 });

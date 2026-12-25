@@ -112,7 +112,7 @@ def test_reopening_the_chat_finds_the_running_research(client, fake, pushes, mon
     cid = _conversation(client, fake)
     seen = {}
 
-    async def slow_run(topic, model, out=None, *, entities=(), progress=None, tid=""):
+    async def slow_run(topic, model, out=None, *, entities=(), progress=None, tid="", person=None):
         await progress({"phase": "search", "query": "faro"})
         seen["state"] = turns.state(cid)
         seen["run"] = turns.running(cid)
@@ -135,7 +135,7 @@ def test_ferma_stops_the_research_without_a_push(client, fake, pushes, monkeypat
     conn = _viewer(ERIN, cid)
     gate = {}
 
-    async def endless(topic, model, out=None, *, entities=(), progress=None, tid=""):
+    async def endless(topic, model, out=None, *, entities=(), progress=None, tid="", person=None):
         await progress({"phase": "search", "query": "faro"})
         await progress({"phase": "read", "url": "https://one.example/a", "status": "running"})
         out["steps"] = 2

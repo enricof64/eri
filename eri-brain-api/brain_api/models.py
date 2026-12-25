@@ -161,6 +161,13 @@ class TaskUpdateRequest(BaseModel):
 class KnowledgeDocUpdateRequest(BaseModel):
     markdown: str
 
+# The repeat rules the calendar writes: FREQ first, then INTERVAL (1-99), BYDAY (weekly), COUNT (1-999) or UNTIL (a date). The service
+# checks the rest (each once, never COUNT and UNTIL together). BYDAY and UNTIL need the native calendar (CALENDAR_BACKEND=pim).
+_RRULE_PART = r"INTERVAL=\d{1,2}|COUNT=\d{1,3}|UNTIL=\d{8}"
+_RRULE_DAYS = r"BYDAY=(?:MO|TU|WE|TH|FR|SA|SU)(?:,(?:MO|TU|WE|TH|FR|SA|SU)){0,6}"
+RRULE_BODY = rf"(?:FREQ=(?:YEARLY|MONTHLY|DAILY)(?:;(?:{_RRULE_PART}))*|FREQ=WEEKLY(?:;(?:{_RRULE_PART}|{_RRULE_DAYS}))*)"
+RRULE_PATTERN = rf"^{RRULE_BODY}$"
+
 class CalendarGuest(BaseModel):
     """One guest of an event. A guest is data until `send_invitations` says otherwise (docs/dev/eri-pim-contract.md, 3.2)."""
     email: str = Field(..., max_length=254)
@@ -188,7 +195,7 @@ class CalendarEventCreate(BaseModel):
     # «Show as: Free» (TRANSP:TRANSPARENT). False = busy, as before.
     transparent: bool = False
     # Recurrence, a restricted RRULE: `FREQ=YEARLY` (+ `;INTERVAL=n`, `;COUNT=n`). None = a single event.
-    rrule: Optional[str] = Field(None, pattern=r"^FREQ=(YEARLY|MONTHLY|WEEKLY|DAILY)(;(INTERVAL|COUNT)=\d{1,3})*$")
+    rrule: Optional[str] = Field(None, pattern=RRULE_PATTERN)
     # Which agenda the named calendar belongs to (`owner` of /v1/calendar/calendars). Two agendas can have calendars with
     # the same display name; without this the first one that has the name wins. With it, only that agenda is searched.
     calendar_owner: Optional[str] = Field(None, max_length=64)
@@ -215,6 +222,14 @@ class CalendarEventUpdate(BaseModel):
     linked_people: Optional[List[CalendarLinkedPerson]] = Field(None, max_length=100)
     send_invitations: Optional[bool] = None
     organizer: Optional[str] = Field(None, max_length=254)
+    # «Show as: Free» (true) or busy (false); absent leaves it alone. Native calendar only.
+    transparent: Optional[bool] = None
+    # The series' repeat rule: a rule replaces it, "" removes it, absent leaves it alone. Native calendar only.
+    rrule: Optional[str] = Field(None, pattern=rf"^(?:|{RRULE_BODY})$")
+    # Which occurrences the edit is for: "all" (the series, the default) or "this" (the occurrence named by `recurrence_id`, as the
+    # list prints it: an override with that RECURRENCE-ID is written). "this_and_following" is refused (422).
+    scope: Optional[str] = Field(None, max_length=32)
+    recurrence_id: Optional[str] = Field(None, max_length=40)
 
 def _build_metadata(req: AddRequest) -> Dict[str, Any]:
     meta = dict(req.metadata or {})

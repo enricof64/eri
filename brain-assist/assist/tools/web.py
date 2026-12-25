@@ -192,7 +192,8 @@ async def _research_inline(ctx: ToolContext, b: Any) -> Started:
             await ctx.emit({"type": "status", "turn_id": ctx.turn_id, "text": "Deep Search: " + str(ev["phase"])})
 
     with llm.background():
-        job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress))
+        job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress,
+                                                  person=ctx.principal.user_id))
     try:
         result, _steps = await asyncio.wait_for(asyncio.shield(job), timeout=cfg["research_budget"])
     except asyncio.TimeoutError:

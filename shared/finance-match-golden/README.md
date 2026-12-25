@@ -25,6 +25,7 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `own_pairs` | transfers between the person's own accounts (CF1b): a lone pair, two candidates, a 2x2 set, the window, the exclusions (same account, pending, already a transfer, real spend, another currency, linked, rejected), the pool class and the sweep kind from the roles | exact |
 | `expected_match` | expected occurrences against booked payments (CF3): paid, changed, early, review, suggested, duplicate, late, missing (monthly and annual), skipped, manual paid (live, expired, superseded), a tie, an assignment where greedy fails, confirmed and refused movements, an income occurrence, an anonymous standing order, the internal-transfer decoys, the grace parameter | exact |
 | `cf_forecast` | the DETERMINISTIC line of the cash forecast (CF6, `paths: 0`; held by `cargo test -p eri-finance-engine --test cashflow`, not by the match crate): a hand-checkable month, a probability at one half, a window straddling today, month-end clamping and a two-month repeat, a weekday-class history with an empty class, pools with a standing and a neutral transfer, two pools of the same kind joined by a top-up (`split_personal`), the lowest day inside the period, the first day under the buffer, and the requests both sides must refuse (`expect: {error: true}`) | exact, every field |
+| `fx_transfers` | a debit in the base currency against a credit in another one at 1%, 2% and 4% off: weekdays, a Friday, a Saturday, a Sunday, Friday to Monday (the weekend tolerance is a Saturday or Sunday inside the range) | exact (pairs, kind, FX cost) |
 | `reserve_plan` | the reserve plan (CF4): the schedule by largest remainder, funded and fully funded reserves, catch-up, past due, no payday, months left, the runway parameter, irregular buckets under, at and one cent over the cap, drop order with ties, no figure, a zero cap | exact |
 | `cf_goal_eta` / `cf_debt_payoff` | the goal ETA and the debt payoff of the cash-flow appendix (CF13, held by `cargo test -p eri-finance-engine --test appendix`): a hand-checkable zero-rate plan and its what-ifs, a rate, a target already reached or never reached, paydays in the past or repeated or today, a target date with and without a rate; the three reference debts (snowball, avalanche, custom, no rolling), a minimum below the interest, a zero balance, equal rates, a short horizon, a capped schedule, and the requests both sides must refuse | exact, every field |
 
@@ -36,6 +37,6 @@ Who runs it:
 | Rust | `cargo test -p eri-finance-match --test golden`; the `cf_forecast` cases: `cargo test -p eri-finance-engine --test cashflow`; the appendix cases: `--test appendix` |
 
 Whoever changes a rule in the Python regenerates this file, and the Rust test then fails until the crate
-agrees. Known differences are listed in `docs/dev/eri-finance-match.md` ("Held to Python"); none is
-covered by a case. Note the golden covers the shared behaviour: ties at an exact 0.05 gap are avoided
+agrees. Known differences are listed in `docs/dev/eri-finance-match.md` ("Held to Python"); each has an explicit
+test on both sides (`divergences.rs`, `test_finance_match_divergences.py`). Note the golden covers the shared behaviour: ties at an exact 0.05 gap are avoided
 by the fixtures (Python sums floats, Rust sums thousandths).

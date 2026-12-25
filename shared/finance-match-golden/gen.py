@@ -11,8 +11,9 @@ The Python reference is `integrations/wealthfolio/server/finance_agent` (`cashfl
 Every transaction here is invented (noisy card descriptions, weekends, fees, price steps, trials).
 Floats are compared with a tolerance by the readers; money in the cases is integer cents.
 
-Known, documented difference (not in these cases): the FX weekend test. Python looks at
-`toordinal() % 7 in (5, 6)` (a Friday or a Saturday); Rust looks at a Saturday or a Sunday.
+The FX weekend test (a Saturday or a Sunday inside the booking range loosens the tolerance) is held by the
+`fx_transfers` cases. The other documented differences are covered by explicit tests, see
+"Held to Python" in docs/dev/eri-finance-match.md.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_report as CRP, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -667,9 +668,214 @@ def appendix_cases() -> list[dict]:
     return out
 
 
+def fx_transfer_cases() -> list[dict]:
+    """The FX tolerance of an own-account transfer across two currencies: 1.5% on a weekday range, 3% when a Saturday or a Sunday is inside
+    the range (2026-12-03 is a Thursday). The Python once tested Friday/Saturday instead; these cases hold both sides to Saturday/Sunday."""
+    accts = [{"id": "eur", "name": "Everyday", "kind": "bank", "mask": "1111", "currency": "EUR", "is_card": False},
+             {"id": "usd", "name": "Dollar", "kind": "bank", "mask": "2222", "currency": "USD", "is_card": False}]
+    plan_accts = [PlanAccount("eur", "Everyday", "bank", "1111"), PlanAccount("usd", "Dollar", "bank", "2222")]
+    rate = 0.92
+    rate_fn = lambda day, ccy: 1.0 if ccy == "EUR" else rate   # noqa: E731
+    sc = [("thu-to-fri-two-percent", "2026-12-03", "2026-12-04", 10652), ("fri-to-mon-two-percent", "2026-12-04", "2026-12-07", 10652),
+          ("saturday-alone-two-percent", "2026-12-05", "2026-12-05", 10652), ("sunday-alone-two-percent", "2026-12-06", "2026-12-06", 10652),
+          ("fri-alone-two-percent", "2026-12-04", "2026-12-04", 10652), ("mon-to-tue-two-percent", "2026-12-07", "2026-12-08", 10652),
+          ("thu-to-fri-one-percent", "2026-12-03", "2026-12-04", 10761), ("fri-to-mon-four-percent", "2026-12-04", "2026-12-07", 10435),
+          ("sunday-to-monday-two-percent", "2026-12-06", "2026-12-07", 10652)]
+    out = []
+    for name, od, idy, ai in sc:
+        rows = [{"id": "o1", "date": od, "cents": -10000, "account": "eur", "desc": "VIR VERS 2222 TRANSFER", "currency": "EUR"},
+                {"id": "i1", "date": idy, "cents": ai, "account": "usd", "desc": "VIR DE 1111 TRANSFER", "currency": "USD"}]
+        today = date(2026, 12, 10)
+        txs = [PlanTx(r["id"], date.fromisoformat(r["date"]), r["cents"], r["account"], r["desc"], tipo="", currency=r["currency"]) for r in rows]
+        pairs = T.candidate_pairs(txs, {a.id: a for a in plan_accts}, today, T.Params(rate=rate_fn))
+        out.append({"kind": "fx_transfers", "name": name, "request": {"today": d(today), "accounts": accts, "txs": rows, "rates": [{"currency": "USD", "rate": rate}]},
+                    "expect": sorted([[p.out.id, p.inn.id, p.kind, p.fx_cost_cents] for p in pairs])})
+    return out
+
+
+def coverage_cases() -> list[dict]:
+    """The deterministic core of `cf_coverage` (docs/dev/eri-finance-cashflow.md 9.4, 9.5, 10.7, CF7): `paths: 0`. A hand-checkable month (covered), a short one with
+    its levers (a later income that would cover it), a rising variable-spend trend over a year (the damped slope beyond three months), a flat trend, earmarks (an
+    expense's own funds and an earlier funded one), pools (the margin on the paying pool), an income below plan, paydays, an expense in the past or beyond the months,
+    a month that ends tomorrow, and requests both engines must refuse. Appended AFTER the forecast cases."""
+    def fl(i, a, b, exp, **k):
+        return {"id": i, "window": [a, b], "expected_cents": exp, **k}
+
+    def bg(i, a, b, low, exp, high, **k):
+        return {"id": i, "window": [a, b], "low_cents": low, "expected_cents": exp, "high_cents": high, **k}
+    base = {"today": "2027-01-10", "months": 12, "paths": 0, "seed": 3}
+    rising = [58000, 59000, 61000, 60000, 62000, 63000, 62000, 64000, 66000, 67000, 70000, 74000]
+    sc = [
+        ("a-hand-line-covered", {**base, "months": 1, "start_balance_cents": 10000, "incomes": [fl("pay", "2027-01-20", "2027-01-20", 5000)],
+                                 "fixed": [fl("phone", "2027-01-15", "2027-01-15", 2000)], "big": [bg("tax", "2027-01-25", "2027-01-25", 3000, 3000, 3000)]}),
+        ("short-with-a-later-income-that-would-cover-it", {**base, "months": 2, "start_balance_cents": 10000, "buffer_cents": 1000,
+                                                           "incomes": [fl("pay", "2027-01-20", "2027-01-20", 5000), fl("bonus", "2027-02-05", "2027-02-05", 30000)],
+                                                           "fixed": [fl("phone", "2027-01-15", "2027-01-15", 2000)], "paydays": ["2027-01-20", "2027-02-05"],
+                                                           "big": [bg("roof", "2027-01-25", "2027-01-28", 18000, 20000, 22000)]}),
+        ("watch-between-zero-and-twenty-percent", {**base, "months": 1, "start_balance_cents": 10000, "big": [bg("a", "2027-01-25", "2027-01-25", 9000, 9500, 9500)]}),
+        ("insurance-in-october-with-a-rising-trend", {**base, "start_balance_cents": 184000, "buffer_cents": 60000, "paydays": ["2027-01-26", "2027-02-26", "2027-03-26", "2027-04-26"],
+                                                      "incomes": [fl("salary", "2027-01-26", "2027-01-28", 240000, p=0.98, repeat={"every_months": 1})],
+                                                      "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1}), fl("phone", "2027-01-12", "2027-01-14", 4200, repeat={"every_months": 1})],
+                                                      "big": [bg("insurance", "2027-10-01", "2027-10-20", 56000, 61000, 66000, p=0.97), bg("holiday", "2027-07-10", "2027-07-20", 90000, 120000, 150000)],
+                                                      "variable": {"monthly_history_cents": rising}}),
+        ("the-same-with-a-flat-trend", {**base, "start_balance_cents": 184000, "buffer_cents": 60000,
+                                        "incomes": [fl("salary", "2027-01-26", "2027-01-28", 240000, p=0.98, repeat={"every_months": 1})],
+                                        "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1})],
+                                        "big": [bg("insurance", "2027-10-01", "2027-10-20", 56000, 61000, 66000, p=0.97)], "variable": {"monthly_history_cents": rising, "trend": "flat"}}),
+        ("eighteen-months-the-slope-damped-beyond-three", {**base, "months": 18, "start_balance_cents": 500000, "incomes": [fl("salary", "2027-01-26", "2027-01-26", 250000, repeat={"every_months": 1})],
+                                                          "big": [bg("car", "2028-06-10", "2028-06-30", 800000, 900000, 1000000)], "variable": {"monthly_history_cents": [100000, 110000, 120000]}}),
+        ("a-falling-trend-never-below-zero", {**base, "months": 6, "start_balance_cents": 1000, "big": [bg("x", "2027-06-15", "2027-06-15", 1, 1, 1)], "variable": {"monthly_history_cents": [30000, 10000, 1000]}}),
+        ("earmarks-pay-for-their-own-expense", {**base, "months": 6, "start_balance_cents": 50000, "earmarks": [{"reserve": "tax", "funded_cents": 40000}, {"reserve": "boiler", "funded_cents": 10000}],
+                                                "big": [bg("boiler", "2027-02-10", "2027-02-10", 30000, 30000, 30000), bg("tax", "2027-05-10", "2027-05-10", 60000, 70000, 80000)]}),
+        ("pools-the-margin-is-on-the-paying-pool", {**base, "months": 3, "pools": [{"id": "income", "kind": "personal", "start_balance_cents": 200000, "buffer_cents": 20000},
+                                                                                     {"id": "home", "kind": "household", "start_balance_cents": 30000, "buffer_cents": 10000}],
+                                                    "incomes": [fl("salary", "2027-01-25", "2027-01-25", 300000, repeat={"every_months": 1})],
+                                                    "fixed": [fl("rent", "2027-02-01", "2027-02-01", 90000, repeat={"every_months": 1}, pool="home")],
+                                                    "transfers": [{"id": "to-home", "from": "income", "to": "home", "window": ["2027-01-26", "2027-01-26"], "expected_cents": 80000, "repeat": {"every_months": 1}}],
+                                                    "big": [bg("roof", "2027-03-15", "2027-03-15", 100000, 110000, 120000, pool="home"), bg("car", "2027-03-20", "2027-03-20", 40000, 50000, 60000)],
+                                                    "variable": {"monthly_history_cents": [90000, 90000, 90000], "pool": "income"}}),
+        ("an-income-below-plan-and-an-earlier-expense", {**base, "months": 4, "start_balance_cents": 20000, "incomes": [fl("pay", "2027-01-25", "2027-01-25", 100000, p=0.8, repeat={"every_months": 1})],
+                                                         "big": [bg("a", "2027-02-10", "2027-02-10", 40000, 50000, 60000), bg("b", "2027-04-10", "2027-04-10", 40000, 45000, 50000)]}),
+        ("past-and-beyond-the-months-are-skipped", {**base, "months": 2, "start_balance_cents": 1000, "big": [bg("past", "2026-12-01", "2026-12-20", 1, 1, 1), bg("far", "2027-06-01", "2027-06-01", 1, 1, 1),
+                                                                                                             bg("straddle", "2027-01-05", "2027-01-15", 100, 100, 100)]}),
+        ("the-month-ends-tomorrow", {**base, "today": "2027-01-30", "months": 1, "start_balance_cents": 5000, "big": [bg("x", "2027-01-31", "2027-01-31", 100, 100, 100)], "variable": {"monthly_history_cents": [31000, 31000, 31000]}}),
+        ("a-window-that-starts-today-uses-the-opening-balance", {**base, "months": 1, "start_balance_cents": 7000, "buffer_cents": 500, "big": [bg("x", "2027-01-10", "2027-01-12", 6000, 6500, 7000)]}),
+    ]
+    bad = [
+        ("refused-no-months", {**base, "months": 0}),
+        ("refused-nineteen-months", {**base, "months": 19}),
+        ("refused-two-months-of-history", {**base, "variable": {"monthly_history_cents": [1, 2]}}),
+        ("refused-an-unknown-trend", {**base, "variable": {"monthly_history_cents": [1, 2, 3], "trend": "up"}}),
+        ("refused-an-earmark-for-no-expense", {**base, "earmarks": [{"reserve": "nope", "funded_cents": 5}], "big": [bg("a", "2027-02-10", "2027-02-10", 1, 1, 1)]}),
+        ("refused-an-unknown-field", {**base, "colour": "red"}),
+        ("refused-an-unknown-variable-pool", {**base, "variable": {"monthly_history_cents": [1, 2, 3], "pool": "nope"}}),
+        ("refused-low-above-expected", {**base, "big": [bg("a", "2027-02-10", "2027-02-10", 9, 1, 9)]}),
+        ("refused-two-expenses-with-one-id", {**base, "big": [bg("a", "2027-02-10", "2027-02-10", 1, 1, 1), bg("a", "2027-03-10", "2027-03-10", 1, 1, 1)]}),
+        ("refused-too-many-cells", {**base, "paths": 20000}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_coverage", "name": name, "request": {"params": p}, "expect": CV.coverage(p)})
+    for name, p in bad:
+        try:
+            CV.coverage(p)
+        except ValueError:
+            out.append({"kind": "cf_coverage", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
+def distribute_cases() -> list[dict]:
+    """The arithmetic of the Allocation (docs/dev/eri-finance-cashflow.md 12, CF8), Python only (10.1: the Rust crates do not read this kind): the proportional reduction of the
+    flexible targets by largest remainder, never below what is already spent, and the starting split scaled down to the pool. A hand-checkable cut, ties to the smaller id, a floor
+    that binds, floors that do not fit, a pool at zero and below, an exact fit, and the requests that must be refused. Appended AFTER the forecast cases."""
+    def r(i, target, spent=0):
+        return {"id": i, "target_cents": target, "spent_cents": spent}
+    red = [
+        ("fits-nothing-to-cut", 60000, [r("dining", 20000), r("gifts", 5000)]),
+        ("exact-fit", 25000, [r("dining", 20000), r("gifts", 5000)]),
+        ("a-hand-cut-in-proportion", 60000, [r("dining", 40000), r("gifts", 20000), r("fun", 10000)]),
+        ("one-cent-leftover-goes-to-the-largest-fraction", 100, [r("a", 40), r("b", 40), r("c", 30)]),
+        ("ties-go-to-the-smaller-id", 10, [r("b", 7), r("a", 7), r("c", 7)]),
+        ("a-floor-that-binds-the-others-give-more", 30000, [r("dining", 30000, 25000), r("gifts", 20000, 0), r("fun", 10000, 0)]),
+        ("spent-above-target-is-the-target", 5000, [r("dining", 3000, 9000), r("gifts", 4000, 0)]),
+        ("floors-do-not-fit", 10000, [r("dining", 30000, 25000), r("gifts", 20000, 15000)]),
+        ("a-pool-at-zero", 0, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("a-negative-pool", -5000, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("nothing-spent-everything-cut", 0, [r("dining", 3000), r("gifts", 2000)]),
+        ("one-envelope", 7777, [r("only", 10000, 2000)]),
+        ("no-envelopes", 1000, []),
+        ("a-zero-target-never-gives", 100, [r("zero", 0), r("some", 500)]),
+    ]
+    sug = [
+        ("suggestion-fits-as-it-is", 100000, [("dining", 30000), ("gifts", 5000)]),
+        ("suggestion-scaled-down-to-the-pool", 30000, [("dining", 30000), ("gifts", 20000), ("fun", 10000)]),
+        ("suggestion-ties-go-to-the-smaller-id", 10, [("b", 7), ("a", 7), ("c", 7)]),
+        ("suggestion-with-no-pool", 0, [("dining", 3000)]),
+        ("suggestion-with-a-negative-pool", -100, [("dining", 3000)]),
+        ("suggestion-of-nothing", 5000, [("dining", 0), ("gifts", 0)]),
+    ]
+    bad = [
+        ("refused-a-negative-target", "reduce", 100, [r("a", -1)]),
+        ("refused-two-envelopes-with-one-id", "reduce", 100, [r("a", 1), r("a", 2)]),
+        ("refused-a-float-pool", "reduce", 1.5, [r("a", 1)]),
+        ("refused-an-empty-id", "reduce", 100, [r("", 1)]),
+        ("refused-a-negative-median", "suggest", 100, [{"id": "a", "median_cents": -5}]),
+    ]
+    out = []
+    for name, pool, rows in red:
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "reduce", "pool_cents": pool, "rows": rows}, "expect": CDI.reduce_proportionally(pool, rows)})
+    for name, pool, pairs in sug:
+        rows = [{"id": i, "median_cents": m} for i, m in pairs]
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "suggest", "pool_cents": pool, "rows": rows}, "expect": CDI.suggest_split(pool, rows)})
+    for name, op, pool, rows in bad:
+        try:
+            (CDI.reduce_proportionally if op == "reduce" else CDI.suggest_split)(pool, rows)
+        except ValueError:
+            out.append({"kind": "cf_distribute", "name": name, "request": {"op": op, "pool_cents": pool, "rows": rows}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
+def report_cases() -> list[dict]:
+    """The monthly report and the best month (docs/dev/eri-finance-cashflow.md 17, CF9), Python only (10.1: the Rust crates do not read this kind). Hand-checkable months (in, bills,
+    spending, kept), a transfer, an investment, a pending row and another account's movement left out, a refund counted as income, the recurring payments as bills, the donut by envelope
+    with the uncategorised part first, a tie going to the latest month, the current month and a month the history does not cover never winning, a month with no income (no share), the set-aside
+    on the current month only, and requests that must be refused. Appended AFTER the forecast cases."""
+    def row(day, cents, key="", cat="", acc="cur", tipo="uscita", **k):
+        return {"day": day, "cents": cents, "account": acc, "key": key, "category": cat, "tipo": tipo, **k}
+    env = [{"id": "e-dining", "name": "Dining", "categories": ["dining", "bars"]}, {"id": "e-gifts", "name": "Gifts", "categories": ["gifts"]}]
+    fixed = [{"key": "PHONECO", "account": "cur"}, {"key": "RENTLAND", "account": "cur"}]
+    base = {"today": "2027-01-15", "months": 4, "personal": ["cur"], "fixed": fixed, "envelopes": env, "set_aside_cents": 25000, "history_from": "2026-10-01"}
+    oct_ = [row("2026-10-25", 200000, "SALARY", "", tipo="entrata"), row("2026-10-03", -3000, "PHONECO"), row("2026-10-01", -90000, "RENTLAND"), row("2026-10-08", -12000, "SHOP", "dining"),
+            row("2026-10-20", -5000, "GIFTSHOP", "gifts"), row("2026-10-21", -2500, "MISC", "")]
+    nov = [row("2026-11-25", 200000, "SALARY", tipo="entrata"), row("2026-11-03", -3000, "PHONECO"), row("2026-11-01", -90000, "RENTLAND"), row("2026-11-08", -12000, "SHOP", "dining"),
+           row("2026-11-20", -5000, "GIFTSHOP", "gifts"), row("2026-11-21", -2500, "MISC", "")]                                   # the same as October: a tie, the latest wins
+    dec = [row("2026-12-25", 200000, "SALARY", tipo="entrata"), row("2026-12-03", -3000, "PHONECO"), row("2026-12-01", -90000, "RENTLAND"), row("2026-12-08", -30000, "SHOP", "dining"),
+           row("2026-12-12", 4000, "REFUND", "dining", tipo="entrata"), row("2026-12-14", -50000, "TRANSFER", "", tipo="trasferimento"), row("2026-12-15", -70000, "ETFBUY", "", tipo="investimento"),
+           row("2026-12-16", -9999, "COFFEE", "dining", pending=True), row("2026-12-17", -1234, "OTHERACC", "dining", acc="hh")]
+    jan = [row("2027-01-02", -3000, "PHONECO"), row("2027-01-01", -90000, "RENTLAND"), row("2027-01-09", -4000, "SHOP", "bars")]       # the current month: no pay yet, never the best
+    sc = [
+        ("a-tie-goes-to-the-latest-and-the-current-month-never-wins", {**base, "rows": oct_ + nov + dec + jan}),
+        ("no-month-wins-without-history", {**base, "history_from": None, "rows": oct_ + nov}),
+        ("a-month-the-history-does-not-cover-is-not-full", {**base, "history_from": "2026-11-10", "rows": oct_ + nov + dec + jan}),
+        ("a-month-with-no-income-has-no-share", {**base, "months": 1, "rows": jan}),
+        ("two-months-the-current-one-is-partial", {**base, "months": 2, "today": "2026-12-20", "rows": nov + dec}),
+        ("the-donut-puts-the-uncategorised-first", {**base, "months": 3, "rows": [row("2026-11-02", -100, "A", "gifts"), row("2026-11-03", -300, "B", "dining"), row("2026-11-04", -50, "C", ""), row("2026-12-04", -500, "D", "dining")]}),
+        ("no-envelopes-everything-uncategorised", {**base, "months": 2, "envelopes": [], "rows": nov + dec}),
+        ("no-personal-account-nothing-counts", {**base, "personal": [], "rows": oct_}),
+        ("nothing-at-all", {**base, "rows": []}),
+        ("no-set-aside-known", {**base, "set_aside_cents": None, "months": 1, "rows": jan}),
+        ("twenty-four-months-window", {**base, "months": 24, "history_from": "2025-02-01", "rows": oct_ + dec}),
+    ]
+    bad = [
+        ("refused-no-months", {**base, "months": 0, "rows": []}),
+        ("refused-twenty-five-months", {**base, "months": 25, "rows": []}),
+        ("refused-a-bad-date", {**base, "rows": [row("soon", -1)]}),
+        ("refused-a-float-amount", {**base, "rows": [row("2027-01-02", -1.5)]}),
+        ("refused-an-unknown-field", {**base, "colour": "red", "rows": []}),
+        ("refused-two-envelopes-with-one-id", {**base, "envelopes": env + [env[0]], "rows": []}),
+        ("refused-the-reserved-envelope-id", {**base, "envelopes": [{"id": "_uncategorised", "name": "x", "categories": []}], "rows": []}),
+        ("refused-a-negative-set-aside", {**base, "set_aside_cents": -1, "rows": []}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": CRP.report(p)})
+    for name, p in bad:
+        try:
+            CRP.report(p)
+        except ValueError:
+            out.append({"kind": "cf_report", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases() + distribute_cases() + report_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

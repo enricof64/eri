@@ -364,7 +364,6 @@ io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Lingua della voce
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Microfono sempre aperto, con notifica fissa; tutto resta sul telefono. Consuma batteria.
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Modalità
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Parola di attivazione
-io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Per ora la parola è sentita meno bene: il modello del telefono è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la riconosce circa una volta su tre; se non risponde, ripetila. Il nome dell'assistente sarà configurabile.
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Pronta senza rete: ${langs.joinToString(
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Prova la trascrizione
 io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Prova la voce

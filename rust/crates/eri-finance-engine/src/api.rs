@@ -15,7 +15,7 @@ use crate::perf;
 
 pub const SCHEMA: &str = "eri.finance.engine/1";
 pub const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
-pub const OPS: [&str; 10] = [
+pub const OPS: [&str; 11] = [
     "performance",
     "performance_series",
     "forecast",
@@ -26,6 +26,7 @@ pub const OPS: [&str; 10] = [
     "cf_forecast",
     "cf_goal_eta",
     "cf_debt_payoff",
+    "cf_coverage",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -215,6 +216,11 @@ pub fn handle(input: &[u8], ctx: &ExecCtx) -> (Vec<u8>, bool) {
         "cf_debt_payoff" => {
             let r = parse::<crate::appendix::DebtParams>(req.params)
                 .and_then(|p| crate::appendix::debt_payoff(&p));
+            to_json(op, id, r, t0)
+        }
+        "cf_coverage" => {
+            let r = parse::<crate::cashflow::coverage::Params>(req.params)
+                .and_then(|p| crate::cashflow::coverage::run(&p, ctx));
             to_json(op, id, r, t0)
         }
         _ => error_bytes(
