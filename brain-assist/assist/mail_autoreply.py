@@ -77,6 +77,7 @@ from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 from .lang import default_lang, localize
+from .speaker import speaker_name
 from . import instance as _inst
 
 log = logging.getLogger("brain-assist.mail-autoreply")
@@ -238,7 +239,7 @@ def _thread(h: Dict[str, str], env: himalaya.Envelope) -> str:
 # ── the reply ───────────────────────────────────────────────────────────────
 
 SYSTEM = (
-    "You are ERI, {name}'s assistant. Reply to an e-mail that arrived in YOUR mailbox "
+    "You are ERI, {name}'s assistant. Reply to an e-mail that arrived in YOUR mailbox "  # speaker-name:allow (golden; _as_assistant)
     "({me}) as a secretary would: polite, short (2-6 sentences), in the sender's language. "
     "Do NOT sign: the signature (which says you are an AI assistant) is added by the system.\n"
     "Rules: you do not know and do NOT reveal anything about {name} (agenda, addresses, numbers, habits, "
@@ -253,6 +254,12 @@ SYSTEM = (
     "Never invent names: use only names that appear in the e-mail itself or {name}. Do not add a surname, "
     "title, role or honorific (Dr., Prof., Mr...) that the e-mail does not contain; if the sender's name is "
     "unclear, use a plain greeting without a name.")
+
+
+def _as_assistant(system: str, assistant: str) -> str:
+    """The prompt template is a golden (tests/golden_prompts_it.json): it keeps the platform name and the owner's
+    assistant name is put in once, after formatting (the name is untrusted: never formatted again)."""
+    return system.replace("You are ERI,", f"You are {assistant},", 1)  # speaker-name:allow
 
 
 def _persona(owner_name: str) -> str:
@@ -273,9 +280,9 @@ _FR = re.compile(r"\b(bonjour|merci|cordialement|madame|monsieur|vous|votre)\b",
 _EN = re.compile(r"\b(hello|hi|thank|thanks|regards|dear|your|you)\b", re.I)
 _IT = re.compile(r"\b(buongiorno|grazie|cordiali|saluti|gentile|lei|il|della|che)\b", re.I)
 SIGNATURES = {
-    "it": "—\nERI, assistente AI di {name} — risposta automatica",
-    "fr": "—\nERI, assistante IA de {name} — réponse automatique",
-    "en": "—\nERI, {name}'s AI assistant — automated reply",
+    "it": "—\n{assistant}, assistente AI di {name} — risposta automatica",
+    "fr": "—\n{assistant}, assistante IA de {name} — réponse automatique",
+    "en": "—\n{assistant}, {name}'s AI assistant — automated reply",
 }
 
 
@@ -285,11 +292,13 @@ def _lang(text: str) -> str:
     return best if n[best] else default_lang()
 
 
-def sign(reply: str, name: str) -> str:
+def sign(reply: str, name: str, assistant: str = "ERI") -> str:
     """Honest signature always at the bottom: the reader must know that an
-    AI assistant is replying. Any model signature that says only «ERI» is removed."""
-    body = re.sub(r"\n+\s*(?:—|--)?\s*ERI[^\n]{0,80}\s*$", "", reply.strip()).rstrip()
-    return body + "\n\n" + SIGNATURES[_lang(body)].format(name=name)
+    AI assistant is replying, and it signs with ITS name (`assistant`, the owner's). Any model signature that says
+    only the assistant's name (or «ERI») is removed."""
+    names = "|".join(sorted({re.escape(assistant), "ERI"}, key=len, reverse=True))  # speaker-name:allow
+    body = re.sub(rf"\n+\s*(?:—|--)?\s*(?:{names})[^\n]{{0,80}}\s*$", "", reply.strip()).rstrip()
+    return body + "\n\n" + SIGNATURES[_lang(body)].format(name=name, assistant=assistant)
 
 
 def _parse(text: str) -> Optional[Dict[str, str]]:
@@ -316,7 +325,8 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
     try:
         r = await job_models.chat("mail_autoreply", cfg["model"],
                                   [{"role": "system", "content": _persona(cfg["owner_name"]) + "\n\n"
-                                    + localize(SYSTEM).format(name=cfg["owner_name"], me=me)},
+                                    + _as_assistant(localize(SYSTEM).format(name=cfg["owner_name"], me=me),
+                                                                 speaker_name(cfg.get("owner")))},
                                    {"role": "user", "content": user}], 700)
         d = _parse((r.get("message") or {}).get("content") or "")
     except ApiError as e:
@@ -383,7 +393,8 @@ async def _digest(cfg: Dict[str, Any], state: Dict[str, Any], now: float, out: D
              for why, d in sorted(by.items(), key=lambda kv: -sum(kv[1].values()))]
     body = (f"{len(items)} unanswered emails in the last 24 h (no content stored):\n"
             + "\n".join(lines[:8]) + "\nIf a legitimate email is missing, check the mailbox.")
-    res = await notify.notify(cfg["owner"], {"title": "Riepilogo mail scartate da ERI", "body": body},
+    who = speaker_name(cfg.get("owner"))
+    res = await notify.notify(cfg["owner"], {"title": f"Riepilogo mail scartate da {who}", "body": body},
                               category="message", source="mail-autoreply")
     out["digest"] = {"discarded": len(items), "delivered": bool(res.delivered)}
 
@@ -501,7 +512,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             _skip(out, "spam (LLM)")
             _discard(state, dry, "spam (LLM)", env, now)
             continue
-        reply["reply"] = sign(reply["reply"], cfg["owner_name"])
+        reply["reply"] = sign(reply["reply"], cfg["owner_name"], speaker_name(cfg.get("owner")))
         subj = mail_rules.strip_ctrl(env.subject, 200) or "(senza oggetto)"      # CR/LF would be a header injection
         subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
         # Everything below that came from the sender is cleaned: no CR/LF, no control or bidi characters, no

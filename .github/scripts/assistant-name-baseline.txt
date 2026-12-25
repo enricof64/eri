@@ -1,0 +1,41 @@
+# Bare «ERI» in strings where the assistant speaks (ratchet: may only shrink).
+# Replace it with the person's assistant name (assist.speaker.speaker_name) and delete the line,
+# or mark a legitimate product/module use with `speaker-name:allow`.
+brain-assist/assist/agenda/brief.py::Non ricevuto dal telefono stamattina: apri l'app
+brain-assist/assist/browser/credentials.py::credentials_for_page: signing in with a saved lo
+brain-assist/assist/browser/routes.py::(Aggiornamento: the user used ERI's browser in t
+brain-assist/assist/browser/tools.py::. Tell them in one sentence which step you need
+brain-assist/assist/browser/tools.py::Close ERI's browser session when the task is don
+brain-assist/assist/browser/tools.py::FALLBACK when the numbered reading failed on thi
+brain-assist/assist/browser/tools.py::Open a web page in ERI's own browser (real Chrom
+brain-assist/assist/browser/tools.py::the point did not land on anything ERI can inspe
+brain-assist/assist/browser/tools.py::» is open. The USER must log in themselves: tell
+brain-assist/assist/code/cli_remote.py::ERI
+brain-assist/assist/code/cli_work.py::ERI work
+brain-assist/assist/code/texts.py::This ticket comes from ERI's weekly review: fix
+brain-assist/assist/mail_card.py::ERI could not rewrite it: try again
+brain-assist/assist/mail_card.py::ERI is not available right now: try again
+brain-assist/assist/news/edition.py::You are ERI and you edit «ERI News», {name}'s pe
+brain-assist/assist/news/rank.py::You are ERI's news filter for {name}. You receiv
+brain-assist/assist/proactive/engine.py::You are the first-pass operator of {name}'s home
+brain-assist/assist/proactive/engine.py::rinviato: ERI sta rispondendo a una persona
+brain-assist/assist/proactive/handoff.py::Already done by ERI:
+brain-assist/assist/proactive/routes.py::proactive ERI works on a person's own token
+brain-assist/assist/schedules/system.py::Come è andata ERI questa settimana e cosa correg
+brain-assist/assist/schedules/system.py::Comment ERI s'est comporté cette semaine et quoi
+brain-assist/assist/schedules/system.py::How ERI did this week and what to fix.
+brain-assist/assist/secret_card.py::[This is the SETUP chat: nothing in it is saved.
+brain-assist/assist/selfreview/review.py::If you work on this ticket through «Assegna a ER
+brain-assist/assist/selfreview/review.py::Istruzioni di ERI
+brain-assist/assist/selfreview/review.py::Proposta della revisione settimanale di ERI (
+brain-assist/assist/selfreview/review.py::You review one week of failures of ERI, a person
+brain-assist/assist/selfreview/review.py::in Studio → Skill (procedure imparate da ERI).
+brain-assist/assist/share_card.py::characters. ERI never sees it.
+brain-assist/assist/tickets/eri_work.py::ERI
+brain-assist/assist/tickets/handoff.py::hand-offs are between ERI agents: this token's n
+brain-assist/assist/tickets/inbox.py::The investigation did not complete ({why}). The
+brain-assist/assist/tickets/inbox.py::» through ERI. Assigned for investigation to:
+brain-assist/assist/tickets/report.py::ERI
+brain-assist/assist/tickets/report.py::» through ERI (
+brain-assist/assist/work_status.py::ERI
+brain-assist/assist/work_status.py::You are ERI. Write the status of a work project
