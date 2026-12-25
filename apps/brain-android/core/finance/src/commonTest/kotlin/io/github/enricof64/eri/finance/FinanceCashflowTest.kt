@@ -485,4 +485,12 @@ class FinanceCashflowTest {
         assertEquals(24, c.state.value.reportMonths)
         c.stop()
     }
+
+    @Test fun theReportWindowGoesOutAsTheMonthsQueryKey() = runTest {
+        seen.clear()
+        val a = FinanceApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req -> seen += req; respond("""{"months":[]}""", HttpStatusCode.OK, jsonHeaders) }))
+        FinanceRepository(a, "o", nowMs = { 0L }).monthReport(24)
+        assertEquals("/v1/finance/view/cashflow/report", seen.single().url.encodedPath)
+        assertEquals("24", seen.single().url.parameters["months"])
+    }
 }
