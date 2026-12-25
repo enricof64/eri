@@ -97,6 +97,12 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   is followed; offline the last path serves) and wraps the HTTP transport in `Rooted`. This is the owner's view (a token with the
   whole space). A person who sees only granted folders addresses everything by `root=<uid>` and has sealed cursors: not built
   here, see the open list in `eri-files-shared-folders.md`.
+* **Direction** (`init --direction two-way|upload-only|download-only`, shown as `direction` in `status.json`). `upload-only` is a
+  mirror (a Desktop folder): new files, edits, renames and deletions here go to the server; nothing the server holds is brought
+  here and nothing here is changed or deleted because of the server. `download-only` is a read-only copy: server changes come
+  down (deletions through the sync trash); nothing is sent, a local edit stays local and a file deleted here stays deleted
+  here. The planner drops the operations the direction does not allow before the mass-delete guard, so the folder can still
+  be `idle`. Assumption of the mirror: others do not edit the same names on the server (a clash is not resolved, it is left).
 * **Left is not deleted.** A client may sync one folder of a space (`rooted::Rooted`: the folder is the session's root, mutation
   paths get the folder's path in front). When the journal names an item whose ancestry no longer reaches the folder but which
   still exists, the item **left**: it is removed from the remote view with a `Delta::Left` marker, its local copy goes to the sync

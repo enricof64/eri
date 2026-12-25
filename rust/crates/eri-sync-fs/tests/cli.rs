@@ -946,3 +946,50 @@ fn one_folder_of_a_space_syncs_alone_and_a_file_moved_out_of_it_is_not_a_deletio
         .unwrap();
     assert!(!o.status.success());
 }
+
+#[test]
+fn a_mirror_sends_and_never_receives() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("from-server.txt", "theirs");
+    a.until_synced();
+    let dir = tmp("mirror");
+    let tokf = tmp("mirror-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let init = |extra: &[&str]| {
+        Command::new(SYNC)
+            .args([
+                "init",
+                "--dir",
+                &dir.display().to_string(),
+                "--url",
+                &s.url(),
+                "--space",
+                "docs",
+            ])
+            .args([
+                "--token-file",
+                &tokf.display().to_string(),
+                "--device",
+                "desktop",
+                "--adopt",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    assert!(
+        !init(&["--direction", "sideways"]).status.success(),
+        "an unknown word is refused"
+    );
+    assert!(init(&["--direction", "upload-only"]).status.success());
+    let m = Folder { dir };
+    m.write("Desktop-note.txt", "mine");
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("Desktop-note.txt"),
+        Some(&Some(b"mine".to_vec()))
+    );
+    assert!(!m.dir.join("from-server.txt").exists(), "nothing came back");
+    assert_eq!(status_json(&m)["direction"], "upload-only");
+}

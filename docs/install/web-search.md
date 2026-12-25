@@ -66,6 +66,13 @@ number is never sent to a hosted provider.
 Adding a provider: one entry in `_PROVIDERS`, one `_<name>` function mapping its answer to
 `title / url / content`, and the mocked-HTTP tests in `brain-assist/tests/test_websearch_providers.py`.
 
+## Chain with budgets
+
+For several hosted providers with a monthly budget each, and SearXNG as the last resort, use
+`WEB_SEARCH_CHAIN=brave,tavily,exa,searxng` with `WEB_SEARCH_CAPS=brave:1000,tavily:900,exa:900` (check your provider
+dashboard for the allowance of your plan). Details and an example:
+[configuration](../operate/configuration.md#web-search-chain), SPEC §931.
+
 ## Fallback provider
 
 To keep answering when your main provider returns nothing or is down, name a second one in `WEB_SEARCH_FALLBACK`

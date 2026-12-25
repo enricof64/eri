@@ -8,6 +8,7 @@ use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
 use eri_sync_core::ignore::IgnoreRules;
+use eri_sync_core::plan::Direction;
 use eri_sync_core::rooted::Rooted;
 use eri_sync_core::state::{Delta, StateStore};
 use eri_sync_core::transport::{TErr, Transport};
@@ -48,9 +49,22 @@ pub struct Config {
     /// The folder's id on the server, found when the folder was chosen.
     #[serde(default)]
     pub folder_id: Option<String>,
+    /// `two-way` (default), `upload-only` (a mirror: this folder is the primary, nothing comes back) or `download-only` (a
+    /// read-only copy: nothing is sent). See `eri_sync_core::plan::Direction`.
+    #[serde(default)]
+    pub direction: Option<String>,
 }
 
 impl Config {
+    pub fn direction(&self) -> Result<Direction, String> {
+        match &self.direction {
+            None => Ok(Direction::TwoWay),
+            Some(d) => Direction::parse(d).ok_or_else(|| {
+                format!("unknown direction \"{d}\" (two-way, upload-only or download-only)")
+            }),
+        }
+    }
+
     pub fn ignore_rules(&self) -> IgnoreRules {
         match &self.ignore {
             Some(l) => IgnoreRules::new(l),
@@ -270,6 +284,9 @@ pub struct StatusFile {
     pub parked: usize,
     /// The guard's sentence when a mass delete waits for a yes.
     pub message: Option<String>,
+    /// `two-way`, `upload-only` or `download-only` (empty in a status file written by an older client: two-way).
+    #[serde(default)]
+    pub direction: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -398,6 +415,7 @@ impl Session {
             strict_names: cfg!(target_os = "macos"),
             confirm_mass: confirm_mass_delete,
             ignore: c.ignore_rules(),
+            direction: c.direction()?,
             ..PlanCfg::default()
         };
         let engine = Engine::open(
@@ -470,6 +488,12 @@ impl Session {
     fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
         let prev = read_status(&self.place.area);
         let c = load_config(&self.place.area).ok();
+        let direction = c
+            .as_ref()
+            .and_then(|c| c.direction().ok())
+            .unwrap_or_default()
+            .as_str()
+            .to_owned();
         let st = &self.engine.st;
         let blocked = o
             .last
@@ -509,6 +533,7 @@ impl Session {
                 } else {
                     blocked
                 },
+                direction,
                 pending_ops: st.pending_ops.len(),
                 parked: st.parked.len(),
                 message,

@@ -317,7 +317,7 @@ def plan_schema_files(env: Optional[Dict[str, str]] = None) -> List[Path]:
     the native store and the view) is off: with the flag off `ensure_schema` runs exactly the statements it always ran."""
     from ..plan import flags
     base = Path(__file__).with_name("schema.sql").parent
-    names = ("schema_plan_b1.sql", "schema_plan_b2.sql", "schema_plan_b3.sql", "schema_plan_b4.sql", "schema_plan_cf0.sql", "schema_plan_cf1.sql", "schema_plan_cf1b.sql", "schema_plan_cf3.sql", "schema_plan_cf4.sql", "schema_plan_cf5.sql", "schema_plan_cf13.sql", "schema_plan_cf5b.sql", "schema_plan_cf7.sql", "schema_plan_cf14.sql", "schema_plan_cf16.sql")
+    names = ("schema_plan_b1.sql", "schema_plan_b2.sql", "schema_plan_b3.sql", "schema_plan_b4.sql", "schema_plan_cf0.sql", "schema_plan_cf1.sql", "schema_plan_cf1b.sql", "schema_plan_cf3.sql", "schema_plan_cf4.sql", "schema_plan_cf5.sql", "schema_plan_cf13.sql", "schema_plan_cf5b.sql", "schema_plan_cf7.sql", "schema_plan_cf14.sql", "schema_plan_cf14b.sql", "schema_plan_cf16.sql")
     return [base / n for n in names if (base / n).exists()] if flags.master(env) else []
 
 

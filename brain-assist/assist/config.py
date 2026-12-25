@@ -125,6 +125,7 @@ class Settings:
     web_search_fallback: str = ""
     web_search_fallback_monthly_cap: int = 0
     web_search_cache_ttl_s: int = 1800   # SPEC §931: identical searches reuse the answer; 0 = off
+    web_search_chain: str = ""   # SPEC §931: `brave,tavily,exa,searxng`, first = primary; replaces PROVIDER/FALLBACK
     web_search_caps: str = ""   # SPEC §931: `brave:1000,tavily:900`, calls per month per provider
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
@@ -269,6 +270,7 @@ class Settings:
             web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
             web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
             web_search_cache_ttl_s=max(0, _int(e.get("WEB_SEARCH_CACHE_TTL_S"), 1800)),
+            web_search_chain=(e.get("WEB_SEARCH_CHAIN") or "").strip().lower(),
             web_search_caps=(e.get("WEB_SEARCH_CAPS") or "").strip().lower(),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
