@@ -66,7 +66,7 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
         Box(Modifier.fillMaxSize().padding(0.dp)) {
             when {
                 env == null && config == null -> Connect(texts, onConnect = { container.config.save(it); config = it }, onDemo = { demo = true })
-                env == null -> Message(texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
+                env == null -> Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
                 else -> Shell(env, config, demo, texts, engine, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
             }
         }
@@ -107,10 +107,12 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
         OutlinedTextField(ca, { ca = it }, label = { Text(texts.caFile) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        val plain = TransportPolicy.refusesAny(server, files)
+        if (plain) Text(texts.plainHttpRefused, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim(), ca.trim().ifEmpty { null })) },
-                enabled = server.isNotBlank() && token.isNotBlank(),
+                enabled = server.isNotBlank() && token.isNotBlank() && !plain,
             ) { Text(texts.connect) }
             OutlinedButton(onDemo) { Text(texts.demo) }
         }
