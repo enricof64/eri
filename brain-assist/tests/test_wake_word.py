@@ -21,10 +21,13 @@ def test_vocabulary_is_the_packs_and_segments_the_measured_phrases_like_sentence
     assert " ".join(v.encode("HEY NOVA")) == "▁HE Y ▁NO V A"
 
 
-@pytest.mark.skipif(not os.getenv("KWS_BPE_MODEL"), reason="needs the pack's bpe.model and sentencepiece")
+_PACK = os.path.join(os.sep, "tmp", "kws-pack", "bpe.model")  # by hand: unpack the KWS pack there, pip install sentencepiece
+
+
+@pytest.mark.skipif(not os.path.exists(_PACK), reason="needs the pack's bpe.model and sentencepiece")
 def test_same_as_sentencepiece_on_many_names():  # pragma: no cover - run by hand against the real pack
     import sentencepiece as spm
-    m = spm.SentencePieceProcessor(model_file=os.environ["KWS_BPE_MODEL"])
+    m = spm.SentencePieceProcessor(model_file=_PACK)
     for n in ("NOVA", "LUNA", "AURORA", "MARY ANN", "ZOE", "ORION", "BELLATRIX", "JO"):
         assert ww.vocab().encode(f"HEY {n}") == m.encode(f"HEY {n}", out_type=str)
 
