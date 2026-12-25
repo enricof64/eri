@@ -134,7 +134,7 @@ export const roles = {
 
   render(data, ctx) {
     const { h } = ctx;
-    const back = `<p class="fa-back"><a class="fa-link" href="${escHtml(h.href('flows', 'month'))}">← ${escHtml(h.t('finance.roles.back'))}</a></p>`;
+    const back = `<p class="fa-back"><a class="fa-link" href="${escHtml(h.href('flows', 'month'))}">← ${escHtml(h.t('finance.roles.back'))}</a> · <a class="fa-link" href="${escHtml(h.href('activity'))}">${escHtml(h.t('finance.app.nav.activity'))}</a></p>`;
     if (data.family) return back + messageHtml(h, { kind: 'info', title: h.t('finance.cash.family.title'), body: h.t('finance.cash.family.body') });
     if (data.off) return back + layerOffHtml(h, data);
     const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;

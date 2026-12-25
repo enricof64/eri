@@ -3,6 +3,9 @@
 
   GET/PUT /v1/app/settings/filing          the person's own settings (modes, thresholds, digest, router, accessibility)
   GET/PUT /v1/filing/policy/{space}        `.eri-filing.json` of a space, read and written with the person's OWN Files session
+  GET  /v1/filing/log                      the person's own rows of the move log (ids, evidence codes, states: no names, no text)
+  POST /v1/filing/log/{id}/undo            one tap, no confirmation; done by the filer's delegated session (journal actor `filing:<person>`)
+  GET  /v1/filing/status                   mode, whether the filer is on, the gate, the counts
 
 Both are person-only (the person's own client: `mail_card.require_person` + `strong_caller`), audited without content, and off while
 `FILING_MODE` is `off` (409 `filing.off`). Nothing here files, moves or reads a document: it is the data the filer will apply.
@@ -24,7 +27,7 @@ from .. import files_session, mail_card, strong_caller
 from ..auth import Principal, _bearer, require_principal
 from ..errors import ApiError
 from ..files_port import FilesError, FilesPort, HttpFilesPort
-from . import policy as P, store as S
+from . import executor as X, log as LOG, policy as P, store as S
 
 log = logging.getLogger("brain-assist.filing")
 router = APIRouter()
@@ -188,3 +191,49 @@ async def put_policy(space: str, request: Request, body: Dict[str, Any] = Body(.
     log.info("filing policy written person=%s space=%s version=%s", who, space, cand["version"])
     new_etag = fresh[1] if fresh else ""
     return _view(sp, "ok", P.parse(data), new_etag)
+
+
+# ── the move log, undo and status ───────────────────────────────────────────
+
+def _log() -> LOG.FilingLog:
+    return LOG.FilingLog()
+
+
+def _delegated_port(who: str, spaces: List[str]) -> FilesPort:
+    """The filer's own narrowed session, minted for exactly these spaces (the person's `allow` list is checked by the mint)."""
+    tok = files_session.mint_delegated(who, spaces, time.time())["token"]
+    if not S.files_url():
+        raise ApiError(409, "filing.files_off", "ERI Files is not configured for the filing assistant")
+    return port_factory(who, tok) if port_factory is not None else HttpFilesPort(S.files_url(), tok)
+
+
+@router.get("/v1/filing/log")
+async def get_log(limit: int = 50, p: Principal = Depends(require_principal)):
+    who = _person(p)
+    return {"rows": _log().rows(who, limit)}
+
+
+@router.post("/v1/filing/log/{rid}/undo")
+async def undo(rid: str, p: Principal = Depends(require_principal)):
+    who = _person(p)
+    strong_caller.names_ok(p, "filing.not_allowed", "undo a filing")
+    row = _log().get(rid)
+    if row is None or row["person"] != who:
+        raise ApiError(404, "filing.no_such_row", "no such entry")
+    spaces = sorted({x for x in (row["space_to"], row["space_from"]) if x})
+    ex = X.Executor(_delegated_port(who, spaces), _log(), who)
+    res = await ex.undo(rid)
+    if not res.ok:
+        status = 409 if res.code in ("moved_by_person", "not_undoable") else 502
+        raise ApiError(status, f"filing.{res.code}", res.detail or "this cannot be undone")
+    return {"ok": True, "undo_id": res.log_id}
+
+
+@router.get("/v1/filing/status")
+async def get_status(p: Principal = Depends(require_principal)):
+    who = _person(p)
+    st = S.settings_of(who)
+    t = time.time()
+    lg = _log()
+    return {"mode": S.mode(), "enabled": st["enabled"], "spaces": sorted(k for k, v in st["spaces"].items() if v.get("allow")),
+            "gate": {"passed": (lambda g: bool(g) and all(x["passed"] for x in g))(S.gates(who)), "spaces": S.gates(who)}, "counts": {"last_24h": lg.count_since(who, t - 86400), "last_7d": lg.count_since(who, t - 7 * 86400)}}

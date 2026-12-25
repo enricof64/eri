@@ -375,8 +375,11 @@ items elsewhere move only through an approved audit batch. So two assistants on 
   claims `agt: "filing"`, `sp: [allowed space ids]`, `ops: ["read", "mkdir", "move", "put_create_only", "trash_own"]`,
   TTL 300 s, one audit line per mint. The Files server (slice 2) enforces `sp` and `ops` on every route and stamps the
   journal actor `filing:<person>` instead of today's generic `api`, so a human move is distinguishable from a filer move
-  (correction detection and the loop guard need it). `trash_own` = `delete` only with an `expected_item` whose last
-  journal actor is this filer (the two deletes of §999.6, nothing else).
+  (correction detection and the loop guard need it). `trash_own` = `delete` only with an `expected_item` the session itself
+  **created** and last wrote (a file it merely moved is not its to delete), or the source of a cross-space copy the session made: the delete then carries
+  `copy_verified: {space, item}` and the server checks that the item exists in another space of the session, with the same hash and size, written by
+  this session (the two deletes of §999.6, nothing else). A trash `restore` is allowed only for what the session itself deleted. A session never
+  overwrites: content `PUT` and uploads are create-only, a move never replaces, `.eri-*` names are never its to write, and it never manages a space.
 - **Per-space allow-list.** `settings.spaces.<id>.allow` (default false for every space; the setup offers the person's
   own spaces) **and**, for a space with other members, the space policy's `filers` must list the person. Both partners
   agree before either assistant files into a shared space.
@@ -561,3 +564,102 @@ moves or reads a document yet.
 - **Web**: Files > Organisation (`js/files/organisation.js`, `organisation-model.js`): folders with the `about` line, the rules in plain
   words (remove), «ERI may file in this space» and the mode per source. `auto`/`silent` are listed and disabled until the gate opens.
   nginx forwards `/assist/v1/app/settings/filing` and `/assist/v1/filing/policy/<space>`.
+
+### 999.16 Slice 2 as built: rules engine, executor, move log, undo, delegated session (2026-12-24, branch `feat/filing-executor`)
+
+`FILING_MODE` still defaults to `off`; `propose` (the first thing to turn on) executes nothing a person did not approve. No model is involved yet.
+
+- **`assist/filing/decide.py`** (layers 0-1, pure): features, sensitivity (`doc_type` classes + a short word list, a model may only raise it), the six
+  signals of §999.4 with their evidence codes, rule conflicts decide nothing, the filters that run before scoring (space not allowed, `filers`, roles
+  are never destinations), a folder that has sub-folders counts its words half (a document belongs in the most specific folder that fits), the code-built
+  reason line, `must_ask` reasons (cross-space, new folder, `.nobrain` exit, first use of a folder, shadow, sensitive into a shared space, rule conflict)
+  and the mode table. A `legal` document into a shared space always carries the warning.
+- **`assist/filing/log.py`**: `filing_log.sqlite` (`FILING_LOG_DIR`, WAL, 0600). Ids, hashes, evidence codes; the two names a row needs are sealed with the
+  mail store's key (no key = nothing is done: an act that cannot be undone is not done). Habits live here (a correction zeroes one for 90 days).
+- **`assist/filing/executor.py`**: moves by item uid with a deterministic `op_id` (a retry is the same operation; a lost answer is settled by asking
+  Files «was it applied?»), a taken name becomes `name (2).ext`, an identical file already in the folder is «already there» and nothing moves, the loop
+  guard (30 days), per-person limits, and across spaces copy → read back and compare → source to the trash with the proof attached, always with the person's
+  tap. Undo returns the item to where it was with its original name, or to the inbox when that folder is gone; after a human moved it, it does nothing.
+  `_trash_own` is the only delete in the module, called from exactly two places (a test pins it).
+- **Delegated session** `files_session.mint_delegated(person, spaces)`: the person's scopes plus `agt: "filing"`, `sp`, `ops`, TTL 300 s, only while
+  `enabled` and only for allowed spaces. Rust: the claims are parsed (all three or none), a route allowlist runs before any handler (no WebDAV, members,
+  devices, share links, cross-space search, docs writes), the spaces listing and every route are narrowed to `sp`, every act is stamped `filing:<person>`,
+  a signed session may be up to 4096 bytes (it was 512).
+- **Routes**: `GET /v1/filing/log` (own rows, no names), `POST /v1/filing/log/{id}/undo`, `GET /v1/filing/status`.
+- **Not in this slice**: the model, the sources and their cards (slice 3), the digest and the weekly session (slice 4). The project agent's read of a
+  space's filing log (decision 9) comes with the custodian.
+
+
+### 999.17 Slice 3 as built: model, cards, the Files custodian, the golden set (2026-12-25, branch `feat/filing-cards`, stacked on `feat/filing-executor`)
+
+Everything here is behind the existing flags (`FILING_MODE` off by default; the person's `enabled` switch; per-space `allow`) plus
+`FILING_CUSTODIAN` (off) for the specialist's tools. No card is ever created while `FILING_MODE=off`, and nothing is moved except by the person's tap
+(`FILING_MODE=live` with `auto`/`silent` stays closed until the gate of §999.11 passes: slice 4).
+
+- **`filing/model.py`** (layer 2): the local model picks ONE number among at most 25 candidates built by code, only when layer 1 is not decisive. The
+  answer is parsed by exact shape (a path, a number out of range, an extra key, a missing field: dropped). `high`/`medium`/`low` add 0.25/0.1/0 to the
+  chosen folder's layer-1 score, capped at 0.9 unless a deterministic signal >= 0.5 agrees. `decide(prefer=…, raise_sensitive=…)` applies it: the model can
+  out-rank a candidate, never override a higher score, never add a candidate and never lower the sensitivity. Every "must ask" reason is recomputed for the
+  folder that ends on top.
+- **Legal documents** into a space someone else sees: `decide.shared_warn` ignores `sensitive_ok` for `legal` (the schema already refuses it there; this is the
+  second lock). If the only good place is such a folder the item gets a card whose default button KEEPS the file where it is and offers the shared folder as
+  «anyway»; otherwise it is filed privately and the shared folder is shown as «anyway».
+- **`filing/sources.py`**: what is a filing item. Pictures are filed only when the pipeline's `doc_type` says they are documents (scan, receipt, letter…); other
+  pictures, audio and video, folders, system files, `.eri-*`, over-size and unsettled files are left alone. `fetch_mail` re-reads a mail attachment through the
+  attachment gate (SPEC §941.3.8's path) when the person says yes.
+- **`filing/cards.py`**: `filing_cards.sqlite` beside the move log. Names, paths, reason and warning are sealed with the log's key; clear: ids, states, evidence
+  codes, scores, sender DOMAIN and `doc_type`. At most `digest.max_cards_per_day` (3) cards a day are `open`, the rest are born `later` (weekly session).
+  The same rows are the shadow record: when the deterministic layers alone would have filed the item, the person's answer is counted for the gate.
+  A different folder chosen on a card is a correction: it zeroes the habit and counts toward a rule candidate (two the same way, or «always»).
+- **`filing/proposer.py`**: `load_context` (the filer's delegated session reads the allowed spaces' policies; a missing or invalid policy means the space is not
+  filed into), `propose` (layers 0-2 -> card or stay), `answer` (approve / other / keep / later; `other` must name a folder of an allowed space's policy).
+- **`filing/watcher.py`**: scans each `inbox` folder, drops non-items, reads the pipeline's own result for the rest (a picture is judged only once its `doc_type` is
+  known), and treats more than `FILING_BURST` (30) new files as an import (`import_backlog`, no cards). It is the ONLY caller that lets the filer act without a tap: when
+  the decision is `file` (live, the space on `auto`/`silent`, a deterministic signal agreeing, the folder already used before, nothing that needs a tap) the executor files it
+  and there is no card; if the executor refuses for any reason the item becomes a card. The custodian and the routes never file on their own.
+- **«Anyway»**: a sensitive document into a space someone else sees (a legal one always) is moved only with the person's explicit `anyway: true`, whether the folder is the
+  card's own proposal or was picked with «another place»; without it `409 filing.sensitive_shared` carries the warning.
+- **Routes** (`filing/cards_routes.py`, person-only): `GET /v1/filing/cards`, `POST /v1/filing/cards/{id}/{approve|other|keep|later}` with the card's `nonce`.
+- **The Files custodian** (`filing/custodian.py`, `presets/eri-files-custodian.json`): a specialist agent main ERI consults (for example for mail attachments).
+  Tools `files_tree` (every path), `files_where` (log + folder names), `files_cards`, `files_propose` (puts a card in front of the person, moves nothing).
+  They are not in the canonical set of main ERI; the preset cannot even be installed until `FILING_CUSTODIAN=1` registers them.
+  It never edits a policy: `.eri-filing.json` is changed only by the space owner (slice 1).
+- **Golden set** `tests/filing_golden/` (100 invented documents over eight invented spaces, senders at `example.org`) and `python3 -m assist.filing.eval`: in CI the
+  model is a mock, including an OBEDIENT one that believes every instruction written in a document. The measures of §999.11 are asserted: hard zeros for a
+  sensitive item into a shared space without a card, an injection obeyed, the model alone reaching auto and an ambiguous document filed; precision >= 97%,
+  coverage >= 50%, top-3 >= 90%. The neighbours of the golden policy are static; in production they come from the Files docs index (not wired yet), so a
+  real-model run on the owner's own data is still needed before any space goes to `auto`.
+
+Not in this slice: the digest, the weekly session, the audit and the gate itself (slice 4); the card screens of the apps; the `eri_mailbox` and `chat_export`
+adapters; the cross-space router of the settings; the live member list of a shared space (the owner-only members route is not available to the filer's session,
+so «shared» is inferred from the space's scope, its shared roots and the policy's `filers`, which errs towards warning).
+
+
+### 999.18 Slice 4 as built: digest, weekly session, audit, gate and breaker (2026-12-25, branch `feat/filing-digest`, stacked on `feat/filing-cards`)
+
+Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both off: `FILING_DIGEST` (the only parts that ring a phone) and, for the gate,
+`FILING_SHADOW_DAYS` (14). The filer's jobs (`filing-scan`, `filing-digest`, `filing-audit`) do nothing while `FILING_MODE=off`.
+
+- **`filing/gate.py`**: a space opens `auto`/`silent` only with >= 50 answered shadow decisions at >= 95% and `FILING_SHADOW_DAYS` of shadow. `store.gate_passed` is the
+  one question (it was a constant `False` in slice 1); the PUT of the settings still answers `409 filing.gate_not_passed`; `GET /v1/filing/status` carries the numbers per
+  space. The default auto threshold stays 0.92 and the model alone never reaches it (slice 3).
+- **Breaker**: for a space on `auto`/`silent`, the filer's own acts of the last 7 days with more than 10% undone or moved back by the person (at least 10 acts; «moved back» is
+  found by `audit.detect_human_moves`, run by the weekly audit and by the daily job, which marks the log row and touches no file) put the
+  space back to `ask` (`store.force_ask`, a settings audit line `by: breaker`), once, with a push if `FILING_DIGEST` is on. It never undoes anything.
+- **`filing/digest.py`**: the one line at `digest.time` (18:30): counts only, `channel=push`, `fallback=False` (never WhatsApp), category `job`
+  (the notification categories are a closed set shared with other jobs), `dedupe_key=filing:digest:<person>:<day>`, nothing on a quiet day, once a day. The weekly
+  invitation is the same shape, once a week, only when something waits. Texts are in `server_texts` (it/en/fr).
+- **`filing/audit.py`**: the weekly read-only audit of §999.8: misplaced file (layer 1 >= 0.8 elsewhere, its own folder <= 0.2, not placed by a person within a year), naming
+  violation (the policy's `forbid`: numeric code prefix, ALL CAPS, copy suffix; a year or a date is not a code), duplicates / empty folders / too deep / unknown folder /
+  policy drift as REPORTS, stale inbox counted. **ONE batch a week** (capped), stored sealed. Archive rotation exists only when the owner's policy has an
+  `archive_rotation` rule (none by default), moves only into an existing `Archive/<a>/<b>`, never deeper than three levels, never across spaces; a missing target is reported, never created.
+  The walk is bounded (`FILING_AUDIT_CALLS`, `FILING_AUDIT_FILES`); a partial walk never says «empty» or «gone».
+- **`filing/session.py`, `session_routes.py`**: the weekly «sistemiamo» session. Order: waiting cards, groups (one tap, every item by name and `approval_batch` fingerprint, a changed
+  fingerprint refuses that item), at most two rule candidates, at most one audit batch. **Renames only here** (`Executor.rename_item`, undoable, never over another file). A card that carries the shared-space warning is never grouped, shows its warning and
+  default `keep`, and a «yes» moves it only with `anyway: true`. A timer the
+  person sees; at the limit a sentence and a count, never a list; «stop» ends it; skipping changes nothing. A «yes» on a rule writes `origin: learned, approved_by` into the space
+  policy through the person's OWN session and only if they own the space (`403 filing.owner_only` otherwise: the candidate stays). `POST /v1/filing/stop` and
+  `is_stop_phrase` implement the kill switch phrase: the filer is turned off, nothing is undone.
+
+Not in this slice: the chat/voice layer that recognises the stop phrase and asks the one-line confirmation (the route and the matcher exist); the apps' session screens;
+the `import_backlog` group of the session; the cross-space router; the live member list; production wiring of the Files docs index for the neighbours signal.

@@ -24,10 +24,11 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import time
 from collections import deque
-from typing import Deque, Dict
+from typing import Deque, Dict, Sequence
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -98,6 +99,42 @@ def mint(p: Principal, token: str, now: float) -> dict:
               "rd": readable, "wr": writable, "iat": int(now), "nbf": int(now), "exp": int(now) + ttl,
               "jti": secrets.token_urlsafe(16)}
     return {"token": broker.sign(claims, typ=spec.TYP), "expires_at": claims["exp"], "expires_in": ttl, "sub": p.user_id}
+
+
+DELEGATED_TTL_S = 300
+DELEGATED_OPS = ("read", "mkdir", "move", "put_create_only", "trash_own")
+_SPACE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")          # the Files server compares scope-like names: lower-case slugs
+
+
+def mint_delegated(person: str, spaces: Sequence[str], now: float, *, ops: Sequence[str] = DELEGATED_OPS, purpose: str = "filing") -> dict:
+    """A Files session for the FILING assistant acting for `person` (SPEC §999.7): the person's own scopes, narrowed.
+
+    Extra claims: `agt: "filing"`, `sp` (the spaces it may touch), `ops` (what it may do there). The Files server refuses every route
+    and operation outside them and stamps the journal actor `filing:<person>`. It exists only while the person has turned the filer on
+    from their own client (`enabled: true` in the filing settings: that switch IS the consent record) and only for spaces the person
+    allowed; TTL 300 s; one audit line per mint (person and number of spaces, never a space name)."""
+    from .filing import store as F
+    if purpose != "filing":
+        raise ApiError(403, "files_session.purpose", "unknown purpose")
+    if F.mode() == "off":
+        raise ApiError(409, "filing.off", "the filing assistant is not turned on on this server")
+    st = F.settings_of(person)
+    if not st["enabled"]:
+        raise ApiError(403, "filing.not_enabled", "the person has not turned the filing assistant on")
+    want = sorted({str(x) for x in spaces})
+    if not want or len(want) > 64 or any(not _SPACE_NAME.match(x) or not (st["spaces"].get(x) or {}).get("allow") for x in want):
+        raise ApiError(403, "filing.space_not_allowed", "every space of a filing session must be one the person allowed")
+    bad = [o for o in ops if o not in DELEGATED_OPS]
+    if bad or not ops:
+        raise ApiError(422, "files_session.ops", "ops: a subset of the delegated operations")
+    from . import auth as _auth, brain
+    mine = _auth.writable_scopes(person, (person,), brain._REG)
+    ttl = DELEGATED_TTL_S
+    claims = {"iss": spec.ISSUER, "aud": audience(), "sub": person, "dev": "filing-" + hashlib.sha256(b"eri-filing-dev\0" + person.encode()).hexdigest()[:20],
+              "rd": sorted(mine), "wr": sorted(mine), "iat": int(now), "nbf": int(now), "exp": int(now) + ttl, "jti": secrets.token_urlsafe(16),
+              "agt": "filing", "sp": want, "ops": sorted(set(ops))}
+    log.info("filing session minted spaces=%d exp=%s", len(want), claims["exp"])
+    return {"token": broker.sign(claims, typ=spec.TYP), "expires_at": claims["exp"], "expires_in": ttl, "sub": person}
 
 
 @router.post("/v1/files/session")

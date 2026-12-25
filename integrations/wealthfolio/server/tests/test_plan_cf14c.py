@@ -183,3 +183,14 @@ def test_the_role_report_route(cf):
     assert got["activities"][0]["label"] == "Flat" and got["activities"][0]["income_cents"] == 100000
     assert c.get(P + "/cashflow/role-report?month=2027-13").status_code == 422
     assert "role" in c.get(P + "/cashflow/role-report").json()["roles"][0]
+
+
+def test_the_list_carries_categories_rules_and_the_tax_rule_of_this_persons_activities_only(cf):
+    c, st, aid = cf
+    c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True})
+    run(st.plan_activity.add_rule("alice", aid, "tax", {"merchant": "town hall"}, 7))
+    run(st.plan_activity.create("bob", "Bob's flat"))
+    got = c.get(P + "/cashflow/activities").json()["activities"]
+    assert [a["label"] for a in got] == ["Flat"]
+    assert got[0]["categories"] == [{"key": "tax", "kind": "cost"}] and got[0]["tax"] == {"method": "percent_of_net", "rate_bp": 2000, "amount_cents": 0}
+    assert [(r["category_key"], r["priority"], r["conditions"]) for r in got[0]["rules"]] == [("tax", 7, {"merchant": "town hall"})]

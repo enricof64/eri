@@ -203,6 +203,24 @@ TEXTS = {
                           "fr": "Si vous voulez approfondir, nous pouvons continuer dans Chat."},
     "voice_table_more": {"it": "Le altre {n} righe sono sullo schermo.", "en": "The other {n} rows are on the screen.",
                          "fr": "Les {n} autres lignes sont à l'écran."},
+    # ── filing assistant: digest, weekly session, breaker, stop (SPEC §999.5, §999.7) ──
+    "filing_digest_title": {"it": "Archiviazione", "en": "Filing", "fr": "Rangement"},
+    "filing_digest_filed": {"it": "{n} documenti archiviati", "en": "{n} documents filed", "fr": "{n} documents rangés"},
+    "filing_digest_filed_one": {"it": "1 documento archiviato", "en": "1 document filed", "fr": "1 document rangé"},
+    "filing_digest_confirm": {"it": "{n} da confermare", "en": "{n} to confirm", "fr": "{n} à confirmer"},
+    "filing_offer_title": {"it": "Sistemiamo?", "en": "Tidy up?", "fr": "On range ?"},
+    "filing_offer_body": {"it": "{m} minuti per sistemare? Quando vuoi.", "en": "{m} minutes to tidy up? Whenever you like.",
+                          "fr": "{m} minutes pour ranger ? Quand vous voulez."},
+    "filing_session_closure": {"it": "Per oggi basta così. Ne restano {left} per un'altra volta.",
+                               "en": "That is enough for today. {left} are left for another time.",
+                               "fr": "C'est assez pour aujourd'hui. Il en reste {left} pour une autre fois."},
+    "filing_session_done": {"it": "Tutto sistemato, per ora.", "en": "All tidy, for now.", "fr": "Tout est rangé, pour l'instant."},
+    "filing_breaker_body": {"it": "Ho rimesso l'archiviazione automatica su «chiedi»: troppi annullamenti. I dettagli sono in File > Organizzazione.",
+                            "en": "I put automatic filing back to «ask»: too many were undone. Details are in Files > Organisation.",
+                            "fr": "J'ai remis le rangement automatique sur « demander » : trop d'annulations. Détails dans Fichiers > Organisation."},
+    "filing_stop_done": {"it": "Ho smesso di archiviare. Puoi riattivarmi da Impostazioni > File > Organizzazione.",
+                         "en": "I stopped filing. You can turn me back on in Settings > Files > Organisation.",
+                         "fr": "J'ai arrêté de ranger. Vous pouvez me réactiver dans Réglages > Fichiers > Organisation."},
 }
 
 
