@@ -29,7 +29,7 @@ test('the name is cleaned on read and isolated for display (invented names)', as
   assert.equal(cleanName('  Luna  '), 'Luna');
   assert.equal(cleanName(undefined), 'ERI');
   assert.equal(cleanName('‮ ⁦'), 'ERI');
-  assert.equal(cleanName('Lu‮na\n'), 'Lu na');
+  assert.equal(cleanName('Lu‮na\n'), 'Luna');
   assert.equal(cleanName('x'.repeat(80)).length, 40);
   assert.equal(isolateName('Nova'), '⁨Nova⁩');
 });

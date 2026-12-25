@@ -24,6 +24,8 @@
  * follows for API data.
  */
 
+import { DEFAULT_ASSISTANT_NAME, cleanAssistantName, isolateName } from './assistant.js';
+
 // Languages shipped in ../locales/. Adding one = add the JSON file + one line here.
 export const AVAILABLE = {
   en: 'English',
@@ -79,12 +81,54 @@ async function loadCatalog(code) {
   }
 }
 
+// ── the assistant's name ─────────────────────────────────────────────────────
+// ERI is the fixed name of the platform; the ASSISTANT has a per-user name.
+// Catalog strings in the assistant's voice carry `{assistantName}` and t() fills
+// it from here, so no call site has to pass it (an explicit `assistantName` var
+// still wins). The page sets it once the server has said what it is
+// (setAssistantName, from /v1/me); until then, and for everyone who did not
+// choose one, it is the product default and the text is byte-identical to the
+// old hand-written 'ERI'. Convention: docs/dev/i18n-assistant-name.md.
+export { DEFAULT_ASSISTANT_NAME, cleanAssistantName };
+let assistantLabel = DEFAULT_ASSISTANT_NAME;
+
+/**
+ * Set the name t() puts into `{assistantName}`. Anything but the default is
+ * wrapped in bidi isolates (FSI … PDI) so a right-to-left name cannot reorder the
+ * text around it. t() still returns plain text: in an HTML context keep writing
+ * escHtml(t(…)).
+ */
+export function setAssistantName(name) {
+  const c = cleanAssistantName(name);
+  assistantLabel = !c || c === DEFAULT_ASSISTANT_NAME ? DEFAULT_ASSISTANT_NAME : isolateName(c);
+}
+
+/**
+ * Ask the server for the caller's assistant name ONCE, in parallel with the
+ * catalog, so the very first render of every page (dashboard, chat, mail,
+ * finance, files, wiki) already says the right name and no entry point has to
+ * remember to call setAssistantName. Best effort: a short timeout, any failure
+ * (not signed in, no /assist route, offline) leaves the product default. The
+ * sign-in pages are skipped: there is nobody to ask yet.
+ */
+async function loadAssistantName() {
+  if (typeof location !== 'undefined' && /\/(desktop-login|second-factor)/.test(location.pathname)) return;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 1500);
+    try {
+      const r = await fetch('/assist/v1/me', { headers: { Accept: 'application/json' }, signal: ctl.signal });
+      if (r.ok) setAssistantName((await r.json())?.assistant_name);
+    } finally { clearTimeout(timer); }
+  } catch { /* stays the product default */ }
+}
+
 // ── the only await in the module graph ───────────────────────────────────────
 // Only the active catalog blocks the first render. The English fallback (the
 // other ~400 KB) is fetched in the background for a non-English user: the
 // Italian catalog carries every key English has, so the fallback is needed only
 // for a key added to en.json first, and it is merged in as soon as it lands.
-const strings = await loadCatalog(lang);
+const [strings] = await Promise.all([loadCatalog(lang), loadAssistantName()]);
 /** English catalog, used whenever the active language has no entry for a key. */
 let english = lang === FALLBACK_LANG ? strings : {};
 let englishReady = lang === FALLBACK_LANG;
@@ -97,9 +141,11 @@ const plurals = new Intl.PluralRules(lang);
 const warned = new Set();
 
 function interpolate(str, vars) {
-  if (!vars) return str;
-  return str.replace(/\{(\w+)\}/g, (m, name) =>
-    Object.hasOwn(vars, name) ? String(vars[name]) : m);
+  if (!vars && !str.includes('{assistantName}')) return str;
+  return str.replace(/\{(\w+)\}/g, (m, name) => {
+    if (vars && Object.hasOwn(vars, name)) return String(vars[name]);
+    return name === 'assistantName' ? assistantLabel : m;
+  });
 }
 
 function lookup(key) {

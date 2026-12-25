@@ -142,10 +142,11 @@ def build_zip(person: str, scopes: List[str]):
         zf.writestr("README.txt", README)
 
         def prof():
-            rows = list(_rows("SELECT user_id, display_name, kind, emails, persona_prompt, created_at FROM brain_users "
+            rows = list(_rows("SELECT user_id, display_name, kind, emails, persona_prompt, assistant_name, created_at FROM brain_users "
                               "WHERE user_id = ANY(%s)", S))
             zf.writestr("profile.json", json.dumps(
-                [dict(zip(("user_id", "display_name", "kind", "emails", "persona_prompt", "created_at"), r)) for r in rows],
+                [dict(zip(("user_id", "display_name", "kind", "emails", "persona_prompt",
+                                  "assistant_name", "created_at"), r)) for r in rows],
                 ensure_ascii=False, default=str, indent=1))
             manifest["files"]["profile.json"] = len(rows)
         layer("profile", prof)

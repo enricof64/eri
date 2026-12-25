@@ -12,15 +12,19 @@ export const DEFAULT_ASSISTANT_NAME = 'ERI';
 let pending = null;
 
 /**
- * Render-side hygiene of a name coming from the server (per user, else the
- * instance, else ERI; the server already validates it). The value is untrusted:
- * control, format and bidi characters are dropped, spaces collapsed, length
- * capped; nothing usable left means the product default.
+ * The single name cleaner of the web client (i18n.js re-exports it): the same
+ * alphabet the server accepts (letters, marks, digits, space, hyphen,
+ * apostrophes), so control, format and bidi characters never survive. Returns ''
+ * when nothing usable is left; use cleanName() for "or the product default".
  */
+export function cleanAssistantName(raw) {
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '\u2019-]/gu, '').trim().slice(0, 40);
+  return /\p{L}/u.test(s) ? s : '';
+}
+
+/** The cleaned name, or the product default. */
 export function cleanName(raw) {
-  const s = String(raw ?? '').normalize('NFC')
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-  return s || DEFAULT_ASSISTANT_NAME;
+  return cleanAssistantName(raw) || DEFAULT_ASSISTANT_NAME;
 }
 
 /**

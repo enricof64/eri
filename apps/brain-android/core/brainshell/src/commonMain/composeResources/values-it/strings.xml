@@ -26,8 +26,8 @@
     <string name="sec_agenda_empty">Niente nelle prossime due settimane.</string>
     <string name="sec_journal_title">Diario</string>
     <string name="settings_web_title">Altre impostazioni sul web</string>
-    <string name="settings_web_blurb">Notifiche, ERI proattivo, accesso alla memoria e app collegate si modificano sul web.</string>
-    <string name="settings_web_notifications">Notifiche ed ERI proattivo</string>
+    <string name="settings_web_blurb">Notifiche, %1$s proattivo, accesso alla memoria e app collegate si modificano sul web.</string>
+    <string name="settings_web_notifications">Notifiche e %1$s proattivo</string>
     <string name="settings_web_memory">Accesso alla memoria</string>
     <string name="settings_web_links">App e account collegati</string>
     <string name="settings_web_chat">Chat e modelli</string>
@@ -81,7 +81,7 @@
     <string name="voice_listening">Ti ascolto…</string>
     <string name="voice_hearing">Ti sento…</string>
     <string name="voice_thinking">Sto pensando…</string>
-    <string name="voice_speaking">ERI sta parlando</string>
+    <string name="voice_speaking">%1$s sta parlando</string>
     <string name="voice_error">Qualcosa è andato storto. Tocca l'orb per riprovare.</string>
     <string name="voice_idle">Di' qualcosa</string>
     <string name="voice_muted">Microfono spento</string>
@@ -89,8 +89,8 @@
     <string name="voice_end">Termina la conversazione</string>
     <string name="voice_mute">Spegni il microfono</string>
     <string name="voice_unmute">Accendi il microfono</string>
-    <string name="voice_mic_denied">Il microfono è spento. Accendilo in Impostazioni per parlare con ERI.</string>
-    <string name="voice_hold_hint">Parla con ERI</string>
+    <string name="voice_mic_denied">Il microfono è spento. Accendilo in Impostazioni per parlare con %1$s.</string>
+    <string name="voice_hold_hint">Parla con %1$s</string>
     <string name="mem_text">Testo</string>
     <string name="mem_to_review">Da rivedere · %1$d</string>
     <string name="mem_review_empty">Niente da rivedere.</string>
@@ -102,7 +102,7 @@
     <string name="mem_src_document">dal documento «%1$s»%2$s</string>
     <string name="mem_page"> p. %1$d</string>
     <string name="mem_src_chat">da una chat</string>
-    <string name="mem_src_chat_eri">da una chat · l'ha detto ERI</string>
+    <string name="mem_src_chat_eri">da una chat · l'ha detto %1$s</string>
     <string name="mem_src_chat_you">da una chat · l'hai detto tu</string>
     <string name="mem_src_stated">detto da te</string>
     <string name="mem_src_imported">importato</string>
