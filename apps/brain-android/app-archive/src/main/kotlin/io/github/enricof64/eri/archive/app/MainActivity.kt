@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
 internal val BigTarget = 56.dp
@@ -80,20 +80,21 @@ private fun ArchiveApp(app: ArchiveContainer) {
     var rootId by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
     when (screen) {
-        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, syncSetup = { screen = Screen.SYNC_SETUP }, open = { id ->
+        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, open = { id ->
             rootId = id
             path = ""
             screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
         })
         Screen.CONNECT -> Connect(app) { screen = Screen.HOME }
         Screen.SYNC_SETUP -> SyncSetup(app) { screen = Screen.HOME }
+        Screen.NOTICES -> NoticesScreen(app) { screen = Screen.HOME }
         Screen.EXPLAIN -> PermissionExplainer(back = { screen = Screen.HOME }, granted = { screen = Screen.FOLDER })
         Screen.FOLDER -> FolderScreen(app, rootId, path, go = { path = it }, home = { screen = Screen.HOME })
     }
 }
 
 @Composable
-private fun Home(app: ArchiveContainer, connect: () -> Unit, syncSetup: () -> Unit, open: (String) -> Unit) {
+private fun Home(app: ArchiveContainer, connect: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, open: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val roots = remember { app.roots.roots() }
     val access = remember { app.roots.accessMode() }
@@ -119,6 +120,7 @@ private fun Home(app: ArchiveContainer, connect: () -> Unit, syncSetup: () -> Un
         }
         PlaceCard(stringResource(R.string.eri_files_title), filesDetail, connect)
         SyncCard(app, syncSetup)
+        PlaceCard(stringResource(R.string.notices_title), stringResource(R.string.notices_card), notices)
         Text(
             stringResource(if (access == AccessMode.ALL_FILES) R.string.access_all else R.string.access_limited),
             style = MaterialTheme.typography.bodyMedium,

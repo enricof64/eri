@@ -81,4 +81,20 @@
     <string name="sync_confirm_keep">Non mandarli, solo i nuovi</string>
     <string name="sync_confirm_keep_note">I file già presenti restano dove sono in ogni caso. La prima sincronizzazione non cancella nulla sul telefono.</string>
     <string name="sync_kept">%1$d file che c\'erano prima sono stati lasciati dove sono e non inviati.</string>
+    <string name="notices_title">Spostati da ERI</string>
+    <string name="notices_card">Cosa ERI ha archiviato dalla tua cartella Download, con la possibilità di rimetterlo.</string>
+    <string name="notices_intro">I file che ERI ha tolto dalla cartella Download per metterli nel posto giusto. I nomi non sono elencati qui: restano privati sul tuo server.</string>
+    <string name="notices_empty">ERI non ha ancora spostato nulla.</string>
+    <string name="notices_not_available">Il tuo server non archivia i documenti per te (oppure è spento).</string>
+    <string name="notices_unauthorized">Questo telefono non può vedere questo elenco. Collegati di nuovo.</string>
+    <string name="notice_moved">Archiviato in %1$s</string>
+    <string name="notice_renamed">Rinominato in %1$s</string>
+    <string name="notice_saved">Salvato in %1$s</string>
+    <string name="notice_put_back">Rimesso a posto.</string>
+    <string name="notice_failed">Non ha funzionato.</string>
+    <string name="notice_undo">Rimettilo</string>
+    <string name="notices_undone_ok">Fatto. Il file è tornato nella cartella Download.</string>
+    <string name="notices_moved_by_you">Hai spostato tu questo file nel frattempo, quindi resta dove l\'hai messo.</string>
+    <string name="notices_not_undoable">Questo non si può più rimettere.</string>
+    <string name="notices_undo_failed">Non sono riuscito a rimetterlo. Riprova più tardi.</string>
 </resources>
