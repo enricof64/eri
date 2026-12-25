@@ -33,6 +33,7 @@ from fastapi.responses import JSONResponse
 
 from . import jobs, notify, owner
 from .errors import ApiError
+from .speaker import speaker_name
 
 log = logging.getLogger("brain-assist.internal")
 
@@ -288,7 +289,7 @@ async def push_compat(route: str, request: Request):
     category = payload.get("category") if payload.get("category") in notify.CATEGORIES \
         and payload.get("category") != "approval" else cfg.get("category", "job")
     res = await notify.notify(cfg["user"], {
-        "title": str(payload.get("title") or title or cfg.get("title") or "ERI")[:120],
+        "title": str(payload.get("title") or title or cfg.get("title") or speaker_name(cfg["user"]))[:120],
         "body": message, "deep_link": payload.get("deep_link") or cfg.get("deep_link"),
         "priority_hint": payload.get("priority_hint") or payload.get("priority") or cfg.get("priority_hint")},
         channel=cfg.get("channel"), category=category, source=f"push:{route}")
@@ -327,7 +328,7 @@ async def notify_person(request: Request):
     link = str(body.get("deep_link") or "")
     if link and not link.startswith("/"):
         link = ""                                   # relative dashboard links only
-    res = await notify.notify(uid, {"title": str(body.get("title") or "ERI")[:120], "body": text[:1000],
+    res = await notify.notify(uid, {"title": str(body.get("title") or speaker_name(uid))[:120], "body": text[:1000],
                                     "deep_link": link or None}, category="alert", source="internal:notify")
     out = {"status": "delivered" if res.delivered else "undelivered", "delivered": res.delivered_count}
     return JSONResponse(out, status_code=200 if res.delivered else 502)

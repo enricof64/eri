@@ -198,13 +198,27 @@ The complete design, with the realistic and the hard parts, is in `docs/dev/eri-
 
 Each slice is one branch and one PR; sizes are S under 800 lines, M 800 to 2500, L above, tests included.
 
-### 1000.10 Open questions for the owner
+### 1000.10 Owner decisions (2026-12-25) and what is still open
 
-1. Is `Download` of the **phone** supposed to receive everything the Mac's Downloads receives (every file, always), or only
-   files up to a size (default 200 MB, the rest as a placeholder row «on the server»)? Recommended: up to 200 MB on Wi-Fi.
-2. Hidden files: shown or not by default (recommended: not).
-3. Should the app's local trash exist (30 days, uses space) or should delete be immediate with a confirmation? Recommended: trash.
-4. Name of the SMB library to review in A5 (the app must not add a dependency without the verification-metadata update).
+Decided by the owner on 2026-12-25. They replace the recommendations that stood here.
+
+1. **Downloads model.** Each device uploads its own downloads to the server and keeps them locally. The downloads of the *other*
+   devices appear in the Archive as **server-only entries** (rows «on the server») and are fetched when the person taps one.
+   **Nothing is mirrored to every device automatically.** So the phone side of the Download sync folder is **upload-only**
+   (E6 `direction`, `docs/dev/eri-files-shared-folders.md`) and the device size cap (E9) is no longer needed for Downloads;
+   E10 (`adopt_since`) stays optional.
+2. **Device badge.** One subfolder per device under the Downloads area on the server (`Downloads/Mac`, `Downloads/Android`,
+   `Downloads/iPhone`). The label comes from a setting and is never a real person's name. The app shows **one merged list** and
+   takes the badge (Mac, Android, iPhone) from the subfolder name.
+3. **Deleting on one device does not delete the server copy.** The server is the archive (E5, left versus deleted).
+4. **Hidden files are not shown by default** (a switch on the folder screen).
+5. **Local trash in the app: yes, 30 days.**
+
+Still open:
+
+6. The SMB library for A5 is delegated to the build: a short spike first (smbj, Apache-2.0, SMB2/3; jcifs-ng, LGPL-2.1, as the
+   fallback; never an SMB1-only library), checking maintenance, licence fit inside an MPL-2.0 APK, transitive crypto dependencies
+   for the Gradle verification metadata, SMB3 signing and encryption, and minSdk. The lean is recorded here when the spike is done.
 
 ### 1000.11 Tests and what is verified
 

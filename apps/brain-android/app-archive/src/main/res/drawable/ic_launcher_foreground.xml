@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PLACEHOLDER of ERI Archive: the ERI Files orb with an amber tint, so the launcher shows two different apps. Replace with the artwork of design/icons (build_launcher_icons.py) when it exists. -->
+<!-- ERI Archive launcher: the ERI orb v2 palette (scripts/launcher-icons-check.py) with an archive-box glyph of its own. Hand-kept until design/icons/build_launcher_icons.py has an archive option. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     xmlns:tools="http://schemas.android.com/tools"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108"
     tools:ignore="VectorPath">
-    <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z" android:fillColor="#FFFFB454" />
+    <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z" android:fillColor="#FFB3A6FF" />
     <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="radial" android:centerX="44.719" android:centerY="42.609" android:gradientRadius="22.5">
-                <item android:offset="0" android:color="#FFFFE3B0" />
-                <item android:offset="1" android:color="#00FFE3B0" />
+                <item android:offset="0" android:color="#FFF4B860" />
+                <item android:offset="1" android:color="#00F4B860" />
             </gradient>
         </aapt:attr>
     </path>
     <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="radial" android:centerX="64.406" android:centerY="66.516" android:gradientRadius="22.5">
-                <item android:offset="0" android:color="#FFF08A3C" />
-                <item android:offset="1" android:color="#00F08A3C" />
+                <item android:offset="0" android:color="#FF7FD6C8" />
+                <item android:offset="1" android:color="#007FD6C8" />
             </gradient>
         </aapt:attr>
     </path>
@@ -31,6 +31,7 @@
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M 44.719,47.18 a 1.688,1.688 0 0,1 1.688,-1.688 l 4.359,0 l 2.812,3.094 l 8.016,0 a 1.688,1.688 0 0,1 1.688,1.688 l 0,10.547 a 1.688,1.688 0 0,1 -1.688,1.688 L 46.406,62.508 a 1.688,1.688 0 0,1 -1.688,-1.688 Z" android:strokeColor="#FF0E0F12" android:strokeWidth="3.234" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M 49.922,57.586 l 8.156,0" android:strokeColor="#FF0E0F12" android:strokeWidth="2.812" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 43.5,46 l 21,0 a 1.688,1.688 0 0,1 1.688,1.688 l 0,3.124 a 1.688,1.688 0 0,1 -1.688,1.688 l -21,0 a 1.688,1.688 0 0,1 -1.688,-1.688 l 0,-3.124 a 1.688,1.688 0 0,1 1.688,-1.688 Z" android:strokeColor="#FF0E0F12" android:strokeWidth="3.234" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 45.4,52.5 l 0,8.1 a 1.688,1.688 0 0,0 1.688,1.688 l 13.824,0 a 1.688,1.688 0 0,0 1.688,-1.688 l 0,-8.1" android:strokeColor="#FF0E0F12" android:strokeWidth="3.234" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 50.9,56.6 l 6.2,0" android:strokeColor="#FF0E0F12" android:strokeWidth="2.812" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

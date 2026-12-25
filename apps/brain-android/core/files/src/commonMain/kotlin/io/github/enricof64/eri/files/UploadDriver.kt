@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.files
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.yield
 
 /** The local bytes of a job. [UploadJob.source] is opaque to the core: a content URI and its modification time, a file path. */
 interface UploadSource {
@@ -23,6 +24,8 @@ class UploadDriver(
     private val source: UploadSource,
     private val nowMs: () -> Long,
     private val chunkBytes: Int = DEFAULT_CHUNK,
+    /** Send the BLAKE3 of the content when a session is opened, so the server checks the bytes it received (not only their count). */
+    private val hashContent: Boolean = true,
 ) {
     sealed interface Step {
         /** One effect ran (its answer is saved). Call again. */
@@ -53,8 +56,32 @@ class UploadDriver(
             is UploadEffect.None -> return Step.Idle
             is UploadEffect.Wait -> return Step.Waiting(effect.untilMs)
             is UploadEffect.Open -> {
-                store.save(UploadMachine.reduce(job, UploadEvent.Begin(now)))
-                answer { UploadEvent.Opened(backend.openUpload(space, effect.request)) }
+                // The hash is part of the request, so it is chosen NOW, before the first request of this operation id leaves, saved,
+                // and never edited after. A file that cannot be read to the end here stops the job the way a failed chunk would.
+                var open = job
+                if (hashContent && job.request.hash == null && !job.hashSkipped) {
+                    val h = try { contentHash(job.source, job.request.size) } catch (e: CancellationException) { throw e } catch (e: FilesError) {
+                        val cur = store.load().firstOrNull { it.localId == localId } ?: return Step.Idle
+                        store.save(UploadMachine.reduce(cur, UploadEvent.Failed(e, nowMs())))
+                        return Step.Progressed
+                    }
+                    open = job.copy(request = job.request.copy(hash = h))
+                    store.save(open)
+                }
+                store.save(UploadMachine.reduce(open, UploadEvent.Begin(now)))
+                val request = open.request
+                answer {
+                    try {
+                        UploadEvent.Opened(backend.openUpload(space, request))
+                    } catch (e: FilesError.BadRequest) {
+                        // A server that does not know the hash (or refuses it) is not a reason to stop: nothing was registered under this
+                        // operation id before the commit, so the same session is opened again without it, and the job remembers.
+                        if (request.hash == null || !e.message.orEmpty().contains("hash", ignoreCase = true)) throw e
+                        val plain = request.copy(hash = null)
+                        store.load().firstOrNull { it.localId == localId }?.let { store.save(it.copy(request = plain, hashSkipped = true)) }
+                        UploadEvent.Opened(backend.openUpload(space, plain))
+                    }
+                }
             }
             is UploadEffect.QueryOffset -> answer { UploadEvent.OffsetIs(backend.uploadOffset(space, effect.uploadId)) }
             is UploadEffect.Append -> answer {
@@ -72,6 +99,20 @@ class UploadDriver(
             is UploadEffect.Abort -> runCatching { backend.abortUpload(space, effect.uploadId) }
         }
         return Step.Progressed
+    }
+
+    /** The BLAKE3 of the first [size] bytes of [source], read in pieces: nothing is held in memory but one piece. */
+    private suspend fun contentHash(source: String, size: Long): String {
+        val h = Blake3()
+        var offset = 0L
+        while (offset < size) {
+            val bytes = this.source.read(source, offset, minOf(HASH_PIECE.toLong(), size - offset).toInt())
+            if (bytes.isEmpty()) throw FilesError.BadRequest("source_gone", "the local file cannot be read any more")
+            h.update(bytes)
+            offset += bytes.size
+            yield()
+        }
+        return h.hexDigest()
     }
 
     /** Steps until the job is finished, blocked or waiting; [maxSteps] only guards a bug (a loop that does not converge fails loudly). */
@@ -95,5 +136,8 @@ class UploadDriver(
         if (job.state == UploadState.UPLOADING || job.state == UploadState.OPENING) job.uploadId?.let { runCatching { backend.abortUpload(job.space, it) } }
     }
 
-    companion object { const val DEFAULT_CHUNK = 256 * 1024 }
+    companion object {
+        const val DEFAULT_CHUNK = 256 * 1024
+        private const val HASH_PIECE = 1024 * 1024
+    }
 }
