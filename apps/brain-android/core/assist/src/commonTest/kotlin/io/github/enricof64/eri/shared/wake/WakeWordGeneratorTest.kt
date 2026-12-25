@@ -68,44 +68,57 @@ class WakeWordGeneratorTest {
         val w = ok("Nova")
         assertEquals("Hey Nova", w.label)
         assertEquals(listOf(WakeVariant.HEY, WakeVariant.EHI), w.phrases.map { it.variant })
-        assertEquals(
-            "▁HE Y ▁NO V A :3.0 #0.05 @CUSTOM_HEY\n▁E H I ▁NO V A :3.0 #0.05 @CUSTOM_EHI",
-            w.keywords(),
-        )
+        assertEquals("▁HE Y ▁NO V A :2.5 #0.10 @NOVA\n▁E H I ▁NO V A :2.5 #0.10 @NOVA", w.keywords())
     }
 
     @Test fun theGeneratorReproducesTheMeasuredEriLineExactly() {
-        // «Hey ERI» is 4 tokens: same class, same boost and threshold as SPEC §178
-        val line = ok("ERI").keywords().lines().first()
-        assertEquals("▁HE Y ▁E RI :3.0 #0.05 @CUSTOM_HEY", line)
+        // «ERI» = 2 name pieces: the short class, the pair measured in SPEC §178
+        assertEquals("▁HE Y ▁E RI :3.0 #0.05 @ERI", ok("ERI").keywords().lines().first())
     }
 
-    @Test fun everyLineIsAWellFormedSherpaKeywordWithAGreetingOrALongName() {
-        val re = Regex("""^▁\S+( \S+)* :\d+(\.\d+)? #0\.\d+ @[A-Z_]+$""")
+    /**
+     * PARITY WITH THE SERVER: these strings are the output of `brain-assist/assist/voice/wake_word.py`
+     * (`generate(name)["keywords"]`, generator 1) for the same names; the server is the single source of truth.
+     * If the server's rules change, regenerate them and update `PhraseClass`.
+     */
+    @Test fun matchesTheServerGeneratorForFixedNames() {
+        val golden = mapOf(
+            "Nova" to "▁HE Y ▁NO V A :2.5 #0.10 @NOVA\n▁E H I ▁NO V A :2.5 #0.10 @NOVA",
+            "Luna" to "▁HE Y ▁ LU N A :2.5 #0.10 @LUNA\n▁E H I ▁ LU N A :2.5 #0.10 @LUNA",
+            "Eva" to "▁HE Y ▁E V A :2.5 #0.10 @EVA\n▁E H I ▁E V A :2.5 #0.10 @EVA",
+            "Astrid" to "▁HE Y ▁AS T RI D :2.5 #0.10 @ASTRID\n▁E H I ▁AS T RI D :2.5 #0.10 @ASTRID",
+            "Alexandria" to "▁HE Y ▁A LE X AN D RI A :2.0 #0.15 @ALEXANDRIA\n▁E H I ▁A LE X AN D RI A :2.0 #0.15 @ALEXANDRIA\n▁A LE X AN D RI A :2.0 #0.15 @ALEXANDRIA",
+            "Marie-Claire" to "▁HE Y ▁MA RI E ▁C LA I RE :2.0 #0.15 @MARIE_CLAIRE\n▁E H I ▁MA RI E ▁C LA I RE :2.0 #0.15 @MARIE_CLAIRE\n▁MA RI E ▁C LA I RE :2.0 #0.15 @MARIE_CLAIRE",
+            "Zephyr" to "▁HE Y ▁ Z E PH Y R :2.0 #0.15 @ZEPHYR\n▁E H I ▁ Z E PH Y R :2.0 #0.15 @ZEPHYR\n▁ Z E PH Y R :2.0 #0.15 @ZEPHYR",
+            "Max" to "▁HE Y ▁MA X :3.0 #0.05 @MAX\n▁E H I ▁MA X :3.0 #0.05 @MAX",
+        )
+        for ((n, kw) in golden) assertEquals(kw, ok(n).keywords(), n)
+    }
+
+    @Test fun everyLineIsAWellFormedSherpaKeyword() {
+        val re = Regex("""^▁\S*( \S+)* :\d+(\.\d+)? #0\.\d\d @[A-Z0-9_]+$""")
         for (n in listOf("Nova", "Luna", "Eva", "Astrid", "Alexandria", "Marie-Claire", "Zephyr")) {
-            val w = ok(n)
-            w.keywords().lines().forEach { assertTrue(re.matches(it), "malformed for $n: «$it»") }
-            w.phrases.forEach { assertTrue(it.tokens.size >= WakeWordGenerator.MIN_PHRASE_TOKENS, "$n ${it.variant}") }
+            ok(n).keywords().lines().forEach { assertTrue(re.matches(it), "malformed for $n: «$it»") }
         }
     }
 
-    @Test fun aShortNameIsNeverOfferedAloneButALongOneIs() {
-        assertTrue(ok("Astrid").phrases.none { it.variant == WakeVariant.BARE }) // 6 letters
-        val long = ok("Alexandria")
-        assertTrue(long.phrases.any { it.variant == WakeVariant.BARE })
-        assertTrue(long.keywords().lines().all { it.startsWith("▁") })
+    @Test fun onlyTheLongClassListensForTheBareName() {
+        assertTrue(ok("Astrid").phrases.none { it.variant == WakeVariant.BARE })
+        assertTrue(ok("Alexandria").phrases.any { it.variant == WakeVariant.BARE })
+        assertTrue(ok("Nova").phrases.none { it.variant == WakeVariant.BARE })
     }
 
-    @Test fun boostAndThresholdFollowThePhraseLengthClass() {
-        assertEquals(PhraseClass.COMPACT, PhraseClass.of(4))
-        assertEquals(PhraseClass.COMPACT, PhraseClass.of(5))
-        assertEquals(PhraseClass.MEDIUM, PhraseClass.of(6))
-        assertEquals(PhraseClass.MEDIUM, PhraseClass.of(8))
-        assertEquals(PhraseClass.LONG, PhraseClass.of(9))
-        assertEquals(KwsParams(3.0, 0.05), ok("Nova").defaultParams) // shortest phrase has 5 tokens
-        assertEquals(KwsParams(2.5, 0.08), ok("Astrid").defaultParams) // 6 tokens
-        assertEquals(KwsParams(2.5, 0.08), ok("Alexandria").defaultParams) // bare phrase, 7 tokens
-        assertTrue(ok("Luna").keywords().lines().first().contains(":2.5 #0.08")) // 6 tokens: HE Y ▁ LU N A
+    @Test fun classAndParamsFollowTheNamePieces() {
+        assertEquals(PhraseClass.SHORT, PhraseClass.of(1))
+        assertEquals(PhraseClass.SHORT, PhraseClass.of(2))
+        assertEquals(PhraseClass.MEDIUM, PhraseClass.of(3))
+        assertEquals(PhraseClass.MEDIUM, PhraseClass.of(4))
+        assertEquals(PhraseClass.LONG, PhraseClass.of(5))
+        assertEquals(KwsParams(3.0, 0.05), PhraseClass.SHORT.params)
+        assertEquals(KwsParams(2.5, 0.10), PhraseClass.MEDIUM.params)
+        assertEquals(KwsParams(2.0, 0.15), PhraseClass.LONG.params)
+        assertEquals(KwsParams(2.5, 0.10), ok("Nova").defaultParams)
+        assertEquals(KwsParams(3.0, 0.05), ok("ERI").defaultParams)
     }
 
     @Test fun tooShortOrTooLongNamesAreRefused() {
@@ -118,20 +131,11 @@ class WakeWordGeneratorTest {
         assertEquals(WakeWordReject.NOT_TOKENISABLE, r.reason)
     }
 
-    @Test fun aNameWhoseGreetingPhraseIsTooShortIsRefused() {
-        // «Hey» + one-piece name = 3 tokens: too little to tell from speech
-        val tiny = io.github.enricof64.eri.shared.assist.voice.wake.KwsTokenizer { t ->
-            when (t) { "HEY JOE" -> listOf("▁HE", "Y", "▁JOE"); "JOE" -> listOf("▁JOE"); else -> listOf("▁X") }
-        }
-        val r = WakeWordGenerator.generate("Joe", tiny)
-        assertEquals(WakeWordReject.TOO_SHORT, (r as WakeWordGeneration.Rejected).reason)
-    }
-
     @Test fun theSpecCarriesTheLabelAndKeywords() {
         val s = ok("Nova").spec(KwsParams(2.0, 0.1))
         assertEquals(GeneratedWakeWord.CUSTOM_ID, s.id)
         assertEquals("Hey Nova", s.label)
-        assertTrue(s.keywords.contains(":2.0 #0.1 @CUSTOM_HEY"))
+        assertTrue(s.keywords.contains(":2.0 #0.10 @NOVA"))
     }
 
     @Test fun theDisplayedLabelKeepsTheNameAsWritten() {

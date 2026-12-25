@@ -20,31 +20,34 @@ data class KwsParams(val boost: Double, val threshold: Double) {
     }
 }
 
-/** Which family a phrase belongs to, by how many BPE tokens it has (more tokens = more evidence to hear). */
+/**
+ * Length class by the number of pieces of the NAME (without the greeting; a lone `▁` is not counted).
+ * SINGLE SOURCE OF TRUTH: the server generator (`brain-assist/assist/voice/wake_word.py`, `CLASSES`,
+ * contract in docs/dev/voice-profile.md). This copy is only the offline fallback and must give the
+ * same lines: `WakeWordGeneratorTest` pins it to server output for fixed names.
+ */
 enum class PhraseClass(val params: KwsParams) {
-    /** 4-5 tokens («Hey ERI»): exactly the values measured in SPEC §178. */
-    COMPACT(KwsParams(boost = 3.0, threshold = 0.05)),
+    /** 1-2 pieces («ERI»): exactly the values measured in SPEC §178. */
+    SHORT(KwsParams(boost = 3.0, threshold = 0.05)),
 
-    /** 6-8 tokens: each token adds its boost, so less per token. Starting point, to be confirmed in the field. */
-    MEDIUM(KwsParams(boost = 2.5, threshold = 0.08)),
+    /** 3-4 pieces. Starting point, not measured. */
+    MEDIUM(KwsParams(boost = 2.5, threshold = 0.10)),
 
-    /** 9+ tokens. Same remark as [MEDIUM]. */
-    LONG(KwsParams(boost = 2.0, threshold = 0.10));
+    /** 5+ pieces. Starting point, not measured. Only this class also listens for the bare name. */
+    LONG(KwsParams(boost = 2.0, threshold = 0.15));
 
     companion object {
-        fun of(tokens: Int): PhraseClass = when {
-            tokens <= 5 -> COMPACT
-            tokens <= 8 -> MEDIUM
+        fun of(namePieces: Int): PhraseClass = when {
+            namePieces <= 2 -> SHORT
+            namePieces <= 4 -> MEDIUM
             else -> LONG
         }
     }
 }
 
-enum class WakeVariant(val tag: String) { HEY("HEY"), EHI("EHI"), BARE("BARE") }
+enum class WakeVariant { HEY, EHI, BARE }
 
-data class WakePhrase(val variant: WakeVariant, val tokens: List<String>) {
-    val phraseClass: PhraseClass get() = PhraseClass.of(tokens.size)
-}
+data class WakePhrase(val variant: WakeVariant, val tokens: List<String>)
 
 /** A generated custom wake word, not yet tuned to anyone's voice. */
 data class GeneratedWakeWord(
@@ -53,12 +56,15 @@ data class GeneratedWakeWord(
     /** What the user says and the UI shows, e.g. «Hey Nova». */
     val label: String,
     val phrases: List<WakePhrase>,
+    val phraseClass: PhraseClass,
 ) {
-    /** The class of the whole word: that of its shortest phrase (the one most prone to false alarms). */
-    val defaultParams: KwsParams get() = phrases.minBy { it.tokens.size }.phraseClass.params
+    val defaultParams: KwsParams get() = phraseClass.params
+
+    /** The tag after `@`: the name upper-cased, runs of other characters turned into `_` (as the server does). */
+    val tag: String get() = normalisedName.replace(Regex("[^A-Z0-9]+"), "_").trim('_').ifEmpty { "WAKE" }
 
     fun keywords(params: KwsParams = defaultParams): String =
-        phrases.joinToString("\n") { p -> keywordLine(p, params) }
+        phrases.joinToString("\n") { p -> keywordLine(p, params, tag) }
 
     fun spec(params: KwsParams = defaultParams): WakeWordSpec =
         WakeWordSpec(id = CUSTOM_ID, label = label, keywords = keywords(params))
@@ -66,15 +72,21 @@ data class GeneratedWakeWord(
     companion object {
         const val CUSTOM_ID = "custom"
 
-        fun keywordLine(p: WakePhrase, params: KwsParams): String =
-            p.tokens.joinToString(" ") + " :" + fmt(params.boost) + " #" + fmt(params.threshold) + " @CUSTOM_" + p.variant.tag
+        fun keywordLine(p: WakePhrase, params: KwsParams, tag: String): String =
+            p.tokens.joinToString(" ") + " :" + fmtBoost(params.boost) + " #" + fmtThreshold(params.threshold) + " @" + tag
 
-        /** 1 or 2 decimals, no locale: «3.0», «0.05». */
-        private fun fmt(v: Double): String {
-            val hundredths = kotlin.math.round(v * 100).toInt()
-            val whole = hundredths / 100
-            val frac = hundredths % 100
-            return if (frac % 10 == 0) "$whole.${frac / 10}" else "$whole.${frac.toString().padStart(2, '0')}"
+        /** «3.0», «2.5», «1.75»: as the server writes it. */
+        private fun fmtBoost(v: Double): String {
+            val h = kotlin.math.round(v * 100).toInt()
+            val whole = h / 100
+            val frac = h % 100
+            return if (frac == 0) "$whole.0" else if (frac % 10 == 0) "$whole.${frac / 10}" else "$whole.${frac.toString().padStart(2, '0')}"
+        }
+
+        /** Always two decimals, as the server writes it: «0.05», «0.10». */
+        private fun fmtThreshold(v: Double): String {
+            val h = kotlin.math.round(v * 100).toInt()
+            return "${h / 100}.${(h % 100).toString().padStart(2, '0')}"
         }
     }
 }
@@ -92,13 +104,12 @@ sealed interface WakeWordGeneration {
  * would fire all day.
  */
 object WakeWordGenerator {
+    /** Client-side guard for ENROLMENT: a 1-2 letter name is not worth a trigger (the server would still spell it). */
     const val MIN_LETTERS = 3
     const val MAX_LETTERS = 20
-    /** A name alone (no greeting) is only offered from this many letters and tokens up. */
-    const val BARE_MIN_LETTERS = 7
-    const val BARE_MIN_TOKENS = 3
-    /** Even with the greeting, a phrase must have at least this many tokens (the measured «Hey ERI» has 4). */
-    const val MIN_PHRASE_TOKENS = 4
+    /** The server's cap on phrase length. */
+    const val MAX_PHRASE_PIECES = 24
+    private const val SPACE = "\u2581"
 
     fun generate(name: String, tokenizer: KwsTokenizer): WakeWordGeneration {
         val text = when (val n = WakeWordText.normalise(name)) {
@@ -110,18 +121,20 @@ object WakeWordGenerator {
         if (letters > MAX_LETTERS) return WakeWordGeneration.Rejected(WakeWordReject.TOO_LONG)
 
         val nameTokens = tokenizer.encode(text) ?: return WakeWordGeneration.Rejected(WakeWordReject.NOT_TOKENISABLE)
-        val hey = tokenizer.encode("HEY $text") ?: return WakeWordGeneration.Rejected(WakeWordReject.NOT_TOKENISABLE)
-        val ehi = tokenizer.encode("EHI $text")
+        val cls = PhraseClass.of(nameTokens.count { it != SPACE })
         val phrases = ArrayList<WakePhrase>()
-        phrases.add(WakePhrase(WakeVariant.HEY, hey))
-        // «Ehi» is not an English word: its pieces come out as letters, which is what the model hears anyway.
-        if (ehi != null && ehi != hey) phrases.add(WakePhrase(WakeVariant.EHI, ehi))
-        if (letters >= BARE_MIN_LETTERS && nameTokens.size >= BARE_MIN_TOKENS) phrases.add(WakePhrase(WakeVariant.BARE, nameTokens))
-
-        if (phrases.any { it.tokens.size < MIN_PHRASE_TOKENS }) return WakeWordGeneration.Rejected(WakeWordReject.TOO_SHORT)
-        return WakeWordGeneration.Ok(GeneratedWakeWord(text, "Hey " + display(name), phrases))
+        fun add(v: WakeVariant, phrase: String) {
+            val t = tokenizer.encode(phrase) ?: return
+            if (t.size <= MAX_PHRASE_PIECES && phrases.none { it.tokens == t }) phrases.add(WakePhrase(v, t))
+        }
+        add(WakeVariant.HEY, "HEY $text")
+        add(WakeVariant.EHI, "EHI $text")
+        // A short name alone fires on common words (SPEC §178.2): only the long class listens for it.
+        if (cls == PhraseClass.LONG) add(WakeVariant.BARE, text)
+        if (phrases.isEmpty()) return WakeWordGeneration.Rejected(WakeWordReject.NOT_TOKENISABLE)
+        return WakeWordGeneration.Ok(GeneratedWakeWord(text, "Hey " + display(name), phrases, cls))
     }
 
     /** The name as the person wrote it, trimmed and with single spaces. */
-    private fun display(name: String): String = name.trim().split(' ', ' ').filter { it.isNotEmpty() }.joinToString(" ")
+    private fun display(name: String): String = name.trim().split(' ', '\u00A0').filter { it.isNotEmpty() }.joinToString(" ")
 }

@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.assist.voice.wake
 
 import android.content.SharedPreferences
+import io.github.enricof64.eri.shared.assist.voice.wake.CachedServerSpec
 import io.github.enricof64.eri.shared.assist.voice.wake.WakeWordProfile
 import io.github.enricof64.eri.shared.assist.voice.wake.WakeWordStore
 import kotlinx.serialization.json.Json
@@ -28,6 +29,15 @@ class WakeWordPrefs(private val prefs: SharedPreferences) : WakeWordStore {
     override var everUploaded: Boolean
         get() = prefs.getBoolean("ever_uploaded", false)
         set(v) { prefs.edit().putBoolean("ever_uploaded", v).apply() }
+
+    override var knownVersion: Long
+        get() = prefs.getLong("known_version", 0L)
+        set(v) { prefs.edit().putLong("known_version", v).apply() }
+
+    /** The server's keyword spec for the current name, cached for offline use. */
+    var serverSpec: CachedServerSpec?
+        get() = prefs.getString("server_spec", null)?.let { runCatching { json.decodeFromString(CachedServerSpec.serializer(), it) }.getOrNull() }
+        set(v) { prefs.edit().apply { if (v == null) remove("server_spec") else putString("server_spec", json.encodeToString(CachedServerSpec.serializer(), v)) }.apply() }
 
     /** Opt-in to the server copy (default OFF). */
     var optIn: Boolean

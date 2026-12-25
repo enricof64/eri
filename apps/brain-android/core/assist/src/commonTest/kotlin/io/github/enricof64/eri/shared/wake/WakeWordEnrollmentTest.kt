@@ -89,7 +89,14 @@ class WakeWordEnrollmentTest {
         val p = WakeWordProfile.of("Nova", r, 42L)!!
         assertEquals("VERIFIED", p.status)
         assertEquals(KwsParams(3.0, 0.05), p.params)
-        // privacy: the stored profile is only name + numbers, nothing audio or embedding-like
+        // privacy: what goes to the server is the name, the consent time and the two tuning numbers: no samples
+        val w = p.toWire()
+        assertEquals("Nova", w.name)
+        assertEquals(42L, w.consentAt)
+        assertTrue(w.samples.isEmpty())
+        assertEquals(KwsParams(3.0, 0.05), KwsParams(w.tuning!!.boost, w.tuning!!.threshold))
+        assertTrue(w.extraLines.isEmpty())
+        // the phone's own copy is name + numbers too
         val j = kotlinx.serialization.json.Json { encodeDefaults = true }
         val keys = (j.parseToJsonElement(j.encodeToString(WakeWordProfile.serializer(), p)) as kotlinx.serialization.json.JsonObject).keys
         assertEquals(setOf("name", "boost", "threshold", "status", "enrolledAt", "modelId", "version"), keys)
@@ -163,6 +170,28 @@ class WakeWordEnrollmentTest {
         assertTrue(r.custom)
         assertEquals("Hey nova", r.spec.label)
         assertTrue(r.spec.keywords.contains("▁NO V A :3.0 #0.05"))
+    }
+
+    private val cached = io.github.enricof64.eri.shared.assist.voice.wake.CachedServerSpec(
+        "Nova", "Hey Nova", "▁HE Y ▁NO V A :2.4 #0.09 @NOVA", true, "abc123",
+    )
+
+    @Test fun theServersLinesWinWhenTheyWereMadeWithThisVocabulary() {
+        val r = WakeWordResolver.resolve("Nova", profile, v, server = cached, localBpeSha256 = "ABC123")
+        assertTrue(r.custom)
+        assertEquals("Hey Nova", r.spec.label)
+        assertEquals("▁HE Y ▁NO V A :2.4 #0.09 @NOVA", r.spec.keywords)
+    }
+
+    @Test fun aServerSpecForAnotherVocabularyOrNameOrNotEnrolledIsIgnored() {
+        assertTrue(WakeWordResolver.resolve("Nova", profile, v, server = cached, localBpeSha256 = "other").spec.keywords.contains(":3.0 #0.05"))
+        assertTrue(WakeWordResolver.resolve("Nova", profile, v, server = cached.copy(name = "Luna"), localBpeSha256 = "abc123").spec.keywords.contains(":3.0 #0.05"))
+        assertTrue(WakeWordResolver.resolve("Nova", profile, v, server = cached.copy(enrolled = false), localBpeSha256 = "abc123").spec.keywords.contains(":3.0 #0.05"))
+        assertTrue(WakeWordResolver.resolve("Nova", profile, v, server = cached.copy(bpeSha256 = ""), localBpeSha256 = null).spec.keywords.contains(":3.0 #0.05"))
+    }
+
+    @Test fun offlineWithNoTokenizerAndNoServerSpecFallsBack() {
+        assertFalse(WakeWordResolver.resolve("Nova", profile, null).custom)
     }
 
     @Test fun aRenamedAssistantOrAnotherModelFallsBackToHeyEri() {

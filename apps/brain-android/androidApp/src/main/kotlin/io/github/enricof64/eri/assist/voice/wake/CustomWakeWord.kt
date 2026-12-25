@@ -11,6 +11,7 @@ import io.github.enricof64.eri.assist.voice.offline.SherpaWakeWord
 import io.github.enricof64.eri.assist.voice.offline.VoicePackStore
 import io.github.enricof64.eri.shared.assist.voice.offline.VoicePacks
 import io.github.enricof64.eri.shared.assist.voice.offline.WakeWordSpec
+import io.github.enricof64.eri.shared.assist.voice.wake.CachedServerSpec
 import io.github.enricof64.eri.shared.assist.voice.wake.EnrollEvent
 import io.github.enricof64.eri.shared.assist.voice.wake.EnrollState
 import io.github.enricof64.eri.shared.assist.voice.wake.KwsTokenizer
@@ -68,7 +69,7 @@ class CustomWakeWord(
     val syncAvailable: Boolean get() = remote !== LocalOnlyRemote
     var optIn: Boolean
         get() = prefs.optIn
-        set(v) { prefs.optIn = v; if (v) scope.launch { _profile.value?.let { sync.save(it) } } }
+        set(v) { prefs.optIn = v; if (v) scope.launch { _profile.value?.let { sync.save(it) } ?: sync.pull(); _profile.value = prefs.load(); refreshSpec() } }
 
     private val takes = ArrayList<WakeTake>()
     private var testJob: Job? = null
@@ -82,12 +83,19 @@ class CustomWakeWord(
     // The service asks for the spec at every frame: remember the last answer.
     private var memo: Triple<String?, WakeWordProfile?, ResolvedWakeWord>? = null
 
+    @Volatile private var bpeSha: String? = null
+    /** sha256 of the pack's `bpe.model`: the server's lines are used only if they were made with this very file. */
+    private fun localBpeSha256(): String? = bpeSha ?: runCatching {
+        java.security.MessageDigest.getInstance("SHA-256").digest(File(store.dirOf(VoicePacks.KWS_WAKE_WORD), "bpe.model").readBytes())
+            .joinToString("") { "%02x".format(it) }
+    }.getOrNull().also { bpeSha = it }
+
     /** What to listen for: the custom word if enrolled for the current name, else [fallback] («Hey ERI» by default). */
     @Synchronized fun resolve(fallback: WakeWordSpec): ResolvedWakeWord {
         val name = assistantName()
         val p = _profile.value ?: return ResolvedWakeWord(fallback, false)
         memo?.let { (n, pr, r) -> if (n == name && pr == p && r.spec.let { it === fallback || r.custom }) return r }
-        return WakeWordResolver.resolve(name, p, tokenizer, fallback).also { memo = Triple(name, p, it) }
+        return WakeWordResolver.resolve(name, p, tokenizer, fallback, prefs.serverSpec, localBpeSha256()).also { memo = Triple(name, p, it) }
     }
 
     fun nameNow(): String? = assistantName()
@@ -148,19 +156,42 @@ class CustomWakeWord(
         val p = WakeWordProfile.of(name, s.result, System.currentTimeMillis()) ?: return
         _profile.value = p
         _state.value = EnrollState.Idle
-        scope.launch { sync.save(p) }
+        scope.launch { sync.save(p); refreshSpec() }
     }
 
     /** Deletes the profile here and on the server; the app falls back to «Hey ERI». */
     fun delete() {
         _profile.value = null
         _state.value = EnrollState.Idle
-        scope.launch { sync.delete() }
+        scope.launch { sync.delete(); prefs.serverSpec = null }
     }
 
     /** At start and after login: retries what was pending and adopts the server's profile on a new device. */
     suspend fun pull() {
-        if (sync.pull() == WakeWordProfileSync.Outcome.DOWNLOADED) _profile.value = prefs.load()
+        sync.pull()
+        _profile.value = prefs.load() // a profile may have arrived from, or been removed on, another device
+        refreshSpec()
+    }
+
+    /** Asks the server for the keyword lines of the current name and keeps them for offline use. */
+    suspend fun refreshSpec() {
+        if (!syncAvailable) return
+        val spec = runCatching { remote.spec() }.getOrNull() ?: return
+        prefs.serverSpec = CachedServerSpec.of(spec)
+        synchronized(this) { memo = null }
+    }
+
+    private var poller: Job? = null
+
+    /** While the app lives and the person opted in: look for changes made on their other devices. */
+    fun startPolling() {
+        if (!syncAvailable || poller?.isActive == true) return
+        poller = scope.launch {
+            while (isActive) {
+                if (prefs.optIn) runCatching { pull() }
+                kotlinx.coroutines.delay(POLL_MS)
+            }
+        }
     }
 
     // ── «Say it now» ────────────────────────────────────────────────────────
@@ -202,5 +233,5 @@ class CustomWakeWord(
 
     fun stopTest() { testJob?.cancel(); _test.value = TestState.Idle }
 
-    private companion object { const val TAG = "BrainVoice" }
+    private companion object { const val TAG = "BrainVoice"; const val POLL_MS = 10 * 60_000L }
 }
