@@ -9,7 +9,7 @@ a tool between groups is a decision to review, not a formality.
 import pytest
 
 from assist import idempotency as idem
-from assist.finance import entity_tools as finance_entity_tools
+from assist.finance import cashflow_tools as finance_cashflow_tools, entity_tools as finance_entity_tools
 from assist import orchestrator  # noqa: F401 — imports every tools module
 from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, share, valhalla
 
@@ -79,7 +79,7 @@ NATURAL = {
     "finance_link_start", "finance_link_complete", "finance_adopt_session", "finance_add_account", "finance_import_statement",
     "finance_sync_now", "finance_split_write",
     "finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set",
-    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write",
+    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write", "finance_cashflow_write",
 }
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {
@@ -105,6 +105,7 @@ def _all_tools_registered():
     ops.register_all()
     ops_azione.register_all()
     finance_entity_tools.register_all()               # SPEC 926.4: registered only with FINANCE_ENTITIES_ENABLED
+    finance_cashflow_tools.register_all()             # CF12: registered only with FINANCE_CASHFLOW_AGENT_ENABLED
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
         REGISTRY.setdefault(t.name, t)
     yield

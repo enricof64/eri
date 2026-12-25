@@ -1007,3 +1007,9 @@ A slider **extra payment per month** and a strategy toggle (snowball/avalanche);
 the plan (`debt_plan {person, strategy, extra_cents}`) is a person write; `D` only ever contains the **minimums**, the extra is shown as a goal-like contribution and counted in `G` if the person sets it as a standing payment.
 
 
+
+### 19.8 CF12 as built: the agent proposes cash-flow changes as cards
+
+- **One tool, `finance_cashflow_write {op, args}`** in `brain-assist/assist/finance/cashflow_tools.py`, registered only while **`FINANCE_CASHFLOW_AGENT_ENABLED`** is on in brain-assist (off by default: with it off the tool list is byte-identical). It asks the finance service to validate and freeze the revision (`native/plan/prepare`, nothing written), then shows a `finance_write` approval card; the effect runs only on the person's approval, with the frozen arguments, the signed card proof and the revision. The executor refuses these ops while the flag is off. The service still needs the master plan flag, the cash-flow part and the person's own switch.
+- **Ops the agent may propose** (`CASHFLOW_AGENT_OPS`): `reserve_set`, `earmark_set`, `occurrence_set` (mark paid, skip, confirm, reject, undo), `recurring_set`, `goal_contribution_set`, `alert_snooze`. **Screens only, on purpose:** `role_set`/`role_clear` (they decide the personal pool), `income_*`, `pair_*` (the transfers tool owns pairing), `debt_terms_set` (19.6) and the person's switches and thresholds.
+- **Not built:** the read tools of 18 (`cashflow_spendable` and the others) and the Allocation ops (they come with CF8).

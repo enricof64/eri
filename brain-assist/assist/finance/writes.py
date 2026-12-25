@@ -428,6 +428,16 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
                 "earmark_set", "goal_contribution_set", "debt_terms_set")
 SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
+# docs/dev/eri-finance-cashflow.md CF12: the cash-flow ops the AGENT may propose as a card (`finance_cashflow_write`, registered only while
+# `FINANCE_CASHFLOW_AGENT_ENABLED` is on). Left to the screens on purpose: `role_set`/`role_clear` (they decide which accounts are the personal pool),
+# `income_*`, `pair_*` (the transfers tool owns pairing) and `debt_terms_set` (a screen that only knows the minimum would overwrite the debt record).
+CASHFLOW_AGENT_OPS = ("reserve_set", "earmark_set", "occurrence_set", "recurring_set", "goal_contribution_set", "alert_snooze")
+
+
+def cashflow_agent_enabled() -> bool:
+    return (os.environ.get("FINANCE_CASHFLOW_AGENT_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 # SPEC 922.8: the approved writes of the assets («Beni») layer, `native/assets/{prepare,write}` on the finance service. The agent proposes the
 # first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.
 ASSET_AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
@@ -439,7 +449,7 @@ ENTITY_OPS = ENTITY_AGENT_OPS + ("entity_update", "entity_delete", "entity_invit
 ASSET_OPS = ASSET_AGENT_OPS + ("asset_update", "asset_delete", "asset_ignore_estimate", "asset_liability_terms", "asset_account_default",
                                "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting",
                                "asset_refresh_estimates") + ENTITY_OPS
-_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + ASSET_OPS
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + CASHFLOW_AGENT_OPS + ASSET_OPS
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -466,7 +476,9 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
                 return False, f"Not done: {label}", "the request is unreadable"
             r = await _send(owner, "/assets/write", json_body={"operation": op, "args": args, "via": "card"})
             return True, f"Done: {label}", str(r.get("message") or "Done.")[:200]
-        if op in PLAN_OPS:
+        if op in PLAN_OPS or op in CASHFLOW_AGENT_OPS:
+            if op in CASHFLOW_AGENT_OPS and not cashflow_agent_enabled():
+                return False, f"Not done: {label}", "the cash-flow agent surface is not enabled on this server"
             args = pl.get("args")
             if not isinstance(args, dict):
                 return False, f"Not done: {label}", "the request is unreadable"
