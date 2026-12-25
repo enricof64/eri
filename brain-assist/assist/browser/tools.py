@@ -261,22 +261,22 @@ async def _read(tab: state.Tab, *, find: str = "", part: int = 1, elements: int 
 
 # ── approvals ───────────────────────────────────────────────────────────────
 
-def _label(category: str, host: str) -> str:
-    return t(f"cat_{category}", host=host or "?")
+def _label(category: str, host: str, who: str = "ERI") -> str:
+    return t(f"cat_{category}", host=host or "?", who=who)
 
 
 async def _ask(ctx: ToolContext, tab: state.Tab, d: policy.Decision, step: Dict[str, Any],
                name: str, what: str) -> str:
     """Create the phone approval for a consequential step. Nothing runs now."""
     host = step.get("host") or _host(tab.url)
-    label = _label(d.category, host)
+    label = _label(d.category, host, approvals.assistant_name(ctx.principal.user_id))
     try:
         shot = await client.image(tab.bsid, tab.owner, ref=step.get("ref"), quality=60, cross=step.get("cross"),
                                   audience="person")
     except BrowserError:
         shot = None
     origin = approvals.origin(ctx)
-    agent = origin.get("agent") or approvals.assistant_name()
+    agent = origin.get("agent") or approvals.assistant_name(ctx.principal.user_id)
     mins = max(1, round(approvals.ttl_s() / 60))
     params = {"sito": host, "azione": what}
     if step.get("text"):
@@ -496,7 +496,7 @@ async def _show_screenshot(ctx: ToolContext, raw: bytes, tab: state.Tab) -> str:
             "figcaption{padding:8px 12px;font-size:12px;color:#555}</style>"
             f"<figure><img alt=\"{html.escape(t('shot_title', host=host), quote=True)}\" "
             f"src=\"data:image/jpeg;base64,{base64.b64encode(raw).decode()}\">"
-            f"<figcaption>{html.escape(host)} · {html.escape(t('shot_cap'))}</figcaption></figure>")
+            f"<figcaption>{html.escape(host)} · {html.escape(t('shot_cap', who=approvals.assistant_name(ctx.principal.user_id)))}</figcaption></figure>")
     if len(page.encode()) > lim["max_file_bytes"]:
         return "The screenshot is too large to show to the user: describe what you see instead."
     if st.count_conversation(conv["id"]) >= lim["max_per_conversation"]:
@@ -831,7 +831,7 @@ async def browser_point(ctx: ToolContext, args: Dict[str, Any]) -> str:
         d = policy.Decision(policy.ASK, "visual", "the point did not land on anything ERI can inspect")
         step = {"action": "visual_handover", "host": host, "url": page.get("url") or tab.url, "visual": True,
                 "cross": res.get("client")}
-        return note + await _ask(ctx, tab, d, step, "browser_point", t("act_visual_none"))
+        return note + await _ask(ctx, tab, d, step, "browser_point", t("act_visual_none", who=approvals.assistant_name(ctx.principal.user_id)))
     why = _hard_refusal(el, form, page, host)
     if why:
         tab.visual_reason = ""            # sight is no way round it: a new DOM failure is needed to ask again

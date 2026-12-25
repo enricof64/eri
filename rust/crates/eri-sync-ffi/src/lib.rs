@@ -110,6 +110,7 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         url: cfg.url.clone(),
         space: cfg.space.clone(),
         token: cfg.token.clone(),
+        token_keychain: None,
         device: cfg.device.clone(),
         first_sync: cfg.adopt,
         case_insensitive: cfg.case_insensitive,
