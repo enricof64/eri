@@ -26,7 +26,7 @@ def _unb64(s: str) -> bytes:
 
 
 def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[float] = None,
-         registries: bool = False, mcp: bool = False, brain: bool = False,
+         registries: bool = False, mcp: bool = False, brain: bool = False, bind: bool = False,
          scope: Optional[List[str]] = None,
          routes: Optional[Dict[str, Dict[str, Any]]] = None) -> str:
     """`registries`: the session may also use the package-registry routes of
@@ -36,6 +36,8 @@ def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[floa
     `brain`: the session may use the Brain MCP (personal data); a proxy with CODE_EGRESS_BRAIN_REQUIRES_CLAIM=1
     refuses it without this claim, whatever the session asks.
     `scope`: the project slugs the Coding MCP may be asked about (coding_scope.py); `*` = no restriction.
+    `bind`: with the egress MCP guard on, the token is tied to the first peer that uses it (or the one the runner
+    names) and dies with the session.
     `routes`: {session model id: {"model": upstream, "kw": chat_template_kwargs}}
     for the ids that name a model + reasoning choice (SPEC §125): the proxy
     sends the upstream model with those parameters, the sandbox cannot change
@@ -51,6 +53,8 @@ def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[floa
         claims["brain"] = 1     # may use the Brain MCP when the proxy requires the claim
     if scope is not None:
         claims["scope"] = list(scope)    # Coding MCP: the project slugs the session may name (`*` = all)
+    if bind:
+        claims["bind"] = 1       # MCP guard: the token works from one network peer only
     if routes:
         claims["routes"] = {k: v for k, v in routes.items() if k in claims["models"]}
     body = _b64(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode())

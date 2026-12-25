@@ -34,7 +34,9 @@ The proxy swaps the session token for the MCP bearer, which therefore never
 enters the sandbox. Streamable HTTP is relayed as is (POST/GET/DELETE, SSE
 streamed, `mcp-session-id` passed both ways). WHICH tool may run is decided
 by the runner's policy before Pi calls it (eri-pi/core/src/runner/gate.ts); the proxy holds the
-credential, it does not inspect JSON-RPC (residual risk: ADR 0005 §9).
+credential. With CODE_MCP_GUARD=audit|enforce it ALSO parses JSON-RPC: a read allowlist, a runner-signed grant
+for every other tool, per-session usage caps and a session-bound token (mcp_guard.py, docs/operate/mcp-guard.md).
+Off (the default) it relays as before (residual risk: ADR 0005 §9).
 
 Live activity (SPEC §90): every completion is followed as it passes (waiting
 for interactive turns, sent, loading/busy/prefill from llama-swap when
@@ -58,7 +60,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import activity as act
-from . import coding_scope, tokens
+from . import coding_scope, mcp_guard, tokens
 from .config import read_secret
 
 log = logging.getLogger("code-runner.egress")
@@ -91,6 +93,13 @@ def cfg() -> Dict[str, Any]:
             "coding_scope": (e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower()
                              if e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower() in coding_scope.MODES else "off"),
             "brain_needs_claim": e.get("CODE_EGRESS_BRAIN_REQUIRES_CLAIM", "") in ("1", "true", "yes"),
+            "mcp_guard": (e.get("CODE_MCP_GUARD", "off").strip().lower()
+                          if e.get("CODE_MCP_GUARD", "off").strip().lower() in mcp_guard.MODES else "off"),
+            "mcp_proof_key": read_secret(e.get("CODE_MCP_PROOF_KEY_FILE", "")) or e.get("CODE_MCP_PROOF_KEY", ""),
+            "mcp_read_tools": mcp_guard.DEFAULT_READ_TOOLS | frozenset(
+                t.strip() for t in e.get("CODE_MCP_READ_TOOLS", "").split(",") if t.strip()),
+            "mcp_max_calls": int(e.get("CODE_MCP_MAX_CALLS", "300")),
+            "mcp_max_bytes": int(e.get("CODE_MCP_MAX_BYTES", str(8 * 1024 * 1024))),
             "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/"),
             "max_body": max_body_mb * 1024 * 1024,
             "max_image_bytes": max_image_mb * 1024 * 1024,
@@ -99,6 +108,7 @@ def cfg() -> Dict[str, Any]:
 
 TRANSPORT: Optional[httpx.AsyncBaseTransport] = None   # tests inject a MockTransport
 STATS: Dict[str, Any] = {"requests": 0, "denied": 0, "delayed_s": 0.0}
+GUARD = mcp_guard.State()      # MCP guard state (grants, bindings, usage); see mcp_guard.py
 
 
 def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -> str:
@@ -340,6 +350,67 @@ MCP_FWD_HEADERS = ("content-type", "accept", "mcp-session-id", "mcp-protocol-ver
                    "last-event-id")
 
 
+def _mcp_trip(conf: Dict[str, Any], sid: str, server: str, use: Dict[str, Any]) -> bool:
+    """The per-session volume cap: True (and one alert line) once the session went over it."""
+    over = (conf["mcp_max_calls"] > 0 and use["calls"] > conf["mcp_max_calls"]) or \
+           (conf["mcp_max_bytes"] > 0 and use["bytes_out"] > conf["mcp_max_bytes"])
+    if over and not use["tripped"]:
+        use["tripped"] = True
+        STATS["mcp_trips"] = STATS.get("mcp_trips", 0) + 1
+        log.error("mcp-guard ALERT volume cap reached sid=%s server=%s calls=%d bytes_out=%d",
+                  mcp_guard.safe_name(sid), mcp_guard.safe_name(server), use["calls"], use["bytes_out"])
+    return bool(use["tripped"])
+
+
+def _mcp_guard_check(conf: Dict[str, Any], claims: Dict[str, Any], sid: str, server: str, request: Request,
+                     raw: bytes, use: Dict[str, Any]) -> str:
+    """"" = pass, else why the guard refuses (counts and logs tool name and sizes only, never content)."""
+    peer = request.client.host if request.client else ""
+    why = GUARD.check_peer(sid, peer, bool(claims.get("bind")))
+    if why:
+        return why
+    if request.method != "POST":
+        return ""                       # the SSE stream and the session close carry no tool call
+    use["bytes_in"] += len(raw)
+    msgs, problem = mcp_guard.parse(raw)
+    if problem:
+        return f"request refused: {problem}"
+    calls = [m for m in msgs if m["method"] == "tools/call"]
+    for m in calls:
+        use["calls"] += 1
+        t = mcp_guard.safe_name(m["tool"])
+        use["tools"][t] = use["tools"].get(t, 0) + 1
+        log.info("mcp-guard call sid=%s server=%s tool=%s req_bytes=%d", mcp_guard.safe_name(sid),
+                 mcp_guard.safe_name(server), t, len(raw))
+    if calls and _mcp_trip(conf, sid, server, use):
+        return "session volume cap reached"
+    verdict, reason = mcp_guard.judge(msgs, sid, server, conf["mcp_read_tools"], GUARD)
+    return reason if verdict == "deny" else ""
+
+
+@app.post("/internal/mcp-ctl")
+async def mcp_ctl(request: Request):
+    """Runner -> proxy control, signed with the proof key (the sandbox does not have it): a one-time grant for an
+    approved tool call, the peer a session token is bound to, the end of a session (token revoked)."""
+    conf = cfg()
+    raw = await request.body()
+    if len(raw) > 4096 or not conf["mcp_proof_key"]:
+        return _err(403, "egress.ctl", "refused")
+    doc = mcp_guard.open_signed(conf["mcp_proof_key"], raw, request.headers.get("x-eri-sig", ""))
+    if doc is None:
+        return _err(403, "egress.ctl", "refused")
+    op = doc.get("op")
+    if op == "grant":
+        return {"ok": GUARD.add_grant(doc)}
+    if op == "revoke":
+        GUARD.revoke(doc["sid"])
+        return {"ok": True}
+    if op == "bind":
+        GUARD.bound[doc["sid"]] = str(doc.get("peer") or "")
+        return {"ok": bool(doc.get("peer"))}
+    return _err(400, "egress.ctl", "unknown op")
+
+
 @app.api_route("/mcp/{server}", methods=["GET", "POST", "DELETE"])
 @app.api_route("/mcp/{server}/{path:path}", methods=["GET", "POST", "DELETE"])
 async def mcp_proxy(server: str, request: Request, path: str = ""):
@@ -366,6 +437,19 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     raw = await request.body()
     if len(raw) > MCP_PROXY_MAX_BODY:
         return _err(413, "egress.too_big", "request too large")
+    guard = conf["mcp_guard"]
+    sid = str(claims.get("sid") or "")
+    use = None
+    if guard != "off":
+        use = GUARD.use(sid)
+        denied = _mcp_guard_check(conf, claims, sid, server, request, raw, use)
+        if denied:
+            use["denied"] += 1
+            STATS["denied"] += 1
+            log.warning("mcp-guard %s sid=%s server=%s %s %s", "DENY" if guard == "enforce" else "WOULD-DENY",
+                        mcp_guard.safe_name(sid), mcp_guard.safe_name(server), request.method, denied)
+            if guard == "enforce":
+                return _err(403, "egress.mcp_guard", denied)
     if server == "eri-coding" and conf["coding_scope"] != "off" and request.method == "POST":
         newraw, why = coding_scope.check(raw, coding_scope.scope_of(claims))
         if why:
@@ -393,6 +477,9 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     async def relay():
         try:
             async for chunk in upstream.aiter_bytes():
+                if use is not None:
+                    use["bytes_out"] += len(chunk)
+                    _mcp_trip(conf, sid, server, use)
                 yield chunk
         finally:
             await upstream.aclose()
