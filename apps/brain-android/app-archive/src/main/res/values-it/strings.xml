@@ -33,4 +33,18 @@
     <string name="paste_wrong_host">Questo indirizzo non è un server ERI Files.</string>
     <string name="paste_error">Il server ha risposto con un errore.</string>
     <string name="connect_intro">Accedi con ERI, oppure incolla un token.</string>
+    <string name="folder_up">Su</string>
+    <string name="sort_by_date">Ordina per data</string>
+    <string name="sort_by_name">Ordina per nome</string>
+    <string name="hidden_show">Mostra i file nascosti</string>
+    <string name="hidden_hide">Nascondi i file nascosti</string>
+    <string name="kind_folder">Cartella</string>
+    <string name="folder_empty">Questa cartella è vuota.</string>
+    <string name="folder_not_found">Questa cartella non c\'è più.</string>
+    <string name="folder_not_folder">Questo è un file, non una cartella.</string>
+    <string name="folder_denied">Il telefono non permette a questa app di leggere questa cartella.</string>
+    <string name="explain_title">Consenti l\'accesso a tutti i file</string>
+    <string name="explain_for">Per mostrare ogni cartella di questo telefono, Android chiede di attivare per questa app l\'accesso a tutti i file, in una pagina delle impostazioni di sistema.</string>
+    <string name="explain_never">L\'app guarda solo ciò che apri. Non manda nulla da nessuna parte e non cambia nulla se non lo chiedi tu. Puoi spegnerlo di nuovo nella stessa pagina.</string>
+    <string name="explain_open">Apri la pagina di sistema</string>
 </resources>

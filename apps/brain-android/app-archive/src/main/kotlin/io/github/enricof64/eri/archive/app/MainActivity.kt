@@ -68,22 +68,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CONNECT }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
-private val BigTarget = 56.dp
+internal val BigTarget = 56.dp
 
 @Composable
 private fun ArchiveApp(app: ArchiveContainer) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // the volume being browsed and the folder in it (a path relative to the volume), kept across rotation
+    var rootId by rememberSaveable { mutableStateOf("") }
+    var path by rememberSaveable { mutableStateOf("") }
     when (screen) {
-        Screen.HOME -> Home(app) { screen = Screen.CONNECT }
+        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, open = { id ->
+            rootId = id
+            path = ""
+            screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
+        })
         Screen.CONNECT -> Connect(app) { screen = Screen.HOME }
+        Screen.EXPLAIN -> PermissionExplainer(back = { screen = Screen.HOME }, granted = { screen = Screen.FOLDER })
+        Screen.FOLDER -> FolderScreen(app, rootId, path, go = { path = it }, home = { screen = Screen.HOME })
     }
 }
 
 @Composable
-private fun Home(app: ArchiveContainer, connect: () -> Unit) {
+private fun Home(app: ArchiveContainer, connect: () -> Unit, open: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val roots = remember { app.roots.roots() }
     val access = remember { app.roots.accessMode() }
@@ -99,7 +108,7 @@ private fun Home(app: ArchiveContainer, connect: () -> Unit) {
                     RootKind.OTHER -> r.description ?: stringResource(R.string.place_other, 1)
                 },
                 detail = if (r.ready) stringResource(R.string.place_free, StorageRules.size(r.freeBytes), StorageRules.size(r.totalBytes)) else stringResource(R.string.place_not_ready),
-                onClick = null,
+                onClick = if (r.ready) ({ open(r.id) }) else null,
             )
         }
         val filesDetail = when (val s = FilesPlace.state(profiles.active)) {
