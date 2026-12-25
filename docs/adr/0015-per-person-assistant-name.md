@@ -23,7 +23,8 @@ and the conversational agent a person talks to. The agent's name was one instanc
   wording and never concatenated into a template that is formatted a second time. Clients isolate it for
   bidirectional text when they render it.
 - API: `PUT /v1/users/{id}/assistant-name` (eri-brain-api; the person or an administrator) and `PUT /v1/me/assistant-name`
-  (brain-assist; the caller). A refused name is a 422 with a stable code `assistant_name.<reason>`, reasons
+  (brain-assist; the caller, which forwards to the service-only `PUT /v1/internal/users/{id}/assistant-name` because the
+  service credential is not an administrator). A refused name is a 422 with a stable code `assistant_name.<reason>`, reasons
   `empty | too_long | invalid_chars | no_letter | reserved | invalid_type`. `GET /v1/me` returns `assistant_name`
   (resolved for the caller) and `assistant_name_source` (`user | instance | default`).
 - brain-assist: `config.assistant_name(person=None)` resolves for the person given, else for the current one
