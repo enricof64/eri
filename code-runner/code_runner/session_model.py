@@ -165,6 +165,7 @@ class Session:
     # live activity (SPEC §90): what the agent does now; never persisted
     activity: Dict[str, Any] = field(default_factory=dict, repr=False)
     egress_tok: str = field(default="", repr=False)
+    mcp_sid: str = field(default="", repr=False)    # egress MCP guard: id of this run's MCP token (not persisted)
     llm_follow: Optional[asyncio.Task] = field(default=None, repr=False)
 
     PERSIST = ("id", "owner", "task", "model", "models", "planner_model", "engine", "check", "title",

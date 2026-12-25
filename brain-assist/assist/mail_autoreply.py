@@ -345,9 +345,41 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
 
 async def job_mail_autoreply(params: Dict[str, Any]) -> Dict[str, Any]:
     from . import mail_profile_run, mail_profiles          # lazy: they import this module
-    if mail_profiles.active():                             # SPEC §845: configured profiles replace the single-address run
-        return await mail_profile_run.job(params)
     cfg = _cfg()
+    if mail_profiles.active():                             # SPEC §845: configured profiles replace the single-address run...
+        res = await mail_profile_run.job(params)
+        if _single_covered(cfg["account"], mail_profiles.load()):
+            return res
+        # ...except for the assistant's OWN mailbox when no profile (enabled or not) names it: it keeps the secretary run
+        # below (same persona as WhatsApp). Before this, one profile on another mailbox silenced it for good.
+        own = await _single_run(cfg, params)
+        return _merge(res, own)
+    return await _single_run(cfg, params)
+
+
+def _single_covered(account: str, doc: Dict[str, Any]) -> bool:
+    """True when the single-address secretary run must NOT handle `account`: no account set, or a profile names it."""
+    return not account or any(p.get("account") == account for p in doc["profiles"].values())
+
+
+def _merge(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
+    """Two runs, two mailboxes: the counters add up, the worst status wins."""
+    out = dict(a)
+    for k in ("delivered", "replied", "notified"):
+        out[k] = int(a.get(k) or 0) + int(b.get(k) or 0)
+    out["items"] = list(a.get("items") or []) + list(b.get("items") or [])
+    sk = dict(a.get("skipped") or {})
+    for k, v in (b.get("skipped") or {}).items():
+        sk[k] = sk.get(k, 0) + v
+    out["skipped"] = sk
+    out["dry_run"] = bool(a.get("dry_run")) or bool(b.get("dry_run"))
+    rank = {"ok": 0, "undelivered": 1, "error": 2}
+    out["status"] = max((a.get("status", "ok"), b.get("status", "ok")), key=lambda x: rank.get(x, 2))
+    out["detail"] = "; ".join(x for x in (a.get("detail"), b.get("detail")) if x)
+    return out
+
+
+async def _single_run(cfg: Dict[str, Any], params: Dict[str, Any]) -> Dict[str, Any]:
     dry = bool(params.get("dry_run")) or cfg["mode"] != "live"
     out: Dict[str, Any] = {"status": "ok", "delivered": 0, "dry_run": dry, "account": cfg["account"],
                            "replied": 0, "skipped": {}, "notified": 0, "items": []}

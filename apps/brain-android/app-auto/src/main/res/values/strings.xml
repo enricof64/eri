@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- app_name comes from build.gradle.kts (resValue) -->
+    <!-- eri-ok: module name and ERI server (platform) -->
     <string name="onboarding_subtitle">ERI in the car. Sign in with your ERI server: the token or the QR code.</string>
     <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
     <string name="qr_invalid">Not a profile QR: %1$s</string>

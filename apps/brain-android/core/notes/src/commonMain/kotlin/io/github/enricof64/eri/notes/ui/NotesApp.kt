@@ -621,7 +621,7 @@ internal fun NoteEditorScreen(
         ),
         eri = eriState,
         eriActions = noteEriActions(eri, eriState, text, summaryHeading),
-        assistantName = host?.assistantName ?: ERI_NAME, nowSeconds = env.clock(), dates = env.dates,
+        assistantName = host?.assistantName ?: io.github.enricof64.eri.ui.theme.LocalAssistantName.current.ifBlank { ERI_NAME }, nowSeconds = env.clock(), dates = env.dates,
         onBack = { vm.flush(); onClose() },
         onStar = vm::toggleFavorite,
         onTogglePreview = vm::togglePreview,

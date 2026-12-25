@@ -22,6 +22,7 @@
     <string name="profile_share_title">Share the profile?</string>
     <string name="push_off_banner">Notifications off: background jobs, reminders and approvals won't arrive.</string>
     <string name="push_off_enable">Enable</string>
+    <!-- eri-ok: the literal wake phrase «Hey ERI» -->
     <string name="routing_help_spells">✨ Say “Lumos” (or “Lumos Maxima”) to turn on the flashlight and “Nox” to turn it off: just the spell, alone or after “Hey ERI”. Instant and offline. Inside a longer sentence (“what is Lumos in Harry Potter?”) it goes to the model.</string>
     <string name="space_personal">Personal</string>
     <string name="spaces_access">Access</string>
@@ -105,6 +106,7 @@
         <item quantity="one">%1$d is due soon.</item>
         <item quantity="other">%1$d are due soon.</item>
     </plurals>
+    <!-- eri-ok: platform label -->
     <string name="work_brief_label">Work brief · ERI</string>
     <plurals name="work_brief_prs">
         <item quantity="one">%1$d PR to review.</item>

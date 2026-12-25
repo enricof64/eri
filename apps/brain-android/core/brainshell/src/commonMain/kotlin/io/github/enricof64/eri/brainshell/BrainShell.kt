@@ -227,11 +227,16 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
         // a profile that is gone takes its offline copy and queue with it
         val profileIds = profiles.profiles.map { it.id }
         LaunchedEffect(profileIds) { env.chatOfflineRetain?.invoke(profileIds) }
-        if (active == null || state.addingProfile) {
-            Pairing(env, router, firstProfile = active == null)
-        } else {
-            // a new profile = new controllers (the chat and the day belong to one server)
-            key(active.id) { Main(env, router, active.id, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
+        // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
+        LaunchedEffect(active?.id) { active?.id?.let { env.repository.refreshAssistantName(it) } }
+        val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active?.assistantName, "ERI")
+        androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
+            if (active == null || state.addingProfile) {
+                Pairing(env, router, firstProfile = active == null)
+            } else {
+                // a new profile = new controllers (the chat and the day belong to one server)
+                key(active.id) { Main(env, router, active.id, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
+            }
         }
     }
 }

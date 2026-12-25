@@ -4,8 +4,10 @@
     <string name="car_install_play">ERI Chat shows up in the car's launcher: open it from there and tap «Talk to %1$s». The steering-wheel voice button stays with Gemini.</string>
     <string name="car_install_title">Android Auto</string>
     <string name="car_install_unknown">unknown</string>
+    <!-- eri-ok: feature name «ERI in the car» -->
     <string name="car_setup_all_ok">All on: ERI in the car can do everything.</string>
     <string name="car_setup_enable">Enable</string>
+    <!-- eri-ok: feature name «ERI in the car» -->
     <string name="car_setup_enable_all">Enable ERI in the car</string>
     <string name="car_setup_home">Home</string>
     <string name="car_setup_limits">In the car %1$s never shows long texts: it says them. It cannot reply on WhatsApp or open apps on the phone yet; alarms are set from the phone.</string>

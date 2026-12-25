@@ -45,6 +45,7 @@
     <string name="fmt_code_inline">Inline code</string>
     <string name="fmt_code_block">Code block</string>
     <string name="no_profile_title">Connect ERI Note</string>
+    <!-- eri-ok: sync with ERI (platform) -->
     <string name="no_profile_body">Your notes live in your Nextcloud and sync with ERI. Add a server to start.</string>
     <string name="age_now">now</string>
     <string name="age_minutes">%1$d min ago</string>

@@ -64,7 +64,7 @@
     <string name="today_refresh_failed">Aggiornamento non riuscito: %1$s</string>
     <string name="today_task_failed">Task non aggiornato. %1$s</string>
     <string name="err_offline">Sembra che tu sia offline. Controlla la connessione e riprova.</string>
-    <string name="err_timeout">ERI ci mette troppo a rispondere. Riprova tra poco.</string>
+    <string name="err_timeout">%1$s ci mette troppo a rispondere. Riprova tra poco.</string>
     <string name="err_auth">Il token non è più accettato. Apri Impostazioni per cambiarlo.</string>
     <string name="err_server">Il server ha avuto un problema. Riprova più tardi.</string>
     <string name="err_other">Qualcosa è andato storto. Riprova.</string>

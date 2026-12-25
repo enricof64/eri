@@ -236,3 +236,47 @@ assistant notes (`mail.app.*`, `finance.cash.*`, `finance.plan.*`).
 Android `values*/strings.xml` and iOS strings (other owners): use the same
 classification and the placeholder column above. The system prompt, notification
 senders and wake word are separate work items of the assistant-name project.
+
+## Android and Kotlin Multiplatform catalogs (`apps/brain-android`)
+
+The ratchet is `androidApp/src/test/resources/assistant-name-baseline.txt`, enforced by
+`AssistantNameStringsTest`: a `path:key` of an English catalog that says a bare «ERI» is either converted
+(`%1$s`, filled from `assistantLabel()` in Compose or `ProfileStore.assistantSentenceName(profileId)` outside it) or tagged
+`<!-- eri-ok: reason -->` right above it. The baseline only shrinks.
+
+How each app gets the name (the same on Android and iOS):
+
+- Every app root provides `LocalAssistantName` from the active profile's cached name
+  (`AssistantNames.resolve(null, profile.assistantName, fallback)`) and calls `BrainRepository.refreshAssistantName(profileId)`
+  when the profile changes. Android: the `MainActivity` of each app. iOS: `BrainShell` (Brain), `ChatApp`, `NoteApp`, `TaskApp`.
+  A new app root must do the same, or its shared strings read «ERI».
+- Settings: ERI Chat's field is the shared `AssistantNameField`; Android's chat settings and the iOS/shared `ChatSettingsModel`
+  both use it (`ChatBackend.assistantName()` / `setAssistantName()`; an older server returns null and the field is hidden).
+- Push on a phone with several profiles: the Android notifiers resolve the name of the profile the push belongs to
+  (the UnifiedPush instance is the profile id), not the active one. iOS pushes are rendered by the OS from the server's text, so
+  the name is whatever the server wrote; the app cannot rewrite it.
+
+Classification of the strings that stay bare, by reason (the `eri-ok` comment says which):
+
+- **Module names.** Phone, Finance, Messaggi and Archive keep «ERI» (93 strings): they are named after the product, not spoken by the assistant.
+- **Platform: the server, the account, the web app, the app, «ERI in the car».** Not the person's assistant speaking.
+- **Static by construction.** Launcher and widget labels from the manifest; notification-channel names and descriptions, which the system
+  keeps as they were at creation (a rename cannot reach them).
+- **Fallback.** `chat_reply_assistant`: what `LocalAssistantName` falls back to.
+
+Still speaker voice, not converted yet (the baseline is the to-do list):
+
+| Where | Strings | Why not yet |
+|---|---|---|
+| `androidApp` speaker card | `speaker_consent_body`, `speaker_delete_body`, `speaker_intro`, `speaker_test_note`, `voice_volume_risk` | mixed with «your ERI server»: needs the sentence split, then a call site each |
+| `androidApp` | `prof_assistant_off` | names the assistant and the app «ERI Brain» in one sentence |
+| `core/chatui` | `chat_err_c_move_turn_running`, `chat_err_what_share`, `phone_location_notice_denied` | built outside composition (error texts, iOS `getString`): they need the name passed in |
+| `core/chatui` | `codecli_assistant`, `agent_name_assistant` | the default assistant's label in lists: convert with the agent gallery (it already takes `assistantName`) |
+| `core/chatui` Studio (`mcp_strings`, `studio_strings`) | 8 | «ERI skills / agents / tools» are feature names; decide with the Studio owner |
+| `core/onboarding` | `pp_cat_message`, `pp_proactive_*` | «Proactive ERI» is a feature name; decide, then convert the speaker ones |
+| `core/brainshell` | `nav_eri`, `section_eri`, `shell_tab_chat` | the tab label; wants a per-person label in the nav model |
+| `core/kanban`, `core/notes`, `core/mailui`, `app-auto` | 6 | executor label, notes «ERI» setting row, mailbox hint, car permission text |
+
+Verification limits: the string and placeholder checks, the shared Kotlin tests and the Android compile run on the server;
+the iOS Kotlin code is only compile-checked for `commonMain` (metadata). No device or simulator has run any of it, so the
+rendering of the iOS field and the live refresh against a real `/v1/me` are not verified.

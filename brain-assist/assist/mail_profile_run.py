@@ -396,6 +396,28 @@ async def _intake_one(g, doc, acc, profile, env, msg, sender, dry, out, item, st
     await _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid)
 
 
+async def _file_injection(g, acc, env, msg, profile, dry, out, item, state, now, mark) -> bool:
+    """Ordinary profile (reads stranger mail): a mail plainly aimed at the assistant is filed in `prompt-injection`, counted and audited,
+    never acted on or answered, and the model never sees it. Mails that look like a report are left to the model. True when filed."""
+    text = f"{env.subject}\n{mail_text.body_text(msg.body)}"
+    heur = ri.injection_reason(text)
+    if not heur or ri.has_report_cue(text):
+        return False
+    pid = profile["id"]
+    mp.audit("mail-run", "injection.verdict", profile=pid, verdict="prompt_injection", reason=heur, dom_class=ri.domain_class(env.from_addr),
+             dry=dry)
+    item.update(kind="prompt_injection", injection_suspected=True, reason_code=heur, would_reply_to="", summary="Text aimed at the assistant (filed).")
+    mark("filed")
+    await _file(acc, env, "prompt-injection", dry, item, profile, heur)
+    if not dry:
+        st = state.setdefault("intake", {"counts": {}, "since": now})
+        if not st["counts"]:
+            st["since"] = now
+        st["counts"]["prompt_injection"] = st["counts"].get("prompt_injection", 0) + 1
+    out["skipped"]["prompt_injection"] = out["skipped"].get("prompt_injection", 0) + 1
+    return True
+
+
 async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) -> None:
     """The fixed automatic reply of the report mailbox (see mail_abuse_autoreply). Off unless MAIL_ABUSE_AUTOREPLY is on."""
     if not aar.enabled():
@@ -432,9 +454,9 @@ async def _digest(g, state, now, sp) -> None:
     if not st or not any(st["counts"].values()) or now - st.get("since", now) < ri.DIGEST_HOURS * 3600:
         return
     c = st["counts"]
-    body = f"Report mailbox: {c.get('prompt_injection', 0)} prompt-injection mail(s) and {c.get('spam', 0)} spam mail(s) filed, nothing to do."
+    body = f"Mailbox digest: {c.get('prompt_injection', 0)} prompt-injection mail(s) and {c.get('spam', 0)} spam mail(s) filed, nothing to do."
     try:
-        await notify.notify(g["owner"], {"title": "Report mailbox digest", "body": body}, category="message", source="mail-autoreply",
+        await notify.notify(g["owner"], {"title": "Mailbox digest", "body": body}, category="message", source="mail-autoreply",
                             immediate=False)
     except Exception:  # noqa: BLE001 - a digest that fails is retried next run (counts are kept)
         return
@@ -535,6 +557,9 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             continue
         if ri.is_intake(profile):
             await _intake_one(g, doc, acc, profile, env, msg, sender, dry, out, item, state, now, mark, backend, sinks, pid, h)
+            _save(sp, state)
+            continue
+        if not trusted and await _file_injection(g, acc, env, msg, profile, dry, out, item, state, now, mark):
             _save(sp, state)
             continue
         outcomes = await att.process(g["owner"], acc, env.id, msg.attachments, sender, trusted, source, scanner) if msg.attachments else []

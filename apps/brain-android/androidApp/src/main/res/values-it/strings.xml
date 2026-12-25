@@ -66,7 +66,7 @@
     <string name="ch_calls_desc">Chi ti sta chiamando (scheda dal Brain) e chiamate salvate</string>
     <string name="ch_wake_name">Parola di attivazione</string>
     <string name="ch_wake_desc">Visibile finché ERI ascolta per «%1$s»</string>
-    <string name="wake_notif_title">ERI ti ascolta per «%1$s»</string>
+    <string name="wake_notif_title">%2$s ti ascolta per «%1$s»</string>
     <string name="ch_download_name">Download dei modelli</string>
     <string name="ch_download_desc">Avanzamento dei modelli offline (voce, modello sul telefono)</string>
     <string name="download_preparing">Download in preparazione…</string>

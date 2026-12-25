@@ -181,11 +181,13 @@
     <string name="devices_none">No device.</string>
     <string name="devices_readonly">Read only</string>
     <string name="devices_revoke">Revoke</string>
+    <!-- eri-ok: ERI account (platform) -->
     <string name="devices_eri_note">Phones and computers signed in with your ERI account are not listed here: to cut one off, revoke its access in ERI. It stops within minutes.</string>
     <string name="action_share_link">Share with link</string>
     <string name="action_my_links">My public links</string>
     <string name="links_title">My public links</string>
     <string name="links_empty">No public links yet</string>
+    <!-- eri-ok: «outside ERI» = the platform -->
     <string name="links_note">People outside ERI open these with the link and the password. You can extend or revoke a link at any time.</string>
     <string name="link_create_title">Share “%1$s” with a link</string>
     <string name="link_create_title_many">Share %1$d items with a link</string>
