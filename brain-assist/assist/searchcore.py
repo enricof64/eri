@@ -17,7 +17,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Awaitable, Callable, Dict, Iterable, List, Optional, Tuple
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +33,8 @@ class SearchError(Exception):
     def __init__(self, kind: str, provider: str = ""):
         super().__init__(f"{provider}:{kind}")
         self.kind, self.provider = kind, provider
+        # (provider, reason) of every chain member that did not answer; reasons are the SKIP_* names
+        self.skipped: List[Tuple[str, str]] = []
 
 
 @dataclass
@@ -252,3 +254,109 @@ class ResultCache:
         total = self.hits + self.misses
         return {"hits": self.hits, "misses": self.misses, "hit_rate": round(self.hits / total, 3) if total else 0.0,
                 "entries": len(self._mem), "ttl_s": int(self.ttl_s)}
+
+
+# ── ordered chain ───────────────────────────────────────────────────────────
+SKIP_CAP, SKIP_NO_KEY, SKIP_DOWN, SKIP_AUTH, SKIP_FAILED, SKIP_TURN = (
+    "cap", "no_key", "down", "auth", "failed", "turn_limit")
+
+Provider = Callable[[str, str, int], Awaitable[SearchResponse]]
+
+
+def parse_chain(raw: str, known: Iterable[str]) -> Tuple[List[str], List[str]]:
+    """`brave,tavily,exa,searxng` -> (names in order, each once; ignored entries)."""
+    names, bad, ok = [], [], set(known)
+    for part in (raw or "").split(","):
+        n = part.strip().lower()
+        if not n or n in names:
+            continue
+        (names if n in ok else bad).append(n if n in ok else n[:30])
+    return names, bad
+
+
+@dataclass
+class ChainState:
+    """In-memory state of the chain: who failed recently and how many calls a turn spent."""
+    down_until: Dict[str, float] = field(default_factory=dict)
+    turn_calls: Dict[str, int] = field(default_factory=dict)
+    warned: set = field(default_factory=set)
+
+    def clear(self) -> None:
+        self.down_until.clear()
+        self.turn_calls.clear()
+        self.warned.clear()
+
+
+@dataclass
+class ChainConfig:
+    names: List[str]
+    caps: Dict[str, int]                       # effective cap per provider, 0/absent = none
+    has_key: Callable[[str], bool]
+    count: Callable[[str], bool]               # True when a call of this provider is counted (hosted ones)
+    down_s: float = 60.0
+    per_turn: int = 3                          # calls beyond the first that one turn may spend
+
+
+async def run_chain(q: str, lang: str, n: int, providers: Dict[str, Provider], cfg: ChainConfig,
+                    tracker: CapTracker, state: ChainState, turn: str = "",
+                    clock: Callable[[], float] = time.monotonic) -> SearchResponse:
+    """Ask the providers in order until one returns results. A provider with no key, at its
+    monthly cap, or that failed in the last `down_s` seconds is skipped (and said so). Every
+    failure moves on, an auth one included. Raises `SearchError` only when nobody answered
+    and at least one provider failed or was skipped; an honest empty answer is returned
+    as such. `SearchError.skipped` names each provider that did not answer and why."""
+    skipped: List[Tuple[str, str]] = []
+    errors: List[SearchError] = []
+    empty: Optional[SearchResponse] = None
+    made = 0
+    for name in cfg.names:
+        if not cfg.has_key(name):
+            skipped.append((name, SKIP_NO_KEY))
+            continue
+        if clock() < state.down_until.get(name, 0.0):
+            skipped.append((name, SKIP_DOWN))
+            continue
+        cap = cfg.caps.get(name, 0)
+        if tracker.reached(name, cap):
+            if (name, tracker.month_fn()) not in state.warned:
+                state.warned.add((name, tracker.month_fn()))
+                log.warning("web_search %s: monthly cap reached (%d), skipped", name, cap)
+            skipped.append((name, SKIP_CAP))
+            continue
+        if made and turn and state.turn_calls.get(turn, 0) >= cfg.per_turn:
+            skipped.append((name, SKIP_TURN))
+            continue
+        if made and turn:
+            if len(state.turn_calls) > 256:
+                state.turn_calls.clear()
+            state.turn_calls[turn] = state.turn_calls.get(turn, 0) + 1
+        made += 1
+        if cfg.count(name):
+            tracker.count(name)
+        try:
+            resp = await providers[name](q, lang, n)
+        except SearchError as e:
+            state.down_until[name] = clock() + cfg.down_s
+            errors.append(e)
+            skipped.append((name, SKIP_AUTH if e.kind == AUTH else SKIP_FAILED))
+            log.warning("web_search chain %s failed: %s", name, e.kind)
+            continue
+        if resp.results:
+            resp.provider = name
+            return resp
+        if empty is None:
+            empty = SearchResponse(provider=name)
+    if empty is not None:
+        return empty
+    reasons = {r for _, r in skipped}
+    if errors:
+        kind, who = errors[-1].kind, errors[-1].provider
+    elif reasons == {SKIP_CAP}:
+        kind, who = CAP, skipped[0][0]
+    elif reasons <= {SKIP_NO_KEY}:
+        kind, who = NO_KEY, skipped[0][0] if skipped else ""
+    else:
+        kind, who = UNAVAILABLE, skipped[0][0]
+    err = SearchError(kind, who)
+    err.skipped = skipped
+    raise err
