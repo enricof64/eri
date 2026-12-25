@@ -33,7 +33,7 @@ a side service).
 | Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
 | Finance *(experimental)* | `finance` profile + Wealthfolio | — |
 | Health *(experimental)* | `health` profile + Open Wearables | — |
-| Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL` | — |
+| Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL`; how it picks a provider and reads a page: [ERI Search](eri-search.md) | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
 | Hand you a file as a card with Preview and Download (`send_file`): from Nextcloud, Paperless, the chat or an earlier document | Nextcloud/Paperless connected; the attachment gate for files from outside the chat | — |
 | Report a gap in its own tools to the coding side as a ticket (`ticket_report`, every agent, a few per day, nothing starts) | A project named by `AGENT_TICKET_PROJECT` (default `eri`) in a work space you can write tickets in | — |
