@@ -118,3 +118,18 @@ def test_the_recipient_can_still_use_their_own_notes_route(env):
     env.client.post(f"/v1/notes/{n['id']}/shares", json={"member": "bob", "role": "read"}, headers=A)
     # `shared` must not shadow the numeric id route
     assert env.client.get(f"/v1/notes/{n['id']}", headers=A).status_code == 200
+
+
+def test_unshare_refuses_a_member_that_is_not_a_scope_name(env):
+    n = make(env)
+    for bad in ("%2e%2e", "-x", "a" * 65, "a%2Fb"):
+        r = env.client.delete(f"/v1/notes/{n['id']}/shares/{bad}", headers=A)
+        assert r.status_code in (404, 422), (bad, r.status_code)
+        assert not [x for x in env.ff.log if x[0] == "DELETE"], bad          # nothing was sent to Files
+    assert env.client.delete(f"/v1/notes/{n['id']}/shares/bob", headers=A).status_code == 204
+
+
+def test_member_pattern_rejects_dot_names():
+    from assist.notes_share import MEMBER_RE
+    assert not any(MEMBER_RE.match(x) for x in ("..", ".", "", "-x", "a/b", "a" * 65))
+    assert MEMBER_RE.match("family") and MEMBER_RE.match("bob.smith-2")

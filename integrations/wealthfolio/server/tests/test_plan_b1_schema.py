@@ -12,7 +12,7 @@ from finance_agent.native import store as nstore
 from finance_agent.plan import ops_plan, ops_rules, ops_transfers, pg, settings, store_links  # noqa: F401
 
 NATIVE = Path(nstore.__file__).parent
-FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4", "schema_plan_cf0", "schema_plan_cf1", "schema_plan_cf1b", "schema_plan_cf3", "schema_plan_cf4", "schema_plan_cf5", "schema_plan_cf13", "schema_plan_cf5b", "schema_plan_cf7", "schema_plan_cf14", "schema_plan_cf14b"]
+FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4", "schema_plan_cf0", "schema_plan_cf1", "schema_plan_cf1b", "schema_plan_cf3", "schema_plan_cf4", "schema_plan_cf5", "schema_plan_cf13", "schema_plan_cf5b", "schema_plan_cf7", "schema_plan_cf14", "schema_plan_cf14b", "schema_plan_cf16"]
 ADDITIVE = [f for f in FILES if f != "schema_plan_cf1b"]      # CF1b WIDENS a unique constraint: it is checked on its own in test_plan_cf1b.py
 
 
