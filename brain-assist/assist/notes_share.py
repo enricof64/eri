@@ -16,6 +16,7 @@ not part of this slice). The recipient learns nothing else of the owner's space:
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends
@@ -27,6 +28,7 @@ from .errors import ApiError
 
 router = APIRouter(prefix="/v1/notes")
 ROLES = ("read", "write")
+MEMBER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")      # the same shape ShareIn accepts: never `..`, `/` or an empty name
 
 
 class ShareIn(BaseModel):
@@ -122,6 +124,8 @@ async def shares(note_id: str, p: Principal = Depends(notes_backend.require_note
 
 @router.delete("/{note_id}/shares/{member}", status_code=204)
 async def unshare(note_id: str, member: str, p: Principal = Depends(notes_backend.require_notes_principal)):
+    if not MEMBER_RE.match(member or ""):
+        raise ApiError(422, "notes.invalid", "member is not a valid scope name")
     svc = await _owner_service(p)
     async with svc.ix.lock:
         try:

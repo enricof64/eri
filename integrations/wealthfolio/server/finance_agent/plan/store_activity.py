@@ -5,8 +5,9 @@ and cents only: no description, merchant text or account number. Nothing here mo
 from __future__ import annotations
 
 import abc
+import json
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import registry
 from .pg import PgBase, stmt
@@ -33,12 +34,24 @@ class TaxRule:
 
 
 @dataclass(frozen=True)
+class ActRule:
+    """An assignment rule: the movements the validated condition tree (plan/rules.py) matches belong to the activity, under `category_key` ('' = the sign decides)."""
+    id: int
+    category_key: str
+    conditions: Dict[str, Any]
+    priority: int = 100
+
+
+@dataclass(frozen=True)
 class Book:
     """Everything the ledger of ONE activity needs, read in one go."""
     activity: Activity
     categories: Dict[str, str] = field(default_factory=dict)        # key -> kind
     assigned: Dict[str, str] = field(default_factory=dict)          # tx_ref -> category key ('' = none: the sign decides)
     tax: TaxRule = field(default_factory=TaxRule)
+    rules: Tuple[ActRule, ...] = ()                                  # this activity's assignment rules
+    earlier: Tuple[ActRule, ...] = ()                                # the rules of the person's OLDER activities: a movement one of them claims is theirs
+    elsewhere: frozenset = frozenset()                               # tx_refs the person assigned BY HAND to another of their activities
 
 
 class ActivityStore(abc.ABC):
@@ -65,6 +78,21 @@ class ActivityStore(abc.ABC):
     @abc.abstractmethod
     async def set_tax_rule(self, person: str, activity_id: int, rule: TaxRule) -> bool: ...
 
+    @abc.abstractmethod
+    async def assignment_of(self, person: str, tx_ref: str) -> Optional[Tuple[int, str]]:
+        """(activity id, category key) the person assigned this movement to by hand, or None."""
+
+    @abc.abstractmethod
+    async def unassign(self, person: str, tx_ref: str) -> bool:
+        """Forgets a by-hand assignment. False when there was none."""
+
+    @abc.abstractmethod
+    async def add_rule(self, person: str, activity_id: int, category_key: str, conditions: Dict[str, Any], priority: int = 100) -> Optional[int]:
+        """The new rule's id, or None when the activity is not the person's."""
+
+    @abc.abstractmethod
+    async def delete_rule(self, person: str, activity_id: int, rule_id: int) -> bool: ...
+
 
 class MemoryActivity(ActivityStore):
     def __init__(self) -> None:
@@ -73,6 +101,8 @@ class MemoryActivity(ActivityStore):
         self.c: Dict[Tuple[str, int], Dict[str, str]] = {}
         self.x: Dict[Tuple[str, int], Dict[str, str]] = {}
         self.t: Dict[Tuple[str, int], TaxRule] = {}
+        self.r: Dict[Tuple[str, int], List[ActRule]] = {}
+        self.rn = 0
 
     async def ensure_schema(self) -> None:
         return None
@@ -84,7 +114,10 @@ class MemoryActivity(ActivityStore):
         act = self.a.get(person, {}).get(activity_id)
         if act is None:
             return None
-        return Book(act, dict(self.c.get((person, activity_id), {})), dict(self.x.get((person, activity_id), {})), self.t.get((person, activity_id), TaxRule()))
+        older = tuple(r for a in sorted(self.a.get(person, {})) if a < activity_id for r in self.r.get((person, a), []))
+        away = frozenset(ref for (p, aid), m in self.x.items() if p == person and aid != activity_id for ref in m)
+        return Book(act, dict(self.c.get((person, activity_id), {})), dict(self.x.get((person, activity_id), {})), self.t.get((person, activity_id), TaxRule()),
+                    tuple(self.r.get((person, activity_id), [])), older, away)
 
     async def create(self, person, label, kind="other"):
         self.n += 1
@@ -112,6 +145,35 @@ class MemoryActivity(ActivityStore):
         self.t[(person, activity_id)] = rule
         return True
 
+    async def assignment_of(self, person, tx_ref):
+        for (p, aid), m in self.x.items():
+            if p == person and tx_ref in m:
+                return aid, m[tx_ref]
+        return None
+
+    async def unassign(self, person, tx_ref):
+        hit = False
+        for (p, aid), m in self.x.items():
+            if p == person and tx_ref in m:
+                del m[tx_ref]
+                hit = True
+        return hit
+
+    async def add_rule(self, person, activity_id, category_key, conditions, priority=100):
+        if activity_id not in self.a.get(person, {}):
+            return None
+        self.rn += 1
+        self.r.setdefault((person, activity_id), []).append(ActRule(self.rn, category_key, conditions, priority))
+        return self.rn
+
+    async def delete_rule(self, person, activity_id, rule_id):
+        rows = self.r.get((person, activity_id), [])
+        keep = [r for r in rows if r.id != rule_id]
+        if len(keep) == len(rows) or activity_id not in self.a.get(person, {}):
+            return False
+        self.r[(person, activity_id)] = keep
+        return True
+
 
 SQL_ACTS = stmt("SELECT id, label, kind, state FROM finance.side_activity WHERE person = %(person)s ORDER BY id")
 SQL_ACT = stmt("SELECT id, label, kind, state FROM finance.side_activity WHERE person = %(person)s AND id = %(id)s")
@@ -120,6 +182,15 @@ SQL_CATS = stmt("SELECT c.key, c.kind FROM finance.side_activity_category c JOIN
 SQL_ASSIGNED = stmt("SELECT tx_ref, category_key FROM finance.side_activity_assign WHERE person = %(person)s AND activity_id = %(id)s")
 SQL_TAX = stmt("SELECT t.method, t.rate_bp, t.amount_cents, t.note FROM finance.side_activity_tax_rule t JOIN finance.side_activity a ON a.id = t.activity_id "
                "WHERE a.person = %(person)s AND a.id = %(id)s")
+SQL_RULES = stmt("SELECT r.id, r.activity_id, r.category_key, r.conditions, r.priority FROM finance.side_activity_rule r JOIN finance.side_activity a ON a.id = r.activity_id "
+                 "WHERE a.person = %(person)s AND a.id <= %(id)s ORDER BY r.activity_id, r.priority, r.id")
+SQL_AWAY = stmt("SELECT tx_ref FROM finance.side_activity_assign WHERE person = %(person)s AND activity_id <> %(id)s")
+SQL_ASSIGN_OF = stmt("SELECT activity_id, category_key FROM finance.side_activity_assign WHERE person = %(person)s AND tx_ref = %(ref)s")
+SQL_UNASSIGN = stmt("DELETE FROM finance.side_activity_assign WHERE person = %(person)s AND tx_ref = %(ref)s RETURNING activity_id")
+SQL_RULE_NEW = stmt("INSERT INTO finance.side_activity_rule (activity_id, category_key, conditions, priority) SELECT a.id, %(key)s, %(cond)s::jsonb, %(prio)s "
+                    "FROM finance.side_activity a WHERE a.person = %(person)s AND a.id = %(id)s RETURNING id")
+SQL_RULE_DEL = stmt("DELETE FROM finance.side_activity_rule r USING finance.side_activity a WHERE a.id = r.activity_id AND a.person = %(person)s AND a.id = %(id)s "
+                    "AND r.id = %(rule)s RETURNING r.id")
 SQL_NEW = stmt("INSERT INTO finance.side_activity (person, label, kind) VALUES (%(person)s, %(label)s, %(kind)s) RETURNING id")
 SQL_CAT_PUT = stmt("INSERT INTO finance.side_activity_category (activity_id, key, kind) SELECT a.id, %(key)s, %(kind)s FROM finance.side_activity a "
                    "WHERE a.person = %(person)s AND a.id = %(id)s ON CONFLICT (activity_id, key) DO UPDATE SET kind = EXCLUDED.kind RETURNING activity_id")
@@ -132,7 +203,7 @@ SQL_TAX_PUT = stmt("INSERT INTO finance.side_activity_tax_rule (activity_id, met
 
 
 class PgActivity(PgBase, ActivityStore):
-    schema_files = ("schema_plan_cf14.sql",)
+    schema_files = ("schema_plan_cf14.sql", "schema_plan_cf14b.sql")
 
     async def activities(self, person):
         return [Activity(int(r["id"]), r["label"], r["kind"], r["state"]) for r in await self._run([(SQL_ACTS, {"person": person})], fetch=True)]
@@ -147,7 +218,13 @@ class PgActivity(PgBase, ActivityStore):
         asg = {x["tx_ref"]: x["category_key"] for x in await self._run([(SQL_ASSIGNED, q)], fetch=True)}
         t = await self._run([(SQL_TAX, q)], fetch=True)
         tax = TaxRule(t[0]["method"], int(t[0]["rate_bp"]), int(t[0]["amount_cents"]), t[0]["note"]) if t else TaxRule()
-        return Book(Activity(int(r["id"]), r["label"], r["kind"], r["state"]), cats, asg, tax)
+        rows_r = await self._run([(SQL_RULES, q)], fetch=True)
+        parsed = [(int(x["activity_id"]), ActRule(int(x["id"]), x["category_key"], x["conditions"] if isinstance(x["conditions"], dict) else json.loads(x["conditions"]), int(x["priority"])))
+                  for x in rows_r]
+        own = tuple(r for aid, r in parsed if aid == activity_id)
+        older = tuple(r for aid, r in parsed if aid < activity_id)
+        away = frozenset(x["tx_ref"] for x in await self._run([(SQL_AWAY, q)], fetch=True))
+        return Book(Activity(int(r["id"]), r["label"], r["kind"], r["state"]), cats, asg, tax, own, older, away)
 
     async def create(self, person, label, kind="other"):
         return int((await self._run([(SQL_NEW, {"person": person, "label": label, "kind": kind})], fetch=True))[0]["id"])
@@ -160,6 +237,21 @@ class PgActivity(PgBase, ActivityStore):
 
     async def set_tax_rule(self, person, activity_id, rule):
         return bool(await self._run([(SQL_TAX_PUT, {"person": person, "id": activity_id, "method": rule.method, "rate": rule.rate_bp, "amount": rule.amount_cents, "note": rule.note})], fetch=True))
+
+
+    async def assignment_of(self, person, tx_ref):
+        rows = await self._run([(SQL_ASSIGN_OF, {"person": person, "ref": tx_ref})], fetch=True)
+        return (int(rows[0]["activity_id"]), rows[0]["category_key"]) if rows else None
+
+    async def unassign(self, person, tx_ref):
+        return bool(await self._run([(SQL_UNASSIGN, {"person": person, "ref": tx_ref})], fetch=True))
+
+    async def add_rule(self, person, activity_id, category_key, conditions, priority=100):
+        rows = await self._run([(SQL_RULE_NEW, {"person": person, "id": activity_id, "key": category_key, "cond": json.dumps(conditions, sort_keys=True), "prio": priority})], fetch=True)
+        return int(rows[0]["id"]) if rows else None
+
+    async def delete_rule(self, person, activity_id, rule_id):
+        return bool(await self._run([(SQL_RULE_DEL, {"person": person, "id": activity_id, "rule": rule_id})], fetch=True))
 
 
 registry.register_store("activity", PgActivity)

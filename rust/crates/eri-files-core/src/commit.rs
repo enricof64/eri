@@ -1185,6 +1185,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_write_waits_for_another_connection_that_holds_the_write_lock() {
+        // another process (a CLI snapshot, a second tool) holds the write lock for a moment: the store waits, it does not fail
+        let (base, s, sp) = mk();
+        let other = rusqlite::Connection::open(base.join(".eri").join("meta.sqlite")).unwrap();
+        other.execute_batch("PRAGMA busy_timeout=5000").unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let h = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        let t = std::time::Instant::now();
+        put(&s, &sp, "waited", b"x", &Base::Any).unwrap();
+        assert!(t.elapsed() >= std::time::Duration::from_millis(300));
+        h.join().unwrap();
+        // and a reader is never blocked by a writer in the middle of a transaction
+        assert!(s.lookup(sp.id, &rel("waited")).unwrap().is_some());
+    }
+
+    #[test]
     fn if_none_match_and_revs_bases() {
         let (_b, s, sp) = mk();
         let m = put(&s, &sp, "n", b"1", &Base::IfNoneMatch).unwrap();

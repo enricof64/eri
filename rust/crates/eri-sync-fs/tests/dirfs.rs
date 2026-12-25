@@ -154,3 +154,148 @@ fn a_full_disk_leaves_no_partial_file() {
         FsErr::NoSpace
     );
 }
+
+fn set_age(p: &std::path::Path, secs: u64) {
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    std::fs::File::options()
+        .write(true)
+        .open(p)
+        .unwrap()
+        .set_modified(t)
+        .unwrap();
+}
+
+fn stable_of(fs: &mut DirFs, path: &str) -> bool {
+    fs.scan()
+        .unwrap()
+        .into_iter()
+        .find(|e| e.path == path)
+        .unwrap_or_else(|| panic!("{path} not scanned"))
+        .stable
+}
+
+#[test]
+fn a_file_settles_after_two_scans_that_saw_it_unchanged_and_old_enough() {
+    let d = dir("settle");
+    let mut fs = DirFs::new(&d);
+    std::fs::write(d.join("a.pdf"), "123456").unwrap();
+    set_age(&d.join("a.pdf"), 120);
+    assert!(
+        !stable_of(&mut fs, "a.pdf"),
+        "the first sight is not enough"
+    );
+    assert!(
+        stable_of(&mut fs, "a.pdf"),
+        "the same size and mtime again, and old: settled"
+    );
+    // it grows (a stalled download that starts again): not settled until two scans agree again
+    std::fs::write(d.join("a.pdf"), "1234567890").unwrap();
+    set_age(&d.join("a.pdf"), 120);
+    assert!(!stable_of(&mut fs, "a.pdf"));
+    assert!(stable_of(&mut fs, "a.pdf"));
+}
+
+#[test]
+fn a_recent_file_is_never_settled_however_often_it_is_seen() {
+    let d = dir("recent");
+    let mut fs = DirFs::new(&d);
+    std::fs::write(d.join("new.bin"), "x").unwrap();
+    for _ in 0..3 {
+        assert!(!stable_of(&mut fs, "new.bin"));
+    }
+    fs.settle_secs = 0; // the knob: with no quiet time asked for, two equal scans settle it
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    assert!(stable_of(&mut fs, "new.bin"));
+}
+
+#[test]
+fn what_one_process_saw_counts_for_the_next_one() {
+    // the Mac app runs one `once` per pass: a file with an old preserved mtime must not wait for ever
+    let d = dir("persist");
+    std::fs::write(d.join("copied.zip"), "zip").unwrap();
+    set_age(&d.join("copied.zip"), 3600);
+    assert!(!stable_of(&mut DirFs::new(&d), "copied.zip"));
+    assert!(
+        stable_of(&mut DirFs::new(&d), "copied.zip"),
+        "a new process, the same observation"
+    );
+    // but a change in between starts over
+    std::fs::write(d.join("copied.zip"), "zip2").unwrap();
+    set_age(&d.join("copied.zip"), 3600);
+    assert!(!stable_of(&mut DirFs::new(&d), "copied.zip"));
+}
+
+#[test]
+fn a_file_the_engine_installed_is_settled_at_once() {
+    let d = dir("own");
+    let mut fs = DirFs::new(&d);
+    install(&mut fs, "got.txt", b"from the server", None).unwrap();
+    assert!(stable_of(&mut fs, "got.txt"));
+    std::fs::write(d.join("got.txt"), "edited right now").unwrap();
+    assert!(
+        !stable_of(&mut fs, "got.txt"),
+        "an edit is not ours any more"
+    );
+}
+
+#[test]
+fn ignored_names_are_listed_but_never_read() {
+    let d = dir("ignore");
+    let mut fs = DirFs::new(&d);
+    fs.ignore = eri_sync_core::ignore::IgnoreRules::defaults();
+    std::fs::write(d.join("movie.mkv.crdownload"), "half a movie").unwrap();
+    std::fs::create_dir_all(d.join("Safari.download")).unwrap();
+    std::fs::write(d.join("Safari.download/part"), "x").unwrap();
+    std::fs::write(d.join("real.pdf"), "real").unwrap();
+    let all = fs.scan().unwrap();
+    let get = |p: &str| all.iter().find(|e| e.path == p).unwrap();
+    assert_eq!(get("movie.mkv.crdownload").hash, None, "never hashed");
+    assert!(get("movie.mkv.crdownload").stable, "never waited for");
+    assert_eq!(
+        get("Safari.download/part").hash,
+        None,
+        "inside an ignored folder too"
+    );
+    assert_eq!(get("real.pdf").hash, Some(Hash::of(b"real")));
+}
+
+#[test]
+fn a_state_folder_on_another_volume_still_gets_what_the_sync_removes() {
+    use std::os::unix::fs::MetadataExt;
+    let d = dir("xdev-folder");
+    let other =
+        std::path::PathBuf::from("/dev/shm").join(format!("erisync-xdev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&other);
+    std::fs::create_dir_all(&other).unwrap();
+    if std::fs::metadata(&d).unwrap().dev() == std::fs::metadata(&other).unwrap().dev() {
+        return; // one volume here: nothing to show
+    }
+    eri_sync_fs::dirfs::write_identity(&d, &other).unwrap();
+    let mut fs = DirFs::with_external_area(&d, &other);
+    std::fs::remove_file(d.join(SENTINEL)).unwrap(); // the folder is recognised without it
+    std::fs::write(d.join("gone.txt"), "bytes").unwrap();
+    assert!(fs.scan().is_ok());
+    fs.trash("gone.txt", Some(&Hash::of(b"bytes"))).unwrap();
+    assert!(!d.join("gone.txt").exists());
+    // the copy is in the state folder's trash
+    let mut found = false;
+    let mut stack = vec![other.join("trash")];
+    while let Some(p) = stack.pop() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                stack.push(e.path());
+            } else if std::fs::read(e.path()).is_ok_and(|b| b == b"bytes") {
+                found = true;
+            }
+        }
+    }
+    assert!(found, "kept across volumes");
+    // another folder at the same path is not this folder
+    // (the old one stays until the new one exists, so the inode cannot be handed out again)
+    let aside = d.with_extension("aside");
+    std::fs::rename(&d, &aside).unwrap();
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::remove_dir_all(&aside).unwrap();
+    assert_eq!(fs.scan().unwrap_err(), FsErr::RootMissing);
+    let _ = std::fs::remove_dir_all(&other);
+}

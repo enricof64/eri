@@ -20,7 +20,7 @@
         <item quantity="one">Sul server per il prossimo briefing: %1$d evento</item>
         <item quantity="other">Sul server per il prossimo briefing: %1$d eventi</item>
     </plurals>
-    <string name="agenda_only_these">Solo questi entrano nel briefing, e sono anche gli unici che ERI legge dal telefono.</string>
+    <string name="agenda_only_these">Solo questi entrano nel briefing, e sono anche gli unici che %1$s legge dal telefono.</string>
     <string name="agenda_phone_cal">Calendario di lavoro del telefono</string>
     <string name="agenda_phone_cal_sub">Per il briefing: solo titolo, orario, luogo e nome del calendario, tenuti in memoria dal server e cancellati appena usati</string>
     <string name="agenda_phone_title">Calendario del telefono</string>

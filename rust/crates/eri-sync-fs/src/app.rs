@@ -2,17 +2,21 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DirFs, SENTINEL};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL, write_identity};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
+use eri_sync_core::ignore::IgnoreRules;
+use eri_sync_core::plan::Direction;
+use eri_sync_core::rooted::Rooted;
 use eri_sync_core::state::{Delta, StateStore};
+use eri_sync_core::transport::{TErr, Transport};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Config {
     pub url: String,
     pub space: String,
@@ -30,6 +34,43 @@ pub struct Config {
     /// A PEM file with the certificate authority of a server whose certificate is not from a public one (`https://`).
     #[serde(default)]
     pub ca_file: Option<String>,
+    /// Names that are never synced (globs, see `eri_sync_core::ignore`). `None`: the defaults for a Downloads-style folder
+    /// (`DEFAULT_IGNORE`: partial downloads, temporary and lock files, system metadata). `Some(list)`: exactly that list
+    /// (an empty list ignores nothing).
+    #[serde(default)]
+    pub ignore: Option<Vec<String>>,
+    /// How long (seconds) a file must have been quiet before it is read; `None`: `DEFAULT_SETTLE_SECS`.
+    #[serde(default)]
+    pub settle_secs: Option<i64>,
+    /// Sync only this folder of the space (its path, `Da sistemare/Downloads`) instead of the whole space: the folder is the root
+    /// of the session. The path is what was last seen; the folder is followed by `folder_id` when it is renamed or moved.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// The folder's id on the server, found when the folder was chosen.
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    /// `two-way` (default), `upload-only` (a mirror: this folder is the primary, nothing comes back) or `download-only` (a
+    /// read-only copy: nothing is sent). See `eri_sync_core::plan::Direction`.
+    #[serde(default)]
+    pub direction: Option<String>,
+}
+
+impl Config {
+    pub fn direction(&self) -> Result<Direction, String> {
+        match &self.direction {
+            None => Ok(Direction::TwoWay),
+            Some(d) => Direction::parse(d).ok_or_else(|| {
+                format!("unknown direction \"{d}\" (two-way, upload-only or download-only)")
+            }),
+        }
+    }
+
+    pub fn ignore_rules(&self) -> IgnoreRules {
+        match &self.ignore {
+            Some(l) => IgnoreRules::new(l),
+            None => IgnoreRules::defaults(),
+        }
+    }
 }
 
 /// A generic-password item of the macOS Keychain.
@@ -64,19 +105,55 @@ pub fn keychain_token(r: &KeychainRef) -> Result<String, String> {
     Ok(t)
 }
 
-pub fn config_path(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("config.json")
+/// Where a folder's sync keeps its files. Without a state folder everything lives in `<folder>/.eri-sync` (the original layout:
+/// the sentinel `.eri-root` marks the folder). With one, the folder holds nothing of ours: state, status, lock, trash and uploads
+/// are in the state folder and the folder is recognised by its identity record (volume and inode, `eri-sync rebind` to accept
+/// another folder).
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub dir: PathBuf,
+    pub area: PathBuf,
+    pub external: bool,
 }
 
-pub fn load_config(dir: &Path) -> Result<Config, String> {
-    let t = std::fs::read_to_string(config_path(dir)).map_err(|e| {
+impl Place {
+    pub fn new(dir: &Path, state_dir: Option<&Path>) -> Place {
+        match state_dir {
+            Some(s) => Place {
+                dir: dir.to_owned(),
+                area: s.to_owned(),
+                external: true,
+            },
+            None => Place {
+                dir: dir.to_owned(),
+                area: dir.join(AREA),
+                external: false,
+            },
+        }
+    }
+
+    pub fn dirfs(&self) -> DirFs {
+        if self.external {
+            DirFs::with_external_area(&self.dir, &self.area)
+        } else {
+            DirFs::new(&self.dir)
+        }
+    }
+}
+
+pub fn config_path(area: &Path) -> PathBuf {
+    area.join("config.json")
+}
+
+pub fn load_config(area: &Path) -> Result<Config, String> {
+    let t = std::fs::read_to_string(config_path(area)).map_err(|e| {
         format!(
             "no sync configuration in {} ({e}); run `eri-sync init` first",
-            dir.display()
+            area.display()
         )
     })?;
     let mut c: Config = serde_json::from_str(&t)
-        .map_err(|e| format!("unreadable {}: {e}", config_path(dir).display()))?;
+        .map_err(|e| format!("unreadable {}: {e}", config_path(area).display()))?;
     if c.token.is_empty() {
         let r = c
             .token_keychain
@@ -87,9 +164,9 @@ pub fn load_config(dir: &Path) -> Result<Config, String> {
     Ok(c)
 }
 
-pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
-    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
-    let p = config_path(dir);
+pub fn save_config(area: &Path, c: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
+    let p = config_path(area);
     let tmp = p.with_extension("json.tmp");
     // a token that lives in the Keychain was read into `c` for this process only: it never goes back into the file
     let mut c = c.clone();
@@ -109,14 +186,29 @@ pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
     std::fs::rename(tmp, p).map_err(|e| e.to_string())
 }
 
-/// Create the sentinel and the configuration of a folder. `adopt`: its present files are the user's.
-pub fn init(dir: &Path, c: &Config) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    if config_path(dir).exists() {
+/// Create the configuration of a folder, and the sentinel (state in the folder) or the identity record (state outside it).
+pub fn init(p: &Place, c: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(&p.dir).map_err(|e| e.to_string())?;
+    if config_path(&p.area).exists() {
         return Err("this folder is already set up for sync".into());
     }
-    save_config(dir, c)?;
-    std::fs::write(dir.join(SENTINEL), format!("{}\n", c.space)).map_err(|e| e.to_string())
+    save_config(&p.area, c)?;
+    if p.external {
+        write_identity(&p.dir, &p.area)
+    } else {
+        std::fs::write(p.dir.join(SENTINEL), format!("{}\n", c.space)).map_err(|e| e.to_string())
+    }
+}
+
+/// "This is the folder": record the folder as it is now as the one the state belongs to (it was recreated, or its volume
+/// came back under another identity). Only for a folder whose state lives outside it.
+pub fn rebind(p: &Place) -> Result<(), String> {
+    if !p.external {
+        return Err("rebind is for a folder with a state folder (`--state-dir`)".into());
+    }
+    load_config(&p.area)?;
+    let _pass = pass_lock(&p.area)?;
+    write_identity(&p.dir, &p.area)
 }
 
 struct RealEnv;
@@ -192,6 +284,9 @@ pub struct StatusFile {
     pub parked: usize,
     /// The guard's sentence when a mass delete waits for a yes.
     pub message: Option<String>,
+    /// `two-way`, `upload-only` or `download-only` (empty in a status file written by an older client: two-way).
+    #[serde(default)]
+    pub direction: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -200,16 +295,16 @@ pub struct StatusPath {
     pub why: String,
 }
 
-pub fn status_path(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("status.json")
+pub fn status_path(area: &Path) -> PathBuf {
+    area.join("status.json")
 }
 
-pub fn read_status(dir: &Path) -> Option<StatusFile> {
-    serde_json::from_slice(&std::fs::read(status_path(dir)).ok()?).ok()
+pub fn read_status(area: &Path) -> Option<StatusFile> {
+    serde_json::from_slice(&std::fs::read(status_path(area)).ok()?).ok()
 }
 
-fn write_status(dir: &Path, s: &StatusFile) {
-    let p = status_path(dir);
+fn write_status(area: &Path, s: &StatusFile) {
+    let p = status_path(area);
     let tmp = p.with_extension("json.tmp");
     if let Ok(b) = serde_json::to_vec_pretty(s)
         && std::fs::write(&tmp, b).is_ok()
@@ -227,46 +322,100 @@ fn now() -> i64 {
 /// One pass of the engine at a time per folder, across processes: the engine assumes a single writer of `.eri-sync/state.sqlite`
 /// (two would plan from the same state and send the same operations twice). The lock is a file held for the length of a pass (or
 /// of a `release`), taken with the system's advisory lock, so a killed process never leaves it behind.
-pub fn pass_lock(dir: &Path) -> Result<std::fs::File, String> {
-    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
+pub fn pass_lock(area: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
     let f = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(dir.join(AREA).join("lock"))
+        .open(area.join("lock"))
         .map_err(|e| e.to_string())?;
     match f.try_lock() {
         Ok(()) => Ok(f),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
             "another eri-sync is already working on {}",
-            dir.display()
+            area.display()
         )),
         Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
     }
 }
 
 /// Written by `release` so that a running `watch` reads the new state before its next pass.
-fn reopen_marker(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("reopen")
+fn reopen_marker(area: &Path) -> PathBuf {
+    area.join("reopen")
+}
+
+/// The folder this session syncs: its id and its path in the space NOW (it may have been renamed or moved: the id is what
+/// the configuration trusts, the path is asked again). Offline, the last known path serves.
+fn folder_root(
+    t: &mut HttpTransport,
+    place: &Place,
+    c: &Config,
+) -> Result<(eri_sync_core::Rid, String), String> {
+    let cached = c.folder.clone().unwrap_or_default();
+    let Some(id) = c.folder_id.clone().map(eri_sync_core::Rid) else {
+        return Err("this folder has no folder id: run `eri-sync init` again".into());
+    };
+    match t.folder_path(&id) {
+        Ok(Some(p)) => {
+            if p != cached
+                && let Ok(mut c2) = load_config(&place.area)
+            {
+                c2.folder = Some(p.clone());
+                let _ = save_config(&place.area, &c2);
+            }
+            Ok((id, p))
+        }
+        Ok(None) => Err(format!(
+            "the folder \"{cached}\" no longer exists on the server (or is not a folder for this device): nothing is synced and nothing is deleted"
+        )),
+        Err(TErr::Net(_) | TErr::Other(_)) => Ok((id, cached)),
+        Err(e) => Err(format!("cannot reach the folder \"{cached}\": {e:?}")),
+    }
+}
+
+/// Look the folder up by path (the owner's view) and remember its id: `init --folder`.
+pub fn resolve_folder(c: &mut Config, ca: Option<&[u8]>) -> Result<(), String> {
+    let Some(path) = c.folder.clone() else {
+        return Ok(());
+    };
+    let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;
+    if let Some(pem) = ca {
+        t = t.with_ca_pem(pem)?;
+    }
+    match t.find_folder(&path) {
+        Ok(Some(id)) => {
+            c.folder_id = Some(id.0);
+            c.folder = Some(path.trim_matches('/').to_owned());
+            Ok(())
+        }
+        Ok(None) => Err(format!(
+            "there is no folder \"{path}\" in the space \"{}\"",
+            c.space
+        )),
+        Err(e) => Err(format!("cannot look the folder up: {e:?}")),
+    }
 }
 
 pub struct Session {
-    pub dir: PathBuf,
+    pub place: Place,
     pub fs: DirFs,
     pub store: SqliteState,
-    pub tr: HttpTransport,
+    pub tr: Box<dyn Transport>,
     pub engine: Engine,
 }
 
 impl Session {
-    pub fn open(dir: &Path, confirm_mass_delete: bool) -> Result<Session, String> {
-        let c = load_config(dir)?;
-        let mut store = SqliteState::open(&dir.join(AREA).join("state.sqlite"))?;
+    pub fn open(place: &Place, confirm_mass_delete: bool) -> Result<Session, String> {
+        let c = load_config(&place.area)?;
+        let mut store = SqliteState::open(&place.area.join("state.sqlite"))?;
         let plan = PlanCfg {
             device: c.device.clone(),
             ci_volume: c.case_insensitive,
             strict_names: cfg!(target_os = "macos"),
             confirm_mass: confirm_mass_delete,
+            ignore: c.ignore_rules(),
+            direction: c.direction()?,
             ..PlanCfg::default()
         };
         let engine = Engine::open(
@@ -278,8 +427,13 @@ impl Session {
             },
         )?;
         Ok(Session {
-            dir: dir.to_owned(),
-            fs: DirFs::new(dir),
+            place: place.clone(),
+            fs: {
+                let mut f = place.dirfs();
+                f.ignore = c.ignore_rules();
+                f.settle_secs = c.settle_secs.unwrap_or(DEFAULT_SETTLE_SECS).max(0);
+                f
+            },
             store,
             tr: {
                 let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;
@@ -287,8 +441,14 @@ impl Session {
                     t = t.with_ca_pem(&std::fs::read(ca).map_err(|e| format!("{ca}: {e}"))?)?;
                 }
                 // a cut upload continues from the byte the server holds, also after a restart of this process
-                t.resume_dir = Some(dir.join(AREA).join("uploads"));
-                t
+                t.resume_dir = Some(place.area.join("uploads"));
+                match &c.folder {
+                    None => Box::new(t),
+                    Some(_) => {
+                        let (id, path) = folder_root(&mut t, place, &c)?;
+                        Box::new(Rooted::new(t, id, &path))
+                    }
+                }
             },
             engine,
         })
@@ -297,7 +457,7 @@ impl Session {
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
-        let _pass = pass_lock(&self.dir)?;
+        let _pass = pass_lock(&self.place.area)?;
         self.publish("syncing", None, &Outcome::default());
         let out = self.sync_rounds(max_rounds);
         match &out {
@@ -326,8 +486,14 @@ impl Session {
     }
 
     fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
-        let prev = read_status(&self.dir);
-        let c = load_config(&self.dir).ok();
+        let prev = read_status(&self.place.area);
+        let c = load_config(&self.place.area).ok();
+        let direction = c
+            .as_ref()
+            .and_then(|c| c.direction().ok())
+            .unwrap_or_default()
+            .as_str()
+            .to_owned();
         let st = &self.engine.st;
         let blocked = o
             .last
@@ -340,7 +506,7 @@ impl Session {
             .collect::<Vec<_>>();
         let done = state == "idle";
         write_status(
-            &self.dir,
+            &self.place.area,
             &StatusFile {
                 version: 1,
                 state: state.to_owned(),
@@ -367,6 +533,7 @@ impl Session {
                 } else {
                     blocked
                 },
+                direction,
                 pending_ops: st.pending_ops.len(),
                 parked: st.parked.len(),
                 message,
@@ -379,7 +546,12 @@ impl Session {
         for _ in 0..max_rounds {
             let r = self
                 .engine
-                .round(&mut self.tr, &mut self.fs, &mut self.store, &mut RealEnv)
+                .round(
+                    self.tr.as_mut(),
+                    &mut self.fs,
+                    &mut self.store,
+                    &mut RealEnv,
+                )
                 .map_err(|e| match e {
                     EngineErr::Crash => "interrupted".to_owned(),
                     EngineErr::Fatal(s) => s,
@@ -408,9 +580,9 @@ impl Session {
         // the first sync is done: a later lost database is no longer "the user's files"
         if out.converged && self.engine.cfg.first_sync {
             self.engine.cfg.first_sync = false;
-            if let Ok(mut c) = load_config(&self.dir) {
+            if let Ok(mut c) = load_config(&self.place.area) {
                 c.first_sync = false;
-                let _ = save_config(&self.dir, &c);
+                let _ = save_config(&self.place.area, &c);
             }
         }
         Ok(out)
@@ -419,7 +591,7 @@ impl Session {
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
-        let _pass = pass_lock(&self.dir)?; // not in the middle of a pass of another process
+        let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -432,14 +604,14 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
-        let _ = std::fs::write(reopen_marker(&self.dir), b"1"); // a running `watch` picks the decision up
+        let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` picks the decision up
         Ok(true)
     }
 
     /// True once (and the marker is gone) when another process decided something (`release`): the caller opens the folder
     /// again, so the engine plans from the state on disk.
     pub fn take_reopen(&self) -> bool {
-        std::fs::remove_file(reopen_marker(&self.dir)).is_ok()
+        std::fs::remove_file(reopen_marker(&self.place.area)).is_ok()
     }
 }
 

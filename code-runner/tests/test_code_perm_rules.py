@@ -501,7 +501,7 @@ def test_database_reads_do_not_ask(cmd):
     "mv /mnt/user/appdata/jellyfin/data/jellyfin.db /tmp/", "mv /srv/appdata/x/a.db /srv/appdata/x/b.db",
     "mv /tmp/x.db /mnt/cache/appdata/jellyfin/data/jellyfin.db", "mv -f /mnt/user/appdata/x/a /mnt/user/appdata/x/b",
     "mv /etc/hosts /tmp/hosts.old", "mv /var/lib/x/a /tmp/a", "cp /tmp/x.db /mnt/user/appdata/jellyfin/data/jellyfin.db",
-    "cp -f /tmp/a /srv/appdata/x/config.xml", "cp -r /tmp/new /mnt/cache/appdata/x/", "cp -t /srv/appdata/x /tmp/a",
+    "cp -f /tmp/a /srv/appdata/x/settings.json", "cp -r /tmp/new /mnt/cache/appdata/x/", "cp -t /srv/appdata/x /tmp/a",
     "cp --target-directory=/srv/appdata/x /tmp/a", "cp /tmp/a /etc/app.conf", "sudo mv /srv/appdata/x/a /tmp/a",
     "mv /tmp/a /tmp/b /srv/appdata/x/", "mv /srv/appdata/x/a /tmp/eri-code/other-session/a",
 ])

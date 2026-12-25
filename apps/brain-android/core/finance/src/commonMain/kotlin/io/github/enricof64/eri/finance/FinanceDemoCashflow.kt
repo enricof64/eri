@@ -60,6 +60,9 @@ class FinanceDemoCashflow {
         confirmed = listOf(ConfirmedPair("t-out-0", "t-in-0", "Card account", "Savings", "2026-11-12", "2026-11-12", 200.0)),
     )
 
+    /** CF8: the month's targets in cents by envelope id (the demo starts 5.00 above the pool so the banner can be tried); an edit changes this map. */
+    private val targets = linkedMapOf<String, Long>().apply { ALLOC_ENVELOPES.forEach { put(it.id, it.target) } }
+
     /** The body of a `cashflow/<route>` read, or null for a route the demo does not know. */
     fun body(route: String): String? = when (route) {
         "status" -> """{"capability":"cashflow","parts":{"roles":true,"reserves":true,"forecast":true,"plan":true}}"""
@@ -70,6 +73,8 @@ class FinanceDemoCashflow {
         "occurrences" -> enc(Occurrences.serializer(), occurrences)
         "roles" -> enc(CashflowRoles.serializer(), roles)
         "transfers" -> enc(CashflowTransfers.serializer(), transfers)
+        "allocation" -> enc(MonthAllocation.serializer(), allocation())
+        "report" -> enc(MonthReport.serializer(), report())
         else -> null
     }
 
@@ -125,16 +130,88 @@ class FinanceDemoCashflow {
                     confirmed = transfers.confirmed + ConfirmedPair(o, i, "Card account", "Savings", AS_OF, AS_OF, entry.amount),
                 )
             }
+            "allocation_set" -> (a["targets"] as? kotlinx.serialization.json.JsonArray)?.forEach { t ->
+                val o = t as? JsonObject ?: return@forEach
+                val id = o["id"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                val cents = o["target_cents"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: return@forEach
+                if (id in targets && cents >= 0) targets[id] = cents
+            }
+            "allocation_reduce" -> allocation().reduceChoice()?.preview?.forEach { targets[it.id] = it.newCents }
             "pair_clear" -> transfers = transfers.copy(confirmed = transfers.confirmed.filter { !(it.outTx == s("out_tx") && it.inTx == s("in_tx")) })
         }
+    }
+
+    /** The Allocation of the current month over the demo targets, with the same proportional reduction as the server (the excess comes out of each envelope's room, largest remainder). */
+    fun allocation(): MonthAllocation {
+        val pool = spendable().month?.spendableMonthCents ?: 0L
+        val rows = ALLOC_ENVELOPES.map { AllocationRow(it.id, it.name, targets.getValue(it.id), it.spent, targets.getValue(it.id) - it.spent, null) }
+        val held = rows.sumOf { it.targetCents }
+        val over = maxOf(0L, held - pool)
+        val medianSum = ALLOC_ENVELOPES.sumOf { it.median }
+        val scaled = medianSum > pool
+        val suggested = ALLOC_ENVELOPES.map { if (scaled) it.median * pool / medianSum else it.median }
+        val withSuggestion = rows.mapIndexed { i, r -> r.copy(suggestedCents = suggested[i]) }
+        val room = rows.map { maxOf(0L, it.targetCents - it.spentCents) }
+        val roomSum = room.sum()
+        val cutTotal = minOf(over, roomSum)
+        val cuts = LongArray(rows.size)
+        if (over > 0 && roomSum > 0) {
+            val exact = room.map { it * cutTotal }
+            exact.forEachIndexed { i, x -> cuts[i] = x / roomSum }
+            var left = cutTotal - cuts.sum()
+            exact.indices.sortedWith(compareByDescending<Int> { exact[it] % roomSum }.thenBy { it }).forEach { i -> if (left > 0 && cuts[i] < room[i]) { cuts[i] += 1; left -= 1 } }
+        }
+        val preview = rows.mapIndexedNotNull { i, r -> if (cuts[i] > 0) ReducePreviewRow(r.id, r.targetCents, r.targetCents - cuts[i]) else null }
+        val banner = if (over > 0) AllocationBanner(over, listOf(AllocationChoice("reduce_proportionally", "allocation_reduce", cutTotal >= over, over - cutTotal, preview), AllocationChoice("edit_by_hand", "allocation_set"))) else null
+        return MonthAllocation(
+            month = "2026-12", current = true, poolCents = pool, allocatedCents = held, flexible = withSuggestion, remainderCents = pool - held, unassignedCents = maxOf(0L, pool - held),
+            overCents = over, banner = banner, suggestion = AllocationSuggestion(scaled, suggested.sum(), false), basis = "Demo: invented figures.",
+        )
+    }
+
+    /** CF9: twelve invented months, the best one in May; the first month of the window is not covered entirely by the history, the last one is in progress. */
+    fun report(): MonthReport {
+        val months = REPORT_DEMO.mapIndexed { i, row ->
+            val month = row.month
+            val inc = row.inc
+            val bills = row.bills
+            val spend = row.spend
+            val current = month == "2026-12"
+            val split = REPORT_SPLIT.map { (id, name, pct) -> ReportPart(id, name, (bills + spend) * pct / 100 / 100 * 100) }
+            ReportMonth(month, full = !current && i > 0, current = current, inCents = inc, billsCents = bills, spendingCents = spend, keptCents = inc - bills - spend,
+                recurringShareBp = if (inc > 0) (bills * 10_000 / inc).toInt() else null, setAsideCents = if (current) 11_400 else null, byEnvelope = split)
+        }
+        val best = months.filter { it.full && it.hasMovements() }.fold(null as ReportMonth?) { b, m -> if (b == null || m.keptCents >= b.keptCents) m else b }
+        val total = HashMap<String, Pair<String, Long>>()
+        months.forEach { m -> m.byEnvelope.forEach { p -> total[p.id] = p.name to ((total[p.id]?.second ?: 0L) + p.cents) } }
+        val sum = total.values.sumOf { it.second }
+        val parts = total.entries.sortedWith(compareBy<Map.Entry<String, Pair<String, Long>>> { it.key != ReportSlice.UNCATEGORISED }.thenByDescending { it.value.second }.thenBy { it.key })
+            .map { ReportSlice(it.key, it.value.first, it.value.second, if (sum > 0) (it.value.second * 10_000 / sum).toInt() else null) }
+        return MonthReport(AS_OF, months, best?.let { ReportBest(it.month, it.keptCents) }, ReportDonut(sum, parts), "Demo: invented figures.")
     }
 
     private fun Occurrences.recount() = copy(counts = occurrences.groupingBy { it.state }.eachCount())
 
     private fun <T> enc(s: KSerializer<T>, v: T): String = BrainJson.encodeToString(s, v)
 
+    private class ReportRow(val month: String, val inc: Long, val bills: Long, val spend: Long)
+    private class AllocEnvelope(val id: String, val name: String, val target: Long, val spent: Long, val median: Long)
+
     companion object {
         const val AS_OF = "2026-12-22"
+
+        private val ALLOC_ENVELOPES = listOf(
+            AllocEnvelope("food", "Groceries", 18_000, 7_400, 17_000), AllocEnvelope("eat", "Restaurants", 22_500, 4_800, 14_000), AllocEnvelope("move", "Transport", 4_000, 1_200, 4_200),
+            AllocEnvelope("gift", "Gifts", 5_000, 0, 3_000), AllocEnvelope("fun", "Leisure", 6_000, 2_200, 5_000), AllocEnvelope("care", "Health", 3_000, 0, 1_500), AllocEnvelope("rest", "Other", 2_000, 900, 1_800),
+        )
+
+        /** month, money in, bills, other spending (cents): invented. */
+        private val REPORT_DEMO = listOf(
+            ReportRow("2026-01", 232_000, 118_000, 61_000), ReportRow("2026-02", 232_000, 119_000, 58_000), ReportRow("2026-03", 236_000, 119_000, 70_000), ReportRow("2026-04", 232_000, 120_000, 52_000),
+            ReportRow("2026-05", 232_000, 120_000, 49_000), ReportRow("2026-06", 241_000, 121_000, 64_000), ReportRow("2026-07", 232_000, 121_000, 88_000), ReportRow("2026-08", 232_000, 122_000, 97_000),
+            ReportRow("2026-09", 236_000, 122_000, 55_000), ReportRow("2026-10", 232_000, 124_000, 57_000), ReportRow("2026-11", 240_000, 126_000, 66_000), ReportRow("2026-12", 128_000, 66_000, 31_000),
+        )
+        private val REPORT_SPLIT = listOf(Triple(ReportSlice.UNCATEGORISED, "uncategorised", 10L), Triple("food", "Groceries", 34L), Triple("eat", "Restaurants", 20L), Triple("fun", "Leisure", 16L), Triple("rest", "Other", 12L), Triple("move", "Transport", 8L))
 
         /** Whole cents, one pay period of 33 days of which 19 are over: 1,640.00 of cash less 950.00 of commitments is 690.00, 49.28 a day. */
         fun spendable(): Spendable {

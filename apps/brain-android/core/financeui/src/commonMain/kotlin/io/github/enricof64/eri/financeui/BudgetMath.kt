@@ -2,7 +2,9 @@
 package io.github.enricof64.eri.financeui
 
 import io.github.enricof64.eri.finance.CashflowEdit
+import io.github.enricof64.eri.finance.AllocationRow
 import io.github.enricof64.eri.finance.CashflowUi
+import io.github.enricof64.eri.finance.MonthAllocation
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.ForecastPoint
 import io.github.enricof64.eri.finance.ForecastPool
@@ -133,6 +135,51 @@ internal object BudgetMath {
         return (whole.ifEmpty { "0" }.toLong() * 100) + frac.padEnd(2, '0').ifEmpty { "0" }.toLong()
     }
 
+    // ── CF8: the Allocation editor ──
+
+    /** What the form says right now: the sum of the typed targets, what remains of the pool and how far above it the sum is. A blank or invalid field counts as the current target. */
+    data class AllocLive(val allocatedCents: Long, val remainderCents: Long, val overCents: Long)
+
+    /**
+     * The targets to send for the typed values (`id -> text`): only the envelopes whose typed amount is valid AND differs from the current target; a blank field means unchanged.
+     * Null when a typed value is not an amount (negative, text, more than two decimals): nothing is sent then.
+     */
+    fun allocationTargets(rows: List<AllocationRow>, typed: Map<String, String>): List<Pair<String, Long>>? {
+        val out = ArrayList<Pair<String, Long>>()
+        for (r in rows) {
+            val t = typed[r.id].orEmpty().trim()
+            if (t.isEmpty()) continue
+            val c = parseCents(t) ?: return null
+            if (c != r.targetCents) out += r.id to c
+        }
+        return out
+    }
+
+    fun allocationLive(a: MonthAllocation, typed: Map<String, String>): AllocLive? {
+        val pool = a.poolCents ?: return null
+        val sum = a.flexible.sumOf { r -> typed[r.id].orEmpty().trim().takeIf { it.isNotEmpty() }?.let(::parseCents) ?: r.targetCents }
+        return AllocLive(sum, pool - sum, maxOf(0L, sum - pool))
+    }
+
+    /** Whole cents as the text of a field: 12050 is `120.50`, 12000 is `120`. */
+    fun centsText(c: Long): String = if (c % 100L == 0L) (c / 100).toString() else "${c / 100}.${(c % 100).toString().padStart(2, '0')}"
+
+    /** The suggested split as field texts. It only fills the form: nothing is saved until the person reviews and confirms. */
+    fun suggestedFill(a: MonthAllocation): Map<String, String> = if (!a.hasSuggestion()) emptyMap() else a.flexible.mapNotNull { r -> r.suggestedCents?.let { r.id to centsText(it) } }.toMap()
+
+    // ── CF9: the report ──
+
+    /** «May 26» from `2026-05`; the input unchanged when it is not a month. */
+    fun reportMonthLabel(month: String, months: List<String>): String {
+        if (month.length != 7 || month[4] != '-' || months.size != 12) return month
+        val m = month.substring(5, 7).toIntOrNull() ?: return month
+        if (m !in 1..12) return month
+        return months[m - 1] + " " + month.substring(2, 4)
+    }
+
+    /** What went out (bills and spending) as a share of what came in, 0..1 for the bar; null with no income. */
+    fun outShare(inCents: Long, outCents: Long): Float? = if (inCents <= 0) null else (outCents.toFloat() / inCents).coerceIn(0f, 1f)
+
     // ── what an edit says, in the person's language ──
 
     /** [kind] names the headline string (`bg_h_<kind>`); [subject] is the account, bill, cost or goal it is about; [amountCents] and [roles] fill the sentence when there is one. */
@@ -164,6 +211,13 @@ internal object BudgetMath {
             is CashflowEdit.ReserveSet -> EditSummary("reserve_" + edit.action, cost(edit.sid))
             is CashflowEdit.EarmarkSet -> EditSummary(if (edit.amountCents == 0L) "earmark_clear" else "earmark_set", cost(edit.sid), edit.amountCents)
             is CashflowEdit.GoalContributionSet -> EditSummary(if (edit.amountCents == 0L) "goal_clear" else "goal_set", spend?.lines?.g?.firstOrNull { it.id == edit.goal }?.name.orEmpty(), edit.amountCents)
+            is CashflowEdit.AllocationSet -> {
+                val a = (ui.allocation as? FinanceLoad.Ready)?.data
+                val changed = edit.targets.toMap()
+                val total = a?.flexible?.sumOf { changed[it.id] ?: it.targetCents }
+                EditSummary("alloc_set", edit.targets.size.toString(), total)
+            }
+            is CashflowEdit.AllocationReduce -> EditSummary("alloc_reduce", "", (ui.allocation as? FinanceLoad.Ready)?.data?.overCents)
             is CashflowEdit.DebtTermsSet ->
                 if (edit.action == "close") EditSummary("debt_close", spend?.lines?.d?.firstOrNull { it.id == edit.id }?.label.orEmpty())
                 else EditSummary("debt_set", edit.label, edit.minPaymentCents)

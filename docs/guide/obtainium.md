@@ -82,7 +82,7 @@ data is lost unless the server holds it).
 
 ## Verify a download
 
-Each release has `SHA256SUMS`: compare it with `sha256sum eri-chat-<version>.apk`. All nine apps are signed with the
+Each release has `SHA256SUMS`: compare it with `sha256sum eri-chat-<version>.apk`. From the release after this change each APK also carries a signed build attestation: `gh attestation verify eri-chat-<version>.apk --repo enricof64/eri` proves it was built by the release workflow (checksums alone only catch corruption). All nine apps are signed with the
 same release certificate; `apksigner verify --print-certs <apk>` must show the same SHA-256 certificate digest for
 each. The release workflow can pin that digest in the repository, but this repository does not publish the value:
 trust the one you saw on your first install and treat a change as a reason to stop.
