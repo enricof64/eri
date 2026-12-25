@@ -1804,3 +1804,55 @@ fn a_reported_link_is_held_audited_notified_and_released_by_its_owner() {
     );
     assert_eq!(st, 409);
 }
+
+// ---- the sharer's name on the public page --------------------------------------------------------------------------------------
+
+#[test]
+fn the_manifest_carries_the_sharers_first_name_unless_it_is_switched_off() {
+    // the sign-in name is a plain first name: capitalised
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label.as_deref(), Some("Alice"));
+    // a link can ask for no name
+    let id = create(&s, &s.alice, &[docs], json!({"show_name": false})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label, None);
+    // a configured display name wins
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SHARER_NAMES", r#"{"alice":"Alice B."}"#),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        manifest_of(&s, &id).sharer_label.as_deref(),
+        Some("Alice B.")
+    );
+    // the installation can switch it off for everybody (the page then keeps its neutral title)
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SHOW_SHARER_NAME", "0"),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(manifest_of(&s, &id).sharer_label, None);
+    // a bad setting stops the server rather than being guessed
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_SHARER_NAMES", "[1]")][..]).is_err());
+    assert!(
+        Config::from_source(&[("ERI_FILES_SHARE_SHARER_NAMES", "{\"a\":\"x\\u0007\"}")][..])
+            .is_err()
+    );
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_SHOW_SHARER_NAME", "maybe")][..]).is_err());
+}
