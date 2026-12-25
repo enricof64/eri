@@ -7,14 +7,14 @@
 import { assist } from './chat/client.js';
 import { escHtml, toast } from './ui.js';
 import { t } from './i18n.js';
-import { resetAssistantName } from './assistant.js';
+import { resetAssistantName, isolateName } from './assistant.js';
 import * as M from './assistant-name-model.js';
 
 let seq = 0;
 
 const errText = reason => t(M.reasonKey(reason), { max: M.MAX_LEN });
 /** The greeting a chat opens with: the same string the empty conversation shows. */
-const hello = name => t('tab.chat.hello', { name: M.isolate(name) });
+const hello = name => t('tab.chat.hello', { name: isolateName(name) });
 
 /**
  * Fill `host` with the form. `mode`: 'onboarding' (skip button, re-introduction line) | 'settings' (reset button).
@@ -75,7 +75,7 @@ export async function mountAssistantName(host, { mode = 'settings', me, onChange
       name = next ? M.currentName(next) : (value || M.DEFAULT_NAME);
       source = next && next.assistant_name_source ? M.sourceOf(next) : (value ? 'user' : 'default');
       // the assistant presents itself under the new name at once
-      intro = value ? `${hello(name)} ${t('assistantname.saved', { assistantName: M.isolate(name) })}` : t('assistantname.reset_done', { assistantName: M.isolate(name) });
+      intro = value ? `${hello(name)} ${t('assistantname.saved', { assistantName: isolateName(name) })}` : t('assistantname.reset_done', { assistantName: isolateName(name) });
       if (mode === 'settings') toast(intro);
       onChange?.({ name, source, skipped: false });
     } catch (e) {

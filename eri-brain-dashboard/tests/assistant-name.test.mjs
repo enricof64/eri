@@ -35,9 +35,11 @@ test('length counts characters, not UTF-16 units', () => {
 
 test('server rejections map to a message; unknown things get the generic one', () => {
   assert.equal(M.reasonFromError({ status: 422, code: 'assistant_name.reserved' }), 'reserved');
-  assert.equal(M.reasonFromError({ status: 422, code: 'assistant_name_too_long' }), 'too_long');
-  assert.equal(M.reasonFromError({ status: 422, code: 'assistant_name.charset' }), 'charset');
-  assert.equal(M.reasonFromError({ status: 422, code: 'weird' }), 'invalid');
+  assert.equal(M.reasonFromError({ status: 422, code: 'assistant_name.too_long' }), 'too_long');
+  assert.equal(M.reasonFromError({ status: 422, code: 'assistant_name.invalid_chars' }), 'charset');
+  for (const [c, r] of [['empty', 'empty'], ['no_letter', 'no_letter'], ['invalid_type', 'invalid'], ['weird', 'invalid']]) {
+    assert.equal(M.reasonFromError({ status: 422, code: `assistant_name.${c}` }), r, c);
+  }
   assert.equal(M.reasonFromError({ status: 404, code: '' }), 'unavailable');
   assert.equal(M.reasonFromError({ status: 502, code: 'unavailable' }), 'generic');
   assert.equal(M.reasonFromError(null), 'generic');
@@ -55,10 +57,6 @@ test('feature check and resolution of the current name', () => {
   assert.equal(M.sourceOf({ assistant_name_source: 'x' }), 'default');
   assert.deepEqual(M.putBody('Luna'), { name: 'Luna' });
   assert.deepEqual(M.putBody(null), { name: null });
-});
-
-test('the name is bidi-isolated for rendering', () => {
-  assert.equal(M.isolate('Nova'), '⁨Nova⁩');
 });
 
 test('IT and EN strings exist for every key the form uses, with the same placeholders', () => {

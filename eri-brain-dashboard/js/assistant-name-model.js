@@ -8,9 +8,11 @@
  * the round trip; the reserved-name list lives on the server only, so it cannot drift: the server's answer
  * is mapped to a message by `errorKey`.
  *
- * The name is untrusted text: render it with `isolate()` (bidi isolation) and escape it for HTML as always.
+ * The name is untrusted text: render it with `isolateName()` of ./assistant.js (the one bidi isolator) and escape it for HTML as always.
  */
-export const DEFAULT_NAME = 'ERI';
+import { DEFAULT_ASSISTANT_NAME } from './assistant.js';
+
+export const DEFAULT_NAME = DEFAULT_ASSISTANT_NAME;
 export const MAX_LEN = 24;
 
 const CHARSET = /^[\p{L}\p{M}\p{N} '’-]+$/u;
@@ -35,18 +37,17 @@ export function reasonKey(reason) {
   return `assistantname.err.${known.includes(reason) ? reason : 'generic'}`;
 }
 
-/** Maps a failed PUT (an AssistError: `status`, `code`) to a reason understood by `reasonKey`. */
+/**
+ * Maps a failed PUT (an AssistError: `status`, `code`) to a reason understood by `reasonKey`. The server
+ * answers 422 with `assistant_name.<invalid_chars|too_long|no_letter|reserved|empty|invalid_type>`.
+ */
 export function reasonFromError(err) {
   const status = Number(err && err.status);
   const code = String((err && err.code) || '').toLowerCase();
   if (status === 404 || status === 405 || status === 501) return 'unavailable';
   if (status === 422 || status === 400) {
-    if (/reserved/.test(code)) return 'reserved';
-    if (/long|length|max/.test(code)) return 'too_long';
-    if (/empty|blank|required/.test(code)) return 'empty';
-    if (/letter/.test(code)) return 'no_letter';
-    if (/char|format|pattern/.test(code)) return 'charset';
-    return 'invalid';
+    const why = code.replace(/^assistant_name[._]/, '');
+    return { invalid_chars: 'charset', too_long: 'too_long', no_letter: 'no_letter', reserved: 'reserved', empty: 'empty' }[why] || 'invalid';
   }
   return 'generic';
 }
@@ -62,6 +63,3 @@ export const currentName = me => String((me && me.assistant_name) || '').trim() 
 
 /** The PUT body: a name, or null to go back to the instance default. */
 export const putBody = name => ({ name: name == null ? null : name });
-
-/** First/Last Strong Isolate: a name in another script cannot reorder the text around it. */
-export const isolate = name => `⁨${name}⁩`;
