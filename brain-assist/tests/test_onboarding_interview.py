@@ -193,6 +193,21 @@ def test_start_opens_with_the_transparency_text_and_the_first_question(client, b
     assert brain_fake["state_calls"].count(("PUT", "erin")) == 1
 
 
+def test_the_opening_introduces_the_assistant_by_the_persons_own_name(client, brain_fake, monkeypatch):
+    from assist import assistant_identity
+    monkeypatch.setattr(assistant_identity, "name_for", lambda person=None: "Luna")
+    d = start(client)
+    assert "I am Luna" in d["opening"] and "ERI" not in d["opening"] and "{assistant}" not in d["opening"]
+
+
+def test_the_default_name_keeps_the_opening_and_a_name_is_never_formatted_again():
+    from assist import assistant_identity
+    for lang in ("en", "it"):
+        assert "ERI" in assistant_identity.fill(bank.OPENING[lang], "ERI")
+        out = assistant_identity.fill(bank.OPENING[lang], "{0}")
+        assert "{0}" in out and "{assistant}" not in out
+
+
 def test_the_whole_interview_writes_only_what_the_person_confirmed(client, brain_fake, fake):
     start(client, lang="it")
     # block 1: q1 (known name? no: registry has one for erin -> asks the language only)

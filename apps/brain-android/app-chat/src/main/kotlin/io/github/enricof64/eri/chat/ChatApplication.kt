@@ -256,3 +256,6 @@ class ChatApplication : Application() {
 }
 
 val Context.chatContainer: ChatContainer get() = (applicationContext as ChatApplication).container
+
+/** The container when this really is ERI Chat's application (a unit test or a preview runs with a plain one). */
+val Context.chatContainerOrNull: ChatContainer? get() = (applicationContext as? ChatApplication)?.container

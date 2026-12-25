@@ -17,6 +17,7 @@ pages assume you have read it.
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
 | [eri-finance-app.md](eri-finance-app.md) | work on the ERI Finance mobile app: modules, demo mode, privacy, roadmap tied to the server slices |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
+| [wiki-in-files.md](wiki-in-files.md) | move a wiki into ERI Files (per-wiki store record, the move tool and its rollback) and share it |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
 | [ui-parity-web-vs-app.md](ui-parity-web-vs-app.md) | see what the web chat and agent screens have that the apps lack (and the reverse), with priorities |
 | [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
@@ -24,6 +25,7 @@ pages assume you have read it.
 | [manual-device-checklist.md](manual-device-checklist.md) | run the 15 by-hand checks on real devices after a release (30 minutes; also for contributors) |
 | [ci-for-humans.md](ci-for-humans.md) | read the whole CI flow in ten lines and a red run in a minute |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
+| [smoke-test.md](smoke-test.md) | `scripts/smoke-files-share-search.sh`: Files, the share gateway and search as containers, upload to release |
 | [ci.md](ci.md) | main built from two green PRs can still be red: the post-merge guard, merge queue and up-to-date options |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [brain-assist-split.md](brain-assist-split.md) | plan to split brain-assist by area, with the measured boundaries and what stage 1 (import cycle) did |

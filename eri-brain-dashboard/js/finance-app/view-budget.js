@@ -168,7 +168,7 @@ export const flows = {
     const basis = data.spendable.ok && data.spendable.ok.basis ? `<p class="fa-basis">${escHtml(data.spendable.ok.basis)}</p>` : '';
     const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;
     return `${String(tabsHtml(h, 'month', m && m.asOf))}${String(msg)}<div class="fa-grid-ov">${String(monthCardHtml(h, m, data.spendable))}${String(untilCardHtml(h, m, data.spendable))}` +
-      `${alloc ? allocationCardHtml(h, alloc, data.alloc) : splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}${m && data.spendable.ok ? goalsCardHtml(h, m) : ''}` +
+      `${alloc ? allocationCardHtml(h, alloc, data.alloc, m && m.month ? m.month.lines : []) : splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}${m && data.spendable.ok ? goalsCardHtml(h, m) : ''}` +
       `${data.report && !(data.report.error === 'disabled' || data.report.error === 'not_found' || data.report.error === 'unavailable') ? reportCardHtml(h, reportModel(data.report.ok), data.report, ctx, data.reportMonths || 12) : ''}</div>${basis}`;
   },
 

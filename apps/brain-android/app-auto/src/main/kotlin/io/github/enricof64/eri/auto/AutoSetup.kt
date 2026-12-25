@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.auto
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -72,7 +73,7 @@ fun AutoSetupSection(serverUrl: String, onSignOut: () -> Unit, modifier: Modifie
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
+        Text(stringResource(R.string.setup_intro, context.autoContainer.profiles.assistantSentenceName()), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
         Text(stringResource(R.string.setup_signed_in, serverUrl), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
         // will Android Auto list the app? (installed by Google Play?)
         AutoInstallCard()
@@ -82,7 +83,7 @@ fun AutoSetupSection(serverUrl: String, onSignOut: () -> Unit, modifier: Modifie
         } else {
             Text(stringResource(R.string.setup_all_ok), style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1)
         }
-        PermissionRow(stringResource(R.string.perm_mic), stringResource(R.string.perm_mic_why), mic) {
+        PermissionRow(stringResource(R.string.perm_mic), stringResource(R.string.perm_mic_why, context.autoContainer.profiles.assistantSentenceName()), mic) {
             ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
         }
         AutoSetup.PERMISSIONS.forEach { p ->

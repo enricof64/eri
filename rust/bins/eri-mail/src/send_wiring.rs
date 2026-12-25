@@ -28,7 +28,25 @@ impl Directory for FileDirectory {
     }
 }
 
-fn load(text: &str) -> Result<FileDirectory, String> {
+fn is_loopback_host(h: &str) -> bool {
+    h == "localhost"
+        || h.parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// 64 hex characters (ASCII only: a slice of a multi-byte string would panic).
+fn parse_hex_key(text: &str) -> Result<Vec<u8>, String> {
+    let t = text.trim();
+    if t.len() != 64 || !t.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("the send key file must hold 64 hex characters".to_string());
+    }
+    (0..32)
+        .map(|i| u8::from_str_radix(&t[2 * i..2 * i + 2], 16))
+        .collect::<Result<_, _>>()
+        .map_err(|_| "the send key file must hold 64 hex characters".to_string())
+}
+
+fn load(text: &str, env: &(impl eri_config::Source + ?Sized)) -> Result<FileDirectory, String> {
     let v: Value = serde_json::from_str(text)
         .map_err(|_| "the send mailboxes file is not JSON".to_string())?;
     let mut out = HashMap::new();
@@ -48,7 +66,19 @@ fn load(text: &str) -> Result<FileDirectory, String> {
                     .unwrap_or("")
                     .to_string()
             };
-            let pass = std::env::var(sv("pass_env")).unwrap_or_default();
+            // a named variable that is unset or empty is a configuration error, never an AUTH PLAIN with an empty password
+            let pass = if sv("user").is_empty() {
+                String::new()
+            } else {
+                match eri_config::get(env, &sv("pass_env")) {
+                    Some(p) => p,
+                    None => {
+                        return Err(
+                            "an smtp block names a pass_env that is unset or empty".to_string()
+                        );
+                    }
+                }
+            };
             let tls = match sv("tls").as_str() {
                 "implicit" => Tls::Implicit,
                 "plain" => Tls::Plain,
@@ -62,6 +92,14 @@ fn load(text: &str) -> Result<FileDirectory, String> {
                     pass,
                 }
             };
+            let insecure_plain = smtp
+                .get("insecure_plain")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            // plain text is for a loopback link only: the flag alone does not make another host safe
+            if tls == Tls::Plain && (!insecure_plain || !is_loopback_host(&sv("host"))) {
+                return Err("tls `plain` needs insecure_plain and a loopback host".to_string());
+            }
             let cfg = SmtpConfig {
                 host: sv("host"),
                 port: smtp.get("port").and_then(Value::as_u64).unwrap_or(587) as u16,
@@ -69,10 +107,7 @@ fn load(text: &str) -> Result<FileDirectory, String> {
                 auth,
                 helo: "eri-mail".into(),
                 timeout: Duration::from_secs(30),
-                insecure_plain: smtp
-                    .get("insecure_plain")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
+                insecure_plain,
             };
             out.insert(
                 (person.clone(), name.clone()),
@@ -102,7 +137,7 @@ fn load(text: &str) -> Result<FileDirectory, String> {
 }
 
 /// `Ok(None)` when sending is not configured at all.
-pub fn build(env: &eri_config::Env) -> Result<Option<Arc<Engine>>, String> {
+pub fn build(env: &(impl eri_config::Source + ?Sized)) -> Result<Option<Arc<Engine>>, String> {
     let Some(dir) = eri_config::get(env, "ERI_MAIL_SEND_DIR") else {
         return Ok(None);
     };
@@ -110,10 +145,7 @@ pub fn build(env: &eri_config::Env) -> Result<Option<Arc<Engine>>, String> {
         eri_config::require(env, "ERI_MAIL_SEND_KEY_FILE").map_err(|e| e.to_string())?,
     )
     .map_err(|_| "the send key file cannot be read".to_string())?;
-    let key: Vec<u8> = (0..key_hex.trim().len() / 2)
-        .map(|i| u8::from_str_radix(&key_hex.trim()[2 * i..2 * i + 2], 16))
-        .collect::<Result<_, _>>()
-        .map_err(|_| "the send key file must hold 64 hex characters".to_string())?;
+    let key = parse_hex_key(&key_hex)?;
     let boxes = std::fs::read_to_string(
         eri_config::require(env, "ERI_MAIL_SEND_MAILBOXES_FILE").map_err(|e| e.to_string())?,
     )
@@ -125,7 +157,7 @@ pub fn build(env: &eri_config::Env) -> Result<Option<Arc<Engine>>, String> {
     };
     let out = Outbox::open(&std::path::Path::new(&dir).join("outbox.db"), &key)
         .map_err(|e| e.to_string())?;
-    let dir: Arc<dyn Directory> = Arc::new(load(&boxes)?);
+    let dir: Arc<dyn Directory> = Arc::new(load(&boxes, env)?);
     Ok(Some(Arc::new(Engine::new(
         out,
         dir,
@@ -133,4 +165,41 @@ pub fn build(env: &eri_config::Env) -> Result<Option<Arc<Engine>>, String> {
         Config::new(&key),
         mode,
     ))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const NOENV: [(&str, &str); 0] = [];
+
+    #[test]
+    fn the_key_parser_never_panics_and_wants_exactly_64_hex() {
+        assert!(parse_hex_key(&"ab".repeat(32)).is_ok());
+        assert!(parse_hex_key(&format!("{}\n", "0f".repeat(32))).is_ok());
+        assert!(parse_hex_key("").is_err());
+        assert!(parse_hex_key(&"ab".repeat(31)).is_err());
+        assert!(
+            parse_hex_key(&"é".repeat(32)).is_err(),
+            "multi-byte text is refused, not sliced"
+        );
+        assert!(parse_hex_key(&"zz".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn plain_smtp_is_for_loopback_only() {
+        let boxes = |host: &str, ins: bool| {
+            format!(
+                r#"{{"ada":{{"m1":{{"address":"ada@example.test","smtp":{{"host":"{host}","tls":"plain","insecure_plain":{ins}}}}}}}}}"#
+            )
+        };
+        assert!(load(&boxes("127.0.0.1", true), &NOENV).is_ok());
+        assert!(load(&boxes("127.0.0.1", false), &NOENV).is_err());
+        assert!(load(&boxes("mail.example.test", true), &NOENV).is_err());
+    }
+
+    #[test]
+    fn a_missing_password_variable_is_an_error() {
+        let t = r#"{"ada":{"m1":{"address":"ada@example.test","smtp":{"host":"smtp.example.test","user":"ada","pass_env":"ERI_MAIL_TEST_NO_SUCH_VAR"}}}}"#;
+        assert!(load(t, &NOENV).is_err());
+    }
 }

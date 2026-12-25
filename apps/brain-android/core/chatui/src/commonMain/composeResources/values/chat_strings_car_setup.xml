@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="car_install_not_play">Android Auto hides ERI Chat: it was installed by «%1$s», not by Google Play, and «Unknown sources» does not cover template car apps. Reinstall it with Obtainium using Shizuku and «Set Google Play as the installation source».</string>
-    <string name="car_install_play">ERI Chat shows up in the car's launcher: open it from there and tap «Parla con ERI». The steering-wheel voice button stays with Gemini.</string>
+    <string name="car_install_play">ERI Chat shows up in the car's launcher: open it from there and tap «Talk to %1$s». The steering-wheel voice button stays with Gemini.</string>
     <string name="car_install_title">Android Auto</string>
     <string name="car_install_unknown">unknown</string>
     <string name="car_setup_all_ok">All on: ERI in the car can do everything.</string>
     <string name="car_setup_enable">Enable</string>
     <string name="car_setup_enable_all">Enable ERI in the car</string>
     <string name="car_setup_home">Home</string>
-    <string name="car_setup_limits">In the car ERI never shows long texts: she says them. She cannot reply on WhatsApp or open apps on the phone yet; alarms are set from the phone.</string>
+    <string name="car_setup_limits">In the car %1$s never shows long texts: it says them. It cannot reply on WhatsApp or open apps on the phone yet; alarms are set from the phone.</string>
     <string name="car_setup_mic">Microphone</string>
-    <string name="car_setup_mic_why">To talk to ERI through the car's microphone.</string>
+    <string name="car_setup_mic_why">To talk to %1$s through the car's microphone.</string>
     <string name="car_setup_on">On</string>
     <string name="car_setup_places">Home and work</string>
     <string name="car_setup_places_why">For «take me home». The addresses stay on this phone.</string>

@@ -24,3 +24,6 @@ rust/bins/eri-docker-proxy/compose.shadow-live.yml | image-floating | eri\}/[\w-
 # Opt-in build arg, empty by default: the operator chooses the packages (and
 # the Dockerfile comment shows them pinned). Nothing floats in the published image.
 eri-brain-ingest/Dockerfile | pip-variable | INGEST_EXTRAS | opt-in copyleft extras chosen at build time by the operator; empty in published images
+
+# Throwaway smoke stack: the image is built on the spot and tagged with a random per-run suffix (never pulled, never published).
+scripts/smoke/docker-compose.yml | image-floating | tmp-eri-smoke-bin:\$\{SMOKE_RAND\} | own image built locally for one smoke run, tag = per-run random suffix; removed on exit
