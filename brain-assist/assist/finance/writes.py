@@ -426,7 +426,7 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # items, reserves, earmarks, goal contribution, debt terms). Screens only for now: the agent has no tool for them, so they are not in PLAN_OPS (the card
 # executor and the agent tools keep their list). The finance service validates each one again and gates it on the cash-flow flags and the person's switch.
 CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
-                "earmark_set", "goal_contribution_set", "debt_terms_set")
+                "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce")
 SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # SPEC 922.8: the approved writes of the assets («Beni») layer, `native/assets/{prepare,write}` on the finance service. The agent proposes the
 # first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.

@@ -49,6 +49,8 @@ const ALLOWED = {
   'cashflow/roles': [],
   'cashflow/transfers': [],
   'cashflow/period': [],
+  'cashflow/allocation': ['month'],    // CF8: the Allocation of the spendable month
+  'cashflow/report': ['months'],       // CF9: the monthly report and the best month
   'native/plan/setting': [],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
