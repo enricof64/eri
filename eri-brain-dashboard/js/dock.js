@@ -28,7 +28,7 @@
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { escHtml, icon, orb, setEriMode, eriMode } from './ui.js';
 import { t, lang as UI_LANG } from './i18n.js';
-import { assistantName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
+import { assistantName, isolateName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 
 // The system prompt names the assistant with the name decided by the server (assistant.js).
 let NAME = DEFAULT_ASSISTANT_NAME;
@@ -153,7 +153,7 @@ function mountDock() {
     NAME = name;
     SYSTEM = dockSystemPrompt(name, UI_LANG);
     const b = document.getElementById('dock-name');
-    if (b) b.textContent = name;
+    if (b) b.textContent = isolateName(name);
   });
   el.innerHTML = `
     <header class="dock-head">

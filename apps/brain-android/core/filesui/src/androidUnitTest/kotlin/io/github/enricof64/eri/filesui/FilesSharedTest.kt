@@ -67,7 +67,11 @@ class FilesSharedTest {
         assertTrue(rule.onAllNodesWithText("Private").fetchSemanticsNodes().isEmpty())
         // read only in the app: no "add" and no row menu
         assertTrue(rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("More actions").fetchSemanticsNodes().isEmpty())
+        // the row menu is for everyone (Info, Share), but a reader is offered no write action in it
+        rule.onAllNodesWithContentDescription("More actions")[0].performClick()
+        assertTrue(rule.onAllNodesWithText("Info").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Move to trash").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun aWriteGrantSaysTheAppReadsOnly() {

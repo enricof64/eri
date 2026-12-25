@@ -1316,10 +1316,50 @@ services:
       FINANCE_BROKER_JWKS: ${FINANCE_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}
       FINANCE_BROKER_AUDIENCE: ${FINANCE_BROKER_AUDIENCE:-http://finance-agent:8000}
       FINANCE_ALLOW_UNSIGNED_IDENTITY: ${FINANCE_ALLOW_UNSIGNED_IDENTITY:-}
+      # Empty = no numeric engine: the forecast has no bands and the tax estimate says it is unavailable. To use them start the
+      # `finance-engine` profile below and set this to http://127.0.0.1:8802 (docs/operate/finance-engine.md).
+      FINANCE_ENGINE_URL: ${FINANCE_ENGINE_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${FINANCE_SECRETS_DIR:-./secrets/finance}:/run/secrets/finance:ro
     # healthcheck: in the Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  finance-engine — the Rust numeric engine of ERI Finance (forecast bands, ERI Fiscale)
+  # ───────────────────────────────────────────────────────────────────────────
+  # NOT started by default and NOT needed unless FINANCE_ENGINE_URL is set on finance-agent: without it the cash forecast is the
+  # deterministic line (`bands: false`) and the tax estimate answers «not available». It shares the NETWORK NAMESPACE of finance-agent
+  # (`network_mode: service:`), so it listens on that container's 127.0.0.1 only (the server refuses any other address) and nothing else,
+  # on any network, can reach it. No port, no volume, no secret, no outgoing connection. The image is a static binary on `scratch`
+  # (user 10001) built by the Publish workflow (.github/images.json: eri-finance-engine).
+  #    docker compose --profile finance --profile finance-engine up -d finance-agent finance-engine
+  # Recreating finance-agent recreates the namespace: bring the sidecar up with it (same command). docs/operate/finance-engine.md
+  finance-engine:
+    logging: *default-logging
+    profiles: ["finance-engine"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-finance-engine:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-finance-engine-server/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    network_mode: "service:finance-agent"
+    depends_on:
+      - finance-agent
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: ${SB_FINANCE_ENGINE_MEM_LIMIT:-1g}
+    cpus: 4
+    pids_limit: 128
+    environment:
+      FINANCE_ENGINE_LISTEN: "127.0.0.1:8802"
+      FINANCE_ENGINE_THREADS: ${FINANCE_ENGINE_THREADS:-4}
+      FINANCE_ENGINE_CONCURRENCY: ${FINANCE_ENGINE_CONCURRENCY:-2}
+      FINANCE_ENGINE_TIMEOUT_SECS: ${FINANCE_ENGINE_TIMEOUT_SECS:-20}
+    # healthcheck: in the Dockerfile (`/eri-finance-engine --health`, no shell in the image).
 
   # ───────────────────────────────────────────────────────────────────────────
   #  health-agent — ERI Health: wristband, tests, medications, manual, triage

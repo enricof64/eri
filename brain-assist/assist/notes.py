@@ -43,7 +43,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Uplo
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import docstores, http, llm, notes_backend, notes_files, notes_internal, notes_providers, notes_push, trash, untrusted
+from . import assistant_identity, docstores, http, llm, notes_backend, notes_files, notes_internal, notes_providers, notes_push, trash, untrusted
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
@@ -635,14 +635,14 @@ def _eri_model() -> str:
     return (os.getenv("NOTES_ERI_MODEL") or "").strip() or settings().model_default
 
 
-def _eri_messages(req: EriIn) -> List[dict]:
+def _eri_messages(req: EriIn, person: Optional[str] = None) -> List[dict]:
     lang = _ERI_LANG.get((req.lang or default_lang()).strip().lower()[:2], "Italian")
     body = req.content.strip()
     cut = len(body) > ERI_INPUT_MAX
     if cut:
         body = body[:ERI_INPUT_MAX] + "\n[…]"
     note = (f"Title: {req.title.strip() or '(untitled)'}\n\n{body or '(empty note)'}")
-    system = ("You are ERI, the user's personal assistant, inside the notes app. "
+    system = (f"You are {assistant_identity.name_for(person)}, the user's personal assistant, inside the notes app. "
               f"Reply in {lang}, simply and directly. " + untrusted.PROMPT_RULE)
     user = (untrusted.wrap_untrusted("the user's note", note) + "\n\n" + _ERI_ASK[req.action]
             + (" The note is long: you only have its beginning." if cut else ""))
@@ -681,7 +681,7 @@ async def eri(req: EriIn, p: Principal = Depends(notes_backend.require_notes_pri
     APIs to act on the answer."""
     if not (req.title.strip() or req.content.strip()):
         raise ApiError(422, "notes.eri_empty", "the note is empty")
-    r = await llm.chat(_eri_messages(req), None, _eri_model(),
+    r = await llm.chat(_eri_messages(req, p.user_id), None, _eri_model(),
                        max_tokens=600 if req.action != "brief" else 300)
     text = str((r.get("message") or {}).get("content") or "").strip()
     log.info("notes.eri user=%s action=%s chars=%d ms=%s", p.user_id, req.action,

@@ -339,7 +339,7 @@ def _tombstone_layer() -> Layer:
             n += _run("DELETE FROM brain_space_members WHERE user_id = %s", (s,), False)
             n += _run("DELETE FROM brain_project_members WHERE user_id = %s", (s,), False)
             n += _run("UPDATE brain_users SET display_name = %s, emails = '{}', persona_prompt = NULL, "
-                      "active = false, is_admin = false WHERE user_id = %s", ("[erased]", s), False)
+                      "assistant_name = NULL, active = false, is_admin = false WHERE user_id = %s", ("[erased]", s), False)
             _run("INSERT INTO brain_settings(key, value) VALUES (%s, jsonb_build_object('erased', true, 'kind', %s::text)) "
                  "ON CONFLICT (key) DO UPDATE SET updated_at = now()", (ERASED_KEY + s, t.kind), False)
         return n

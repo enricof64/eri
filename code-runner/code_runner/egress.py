@@ -58,7 +58,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import activity as act
-from . import tokens
+from . import coding_scope, tokens
 from .config import read_secret
 
 log = logging.getLogger("code-runner.egress")
@@ -88,6 +88,9 @@ def cfg() -> Dict[str, Any]:
             "mcp": {"eri-brain": e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
                     "eri-coding": e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/")},
             "mcp_token": read_secret(e.get("CODE_MCP_TOKEN_FILE", "")),
+            "coding_scope": (e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower()
+                             if e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower() in coding_scope.MODES else "off"),
+            "brain_needs_claim": e.get("CODE_EGRESS_BRAIN_REQUIRES_CLAIM", "") in ("1", "true", "yes"),
             "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/"),
             "max_body": max_body_mb * 1024 * 1024,
             "max_image_bytes": max_image_mb * 1024 * 1024,
@@ -350,6 +353,9 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     if not claims.get("mcp"):
         STATS["denied"] += 1
         return _err(403, "egress.mcp", "this session may not use the MCP servers")
+    if server == "eri-brain" and conf["brain_needs_claim"] and not claims.get("brain"):
+        STATS["denied"] += 1
+        return _err(403, "egress.mcp_brain", "this session may not use the Brain MCP")
     base = conf["mcp"].get(server) or ""
     if not base or not conf["mcp_token"]:
         STATS["denied"] += 1
@@ -360,6 +366,16 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     raw = await request.body()
     if len(raw) > MCP_PROXY_MAX_BODY:
         return _err(413, "egress.too_big", "request too large")
+    if server == "eri-coding" and conf["coding_scope"] != "off" and request.method == "POST":
+        newraw, why = coding_scope.check(raw, coding_scope.scope_of(claims))
+        if why:
+            log.warning("coding-scope %s sid=%s %s", "DENY" if conf["coding_scope"] == "enforce" else "WOULD-DENY",
+                        re.sub(r"[^A-Za-z0-9_.\-]", "?", str(claims.get("sid") or ""))[:64], why)
+            if conf["coding_scope"] == "enforce":
+                STATS["denied"] += 1
+                return _err(403, "egress.mcp_scope", why)
+        elif newraw is not None and conf["coding_scope"] == "enforce":
+            raw = newraw
     url = f"{base}/{path}" if path else base
     if request.url.query:
         url += "?" + request.url.query

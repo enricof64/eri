@@ -13,10 +13,13 @@ import { routeHref } from './router.js';
 import { spendableModel, monthBar, envelopeSplit, regularityModel, REG_CLASSES } from './cash-model.js';
 import { amtHtml, cardHtml, barHtml, partMissingHtml } from './parts.js';
 import { messageHtml } from './states.js';
+import { layerOffHtml, offReason } from './layer-off.js';
 import { tableHtml } from './chart.js';
 import { loadCash, cashHtml, cashAfter } from './view-cash.js';
 import { settled, missingHtml, tabsHtml, field, toCents } from './cash-parts.js';
 import { planWrite } from './cash-write.js';
+import { allocationModel, reportModel } from './cash-model.js';
+import { allocationCardHtml, reportCardHtml, wireAlloc } from './view-alloc.js';
 
 const termLabel = (h, key) => h.t(`finance.cash.until.term.${key}`);
 
@@ -128,47 +131,61 @@ export function goalsCardHtml(h, m) {
 /* ═════════ the screen ═════════ */
 
 /** The reads of «Questo mese». Each one settles on its own: a part that fails does not take the others with it. */
-async function loadMonth({ client, signal }) {
-  const [spendable, envelopes, recurring, occurrences] = await Promise.all([
+async function loadMonth({ client, signal }, months = 12) {
+  const [spendable, envelopes, recurring, occurrences, alloc, report] = await Promise.all([
     settled(client.get('cashflow/spendable', {}, { signal })),
     settled(client.get('envelopes', {}, { signal })),
     settled(client.get('cashflow/recurring', {}, { signal })),
     settled(client.get('cashflow/occurrences', {}, { signal })),
+    settled(client.get('cashflow/allocation', {}, { signal })),         // CF8: answers 404 until the part and the envelopes are on: the old split card stays
+    settled(client.get('cashflow/report', { months }, { signal })),     // CF9
   ]);
-  return { spendable, envelopes, recurring, occurrences };
+  return { spendable, envelopes, recurring, occurrences, alloc, report, reportMonths: months };
 }
 
 export const flows = {
   async load(ctx) {
     const { client, route, prefs, signal, caps } = ctx;
     if (prefs.person === 'family') return { family: true };
-    if (caps.cashflow !== true) return { off: true };
+    if (caps.cashflow !== true) return { off: true, why: await offReason(ctx) };
     const tab = route.id === 'cash' ? 'cash' : 'month';
     if (tab === 'cash') return { tab, ...(await loadCash(ctx)) };
     const month = await loadMonth(ctx);
     // nothing at all answered with the layer's own "off" word: the zone is not turned on for this person
-    if (month.spendable.error === 'disabled' && month.recurring.error === 'disabled' && month.occurrences.error === 'disabled') return { off: true };
+    if (month.spendable.error === 'disabled' && month.recurring.error === 'disabled' && month.occurrences.error === 'disabled') return { off: true, why: await offReason(ctx) };
     return { tab, ...month, msg: null };
   },
 
   render(data, ctx) {
     const { h } = ctx;
     if (data.family) return messageHtml(h, { kind: 'info', title: h.t('finance.cash.family.title'), body: h.t('finance.cash.family.body') });
-    if (data.off) return messageHtml(h, { kind: 'empty', title: h.t('finance.cash.off.title'), body: h.t('finance.cash.off.body'), action: { href: h.href('legacy'), label: h.t('finance.app.open_legacy') } });
+    if (data.off) return layerOffHtml(h, data);
     if (data.tab === 'cash') return `${tabsHtml(h, 'cash', data.asOf)}${cashHtml(data, ctx)}`;
     const m = data.spendable.ok ? spendableModel(data.spendable.ok) : null;
     const split = data.envelopes.ok ? envelopeSplit(data.envelopes.ok, m && m.month) : null;
+    const alloc = data.alloc && data.alloc.ok ? allocationModel(data.alloc.ok) : null;
     const reg = data.recurring.ok ? regularityModel(data.recurring.ok, data.occurrences.ok) : null;
     const basis = data.spendable.ok && data.spendable.ok.basis ? `<p class="fa-basis">${escHtml(data.spendable.ok.basis)}</p>` : '';
     const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;
     return `${String(tabsHtml(h, 'month', m && m.asOf))}${String(msg)}<div class="fa-grid-ov">${String(monthCardHtml(h, m, data.spendable))}${String(untilCardHtml(h, m, data.spendable))}` +
-      `${splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}${m && data.spendable.ok ? goalsCardHtml(h, m) : ''}</div>${basis}`;
+      `${alloc ? allocationCardHtml(h, alloc, data.alloc) : splitCardHtml(h, split, data.envelopes)}${regularityCardHtml(h, reg, data.recurring)}${m && data.spendable.ok ? goalsCardHtml(h, m) : ''}` +
+      `${data.report && !(data.report.error === 'disabled' || data.report.error === 'not_found' || data.report.error === 'unavailable') ? reportCardHtml(h, reportModel(data.report.ok), data.report, ctx, data.reportMonths || 12) : ''}</div>${basis}`;
   },
 
   after(el, data, ctx) {
     if (data.off || data.family) return;
     if (data.tab === 'cash') { cashAfter(el, data, ctx); return; }
     const { h } = ctx;
+    wireAlloc(el, data, ctx, {
+      reload: async msg => { Object.assign(data, await loadMonth(ctx, data.reportMonths || 12), { msg }); ctx.rerender(); const head = ctx.main.querySelector('#fa-cash-alloc-h'); if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); } },
+    });
+    el.querySelectorAll('[data-report-months]').forEach(b => b.addEventListener('click', async () => {
+      const n = Number(b.dataset.reportMonths);
+      if (!n || n === data.reportMonths) return;
+      data.report = await settled(ctx.client.get('cashflow/report', { months: n }, { signal: ctx.signal }));
+      data.reportMonths = n;
+      ctx.rerender();
+    }));
     el.querySelectorAll('[data-cash-form="goal"]').forEach(form => form.addEventListener('submit', async e => {
       e.preventDefault();
       const c = toCents(field(form, 'amount'));
@@ -178,7 +195,7 @@ export const flows = {
       const live = el.querySelector('#fa-cash-msg'); if (live) live.textContent = h.t('finance.cash.msg.working');
       const res = await planWrite(ctx.client, 'goal_contribution_set', { goal: form.dataset.goal, amount_cents: c, kind });
       const msg = res.ok ? { kind: 'ok', key: 'finance.cash.msg.done' } : { kind: 'error', key: `finance.cash.msg.fail.${res.failure}` };
-      Object.assign(data, await loadMonth(ctx), { msg });
+      Object.assign(data, await loadMonth(ctx, data.reportMonths || 12), { msg });
       ctx.rerender();
       const head = ctx.main.querySelector('#fa-cash-gd-h'); if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
     }));

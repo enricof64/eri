@@ -4,16 +4,23 @@ package io.github.enricof64.eri.desktopfiles
 import java.util.Locale
 
 /** The words of the Mac shell around the shared screens (those are Compose resources, en + it). */
+/** The words of the two one-step setups (Downloads, Desktop). */
+class PresetTexts(
+    val useDownloads: String, val useDesktop: String, val downloadsAbout: String, val desktopAbout: String, val confirm: String,
+    val existing: String, val adoptNote: String, val where: String, val working: String, val done: String, val alreadyDone: String,
+    val chooseSpace: String, val close: String, val refusal: Map<PresetRefusal, String>,
+)
+
 class MacTexts(
     val title: String, val subtitle: String, val serverAddress: String, val filesAddress: String, val token: String,
     val connect: String, val demo: String, val notConfigured: String, val signOut: String, val leaveDemo: String,
-    val files: String, val folders: String,
+    val files: String, val folders: String, val filed: String,
     val foldersTitle: String, val foldersIntro: String, val noFolders: String, val addFolder: String, val space: String, val chooseFolder: String,
     val caFile: String, val needsDeviceToken: String,
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String,
+    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -21,7 +28,7 @@ class MacTexts(
         val ENGLISH = MacTexts(
             "ERI Files", "Your files on your own server, and the folders of this Mac kept in step with it.",
             "Server address", "Files address (only if it differs)", "Token", "Connect", "Try the demo with invented files",
-            "This account has no usable files address.", "Sign out", "Leave the demo", "Files", "Folders",
+            "This account has no usable files address.", "Sign out", "Leave the demo", "Files", "Folders", "Filed",
             "Folders on this Mac", "A folder here and a space on the server stay the same: what you save appears there, what is saved there appears here. Nothing is deleted on a guess.",
             "No folder is kept in step yet.", "Keep a folder in step", "Space", "Choose the folder",
             "Certificate authority file (PEM), only for a server with a private certificate",
@@ -37,12 +44,40 @@ class MacTexts(
             "Keep in step when the app is closed", "A login item of yours: it starts at login and runs eri-sync for this folder. Turn it off to stop it.",
             "Show in Finder", "The login item could not be changed.",
             "A plain http:// address is only allowed for this Mac itself. Use an https:// address, so the token does not cross the network in the clear.",
+            PresetTexts(
+                "Use my Downloads folder", "Use my Desktop",
+                "Your downloads are copied to ERI Files, one way: this Mac keeps its own files, nothing comes back from other devices, and deleting one here never deletes the copy on the server.",
+                "Your Desktop is copied to ERI Files, one way: nothing comes back and nothing is ever deleted on this Mac.",
+                "Set up", "Files already in the folder",
+                "They are uploaded the first time. A folder with many files takes a while, and the assistant sorts them slowly on purpose.",
+                "Goes to", "Setting up", "Done: the folder is kept in step now.", "This folder is already set up.",
+                "Which space is yours?", "Close",
+                mapOf(
+                    PresetRefusal.ENGINE_TOO_OLD to "This version of the sync engine cannot do that yet. Nothing was changed.",
+                    PresetRefusal.NOT_ALLOWED_TO_READ to "This Mac did not let the app read that folder. Allow it in System Settings, Privacy & Security, Files and Folders, then try again.",
+                    PresetRefusal.FOLDER_MISSING to "That folder does not exist on this Mac.",
+                    PresetRefusal.MANAGED_BY_SYSTEM_CLOUD to "This folder is already kept by the Mac's own cloud option. Two systems on one folder can lose files, so it was left alone. Turn that option off for the folder first.",
+                    PresetRefusal.NO_PERSONAL_SPACE to "Your own space could not be told from the others. Choose it.",
+                    PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Another folder kept in step already covers part of this one, or is inside it. Stop that one first.",
+                    PresetRefusal.SERVER to "The server could not be reached or refused. Nothing was changed.",
+                ),
+            ),
+            NoticeTexts(
+                "Filed for you", "What the filing assistant moved out of your folders, newest first. One tap puts a file back.",
+                "Nothing has been filed yet.", "The filing assistant is not turned on on this server.",
+                "This list needs your ERI sign-in (not a device token).", "The list could not be loaded. It is tried again in a moment.",
+                "Undo", "Put back", "You moved it yourself since: it was left where it is.", "This cannot be put back.", "It could not be put back. Nothing was changed.",
+                "Refresh", "a file", "Filed by ERI: %1 -> %2", "to",
+                mapOf("done" to "Done", "undone" to "Put back", "failed" to "Failed", "unknown" to "Checking", "planned" to "Under way"),
+                mapOf("rule" to "one of your rules", "habit" to "your habit", "name" to "its name", "content" to "its content"),
+                mapOf("mkdir" to "Folder made", "rename" to "Renamed", "move" to "Moved", "save" to "Saved", "copy_delete" to "Moved"),
+            ),
         )
 
         val ITALIAN = MacTexts(
             "ERI Files", "I tuoi file sul tuo server, e le cartelle di questo Mac tenute allineate.",
             "Indirizzo del server", "Indirizzo dei file (solo se diverso)", "Token", "Collega", "Prova la demo con file inventati",
-            "Questo account non ha un indirizzo dei file utilizzabile.", "Esci", "Esci dalla demo", "File", "Cartelle",
+            "Questo account non ha un indirizzo dei file utilizzabile.", "Esci", "Esci dalla demo", "File", "Cartelle", "Smistati",
             "Cartelle su questo Mac", "Una cartella qui e uno spazio sul server restano uguali: ciò che salvi compare di là, ciò che si salva di là compare qui. Niente si cancella a sentimento.",
             "Nessuna cartella è ancora allineata.", "Allinea una cartella", "Spazio", "Scegli la cartella",
             "File dell'autorità di certificazione (PEM), solo per un server con certificato privato",
@@ -58,6 +93,34 @@ class MacTexts(
             "Tieni allineata anche ad app chiusa", "Un elemento di login tuo: parte all'accesso ed esegue eri-sync per questa cartella. Spegnilo per fermarlo.",
             "Mostra nel Finder", "Non è stato possibile cambiare l'elemento di login.",
             "Un indirizzo http:// semplice è ammesso solo per questo Mac. Usa un indirizzo https://, così il token non viaggia in chiaro sulla rete.",
+            PresetTexts(
+                "Usa la mia cartella Download", "Usa la mia Scrivania",
+                "I tuoi download vengono copiati su ERI Files, in un solo senso: questo Mac tiene i suoi file, nulla arriva dagli altri dispositivi, e cancellarne uno qui non cancella la copia sul server.",
+                "La Scrivania viene copiata su ERI Files, in un solo senso: niente torna indietro e su questo Mac non si cancella mai nulla.",
+                "Attiva", "File già nella cartella",
+                "Vengono caricati la prima volta. Una cartella con molti file richiede tempo, e l'assistente li smista piano apposta.",
+                "Va in", "Configurazione in corso", "Fatto: la cartella ora resta allineata.", "Questa cartella è già configurata.",
+                "Qual è il tuo spazio?", "Chiudi",
+                mapOf(
+                    PresetRefusal.ENGINE_TOO_OLD to "Questa versione del motore di sincronizzazione non lo sa ancora fare. Non è stato cambiato nulla.",
+                    PresetRefusal.NOT_ALLOWED_TO_READ to "Il Mac non ha lasciato leggere quella cartella all'app. Consentilo in Impostazioni di Sistema, Privacy e sicurezza, File e cartelle, poi riprova.",
+                    PresetRefusal.FOLDER_MISSING to "Quella cartella non esiste su questo Mac.",
+                    PresetRefusal.MANAGED_BY_SYSTEM_CLOUD to "Questa cartella è già gestita dall'opzione cloud del Mac. Due sistemi sulla stessa cartella possono far perdere file, quindi è stata lasciata stare. Spegni prima quell'opzione per la cartella.",
+                    PresetRefusal.NO_PERSONAL_SPACE to "Non si capisce quale sia il tuo spazio fra gli altri. Sceglilo.",
+                    PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Un'altra cartella allineata ne copre già una parte, o è al suo interno. Ferma prima quella.",
+                    PresetRefusal.SERVER to "Il server non è raggiungibile o ha rifiutato. Non è stato cambiato nulla.",
+                ),
+            ),
+            NoticeTexts(
+                "Smistati per te", "Ciò che l'assistente ha spostato fuori dalle tue cartelle, dal più recente. Un tocco rimette a posto un file.",
+                "Non è stato ancora smistato nulla.", "L'assistente di archiviazione non è attivo su questo server.",
+                "Questo elenco richiede il tuo accesso ERI (non un token del dispositivo).", "Non è stato possibile caricare l'elenco. Si riprova fra poco.",
+                "Annulla", "Rimesso a posto", "Nel frattempo l'hai spostato tu: è rimasto dove sta.", "Questo non si può rimettere a posto.", "Non è stato possibile rimetterlo a posto. Non è cambiato nulla.",
+                "Aggiorna", "un file", "Archiviato da ERI: %1 -> %2", "in",
+                mapOf("done" to "Fatto", "undone" to "Rimesso a posto", "failed" to "Non riuscito", "unknown" to "In verifica", "planned" to "In corso"),
+                mapOf("rule" to "una tua regola", "habit" to "la tua abitudine", "name" to "il nome", "content" to "il contenuto"),
+                mapOf("mkdir" to "Cartella creata", "rename" to "Rinominato", "move" to "Spostato", "save" to "Salvato", "copy_delete" to "Spostato"),
+            ),
         )
     }
 }

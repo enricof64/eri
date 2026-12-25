@@ -37,8 +37,9 @@ const state = {
   ignored: new Set(),
   reserves: { 'a-insur': { on: true, earmark: 0 }, 'a-tax': { on: true, earmark: 190 }, 'i-garage': { on: true, earmark: 0 } },
   goalContribution: 150,
+  targets: null,                  // CF8: the month's envelope targets in cents, `null` until the first edit
   debtMin: 120,
-  setting: { cashflow_enabled: true, notify_trend: false, quiet_from: '21:00', quiet_to: '07:00', period_mode: 'auto', period_day: 27, min_runway_periods: 3, irregular_cap_bp: 1500, require_cards: false },
+  setting: { enabled: true, cashflow_enabled: true, notify_trend: false, quiet_from: '21:00', quiet_to: '07:00', period_mode: 'auto', period_day: 27, min_runway_periods: 3, irregular_cap_bp: 1500, require_cards: false },
 };
 
 function name(id) { const a = ACC.find(x => x.id === id); return a ? a.name : ''; }
@@ -76,11 +77,84 @@ export function cfSpendable() {
   };
 }
 
+const ENV_ROWS = [['food', 'Groceries', 18000, 7400], ['eat', 'Restaurants', 22500, 4800], ['move', 'Transport', 4000, 1200], ['gift', 'Gifts', 5000, 0], ['fun', 'Leisure', 6000, 2200], ['care', 'Health', 3000, 0], ['rest', 'Other', 2000, 900]];
+/** The month's targets in cents: the demo starts 500 above the pool so the banner of the Allocation can be tried. */
+const targetOf = (id, base) => (state.targets && Object.prototype.hasOwnProperty.call(state.targets, id) ? state.targets[id] : base);
+
 export function cfEnvelopes() {
-  const rows = [['food', 'Groceries', 18000, 7400], ['eat', 'Restaurants', 22500, 4800], ['move', 'Transport', 4000, 1200], ['gift', 'Gifts', 5000, 0], ['fun', 'Leisure', 6000, 2200], ['care', 'Health', 3000, 0], ['rest', 'Other', 2000, 900]];
+  const rows = ENV_ROWS.map(([id, n, t, sp]) => [id, n, targetOf(id, t), sp]);
   const flex = rows.reduce((a, r) => a + r[2], 0);
   return { month: TODAY.slice(0, 7), envelopes: rows.map(([id, n, t, s]) => ({ id, name: n, kind: 'flexible', target: t / 100, carried_in: 0, spent: s / 100, available: (t - s) / 100, pace: null, projected: null, rollover: 'none', category_ids: [] })),
     spendable: { spendable_month_cents: cfSpendable().month.spendable_month_cents, allocated_flexible_cents: flex, remainder_cents: cfSpendable().month.spendable_month_cents - flex, source: 'cashflow/spendable', estimate: true } };
+}
+
+/** Puts the Allocation targets back to the demo's starting values (tests, and a fresh visit). */
+export function cfResetAllocation() { state.targets = null; }
+
+/* ── CF8: the Allocation of the spendable month ─────────────────────────────────────────────────────── */
+const MEDIAN = { food: 17000, eat: 14000, move: 4200, gift: 3000, fun: 5000, care: 1500, rest: 1800 };
+
+/** The proportional reduction of the demo: the excess comes out of each envelope's room (target above what is spent), largest remainder, never below what is spent. */
+function reduceDemo(pool, rows) {
+  const held = rows.reduce((a, r) => a + r.target, 0);
+  const over = Math.max(0, held - pool);
+  const room = rows.map(r => Math.max(0, r.target - r.spent));
+  const roomSum = room.reduce((a, b) => a + b, 0);
+  if (!over || !roomSum) return { over, cut: 0, fits: over === 0, unfit: over, rows: rows.map(r => ({ id: r.id, target: r.target, next: r.target })) };
+  const cutTotal = Math.min(over, roomSum);
+  const raw = room.map(x => (x * cutTotal) / roomSum);
+  const cut = raw.map(Math.floor);
+  let left = cutTotal - cut.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - Math.floor(v), i]).sort((p, q) => q[0] - p[0] || p[1] - q[1]).forEach(([, i]) => { if (left > 0 && cut[i] < room[i]) { cut[i] += 1; left -= 1; } });
+  return { over, cut: cutTotal, fits: cutTotal >= over, unfit: over - cutTotal, rows: rows.map((r, i) => ({ id: r.id, target: r.target, next: r.target - cut[i] })) };
+}
+
+export function cfAllocation() {
+  const pool = cfSpendable().month.spendable_month_cents;
+  const rows = ENV_ROWS.map(([id, name, base, spent]) => ({ id, name, target: targetOf(id, base), spent }));
+  const held = rows.reduce((a, r) => a + r.target, 0);
+  const red = reduceDemo(pool, rows);
+  const med = rows.map(r => MEDIAN[r.id]);
+  const medSum = med.reduce((a, b) => a + b, 0);
+  const scale = medSum > pool ? pool / medSum : 1;
+  const out = {
+    capability: 'cashflow', unit: 'cents', estimate: true, month: TODAY.slice(0, 7), current: true, pool_cents: pool, allocated_cents: held,
+    flexible: rows.map((r, i) => ({ id: r.id, name: r.name, target_cents: r.target, spent_cents: r.spent, available_cents: r.target - r.spent, suggested_cents: Math.floor(med[i] * scale) })),
+    remainder_cents: pool - held, unassigned_cents: Math.max(0, pool - held), over_cents: red.over, banner: null, suggestion: { scaled: scale < 1, total_cents: med.reduce((a, b) => a + Math.floor(b * scale), 0), applied: false },
+    basis: 'The pool is your spendable month. Nothing changes without your approval.',
+  };
+  if (red.over > 0) {
+    out.banner = { text: 'demo', over_cents: red.over, choices: [
+      { kind: 'reduce_proportionally', operation: 'allocation_reduce', fits: red.fits, unfit_cents: red.unfit, preview: red.rows.filter(r => r.next !== r.target).map(r => ({ id: r.id, target_cents: r.target, new_cents: r.next })) },
+      { kind: 'edit_by_hand', operation: 'allocation_set' }] };
+  }
+  return out;
+}
+
+/* ── CF9: the monthly report and the best month ─────────────────────────────────────────────────────── */
+const REPORT_MONTHS = [['2026-01', 232000, 118000, 61000], ['2026-02', 232000, 119000, 58000], ['2026-03', 236000, 119000, 70000], ['2026-04', 232000, 120000, 52000], ['2026-05', 232000, 120000, 49000],
+  ['2026-06', 241000, 121000, 64000], ['2026-07', 232000, 121000, 88000], ['2026-08', 232000, 122000, 97000], ['2026-09', 236000, 122000, 55000], ['2026-10', 232000, 124000, 57000],
+  ['2026-11', 240000, 126000, 66000], ['2026-12', 128000, 66000, 31000]];
+const REPORT_SPLIT = [['food', 'Groceries', 0.34], ['eat', 'Restaurants', 0.2], ['move', 'Transport', 0.08], ['_uncategorised', 'uncategorised', 0.1], ['fun', 'Leisure', 0.16], ['rest', 'Other', 0.12]];
+
+export function cfReport(months = 12) {
+  const n = Math.max(1, Math.min(24, Number(months) || 12));
+  const all = REPORT_MONTHS.slice(-n).map(([month, inn, bills, spend], i) => {
+    const current = month === TODAY.slice(0, 7);
+    const full = !current && !(n >= 12 && i === 0);     // the first month of a long window is not covered entirely by the history
+    const parts = REPORT_SPLIT.map(([id, name, sh]) => ({ id, name, cents: Math.round((bills + spend) * sh / 100) * 100 })).sort((a, b) => (a.id === '_uncategorised' ? -1 : b.id === '_uncategorised' ? 1 : b.cents - a.cents));
+    return { month, full, current, in_cents: inn, bills_cents: bills, spending_cents: spend, kept_cents: inn - bills - spend, recurring_share_bp: inn > 0 ? Math.round(bills * 10000 / inn) : null,
+      set_aside_cents: current ? 11400 : null, by_envelope: parts };
+  });
+  const fulls = all.filter(m => m.full);
+  const best = fulls.reduce((b, m) => (!b || m.kept_cents >= b.kept_cents ? m : b), null);
+  const total = {};
+  for (const m of all) for (const p of m.by_envelope) total[p.id] = [p.name, (total[p.id] ? total[p.id][1] : 0) + p.cents];
+  const sum = Object.values(total).reduce((a, v) => a + v[1], 0);
+  const donut = Object.entries(total).sort((a, b) => (a[0] === '_uncategorised' ? -1 : b[0] === '_uncategorised' ? 1 : b[1][1] - a[1][1])).map(([id, v]) => ({ id, name: v[0], cents: v[1], share_bp: Math.round(v[1] * 10000 / sum) }));
+  return { capability: 'cashflow', unit: 'cents', estimate: false, as_of: TODAY, months: all, best_month: best ? { month: best.month, kept_cents: best.kept_cents } : null, donut: { total_cents: sum, parts: donut },
+    trend: { kept: all.map(m => ({ month: m.month, cents: m.kept_cents })), recurring_share: all.map(m => ({ month: m.month, bp: m.recurring_share_bp })) },
+    as_of_note: '', set_aside_note: 'the reserves\' set-aside is a plan, shown for the current month only; it is not in `kept`', basis: 'Your own movements on your personal-pool accounts.' };
 }
 
 /* ── CF6: the forecast: cents, p10/p50/p90 ──────────────────────────────────────────────────────────── */
@@ -214,6 +288,8 @@ export function cfGet(name_, params = {}) {
     case 'cashflow/transfers': return cfTransfers();
     case 'cashflow/period': return cfPeriod();
     case 'native/plan/setting': return cfSetting();
+    case 'cashflow/allocation': return cfAllocation();
+    case 'cashflow/report': return cfReport(params.months);
     case 'envelopes': return cfEnvelopes();
     default: return activityGet(name_);
   }
@@ -244,6 +320,21 @@ export function cfPlan(step, operation, args = {}) {
     case 'earmark_set': if (state.reserves[a.sid]) state.reserves[a.sid].earmark = Math.round((a.amount_cents || 0) / 100); return { ok: true, message: 'Done' };
     case 'goal_contribution_set': state.goalContribution = Math.round((a.amount_cents || 0) / 100); return { ok: true, message: 'Done' };
     case 'debt_terms_set': if (a.action !== 'close') state.debtMin = Math.round((a.min_payment_cents || 0) / 100); return { ok: true, message: 'Done' };
+    case 'allocation_set': {
+      const t = Array.isArray(a.targets) ? a.targets : [];
+      const known = new Set(ENV_ROWS.map(r => r[0]));
+      if (!t.length || t.some(x => !known.has(x.id) || !Number.isInteger(x.target_cents) || x.target_cents < 0)) throw fail(422, 'finance.invalid', 'bad targets');
+      state.targets = { ...(state.targets || {}) };
+      for (const x of t) state.targets[x.id] = x.target_cents;
+      return { ok: true, message: 'Done' };
+    }
+    case 'allocation_reduce': {
+      const al = cfAllocation();
+      if (!al.banner) throw fail(422, 'finance.invalid', 'it already fits');
+      state.targets = { ...(state.targets || {}) };
+      for (const r of al.banner.choices[0].preview) state.targets[r.id] = r.new_cents;
+      return { ok: true, message: 'Done' };
+    }
     default: {
       const r = activityPlan(operation, a);
       if (r) return r;
@@ -254,7 +345,7 @@ export function cfPlan(step, operation, args = {}) {
 
 /** PUT plan/setting on the demo state. */
 export function cfSettingPut(body) {
-  const ok = ['notify_trend', 'quiet_from', 'quiet_to', 'cashflow_enabled', 'period_mode', 'period_day', 'min_runway_periods', 'irregular_cap_bp'];
+  const ok = ['enabled', 'notify_trend', 'quiet_from', 'quiet_to', 'cashflow_enabled', 'period_mode', 'period_day', 'min_runway_periods', 'irregular_cap_bp'];
   for (const k of Object.keys(body || {})) if (!ok.includes(k)) throw fail(422, 'finance.invalid', 'unknown field');
   Object.assign(state.setting, body);
   return { ...state.setting };
