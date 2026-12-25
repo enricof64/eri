@@ -105,6 +105,16 @@ def test_lines_counts_keys_quoted_titles_max_five():
     assert agenda_work.lines([{**WORK["spaces"][1], "counts": {"assigned": 0, "in_review": 0}}]) == []
 
 
+def test_quarantined_external_text_is_a_count_in_the_digest_never_a_title():
+    sp = [{**WORK["spaces"][1], "quarantined": 2}]
+    got = agenda_work.lines(sp)
+    assert "Cliente: 2 segnalazioni esterne in quarantena da rivedere" in got and len(got) <= 5
+    # nothing else to say: the count alone still shows
+    only = agenda_work.lines([{"space": {"id": WS, "name": "Lavoro"}, "counts": {"assigned": 0, "in_review": 0},
+                               "quarantined": 3}])
+    assert only == ["Lavoro: 3 segnalazioni esterne in quarantena da rivedere"]
+
+
 def test_off_by_default_nothing_asked(client, fake, _env):
     fake.llm_reply("Buongiorno")
     u = client.post("/v1/internal/jobs/briefing", headers=H, json={"dry_run": True}).json()["users"]["erin"]

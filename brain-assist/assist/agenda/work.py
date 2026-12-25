@@ -58,11 +58,16 @@ def lines(work: List[Dict[str, Any]], max_lines: int = MAX_LINES) -> List[str]:
     `max_lines` lines in all."""
     out: List[str] = []
     items: List[str] = []
+    held: List[str] = []
     for s in work:
         c = s.get("counts") or {}
+        name = (s.get("space") or {}).get("name") or "Lavoro"
+        n_held = int(s.get("quarantined") or 0)
+        if n_held > 0:
+            # a COUNT only (0043): what strangers wrote on a synced tracker waits for the owner; no title, no text
+            held.append(f"{name}: {n_held} segnalazioni esterne in quarantena da rivedere")
         if not (c.get("assigned") or c.get("in_review")):
             continue
-        name = (s.get("space") or {}).get("name") or "Lavoro"
         head = f"{name}: {c.get('assigned', 0)} ticket assegnati a te"
         extra = []
         if c.get("urgent"):
@@ -80,8 +85,8 @@ def lines(work: List[Dict[str, Any]], max_lines: int = MAX_LINES) -> List[str]:
                 seen.add(t.get("id"))
                 tail = label.format(due=t.get("due") or "") if label else ""
                 items.append(f"{t.get('key')} {_title(t)}" + (f" — {tail}" if tail else ""))
-    room = max(0, max_lines - len(out))
-    return (out + items[:room])[:max_lines] if out else []
+    room = max(0, max_lines - len(out) - len(held))
+    return (out + items[:room] + held)[:max_lines] if (out or held) else []
 
 
 def task_items(work: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
