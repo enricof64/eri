@@ -112,7 +112,7 @@ private fun AskEriSection(app: TasksContainer, t: LocalTask, assistantName: Stri
     val ctx = LocalContext.current
     var missing by remember { mutableStateOf(false) }
     val needsSync = stringResource(R.string.ask_needs_sync)
-    Text(stringResource(R.string.ask_eri, assistantName), style = MaterialTheme.typography.labelLarge)
+    Text(stringResource(R.string.ask_eri, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName)), style = MaterialTheme.typography.labelLarge)
     val ref = t.ref
     val due = Dues.parse(t.fields.due, TimeZone.currentSystemDefault())
     val suffix = due?.let { stringResource(R.string.ask_due_suffix, dueText(it, systemToday())) }.orEmpty()

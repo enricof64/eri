@@ -252,7 +252,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
 | `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS`; takes `{"preset":"qwen4"}`; the levels it declares are the ones the apps show (SPEC §839) |
-| `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
+| `ASSISTANT_NAME` | no | (empty) | Default name of the assistant (instance setting, up to 24 characters: letters, digits, space, hyphen, apostrophe). Each person may choose their own (Settings, or `PUT /v1/me/assistant-name`); theirs wins, then this one, then `ERI` |
 
 ## Instance settings (dashboard: System, Instance)
 

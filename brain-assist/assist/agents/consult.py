@@ -483,7 +483,7 @@ def brief(question: str, context: str, recent: Sequence[str], n: int) -> str:
     parts: List[str] = []
     c = " ".join(str(context or "").split())
     if c:
-        parts.append("What ERI knows or already tried: " + c)
+        parts.append("What the main assistant knows or already tried: " + c)
     if recent:
         parts.append("The user's previous messages in the chat (oldest first): "
                      + " | ".join(f"«{r}»" for r in recent))
@@ -492,12 +492,12 @@ def brief(question: str, context: str, recent: Sequence[str], n: int) -> str:
         return q
     if len(extra) > n:
         extra = extra[:n - 1] + "…"
-    return f"{q}\n\n[Context from the conversation with ERI. {extra}]"
+    return f"{q}\n\n[Context from the conversation with the main assistant. {extra}]"
 
 
-SPECIALIST_NOTE = ("Your answer goes back to ERI, not to the person. Never copy personal details into queries "
+SPECIALIST_NOTE = ("Your answer goes back to the main assistant, not to the person. Never copy personal details into queries "
                    "to external services (web search, legal or tax databases): search with generic legal terms. "
-                   "The person is the one asking ERI: never name them in the third person (\"a copy for <name>\"); "
+                   "The person is the one asking the main assistant: never name them in the third person (\"a copy for <name>\"); "
                    "when you mean them, write \"you\" or \"the user\".")
 SPECIALIST_ASK = (" If a fact that changes your answer is missing and cannot be assumed, call ask_caller with ONE "
                   "short question and its reason, then stop (several questions are asked one at a time, never "
@@ -1133,7 +1133,7 @@ def _ask_text(name: str, cs: Any, q: str, why: str, queued: bool = False) -> str
 
 async def _return_question(ctx: ToolContext, call_id: str, name: str, main: Any, conv: Any, a: Dict[str, Any],
                            sub: Any, cs: Any, back: Dict[str, Any], request: str = "") -> str:
-    """The specialist asked a question back (SPEC §154.12): keep its session open and hand ERI the question,
+    """The specialist asked a question back (SPEC §154.12): keep its session open and hand the main assistant the question,
     fenced (it is the agent's text, data for ERI, never an instruction). A bundle of questions is split: the
     first goes now, the rest wait in the session (§154.13)."""
     q = _clip(back.get("question"), QUESTION_CHARS)
@@ -1266,12 +1266,12 @@ async def ask_caller_run(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return _err("`question` is required.", "consult.question")
     ctx.needs_input = {"question": qs[0], "why": _clip(args.get("why"), 300), "queue": qs[1:]}
     report(source="agents", results=0)
-    return "Question sent to the person through ERI. Stop now: their answer arrives as the next message."
+    return "Question sent to the person through the main assistant. Stop now: their answer arrives as the next message."
 
 
 ASK_TOOL = register(ServerTool(
     ASK_CALLER,
-    "Ask the person ONE question back, through ERI, when a fact that changes your answer is missing and cannot "
+    "Ask the person ONE question back, through the main assistant, when a fact that changes your answer is missing and cannot "
     "be assumed (e.g. the activity type, the year). ONE short question per call, with its reason in `why`: "
     "several questions in one call are split and put to the person one at a time. It ends your turn; your session "
     "stays open and the answer arrives as the next message: then go on from where you stopped. Never for what you "

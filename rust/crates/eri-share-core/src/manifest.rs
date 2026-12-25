@@ -13,6 +13,7 @@ pub const MAX_JSON: usize = 2 * 1024 * 1024;
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_NOTE: usize = 500;
 pub const MAX_TITLE: usize = 200;
+pub const MAX_SHARER: usize = 60;
 /// The longest TOTAL life of any bundle, whatever the producer (creation plus every extension). A producer or a gateway policy
 /// may set a lower one.
 pub const MAX_LIFE_SECS: i64 = 180 * 86400;
@@ -54,6 +55,10 @@ pub struct Manifest {
     pub mode: String,
     pub note: String,
     pub title: String,
+    /// The sharer's first name, shown as "<name> shared files with you". Absent when the owner switched it off or the name is unknown:
+    /// the page then keeps its neutral title. Plain text, bounded, no control or bidi characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharer_label: Option<String>,
     /// What the scan said: `clean`, or `unscanned` (the scanner did not answer or the file was too big). An infected file never
     /// makes a bundle. The page says so when it is `unscanned`.
     pub scan: String,
@@ -116,6 +121,11 @@ impl Manifest {
         }
         if !text_ok(&self.note, MAX_NOTE) || !text_ok(&self.title, MAX_TITLE) {
             return bad("bad note or title");
+        }
+        if let Some(n) = &self.sharer_label
+            && (n.trim().is_empty() || n.contains('\n') || !text_ok(n, MAX_SHARER))
+        {
+            return bad("bad sharer label");
         }
         if self.entries.is_empty() || self.entries.len() > MAX_ENTRIES {
             return bad("bad number of entries");
@@ -193,6 +203,7 @@ mod tests {
             mode: "download".into(),
             note: "hello".into(),
             title: "Meeting".into(),
+            sharer_label: None,
             scan: "clean".into(),
             entries: vec![Entry {
                 n: 0,

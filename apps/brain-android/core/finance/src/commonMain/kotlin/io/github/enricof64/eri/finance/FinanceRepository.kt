@@ -187,6 +187,9 @@ class FinanceRepository(
         else -> EditFailure.Other(reasonOf(e.failure), e.code)
     }
 
+    /** The source, for the writes that wait for a phone approval (FinanceConnections.kt). */
+    internal fun cardSource(): FinanceSource = source
+
     /** Forget every payload of this owner (sign-out, profile switch). */
     fun forgetAll() = cache.clear()
 
