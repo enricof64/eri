@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Egress MCP guard (audit 25/12, F1): read allowlist, runner-signed grants, method filter, volume cap, bound token.
 A fake MCP server and invented data only."""
+import asyncio
 import json
 import logging
 
@@ -234,8 +235,7 @@ def test_call_of_normalises_gateway_and_direct_forms():
     assert mcp_guard.args_hash('{"text": "t"}') == mcp_guard.args_hash({"text": "t"})
 
 
-@pytest.mark.asyncio
-async def test_runner_grant_reaches_the_proxy(env, monkeypatch):
+def test_runner_grant_reaches_the_proxy(env, monkeypatch):
     monkeypatch.setenv("CODE_MCP_GUARD", "enforce")
     monkeypatch.setenv("CODE_MCP_PROOF_KEY", PROOF)
     from code_runner import config
@@ -248,20 +248,21 @@ async def test_runner_grant_reaches_the_proxy(env, monkeypatch):
         got.append((req.content, req.headers["x-eri-sig"]))
         return httpx.Response(200, json={"ok": True})
     mcp_ctl.TRANSPORT = httpx.MockTransport(handler)
-    try:
+    async def drive():
         assert await mcp_ctl.grant(s, "s1.m1", Pol(), "eri-brain_add_memory", {"text": "t"})
         assert await mcp_ctl.revoke(s, "s1.m1")
         assert not await mcp_ctl.grant(s, "s1.m1", Pol(), "bash", {"command": "ls"})
+    try:
+        asyncio.run(drive())
     finally:
         mcp_ctl.TRANSPORT = None
     doc = mcp_guard.open_signed(PROOF, *got[0])
     assert doc["tool"] == "add_memory" and doc["sid"] == "s1.m1"
 
 
-@pytest.mark.asyncio
-async def test_runner_is_inert_when_off(env, monkeypatch):
+def test_runner_is_inert_when_off(env, monkeypatch):
     from code_runner import config
     monkeypatch.delenv("CODE_MCP_GUARD", raising=False)
     config.reset()
     assert not mcp_ctl.active(config.settings())
-    assert not await mcp_ctl.grant(config.settings(), "s", Pol(), "eri-brain_add_memory", {})
+    assert not asyncio.run(mcp_ctl.grant(config.settings(), "s", Pol(), "eri-brain_add_memory", {}))
