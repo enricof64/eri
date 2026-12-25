@@ -10,9 +10,10 @@ import { mountBrowse } from './browse.js';
 import { mountServer } from './server.js';
 import { mountLinks, probe as probeLinks } from './share.js';
 import { mountOrganisation, probe as probeOrganisation } from './organisation.js';
+import { mountTidy } from './filing.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, hostro: false, shareOn: false, orgOn: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, hostro: false, shareOn: false, orgOn: false };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -34,7 +35,7 @@ function shell() {
     <div id="ef-body" aria-live="polite"></div>
     <p class="ef-note">${escHtml(t('tab.files.note'))}</p></div>`;
   const tabs = document.getElementById('ef-tabs');
-  tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
+  tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn, S.orgOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
   tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
 }
 
@@ -136,9 +137,11 @@ async function load() {
   S.server?.destroy(); S.server = null;
   S.links?.destroy(); S.links = null;
   S.org?.destroy(); S.org = null;
+  S.tidy?.destroy(); S.tidy = null;
   bar();
   const body = document.getElementById('ef-body');
   if (S.section === 'server') { body.onclick = null; body.innerHTML = ''; S.server = mountServer(body); return; }
+  if (S.section === 'tidy') { body.onclick = null; body.innerHTML = ''; S.tidy = mountTidy(body); return; }
   if (S.section === 'organisation') { body.onclick = null; body.innerHTML = ''; S.org = mountOrganisation(body, S.space); return; }
   if (S.section === 'links') { body.onclick = null; body.innerHTML = ''; S.links = mountLinks(body); return; }
   if (S.section === 'browse') {
