@@ -376,6 +376,18 @@ def _fresh_registry_cache():
 
 
 @pytest.fixture(autouse=True)
+def _web_search_isolated(monkeypatch, tmp_path):
+    """SPEC §931: the web search result cache is off and its stores are private to the test, so
+    an answer (or a counter) left by another test never decides this one. Tests of the cache turn it on."""
+    from assist import websearch
+    monkeypatch.setenv("WEB_SEARCH_CACHE_TTL_S", "0")
+    monkeypatch.setenv("WEB_SEARCH_FALLBACK_STORE", str(tmp_path / "ws_counts.json"))
+    monkeypatch.setenv("WEB_SEARCH_CACHE_STORE", str(tmp_path / "ws_cache.json"))
+    websearch.reset_fallback()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_rate_limits(monkeypatch):
     """SPEC §909: counters from another test must never count against this one."""
     from assist import ratelimit
