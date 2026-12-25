@@ -232,6 +232,22 @@ class NativeBackend(
         return decode(call { http.delete("$shareBase/${seg(id)}") { bearerAuth(t) } }, ShareLink.serializer())
     }
 
+    override suspend fun shareConfig(): ShareConfig = decode(get("$shareBase/config"), ShareConfig.serializer())
+
+    override suspend fun shareSettings(): ShareSettingsView = decode(get("$shareBase/settings"), ShareSettingsView.serializer())
+
+    override suspend fun patchShareSettings(body: JsonObject): ShareSettingsView {
+        val t = token()
+        val r = call {
+            http.patch("$shareBase/settings") {
+                bearerAuth(t)
+                contentType(ContentType.Application.Json)
+                setBody(FilesJson.encodeToString(JsonObject.serializer(), body))
+            }
+        }
+        return decode(r, ShareSettingsView.serializer())
+    }
+
     // ---- sharing with an answer, and the person's devices ----
     override suspend fun invitations(): InvitationsResponse =
         decode(get("$base/invitations"), InvitationsResponse.serializer())

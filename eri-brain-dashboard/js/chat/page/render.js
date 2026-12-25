@@ -23,7 +23,7 @@ import { chatFolders, closeSide, menuButton } from './actions.js';
 import { init, projectMoveSource, refreshLists, workChoices } from './boot.js';
 import { agentAvatar, renderGallery } from './cards.js';
 import {
-  alive, art, assist, assistantName, CATEGORIES, chatError, currentAgent, errorText, projectById, root, S,
+  alive, art, assist, assistantLabel, CATEGORIES, chatError, currentAgent, errorText, projectById, root, S,
   SCOPES, setPending, viewSpace, viewSpaceId,
 } from './core.js';
 import { loadAgents, loadProjects, openConversation } from './data.js';
@@ -117,7 +117,7 @@ export function renderAll() {
 /** App name, search box state, avatar, the highlighted section. */
 export function renderSideChrome() {
   if (!alive()) return;
-  root.querySelector('.chat-app-name').textContent = assistantName();
+  root.querySelector('.chat-app-name').textContent = assistantLabel();
   const box = root.querySelector('.chat-search-box');
   box.hidden = !S.searchOpen;
   root.querySelector('[data-act="search"]').setAttribute('aria-expanded', String(S.searchOpen));
@@ -280,7 +280,7 @@ export function renderList() {
  * agent gallery, where picking an agent starts a new chat with it (§17.6). */
 function modelButtonHtml() {
   const ag = currentAgent();
-  const label = ag ? ag.name : assistantName();
+  const label = ag ? ag.name : assistantLabel();
   const av = ag ? agentAvatar(ag, 'chat-agent-av--s') : '<span class="chat-model-mark" aria-hidden="true">' + orb(18, { nohalo: true, live: true }) + '</span>';
   const hint = t('tab.chat.gallery.switch', { name: label });
   return `<div class="chat-model-wrap"><button type="button" class="chat-model" data-act="model"
@@ -529,7 +529,7 @@ export function renderPage() {
     const convs = S.projectConvs;
     const moveFrom = projectMoveSource(p);
     const spaceProject = !!SC.projectSpaceId(p);
-    const agentHtml = (ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantName()))
+    const agentHtml = (ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantLabel()))
       + ` <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent'))}</small>`;
     // SPEC §842: the project's default Style stop; the stops come from the server's model list
     const styleCaps = (S.models || []).map(o => o.style).find(Boolean) || null;
@@ -549,7 +549,7 @@ export function renderPage() {
     PP.mount(el, p, {
       extras,
       style: styleCaps, styleText: id => styleText(styleCaps, id),
-      assist, api, userId: S.me?.user_id, errorText, agents: pickerAgents(S.agents, S.me?.user_id), assistantName: assistantName(),
+      assist, api, userId: S.me?.user_id, errorText, agents: pickerAgents(S.agents, S.me?.user_id), assistantName: assistantLabel(),
       memory: !spaceProject,
       openArtifact,
       onSaved: saved => {
