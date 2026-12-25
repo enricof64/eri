@@ -141,6 +141,20 @@ class Settings:
     # (GitHub, MCP) are personal, so a session of another profile must not
     # inherit them (SPEC §83.3)
     full_access_owner: str = "owner"
+    # Egress gateway (docs/dev/eri-code-egress-gateway.md), OFF unless CODE_GATEWAY=1 and only meaningful in
+    # full access: the sandboxes then run on `gateway_network` (INTERNAL, peers: the gateway and the egress proxy)
+    # and reach the internet only through the gateway. `gateway_ip`: the gateway's address on that network (proxy
+    # and DNS of the sandboxes); `gateway_egress_url`: the egress proxy by ADDRESS on the same network (the
+    # sandbox's DNS is the gateway, which answers allowlisted names only); `gateway_health_url`: how the runner
+    # asks the gateway whether it is up (its own control network).
+    gateway: bool = False
+    gateway_network: str = "code-sandbox-gw"
+    gateway_ip: str = ""
+    gateway_port: int = 3128
+    gateway_egress_url: str = ""
+    gateway_health_url: str = "http://code-gateway:3128/health"
+    gateway_key: str = ""
+    gateway_probe: str = "github.com:443"      # self-test: a host that must be tunnelable
     # remote MCP servers wired in a full-access session: set = wired. The
     # sandbox reaches them ONLY through the egress proxy, which holds their
     # bearer (CODE_MCP_TOKEN_FILE on the proxy, never on the runner side)
@@ -345,6 +359,14 @@ class Settings:
             context_chars=_int("CODE_CONTEXT_CHARS", 6000),
             full_access=e.get("CODE_FULL_ACCESS", "") in ("1", "true", "yes"),
             full_access_owner=e.get("CODE_FULL_ACCESS_OWNER", "owner").strip() or "owner",
+            gateway=e.get("CODE_GATEWAY", "") in ("1", "true", "yes"),
+            gateway_network=e.get("CODE_GATEWAY_NETWORK", "code-sandbox-gw").strip() or "code-sandbox-gw",
+            gateway_ip=e.get("CODE_GATEWAY_IP", "").strip(),
+            gateway_port=_int("CODE_GATEWAY_PORT", 3128),
+            gateway_egress_url=e.get("CODE_GATEWAY_EGRESS_URL", "").strip().rstrip("/"),
+            gateway_health_url=e.get("CODE_GATEWAY_HEALTH_URL", "http://code-gateway:3128/health").strip(),
+            gateway_probe=e.get("CODE_GATEWAY_PROBE", "github.com:443").strip() or "github.com:443",
+            gateway_key=read_secret(e.get("CODE_GATEWAY_KEY_FILE", "")) or e.get("CODE_GATEWAY_KEY", ""),
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),

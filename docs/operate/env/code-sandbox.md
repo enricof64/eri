@@ -58,6 +58,29 @@ The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gate
 | `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |
 | `CODE_GATEWAY_IP` | `172.29.240.2` | Fixed address of the gateway on that network (read by compose); the sandboxes will use it as their DNS server. | <!-- privacy-guard: allow (example default) -->
 
+### On the runner
+
+Set these on `code-runner` (the compose file passes them from `.env`).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_GATEWAY` | `0` | `1` puts full-access sandboxes on the internal gateway network, behind the egress gateway. Ignored outside full access. The runner refuses to start a sandbox, with no fallback to the open network, unless that network is internal, the gateway answers `/health` and the key is set. |
+| `CODE_GATEWAY_KEY` / `CODE_GATEWAY_KEY_FILE` | unset | The same key as on the gateway, used to mint each session's gateway token. |
+| `CODE_GATEWAY_NETWORK` | `code-sandbox-gw` | Name of the internal network the sandboxes join in this regime. |
+| `CODE_GATEWAY_IP` | unset | The gateway's address on that network: the sandboxes' proxy and DNS server. Compose passes the same value to `code-docker-proxy` as `DOCKER_PROXY_DNS`, the only address a sandbox may use as DNS server. |
+| `CODE_GATEWAY_EGRESS_URL` | unset | The egress proxy as the sandboxes reach it: by address, because their DNS answers allowlisted names only. Compose builds it from `CODE_GATEWAY_EGRESS_IP` (default `172.29.240.3`; the fixed address of `code-egress` on that network). <!-- privacy-guard: allow (example default) --> |
+| `CODE_GATEWAY_HEALTH_URL` | `http://code-gateway:3128/health` | Where the runner checks the gateway (over the internal `code-gateway-ctl` network that only the runner and the gateway share). |
+| `CODE_GATEWAY_PROBE` | `github.com:443` | Host the self-test must be able to tunnel to. |
+| `CODE_GATEWAY_PORT` | `3128` | Proxy port (also used by the gateway). |
+| `GW_IP`, `GW_PORT`, `GW_TOK`, `GW_PROBE` | set by the runner | Inside the throwaway self-test container only (gateway address, port, a two-minute token, the host to probe). Never set them yourself. |
+
+### On `code-docker-proxy`
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DOCKER_PROXY_DNS` | empty: `docker run --dns` is refused | Comma-separated addresses a create may name as its single DNS server. Compose sets it to the gateway's address. Any other value, several values or `--dns-search`/`--dns-option` are refused. |
+
+
 ## attachment gate
 
 The gate receives untrusted mail and chat attachments, scans them with ClamAV and, depending on the trust mode, opens them in a one-shot sandbox. Enable it with `--profile attachments`; the remaining `ATTACH_*` settings are in `.env.example`.

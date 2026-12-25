@@ -805,6 +805,12 @@ fn check_host_config(hc: &Value, cfg: &Config) -> Result<()> {
                 "network",
                 format!("network not allowed: {}", v.py_str()),
             )?,
+            "Dns" if !cfg.dns.is_empty() => need(
+                matches!(v, Value::List(l) if l.len() == 1
+                    && l[0].as_str().is_some_and(|s| cfg.dns.iter().any(|d| d == s))),
+                "dns",
+                "Dns must be exactly one configured address",
+            )?,
             "CapDrop" | "SecurityOpt" | "ReadonlyRootfs" | "Memory" | "MemorySwap" | "NanoCpus"
             | "PidsLimit" | "ContainerIDFile" => {}
             "AutoRemove" => need(

@@ -402,6 +402,9 @@ def _check_host_config(hc: Any, cfg: Config) -> None:
         "Runtime": lambda v: need(v == "runc", f"runtime not allowed: {v}"),
         "ContainerIDFile": lambda v: None,  # client side only
     }
+    if cfg.dns:      # without DOCKER_PROXY_DNS the key stays «not allowed», like any unknown one
+        validators["Dns"] = lambda v: need(isinstance(v, list) and len(v) == 1 and v[0] in cfg.dns,
+                                           "Dns must be exactly one configured address")
     if cfg.isolated:
         # No bind mount at all, whatever the roots; Ulimits only to LOWER what the sandbox may do.
         validators["Binds"] = lambda v: need(False, "bind mounts are not allowed (isolated mode)")

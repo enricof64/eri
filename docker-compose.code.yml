@@ -76,7 +76,9 @@ services:
       ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
       DOCKER_PROXY_LISTEN: unix:///run/docker-proxy/docker.sock
       DOCKER_PROXY_IMAGES: "${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:"
-      DOCKER_PROXY_NETWORKS: code-sandbox,code-maps
+      DOCKER_PROXY_NETWORKS: code-sandbox,code-maps,code-sandbox-gw
+      # `docker run --dns` is allowed for exactly this address (the egress gateway's DNS forwarder), nothing else
+      DOCKER_PROXY_DNS: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
       DOCKER_PROXY_BIND_ROOTS: ${ERI_CODE_ROOT:?host folder of the projects},${ERI_CODE_STATE:?host folder of the runner state}
       # >= the runner's CODE_SANDBOX_* below, or the proxy refuses the sandbox.
       DOCKER_PROXY_MAX_MEMORY: ${CODE_SANDBOX_MEM:-6g}
@@ -98,6 +100,8 @@ services:
       dockerfile: code-runner/Dockerfile
     restart: unless-stopped
     depends_on: [code-docker-proxy]
+    # code-gateway-ctl: the runner asks the gateway's /health there (the sandboxes are not on it)
+    networks: [default, code-gateway-ctl]
     security_opt: [no-new-privileges:true]
     # 2026-11-13: 1g -> 2g. ContainerOOMKilled: a `git` launched by code-runner
     # itself (worktree setup for a new session) exceeded 1g and was killed by
@@ -124,6 +128,15 @@ services:
       CODE_SANDBOX_MEM: ${CODE_SANDBOX_MEM:-6g}
       CODE_SANDBOX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
       CODE_EGRESS_URL: http://code-egress:8080/v1
+      # Egress gateway (docs/operate/code-gateway.md): 0 = unchanged. With 1 (and full access) the sandboxes run on the
+      # INTERNAL code-sandbox-gw network and reach the internet only through code-gateway (--profile code-gateway).
+      CODE_GATEWAY: ${CODE_GATEWAY:-0}
+      CODE_GATEWAY_NETWORK: code-sandbox-gw
+      CODE_GATEWAY_IP: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
+      # the egress proxy by ADDRESS on that network (the sandboxes' DNS is the gateway: allowlisted names only)
+      CODE_GATEWAY_EGRESS_URL: http://${CODE_GATEWAY_EGRESS_IP:-172.29.240.3}:8080/v1   # privacy-guard: allow (example default)
+      CODE_GATEWAY_HEALTH_URL: http://code-gateway:3128/health
+      CODE_GATEWAY_KEY: ${CODE_GATEWAY_KEY:-}
       CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
       CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
       CODE_ASSIST_URL: http://brain-assist:8000
@@ -150,7 +163,13 @@ services:
     # code-sandbox: the sandboxes' internal network; code-maps: the maps
     # jobs' one (SPEC §181); default: the model endpoint, brain-assist
     # (priority) and the MCP servers.
-    networks: [code-sandbox, code-maps, default]
+    networks:
+      code-sandbox: {}
+      code-maps: {}
+      default: {}
+      # the gateway regime's sandbox network: the egress proxy sits there at a fixed address
+      code-sandbox-gw:
+        ipv4_address: ${CODE_GATEWAY_EGRESS_IP:-172.29.240.3}   # privacy-guard: allow (example default)
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -187,6 +206,7 @@ services:
       code-sandbox-gw:
         ipv4_address: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
       code-gateway-out: {}
+      code-gateway-ctl: {}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -271,6 +291,10 @@ networks:
     ipam:
       config:
         - subnet: ${CODE_GATEWAY_SUBNET:-172.29.240.0/24}
+  # Runner <-> gateway control (health): internal, two peers
+  code-gateway-ctl:
+    name: code-gateway-ctl
+    internal: true
   # The gateway's way out (a normal NAT network that nothing else joins)
   code-gateway-out:
     name: code-gateway-out

@@ -77,7 +77,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
+from . import __version__, gateway, browse, forkgraph, forks, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .board import BoardError
 from .forges import ForgeError
@@ -926,11 +926,12 @@ async def selftest(req: SelftestIn):
     s = settings()
     ok_posture = await sandbox.network_ok(s)
     tok = tokens.mint(s.egress_key, "selftest", [], 120)
+    gw_tok = gateway.mint_token(s.gateway_key, "selftest", 120) if sandbox.gateway_on(s) and len(s.gateway_key) >= 32 else ""
     m = manager()
     m.selftest_running = True
     try:
         r = await sandbox.exec_cmd(sandbox.selftest_argv(s, tok, req.blocked,
-                                                         expect_blocked=not s.full_access),
+                                                         expect_blocked=not s.full_access, gateway_token=gw_tok),
                                    timeout=90)
     finally:
         m.selftest_running = False
@@ -938,12 +939,17 @@ async def selftest(req: SelftestIn):
         res = json.loads(r["out"].strip().splitlines()[-1])
     except (ValueError, IndexError):
         res = {"error": (r["err"] or r["out"])[-400:]}
-    if s.full_access:
+    if sandbox.gateway_on(s):
+        # direct internet blocked, a tunnel to an allowlisted host opens, an unlisted host and a private address are refused
+        net_ok = (all(str(res.get(u, "")).startswith("blocked") for u in req.blocked)
+                  and " 200" in str(res.get("gw_allowed", ""))
+                  and " 403" in str(res.get("gw_unlisted", "")) and " 403" in str(res.get("gw_private", "")))
+    elif s.full_access:
         net_ok = all(str(res.get(u, "")).startswith("REACHABLE") for u in req.blocked)
     else:
         net_ok = all(str(res.get(u, "")).startswith("blocked") for u in req.blocked)
     ok = (ok_posture is True and res.get("egress") == 200 and net_ok)
-    return {"ok": ok, "network_ok": ok_posture, "full_access": s.full_access,
+    return {"ok": ok, "network_ok": ok_posture, "full_access": s.full_access, "gateway": sandbox.gateway_on(s),
             "results": res}
 
 
