@@ -1495,7 +1495,7 @@
   "tab.sistema.context.field.shop_reminders": "Nei negozi segnati: la lista della spesa",
   "tab.sistema.context.field.home_summary": "Arrivando a casa: pacchi in consegna, chi sta tornando, cose da fare a casa",
   "tab.sistema.context.field.announce_return": "Uscendo dal lavoro: fai sapere a chi è a casa che sto tornando",
-  "tab.sistema.context.field.llm_phrasing": "Frasi scritte dal modello (usa il budget della proattività)",
+  "tab.sistema.context.field.llm_phrasing": "Frasi scritte dal modello (usa il budget della proattività di {assistantName})",
   "tab.sistema.context.field.leave_margin_min": "Margine",
   "tab.sistema.context.field.places": "Luoghi",
   "tab.sistema.context.help.leave": "Tragitto calcolato 90 minuti prima e ricontrollato poco prima di partire: una sola notifica, con «Portami lì». Saltati gli eventi di tutto il giorno, quelli online e quelli dove sei già. Arriva anche nelle ore di quiete: l'appuntamento l'hai fissato tu.",

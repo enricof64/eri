@@ -89,9 +89,7 @@
     "bare-eri:it:mail.app.unsub.one_click_note",
     "bare-eri:it:tab.posta.depth_hint.connect",
     "bare-eri:it:tab.posta.depth_hint.organize",
-    "bare-eri:it:tab.posta.org.why.off",
-    "placeholder:it:tab.sistema.context.field.llm_phrasing",
-    "speaker-voice:it:tab.sistema.context.field.llm_phrasing"
+    "bare-eri:it:tab.posta.org.why.off"
   ],
   "soft": {
     "missing": 0,

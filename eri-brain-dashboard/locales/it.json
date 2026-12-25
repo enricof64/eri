@@ -1881,7 +1881,7 @@
           "shop_reminders": "Nei negozi segnati: la lista della spesa",
           "home_summary": "Arrivando a casa: pacchi in consegna, chi sta tornando, cose da fare a casa",
           "announce_return": "Uscendo dal lavoro: fai sapere a chi è a casa che sto tornando",
-          "llm_phrasing": "Frasi scritte dal modello (usa il budget della proattività)",
+          "llm_phrasing": "Frasi scritte dal modello (usa il budget della proattività di {assistantName})",
           "leave_margin_min": "Margine",
           "places": "Luoghi"
         },
