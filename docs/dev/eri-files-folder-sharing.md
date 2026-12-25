@@ -102,6 +102,10 @@ Everything below sits behind `ERI_FILES_FOLDER_SHARING` except the space routes 
 | `DELETE /v1/files/{space}/items/{uid}/members/{member}` | owner, folder admin | 204, or 404 when there was no such grant |
 | `GET`, `POST /v1/files/{space}/locks`, `PUT`, `DELETE /v1/files/{space}/locks/{token}` | write where the file is | advisory; a lock outside a person's folders does not exist for them |
 | `DELETE /v1/files/{space}/trash/{id}`, `DELETE /v1/files/{space}/trash` | write (see "Trash: delete for good") | one entry, or the whole trash; `?op_id=` makes a retry safe |
+| `PUT /v1/files/{space}/items/{uid}/service-members/{member}` | installation owner credential only | `{"role","granted_by":"kind:id"}` (SPEC 1001 F2); works on a folder or one file; writes a grant tagged with the service tag, e.g. `project:<id>`, and **never replaces a row carrying another tag** (409 `held_by_other` with that tag), so a manual share is never clobbered |
+| `DELETE /v1/files/{space}/items/{uid}/service-members/{member}?granted_by=` | same | removes the row only if it carries that tag: 204, 404 (no row), 409 (somebody else's) |
+| `GET /v1/files/{space}/service-members?granted_by=` | same | every live grant of the space with that tag, `{item,member,role}`; lets a reconciler find the rows it wrote on a folder that is no longer linked |
+| `POST /v1/files/{space}/visible` | anyone who sees the space or a folder in it | `{"uids":[...<=100]}` -> `{"visible":[...]}` (SPEC 1001 F3): the items the CALLER may read, same grants as everywhere; unknown, trashed, foreign and hidden uids are simply absent |
 
 The routes converted to a `Scope` (see "What the server does") are the ones a folder-only person may use; every other route answers them 404.
 
