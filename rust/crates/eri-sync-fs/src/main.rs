@@ -6,6 +6,7 @@
 //!
 //!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
 //!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
+//!                                                                        [--direction two-way|upload-only|download-only]
 //!                                                                        [--folder PATH]   sync only that folder of the space (e.g. "Inbox/Downloads")
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
@@ -100,7 +101,9 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 settle_secs: arg(a, "settle-secs").and_then(|v| v.parse().ok()),
                 folder: arg(a, "folder"),
                 folder_id: None,
+                direction: arg(a, "direction"),
             };
+            c.direction()?; // refuse an unknown word at setup
             let mut c = c;
             let ca = c
                 .ca_file
