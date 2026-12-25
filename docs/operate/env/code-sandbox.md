@@ -35,6 +35,29 @@ The proxy is the only holder of the Docker socket for these features and allows 
 
 Keep `DOCKER_PROXY_MAX_CPUS` and `DOCKER_PROXY_MAX_PIDS` at or above what the caller requests, otherwise the sandbox is refused at creation. These are limits that protect the host, so do not raise them past what a sandbox really needs. `ERI_PLATFORMS_FILE` is a security control: it lists the host paths sandboxes must never see. A custom file can only weaken the defaults, so mount it read-only and prefer the shipped file. If neither the override nor the bundled file is found, the service fails at start with `platform profiles not found`.
 
+## code-gateway
+
+The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gateway` service.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CODE_GATEWAY_KEY` | unset: the gateway reports not configured and refuses every tunnel | Signing key for session tokens (hex, at least 32 bytes). Different from `CODE_EGRESS_KEY` on purpose. Set the same value on the gateway and, once supported, on `code-runner`, and nowhere else. |
+| `CODE_GATEWAY_KEY_FILE` | unset | Alternative to the key: path of a file holding it. Read only when `CODE_GATEWAY_KEY` is empty. |
+| `CODE_GATEWAY_ALLOW` | empty | Comma-separated extra hosts: `docs.example.org` (exact) or `*.cdn.example.net` (subdomains only). Entries under paste, file-sharing, object-storage, static-hosting or chat domains, IPs and one-label wildcards are rejected and logged. |
+| `CODE_GATEWAY_NO_DEFAULTS` | unset | `1` drops the built-in list (git forge, package registries, documentation, model hub): only `CODE_GATEWAY_ALLOW` applies. |
+| `CODE_GATEWAY_PORTS` | `443` | Comma-separated destination ports a tunnel may use. |
+| `CODE_GATEWAY_BIND` | `0.0.0.0` | Address the proxy and the DNS forwarder listen on inside the container. |
+| `CODE_GATEWAY_PORT` | `3128` | TCP port of the proxy (and of `/health`). |
+| `CODE_GATEWAY_DNS_PORT` | `53` | UDP port of the DNS forwarder; `0` turns it off. Port 53 as an unprivileged user needs the sysctl the compose file sets. |
+| `CODE_GATEWAY_ALERT_UP_MB` | `50` | Upload volume per session after which an `alert` is logged (once). |
+| `CODE_GATEWAY_MAX_UP_MB` | `200` | Hard cap of upload per session: the tunnels are cut and new ones refused. |
+| `CODE_GATEWAY_DENY_BURST` | `20` | Denied requests within a minute that raise a `deny_burst` alert. |
+| `CODE_GATEWAY_MAX_CONNS` | `64` | Open tunnels per session. |
+| `CODE_GATEWAY_IDLE_S` | `120` | Seconds without data after which a tunnel is closed. |
+| `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
+| `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |
+| `CODE_GATEWAY_IP` | `172.29.240.2` | Fixed address of the gateway on that network (read by compose); the sandboxes will use it as their DNS server. | <!-- privacy-guard: allow (example default) -->
+
 ## attachment gate
 
 The gate receives untrusted mail and chat attachments, scans them with ClamAV and, depending on the trust mode, opens them in a one-shot sandbox. Enable it with `--profile attachments`; the remaining `ATTACH_*` settings are in `.env.example`.
