@@ -275,7 +275,7 @@ def test_mail_read_page_chars_range_and_pin():
 
 def test_assistant_name_goes_through_the_shared_validator_on_write_and_on_read():
     # write: the same rules as a person's own name
-    for bad in ("<b>Nova</b>", "No‮va", "{name}", "root", "x" * 25, "123"):
+    for bad in ("<b>Nova</b>", "No\u202eva", "{name}", "root", "x" * 25, "123"):
         with pytest.raises(spec.InvalidSetting):
             spec.coerce("assistant_name", bad)
     assert spec.coerce("assistant_name", "  Mary   Ann ") == "Mary Ann"

@@ -40,15 +40,15 @@ def test_nfc_is_applied():
 
 
 @pytest.mark.parametrize("raw", [
-    "Nova‮", "‮Nova", "No‪va", "⁦Nova⁩", "‎Nova", "‏Nova",          # bidi controls
-    "No​va", "No‍va", "No⁠va", "﻿Nova", "No­vaa", "\U000e0041Nova",             # format / tag
+    "Nova\u202e", "\u202eNova", "No\u202ava", "\u2066Nova\u2069", "\u200eNova", "\u200fNova",          # bidi controls
+    "No\u200bva", "No\u200dva", "No\u2060va", "\ufeffNova", "No\u00advaa", "\U000e0041Nova",             # format / tag
 ])
 def test_rejects_bidi_and_format_characters(raw):
     assert check_assistant_name(raw) == (None, an.INVALID_CHARS)
 
 
 @pytest.mark.parametrize("raw", ["No\nva", "Nova\r", "No\tva", "\x00Nova", "No\x1bva", "Nova\x7f", "No\u0085va",
-                                 "No va", "No va"])
+                                 "No\u2028va", "No\u2029va"])
 def test_rejects_controls_and_line_breaks(raw):
     assert check_assistant_name(raw) == (None, an.INVALID_CHARS)
 
@@ -99,7 +99,7 @@ def test_length_limit_is_24_and_is_not_truncated():
 
 
 def test_invisible_letters_and_marks_are_refused():
-    for raw in ("Noㅤva", "Noᅟva", "Noᅠva", "Noﾠva", "No️va", "No͏va", "No᠋va"):
+    for raw in ("No\u3164va", "No\u115fva", "No\u1160va", "No\uffa0va", "No\ufe0fva", "No\u034fva", "No\u180bva"):
         assert clean_assistant_name(raw) is None, repr(raw)
 
 
