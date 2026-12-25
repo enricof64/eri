@@ -97,4 +97,15 @@
     <string name="notices_moved_by_you">Hai spostato tu questo file nel frattempo, quindi resta dove l\'hai messo.</string>
     <string name="notices_not_undoable">Questo non si può più rimettere.</string>
     <string name="notices_undo_failed">Non sono riuscito a rimetterlo. Riprova più tardi.</string>
+    <string name="dl_open">Download di tutti i miei dispositivi</string>
+    <string name="dl_title">Download di tutti i miei dispositivi</string>
+    <string name="dl_intro">Un unico elenco. I file degli altri dispositivi restano sul server finché non li tocchi; niente viene copiato su questo telefono da solo.</string>
+    <string name="dl_on_server">sul server</string>
+    <string name="dl_fetching">Lo scarico...</string>
+    <string name="dl_empty">Non ci sono ancora download.</string>
+    <string name="dl_not_set_up">Prima sincronizza la cartella Download.</string>
+    <string name="dl_server_unreachable">Il server non ha risposto. Vedi solo questo telefono.</string>
+    <string name="dl_fetch_failed">Non sono riuscito a prendere questo file. Riprova più tardi.</string>
+    <string name="dl_label">Nome di questo dispositivo nell\'elenco</string>
+    <string name="dl_label_note">Appare come etichetta accanto ai file di questo telefono (per esempio Android). Usa il tipo di dispositivo, non una persona.</string>
 </resources>

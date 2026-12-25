@@ -138,6 +138,12 @@ class FinanceRepository(
     suspend fun cashflowRoles() = load("cashflow/roles", emptyMap(), CashflowRoles.serializer())
     suspend fun cashflowTransfers() = load("cashflow/transfers", emptyMap(), CashflowTransfers.serializer())
 
+    /** CF8: the Allocation of the current month (the server omits `month`: only the current month has a pool). */
+    suspend fun monthAllocation() = load("cashflow/allocation", emptyMap(), MonthAllocation.serializer())
+
+    /** CF9: the monthly report over the last [months] months (1 to 24), the last of them the current one. */
+    suspend fun monthReport(months: Int = 12) = load("cashflow/report", mapOf("months" to months.coerceIn(1, 24).toString()), MonthReport.serializer())
+
     /** Asks what [edit] would do (`plan/prepare`): nothing is written. The preview text is the server's, to show before the person confirms. */
     suspend fun prepareEdit(edit: CashflowEdit): EditResult<PlanPrepared> = editCall(false, edit.operation, edit.toArgs(), PlanPrepared.serializer())
 
@@ -180,6 +186,9 @@ class FinanceRepository(
         e.status == 422 -> EditFailure.Invalid(e.message.orEmpty())
         else -> EditFailure.Other(reasonOf(e.failure), e.code)
     }
+
+    /** The source, for the writes that wait for a phone approval (FinanceConnections.kt). */
+    internal fun cardSource(): FinanceSource = source
 
     /** Forget every payload of this owner (sign-out, profile switch). */
     fun forgetAll() = cache.clear()

@@ -23,6 +23,11 @@ data class CashflowUi(
     val status: FinanceLoad<CashflowStatus> = FinanceLoad.Loading,
     val spendable: FinanceLoad<Spendable> = FinanceLoad.Loading,
     val envelopes: FinanceLoad<EnvelopesStatus> = FinanceLoad.Loading,
+    /** CF8: the Allocation editor's read; hidden (NOT_FOUND) while its part or the envelopes are off, and the screen keeps the read-only card. */
+    val allocation: FinanceLoad<MonthAllocation> = FinanceLoad.Loading,
+    /** CF9: the monthly report over [reportMonths] months. */
+    val report: FinanceLoad<MonthReport> = FinanceLoad.Loading,
+    val reportMonths: Int = 12,
     val forecast: FinanceLoad<Forecast> = FinanceLoad.Loading,
     val days: Int = 60,
     val reserves: FinanceLoad<Reserves> = FinanceLoad.Loading,
@@ -72,6 +77,14 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
         scope.launch { val r = repo.forecast(d); _state.update { if (it.days == d) it.copy(forecast = r) else it } }
     }
 
+    /** The window of the monthly report (6, 12 or 24 months); reads only the report again. */
+    fun setReportMonths(months: Int) {
+        val m = months.coerceIn(1, 24)
+        if (m == _state.value.reportMonths) return
+        _state.update { it.copy(reportMonths = m, report = FinanceLoad.Loading) }
+        scope.launch { val r = repo.monthReport(m); _state.update { if (it.reportMonths == m) it.copy(report = r) else it } }
+    }
+
     private fun load() {
         job?.cancel()
         job = scope.launch {
@@ -81,13 +94,16 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
             val off = FinanceLoad.Unavailable(FinanceReason.NOT_FOUND, "part_off")
             if (parts == null) {
                 // no status, no layer: everything stays hidden and the tab shows the plain Flussi
-                _state.update { it.copy(spendable = off, envelopes = off, forecast = off, reserves = off, recurring = off, occurrences = off, roles = off, transfers = off, accounts = off) }
+                _state.update { it.copy(spendable = off, envelopes = off, allocation = off, report = off, forecast = off, reserves = off, recurring = off, occurrences = off, roles = off, transfers = off, accounts = off) }
                 return@launch
             }
             val days = _state.value.days
+            val reportMonths = _state.value.reportMonths
             val jobs = listOf(
                 launchPart(parts.has(CashflowStatus.PLAN), { repo.spendable() }) { s, r -> s.copy(spendable = r) },
                 launchPart(parts.has(CashflowStatus.PLAN) && withEnvelopes, { repo.envelopes("") }) { s, r -> s.copy(envelopes = r) },
+                launchPart(parts.has(CashflowStatus.PLAN) && withEnvelopes, { repo.monthAllocation() }) { s, r -> s.copy(allocation = r) },
+                launchPart(parts.has(CashflowStatus.PLAN), { repo.monthReport(reportMonths) }) { s, r -> s.copy(report = r) },
                 launchPart(parts.has(CashflowStatus.FORECAST), { repo.forecast(days) }) { s, r -> s.copy(forecast = r) },
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.cashReserves() }) { s, r -> s.copy(reserves = r) },
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.recurringQueue() }) { s, r -> s.copy(recurring = r) },

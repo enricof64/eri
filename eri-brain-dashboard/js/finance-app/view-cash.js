@@ -17,7 +17,7 @@ import { attachCrosshair } from './interact.js';
 import { tableHtml } from './chart.js';
 import { axisLabel } from './fmt.js';
 import { planWrite, settingWrite } from './cash-write.js';
-import { messageHtml } from './states.js';
+import { layerOffHtml, offReason } from './layer-off.js';
 
 export const DAYS = [30, 60, 90];
 /** The words of each warning level (a key may not end in a plural category such as `_zero`). */
@@ -37,7 +37,7 @@ export async function loadCash({ client, signal }, prev = {}) {
   ]);
   const parts = [forecast, occurrences, reserves, recurring];
   const off = parts.every(p => p.error === 'disabled' || p.error === 'not_found');
-  return { off, days, forecast, occurrences, reserves, recurring, roles, setting, asOf: forecast.ok ? forecast.ok.as_of : '', msg: null };
+  return { off, why: off ? await offReason({ client, signal }) : '', days, forecast, occurrences, reserves, recurring, roles, setting, asOf: forecast.ok ? forecast.ok.as_of : '', msg: null };
 }
 
 /* ═════════ projected cash ═════════ */
@@ -223,7 +223,7 @@ const msgHtml = (h, msg) => `<p class="fa-live-msg" id="fa-cash-msg" role="statu
 
 export function cashHtml(data, ctx) {
   const { h } = ctx;
-  if (data.off) return messageHtml(h, { kind: 'empty', title: h.t('finance.cash.off.title'), body: h.t('finance.cash.off.body'), action: { href: h.href('legacy'), label: h.t('finance.app.open_legacy') } });
+  if (data.off) return layerOffHtml(h, data);
   return `${String(msgHtml(h, data.msg))}<div class="fa-grid-ov">${String(forecastCardHtml(h, data.forecast, data.days, ctx))}${String(occurrencesCardHtml(h, data.occurrences))}${String(reviewCardHtml(h, data.recurring, data.reserves))}` +
     `${reservesCardHtml(h, data.reserves, data.roles)}${yearCardHtml(h, data.reserves, data.recurring, ctx, data.asOf)}${alertsCardHtml(h, data.setting)}</div>`;
 }

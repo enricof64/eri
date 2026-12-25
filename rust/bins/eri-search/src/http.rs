@@ -8,6 +8,9 @@ use http_body_util::{BodyExt, Full};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
+use std::future::Future;
+use std::net::IpAddr;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
@@ -78,9 +81,50 @@ pub enum TransportError {
     TooLarge,
 }
 
+/// How a pinned address is connected to. The real one dials the address; a test one can send it to a fake server.
+pub trait Dialer: Send + Sync {
+    fn dial<'a>(
+        &'a self,
+        ip: IpAddr,
+        port: u16,
+    ) -> Pin<Box<dyn Future<Output = std::io::Result<TcpStream>> + Send + 'a>>;
+}
+
+pub struct Direct;
+
+impl Dialer for Direct {
+    fn dial<'a>(
+        &'a self,
+        ip: IpAddr,
+        port: u16,
+    ) -> Pin<Box<dyn Future<Output = std::io::Result<TcpStream>> + Send + 'a>> {
+        Box::pin(async move { TcpStream::connect((ip, port)).await })
+    }
+}
+
+/// An answer with the few headers the fetcher reads.
+#[derive(Debug)]
+pub struct Reply {
+    pub status: u16,
+    /// lowercase name, value; only content-type, content-encoding, location
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub truncated: bool,
+}
+
+impl Reply {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
 #[derive(Clone)]
 pub struct Client {
     tls: Arc<rustls::ClientConfig>,
+    dialer: Arc<dyn Dialer>,
 }
 
 impl Default for Client {
@@ -101,25 +145,60 @@ impl Client {
                 webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
             ))
             .with_no_client_auth();
-        Client { tls: Arc::new(cfg) }
+        Client {
+            tls: Arc::new(cfg),
+            dialer: Arc::new(Direct),
+        }
     }
 
-    /// One exchange, bounded by `timeout` as a whole.
+    /// The same client, connecting through `d` (tests).
+    pub fn with_dialer(mut self, d: Arc<dyn Dialer>) -> Self {
+        self.dialer = d;
+        self
+    }
+
+    /// One exchange with a provider, bounded by `timeout` as a whole. The host is resolved by the system: the target comes from the
+    /// operator's configuration, never from a request.
     pub async fn send(
         &self,
         base: &Base,
         req: HttpReq,
         timeout: Duration,
     ) -> Result<(u16, Vec<u8>), TransportError> {
-        tokio::time::timeout(timeout, self.exchange(base, req))
+        let r = tokio::time::timeout(timeout, self.exchange(base, None, req, MAX_BODY, false))
+            .await
+            .unwrap_or(Err(TransportError::Timeout))?;
+        Ok((r.status, r.body))
+    }
+
+    /// One exchange with an address that was checked and is pinned: the connection goes to `ip`, the name is only used for the
+    /// `Host` header and for the certificate. Up to `max_body` bytes of the body are kept; `truncated` says there was more.
+    pub async fn fetch_pinned(
+        &self,
+        base: &Base,
+        ip: IpAddr,
+        req: HttpReq,
+        timeout: Duration,
+        max_body: usize,
+    ) -> Result<Reply, TransportError> {
+        tokio::time::timeout(timeout, self.exchange(base, Some(ip), req, max_body, true))
             .await
             .unwrap_or(Err(TransportError::Timeout))
     }
 
-    async fn exchange(&self, base: &Base, req: HttpReq) -> Result<(u16, Vec<u8>), TransportError> {
-        let tcp = TcpStream::connect((base.host.as_str(), base.port))
-            .await
-            .map_err(|_| TransportError::Connect)?;
+    async fn exchange(
+        &self,
+        base: &Base,
+        pin: Option<IpAddr>,
+        req: HttpReq,
+        max_body: usize,
+        truncate: bool,
+    ) -> Result<Reply, TransportError> {
+        let tcp = match pin {
+            Some(ip) => self.dialer.dial(ip, base.port).await,
+            None => TcpStream::connect((base.host.as_str(), base.port)).await,
+        }
+        .map_err(|_| TransportError::Connect)?;
         let _ = tcp.set_nodelay(true);
         if base.tls {
             let name = ServerName::try_from(base.host.clone()).map_err(|_| TransportError::Tls)?;
@@ -127,14 +206,20 @@ impl Client {
                 .connect(name, tcp)
                 .await
                 .map_err(|_| TransportError::Tls)?;
-            run(TokioIo::new(s), base, req).await
+            run(TokioIo::new(s), base, req, max_body, truncate).await
         } else {
-            run(TokioIo::new(tcp), base, req).await
+            run(TokioIo::new(tcp), base, req, max_body, truncate).await
         }
     }
 }
 
-async fn run<T>(io: T, base: &Base, req: HttpReq) -> Result<(u16, Vec<u8>), TransportError>
+async fn run<T>(
+    io: T,
+    base: &Base,
+    req: HttpReq,
+    max_body: usize,
+    truncate: bool,
+) -> Result<Reply, TransportError>
 where
     T: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
 {
@@ -144,10 +229,16 @@ where
     let driver = tokio::spawn(async move {
         let _ = conn.await;
     });
-    let host = if (base.tls && base.port == 443) || (!base.tls && base.port == 80) {
-        base.host.clone()
+    // an IPv6 literal goes in brackets in a Host header
+    let name = if base.host.contains(':') {
+        format!("[{}]", base.host)
     } else {
-        format!("{}:{}", base.host, base.port)
+        base.host.clone()
+    };
+    let host = if (base.tls && base.port == 443) || (!base.tls && base.port == 80) {
+        name
+    } else {
+        format!("{name}:{}", base.port)
     };
     let mut b = Request::builder()
         .method(req.method)
@@ -168,20 +259,40 @@ where
         .await
         .map_err(|_| TransportError::Protocol)?;
     let status = res.status().as_u16();
+    let headers: Vec<(String, String)> = ["content-type", "content-encoding", "location"]
+        .iter()
+        .filter_map(|n| {
+            res.headers()
+                .get(*n)
+                .and_then(|v| v.to_str().ok())
+                .map(|v| (n.to_string(), v.to_string()))
+        })
+        .collect();
     let mut body = res.into_body();
     let mut out = Vec::new();
+    let mut truncated = false;
     while let Some(f) = body.frame().await {
         let f = f.map_err(|_| TransportError::Protocol)?;
         if let Some(d) = f.data_ref() {
-            if out.len() + d.len() > MAX_BODY {
-                driver.abort();
-                return Err(TransportError::TooLarge);
+            if out.len() + d.len() > max_body {
+                if !truncate {
+                    driver.abort();
+                    return Err(TransportError::TooLarge);
+                }
+                out.extend_from_slice(&d[..max_body - out.len()]);
+                truncated = true;
+                break;
             }
             out.extend_from_slice(d);
         }
     }
     driver.abort();
-    Ok((status, out))
+    Ok(Reply {
+        status,
+        headers,
+        body: out,
+        truncated,
+    })
 }
 
 #[cfg(test)]

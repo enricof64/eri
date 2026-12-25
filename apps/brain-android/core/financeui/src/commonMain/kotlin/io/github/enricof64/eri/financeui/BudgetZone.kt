@@ -166,6 +166,8 @@ private fun editHeadline(e: BudgetMath.EditSummary, cur: String, style: NumberSt
         "goal_set" -> Res.string.bg_h_goal_set
         "goal_clear" -> Res.string.bg_h_goal_clear
         "debt_set" -> Res.string.bg_h_debt_set
+        "alloc_set" -> Res.string.bg_h_alloc_set
+        "alloc_reduce" -> Res.string.bg_h_alloc_reduce
         else -> Res.string.bg_h_debt_close
     }
     return stringResource(res, e.subject, if (e.kind == "role_set") roles else money)

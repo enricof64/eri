@@ -11,7 +11,7 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional, Tuple
 
-from .. import brain
+from .. import assistant_identity, brain
 from ..errors import ApiError
 from ..lang import localize, person_language
 from ..server_texts import t
@@ -20,7 +20,7 @@ from ..untrusted import wrap_untrusted
 log = logging.getLogger(__name__)
 
 SYSTEM = (
-    "You are ERI, {owner}'s assistant. {owner} may want to write to a person; write the DRAFT of that message, to be sent by "
+    "You are {assistant}, {owner}'s assistant. {owner} may want to write to a person; write the DRAFT of that message, to be sent by "
     "{owner} (first person, as {owner} would write it). Reason: {reason}\n"
     "Rules: in the CONTACT'S LANGUAGE when it can be told (name, description, notes, country), otherwise in <<LANGUAGE>>; "
     "1-3 short sentences; warm for family and close friends, friendly for the others; where the card says what the person "
@@ -68,7 +68,7 @@ async def compose(uid: str, kind: str, person: Dict[str, Any], pick_ref: Dict[st
     facts = "\n".join(x for x in (f"Name: {name}", await _card(uid, int(person["id"])),
                                   f"Commitment: {commitment_text[:300]}" if commitment_text else "") if x)
     text: Optional[str] = await jobs._one_llm_call(
-        localize(SYSTEM, lang).format(owner=owner_name, reason=REASONS[kind].format(owner=owner_name)),
+        localize(SYSTEM, lang).format(assistant=assistant_identity.name_for(uid), owner=owner_name, reason=REASONS[kind].format(owner=owner_name)),
         wrap_untrusted("rubrica (contatti)", facts), 300, job="birthdays")
     used = text is not None
     draft = " ".join((text or "").split())[:500] or _fallback(kind, name, lang)
