@@ -156,4 +156,5 @@
     <string name="wakename_prob_long">Troppo lunga: di’ solo la frase di attivazione.</string>
     <string name="wakename_prob_clip">Troppo forte: allontana un po’ il telefono.</string>
     <string name="wakename_prob_none">Non sento niente: controlla il microfono e riprova.</string>
+    <string name="wake_builtin_note">Per ora la parola è sentita meno bene: il modello del telefono è inglese e «%1$s» la riconosce circa una volta su tre; se non risponde, ripetila. Qui sotto puoi creare una parola dal nome del tuo assistente.</string>
 </resources>

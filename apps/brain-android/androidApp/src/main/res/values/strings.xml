@@ -160,4 +160,5 @@
     <string name="wakename_prob_long">Too long: say only the wake phrase.</string>
     <string name="wakename_prob_clip">Too loud: move the phone away a little.</string>
     <string name="wakename_prob_none">Nothing heard: check the microphone and try again.</string>
+    <string name="wake_builtin_note">For now this word is heard less well: the phone\'s model is English and “%1$s” is recognised about one time in three; if it does not answer, repeat it. Below you can make a wake word from your assistant\'s name.</string>
 </resources>

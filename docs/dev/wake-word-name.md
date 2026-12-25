@@ -1,6 +1,6 @@
 # Custom wake word from the assistant name (Android)
 
-Status: logic and unit tests merged first; the screen and the sherpa-onnx glue come in the follow-up.
+Status: generator, enrolment screen and real server sync in place (contract: `docs/dev/voice-profile.md`).
 Scope: Android voice (`core/assist` commonMain `...voice.wake`, `androidApp` voice settings).
 
 ## What it does
@@ -13,18 +13,25 @@ phone** for the open-vocabulary KWS (sherpa-onnx zipformer gigaspeech 3.3M, Engl
 2. `SentencePieceVocab` reads the pack's own `bpe.model` (protobuf, no dependency) and segments with the
    unigram Viterbi rule SentencePiece uses. It reproduces the pack's reference keyword lines
    («HELLO WORLD» = `▁HE LL O ▁WORLD`) and the hand-checked ERI lines.
-3. `WakeWordGenerator` builds «Hey {name}» and «Ehi {name}», plus «{name}» alone only for names of
-   7+ letters and 3+ tokens (a short name alone fires in any conversation that mentions it; «ERI» alone
-   is refused for that reason, SPEC §178). Boost/threshold come from the phrase length class:
+3. `WakeWordGenerator` builds «Hey {name}», «Ehi {name}» and, for the long class only, «{name}» alone (a short
+   name alone fires in any conversation that mentions it; «ERI» alone is refused, SPEC §178).
 
-   | tokens | class | boost | threshold | status |
+   **Single source of truth: the server generator** (`brain-assist/assist/voice/wake_word.py`, `CLASSES`,
+   `GET /v1/me/wake-word`). The phone uses the server's lines when it has them (cached, only for the current
+   name, an enrolled person, and when the server's `pack.bpeSha256` equals the sha256 of the phone's own
+   `bpe.model`), and this local generator otherwise (offline, not yet synced, no opt-in). The two must agree:
+   `WakeWordGeneratorTest.matchesTheServerGeneratorForFixedNames` pins the local output to server output.
+   Class by pieces of the NAME (a lone `▁` not counted):
+
+   | name pieces | class | boost | threshold | status |
    |---|---|---|---|---|
-   | 4-5 | compact | 3.0 | 0.05 | measured (SPEC §178, «Hey ERI») |
-   | 6-8 | medium | 2.5 | 0.08 | starting point, to confirm in the field |
-   | 9+ | long | 2.0 | 0.10 | starting point, to confirm in the field |
+   | 1-2 | short | 3.0 | 0.05 | measured (SPEC §178, «ERI») |
+   | 3-4 | medium | 2.5 | 0.10 | starting point, to confirm in the field |
+   | 5+ | long | 2.0 | 0.15 | starting point, to confirm in the field |
 
-   Refused (clear message in the UI, IT+EN): fewer than 3 letters, more than 20, digits, characters outside
-   Latin letters, a phrase under 4 tokens, a name the vocabulary cannot piece together.
+   (An earlier local draft classed by whole-phrase length with 2.5/0.08 and 2.0/0.10: superseded.)
+   Client-side guard only for enrolment: fewer than 3 letters, more than 20, digits, characters outside Latin
+   letters, or a name the vocabulary cannot piece together are refused with a message.
 4. Until the person has enrolled the custom word, `WakeWordResolver` keeps the built-in «Hey ERI». A profile
    enrolled for another name or another KWS model is stale: back to «Hey ERI» until re-enrolled.
 
@@ -37,15 +44,20 @@ Three short takes of the wake phrase (`WakeWordEnrollment`, a pure reducer: star
 hears all three. A setting that also fires on control audio (ambient/other speech) is skipped.
 3/3 = verified, 2/3 = marginal (shown with a warning), less = failed (nothing stored, «Hey ERI» stays).
 
-Stored: `WakeWordProfile` = name + boost + threshold + status + model id. **No audio, no embedding**; the
-keyword lines are rebuilt on each device. With the opt-in switch ON it is also sent to the server
-(`WakeWordProfileSync`), user-scoped, never indexed by the Brain, and reaches the person's other devices;
-with it OFF nothing leaves the phone. Delete removes the phone copy and the server copy (a failed server
-delete is retried before any pull, so it cannot come back). The speaker-ID profile (voice embeddings) keeps
-its own enrolment and sync (`/v1/app/voice-profile`, SPEC §850.6); this feature does not touch it.
-
-Server contract: owned by the voice server (`GET /v1/me/wake-word`, `PUT /v1/me/voice-profile`,
-`docs/dev/voice-profile.md` when it lands). Until then the client runs on `LocalOnlyRemote`.
+Stored on the phone: `WakeWordProfile` = name + boost + threshold + status. On the server it is the
+`wakeWord` half of the voice-profile document: `name`, `consentAt` (the enrolment time), `tuning`, and
+**no samples** (this client never uploads audio; `extraLines` stay empty). Only that half is written
+(`PUT /v1/me/voice-profile` with just `wakeWord`; the speaker half is not named, so it is untouched).
+With the opt-in switch ON (`WakeWordProfileSync`):
+- writes carry `If-Match: "v<n>"`; on `412 voice_profile.version` the newer enrolment (by `consentAt`) wins:
+  theirs replaces ours, or ours is re-sent once on the fresh version;
+- the app follows the server at start, after login or profile switch and every 10 minutes with
+  `?since=<known version>` (304 = nothing to do); a counter that moved on with no wake-word half means it was
+  deleted on another device, and the local copy goes too;
+- delete sends `{"wakeWord": null}` (not `DELETE /v1/me/voice-profile`, which would also remove the speaker
+  half); a failed delete is remembered and retried before any pull, so it cannot come back.
+With it OFF nothing leaves the phone. The speaker-ID profile keeps its own enrolment and sync
+(`/v1/app/voice-profile`, SPEC §850.6).
 
 ## What the unit tests prove, and what they do not
 

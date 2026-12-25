@@ -110,7 +110,8 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
     @Volatile var assistantName: () -> String? = { null }
 
     /** The custom wake word made from the assistant name (EXPERIMENTAL, off until enrolled). */
-    val customWake by lazy { CustomWakeWord(context, store, appScope, { assistantName() }) }
+    @Volatile var wakeRemote: io.github.enricof64.eri.shared.assist.voice.wake.WakeWordRemote = io.github.enricof64.eri.shared.assist.voice.wake.LocalOnlyRemote
+    val customWake by lazy { CustomWakeWord(context, store, appScope, { assistantName() }, wakeRemote) }
 
     /**
      * La parola di attivazione in uso: quella della build se c'e', altrimenti la parola

@@ -183,7 +183,7 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                     }
                 }
                 Text(
-                    "Per ora la parola è sentita meno bene: il modello del telefono è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la riconosce circa una volta su tre; se non risponde, ripetila. Il nome dell'assistente sarà configurabile.",
+                    androidx.compose.ui.res.stringResource(io.github.enricof64.eri.R.string.wake_builtin_note, WakeWordConfig.spec(settings.wakePhrase).label),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(Space.sm))
