@@ -117,4 +117,8 @@ def outside(source: str) -> bool:
     return source in D.OUTSIDE_SOURCES
 
 
-from . import adapters as _adapters  # noqa: E402,F401  (registers the `eri_mailbox` fetcher; the module needs FETCHERS above)
+def fetcher(source: str) -> Optional[Fetcher]:
+    """The fetcher of an outside source. The adapters register theirs (`eri_mailbox`, ...) when imported; the import is here, inside the
+    function, because adapters -> proposer -> sources would close an import cycle at module level."""
+    from . import adapters as _adapters  # noqa: F401
+    return FETCHERS.get(source)

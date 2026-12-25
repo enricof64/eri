@@ -177,7 +177,7 @@ async def propose(item: D.Item, ctx: Context, store: C.CardStore, *, only_space:
 
 async def _act(ex: X.Executor, dec: D.Decision, item: D.Item) -> X.Result:
     if SRC.outside(item.source):
-        fetch = SRC.FETCHERS.get(item.source)
+        fetch = SRC.fetcher(item.source)
         if fetch is None:
             return X.Result(False, "source_unavailable")
         try:
@@ -236,7 +236,7 @@ async def answer(card: Dict[str, Any], action: str, ctx: Context, ex: X.Executor
     item = _item_of(card)
     dec = D.Decision("ask", target, float(card["confidence"]), list(card["evidence"]), "", [], "ask", [], card["sensitive"])
     if SRC.outside(card["source"]):
-        fetch = SRC.FETCHERS.get(card["source"])
+        fetch = SRC.fetcher(card["source"])
         if fetch is None:
             return Answer(False, "source_unavailable")
         try:
