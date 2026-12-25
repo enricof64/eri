@@ -25,21 +25,34 @@ const MAX_BODY: usize = 16 * 1024;
 pub struct App {
     pub engine: Engine,
     pub fetcher: Fetcher,
+    pub admin: crate::admin::Admin,
+    /// `POST /v1/admin/restart` notifies this; the process stops accepting and ends cleanly
+    pub restart: tokio::sync::Notify,
     kill_env: bool,
 }
 
 impl App {
     pub fn new(engine: Engine) -> Arc<App> {
+        Self::with_admin(engine, crate::admin::Admin::default())
+    }
+
+    pub fn with_admin(engine: Engine, admin: crate::admin::Admin) -> Arc<App> {
         let fetcher = Fetcher::new(engine.cfg.fetch.clone(), engine.clock.clone());
-        Self::with_fetcher(engine, fetcher)
+        Self::build(engine, fetcher, admin)
     }
 
     /// With a given fetcher (tests give it a table resolver and a dialer).
     pub fn with_fetcher(engine: Engine, fetcher: Fetcher) -> Arc<App> {
+        Self::build(engine, fetcher, crate::admin::Admin::default())
+    }
+
+    fn build(engine: Engine, fetcher: Fetcher, admin: crate::admin::Admin) -> Arc<App> {
         let kill_env = eri_config::flag(&eri_config::Env, "ERI_SEARCH_KILL");
         Arc::new(App {
             engine,
             fetcher,
+            admin,
+            restart: tokio::sync::Notify::new(),
             kill_env,
         })
     }
@@ -65,6 +78,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/fetch", get(get_fetch))
         .route("/v1/usage", get(usage))
         .route("/metrics", get(metrics))
+        .merge(crate::admin::router())
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(app)
 }
