@@ -158,6 +158,13 @@ impl Walk<'_> {
     }
 
     fn walk(&mut self, rel: &[String], dest: &Dst, rep: &mut Report) {
+        /// Deeper than any real tree: a loop of the source (a folder that lists itself) stops here.
+        const MAX_DEPTH: usize = 64;
+        if rel.len() > MAX_DEPTH {
+            rep.problem("too_deep", &rel.join("/"));
+            rep.bump("incomplete_listing", 1);
+            return;
+        }
         let mut kids: Vec<Entry> = match self.src.list(rel) {
             Ok(v) => v,
             Err(e) => {
@@ -424,7 +431,14 @@ fn copy_one(
     }
     rec.sha256 = sha256;
     rec.blake3 = b3.clone();
-    let mtime_ns = f.meta.mtime.and_then(|s| s.checked_mul(1_000_000_000));
+    // A negative or future remote date is brought back inside what the server accepts (0 .. now) instead of failing the file.
+    let now_s = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let mtime_ns = f
+        .meta
+        .mtime
+        .and_then(|s| s.clamp(0, now_s).checked_mul(1_000_000_000));
     let mut base_rev = None;
     for attempt in 0..2 {
         let (id, offset) = if rec.up.is_empty() {
