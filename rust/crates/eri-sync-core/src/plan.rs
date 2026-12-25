@@ -41,6 +41,66 @@ pub const WHY_UNKNOWN: &str = "unknown_outcome";
 /// A person decided (`eri-sync release`): the file is uploaded whatever the evidence says. The marker stays until it is bound.
 pub const WHY_RELEASED: &str = "released";
 
+/// Which way changes flow (E6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    /// Both ways: the engine's normal job.
+    #[default]
+    TwoWay,
+    /// A mirror: this folder is the primary. What changes here goes to the server (new files, edits, renames and deletions);
+    /// nothing the server holds is brought here, and nothing here is ever changed or deleted because of the server.
+    UploadOnly,
+    /// A read-only copy: the server is the primary. What changes on the server comes here (also deletions, through the sync
+    /// trash); nothing here is sent: new and edited local files stay local, and a file deleted here stays deleted here.
+    DownloadOnly,
+}
+
+impl Direction {
+    pub fn parse(s: &str) -> Option<Direction> {
+        match s {
+            "two-way" => Some(Direction::TwoWay),
+            "upload-only" => Some(Direction::UploadOnly),
+            "download-only" => Some(Direction::DownloadOnly),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::TwoWay => "two-way",
+            Direction::UploadOnly => "upload-only",
+            Direction::DownloadOnly => "download-only",
+        }
+    }
+
+    /// Does this direction let `op` through? State-only operations (`Adopt`, `Forget`) always pass.
+    fn allows(self, op: &Op) -> bool {
+        let local = matches!(
+            op,
+            Op::MkdirLocal { .. }
+                | Op::Download { .. }
+                | Op::ConflictDownload { .. }
+                | Op::MoveLocal { .. }
+                | Op::ChainLocal { .. }
+                | Op::DeleteLocal { .. }
+                | Op::RenameLocal { .. }
+        );
+        let remote = matches!(
+            op,
+            Op::Mkdir { .. }
+                | Op::Upload { .. }
+                | Op::MoveRemote { .. }
+                | Op::ChainRemote { .. }
+                | Op::DeleteRemote { .. }
+        );
+        match self {
+            Direction::TwoWay => true,
+            Direction::UploadOnly => !local,
+            Direction::DownloadOnly => !remote,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PlanCfg {
     pub device: String,
@@ -67,6 +127,9 @@ pub struct PlanCfg {
     /// Names that are never synced (`crate::ignore`): never uploaded, never downloaded, never deleted, never reported as
     /// quarantined. Empty by default; the client's configuration brings the list a person wants.
     pub ignore: crate::ignore::IgnoreRules,
+    /// Which way changes flow; an operation the direction does not allow is not planned at all (so the folder can still be
+    /// in step: what the direction keeps apart is not waited for).
+    pub direction: Direction,
 }
 
 impl Default for PlanCfg {
@@ -83,6 +146,7 @@ impl Default for PlanCfg {
             unknown_outcome: Default::default(),
             parked: Default::default(),
             ignore: Default::default(),
+            direction: Direction::TwoWay,
         }
     }
 }
@@ -2083,6 +2147,10 @@ impl<'a> P<'a> {
                 }
             }
             items = keep;
+        }
+        if self.cfg.direction != Direction::TwoWay {
+            let d = self.cfg.direction;
+            items.retain(|i| d.allows(&i.op));
         }
         // mass delete guard
         let total = self.st.base.values().filter(|b| !b.is_dir).count().max(1);
