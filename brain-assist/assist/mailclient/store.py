@@ -29,7 +29,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from brain_core import sqlite_migrate as _sqlite_migrate
 from . import atext as AT
 from . import backend as B
-from . import crypto
+from . import crypto, safe
 from . import threads as T
 from .crypto import StoreUnavailable
 
@@ -859,7 +859,7 @@ class MailStore:
     def _item(self, r: sqlite3.Row) -> Dict[str, Any]:
         e = self._open(r["mid"], r["enc"])
         flags = (["seen"] if r["seen"] else []) + (["flagged"] if r["flagged"] else [])
-        return {"id": r["mid"], "thread_id": r["thread"], "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")},
+        return safe.row({"id": r["mid"], "thread_id": r["thread"], "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")},
                 "to": e.get("to", []), "cc": e.get("cc", []), "subject": e.get("s", ""), "snippet": e.get("sn", ""),
                 "date": _ts_iso(r["date"]), "flags": flags, "has_att": bool(r["has_att"]), "size": r["size"],
                 "attachments": [{"id": a["id"], "name": a["n"], "size": a["z"], "mime": a["m"]} for a in e.get("at", [])],
@@ -867,7 +867,7 @@ class MailStore:
                                self.meta.execute("SELECT container FROM membership WHERE row=?", (r["row"],))],
                 "triage": {"label": r["label"], "reason": r["reason"], "layer": r["layer"]},
                 "message_id": e.get("mi", ""), "in_reply_to": e.get("ir", ""), "list_id": e.get("li", ""),
-                "tags": [t["tag"] for t in self.meta.execute("SELECT tag FROM local_tag WHERE row=?", (r["row"],))]}
+                "tags": [t["tag"] for t in self.meta.execute("SELECT tag FROM local_tag WHERE row=?", (r["row"],))]})
 
     def get(self, mid: str) -> Optional[Dict[str, Any]]:
         r = self.meta.execute("SELECT * FROM message WHERE mid=?", (mid,)).fetchone()
@@ -1024,25 +1024,36 @@ class MailStore:
                 "threads": int(c.execute("SELECT COUNT(DISTINCT thread) FROM message WHERE thread<>''").fetchone()[0]),
                 "containers": {r[0]: r[1] for r in c.execute("SELECT container, COUNT(*) FROM membership GROUP BY container")}}
 
-    def reindex(self, batch: int = 500) -> int:
-        """Rebuild the search rows of messages that have none (a crash between the two commits, or an index file that
-        was lost). Returns how many were added. The index is derived data: this never changes a message."""
+    def reindex(self, batch: int = 500, limit: Optional[int] = None) -> int:
+        """Rebuild the search rows of messages that have none (a crash between the two commits, an index file that was lost,
+        or one dropped by a schema change). Returns how many were added. The index is derived data: this never changes a
+        message. It commits every `batch` rows (so a 40,000-message archive never holds the store's lock for the whole run and a
+        stop loses at most one batch) and, with `limit`, stops after that many: call it again to continue. `fts_rcpt` is set to
+        `1` only once no message is left without a row, so the status keeps saying `rebuilding` until then."""
         if self.fts is None:
             return 0
-        have = {int(r[0]) for r in self.fts.execute("SELECT id FROM fts_docsize")}
-        todo = [r for r in self.meta.execute("SELECT row, mid, enc FROM message") if int(r["row"]) not in have]
+        with self.lock:
+            have = {int(r[0]) for r in self.fts.execute("SELECT id FROM fts_docsize")}
+            todo = [int(r[0]) for r in self.meta.execute("SELECT row FROM message ORDER BY row") if int(r[0]) not in have]
+        if limit is not None:
+            todo = todo[:max(0, limit)]
         done = 0
-        with self.bulk():
-            for r in todo:
-                e = self._open(r["mid"], r["enc"])
-                names = " ".join(a.get("n", "") for a in e.get("at", []))
-                self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
-                                 (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
-                                  " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
-                done += 1
-        self.set_state(fts_rcpt="1", fts_schema=str(FTS_SCHEMA))
+        for i in range(0, len(todo), max(1, batch)):
+            with self.bulk():
+                for rid in todo[i:i + batch]:
+                    r = self.meta.execute("SELECT row, mid, enc FROM message WHERE row=?", (rid,)).fetchone()
+                    if r is None:
+                        continue
+                    e = self._open(r["mid"], r["enc"])
+                    names = " ".join(a.get("n", "") for a in e.get("at", []))
+                    self.fts.execute("DELETE FROM fts WHERE rowid=?", (int(r["row"]),))     # as `_index` does: a row indexed meanwhile is replaced, never doubled
+                    self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
+                                     (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
+                                      " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
+                    done += 1
+        if self.index_state(detail=True).get("missing") == 0:
+            self.set_state(fts_rcpt="1", fts_schema=str(FTS_SCHEMA))
         return done
-
 
     # ── conversations (ERI Mail M2a): one row per conversation, newest first ──────────────────────────
     def index_state(self, detail: bool = False) -> Dict[str, Any]:
@@ -1055,7 +1066,14 @@ class MailStore:
             return {"state": "off", "schema": FTS_SCHEMA}
         state = "rebuilding" if self.get_state("fts_rcpt") != "1" else "ready"   # `fts_rcpt` = 1: built at schema 2 or later
         if not detail:
-            return {"state": state, "schema": FTS_SCHEMA}
+            if state == "ready":
+                return {"state": state, "schema": FTS_SCHEMA}
+            try:                                                   # progress of the rebuild only (additive): done of total rows, for the client's one-line banner
+                total = int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
+                done = min(total, int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))
+            except sqlite3.Error:
+                return {"state": state, "schema": FTS_SCHEMA}
+            return {"state": state, "schema": FTS_SCHEMA, "done": done, "total": total}
         try:
             missing = max(0, int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
                           - int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))
@@ -1150,14 +1168,14 @@ class MailStore:
             cats = self.meta.execute("SELECT category FROM sender_pref WHERE sender_hash=?", (r["last_sender_hash"],)).fetchone()
             category = cats["category"] if cats else r["last_label"]
             ctr = [x[0] for x in self.meta.execute("SELECT container FROM conv_ctr WHERE crow=? ORDER BY container", (r["crow"],))]
-            out.append({"cid": r["ckey"], "last_id": msgs[0]["mid"], "thread_id": msgs[0]["thread"], "subject": e0.get("s", ""),
+            out.append(safe.row({"cid": r["ckey"], "last_id": msgs[0]["mid"], "thread_id": msgs[0]["thread"], "subject": e0.get("s", ""),
                         "snippet": e0.get("sn", ""), "from": {"name": e0.get("fn", ""), "addr": e0.get("fa", "")},
                         "participants": who[:3], "date": _ts_iso(r["last_date"]), "first_date": _ts_iso(r["first_date"]),
                         "count": r["n"], "unread": r["unread"], "starred": r["flagged"] > 0, "has_att": r["att"] > 0,
                         "labels": ctr, "_mid": e0.get("mi", ""), "category": category, "pinned_category": cats is not None,
                         "needs_reply": category == "people" and not r["own_last"],
                         "snoozed_until": _ts_iso(r["snooze_until"]) if r["snooze_until"] else None,
-                        "_pos": {"d": r["last_date"], "r": r["crow"]}})
+                        "_pos": {"d": r["last_date"], "r": r["crow"]}}))
         return out
 
     def thread_counts(self, container: Optional[str] = None, now: Optional[int] = None) -> Dict[str, Any]:
@@ -1365,8 +1383,8 @@ class MailStore:
                 continue
             it = item[0]
             e = self._open(m["mid"], m["enc"])
-            it["match"] = {"id": m["mid"], "subject": e.get("s", ""), "snippet": e.get("sn", ""),
-                           "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")}, "date": _ts_iso(m["date"])}
+            it["match"] = safe.row({"id": m["mid"], "subject": e.get("s", ""), "snippet": e.get("sn", ""),
+                                    "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")}, "date": _ts_iso(m["date"])})
             it["_pos"] = {"d": h["date"], "r": h["row"]}
             if "score" in h:
                 it["score"] = round(h["score"], 12)

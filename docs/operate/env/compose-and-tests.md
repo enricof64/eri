@@ -219,6 +219,7 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | `ERI_JMAP_REAL_URL` | unset | Test only (`brain-assist/tests`): base URL of a REAL JMAP server for the conformance run (`tests/jmap_real/stalwart.sh up` starts a throwaway Stalwart and prints it). Unset: the `jmap-real` kit and `test_mail_jmap_real.py` are skipped. The mailbox is EMPTIED before and after each test: never point it at a real account. |
 | `ERI_JMAP_REAL_KEY` | unset | Test only: the bearer API key of the throwaway account on that server (generated per run by `stalwart.sh up`). |
 | `FINANCE_RAW_PG_TEST_DSN` | unset (live tests skipped) | Test only: throwaway Postgres for the raw-ledger schema tests (`integrations/wealthfolio/server/tests/test_raw_schema.py`). Never a real database. |
+| `FINANCE_DERIVE_PG_TEST_DSN` | unset (live test skipped) | Test only: throwaway Postgres for the derived-layer test (`integrations/wealthfolio/server/tests/test_derive.py`); CI sets it in `tests-realdb/run_finance_live.py`. Never a real database. |
 | `ERI_TEST_FINANCE_PG_ADMIN_DSN` | unset (test skipped) | Test only: admin connection of a SCRATCH Postgres (a disposable container) for `integrations/wealthfolio/server/tests/test_raw_pg_real.py`. Never a real server. |
 | `RAG_MIGRATION_PG_DSN` | unset (live checks skipped) | Test only: scratch Postgres with pgvector for the RAG table-rename migration test (`packages/brain_core/db/test_rag_rename_migration.py`). Never a real database. |
 | `MAIL_FAKE_DIR` | required by the fake | Test only: folder with `mailbox.json` that the fake mail client (`brain-assist/tests/fake_himalaya.py`) reads, and where it writes the calls and sent mail. |
@@ -231,3 +232,4 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 |---|---|---|
 | (none) | | The audit listed `CLAMAV_NO_*` as unused, but the ClamAV image reads them (see above). Every other variable on this page has a reader. |
 | `ERI_FILES_BIN` | unset | Test only: path of a built `eri-files` binary; when set, the file-provider conformance suite (`packages/brain_core/files`) also runs against the real server. |
+| `ERI_DEMO_SMOKE` | unset | Test only: `1` lets `tests/test_demo_smoke.py` boot the real demo stack (`scripts/demo-smoke.sh`: builds images, minutes, needs Docker). Unset, that one test is skipped. |

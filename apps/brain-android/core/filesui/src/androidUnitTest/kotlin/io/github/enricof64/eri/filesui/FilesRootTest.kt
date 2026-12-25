@@ -3,6 +3,7 @@ package io.github.enricof64.eri.filesui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -68,6 +69,32 @@ class FilesRootTest {
         assertTrue(rule.onAllNodes(hasText("Taxes", substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
 
+    @Test fun theOpenFolderSurvivesARotation() {
+        val tester = StateRestorationTester(rule)
+        val e = env()
+        tester.setContent { BrainTheme { FilesRoot(e) } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("alice").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("alice").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Taxes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Taxes").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("2026").fetchSemanticsNodes().isNotEmpty() }
+        tester.emulateSavedInstanceStateRestore()
+        // back inside Taxes, not on the list of spaces
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("2026").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test fun theSearchTabAndItsTextSurviveARotation() {
+        val tester = StateRestorationTester(rule)
+        val e = env()
+        tester.setContent { BrainTheme { FilesRoot(e) } }
+        rule.onNodeWithText("Search").performClick()
+        rule.onNodeWithText("Search by file name").performTextInput("tax")
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("tax")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Search by file name").assertIsDisplayed()
+    }
+
     private fun openSpace(name: String) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(name).performClick()
@@ -90,6 +117,10 @@ class FilesRootTest {
         openSpace("bob-shared")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Garden").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("More actions").fetchSemanticsNodes().isEmpty())
+        // the row menu is for everyone (Info, Share), but a reader is offered no write action in it
+        rule.onAllNodesWithContentDescription("More actions")[0].performClick()
+        assertTrue(rule.onAllNodesWithText("Info").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Move to trash").fetchSemanticsNodes().isEmpty())
     }
 }

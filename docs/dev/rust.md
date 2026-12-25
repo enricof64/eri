@@ -41,6 +41,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-sync-core          ERI Files sync engine, the part testable without a Mac
     eri-sync-fs            ERI Files sync, the folder side
     eri-sync-watch         wake-up on folder changes from FSEvents (the one crate with `unsafe`, macOS only)
+    eri-sync-ffi           the sync engine behind a C ABI and JNI, one pass per call: the library of ERI Archive on Android (E7, eri-files-shared-folders.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
     eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)
@@ -78,6 +79,7 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 | `eri-share` (`rust/bins/eri-share`) | ERI Share gateway, new: the public link gateway (password, expiry, ZIP) | T6: PUBLIC. Reads a read-only copy of the bundles; no credential, no connection to anything, no dependency on `eri-files-core` | [eri-files-share-links.md](eri-files-share-links.md), [operate/share-gateway.md](../operate/share-gateway.md) | MVP: not deployed; image in the catalog, off by default |
 | `eri-finance-engine` (`rust/bins/eri-finance-engine-server`, crate `eri-finance-engine`) | The numeric part of ERI Finance, new: performance analytics and Monte Carlo forecasts for the Python finance agent | T4: pure compute, no database, no Docker socket, no network egress, no files; loopback only | [eri-finance-engine.md](eri-finance-engine.md): the versioned JSON envelope, `shared/finance-engine-golden/` (numbers from the Python `pac`, `fire`, `monte_carlo`) | not deployed: image only (a compose sketch is in its doc); the Python caller is integrated by another change |
 | `eri-mail` (`rust/bins/eri-mail`, crate `eri-mail-core`, `eri-mail-send`) | the engine of `brain-assist/assist/mailclient/` (store, `/v1/mail`), by strangler; AI stays in Python | T4: talks to mail providers and parses hostile mail; owns the per-mailbox stores, no Postgres | [eri-mail.md](eri-mail.md), `eri-mail-core-contract.md`, `shared/mail-golden/` | inbox, search, conversation, counts, pins; the store writer and migrations are in the library (invented copies only); sending (SMTP, Gmail fake) is a library; sync adapters are next; not deployed |
+| `eri-search` (`rust/bins/eri-search`) | ERI Search, new: a web-search gateway with a SearXNG-compatible endpoint; the Python `websearch.py` stays as it is | T4: sends the query text to the configured search providers with their API keys; no database, no Docker socket, no file but its own SQLite state | [operate/eri-search.md](../operate/eri-search.md); tests with fake providers, no network | PR1 of 4: API, providers, chain; not deployed |
 | `eri-import-fetch` (`rust/bins/eri-import-fetch`) | one-shot importer, new: reads a DAV or CRM source into a private bundle for `eri-pim import` | T4: read-only verbs only (GET, PROPFIND, REPORT), never touches the database | [eri-pim.md](eri-pim.md) (phase 4) | tool, not a service |
 
 ## Rust service ports
@@ -93,6 +95,7 @@ Default listen ports of the Rust services. A new service takes the next free one
 | 8800 | eri-pim API (eri-share also defaults to 8800 on its own network) | loopback |
 | 8801 | eri-pim CardDAV | loopback |
 | 8802 | eri-finance-engine | loopback |
+| 8811 | eri-search | loopback (set `server.listen` to publish it) |
 
 ## Status and next steps (2026-12-24)
 
@@ -222,12 +225,14 @@ by more than 15%, and never quote a result from a single round. Reports are resu
   Every member has `[lints] workspace = true`. An exception (FFI) is declared
   in that crate's manifest, with the reason. A `forbid` cannot be lowered inside a
   crate, so the exception crate does not inherit the table: it sets `unsafe_code =
-  "allow"` and repeats the clippy rule. Two today: `eri-sync-watch`
+  "allow"` and repeats the clippy rule. Three today: `eri-sync-watch`
   (FSEvents on macOS: nine C declarations and one callback, every `unsafe` block
   carries a `SAFETY` comment, the module exists on macOS only) and
   `eri-files-sync-ffi` (the C ABI of the File Provider extension, `src/lib.rs`
   only, `SAFETY` on every block, a test keeps the hand-written header in step
-  with the exports; `docs/dev/eri-files-file-provider.md`).
+  with the exports; `docs/dev/eri-files-file-provider.md`) and `eri-sync-ffi`
+  (the sync pass for Android: `src/lib.rs` and the `jni` feature's `jni_entry.rs`,
+  `SAFETY` on every block, header `include/eri_sync.h`).
 - `cargo fmt --all --check` and
   `cargo clippy --locked --workspace --all-targets -- -D warnings`.
 

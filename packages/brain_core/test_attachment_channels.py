@@ -189,12 +189,14 @@ def test_share_is_av_only_whatever_the_trust_label_and_the_mode():
 
 def test_share_size_cap_is_its_own_and_other_channels_keep_theirs():
     base = Limits()
-    assert ch.plan("share", "trusted", base=base).limits.max_bytes == 100 * 1024 * 1024
+    assert ch.plan("share", "trusted", base=base).limits.max_bytes == 2000 * 1024**2
     assert ch.plan("mail", "trusted", base=base).limits.max_bytes == base.max_bytes == 10 * 1024 * 1024
-    assert ch.max_bytes_for("share", base) == 100 * 1024 * 1024
+    assert ch.max_bytes_for("share", base) == 2000 * 1024**2
     assert ch.max_bytes_for("mail", base) == ch.max_bytes_for("whatsapp", base) == base.max_bytes
     assert Limits.from_env({"ATTACH_SHARE_MAX_BYTES": "200000000"}).share_max_bytes == 200_000_000
-    assert Limits.from_env({}).share_max_bytes == 100 * 1024 * 1024
+    assert Limits.from_env({}).share_max_bytes == 2000 * 1024**2
+    # `ATTACH_MAXSCAN_BYTES` is the documented name and wins; the old name still works
+    assert Limits.from_env({"ATTACH_MAXSCAN_BYTES": "5000", "ATTACH_SHARE_MAX_BYTES": "200000000"}).share_max_bytes == 5000
 
 
 @pytest.mark.parametrize("name,data", [

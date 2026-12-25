@@ -19,8 +19,9 @@ const DAY: i64 = 86_400;
 
 pub fn of(producer: &str) -> Option<Policy> {
     match producer {
+        // 90 days: the ceiling the Files server enforces at creation and extension (`ERI_FILES_SHARE_MAX_LIFE_DAYS`, at most 90)
         "files" => Some(Policy {
-            max_life_secs: 180 * DAY,
+            max_life_secs: 90 * DAY,
             zip: true,
             inline: true,
         }),
@@ -53,6 +54,11 @@ mod tests {
     fn the_table() {
         assert!(of("files").unwrap().zip && !of("finance").unwrap().zip);
         assert!(of("finance").unwrap().max_life_secs < of("files").unwrap().max_life_secs);
+        assert_eq!(
+            of("files").unwrap().max_life_secs,
+            90 * DAY,
+            "the gateway never serves a link older than the owner's maximum"
+        );
         for p in ["", "s", "assets", "legal", "Files", "../files"] {
             assert!(of(p).is_none(), "{p}");
         }

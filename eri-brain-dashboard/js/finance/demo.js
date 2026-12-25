@@ -12,6 +12,8 @@
  * That is deliberate: the screens must show «not available with this provider», never a zero or an empty card.
  */
 
+import { cfGet, cfPlan, cfSettingPut } from './demo-cashflow.js';
+
 export const TODAY = '2026-12-11';
 
 const SRC = [{ id: 'demo', label: 'Demo', kind: 'provider', as_of: TODAY }];
@@ -19,7 +21,7 @@ const CAPS = {
   net_worth: true, history: true, allocation: true, accounts: true, positions: true, performance: true,
   movements: true, dividends: true, movers: true, goals: true, bank_feed: true,
   lots: false, envelopes: false, movers_period: false, household: true,
-  statement_import: true, bank_link: true, app_writes: true,
+  statement_import: true, bank_link: true, app_writes: true, cashflow: true,
 };
 
 function meta(extra = {}) {
@@ -342,6 +344,7 @@ function household() {
 
 /** The contract's one write, as the server would answer it (the demo keeps the switch in memory). */
 export function demoPut(name, body) {
+  if (name === 'plan/setting') return cfSettingPut(body);
   if (name !== 'household/consent' || !body || typeof body.include !== 'boolean') {
     const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
   }
@@ -423,15 +426,28 @@ const APPROVALS = new Map();
 
 /** What the server answers to a write: `202 approval_pending`. The demo's approval turns executed on the first poll. */
 export function demoPost(name, body, params = {}) {
-  const ok = ['statement', 'accounts', 'link/start', 'link/complete'];
+  if (name === 'plan/prepare' || name === 'plan/write') return cfPlan(name.slice(5), body && body.operation, body && body.args);
+  const ok = ['statement', 'accounts', 'link/start', 'link/complete', 'sync', 'connections/remove'];
   if (!ok.includes(name)) { const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e; }
   const id = (APPROVALS.size + 1).toString(16).padStart(32, '0');
   const text = { statement: 'Imported: Statement (demo): 12 new movement(s), 0 already there.', accounts: 'Added: the account is ready for statement files.',
-    'link/start': 'Ready: open the bank\'s page.', 'link/complete': 'Linked: Example Bank, 2 account(s) added.' }[name];
+    'link/start': 'Ready: open the bank\'s page.', 'link/complete': 'Linked: Example Bank, 2 account(s) added.',
+    sync: 'Synced: 3 new movement(s), 2 bank request(s).', 'connections/remove': 'Removed: the bank feed is stopped; 1 account(s) and their movements stay.' }[name];
   APPROVALS.set(id, { id, status: 'executed', result: text, summary: text });
   const out = { status: 'approval_pending', approval_id: id };
   if (name === 'statement') out.preview = { account_name: 'Current account', format: 'csv', rows: 12, first: '2026-11-01', last: '2026-11-30', errors: 0, balance_in_file: false };
   return out;
+}
+
+/** Invented connections for the demo: one healthy, one whose consent ends soon (so the warning and «Renew» show). */
+function demoConnections() {
+  const at = days => new Date(Date.now() + days * 86400000).toISOString();
+  const acct = (id, name, mask, behind) => ({ id, name, kind: 'bank', mask, last_data_at: new Date(Date.now() - behind * 86400000).toISOString().slice(0, 10), days_behind: behind, stale: behind > 3, budget: { used_today: 1, allowed_today: 4, state: 'ok' } });
+  return { stale_days: 3, warn_days: 14, without_feed: 1, connections: [
+    { ref: 'a1b2c3d4e5f6', provider: 'enable_banking', bank: 'Example Bank', institution_id: 'FR:Example Bank', country: 'FR', state: 'ok', last_ok_at: at(-0.1), last_run_at: at(-0.1), next_run_at: at(0.2), failure_streak: 0, last_error: null, paused: null,
+      consent: { expires_at: at(60), days_left: 60, state: 'ok', warn_days: 14 }, stale: false, budget: { used_today: 1, allowed_today: 4, remaining: 3 }, sync: { can: true, code: '', message: '' }, accounts: [acct('demo-1', 'Current account', '•••• 1234', 1)] },
+    { ref: 'f6e5d4c3b2a1', provider: 'powens', bank: 'Sample Credit', institution_id: 'FR:sample-credit', country: 'FR', state: 'ok', last_ok_at: at(-5), last_run_at: at(-0.1), next_run_at: at(0.5), failure_streak: 2, last_error: { code: 'provider_error', message: '' }, paused: null,
+      consent: { expires_at: at(9), days_left: 9, state: 'expiring', warn_days: 14 }, stale: true, budget: { used_today: 4, allowed_today: 4, remaining: 0 }, sync: { can: false, code: 'daily_budget', message: '', next_allowed: null }, accounts: [acct('demo-2', 'Card', '•••• 9876', 5)] }] };
 }
 
 export function demoApproval(id) {
@@ -471,8 +487,11 @@ export function demoGet(name, params = {}) {
     case 'budget': return budget(params);
     case 'household': return household();
     case 'household/split': return householdSplit();
+    case 'native/connections': return demoConnections();
     case 'native/institutions': return { provider: 'demo', country: String(params.country || 'FR').toUpperCase(), institutions: INSTITUTIONS };
     default: {
+      const cf = cfGet(name, params);
+      if (cf) return cf;
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
     }
   }

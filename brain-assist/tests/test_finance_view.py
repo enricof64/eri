@@ -57,7 +57,7 @@ def finance(fake, monkeypatch, tmp_path):
     for p in ("status", "net-worth", "cashflow", "accounts/a1/bank", "accounts/missing/bank", "schema", "household"):
         fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
     fake.routes["PUT finance/app/view/v1/household/consent"] = route("household/consent")
-    for p in ("cashflow/forecast", "cashflow/spendable"):
+    for p in ("cashflow/forecast", "cashflow/spendable", "cashflow/allocation", "cashflow/report"):
         fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
     for p in ("assets", "assets/p1", "liabilities"):                     # SPEC 922 slice 1
         fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
@@ -226,10 +226,20 @@ def test_assets_and_liabilities_are_forwarded_with_their_filters_and_errors_are_
 
 def test_the_cashflow_reads_are_forwarded_with_their_days_and_nothing_else_of_the_layer(client, finance):
     from assist.finance import view as finance_view
-    for p in ("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast"):
+    for p in ("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast", "allocation", "report"):
         assert finance_view.PATH_RX.match("cashflow/" + p), p
     for bad in ("cashflow/write", "cashflow/../x", "cashflow/spendable/x", "cashflow/roles/a1"):
         assert not finance_view.PATH_RX.match(bad), bad
     assert finance_view.PATH_RX.match("cashflow")          # the backward-looking flow read is unchanged
     assert client.get("/v1/finance/view/cashflow/forecast?days=60&x=1", headers=A).status_code == 200
     assert finance[-1]["path"].endswith("/cashflow/forecast") and finance[-1]["query"] == {"days": "60"}
+
+
+def test_the_allocation_and_the_report_are_forwarded_with_their_own_query_and_the_two_edits_are_screen_ops(client, finance):
+    from assist.finance import view as finance_view, writes as finance_writes
+    assert client.get("/v1/finance/view/cashflow/report?months=6&x=1", headers=A).status_code == 200
+    assert finance[-1]["path"].endswith("/cashflow/report") and finance[-1]["query"] == {"months": "6"}
+    assert client.get("/v1/finance/view/cashflow/allocation?month=2026-12", headers=A).status_code == 200
+    assert finance[-1]["path"].endswith("/cashflow/allocation") and finance[-1]["query"] == {"month": "2026-12"}
+    assert {"allocation_set", "allocation_reduce"} <= set(finance_writes.SCREEN_PLAN_OPS)
+    assert {"allocation_set", "allocation_reduce"}.isdisjoint(finance_writes.PLAN_OPS)      # screens only: no agent tool or card executor for them here

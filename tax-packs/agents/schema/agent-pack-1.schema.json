@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/eri/schemas/tax-agent-pack-1.schema.json",
+  "title": "ERI Fiscale tax-agent pack, schema 1",
+  "description": "A catalogue of expense categories that may give a deduction or a credit, for one country and one tax year, written for a tax agent that only PROPOSES. Every entry names its rule reference, its conditions, its evidence checklist, how sure it is and its source. It is data: it files nothing and it is never applied without a person's confirmation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "country",
+    "tax_year",
+    "version",
+    "as_of",
+    "language",
+    "pack",
+    "notice",
+    "sources",
+    "tags",
+    "catalogue",
+    "pitfalls"
+  ],
+  "properties": {
+    "schema": {
+      "const": "eri.fiscale.agent-pack/1"
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "tax_year": {
+      "type": "integer",
+      "minimum": 2000,
+      "maximum": 2100
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "as_of": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "language": {
+      "const": "en"
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "country",
+        "tax_year",
+        "version"
+      ],
+      "description": "the parameter pack (tax-packs/<CC>/<year>-v<n>.json) whose rules the entries point at",
+      "properties": {
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "tax_year": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "notice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "tags": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/tag"
+      }
+    },
+    "catalogue": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "pitfalls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pitfall"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "confidence": {
+      "enum": [
+        "verified",
+        "secondary",
+        "unverified",
+        "unknown"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "url",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://[^\\s<>]+$"
+        },
+        "type": {
+          "type": "string"
+        }
+      }
+    },
+    "tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "pitfall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "confidence"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "general": {
+          "const": true,
+          "description": "applies to every proposal of the country, not to one entry"
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "matches",
+        "effect",
+        "modelled_by",
+        "not_modelled",
+        "citation",
+        "rate",
+        "ceiling",
+        "conditions",
+        "payment",
+        "evidence",
+        "declaration_ref",
+        "timing",
+        "confidence",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/id",
+          "description": "the `kind` a declared item gets when the person accepts: the base a rule of the parameter pack reads, or the entry's own kind when the engine has no rule for it"
+        },
+        "matches": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "expense tags (the pack's `tags`) that make this entry a candidate"
+        },
+        "effect": {
+          "enum": [
+            "tax_reduction",
+            "refundable_credit",
+            "deduction_from_base",
+            "regime_choice"
+          ]
+        },
+        "modelled_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the id of the rule of the parameter pack that computes the effect, or null"
+        },
+        "not_modelled": {
+          "type": "boolean",
+          "description": "true exactly when `modelled_by` is null: the item is recorded for the declaration but counts for nothing in the estimate"
+        },
+        "pack_gap": {
+          "$ref": "#/$defs/id",
+          "description": "a gap of the parameter pack that limits this entry (printed as not modelled)"
+        },
+        "citation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "verified"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "verified": {
+              "type": "boolean",
+              "description": "the reference was read on the official text, not only recalled"
+            }
+          }
+        },
+        "rate": {
+          "type": "string"
+        },
+        "ceiling": {
+          "type": "string"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "payment": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "declaration_ref": {
+          "type": "string"
+        },
+        "timing": {
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "pending_law": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "alternative_to": {
+          "$ref": "#/$defs/id"
+        },
+        "pitfalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "see_also": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "other listed sources that support the entry"
+        }
+      }
+    }
+  }
+}

@@ -5,7 +5,14 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAX_LINE: usize = 512;
-pub const KINDS: &[&str] = &["view", "unlock_ok", "unlock_fail", "download", "zip"];
+pub const KINDS: &[&str] = &[
+    "view",
+    "unlock_ok",
+    "unlock_fail",
+    "download",
+    "zip",
+    "report",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -22,6 +22,9 @@ fn shipped() -> Vec<(String, String, String)> {
             continue;
         }
         let country = c.file_name().into_string().unwrap();
+        if country == "agents" {
+            continue; // the tax agents' catalogues (`tax-packs/agents/<CC>/`): not parameter packs, checked by tests/test_tax_agent_packs.py
+        }
         for f in std::fs::read_dir(c.path()).unwrap() {
             let f = f.unwrap();
             let name = f.file_name().into_string().unwrap();
@@ -123,10 +126,25 @@ fn every_rule_cites_its_source_and_says_how_sure_it_is() {
 
 #[test]
 fn no_pack_names_a_person_or_a_private_situation() {
-    // packs are generic law: nothing that looks like a person, an address or a mailbox
+    // packs are generic law: nothing that looks like a person, an address or a mailbox.
+    // No real identifier is listed in the repository: the generic patterns below are
+    // always checked, and the deployment can add its own private words through
+    // `ERI_PRIVATE_MARKERS` (comma separated, lower-cased), a CI secret never committed.
+    let mut markers: Vec<String> = ["@", "resident of", "my ", "citizen of"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    if let Ok(extra) = std::env::var("ERI_PRIVATE_MARKERS") {
+        markers.extend(
+            extra
+                .split(',')
+                .map(|m| m.trim().to_lowercase())
+                .filter(|m| !m.is_empty()),
+        );
+    }
     for (country, name, text) in shipped() {
         let low = text.to_lowercase();
-        for bad in ["@", "resident of", "my ", "enrico", "chiara", "citizen of"] {
+        for bad in markers.iter().map(String::as_str) {
             assert!(
                 !low.contains(bad),
                 "{country}/{name}: `{bad}` has no place in a pack"

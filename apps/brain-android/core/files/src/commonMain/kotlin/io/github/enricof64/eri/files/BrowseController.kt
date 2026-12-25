@@ -4,8 +4,11 @@ package io.github.enricof64.eri.files
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** One place in the browser: a space, or a folder inside it. The first crumb of a space has `id == null` and an empty path. */
+@Serializable
 data class Crumb(
     val space: String, val id: String?, val path: String, val title: String,
     /** Set on every crumb under a folder that was shared with the person: they see that folder as the top, paths are relative to it. */
@@ -49,6 +52,9 @@ class BrowseController(
      * only may not): the folder is asked for by its id, and what comes back has paths relative to it. Back from here leaves the browser.
      */
     suspend fun openShared(f: SharedFolder) = go(listOf(Crumb(f.space, f.item, "", f.name, shared = f)))
+
+    /** Reopens a folder stack saved before the screen was recreated (rotation, process death); an empty stack does nothing. */
+    suspend fun restore(crumbs: List<Crumb>) { if (crumbs.isNotEmpty()) go(crumbs) }
 
     /** Back to the list of spaces. */
     fun closeAll() { _state.value = BrowseState() }
@@ -111,4 +117,24 @@ class BrowseController(
 object PinSweep {
     fun stale(pins: List<Pin>, current: Map<String, Entry?>): List<Pin> =
         pins.filter { Pins.status(it, current[it.space + "/" + it.itemId]) != PinStatus.UP_TO_DATE }
+}
+
+/**
+ * The folder stack as text, so that it survives a rotation and the death of the process (saved instance state holds strings).
+ * The text carries a [key] naming who it belongs to (profile or demo): a stack saved for another key is not restored.
+ */
+object BrowseNav {
+    @Serializable private class Saved(val key: String, val crumbs: List<Crumb>)
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encode(key: String, crumbs: List<Crumb>): String =
+        if (crumbs.isEmpty()) "" else json.encodeToString(Saved.serializer(), Saved(key, crumbs))
+
+    /** The saved stack, or empty when there is none, it is for another [key], or it cannot be read (a damaged state never blocks the app). */
+    fun decode(key: String, text: String): List<Crumb> {
+        if (text.isEmpty()) return emptyList()
+        val s = runCatching { json.decodeFromString(Saved.serializer(), text) }.getOrNull() ?: return emptyList()
+        return if (s.key == key) s.crumbs else emptyList()
+    }
 }

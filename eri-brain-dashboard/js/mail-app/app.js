@@ -14,8 +14,10 @@ import { keyAction, WRITE_ACTIONS } from './keys.js';
 import { shellHtml, toolsHtml, mountPalette } from './shell.js';
 import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
 import { healthBarHtml } from './health.js';
+import { syncTargets, syncIds, worst, lastSyncOf, syncBarHtml, syncStatusHtml, indexBannerHtml, indexProgress, pullDistance, pullState } from './sync.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
 import { createAgents } from './agents.js';
+import { createAgentBoxes, agentBannerHtml } from './agent-boxes.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
@@ -30,6 +32,7 @@ import { hashNav } from './nav.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
 import { escHtml } from '../finance/esc.js';
+import { icon } from '../icons.js';
 
 const safe = fn => { try { return fn(); } catch { return null; } };
 const UNDO_MS = 10000;
@@ -55,9 +58,9 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   };
 
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
-    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
+    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', syncing: false, syncResult: null, bulkMenu: false, query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
-  let settingsCtl = null, agentsCtl = null, filingCtl = null;
+  let settingsCtl = null, agentsCtl = null, boxesCtl = null, filingCtl = null;
   S.explain = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
@@ -111,12 +114,42 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     tmp.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed, counts });
     $('ma-nav').innerHTML = tmp.querySelector('#ma-nav').innerHTML;
     const bar = root.querySelector('.ma-tabbar'), barNew = tmp.querySelector('.ma-tabbar');
-    if (bar && barNew) bar.innerHTML = barNew.innerHTML;
+    if (bar && barNew) { const keep = doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.act === 'folders'; bar.innerHTML = barNew.innerHTML; if (keep) { const b = bar.querySelector('[data-act="folders"]'); if (b) b.focus(); } }
+    const sheetNav = $('ma-folders-nav'), sheetNew = tmp.querySelector('#ma-folders-nav');
+    if (sheetNav && sheetNew) sheetNav.innerHTML = sheetNew.innerHTML;
     const sync = $('ma-sync');
     if (sync) sync.innerHTML = `<h2>${escHtml(t('mail.app.sync.title'))}</h2><ul>` + S.accounts.map(a =>
       `<li class="${a.state === 'ok' ? '' : 'ma-warn'}"><span>${escHtml(a.label)}</span><small>${escHtml(a.state === 'ok' ? t(`mail.app.mode.${a.mode}`) : t('mail.app.sync.reauth'))}</small></li>`).join('') + `</ul>`;
     doc.title = `${t(`mail.app.nav.${S.route.name === 'settings' ? 'settings' : S.route.name}`)} · ${t('mail.app.brand')}`;
   }
+
+  // ── sync now ───────────────────────────────────────────────────────────────────────────────────────────
+  const syncView = () => ({ running: S.syncing, result: S.syncResult, last: lastSyncOf(syncTargets(S.accounts, S.account)), now: Date.now() });
+  /** Update the button, the words and the index banner in place (no list repaint: the focus stays on the button). */
+  function paintSync() {
+    const btn = root.querySelector('[data-act="sync"]'), txt = $('ma-synctext'), ib = $('ma-indexbar');
+    if (btn) { btn.setAttribute('aria-disabled', String(S.syncing)); btn.classList.toggle('ma-syncing', S.syncing); }
+    if (txt) { const v = syncStatusHtml(h, syncView()); txt.dataset.state = v.state; txt.innerHTML = v.html; }
+    if (ib) ib.innerHTML = indexBannerHtml(h, syncTargets(S.accounts, S.account), lang);
+  }
+  async function syncNow() {
+    if (S.syncing || !source.sync) return;
+    const ids = syncIds(syncTargets(S.accounts, S.account));
+    S.syncing = true; S.syncResult = null; paintSync();
+    let outcomes = [];
+    try { if (ids.length) outcomes = (await source.sync(ids)).map(r => r.outcome); } catch { outcomes = ['error']; }
+    S.syncing = false; S.syncResult = worst(outcomes);
+    try { await loadAccounts(abort && abort.signal); } catch { /* keep the accounts we had */ }
+    paintNav();
+    if (isListRoute()) { const ok = await loadList({ signal: abort && abort.signal }); if (ok) paintList(); }
+    paintSync();
+    if (S.syncResult === 'ok') toast(t('mail.app.sync.done'));
+  }
+  // «Updated 3 min ago» ages by itself; while a search index is being rebuilt the numbers are fetched again
+  const syncTick = win.setInterval(() => {
+    if (!root.isConnected || S.syncing) return;
+    if (indexProgress(syncTargets(S.accounts, S.account))) loadAccounts().then(paintSync, () => {}); else paintSync();
+  }, 30000);
 
   // ── list ───────────────────────────────────────────────────────────────────────────────────────────────
   function listHtml() {
@@ -136,9 +169,12 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     }
     const failedNote = S.failed.length ? `<p class="ma-note" role="status">${escHtml(t('mail.app.partial', { n: S.failed.length }))}</p>` : '';
     const moreHtml = S.next ? `<button type="button" class="ma-btn ma-more" data-act="more">${escHtml(t('mail.app.more'))}</button>` : '';
-    return accountBarHtml(h, S.accounts, S.account) + healthBarHtml(h, S.accounts, { hidden: hidden() }) + viewStripHtml(h, S.view, S.accounts) +
+    const agentBox = acct(S.account), bannerHtml = agentBox && agentBox.owner_kind === 'agent' ? agentBannerHtml(h, agentBox) : '';
+    return `<div class="ma-pullhint" id="ma-pullhint" aria-hidden="true">${String(icon('sync'))}<span class="ma-pulltxt"></span></div>` + syncBarHtml(h, syncView()) +
+      bannerHtml + accountBarHtml(h, S.accounts, S.account) + healthBarHtml(h, S.accounts, { hidden: hidden() }) +
+      `<div id="ma-indexbar">${String(indexBannerHtml(h, syncTargets(S.accounts, S.account), lang))}</div>` + viewStripHtml(h, S.view, S.accounts) +
       `<div class="ma-listtools"><button type="button" class="ma-pill" data-act="unread" aria-pressed="${String(S.unread)}">${escHtml(t('mail.app.unread_only'))}</button></div>` +
-      (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
+      (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why, { snooze: !!S.caps.snooze, menu: S.bulkMenu }) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
   }
 
   function paintList() {
@@ -305,6 +341,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (legacy) { legacy.destroy(); legacy = null; }
     if (settingsCtl) { settingsCtl.destroy(); settingsCtl = null; }
     if (agentsCtl) { agentsCtl.destroy(); agentsCtl = null; }
+    if (boxesCtl) { boxesCtl.destroy(); boxesCtl = null; }
     S.route = parseRoute(nav.get());
     paintNav();
     main.dataset.page = isListRoute() ? '' : '1';
@@ -343,14 +380,25 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
         reloadAccounts: async () => { S.accounts = await source.accounts(); paintNav(); } });
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own error */ } }
       await settingsCtl.show(S.route.id || 'accounts');
-    } else if (r === 'agents' && (await featuresP).agentsPage) {
-      main.innerHTML = '<div class="ma-page ma-page-wide" id="ma-agentshost"></div>';
+    } else if (r === 'agents') {
+      // the agents' mailboxes need no switch (they read the existing agent routes); only the suggestions for the person's own mailboxes do
+      main.innerHTML = '<div class="ma-page ma-page-wide"><div id="ma-agentboxeshost"></div><div id="ma-agentshost"></div></div>';
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own state */ } }
       if (mine !== seq) return;
-      agentsCtl = createAgents($('ma-agentshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast });
-      await agentsCtl.show();
-    } else if (r === 'agents' || r === 'new-senders' || r === 'snoozed') {
-      const key = r === 'new-senders' ? 'senders' : r === 'snoozed' ? 'snooze' : r;
+      const proposals = !!(await featuresP).agentsPage;
+      if (mine !== seq) return;
+      boxesCtl = createAgentBoxes($('ma-agentboxeshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast,
+        openMailbox: id => { S.account = id; S.view = 'all'; S.unread = false; nav.set(routeHref('inbox')); reload(); } });
+      const boxesDone = boxesCtl.show();
+      if (proposals) {
+        agentsCtl = createAgents($('ma-agentshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast, noDrafts: true });
+        await Promise.all([boxesDone, agentsCtl.show()]);
+      } else {
+        $('ma-agentshost').innerHTML = `<p class="ma-muted">${escHtml(t('mail.app.ag.proposals_off'))}</p>`;
+        await boxesDone;
+      }
+    } else if (r === 'new-senders' || r === 'snoozed') {
+      const key = r === 'new-senders' ? 'senders' : 'snooze';
       const soonBlockHtml = soonHtml(h, key);
       main.innerHTML = `<div class="ma-page">${soonBlockHtml}</div>`;
     }
@@ -413,6 +461,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       ...(S.sel.keys.size || S.route.id ? WRITE_ACTIONS.filter(a => a !== 'snooze').map(a => ({ id: `act:${a}`, label: t(`mail.app.act.${a}`), hint: t('mail.app.palette.selection'), keywords: a })) : []),
       { id: 'act:hide', label: t('mail.app.hide'), hint: t('mail.app.palette.switch'), keywords: 'privacy' },
       { id: 'act:theme', label: t('mail.app.theme_label', { mode: t(`mail.app.theme_mode.${nextTheme(themeChoice)}`) }), hint: t('mail.app.palette.switch'), keywords: 'dark light' },
+      { id: 'act:sync', label: t('mail.app.sync.now'), hint: t('mail.app.palette.action'), keywords: 'refresh sync aggiorna sincronizza fetch' },
       { id: 'act:help', label: t('mail.app.keys.title'), hint: t('mail.app.palette.switch'), keywords: 'shortcuts tasti' },
       ...S.accounts.filter(a => a.owner_kind !== 'agent').map(a => ({ id: `acc:${a.id}`, label: t('mail.app.palette.only', { name: a.label }), hint: t('mail.app.palette.filter'), keywords: a.address })),
     ],
@@ -425,11 +474,14 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (id === 'act:hide') setPref('hidden', !prefs.hidden);
     else if (id === 'act:theme') { themeChoice = nextTheme(themeChoice); applyTheme(); paintTools(); }
     else if (id === 'act:help') openHelp();
+    else if (id === 'act:sync') syncNow();
     else if (id.startsWith('act:')) act(id.slice(4), targetRows());
   }
 
-  async function reload() { S.sel = emptySel(); S.listSig = ''; S.rows = []; await show({ focus: false }); }
+  async function reload() { S.syncResult = null; S.sel = emptySel(); S.listSig = ''; S.rows = []; await show({ focus: false }); }
 
+  function openFolders() { const m = $('ma-folders'); if (!m) return; m._opener = doc.activeElement; m.hidden = false; m.querySelector('[role=dialog]').focus(); }
+  function closeFolders() { const m = $('ma-folders'); if (!m || m.hidden) return false; m.hidden = true; if (m._opener && m._opener.isConnected && m._opener.focus) m._opener.focus(); return true; }
   function openHelp() { const m = $('ma-help'); m._opener = doc.activeElement; m.hidden = false; m.querySelector('[role=dialog]').focus(); }
   function closeHelp() { const m = $('ma-help'); if (m.hidden) return false; m.hidden = true; if (m._opener && m._opener.focus) m._opener.focus(); return true; }
 
@@ -494,13 +546,19 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (el.dataset.rowAct && key) { const r = S.rows.find(x => x.key === key); if (el.dataset.rowAct === 'snooze') toast(t('mail.app.soon.snooze.title')); else if (r) act(el.dataset.rowAct, [r]); return; }
     if (el.dataset.account !== undefined && el.matches('.ma-pill')) { S.account = el.dataset.account; reload(); return; }
     if (el.dataset.view) { if (el.getAttribute('aria-disabled') === 'true') { toast(t('mail.app.view_needs_index')); return; } S.view = el.dataset.view; S.active = ''; paintList(); return; }
-    if (el.dataset.bulk) { if (el.dataset.bulk === 'clear') { S.sel = emptySel(); paintList(); } else act(el.dataset.bulk, targetRows()); return; }
+    if (el.dataset.bulk) {
+      if (el.dataset.bulk === 'more') { S.bulkMenu = !S.bulkMenu; paintList(); return; }
+      S.bulkMenu = false;
+      if (el.dataset.bulk === 'clear') { S.sel = emptySel(); paintList(); } else act(el.dataset.bulk, targetRows());
+      return;
+    }
     if (el.dataset.pref) { setPref(el.dataset.pref, el.dataset.value); return; }
     const a = el.dataset.act;
     if (!a) return;
     if (a === 'hide') command('act:hide'); else if (a === 'theme') command('act:theme'); else if (a === 'palette') palette.open();
     else if (a === 'help') openHelp(); else if (a === 'help-close') closeHelp();
-    else if (a === 'undo') undo(); else if (a === 'retry') reload();
+    else if (a === 'folders') openFolders(); else if (a === 'folders-close') closeFolders();
+    else if (a === 'undo') undo(); else if (a === 'retry') reload(); else if (a === 'sync') syncNow();
     else if (a === 'more') loadList({ append: true, signal: abort.signal }).then(paintList);
     else if (a === 'search-more') runSearch({ append: true });
     else if (a === 'retry-search') runSearch();
@@ -511,6 +569,11 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   });
   on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
   on($('ma-linkpop'), 'mousedown', e => { if (e.target === $('ma-linkpop')) closeLinkPop(); });
+  if ($('ma-folders')) {
+    on($('ma-folders'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeFolders(); } });
+    on($('ma-folders'), 'mousedown', e => { if (e.target === $('ma-folders')) closeFolders(); });
+    on($('ma-folders'), 'click', e => { if (e.target.closest('a[href]')) { const m = $('ma-folders'); m._opener = null; closeFolders(); } });
+  }
   on($('ma-help'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeHelp(); } });
   on(root, 'change', e => {
     if (e.target.matches('[data-pref-keys]')) setPref('keys', e.target.checked);
@@ -538,6 +601,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!action) return;
     if (action === 'palette') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
     if (palette.isOpen() || !$('ma-linkpop').hidden) return;
+    if ($('ma-folders') && !$('ma-folders').hidden) return;
     if (!$('ma-help').hidden) { if (action === 'back' || action === 'help') { e.preventDefault(); closeHelp(); } return; }
     const rows = visible();
     const ord = rows.map(r => r.key);
@@ -551,6 +615,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       case 'select': if (S.active) { S.sel = selToggle(S.sel, S.active); paintList(); } break;
       case 'archive': case 'trash': case 'spam': case 'star': case 'read': act(action, targetRows()); break;
       case 'undo': undo(); break;
+      case 'sync': e.preventDefault(); syncNow(); break;
       case 'go_inbox': nav.set(routeHref('inbox')); break;
       case 'go_new': nav.set(routeHref('new-senders')); break;
       case 'go_agents': nav.set(routeHref('agents')); break;
@@ -558,6 +623,21 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       default: break;
     }
   });
+  // pull-to-refresh (touch only: these events do not exist for a mouse); the button above is the same thing for everyone else
+  let pull = null;
+  const pullEnd = () => { pull = null; const p = $('ma-pullhint'); if (p) { p.style.height = ''; p.dataset.state = ''; } };
+  on(root, 'touchstart', e => { const l = e.target.closest && e.target.closest('#ma-list'); pull = l && l.scrollTop <= 0 && !S.syncing && e.touches.length === 1 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
+  on(root, 'touchmove', e => {
+    if (!pull) return;
+    const l = $('ma-list'), p = $('ma-pullhint');
+    if (!l || !p || l.scrollTop > 0) { pullEnd(); return; }
+    pull.d = pullDistance(e.touches[0].clientY - pull.y);
+    const st = pullState(pull.d);
+    p.style.height = `${Math.round(pull.d)}px`; p.dataset.state = st;
+    p.querySelector('.ma-pulltxt').textContent = st === 'none' ? '' : t(st === 'release' ? 'mail.app.sync.release' : 'mail.app.sync.pull');
+  }, { passive: true });
+  on(root, 'touchend', () => { const go = pull && pullState(pull.d) === 'release'; pullEnd(); if (go) syncNow(); });
+  on(root, 'touchcancel', pullEnd);
   on(doc, 'click', e => { const sel = e.target.closest('[data-skip]'); if (sel) { e.preventDefault(); main.focus(); } });
   listeners.push(nav.listen(() => { show({ focus: false }); }));
   if (nav.memory) on(root, 'click', e => { const a = e.target.closest('a[href^="#/"]'); if (a) { e.preventDefault(); nav.set(a.getAttribute('href')); } });
@@ -568,5 +648,5 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   applyTheme();
   win.__maReady = show();
-  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (agentsCtl) agentsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
+  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { win.clearInterval(syncTick); listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (agentsCtl) agentsCtl.destroy(); if (boxesCtl) boxesCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
 }

@@ -24,3 +24,7 @@ Create `tax-packs/<CC>/` (two upper-case letters) with a `README.md` and the fir
 ## What a pack never contains
 
 A name, an address, an income, a residence, a choice of regime made by someone. Those are inputs. A pack that names a person is refused by the tests and by review.
+
+## The tax agents' catalogues
+
+Next to a country's pack, `tax-packs/agents/<CC>/<year>-v<n>.json` lists the expense categories a tax agent may **propose** as a deduction or a credit (format and rules in [agents/README.md](agents/README.md)). When you update a pack for a new year, update the catalogue in the same pull request: the entries point at the pack's relief rules, and `tests/test_tax_agent_packs.py` fails when an entry names a rule or a kind the pack no longer has. A catalogue is optional for a country; without one the tax area still estimates, it just proposes nothing.

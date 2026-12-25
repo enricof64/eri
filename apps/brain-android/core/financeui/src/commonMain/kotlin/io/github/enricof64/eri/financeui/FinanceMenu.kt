@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.financeui.resources.*
+import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -103,14 +104,21 @@ internal fun FinanceProfileButton(account: FinanceAccount, demo: Boolean, openSe
 
 /** Settings, full screen over the shell: the app lock (privacy). */
 @Composable
-internal fun FinanceSettingsScreen(lock: AppLockController, close: () -> Unit) {
+internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSession, writes: Boolean, close: () -> Unit) {
+    var connections by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm)) {
             TextButton(close) { Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2) }
             Text(stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.semantics { heading() })
+            BrainCard(onClick = { connections = true }, modifier = Modifier.padding(top = Space.sm)) {
+                Text(stringResource(Res.string.conn_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
+                Text(stringResource(Res.string.conn_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+            }
             PrivacySettings(lock)
+            io.github.enricof64.eri.ui.account.LegalLinksRow()
         }
     }
+    if (connections) ConnectionsScreen(session.connections, writes) { connections = false }
 }
 
 @Composable

@@ -470,6 +470,8 @@ def install(app: Any) -> None:
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
     from . import syncjob_routes                # G4: per-person status of the scheduled sync and its health check (hidden)
     app.include_router(syncjob_routes.router)
+    from . import connections_routes            # the Connections page: sync state of each bank connection and the removal of one (hidden)
+    app.include_router(connections_routes.router)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     assets_routes.install(app)                  # SPEC 922 slice 1: per-asset read (flag FINANCE_ASSETS_ENABLED), tool `beni`
     from . import shares_routes                 # shared ownership (flag FINANCE_SHARES_ENABLED): reads and the approved writes of shared items
@@ -491,11 +493,21 @@ def install(app: Any) -> None:
     app.include_router(cashflow_forecast_routes.router)
     from . import cashflow_appendix_routes      # CF13: the goal and debt what-ifs, hidden behind FINANCE_PLAN_CASHFLOW_APPENDIX
     app.include_router(cashflow_appendix_routes.router)
+    from . import cashflow_activity_routes      # CF14: the activity ledger, hidden behind FINANCE_PLAN_CASHFLOW_ACTIVITY
+    app.include_router(cashflow_activity_routes.router)
+    from . import cashflow_year_routes          # CF7: the year view and the trend alerts, hidden behind FINANCE_PLAN_CASHFLOW_YEAR / _ALERTS
+    app.include_router(cashflow_year_routes.router)
+    from . import cashflow_allocation_routes     # CF8: the Allocation of the spendable month, hidden behind FINANCE_PLAN_CASHFLOW_PLAN
+    app.include_router(cashflow_allocation_routes.router)
+    from . import cashflow_report_routes         # CF9: the monthly report and the best month, hidden behind FINANCE_PLAN_CASHFLOW_PLAN
+    app.include_router(cashflow_report_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
     from . import books_routes                   # docs/dev/eri-finance-settings.md: the person's own settings and workflows (flag FINANCE_BOOKS_ENABLED)
     app.include_router(books_routes.router)
+    from . import tax_routes                    # docs/dev/eri-finance-cashflow.md 27: ERI Fiscale (hidden, FINANCE_PLAN_CASHFLOW_TAX, off by default)
+    app.include_router(tax_routes.router)
 
     from . import audit_routes                  # G5: the person's own read audit (hidden); the records come from readaudit's middleware
     app.include_router(audit_routes.router)

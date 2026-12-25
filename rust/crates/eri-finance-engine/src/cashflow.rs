@@ -27,6 +27,8 @@ use crate::limits::ExecCtx;
 use crate::rng::Xoshiro256pp;
 use crate::stats::{quantile_sorted, sort_f64};
 
+pub mod coverage;
+
 pub const MAX_ITEMS: usize = 2000;
 pub const MAX_HORIZON: u32 = 120;
 pub const MAX_PATHS: u32 = 20_000;
@@ -208,6 +210,8 @@ pub struct FlatResult {
 // ── validation and compilation ─────────────────────────────────────────────
 
 struct Occ {
+    /// Index of the request item it comes from (`usize::MAX` for a transfer): `cf_coverage` finds the occurrence of a big expense by it.
+    item: usize,
     stream: u64,
     pool: usize,
     to_pool: Option<usize>,
@@ -348,11 +352,16 @@ fn expand(
 }
 
 fn compile(p: &Params) -> Result<Compiled> {
+    compile_h(p, MAX_HORIZON)
+}
+
+/// `compile` with its own horizon ceiling: `cf_coverage` (slice CF7) looks up to 18 months ahead on the same items.
+fn compile_h(p: &Params, max_horizon: u32) -> Result<Compiled> {
     let today = date::parse("today", &p.today)?;
-    if !(1..=MAX_HORIZON).contains(&p.horizon_days) {
+    if !(1..=max_horizon).contains(&p.horizon_days) {
         return Err(EngineError::too_large(
             "horizon_days",
-            format!("horizon_days is 1 to {MAX_HORIZON}"),
+            format!("horizon_days is 1 to {max_horizon}"),
         ));
     }
     if p.paths > MAX_PATHS {
@@ -466,6 +475,7 @@ fn compile(p: &Params) -> Result<Compiled> {
         let pool = pool_of(&format!("{at}.pool"), &it.pool)?;
         let w = window(&format!("{at}.window"), &it.window)?;
         let mk = |stream, lo, hi, mid| Occ {
+            item: i,
             stream,
             pool,
             to_pool: None,
@@ -496,6 +506,7 @@ fn compile(p: &Params) -> Result<Compiled> {
         let pr = prob(&format!("{at}.p"), t.p)?;
         let w = window(&format!("{at}.window"), &t.window)?;
         let mk = |stream, lo, hi, mid| Occ {
+            item: usize::MAX,
             stream,
             pool: from,
             to_pool: Some(to),

@@ -16,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..identity import Caller
 from ..native.store import StoreError
-from ..plan import loaders, read_transfers, registry, runtime, transfer_service as S
-from ..plan import ops_cashflow, ops_goals, ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
+from ..plan import cardproof, loaders, read_transfers, registry, runtime, transfer_service as S
+from ..plan import ops_activity, ops_allocation, ops_cashflow, ops_goals, ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
 from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 
@@ -50,12 +50,12 @@ class OpIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: str = Field(max_length=40)
     args: Dict[str, Any] = Field(default_factory=dict)
-    via: str = Field(default="screen", pattern="^(screen|card)$")
+    via: str = Field(default="screen", pattern="^(screen|card)$")     # a CLAIM: a write only counts as a card with the proof of brain-assist (cardproof)
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW", "allocation": "CASHFLOW", "alert": "CASHFLOW", "activity": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN", "alert": "ALERTS", "allocation": "PLAN", "activity": "ACTIVITY"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 OP_PART = {"debt_plan_set": "APPENDIX"}             # CF13: the debt what-if is its own part; it needs the person's switch and does not change `D`
@@ -87,6 +87,14 @@ async def _gate(request: Request, person: str, feature: str, part: str = "ROLES"
     return s
 
 
+PRIVILEGED_SETTINGS = ("enabled", "require_cards", "cashflow_enabled", "lookup_allowed", "transfers_auto")   # the person's own switches: only `PUT native/plan/setting`
+
+
+def _card(body: OpIn, request: Request, who: Caller) -> bool:
+    """A write is a card only when the caller PROVES it (HMAC of brain-assist over the person, the operation and the frozen arguments)."""
+    return body.via == "card" and cardproof.valid(request.headers, who.user, body.operation, body.args)
+
+
 def _split_rev(args: Dict[str, Any]):
     a = dict(args)
     return a, a.pop("rev", None)
@@ -96,7 +104,7 @@ def _split_rev(args: Dict[str, Any]):
 async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
     await _gate(request, who.user, feature, _part(body.operation))
-    ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")
+    ctx = Ctx(request=request, actor="agent_card" if _card(body, request, who) else "person")      # prepare writes nothing: the label only
     try:
         args, _ = _split_rev(body.args)
         clean = op.validate(args)
@@ -112,16 +120,22 @@ async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_call
 async def plan_write(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
     setting = await _gate(request, who.user, feature, _part(body.operation))
-    if body.via == "screen" and setting.require_cards:
+    card = _card(body, request, who)
+    if body.via == "card" and not card:
+        raise HTTPException(403, "a card write needs the proof of its approval")
+    if not card and setting.require_cards:
         raise HTTPException(403, "this person requires a phone approval for every plan change")
-    ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")
+    if card and body.operation == "plan_setting_set" and set(body.args) & set(PRIVILEGED_SETTINGS):
+        raise HTTPException(403, "these switches are the person's own: they change them on their setup screen")
+    ctx = Ctx(request=request, actor="agent_card" if card else "person")
     try:
         args, rev = _split_rev(body.args)
+        if not isinstance(rev, str) or not rev.strip():
+            raise HTTPException(422, "rev is required: ask `prepare` for the current revision first")
         clean = op.validate(args)
-        if rev:
-            clean["rev"] = rev
+        clean["rev"] = rev
         done = await op.execute(ctx, who.user, clean)
-        await (await runtime.settings_store(request)).audit("agent_card" if body.via == "card" else "person", who.user, f"{op.name}")
+        await (await runtime.settings_store(request)).audit("agent_card" if card else "person", who.user, f"{op.name}")
     except OpError as e:
         raise HTTPException(422, str(e)[:200])
     except StaleRequest as e:
@@ -143,6 +157,20 @@ class SettingIn(BaseModel):
     quiet_to: str = None            # type: ignore[assignment]
     min_runway_periods: int = None  # type: ignore[assignment]   # CF4: paydays a reserve needs not to be «catch up»
     irregular_cap_bp: int = None    # type: ignore[assignment]   # CF4: the share of the monthly discretionary spend the irregular set-asides may take
+    forecast_horizon_days: int = None  # type: ignore[assignment]   # CF5b: the default horizon of the forecast, 7 to 120
+    month_mode: str = None          # type: ignore[assignment]   # CF5b: calendar or pay_aligned
+    split_personal: bool = None     # type: ignore[assignment]   # CF5b: income and spending accounts as two pools in the forecast
+    activity_sweep_cents: int = None  # type: ignore[assignment]  # CF5b: the monthly amount expected from the side activity (0 = off)
+    tz: str = None                  # type: ignore[assignment]   # CF7 (9.5): the person's time zone for the quiet hours
+    reserve_lead_days: int = None   # type: ignore[assignment]   # CF7: days before its due date a reserve behind its plan is nudged
+    big_expense_ratio_bp: int = None  # type: ignore[assignment]  # CF7: the share of the monthly spendable above which an item is a big expense of the year view
+    notify_reserve: bool = None     # type: ignore[assignment]   # CF7: the reserve nudges, off until turned on
+    alert_short_days: int = None    # type: ignore[assignment]   # CF7: the thresholds of the trend alerts, the daily cap and the repeat delay
+    alert_watch_days: int = None    # type: ignore[assignment]
+    alert_final_days: int = None    # type: ignore[assignment]
+    alert_last_days: int = None     # type: ignore[assignment]
+    alert_daily_cap: int = None     # type: ignore[assignment]
+    alert_repeat_days: int = None   # type: ignore[assignment]
 
 
 @router.get("/native/plan/setting", dependencies=[Depends(_on)])

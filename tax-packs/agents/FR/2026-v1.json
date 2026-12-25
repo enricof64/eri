@@ -1,0 +1,625 @@
+{
+  "schema": "eri.fiscale.agent-pack/1",
+  "country": "FR",
+  "tax_year": 2026,
+  "version": 1,
+  "as_of": "2026-12-23",
+  "language": "en",
+  "pack": {
+    "country": "FR",
+    "tax_year": 2026,
+    "version": 1
+  },
+  "notice": "An estimate, not tax advice. The agent only proposes: a person confirms each item, and nothing is filed anywhere. An expense paid in the year N is declared in spring N+1. Rules that depend on the 2027 finance law are a scenario until it is promulgated.",
+  "sources": [
+    {
+      "id": "sp_donations",
+      "title": "Public-service portal: donations to associations (reduction of tax)",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F426",
+      "type": "official_page"
+    },
+    {
+      "id": "sp_home_employment",
+      "title": "Public-service portal: tax credit for services at home",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F12",
+      "type": "official_page"
+    },
+    {
+      "id": "sp_tax_niches",
+      "title": "Public-service portal: overall cap on tax advantages",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F31179",
+      "type": "official_page"
+    },
+    {
+      "id": "tax_simulator_reductions",
+      "title": "Tax administration simulator: reductions and credits of the 2026 tax year, with the declaration boxes",
+      "url": "https://simulateur-ir-ifi.impots.gouv.fr/calcul_impot/2026/aides/reductions_s.htm",
+      "type": "official_table"
+    },
+    {
+      "id": "tax_brochure_2026",
+      "title": "Tax administration: practical income tax brochure 2026",
+      "url": "https://www.impots.gouv.fr/www2/fichiers/documentation/brochure/ir_2026/pdf_integral/Brochure-IR-2026.pdf",
+      "type": "official_pdf"
+    },
+    {
+      "id": "notice_credits_2042_rici",
+      "title": "Tax administration: notice of the credits and reductions (form 2042-RICI)",
+      "url": "https://www.impots.gouv.fr/www2/fichiers/documentation/brochure/ir_2026/pdf_som/13-RICI_2042_237a256.pdf",
+      "type": "official_pdf"
+    },
+    {
+      "id": "notice_deductible_charges",
+      "title": "Tax administration: notice of the deductible charges",
+      "url": "https://www.impots.gouv.fr/www2/fichiers/documentation/brochure/ir_2026/pdf_som/12-charges_ded_rev_225a236.pdf",
+      "type": "official_pdf"
+    },
+    {
+      "id": "notice_2044_property_income",
+      "title": "Tax administration: notice of the property-income form 2044",
+      "url": "https://www.impots.gouv.fr/sites/default/files/formulaires/2044/2026/2044_5487.pdf",
+      "type": "official_pdf"
+    },
+    {
+      "id": "bofip_cap_tax_advantages",
+      "title": "BOFiP: overall cap on tax advantages",
+      "url": "https://bofip.impots.gouv.fr/bofip/8748-PGP",
+      "type": "official_doctrine"
+    },
+    {
+      "id": "bofip_per_finance_law_2026",
+      "title": "BOFiP: retirement savings plan (PER), finance law 2026",
+      "url": "https://bofip.impots.gouv.fr/bofip/15111-PGP.html/ACTU-2026-00106",
+      "type": "official_doctrine"
+    },
+    {
+      "id": "finance_bill_2027_text",
+      "title": "National Assembly: text adopted of the 2027 finance bill (to be replaced by the Official Journal after promulgation)",
+      "url": "https://www.assemblee-nationale.fr/dyn/17/textes/l17t0413_texte-adopte-provisoire.pdf",
+      "type": "bill"
+    }
+  ],
+  "tags": [
+    {
+      "id": "child_support",
+      "label": "support paid to an adult child"
+    },
+    {
+      "id": "childcare_outside_home",
+      "label": "nursery or childminder for a child under 6"
+    },
+    {
+      "id": "dependant_housing",
+      "label": "care-home fees of a dependent relative"
+    },
+    {
+      "id": "divorce_compensation",
+      "label": "compensatory allowance after a divorce"
+    },
+    {
+      "id": "donation_aid_people",
+      "label": "gift to a body that helps people in need"
+    },
+    {
+      "id": "donation_association",
+      "label": "gift to an association of general interest"
+    },
+    {
+      "id": "donation_party",
+      "label": "gift to a political party"
+    },
+    {
+      "id": "energy_works_rental",
+      "label": "energy works on a let home"
+    },
+    {
+      "id": "furnished_rental_costs",
+      "label": "charges of a furnished let"
+    },
+    {
+      "id": "home_help_employment",
+      "label": "paid domestic help, gardening or tutoring at home"
+    },
+    {
+      "id": "pension_savings_plan",
+      "label": "contribution to a retirement savings plan"
+    },
+    {
+      "id": "professional_costs",
+      "label": "professional expenses of an employee"
+    },
+    {
+      "id": "school_fees",
+      "label": "school fees of a child"
+    },
+    {
+      "id": "union_dues",
+      "label": "trade-union dues"
+    }
+  ],
+  "catalogue": [
+    {
+      "id": "donations_general",
+      "label": "Gifts to associations of general interest (66%)",
+      "kind": "donations",
+      "matches": [
+        "donation_association"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "donation_general",
+      "not_modelled": false,
+      "citation": {
+        "text": "CGI art. 200",
+        "verified": false
+      },
+      "rate": "66% of the gift",
+      "ceiling": "20% of taxable income; the excess is carried forward for 5 years",
+      "conditions": [
+        "a body of general interest, not a political party",
+        "no disproportionate consideration for the donor"
+      ],
+      "payment": "any means, cash included with a receipt",
+      "evidence": [
+        "the tax receipt (Cerfa 11580): keep it, do not attach it",
+        "the list of the payments"
+      ],
+      "declaration_ref": "7UF",
+      "timing": "A reduction lowers the tax; with no tax left there is no refund (it is not a credit). Declared in spring of the year after the gift.",
+      "confidence": "verified",
+      "source": "sp_donations",
+      "pack_gap": "donation_income_cap",
+      "pitfalls": [
+        "gifts_outside_cap"
+      ]
+    },
+    {
+      "id": "donations_aid_people",
+      "label": "Gifts to bodies that help people in difficulty (75%)",
+      "kind": "donations_aid_people",
+      "matches": [
+        "donation_aid_people"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "donation_aid_people",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 7UD; 7VA for EU/EEA bodies, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "75% of the gift",
+      "ceiling": "2,000 euro a year (1,000 euro for gifts made before 2025-10-14); the excess goes to the 66% band",
+      "conditions": [],
+      "payment": "",
+      "evidence": [
+        "the tax receipt (Cerfa 11580)"
+      ],
+      "declaration_ref": "7UD; 7VA for EU/EEA bodies",
+      "timing": "A reduction: it lowers the tax and is not refunded beyond it.",
+      "confidence": "verified",
+      "source": "sp_donations",
+      "pitfalls": [
+        "gifts_outside_cap"
+      ]
+    },
+    {
+      "id": "donations_political",
+      "label": "Gifts to political parties and candidates (66%)",
+      "kind": "donations_political",
+      "matches": [
+        "donation_party"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "donation_political",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 7UH, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "66%",
+      "ceiling": "15,000 euro per household; 7,500 euro per person to one party; 4,600 euro for candidates",
+      "conditions": [],
+      "payment": "",
+      "evidence": [
+        "the receipt of the party or the candidate's financial agent"
+      ],
+      "declaration_ref": "7UH",
+      "timing": "A reduction, no carry-forward.",
+      "confidence": "verified",
+      "source": "tax_simulator_reductions",
+      "pitfalls": [
+        "gifts_outside_cap"
+      ]
+    },
+    {
+      "id": "home_employment",
+      "label": "Services at home (domestic help, childcare at home, gardening, tutoring)",
+      "kind": "home_employment_expenses",
+      "matches": [
+        "home_help_employment"
+      ],
+      "effect": "refundable_credit",
+      "modelled_by": "home_employment_credit",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 7DB, 7DQ, 7DG, 7DL, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "50% of the expenses paid, net of the aid received (care allowances, the employer's share)",
+      "ceiling": "12,000 euro, +1,500 euro per dependent child or person over 65 (max 15,000); first year of direct employment 15,000 or 18,000; disabled holder of an invalidity card 20,000; sub-limits for odd jobs (500), IT help (3,000) and gardening (5,000)",
+      "conditions": [
+        "direct employer, or an approved body or firm",
+        "a service at home within the list of personal services"
+      ],
+      "payment": "no cash for declared work: use the CESU or Pajemploi systems, transfers or cards",
+      "evidence": [
+        "the annual tax certificate of the body, or the CESU/Pajemploi summary",
+        "invoices"
+      ],
+      "declaration_ref": "7DB, 7DQ, 7DG, 7DL",
+      "timing": "A refundable credit: an advance of 60% in January of the following year on the credit of the year before, the balance in summer after the notice, any excess advance given back in September.",
+      "confidence": "verified",
+      "source": "sp_home_employment",
+      "pack_gap": "home_employment_details",
+      "see_also": [
+        "sp_tax_niches",
+        "bofip_cap_tax_advantages"
+      ],
+      "pitfalls": [
+        "deduct_aid_first",
+        "niche_cap"
+      ]
+    },
+    {
+      "id": "childcare_outside_home",
+      "label": "Childcare outside the home for a child under 6",
+      "kind": "childcare_under6_expenses",
+      "matches": [
+        "childcare_outside_home"
+      ],
+      "effect": "refundable_credit",
+      "modelled_by": "childcare_credit",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 7GA to 7GC, 7GE to 7GG, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "50% of the expenses",
+      "ceiling": "3,500 euro per child under 6 on 1 January; 1,750 euro with alternating custody",
+      "conditions": [],
+      "payment": "",
+      "evidence": [
+        "the certificate of the nursery or the childminder with the net amounts"
+      ],
+      "declaration_ref": "7GA to 7GC, 7GE to 7GG",
+      "timing": "A refundable credit; the 60% advance of January follows the same mechanism (secondary).",
+      "confidence": "verified",
+      "source": "notice_credits_2042_rici",
+      "see_also": [
+        "bofip_cap_tax_advantages",
+        "tax_brochure_2026"
+      ],
+      "pitfalls": [
+        "canteen_not_childcare",
+        "niche_cap"
+      ]
+    },
+    {
+      "id": "school_fees_flat",
+      "label": "School fees (flat reduction by level)",
+      "kind": "school_fees_flat",
+      "matches": [
+        "school_fees"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "form box 7EA to 7EG, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "a flat amount per child: 61 euro (middle school), 153 euro (high school), 183 euro (higher education)",
+      "ceiling": "",
+      "conditions": [],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "7EA to 7EG",
+      "timing": "A reduction.",
+      "confidence": "verified",
+      "source": "tax_simulator_reductions",
+      "pack_gap": "flat_amount_credits"
+    },
+    {
+      "id": "union_dues",
+      "label": "Trade-union dues (66% credit)",
+      "kind": "union_dues",
+      "matches": [
+        "union_dues"
+      ],
+      "effect": "refundable_credit",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "form box 7AC, 7AE, 7AG, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "66%",
+      "ceiling": "1% of salaries and pensions",
+      "conditions": [
+        "lost if you choose actual professional expenses instead of the 10% allowance"
+      ],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "7AC, 7AE, 7AG",
+      "timing": "A credit.",
+      "confidence": "verified",
+      "source": "tax_simulator_reductions",
+      "pack_gap": "flat_amount_credits",
+      "pitfalls": [
+        "union_dues_actual_costs"
+      ]
+    },
+    {
+      "id": "professional_actual_costs",
+      "label": "Actual professional expenses instead of the 10% allowance",
+      "kind": "professional_actual_costs",
+      "matches": [
+        "professional_costs"
+      ],
+      "effect": "regime_choice",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "as described by the official source of this entry",
+        "verified": false
+      },
+      "rate": "a deduction of the actual, documented expenses",
+      "ceiling": "worth it only above the 10% allowance (minimum 509 euro, maximum 14,555 euro: secondary)",
+      "conditions": [
+        "expenses paid in the year and documented",
+        "a choice per person, not per income source"
+      ],
+      "payment": "",
+      "evidence": [
+        "the supporting documents for 3 years",
+        "a note with the details attached to the return"
+      ],
+      "declaration_ref": "",
+      "timing": "A deduction from income.",
+      "confidence": "verified",
+      "source": "notice_deductible_charges",
+      "pack_gap": "employment_allowance_minimum",
+      "alternative_to": "employment_expenses_allowance",
+      "pitfalls": [
+        "union_dues_actual_costs"
+      ]
+    },
+    {
+      "id": "per_contributions",
+      "label": "Voluntary contributions to a retirement savings plan (PER)",
+      "kind": "per_contributions",
+      "matches": [
+        "pension_savings_plan"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "form box 6NS, 6NT, 6NU, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "a deduction from income",
+      "ceiling": "10% of the net professional income of the year before, between 10% and 8 times 10% of the social-security ceiling (47,100 euro in 2025, 48,060 euro in 2026); carry-forward of 5 years; shareable within a couple",
+      "conditions": [
+        "no deduction if the holder is over 70 from 2026-01-01",
+        "the option 'not deductible' at subscription makes the exit tax-free"
+      ],
+      "payment": "",
+      "evidence": [
+        "the annual PER statement",
+        "the available ceiling on the tax notice"
+      ],
+      "declaration_ref": "6NS, 6NT, 6NU",
+      "timing": "A deduction from income, declared the year after the payment.",
+      "confidence": "secondary",
+      "source": "bofip_per_finance_law_2026",
+      "pitfalls": [
+        "per_over_70"
+      ]
+    },
+    {
+      "id": "child_support_paid",
+      "label": "Support paid to an adult child",
+      "kind": "child_support_paid",
+      "matches": [
+        "child_support"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": "adult_child_support",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 6GI, 6GJ, 6EL, 6EM, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "a deduction of the sums paid",
+      "ceiling": "the amount of art. 196 B per adult child (6,855 euro for the 2025 income; 7,006 euro for the 2026 income if the 2027 finance law is promulgated)",
+      "conditions": [],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "6GI, 6GJ, 6EL, 6EM",
+      "timing": "A deduction from income.",
+      "confidence": "unverified",
+      "source": "tax_simulator_reductions",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      }
+    },
+    {
+      "id": "compensatory_allowance_paid",
+      "label": "Compensatory allowance paid after a divorce (capital paid within 12 months)",
+      "kind": "compensatory_allowance_paid",
+      "matches": [
+        "divorce_compensation"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "compensatory_allowance",
+      "not_modelled": false,
+      "citation": {
+        "text": "as described by the official source of this entry",
+        "verified": false
+      },
+      "rate": "25%",
+      "ceiling": "30,500 euro",
+      "conditions": [],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "",
+      "timing": "A reduction.",
+      "confidence": "unverified",
+      "source": "tax_simulator_reductions"
+    },
+    {
+      "id": "dependant_housing_paid",
+      "label": "Housing of a dependent relative in a care home",
+      "kind": "dependant_housing_paid",
+      "matches": [
+        "dependant_housing"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "dependant_housing",
+      "not_modelled": false,
+      "citation": {
+        "text": "form box 7CD, 7CE, as listed by the official source of this entry",
+        "verified": false
+      },
+      "rate": "25%",
+      "ceiling": "10,000 euro",
+      "conditions": [],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "7CD, 7CE",
+      "timing": "A reduction.",
+      "confidence": "unverified",
+      "source": "tax_simulator_reductions"
+    },
+    {
+      "id": "energy_works_rented_home",
+      "label": "Energy-saving works on a let home (enlarged property deficit)",
+      "kind": "energy_works_rented_home",
+      "matches": [
+        "energy_works_rental"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "as described by the official source of this entry",
+        "verified": false
+      },
+      "rate": "the deficit is deducted from the global income",
+      "ceiling": "10,700 euro (21,400 euro with a jump in energy class)",
+      "conditions": [
+        "unfurnished letting under the actual regime (revenus fonciers)",
+        "the interest of a loan only offsets property income"
+      ],
+      "payment": "",
+      "evidence": [],
+      "declaration_ref": "",
+      "timing": "A deduction from the global income.",
+      "confidence": "verified",
+      "source": "notice_2044_property_income",
+      "pack_gap": "rental_details"
+    },
+    {
+      "id": "furnished_rental_actual_costs",
+      "label": "Furnished letting (LMNP) under the actual regime: charges and depreciation",
+      "kind": "furnished_rental_costs",
+      "matches": [
+        "furnished_rental_costs"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "as described by the official source of this entry",
+        "verified": false
+      },
+      "rate": "the actual charges and the depreciation are deducted from the rental result",
+      "ceiling": "2026: depreciation is free; from the financial years closed on 2027-01-01, 2.5% a year (1.5% for tourist lets) up to 10,000 euro (5,000 euro) per household, with no carry-forward of the excess (adopted text, at risk)",
+      "conditions": [
+        "interest, property tax, business property tax, insurance, accountant's fees, co-ownership charges that cannot be passed on, depreciation by component and of the furniture"
+      ],
+      "payment": "",
+      "evidence": [
+        "the accounts and the annexes",
+        "invoices",
+        "the depreciation schedule"
+      ],
+      "declaration_ref": "",
+      "timing": "Declared the year after.",
+      "confidence": "secondary",
+      "source": "finance_bill_2027_text",
+      "pack_gap": "rental_details",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "pitfalls": [
+        "lmnp_deficit",
+        "lmnp_cap_2027"
+      ]
+    }
+  ],
+  "pitfalls": [
+    {
+      "id": "gifts_outside_cap",
+      "text": "Gifts and school fees are outside the overall cap of 10,000 euro on tax advantages.",
+      "confidence": "verified"
+    },
+    {
+      "id": "niche_cap",
+      "text": "Home employment, childcare under 6 and rental investment are inside the overall cap of 10,000 euro.",
+      "confidence": "verified"
+    },
+    {
+      "id": "deduct_aid_first",
+      "text": "For the home-employment credit, subtract the aid received before the 50%.",
+      "confidence": "verified"
+    },
+    {
+      "id": "canteen_not_childcare",
+      "text": "The school canteen alone, or an after-school activity, is not childcare outside the home.",
+      "confidence": "verified"
+    },
+    {
+      "id": "union_dues_actual_costs",
+      "text": "The 66% on union dues is lost if actual professional expenses are chosen.",
+      "confidence": "verified"
+    },
+    {
+      "id": "paid_in_year",
+      "text": "Only expenses PAID in the year count, not those invoiced.",
+      "confidence": "verified",
+      "general": true
+    },
+    {
+      "id": "lmnp_deficit",
+      "text": "The depreciation of a furnished let does not create a deficit against the global income.",
+      "confidence": "verified"
+    },
+    {
+      "id": "lmnp_cap_2027",
+      "text": "From 2027 the depreciation of the premises is capped at 10,000 euro per household (the adopted text: not law at the as-of date).",
+      "confidence": "secondary"
+    },
+    {
+      "id": "cash_payments",
+      "text": "Cash payment is not allowed for some credits (declared work, services): use traceable means (recalled, not re-checked).",
+      "confidence": "unverified",
+      "general": true
+    },
+    {
+      "id": "per_over_70",
+      "text": "A retirement-plan contribution is no longer deductible after 70 (from 2026).",
+      "confidence": "verified"
+    }
+  ]
+}

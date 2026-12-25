@@ -62,6 +62,8 @@ sealed interface ConnectionResult {
     data object TokenRejected : ConnectionResult
     /** No answer (offline, DNS, a timeout, a refused connection or a certificate that does not match). */
     data object Unreachable : ConnectionResult
+    /** The phone itself refused plain http (Android: "CLEARTEXT communication ... not permitted"): the address needs https, it is not a network problem. */
+    data object PlainHttpBlocked : ConnectionResult
     /** The server answered with an error of its own. */
     data class ServerError(val status: Int) : ConnectionResult
     /** The profile has no address to ask. */
@@ -82,7 +84,8 @@ object FilesConnectionTest {
         when (e) {
             is FilesError.NotFound, is FilesError.Decode, is FilesError.Unsupported -> ConnectionResult.WrongHost
             is FilesError.Unauthorized, is FilesError.Forbidden -> ConnectionResult.TokenRejected
-            is FilesError.Unreachable, is FilesError.Timeout -> ConnectionResult.Unreachable
+            is FilesError.Unreachable, is FilesError.Timeout ->
+                if (generateSequence<Throwable>(e) { it.cause }.any { it.message.orEmpty().contains("CLEARTEXT", ignoreCase = true) }) ConnectionResult.PlainHttpBlocked else ConnectionResult.Unreachable
             is FilesError.Server -> ConnectionResult.ServerError(e.status)
             is FilesError.Other -> if (e.status == 404) ConnectionResult.WrongHost else ConnectionResult.ServerError(e.status)
             else -> ConnectionResult.ServerError(0)

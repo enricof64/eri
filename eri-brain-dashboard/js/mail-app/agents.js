@@ -12,6 +12,7 @@ import { icon } from '../icons.js';
 import { messageHtml, skeletonHtml, errorHtml, errorKind } from './states.js';
 import { explainHtml, verdictLabel } from './explain.js';
 import { whenLabel, canDecide } from '../mail/agents-model.js';
+import { cleanText } from '../mail/safe-text.js';
 
 const MASK = '••••••';
 const SHORT = s => String(s || '').slice(0, 8);
@@ -22,7 +23,7 @@ function explainSlot(h, st, key, ctx) {
 
 function triageItemHtml(h, t, st, ctx) {
   const key = `message:${t.id}`;
-  const who = ctx.hidden ? MASK : h.t('mail.app.agents.sug.from', { name: t.from_name || '?', domain: t.domain || '?' });
+  const who = ctx.hidden ? MASK : h.t('mail.app.agents.sug.from', { name: cleanText(t.from_name) || '?', domain: t.domain || '?' });
   const pct = Math.round(Math.max(0, Math.min(1, Number(t.confidence) || 0)) * 100);
   const layer = h.t(Number(t.layer) === 1 ? 'mail.app.agents.sug.layer_1' : 'mail.app.agents.sug.layer_2');
   const slotHtml = explainSlot(h, st, key, ctx);
@@ -36,7 +37,7 @@ function triageItemHtml(h, t, st, ctx) {
 function screenItemHtml(h, s, st, ctx) {
   const key = `screen:${s.id}`;
   const slotHtml = explainSlot(h, st, key, ctx);
-  return `<li class="ma-prop" data-prop="${escHtml(key)}"><div class="ma-prop-main"><b>${escHtml(ctx.hidden ? MASK : (s.name || s.sender))}</b> <span class="ma-muted">${escHtml(ctx.hidden ? '' : s.sender)}</span>` +
+  return `<li class="ma-prop" data-prop="${escHtml(key)}"><div class="ma-prop-main"><b>${escHtml(ctx.hidden ? MASK : cleanText(s.name || s.sender))}</b> <span class="ma-muted">${escHtml(ctx.hidden ? '' : s.sender)}</span>` +
     `<p>${escHtml(h.t('mail.app.agents.scr.line', { n: Number(s.count) || 0, label: verdictLabel(h, s.label) }))}</p><p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.note'))}</p></div>` +
     `<div class="ma-prop-btns"><button type="button" class="ma-btn ma-primary" data-ag="screen-create" data-id="${escHtml(s.id)}">${escHtml(h.t('mail.app.agents.scr.create'))}</button>` +
     `<button type="button" class="ma-btn" data-ag="explain" data-kind="screen" data-id="${escHtml(s.id)}">${icon('help')}<span>${escHtml(h.t('mail.app.agents.act.explain'))}</span></button>` +
@@ -88,11 +89,11 @@ export function agentsPageHtml(h, st, ctx = {}) {
     const draftRowsHtml = st.drafts.map(d => draftItemHtml(h, d, st, ctx)).join('');
     const triHtml = p.triage.length ? `<ul class="ma-props">${triRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.sug.none'))}</p>`;
     const scrHtml = p.screens.length ? `<ul class="ma-props">${scrRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.none'))}</p>`;
-    const draftsHtml = st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
+    const draftsHtml = st.draftsState === 'skip' ? '' : st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
       : (st.drafts.length ? `<ul class="ma-props">${draftRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.none'))}</p>`);
     bodyHtml = keptNote + `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.sug.title'))}</h3>${triHtml}</section>` +
       `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.scr.title'))}</h3>${scrHtml}</section>` +
-      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${draftsHtml}</section>` + auditHtml(h, st.audit, ctx);
+      (st.draftsState === 'skip' ? '' : `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${draftsHtml}</section>`) + auditHtml(h, st.audit, ctx);
   }
   return `<div class="ma-agents">${headHtml}<div class="ma-agents-bar">${pickHtml}</div>${noteHtml}${bodyHtml}</div>`;
 }
@@ -117,6 +118,7 @@ export function createAgents(host, d) {
 
   async function loadDrafts() {
     st.draftsState = 'loading'; st.drafts = [];
+    if (d.noDrafts) { st.draftsState = 'skip'; return; }       // the agents' mailboxes section above already carries the approval queue
     if (!source.agents) { st.draftsState = 'off'; return; }
     try {
       const list = (await source.agents.list()).agents || [];

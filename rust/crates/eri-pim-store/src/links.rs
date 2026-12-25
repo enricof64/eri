@@ -39,7 +39,8 @@ pub(crate) async fn relink(
         tx.execute(
             "INSERT INTO pim.event_person_link (calendar_id, uid, person_id)
              SELECT $1, $2, c.person_id FROM pim.card c JOIN pim.addressbook b ON b.id = c.book_id
-              WHERE c.uid = $3 AND c.person_id IS NOT NULL AND b.owner_scope = (SELECT owner_scope FROM pim.calendar WHERE id = $1)
+              WHERE (c.uid = $3 OR position('X-ERI-MERGED-UID:' || $3 || E'\r\n' in convert_from(c.raw, 'UTF8')) > 0)
+                AND c.person_id IS NOT NULL AND b.owner_scope = (SELECT owner_scope FROM pim.calendar WHERE id = $1)
              ON CONFLICT DO NOTHING",
             &[&cal, &uid, l],
         )
@@ -88,6 +89,48 @@ pub struct LinkedEvent {
 }
 
 impl Store {
+    /// The uid of the card to put in `X-ERI-LINKED-PERSON` for a person of `owner_scope` (their own card, the default book first).
+    pub async fn card_uid_of_person(
+        &self,
+        owner_scope: &str,
+        person: i64,
+    ) -> Result<Option<String>> {
+        let c = self.conn().await?;
+        Ok(c.query_opt(
+            "SELECT c.uid FROM pim.card c JOIN pim.person p ON p.id = c.person_id JOIN pim.addressbook b ON b.id = c.book_id
+              WHERE p.id = $1 AND p.owner_scope = $2 AND p.deleted_at IS NULL AND b.owner_scope = $2
+              ORDER BY (b.slug = 'contacts') DESC, c.id LIMIT 1",
+            &[&person, &owner_scope],
+        )
+        .await?
+        .map(|r| r.get(0)))
+    }
+
+    /// Who the card uids of an event name: `(uid as written, person id, card name)`, through the same resolution as the index (a card
+    /// that was merged into another still answers, with the survivor). A uid that matches nobody is left out.
+    pub async fn people_of_cards(
+        &self,
+        owner_scope: &str,
+        uids: &[String],
+    ) -> Result<Vec<(String, i64, String)>> {
+        let c = self.conn().await?;
+        let mut out = Vec::new();
+        for u in uids {
+            if let Some(r) = c
+                .query_opt(
+                    "SELECT c.person_id, c.fn FROM pim.card c JOIN pim.addressbook b ON b.id = c.book_id JOIN pim.person p ON p.id = c.person_id
+                      WHERE (c.uid = $2 OR position('X-ERI-MERGED-UID:' || $2 || E'\r\n' in convert_from(c.raw, 'UTF8')) > 0)
+                        AND p.deleted_at IS NULL AND b.owner_scope = $1 ORDER BY (c.uid = $2) DESC, c.id LIMIT 1",
+                    &[&owner_scope, u],
+                )
+                .await?
+            {
+                out.push((u.clone(), r.get(0), r.get(1)));
+            }
+        }
+        Ok(out)
+    }
+
     /// Make `pim.event_person_link` again from the events (a repair, and the last step of a restore).
     pub async fn reindex_event_links(&self) -> Result<usize> {
         let mut c = self.conn().await?;

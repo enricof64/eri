@@ -883,6 +883,7 @@ async fn stage_body(
     sp: &SpaceInfo,
     body: Body,
     max: u64,
+    headroom: u64,
 ) -> Result<std::path::PathBuf, ApiErr> {
     let st = app.store.clone();
     let sp2 = sp.clone();
@@ -904,6 +905,14 @@ async fn stage_body(
                         StatusCode::PAYLOAD_TOO_LARGE,
                         "too_large",
                         "upload too large",
+                    ));
+                    break;
+                }
+                if n > headroom {
+                    fail = Some(err(
+                        StatusCode::INSUFFICIENT_STORAGE,
+                        "quota",
+                        "not enough quota or free space for this upload",
                     ));
                     break;
                 }
@@ -977,16 +986,24 @@ async fn path_put(
             want_hash.as_deref().map(hex).unwrap_or_default()
         ),
     )?;
-    if let Some(n) = declared {
-        // quota and free space are checked before a single byte is read
-        let (st, sp2) = (app.store.clone(), sp.clone());
-        tokio::task::spawn_blocking(move || st.quota_check(&sp2, 0, n))
-            .await
-            .ok()
-            .transpose_err(&app.store)
-            .map_err(|e| sc.scrub(e, &app.store))?;
-    }
-    let staged = stage_body(&app, &sp, body, app.cfg.max_upload).await?;
+    // quota and free space (less what open resumable uploads have promised) are checked before a single byte is read; a body of
+    // unknown length is then cut off at the headroom that is left, mid-stream, not only at the commit
+    let (st, sp2, rel2) = (app.store.clone(), sp.clone(), rel.clone());
+    let headroom = tokio::task::spawn_blocking(move || -> eri_files_core::Result<u64> {
+        let (ps, pv) = crate::uploads::pending(&st, &sp2, None);
+        if let Some(n) = declared {
+            st.quota_check_reserved(&sp2, 0, n, ps, pv)?;
+        }
+        let replacing = st
+            .lookup(sp2.id, &rel2)?
+            .filter(|m| !m.is_dir)
+            .map_or(0, |m| m.size);
+        st.upload_headroom(&sp2, replacing, ps, pv)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "quota"))?
+    .map_err(|e| sc.scrub(from_core(e, &app.store), &app.store))?;
+    let staged = stage_body(&app, &sp, body, app.cfg.max_upload, headroom).await?;
     let m = blocking!(app, |s| {
         let a = Actor::new("api");
         let mut o = Put::new(&base, &a);
@@ -998,18 +1015,6 @@ async fn path_put(
             .map(|m| sc.out(&s, &m))
     })?;
     Ok((StatusCode::OK, Json(m)).into_response())
-}
-
-trait TransposeErr {
-    fn transpose_err(self, s: &Store) -> Result<(), ApiErr>;
-}
-impl TransposeErr for Option<eri_files_core::Result<()>> {
-    fn transpose_err(self, s: &Store) -> Result<(), ApiErr> {
-        match self {
-            Some(Err(e)) => Err(from_core(e, s)),
-            _ => Ok(()),
-        }
-    }
 }
 
 async fn ops(
@@ -1246,6 +1251,33 @@ fn upload_paths(
     ))
 }
 
+/// Like [`upload_paths`], for an upload that is used (HEAD, PATCH, commit): one that has expired, or that lost one of its two files,
+/// is removed whole and answers the same clean 404 as one that never existed, so a client restarts instead of resuming a ghost.
+fn live_upload(
+    app: &App,
+    sp: &SpaceInfo,
+    id: &str,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), ApiErr> {
+    let gone = || err(StatusCode::NOT_FOUND, "not_found", "no such upload");
+    let (data, meta) = upload_paths(app, sp, id).ok_or_else(gone)?;
+    if !data.exists() || !meta.exists() || crate::uploads::is_stale(&data, &meta) {
+        if !app.uploads.is_busy(id) {
+            crate::uploads::remove_both(&data, &meta);
+        }
+        return Err(gone());
+    }
+    Ok((data, meta))
+}
+
+fn busy_upload(offset: Option<u64>) -> ApiErr {
+    ApiErr(
+        StatusCode::CONFLICT,
+        "upload_busy",
+        "another request is working on this upload".into(),
+        offset.map(|o| json!({"offset": o})),
+    )
+}
+
 /// The space path an open upload would be committed to, after the rights of the caller are checked AGAIN (every call of an upload
 /// is a request of its own: a grant removed since it was opened ends it). A person with the space gets the stored path unchanged.
 /// An upload opened by a folder-only person belongs to that person.
@@ -1326,6 +1358,19 @@ async fn upload_open(
             }
         }
     };
+    // a hash that cannot be parsed would silently turn "verify at commit" into "trust the client": refuse it now
+    if let Some(h) = b.get("hash").filter(|v| !v.is_null())
+        && !h
+            .as_str()
+            .and_then(parse_hex)
+            .is_some_and(|h| h.len() == 32)
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "hash must be the BLAKE3 of the content as 64 hex characters",
+        ));
+    }
     let id = uuid_str(&eri_files_core::store::new_uid());
     let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
@@ -1335,17 +1380,35 @@ async fn upload_open(
         let probe = json!({"path": path, "root": b["root"], "owner": pr.subject});
         upload_target(&sc, &app.store, &pr, &probe)?;
     }
-    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"], "mtime_ns": mtime_ns});
-    // the declared size is checked NOW (quota and free space), not at the end of a long transfer
-    tokio::task::spawn_blocking(move || -> Result<(), Error> {
-        st.quota_check(&sp2, 0, size)?;
+    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "space": sp.id, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"], "mtime_ns": mtime_ns});
+    // the declared size is RESERVED now (quota and free space, on top of what the other open uploads have promised), not
+    // found missing at the end of a long transfer; the count of open uploads is capped per person and for the server
+    let (gate, owner) = (app.uploads.clone(), pr.subject.clone());
+    let (per_person, global) = (app.cfg.max_open_uploads_person, app.cfg.max_open_uploads);
+    let capped = tokio::task::spawn_blocking(move || -> Result<Option<&'static str>, Error> {
+        // one open at a time: two requests can never both pass on the same headroom
+        let _g = gate.open_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let open = crate::uploads::open_uploads(&st);
+        if open.len() >= global {
+            return Ok(Some(
+                "the server holds too many open uploads, try again later",
+            ));
+        }
+        if open.iter().filter(|u| u.owner == owner).count() >= per_person {
+            return Ok(Some("too many open uploads: finish or cancel some first"));
+        }
+        let (ps, pv) = crate::uploads::pending(&st, &sp2, None);
+        st.quota_check_reserved(&sp2, 0, size, ps, pv)?;
         std::fs::File::create(&d2)?;
         std::fs::write(&m2, doc.to_string())?;
-        Ok(())
+        Ok(None)
     })
     .await
     .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
     .map_err(|e| sc.err(e, &app.store))?;
+    if let Some(why) = capped {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too_many_uploads", why));
+    }
     Ok((StatusCode::CREATED, Json(json!({"id": id, "offset": 0}))).into_response())
 }
 
@@ -1357,8 +1420,7 @@ async fn upload_head(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     if !sc.plain() {
         upload_target(&sc, &app.store, &pr, &read_upload_doc(&meta).await?)?;
     }
@@ -1382,8 +1444,9 @@ async fn upload_patch(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    // one request at a time per upload: a second PATCH at the same offset must not interleave its bytes with the first
+    let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     let doc = read_upload_doc(&meta).await?;
     if !sc.plain() {
         upload_target(&sc, &app.store, &pr, &doc)?;
@@ -1393,6 +1456,17 @@ async fn upload_patch(
         .await
         .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?
         .len();
+    // at chunk time too: what is still to come must still fit (a direct upload may have used the room since the open)
+    if size > cur {
+        let (st, sp2, id2) = (app.store.clone(), sp.clone(), id.clone());
+        tokio::task::spawn_blocking(move || {
+            let (ps, pv) = crate::uploads::pending(&st, &sp2, Some(&id2));
+            st.quota_check_reserved(&sp2, 0, size - cur, ps, pv)
+        })
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "quota"))?
+        .map_err(|e| sc.err(e, &app.store))?;
+    }
     let off: u64 = headers
         .get("upload-offset")
         .and_then(|v| v.to_str().ok())
@@ -1440,6 +1514,7 @@ async fn upload_abort(
     sc.write_gate()?;
     let sp = sc.sp.clone();
     if let Some((d, m)) = upload_paths(&app, &sp, &id) {
+        let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
         // a person who may not use the upload cannot cancel it either (it answers as if it did not exist)
         if !sc.plain() {
             upload_target(&sc, &app.store, &pr, &read_upload_doc(&m).await?)?;
@@ -1458,8 +1533,8 @@ async fn upload_commit(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     let doc = read_upload_doc(&meta).await?;
     let size = doc["size"].as_u64().unwrap_or(0);
     let hash = doc["hash"].as_str().and_then(parse_hex);
@@ -1536,7 +1611,27 @@ async fn version_restore(
     Ok(Json(v).into_response())
 }
 
-async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+/// Default and largest page of the trash list.
+const TRASH_PAGE_DEFAULT: i64 = 200;
+const TRASH_PAGE_MAX: i64 = 1000;
+
+/// `GET /v1/files/{space}/trash[?limit=&offset=]`: one page, newest first. `next_offset` is present when more rows follow.
+async fn trash(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(TRASH_PAGE_DEFAULT)
+        .clamp(1, TRASH_PAGE_MAX);
+    let offset = q
+        .get("offset")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(0)
+        .max(0);
     let sc = scope_for(&app, &pr, &space)?;
     if sc.folder_only() {
         // only what used to be inside the granted folders, with its path below the folder (decided from the deleted item's own
@@ -1544,16 +1639,39 @@ async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>
         let v = blocking!(app, |s| s
             .trash_scoped(sc.sp.id, &sc.roots)
             .map_err(|e| from_core(e, &s)))?;
+        let total = v.len();
+        let skip = usize::try_from(offset).unwrap_or(usize::MAX);
+        let take = usize::try_from(limit).unwrap_or(usize::MAX);
         let out: Vec<Value> = v
             .into_iter()
+            .skip(skip)
+            .take(take)
             .map(|(id, root, rel, size, d, ts)| json!({"id": id, "root": uuid_str(&root), "path": rel.join("/"), "size": size, "is_dir": d, "ts": ts}))
             .collect();
-        return Ok(Json(json!({ "trash": out })).into_response());
+        let more = skip.saturating_add(out.len()) < total;
+        return Ok(trash_json(out, more, offset).into_response());
     }
     let sp = sc.sp.clone();
-    let v = blocking!(app, |s| s.trash_list(sp.id).map_err(|e| from_core(e, &s)))?;
-    let out: Vec<Value> = v.into_iter().map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts})).collect();
-    Ok(Json(json!({ "trash": out })).into_response())
+    // one row more than asked tells whether another page follows
+    let v = blocking!(app, |s| s
+        .trash_page(sp.id, limit + 1, offset)
+        .map_err(|e| from_core(e, &s)))?;
+    let more = i64::try_from(v.len()).unwrap_or(i64::MAX) > limit;
+    let out: Vec<Value> = v
+        .into_iter()
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts}))
+        .collect();
+    Ok(trash_json(out, more, offset).into_response())
+}
+
+fn trash_json(out: Vec<Value>, more: bool, offset: i64) -> Json<Value> {
+    let n = i64::try_from(out.len()).unwrap_or(0);
+    if more {
+        Json(json!({ "trash": out, "next_offset": offset + n }))
+    } else {
+        Json(json!({ "trash": out }))
+    }
 }
 
 async fn trash_restore(

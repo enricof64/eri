@@ -181,6 +181,10 @@ async def deep() -> tuple:
                             # SPEC §224: counters only, they never change `status`
                             "voice": {"shadow_partials": _voice.COUNTERS.snapshot(),
                                       "warm_calendar": dict(warmcache.STATS)}}
+    from . import websearch
+    ws_status = websearch.status()      # SPEC §931: names and numbers, never changes `status`
+    if ws_status:
+        body["web_search"] = ws_status
     return (503 if failing else 200), body
 
 

@@ -60,6 +60,7 @@ internal fun PasteTokenScreen(app: FilesContainer, back: () -> Unit) {
                     when (r.why) {
                         ConnectionResult.TokenRejected -> R.string.paste_rejected
                         ConnectionResult.Unreachable -> R.string.paste_unreachable
+                        ConnectionResult.PlainHttpBlocked -> R.string.paste_http_blocked
                         ConnectionResult.WrongHost -> R.string.paste_wrong_host
                         else -> R.string.paste_error
                     },

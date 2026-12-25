@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
+from . import safe
 from . import service as V
 from . import store as S
 from . import unified as U
@@ -51,9 +52,9 @@ async def inbox(account: List[str] = Query([], max_length=40), label: List[str] 
     if snoozed not in U.SNOOZED:
         raise ApiError(400, "mail.bad_snoozed", "snoozed is hide, only or include")
     acc = await _accounts(uid, account)
-    return await _guard(U.list_inbox(uid, accounts=acc, container=container or None, labels=label[:10], unread=unread, starred=starred,
+    return safe.annotate(await _guard(U.list_inbox(uid, accounts=acc, container=container or None, labels=label[:10], unread=unread, starred=starred,
                                      has_att=has_attachment, after=_date(after), before=_date(before), view=view, snoozed=snoozed,
-                                     cursor=cursor, limit=limit, counts=counts, by_recipient=by == "recipient"))
+                                     cursor=cursor, limit=limit, counts=counts, by_recipient=by == "recipient")))
 
 
 @router.get("/inbox/counts")
@@ -77,8 +78,8 @@ async def search(q: str = Query("", max_length=500), account: List[str] = Query(
     if not q.strip():
         raise ApiError(400, "mail.empty_query", "a search needs at least a word or an operator")
     acc = await _accounts(uid, account)
-    return await _guard(U.search(uid, q, accounts=acc, sort=sort, unread=unread, starred=starred, has_att=has_attachment, after=_date(after),
-                                 before=_date(before), container=container, cursor=cursor, limit=limit, semantic_on=semantic))
+    return safe.annotate(await _guard(U.search(uid, q, accounts=acc, sort=sort, unread=unread, starred=starred, has_att=has_attachment, after=_date(after),
+                                 before=_date(before), container=container, cursor=cursor, limit=limit, semantic_on=semantic)))
 
 
 @router.get("/conversations/{mailbox}/{cid}")
@@ -88,7 +89,7 @@ async def conversation(mailbox: str, cid: str, p: Principal = Depends(require_pr
     got = await _guard(U.conversation(uid, _check_ref(mailbox), _check_ref(cid)))
     if got is None:
         raise ApiError(404, "mail.not_found", "not found")
-    return got
+    return safe.annotate(got)
 
 
 class CategoryIn(BaseModel):

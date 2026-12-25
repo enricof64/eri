@@ -243,13 +243,16 @@ def test_default_connect_verifies_tls_and_refuses_plaintext(monkeypatch):
     from assist.mailclient.adapters import imap as I
     seen = {}
 
+    from assist.mailclient import hostpolicy
+
     class Dummy:
-        def __init__(self, *a, **k):
-            seen.update(k)
+        def __init__(self, host, ip, port, ctx, *a, **k):
+            seen["ssl_context"] = ctx
 
         def login(self, *a):
             return "OK", []
-    monkeypatch.setattr(imaplib, "IMAP4_SSL", Dummy)
+    monkeypatch.setattr(I, "_PinnedIMAPS", Dummy)                  # the connection is pinned to an address the host policy checked
+    monkeypatch.setattr(hostpolicy, "pin", lambda host, port: "192.0.2.10")     # no DNS in a test
     I.default_connect(I.ImapConfig("imap.example.com", login="u", password="p"))
     ctx = seen["ssl_context"]
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True

@@ -71,7 +71,8 @@ class Household:
     monthly_cents: int = 0
     due: Optional[date] = None           # the usual day of the transfer; None for a share
     booked_this_month: bool = False      # a contribution already left this calendar month
-    assumed_bp: int = 0                  # share only: the assumed split (5000 = 50%), shown as «assumed 50%»
+    assumed_bp: int = 0                  # share only: the person's share of the household account's costs (5000 = 50%)
+    attributed: bool = False             # share only: at least one movement was split by an agreed or private attribution (books slice C), not by the equal default
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,9 @@ class MonthIn:
     paydays: int = 1                                       # paydays in the month (the base of a per-payday goal), at least 1
     actual_variable_cents: int = 0
     activity_sweep_cents: int = 0                          # 23.5: zero unless the person enabled it
+    activity_sweep_landed_cents: int = 0                   # what of it has already landed in the personal pool inside the window (an own transfer, paired)
+    mode: str = "calendar"                                 # calendar | pay_aligned (3.8: from one payday to the day before the next)
+    window: Optional[Tuple[date, date]] = None             # the first and last day of the month plan when it is pay-aligned
 
 
 @dataclass(frozen=True)
@@ -174,7 +178,10 @@ def spendable(x: Inputs) -> Dict[str, Any]:
     E, C = x.envelopes_cents, x.pending_cards
     notes: List[str] = []
     if x.household.basis == "share":
-        notes.append(f"household share assumed {x.household.assumed_bp / 100:g}% of the household account's costs (no recurring contribution found)")
+        if x.household.attributed:
+            notes.append(f"household share {x.household.assumed_bp / 100:g}% of the household account's costs, from your attribution of it (no recurring contribution found)")
+        else:
+            notes.append(f"household share assumed {x.household.assumed_bp / 100:g}% of the household account's costs (no recurring contribution found)")
     if x.other_pool_bills:
         notes.append(f"{x.other_pool_bills} bill(s) paid from another pool are not in these numbers")
     if p.basis != "schedule":
@@ -216,11 +223,16 @@ def _month(x: Inputs) -> Dict[str, Any]:
     goals = sum(g.contribution_cents * (max(1, m.paydays) if g.kind == "per_payday" else 1) for g in x.goals if g.contribution_cents > 0)
     debts = sum(d.min_cents for d in x.debts if d.min_cents > 0)
     spendable_month = income + m.activity_sweep_cents - fixed - household - reserve - goals - debts
-    return {"month": m.month, "spendable_month_cents": spendable_month,
-            "lines": {"income_expected": income, "activity_sweep": m.activity_sweep_cents, "fixed_recurring": fixed, "household_contribution": household,
-                      "reserve_set_aside": reserve, "goals": goals, "debt_minimums": debts},
-            "actual_variable_cents": m.actual_variable_cents, "paydays": max(1, m.paydays),
-            "why_it_differs": "the month is an income-based plan; «until payday» is cash-based: it also reflects what you already spent and today's balance"}
+    out = {"month": m.month, "spendable_month_cents": spendable_month,
+           "lines": {"income_expected": income, "activity_sweep": m.activity_sweep_cents, "fixed_recurring": fixed, "household_contribution": household,
+                     "reserve_set_aside": reserve, "goals": goals, "debt_minimums": debts},
+           "actual_variable_cents": m.actual_variable_cents, "paydays": max(1, m.paydays),
+           "why_it_differs": "the month is an income-based plan; «until payday» is cash-based: it also reflects what you already spent and today's balance"}
+    if m.activity_sweep_cents:                                     # additive: absent (and the bytes unchanged) while the sweep is off
+        out["lines"]["activity_sweep_landed"] = m.activity_sweep_landed_cents
+    if m.mode == "pay_aligned" and m.window is not None:
+        out["window"] = {"mode": "pay_aligned", "from": m.window[0].isoformat(), "to": m.window[1].isoformat()}
+    return out
 
 
 # ── facts the assembler needs: variable spend, income dates ───────────────────────────────────────────
@@ -255,6 +267,17 @@ def daily_variable(rows: Iterable[Tuple[date, int, str, str]], fixed: Iterable[T
         n = (date(y + (m == 12), m % 12 + 1, 1) - date(y, m, 1)).days
         days += [per.get(date(y, m, k), 0) for k in range(1, n + 1)]
     return int(statistics.median(days)), since
+
+
+def month_window(today: date, period_start: date, period_end: date, mode: str) -> Tuple[date, date, str, bool]:
+    """`(first day, last day, label, pay-aligned)` of the month plan (3.8). `pay_aligned` is the pay period itself, from one payday to the day before the next, labelled by
+    the month it starts in; a period with no day in it falls back to the calendar month."""
+    if mode == "pay_aligned":
+        last = period_end - timedelta(days=1)
+        if last >= period_start:
+            return period_start, last, period_start.strftime("%Y-%m"), True
+    first, last = month_bounds(today)
+    return first, last, today.strftime("%Y-%m"), False
 
 
 def month_bounds(today: date) -> Tuple[date, date]:

@@ -108,7 +108,10 @@ class RealJmap:
 
 def adapter_for(real: RealJmap):
     """The production adapter, https origin as the server advertises it, the transport standing in for DNS and the TLS proxy."""
+    from assist.mailclient import hostpolicy
     from assist.mailclient.adapters.jmap import JmapAdapter, JmapConfig
+    # the transport below stands in for DNS: the host policy gets a public-looking answer for the advertised name (test-only seam)
+    hostpolicy.resolver = lambda host, port: ["93.184.216.34"]
     ad = JmapAdapter(JmapConfig(SESSION, real.key, own="owner@example.com"))
     ad._client = lambda: httpx.AsyncClient(timeout=ad.cfg.timeout, follow_redirects=False, **real.client_kwargs(),
                                            headers={"Authorization": "Bearer " + ad.cfg.token, "User-Agent": "eri-mail"})

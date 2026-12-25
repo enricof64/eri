@@ -48,7 +48,7 @@ def adapter(f, tokens, factory=None):
     async def provider(fresh):
         asked.append(fresh)
         return tokens.pop(0) if len(tokens) > 1 else tokens[0]
-    ad = MI.MicrosoftImapAdapter("enrico", "acc1", email="owner@example.com", token_provider=provider,
+    ad = MI.MicrosoftImapAdapter("alice", "acc1", email="owner@example.com", token_provider=provider,
                                  client_factory=factory or (lambda: f))
     return ad, asked
 
@@ -132,7 +132,7 @@ class FakeBrain:
             e.upstream_code = self.error[1]
             raise e
         if url.endswith("/microsoft/mail/accounts"):
-            return {"users": {"enrico": [{"id": "acc1", "email": "owner@example.com", "needs_reauth": False, "can": []}]}}
+            return {"users": {"alice": [{"id": "acc1", "email": "owner@example.com", "needs_reauth": False, "can": []}]}}
         return self.answer
 
 
@@ -148,12 +148,12 @@ def brain(monkeypatch):
 
 
 def test_token_is_cached_per_use(brain):
-    assert run(T.fetch_token("enrico", "acc1", "imap")) == "tok-1"
-    run(T.fetch_token("enrico", "acc1", "imap"))
+    assert run(T.fetch_token("alice", "acc1", "imap")) == "tok-1"
+    run(T.fetch_token("alice", "acc1", "imap"))
     assert len(brain.calls) == 1
-    run(T.fetch_token("enrico", "acc1", "send"))              # another use is another token, never the cached read one
+    run(T.fetch_token("alice", "acc1", "send"))              # another use is another token, never the cached read one
     assert [c[2] for c in brain.calls] == [{"use": "imap"}, {"use": "send"}]
-    assert brain.calls[0][1].endswith("/v1/internal/microsoft/mail/enrico/acc1/token")
+    assert brain.calls[0][1].endswith("/v1/internal/microsoft/mail/alice/acc1/token")
 
 
 @pytest.mark.parametrize("status,up,code", [(409, "microsoft.needs_reauth", "mail.needs_reauth"),
@@ -163,13 +163,13 @@ def test_token_is_cached_per_use(brain):
 def test_token_errors_map_to_stable_codes(brain, status, up, code):
     brain.error = (status, up)
     with pytest.raises(B.MailError) as e:
-        run(T.fetch_token("enrico", "acc1", "imap"))
+        run(T.fetch_token("alice", "acc1", "imap"))
     assert e.value.code == code
 
 
 def test_unknown_use_is_refused(brain):
     with pytest.raises(B.MailError):
-        run(T.fetch_token("enrico", "acc1", "admin"))
+        run(T.fetch_token("alice", "acc1", "admin"))
     assert brain.calls == []
 
 
@@ -181,12 +181,12 @@ def test_microsoft_mailbox_is_listed_only_for_the_mail_client(brain, monkeypatch
     monkeypatch.setattr(mailboxes, "_connector_rows", none)
     monkeypatch.setattr(mailboxes, "_google_rows", lambda u: asyncio.sleep(0, []))
     monkeypatch.setattr(mailboxes, "legacy_owner", lambda: "")
-    plain = run(mailboxes.for_user("enrico"))
+    plain = run(mailboxes.for_user("alice"))
     assert [a.source for a in plain] == []                     # the agent's tools and jobs never see it
     mailboxes._M.update(at=0.0, users={})
-    boxes = run(mailboxes.for_user("enrico", microsoft=True))
+    boxes = run(mailboxes.for_user("alice", microsoft=True))
     assert [(a.source, a.email, a.ref) for a in boxes] == [("microsoft", "owner@example.com", "acc1")]
-    b = V.Box("enrico", boxes[0], {})
+    b = V.Box("alice", boxes[0], {})
     assert b.supported and b.provider == "microsoft_imap"
     assert V.writer_for(b) is None                              # read only in this slice
     assert isinstance(V.backend_for(b), MI.MicrosoftImapAdapter)
@@ -194,5 +194,5 @@ def test_microsoft_mailbox_is_listed_only_for_the_mail_client(brain, monkeypatch
 
 def test_sending_from_microsoft_is_not_offered_yet(brain):
     from assist import himalaya
-    acc = himalaya.Account(name="outlook-1", email="owner@example.com", source="microsoft", owner="enrico", ref="acc1")
-    assert send_factory.may_send_from("enrico", acc) is False
+    acc = himalaya.Account(name="outlook-1", email="owner@example.com", source="microsoft", owner="alice", ref="acc1")
+    assert send_factory.may_send_from("alice", acc) is False

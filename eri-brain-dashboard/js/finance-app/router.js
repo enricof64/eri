@@ -5,7 +5,7 @@
  * Search text and filters live in memory, never in the URL.
  */
 
-export const SECTIONS = ['overview', 'accounts', 'holdings', 'flows', 'goals', 'analysis', 'legacy'];
+export const SECTIONS = ['overview', 'accounts', 'holdings', 'flows', 'roles', 'settings', 'goals', 'analysis', 'legacy'];
 /** The sections the nav shows, in order. `holdings` is a tab of the accounts section, not a nav item of its own. */
 export const NAV = [
   { id: 'overview', icon: 'dashboard' },
@@ -14,9 +14,12 @@ export const NAV = [
   { id: 'goals', icon: 'flag' },
   { id: 'analysis', icon: 'auto_awesome' },
   { id: 'legacy', icon: 'history' },
+  { id: 'settings', icon: 'settings' },
 ];
 
 const SAFE = /^[\w.\-:]{1,80}$/;
+/** The tabs of «Budget e cassa» (the third, «Flussi», is the classic history view under `#/legacy`). */
+export const BUDGET_TABS = ['month', 'cash'];
 
 /** `parseRoute('#/accounts/c1')` → `{ name: 'accounts', id: 'c1' }`. Anything unknown is the overview (never a blank page). */
 export function parseRoute(hash) {
@@ -28,6 +31,7 @@ export function parseRoute(hash) {
     try { id = decodeURIComponent(rest[0]); } catch { id = ''; }
     if (!SAFE.test(id)) id = '';
   }
+  if (name === 'flows') return { name, id: BUDGET_TABS.includes(id) ? id : '' };
   return { name, id: name === 'accounts' || name === 'holdings' ? id : '' };
 }
 
@@ -37,8 +41,9 @@ export function routeHref(name, id = '') {
   return '#/' + n + (id && SAFE.test(String(id)) ? '/' + encodeURIComponent(id) : '');
 }
 
-/** The nav item a route lights up (`holdings` belongs to `accounts`). */
+/** The nav item a route lights up (`holdings` belongs to `accounts`, «Conti e ruoli» to «Budget e cassa»; «Impostazioni» has its own entry). */
 export function navFor(route) {
+  if (route && (route.name === 'roles')) return 'flows';
   const item = NAV.find(n => n.id === route.name || (n.also || []).includes(route.name));
   return item ? item.id : 'overview';
 }

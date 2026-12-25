@@ -524,6 +524,7 @@ fun ChatHome(
         onPreviewCrashed = { artifacts.previewCrashed(crashedText) },
         fileBytes = artifacts::fileBytes,
         onSendToCode = sendToCode,
+        share = artifacts.share,
         // #354: a follow-up tapped in an OpenUI card is sent as if typed
         onCardMessage = { m ->
             when (m) {
@@ -1298,6 +1299,7 @@ fun ChatHome(
         } else {
             ModalNavigationDrawer(
                 drawerState = drawer,
+                gesturesEnabled = DrawerGestures.enabled(sideViewer, drawer.isOpen || drawer.isAnimationRunning),
                 drawerContent = {
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {

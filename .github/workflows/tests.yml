@@ -10,6 +10,10 @@ name: tests
 
 on:
   workflow_call:
+    secrets:
+      ERI_PRIVATE_MARKERS:
+        description: "Optional. Comma-separated private words the shipped tax packs must not contain (tax_packs_shipped.rs); never committed."
+        required: false
     inputs:
       esegui:
         description: "Lint/tests are needed (output `esegui` of checks.yml)."
@@ -488,6 +492,8 @@ jobs:
           port=$(docker port "$cid" 5432/tcp | head -1 | sed 's/.*://')
           echo "ERI_PIM_TEST_DSN=postgres://postgres:pim-ci@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
       - name: cargo test
+        env:
+          ERI_PRIVATE_MARKERS: ${{ secrets.ERI_PRIVATE_MARKERS }}
         run: cargo test --locked --workspace
       - name: Stop the PIM test Postgres
         if: always() && steps.pimpg.outputs.cid != ''

@@ -1,0 +1,1067 @@
+{
+  "schema": "eri.fiscale.agent-pack/1",
+  "country": "IT",
+  "tax_year": 2026,
+  "version": 1,
+  "as_of": "2026-12-23",
+  "language": "en",
+  "pack": {
+    "country": "IT",
+    "tax_year": 2026,
+    "version": 1
+  },
+  "notice": "An estimate, not tax advice. The agent only proposes: a person confirms each item, and nothing is filed anywhere. The catalogue rests on the rules of the 730/2026 return for expenses of 2025; for 2026 expenses the rules of the deductions are assumed unchanged (derived) until the 730/2027 instructions are published.",
+  "sources": [
+    {
+      "id": "ade_730_instructions",
+      "title": "Italian tax agency, instructions for the 730 return (and Redditi PF)",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/730_-istruzioni_2026",
+      "type": "instructions"
+    },
+    {
+      "id": "ade_guides",
+      "title": "Italian tax agency, guides on deductions, renovation bonuses, flat rental tax and non-profit gifts",
+      "url": "https://www.agenziaentrate.gov.it/portale/la-misura-della-detrazione-limiti-detraibilita",
+      "type": "guide"
+    },
+    {
+      "id": "camera_budget_dossier",
+      "title": "Chamber of Deputies, study-service dossier on the budget law",
+      "url": "https://documenti.camera.it/leg19/dossier/pdf/ID0014evol1.pdf",
+      "type": "dossier"
+    },
+    {
+      "id": "normattiva",
+      "title": "Normattiva: current consolidated texts (TUIR, third-sector code, new TUIR D.Lgs. 117/2026)",
+      "url": "https://www.normattiva.it",
+      "type": "legislation"
+    },
+    {
+      "id": "runts",
+      "title": "RUNTS: national register of third-sector bodies (check that a charity is registered)",
+      "url": "https://servizi.lavoro.gov.it/runts/",
+      "type": "register"
+    },
+    {
+      "id": "enea",
+      "title": "ENEA: energy-saving works communication portal",
+      "url": "https://bonusfiscali.enea.it",
+      "type": "portal"
+    }
+  ],
+  "tags": [
+    {
+      "id": "care_assistance",
+      "label": "paid personal assistance"
+    },
+    {
+      "id": "donation_abroad",
+      "label": "gift to a humanitarian body abroad"
+    },
+    {
+      "id": "donation_charity",
+      "label": "gift to a charity"
+    },
+    {
+      "id": "donation_disaster",
+      "label": "gift for a disaster"
+    },
+    {
+      "id": "donation_party",
+      "label": "gift to a political party"
+    },
+    {
+      "id": "donation_research",
+      "label": "gift to a university or research body"
+    },
+    {
+      "id": "donation_sport",
+      "label": "gift to an amateur sport club"
+    },
+    {
+      "id": "donation_volunteer",
+      "label": "gift to a voluntary organisation"
+    },
+    {
+      "id": "funeral",
+      "label": "funeral services"
+    },
+    {
+      "id": "furniture_appliances",
+      "label": "furniture and large appliances"
+    },
+    {
+      "id": "health",
+      "label": "doctor visits, hospital, tickets, dentist, tests"
+    },
+    {
+      "id": "home_renovation",
+      "label": "works on a home"
+    },
+    {
+      "id": "insurance_accident",
+      "label": "accident insurance premiums"
+    },
+    {
+      "id": "insurance_care",
+      "label": "long-term-care insurance premiums"
+    },
+    {
+      "id": "insurance_life",
+      "label": "life insurance premiums"
+    },
+    {
+      "id": "leasing_first_home",
+      "label": "leasing of a first home"
+    },
+    {
+      "id": "medical_device",
+      "label": "medical devices and prostheses"
+    },
+    {
+      "id": "mortgage_interest",
+      "label": "interest paid on a mortgage"
+    },
+    {
+      "id": "pension_fund",
+      "label": "contribution to a pension fund"
+    },
+    {
+      "id": "pharmacy",
+      "label": "medicines bought in a pharmacy"
+    },
+    {
+      "id": "public_transport",
+      "label": "public transport passes"
+    },
+    {
+      "id": "real_estate_agent",
+      "label": "estate-agency fees"
+    },
+    {
+      "id": "rent_main_home",
+      "label": "rent of the main home"
+    },
+    {
+      "id": "school",
+      "label": "school fees, canteen, trips"
+    },
+    {
+      "id": "student_rent",
+      "label": "rent for students away from home"
+    },
+    {
+      "id": "university",
+      "label": "university fees"
+    },
+    {
+      "id": "veterinary",
+      "label": "vet bills"
+    },
+    {
+      "id": "youth_music",
+      "label": "music school of children"
+    },
+    {
+      "id": "youth_sport",
+      "label": "sport of children"
+    }
+  ],
+  "catalogue": [
+    {
+      "id": "health_expenses",
+      "label": "Health expenses (visits, tickets, hospital, prostheses, medicines, medical devices)",
+      "kind": "health_expenses",
+      "matches": [
+        "health",
+        "pharmacy",
+        "medical_device"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_health_expenses",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(c) TUIR",
+        "verified": false
+      },
+      "rate": "19% of the part above a 129.11 euro deductible, on the yearly total",
+      "ceiling": "none; may be spread over 4 years when above 15,493.71 euro",
+      "conditions": [
+        "for yourself or for a dependant (income up to 2,840.51 euro, or 4,000 euro for a child up to 24)",
+        "persons with an exempt chronic condition: also non-dependent relatives up to 6,197.48 euro (box E2)",
+        "disabled persons: no deductible (box E3)"
+      ],
+      "payment": "traceable (bank or postal transfer, cards, cheques, PagoPA); cash only for medicines, medical devices and services of public or accredited health structures",
+      "evidence": [
+        "itemised receipt (nature, quantity, medicine code, recipient tax code) or an invoice",
+        "invoice of the doctor or the health structure",
+        "CE marking for medical devices"
+      ],
+      "declaration_ref": "E1, E2, E3",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "pitfalls": [
+        "no_itemised_receipt",
+        "cash_private_visits",
+        "already_reimbursed"
+      ]
+    },
+    {
+      "id": "mortgage_interest_main_home",
+      "label": "Interest on a mortgage for the main home",
+      "kind": "mortgage_interest",
+      "matches": [
+        "mortgage_interest"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_mortgage_interest",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(b) TUIR",
+        "verified": true
+      },
+      "rate": "19%",
+      "ceiling": "4,000 euro a year per contract, shared among co-borrowers",
+      "conditions": [
+        "the home becomes the main home within one year of purchase (and within 12 months of the deed)",
+        "a dependent spouse: the whole share",
+        "contracts from 2025 carry different codes for the high-income limit"
+      ],
+      "payment": "bank",
+      "evidence": [
+        "the bank's certificate of the interest paid",
+        "mortgage contract and deed of sale"
+      ],
+      "declaration_ref": "E7",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "pitfalls": [
+        "second_home_mortgage"
+      ]
+    },
+    {
+      "id": "life_accident_insurance",
+      "label": "Life and accident insurance premiums",
+      "kind": "life_accident_insurance",
+      "matches": [
+        "insurance_life",
+        "insurance_accident"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_life_accident_insurance",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(f) TUIR; from 2025 code 51",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "530 euro a year",
+      "conditions": [
+        "the contract covers death or permanent disability above 5%",
+        "contracts from 2025 use code 51"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "premium receipt or the insurer's certificate"
+      ],
+      "declaration_ref": "E8-E10, codes 36 and 51",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "pitfalls": [
+        "pure_savings_insurance"
+      ]
+    },
+    {
+      "id": "long_term_care_insurance",
+      "label": "Long-term-care premiums (codes 39/53) and severe-disability premiums (38/52)",
+      "kind": "long_term_care_insurance",
+      "matches": [
+        "insurance_care"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 15(1)(f) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "1,291.14 euro in total, net of the premiums of codes 36/51 and 38/52",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the insurer's certificate"
+      ],
+      "declaration_ref": "E8-E10, codes 39 and 53",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "school_expenses",
+      "label": "School expenses (nursery, primary, secondary: fees, canteen, trips, insurance, extra offer)",
+      "kind": "school_expenses",
+      "matches": [
+        "school"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_school_expenses",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(e) TUIR",
+        "verified": true
+      },
+      "rate": "19%",
+      "ceiling": "1,000 euro per pupil from 2025",
+      "conditions": [
+        "schools of the national education system (state and equal-status private schools)"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "receipt or transfer with the reason and the pupil's tax code"
+      ],
+      "declaration_ref": "E8-E10, code 12",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "university_expenses",
+      "label": "University fees",
+      "kind": "university_expenses",
+      "matches": [
+        "university"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 15(1)(e) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "by discipline area and university (state universities: no ceiling; private: ministerial ceilings)",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "receipt with the student's tax code"
+      ],
+      "declaration_ref": "E8-E10, code 13",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "unknown",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "funeral_expenses",
+      "label": "Funeral expenses",
+      "kind": "funeral_expenses",
+      "matches": [
+        "funeral"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_funeral_expenses",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(d) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "1,550 euro per death, however many people pay",
+      "conditions": [
+        "whatever the family relationship with the deceased"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "invoice of the funeral service"
+      ],
+      "declaration_ref": "E8-E10, code 14",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "personal_care_assistance",
+      "label": "Personal assistance for a person who is not self-sufficient",
+      "kind": "personal_care_assistance",
+      "matches": [
+        "care_assistance"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 15(1)(i-septies) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "2,100 euro",
+      "conditions": [
+        "total income up to 40,000 euro (flat-rate rental income included)",
+        "a lack of self-sufficiency not linked to a pathology is excluded (for example small children)"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "invoice or receipt with the data of the person and a medical certification"
+      ],
+      "declaration_ref": "E8-E10, code 15",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "youth_sport",
+      "label": "Sport activity of children aged 5 to 18",
+      "kind": "youth_sport",
+      "matches": [
+        "youth_sport"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 15(1)(i-quinquies) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "1,000 euro per child",
+      "conditions": [
+        "total income up to 36,000 euro (flat-rate rental income included)",
+        "sport associations and facilities"
+      ],
+      "payment": "transfer or postal slip",
+      "evidence": [
+        "receipt with the data of who practises the sport and the tax code of who pays"
+      ],
+      "declaration_ref": "E8-E10, code 16",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "youth_music",
+      "label": "Music schools, conservatories, choirs and bands (ages 5 to 18)",
+      "kind": "youth_music",
+      "matches": [
+        "youth_music"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 15(1)(i-octies) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "1,000 euro per child, income up to 36,000 euro",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "receipt with the child's data"
+      ],
+      "declaration_ref": "E8-E10, code 45",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "property_agent_fees",
+      "label": "Agency fees for buying a main home",
+      "kind": "property_agent_fees",
+      "matches": [
+        "real_estate_agent"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_property_agent_fees",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(b-bis) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "1,000 euro, shared among co-owners",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "invoice of the agency"
+      ],
+      "declaration_ref": "E8-E10, code 17",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "student_rent",
+      "label": "Rent of students studying away from home",
+      "kind": "student_rent",
+      "matches": [
+        "student_rent"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_student_rent",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(i-sexies) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "2,633 euro",
+      "conditions": [
+        "the university is at least 100 km from the residence and in another province (or in the EU/EEA with exchange of information)",
+        "contracts under law 431/1998 or hosting agreements"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "registered contract"
+      ],
+      "declaration_ref": "E8-E10, code 18",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "vet_expenses",
+      "label": "Veterinary expenses (pets and sport animals)",
+      "kind": "vet_expenses",
+      "matches": [
+        "veterinary"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_vet_expenses",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(c-bis) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "550 euro, with a 129.11 euro deductible",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "invoice or itemised receipt"
+      ],
+      "declaration_ref": "E8-E10, code 29",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "pending_law": {
+        "note": "A bill for 2027 would raise the ceiling to 2,000 euro for income up to 40,000 euro and expenses within three months of an adoption; it is not law at the as-of date."
+      }
+    },
+    {
+      "id": "public_transport_pass",
+      "label": "Local, regional and interregional public transport passes",
+      "kind": "transit_pass",
+      "matches": [
+        "public_transport"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_transit_pass",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(i-decies) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "250 euro (to be re-checked)",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the pass and the payment receipt"
+      ],
+      "declaration_ref": "E8-E10, code 40",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "unknown",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "gift_third_sector",
+      "label": "Gifts to non-profits registered in the third-sector register (ETS, APS, ONLUS)",
+      "kind": "donation_third_sector",
+      "matches": [
+        "donation_charity"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_donation_third_sector",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 83(1) D.Lgs. 117/2017 (third-sector code)",
+        "verified": true
+      },
+      "rate": "30%",
+      "ceiling": "30,000 euro a year per taxpayer",
+      "conditions": [
+        "the body is registered in the RUNTS (or is an ONLUS/APS under the transitional rules)",
+        "the body must use the funds for its statutory activity",
+        "gifts in kind are valued under the labour ministry decree of 2019-11-28"
+      ],
+      "payment": "traceable (bank or postal transfer, cards, cheques, PagoPA)",
+      "evidence": [
+        "the body's receipt and the bank or card statement",
+        "check of the registration in the RUNTS"
+      ],
+      "declaration_ref": "E8-E10, code 71",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "see_also": [
+        "normattiva",
+        "runts"
+      ],
+      "alternative_to": "gift_third_sector_deduction",
+      "pitfalls": [
+        "unregistered_charity",
+        "gift_to_person",
+        "double_gift_relief"
+      ]
+    },
+    {
+      "id": "gift_volunteer_org",
+      "label": "Gifts to voluntary organisations (ODV)",
+      "kind": "donation_volunteer_org",
+      "matches": [
+        "donation_volunteer"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_donation_volunteer_org",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 83(1), second sentence, D.Lgs. 117/2017",
+        "verified": false
+      },
+      "rate": "35%",
+      "ceiling": "30,000 euro a year",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the body's receipt",
+        "check of the registration in the RUNTS"
+      ],
+      "declaration_ref": "E8-E10, code 76",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "see_also": [
+        "normattiva",
+        "runts"
+      ]
+    },
+    {
+      "id": "gift_humanitarian_abroad",
+      "label": "Gifts to ONLUS and humanitarian, religious or lay initiatives in non-OECD countries",
+      "kind": "donation_humanitarian_abroad",
+      "matches": [
+        "donation_abroad"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_donation_humanitarian_abroad",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1.1) TUIR",
+        "verified": false
+      },
+      "rate": "26%",
+      "ceiling": "30,000 euro",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the body's receipt"
+      ],
+      "declaration_ref": "E8-E10, code 61",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "gift_third_sector_deduction",
+      "label": "Gifts to third-sector bodies as a deduction from income",
+      "kind": "donation_third_sector_deduction",
+      "matches": [
+        "donation_charity"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 83(2) D.Lgs. 117/2017",
+        "verified": false
+      },
+      "rate": "a deduction from income",
+      "ceiling": "10% of the declared total income; the excess may be carried forward up to the 4th year (secondary source)",
+      "conditions": [
+        "not combinable with the 30% or 35% relief for the same gift"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "the body's receipt"
+      ],
+      "declaration_ref": "E36",
+      "timing": "",
+      "confidence": "secondary",
+      "source": "ade_730_instructions",
+      "alternative_to": "gift_third_sector",
+      "pitfalls": [
+        "double_gift_relief"
+      ]
+    },
+    {
+      "id": "gift_political_party",
+      "label": "Gifts to political parties",
+      "kind": "donation_political_party",
+      "matches": [
+        "donation_party"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_donation_political_party",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 11 d.l. 149/2013",
+        "verified": false
+      },
+      "rate": "26%",
+      "ceiling": "between 30 and 30,000 euro",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the party's receipt"
+      ],
+      "declaration_ref": "E8-E10, code 62",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "see_also": [
+        "camera_budget_dossier"
+      ],
+      "pending_law": {
+        "note": "The 2027 budget bill would bring the rate to 19%; it is not law at the as-of date."
+      }
+    },
+    {
+      "id": "gift_amateur_sport",
+      "label": "Gifts to amateur sport clubs and associations",
+      "kind": "donation_amateur_sport",
+      "matches": [
+        "donation_sport"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": "relief_donation_amateur_sport",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 15(1)(i-ter) TUIR",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "30,000 euro",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the club's receipt"
+      ],
+      "declaration_ref": "E8-E10, code 21",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "gift_disaster_relief",
+      "label": "Gifts to populations hit by disasters",
+      "kind": "donation_disaster_relief",
+      "matches": [
+        "donation_disaster"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "to be identified on the official text",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the body's receipt"
+      ],
+      "declaration_ref": "E8-E10, code 20",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "unknown",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "gift_research",
+      "label": "Gifts to universities, public research bodies and nature-park authorities",
+      "kind": "donation_research",
+      "matches": [
+        "donation_research"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "to be identified on the official text",
+        "verified": false
+      },
+      "rate": "a deduction from income",
+      "ceiling": "",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the body's receipt"
+      ],
+      "declaration_ref": "E26 (code 9)",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "pension_fund_contributions",
+      "label": "Contributions to pension funds, PIP and PEPP",
+      "kind": "pension_contributions",
+      "matches": [
+        "pension_fund"
+      ],
+      "effect": "deduction_from_base",
+      "modelled_by": "deduct_supplementary_pension",
+      "not_modelled": false,
+      "citation": {
+        "text": "art. 10(1)(e-bis) TUIR; D.Lgs. 252/2005",
+        "verified": true
+      },
+      "rate": "a deduction from income",
+      "ceiling": "5,164.57 euro a year (a carry-forward for young workers over the first five years)",
+      "conditions": [
+        "contributions already deducted by the employer in the payslip cannot be deducted twice"
+      ],
+      "payment": "bank",
+      "evidence": [
+        "the fund's statement",
+        "the communication of contributions not deducted by 31 December of the following year"
+      ],
+      "declaration_ref": "E27, E30",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions",
+      "pitfalls": [
+        "employer_already_deducted"
+      ]
+    },
+    {
+      "id": "home_renovation",
+      "label": "Home renovation (art. 16-bis TUIR), energy-saving and seismic bonuses",
+      "kind": "home_renovation",
+      "matches": [
+        "home_renovation"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 16-bis TUIR; art. 14 and 16 d.l. 63/2013; budget law 2026 par. 22",
+        "verified": true
+      },
+      "rate": "expenses of 2025 and 2026: 50% on the main home, 36% otherwise; expenses of 2027: 50% and 36% only if the 2027 budget law is approved, otherwise 36% and 30%",
+      "ceiling": "96,000 euro per property unit (the energy bonus has its own 96,000)",
+      "conditions": [
+        "ownership, a real right, or a holding of the property with a title",
+        "only the interventions the law lists",
+        "energy works: ENEA communication within 90 days of the end of the works",
+        "ten equal yearly instalments"
+      ],
+      "payment": "'talking' bank or postal transfer (reason, tax code of the beneficiary of the relief, VAT number of the firm)",
+      "evidence": [
+        "invoices, transfers, the building permit, the ENEA communication, the condominium's statements, seismic certifications"
+      ],
+      "declaration_ref": "section III-A (E41-E43, E56 and following)",
+      "timing": "ten yearly instalments of one tenth, each used as a deduction (not a refund)",
+      "confidence": "verified",
+      "source": "ade_guides",
+      "see_also": [
+        "enea",
+        "camera_budget_dossier"
+      ],
+      "pending_law": {
+        "note": "The 2027 budget law was approved by the lower house on 2026-12-22 and is not yet law at the as-of date: values that depend on it are a scenario, not a rule."
+      },
+      "pitfalls": [
+        "no_talking_transfer",
+        "ordinary_maintenance",
+        "superbonus_exhausted"
+      ]
+    },
+    {
+      "id": "furniture_bonus",
+      "label": "Furniture and large appliances (minimum energy class) linked to a renovation",
+      "kind": "furniture_bonus",
+      "matches": [
+        "furniture_appliances"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 16(2) d.l. 63/2013",
+        "verified": false
+      },
+      "rate": "50%",
+      "ceiling": "5,000 euro, in ten instalments",
+      "conditions": [
+        "a renovation started the year before or in the same year"
+      ],
+      "payment": "transfer or card, not cash",
+      "evidence": [
+        "invoices and payment receipts"
+      ],
+      "declaration_ref": "",
+      "timing": "",
+      "confidence": "verified",
+      "source": "ade_guides",
+      "pending_law": {
+        "note": "The 2027 budget bill confirms the bonus; it is not law at the as-of date."
+      }
+    },
+    {
+      "id": "first_home_leasing_young",
+      "label": "Leasing instalments for a first home (under 35)",
+      "kind": "first_home_leasing",
+      "matches": [
+        "leasing_first_home"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 1(76) law 208/2015",
+        "verified": false
+      },
+      "rate": "19%",
+      "ceiling": "8,000 euro (under 35) or 4,000 euro",
+      "conditions": [],
+      "payment": "traceable",
+      "evidence": [
+        "the leasing company's certificate"
+      ],
+      "declaration_ref": "E8-E10",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    },
+    {
+      "id": "tenant_relief",
+      "label": "Tenants of a main home",
+      "kind": "tenant_relief",
+      "matches": [
+        "rent_main_home"
+      ],
+      "effect": "tax_reduction",
+      "modelled_by": null,
+      "not_modelled": true,
+      "citation": {
+        "text": "art. 16 TUIR",
+        "verified": false
+      },
+      "rate": "fixed amounts by band of total income (flat-rate rental income included)",
+      "ceiling": "law 431 contracts: 300 euro (income up to 15,493.71) or 150 euro (up to 30,987.41); agreed contracts: 495.80 or 247.90 euro; young tenants aged 20 to 31: 20% of the rent, min 991.60 and max 2,000 euro, for 4 years; employees moved at least 100 km: 991.60 or 495.80 euro for 3 years",
+      "conditions": [
+        "days of main home in the year",
+        "agreed contracts not assisted by the organisations need their attestation"
+      ],
+      "payment": "traceable",
+      "evidence": [
+        "the registered contract"
+      ],
+      "declaration_ref": "E71, E72",
+      "timing": "A deduction lowers the 730 tax and never creates a credit beyond the tax due; a resulting credit is refunded in the payslip from July (return sent by 31 May), in August or September for pensioners, or by the tax agency from December when there is no withholding agent.",
+      "confidence": "verified",
+      "source": "ade_730_instructions"
+    }
+  ],
+  "pitfalls": [
+    {
+      "id": "no_itemised_receipt",
+      "text": "Medicines and devices without an itemised receipt (nature, quantity, medicine code, tax code) are not deductible.",
+      "confidence": "verified"
+    },
+    {
+      "id": "cash_private_visits",
+      "text": "Cash payment of private visits from non-accredited providers gives no 19% relief.",
+      "confidence": "verified"
+    },
+    {
+      "id": "already_reimbursed",
+      "text": "An expense already reimbursed by an insurer, a health fund or employer welfare is not deductible for the reimbursed part.",
+      "confidence": "verified"
+    },
+    {
+      "id": "second_home_mortgage",
+      "text": "Interest on a mortgage for a second home (after 1993), or for a loan used for something else (consumer credit, a car), is not deductible.",
+      "confidence": "verified"
+    },
+    {
+      "id": "pure_savings_insurance",
+      "text": "Life insurance that is pure savings, with no death or disability cover above 5%, gives no relief (secondary source).",
+      "confidence": "secondary"
+    },
+    {
+      "id": "unregistered_charity",
+      "text": "A gift to a body that is not in the third-sector register (and is not an ONLUS, APS or ODV) gives no relief (secondary sources differ).",
+      "confidence": "secondary"
+    },
+    {
+      "id": "gift_to_person",
+      "text": "A gift to a private person, or a personal crowdfunding, gives no relief.",
+      "confidence": "verified"
+    },
+    {
+      "id": "double_gift_relief",
+      "text": "The same gift cannot have both the 30%/35% relief and the 10% deduction.",
+      "confidence": "verified"
+    },
+    {
+      "id": "employer_already_deducted",
+      "text": "Pension contributions already deducted by the employer in the payslip cannot be deducted a second time.",
+      "confidence": "verified"
+    },
+    {
+      "id": "no_talking_transfer",
+      "text": "Building expenses paid without the 'talking' transfer, or for works the law does not list, get no relief.",
+      "confidence": "verified"
+    },
+    {
+      "id": "ordinary_maintenance",
+      "text": "Ordinary maintenance on a single unit is not an eligible intervention.",
+      "confidence": "verified"
+    },
+    {
+      "id": "superbonus_exhausted",
+      "text": "Superbonus and the facade bonus: rates reduced or exhausted; do not apply them to 2026 expenses without checking (secondary).",
+      "confidence": "secondary"
+    },
+    {
+      "id": "not_dependant",
+      "text": "Expenses for a child of 21 or more, or a relative who is not a dependant, give relief only for the specific cases above (exempt-condition health expenses, disabled persons, assistance, study or sport with their own conditions).",
+      "confidence": "verified",
+      "general": true
+    },
+    {
+      "id": "over_high_income_cap",
+      "text": "Above 75,000 euro of income, the non-health expenses under the general cap give no relief beyond it even when documented.",
+      "confidence": "verified",
+      "general": true
+    },
+    {
+      "id": "paid_by_someone_else",
+      "text": "An expense paid by somebody else gives relief only to who bears it with a document in their name, or with the split noted on the document.",
+      "confidence": "verified",
+      "general": true
+    },
+    {
+      "id": "foreign_expenses",
+      "text": "Expenses abroad: a 2027 bill would exclude dentists outside the EU/EEA; it is not law at the as-of date.",
+      "confidence": "secondary",
+      "general": true
+    }
+  ]
+}

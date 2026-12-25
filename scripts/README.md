@@ -69,7 +69,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 
 ## One-off maintenance and migrations (dry-run unless `--apply`)
 
-- `eri-files-migrate`: copy a WebDAV tree into ERI Files spaces (read-only on the source, resumable, verified, dry run unless `--apply`); runbook in `docs/operate/files-migration.md`.
+- `eri-files-migrate`: copy a WebDAV tree into ERI Files spaces (read-only on the source, resumable, verified, dry run unless `--apply`); runbook in `docs/operate/files-migration.md`. `scripts/eri-files-migrate paperless ...` does the same for a document manager (originals + metadata), see `docs/dev/eri-files-docmanager-import.md`.
 - `backfill-categories.py`, `backfill-fact-keys.py`, `backfill-rag-categories.py`: fill a missing category, fact key or RAG tag on old data.
 - `memory-chain-flatten.py`, `memory-factkey-restore.py`, `memory-doc-classify-dryrun.py`: repair or inspect memory supersession chains and classification.
 - `migrate-agent-owner.py`, `migrate-projects-to-spaces.py`, `reconcile-connections.py`, `relabel-ownership.py`: move data to a newer ownership or project model.
@@ -81,4 +81,4 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 
 - `eval/`: the assistant's evaluation runner and cases.
 - `voice/`: build a cue pack (the assistant's short spoken phrases) with your own voice; `voice-eval/`: replay recorded audio to count turn-taking errors in a noisy room.
-- `demo-seed.py`: seed a running stack with a small synthetic household.
+- `demo-seed.py`: seed a running stack with a small synthetic household (every module); `demo_world.py` is its pure generator, `demo-seed-files.py` and `demo-seed-finance.py` the loaders for ERI Files and Finance.

@@ -28,6 +28,7 @@ const ALLOWED = {
   budget: ['month', 'ambito'],
   household: [],
   'native/institutions': ['country'],
+  'native/connections': [],        // the Connections section of the Data tab: the state of each bank feed (read only, no secret, masked accounts)
   'household/split': [],
   assets: ['category', 'status'],   // SPEC 922 slice 1: present only where the server answers `capabilities.assets`
   liabilities: [],
@@ -39,11 +40,24 @@ const ALLOWED = {
   'daily-spend/day': ['day'],     // the movements behind one heatmap cell
   waterfall: ['month'],
   affordability: ['amount', 'date', 'category', 'with_income'],
+  // docs/dev/eri-finance-cashflow.md: the cash-flow layer (hidden behind flags; each answers 404 while its part is off), and the person's own switches
+  'cashflow/status': [],
+  'cashflow/spendable': [],
+  'cashflow/forecast': ['days'],
+  'cashflow/reserves': [],
+  'cashflow/recurring': [],
+  'cashflow/occurrences': [],
+  'cashflow/roles': [],
+  'cashflow/transfers': [],
+  'cashflow/period': [],
+  'cashflow/allocation': ['month'],    // CF8: the Allocation of the spendable month
+  'cashflow/report': ['months'],       // CF9: the monthly report and the best month
+  'native/plan/setting': [],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [], 'plan/setting': [] };   // plan/setting: the person's own auto-link switch (SPEC 943.5.7)
 /** The writes of SPEC §919 (statement upload, bank link, an account with no feed): each answers `202 approval_pending` and waits for the phone. */
-export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [], 'plan/prepare': [], 'plan/write': [] };   // plan/*: SPEC 943.11, the person's own screen edits (prepare freezes a revision, write applies it)
+export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [], sync: [], 'connections/remove': [], 'plan/prepare': [], 'plan/write': [] };   // plan/*: SPEC 943.11, the person's own screen edits (prepare freezes a revision, write applies it)
 /** The approval ids are 32 hex characters; the bank's consent address of an approved link is read once at `link/<id>`. */
 /** The household's shared-expense writes (SPEC §920): who calls them is the signed caller; ids are plain integers. */
 const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;

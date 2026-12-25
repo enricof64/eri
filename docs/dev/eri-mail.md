@@ -3,7 +3,7 @@
 The owner chose option B (2026-12-23): Rust owns the mail store and `/v1/mail`; Python stays for the AI only (triage, summaries, drafts,
 agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_plans/audit-20261219/eri-mail-rust-eval-20261223.md`,
 `eri-mail-rust-g1-20261223.md`. The HTTP contract and the golden fixtures are `docs/dev/eri-mail-core-contract.md` and
-`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` is only an optional cross-check).
+`shared/mail-golden/` (written by the M2a work; `materialise.py` is only an optional cross-check).
 
 ## State of this slice
 
@@ -12,11 +12,11 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 | `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
 | `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
 | writer | store creation, `upsert` with conversation grouping, `conv` maintenance, FTS index, schema migrations (invented copies only): in the library, not in `serve` |
-| not yet | sync adapters (IMAP/Gmail/JMAP), outbox, semantic search, `live` mailbox mode, rate limits, the writer behind HTTP |
+| not yet (in the mail store core) | sync adapters (IMAP/Gmail/JMAP), semantic search, `live` mailbox mode, the writer behind HTTP. The outbox and the rate limits exist, in the separate send crate (see [Sending](#sending-crateseri-mail-send-m5)) |
 | golden | `bins/eri-mail/tests/golden.rs` replays all 54 steps of `shared/mail-golden/expected.json` over HTTP: 54 pass. It works on a copy of the fixture stores because the pin steps write. |
 
 The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
-separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
+separate read-write connection. There is no DDL against a mailbox store in this slice (the outbox has its own `outbox.db`, created by the send crate, see below); the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
 and `fts.db` is attached `mode=ro`.
 
 The golden stores are now built **by the Rust writer** inside the test (`eri_mail_core::fixture::build_golden_stores` from
@@ -40,7 +40,7 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 - `eri-mail serve` and `ReadStore` never migrate and refuse a store below v2.
 - `migrate_store` is a library function only (no CLI, no serve path) and **refuses any store without an `INVENTED-COPY` marker file**,
   which only fixtures and tests create. A real store never has it, so real stores cannot be migrated by this code until that guard is
-  removed in a reviewed change, after Enrico's go.
+  removed in a reviewed change, after the owner's go.
 - `Writer::create` does not bypass it: an existing store below the latest schema (or without a data key for the mailbox) is refused, only a brand-new database is created at v2. The fixture builder is behind the `fixtures` feature, enabled only from the server's dev-dependencies.
 - It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
   `keys.json`; no backup, no migration.
@@ -93,7 +93,7 @@ rule of `rust.md`.
 4. The migration numbers continue the Python ones (1 base, 2 conversations) and the format stays readable by the Python oracle until the
    Python store is removed.
 5. **No DDL against any real mailbox until the core is reviewed and the owner gives the go for the real stores.** Until then everything runs
-   on invented copies. This slice contains no DDL at all: the stores are opened with `SQLITE_OPEN_READ_ONLY`.
+   on invented copies. The mailbox stores are opened with `SQLITE_OPEN_READ_ONLY` and nothing here runs DDL on one; the only DDL that runs is on invented copies in tests and on the outbox's own `outbox.db`.
 
 ## Trust and placeholders
 
@@ -111,7 +111,7 @@ rule of `rust.md`.
 
 - Attachment text (SPEC §941.3.7) lives in the per-mailbox `att.db`, written and searched by the Python store only. The Rust reader does not search it (`attachment:` is a Python-store operator for now) and the Rust writer neither creates nor deletes it: a Rust cut-over of the store must carry `att.db` (its removal paths are in `store.py`: `remove`, `delete_all`, `att_disable`).
 
-- A search index (`fts.db`) from before M2a has no `rcpt` column. Both writers drop it (derived data) and set `fts_rcpt=0`; the status shows `index.state = "rebuilding"` (and the reader reports `recipients_not_indexed` for `to:`) until the oracle's `reindex` has filled it. Nothing runs `reindex` by itself yet: it is a maintenance step, and the state stays visible until then. `FTS_SCHEMA` (store.py) is the version this code writes; `status.index = {state: off|rebuilding|ready, schema}` (`index_state(detail=True)` adds `behind` and `missing`, for the archive view only: the plain status is polled on every list).
+- A search index (`fts.db`) from before M2a has no `rcpt` column. Both writers drop it (derived data) and set `fts_rcpt=0`; the status shows `index.state = "rebuilding"` (and the reader reports `recipients_not_indexed` for `to:`) until the oracle's `reindex` has filled it. The Python store refills it on its own: every successful sync runs `reindex(limit=5000)` while the state is `rebuilding` or `behind` (`REINDEX_PER_SYNC`, commits every 500 rows, `fts_rcpt` flips to `1` only when no message is left without a row), and `POST /v1/mail/mailboxes/{id}/reindex` runs the whole refill at once (counts only: `{added, search}`). Before this nothing called `reindex`, so a store whose index the schema 2 change had dropped stayed without search rows. On a large archive allow time for the route; check the result with the archive status (`fts_missing` = 0), not the response alone. `FTS_SCHEMA` (store.py) is the version this code writes; `status.index = {state: off|rebuilding|ready, schema}` (`index_state(detail=True)` adds `behind` and `missing`, for the archive view only: the plain status is polled on every list).
 - `threads.py`'s module docstring says the conversation with the older first message keeps its key on a merge; the code (and contract §3) keep the smallest key. The Rust port follows the code.
 
 ## JMAP (M8, first part)

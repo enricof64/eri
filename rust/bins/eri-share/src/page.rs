@@ -3,7 +3,7 @@
 //! chosen by `Accept-Language`.
 
 use eri_share_core::manifest::Manifest;
-use eri_share_core::names;
+use eri_share_core::{ids, names};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -13,18 +13,30 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// The best supported language of an `Accept-Language` header: highest `q` first (ties: the order written), `q=0` means "not this one",
+    /// a tag counts by its primary subtag (`fr-CA` is French), anything else (and `*`) falls back to English.
     pub fn from_header(h: Option<&str>) -> Lang {
-        let h = h.unwrap_or("").to_ascii_lowercase();
-        for part in h.split(',') {
-            let tag = part.split(';').next().unwrap_or("").trim();
-            match tag.get(..2) {
-                Some("it") => return Lang::It,
-                Some("fr") => return Lang::Fr,
-                Some("en") => return Lang::En,
-                _ => {}
+        let mut best: Option<(u32, Lang)> = None;
+        for part in h.unwrap_or("").split(',').take(32) {
+            let mut it = part.split(';');
+            let tag = it.next().unwrap_or("").trim().to_ascii_lowercase();
+            let q = it
+                .filter_map(|p| p.trim().strip_prefix("q="))
+                .find_map(|v| v.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            let w = (q.clamp(0.0, 1.0) * 1000.0) as u32;
+            let primary = tag.split('-').next().unwrap_or("");
+            let l = match primary {
+                "it" => Lang::It,
+                "fr" => Lang::Fr,
+                "en" => Lang::En,
+                _ => continue,
+            };
+            if w > 0 && best.is_none_or(|(bw, _)| w > bw) {
+                best = Some((w, l));
             }
         }
-        Lang::En
+        best.map_or(Lang::En, |(_, l)| l)
     }
     fn code(self) -> &'static str {
         match self {
@@ -57,6 +69,11 @@ struct T {
     home_sub: &'static str,
     footer: &'static str,
     unscanned: &'static str,
+    unscanned_file: &'static str,
+    report: &'static str,
+    report_ref: &'static str,
+    locked: &'static str,
+    back: &'static str,
 }
 
 const EN: T = T {
@@ -80,7 +97,12 @@ const EN: T = T {
     abuse: "To report abuse or ask for a link to be removed, write to",
     home_sub: "Private file delivery. If someone sent you a link, open it from your message.",
     footer: "Sent with ERI Share",
-    unscanned: "These files could not be checked for malware. Open them only if you trust the sender.",
+    unscanned: "Some of these files could not be checked for malware (they are marked below). Open them only if you trust the sender.",
+    unscanned_file: "not scanned",
+    report: "Report this link",
+    report_ref: "Link being reported:",
+    locked: "Too many wrong passwords from this connection. Please try again later.",
+    back: "Back",
 };
 const IT: T = T {
     title_pw: "File condivisi con te",
@@ -103,7 +125,12 @@ const IT: T = T {
     abuse: "Per segnalare un abuso o chiedere la rimozione di un link, scrivi a",
     home_sub: "Consegna privata di file. Se qualcuno ti ha mandato un link, aprilo dal messaggio.",
     footer: "Inviato con ERI Share",
-    unscanned: "Questi file non sono stati controllati per malware. Aprili solo se ti fidi del mittente.",
+    unscanned: "Alcuni di questi file non sono stati controllati per malware (sono segnati qui sotto). Aprili solo se ti fidi del mittente.",
+    unscanned_file: "non controllato",
+    report: "Segnala questo link",
+    report_ref: "Link segnalato:",
+    locked: "Troppe password sbagliate da questa connessione. Riprova più tardi.",
+    back: "Indietro",
 };
 const FR: T = T {
     title_pw: "Fichiers partagés avec vous",
@@ -126,8 +153,24 @@ const FR: T = T {
     abuse: "Pour signaler un abus ou demander le retrait d'un lien, écrivez à",
     home_sub: "Remise privée de fichiers. Si quelqu'un vous a envoyé un lien, ouvrez-le depuis votre message.",
     footer: "Envoyé avec ERI Share",
-    unscanned: "Ces fichiers n'ont pas pu être analysés contre les logiciels malveillants. Ne les ouvrez que si vous faites confiance à l'expéditeur.",
+    unscanned: "Certains de ces fichiers n'ont pas pu être analysés contre les logiciels malveillants (ils sont signalés ci-dessous). Ne les ouvrez que si vous faites confiance à l'expéditeur.",
+    unscanned_file: "non analysé",
+    report: "Signaler ce lien",
+    report_ref: "Lien signalé :",
+    locked: "Trop de mots de passe erronés depuis cette connexion. Réessayez plus tard.",
+    back: "Retour",
 };
+
+/// "<name> shared files with you", or the neutral title when there is no name. The name is plain text from the manifest (escaped by
+/// the caller that puts it in a page).
+fn heading(l: Lang, sharer: Option<&str>) -> String {
+    match (sharer, l) {
+        (Some(n), Lang::En) => format!("{n} shared files with you"),
+        (Some(n), Lang::It) => format!("{n} ha condiviso dei file con te"),
+        (Some(n), Lang::Fr) => format!("{n} a partagé des fichiers avec vous"),
+        (None, _) => t(l).title_pw.to_owned(),
+    }
+}
 
 fn t(l: Lang) -> &'static T {
     match l {
@@ -152,39 +195,71 @@ pub fn esc(s: &str) -> String {
     o
 }
 
+/// The report reference of a link page, `producer/id`, only when both are in their canonical spelling (it ends up in a link and a subject).
+pub fn report_ref(producer: &str, id: &str) -> Option<String> {
+    let ok = !producer.is_empty()
+        && producer.len() <= 16
+        && producer
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    (ok && ids::valid_id(id)).then(|| format!("{producer}/{id}"))
+}
+
 fn shell(l: Lang, title: &str, body: &str) -> String {
+    shell_ref(l, title, body, None)
+}
+
+fn shell_ref(l: Lang, title: &str, body: &str, report: Option<&str>) -> String {
     let x = t(l);
+    let rep = report
+        .map(|r| {
+            format!(
+                " &middot; <a href=\"/legal?ref={}\" rel=\"nofollow\">{}</a>",
+                esc(r),
+                x.report
+            )
+        })
+        .unwrap_or_default();
     format!(
         "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <meta name=\"robots\" content=\"noindex,nofollow\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"color-scheme\" content=\"light dark\">\
 <title>{}</title><link rel=\"stylesheet\" href=\"/assets/app.css\"><link rel=\"icon\" href=\"/assets/orb.svg\" type=\"image/svg+xml\"></head><body>\
 <main><img class=\"orb\" src=\"/assets/orb.svg\" width=\"64\" height=\"64\" alt=\"\">{}</main>\
-<footer>{} &middot; <a href=\"/legal\">{}</a></footer></body></html>",
+<footer>{} &middot; <a href=\"/legal\">{}</a>{}</footer></body></html>",
         l.code(),
         esc(title),
         body,
         x.footer,
-        x.legal
+        x.legal,
+        rep
     )
 }
 
 /// The id is embedded only when it is a valid id (the caller passes a fixed dummy otherwise).
-pub fn password(l: Lang, producer: &str, id: &str, msg: Option<&str>) -> String {
+pub fn password(
+    l: Lang,
+    producer: &str,
+    id: &str,
+    msg: Option<&str>,
+    sharer: Option<&str>,
+) -> String {
     let x = t(l);
+    let head = heading(l, sharer);
     let m = match msg {
         Some("wrong") => format!("<p class=\"msg bad\" role=\"alert\">{}</p>", x.wrong),
         Some("slow") => format!("<p class=\"msg bad\" role=\"alert\">{}</p>", x.slow),
         Some("busy") => format!("<p class=\"msg bad\" role=\"alert\">{}</p>", x.busy),
+        Some("locked") => format!("<p class=\"msg bad\" role=\"alert\">{}</p>", x.locked),
         _ => String::new(),
     };
-    shell(
+    shell_ref(
         l,
-        x.title_pw,
+        &head,
         &format!(
             "<h1>{}</h1><p class=\"sub\">{}</p><form class=\"card\" method=\"post\" action=\"/{}/{}/unlock\" autocomplete=\"off\">{m}\
 <label for=\"p\">{}</label><input id=\"p\" name=\"password\" type=\"password\" required autofocus maxlength=\"256\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\
 <button type=\"submit\">{}</button></form><p class=\"fine\">{}</p>",
-            x.title_pw,
+            esc(&head),
             x.sub_pw,
             esc(producer),
             esc(id),
@@ -192,6 +267,7 @@ pub fn password(l: Lang, producer: &str, id: &str, msg: Option<&str>) -> String 
             x.open,
             x.fine
         ),
+        report_ref(producer, id).as_deref(),
     )
 }
 
@@ -269,8 +345,13 @@ pub fn listing(l: Lang, m: &Manifest, p: crate::policy::Policy, now: i64) -> Str
         } else {
             String::new()
         };
+        let flag = if e.unscanned {
+            format!(" <span class=\"warn\">{}</span>", x.unscanned_file)
+        } else {
+            String::new()
+        };
         rows += &format!(
-            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}</span><span><a class=\"btn ghost\" href=\"/{}/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
+            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}{flag}</span><span><a class=\"btn ghost\" href=\"/{}/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
             esc(dir),
             esc(leaf),
             m.producer,
@@ -301,11 +382,16 @@ pub fn listing(l: Lang, m: &Manifest, p: crate::policy::Policy, now: i64) -> Str
     } else {
         format!("<p class=\"note\" lang=\"\">{}</p>", esc(&m.note))
     };
-    shell(
+    let who = m
+        .sharer_label
+        .as_deref()
+        .map(|n| format!("<p class=\"sub\">{}</p>", esc(&heading(l, Some(n)))))
+        .unwrap_or_default();
+    shell_ref(
         l,
         &m.title,
         &format!(
-            "<h1>{}</h1><p class=\"meta\"><span>{} <b>{}</b></span><span class=\"{}\">{}</span><span>{} {}</span></p>{scan}{note}\
+            "<h1>{}</h1>{who}<p class=\"meta\"><span>{} <b>{}</b></span><span class=\"{}\">{}</span><span>{} {}</span></p>{scan}{note}\
 <section class=\"card\"><div class=\"bar\"><span>{}</span>{zip}</div><ul class=\"files\">{rows}</ul></section>",
             esc(&m.title),
             x.available,
@@ -320,22 +406,61 @@ pub fn listing(l: Lang, m: &Manifest, p: crate::policy::Policy, now: i64) -> Str
             x.files.to_lowercase(),
             x.files,
         ),
+        report_ref(&m.producer, &m.id).as_deref(),
     )
 }
 
-pub fn legal(l: Lang, contact: &str) -> String {
+/// An address a `mailto:` link can carry without surprises: one `@`, no spaces, quotes, angle brackets, `?`, `&` or `%`.
+fn plain_address(c: &str) -> bool {
+    let mut parts = c.split('@');
+    let (Some(local), Some(host), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let ok = |s: &str, extra: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || extra.as_bytes().contains(&b))
+    };
+    ok(local, "._+-") && ok(host, ".-") && host.contains('.')
+}
+
+/// `report` is the `producer/id` of the link being reported (from `?ref=`), used only when it is in its canonical spelling.
+pub fn legal(l: Lang, contact: &str, report: Option<&str>) -> String {
     let x = t(l);
+    let reported = report
+        .and_then(|r| r.split_once('/'))
+        .and_then(|(p, i)| report_ref(p, i));
     let c = if contact.is_empty() {
         String::new()
     } else {
-        format!("<p>{} <b>{}</b>.</p>", x.abuse, esc(contact))
+        let who = match (&reported, plain_address(contact)) {
+            (Some(r), true) => format!(
+                "<a href=\"mailto:{0}?subject={1}\">{0}</a>",
+                esc(contact),
+                esc(&format!("Report%20{r}"))
+            ),
+            (None, true) => format!("<a href=\"mailto:{0}\">{0}</a>", esc(contact)),
+            _ => format!("<b>{}</b>", esc(contact)),
+        };
+        let r = reported
+            .as_ref()
+            .map(|r| format!("<p>{} <code>{}</code></p>", x.report_ref, esc(r)))
+            .unwrap_or_default();
+        format!("<p>{} {who}.</p>{r}", x.abuse)
     };
+    // back to the link the person came from (the page that sent them here names it), or to the start page: a plain link, no script
+    let back = reported
+        .as_ref()
+        .map_or_else(|| "/".to_owned(), |r| format!("/{r}"));
     shell(
         l,
         x.legal_title,
         &format!(
-            "<h1>{}</h1><section class=\"card\"><p>{}</p>{c}</section>",
-            x.legal_title, x.legal_body
+            "<h1>{}</h1><section class=\"card\"><p>{}</p>{c}</section><p><a class=\"btn ghost\" href=\"{}\">&larr; {}</a></p>",
+            x.legal_title,
+            x.legal_body,
+            esc(&back),
+            x.back
         ),
     )
 }
@@ -350,6 +475,59 @@ pub fn home(l: Lang) -> String {
 
 pub fn display_name(path: &str) -> &str {
     names::leaf(path)
+}
+
+/// Which notice: the link is on hold after a report, or a report was just taken. Neutral on purpose: no word on who reported or why.
+pub enum Notice {
+    Held,
+    Reported,
+    Busy,
+}
+
+pub fn notice(l: Lang, n: &Notice) -> String {
+    let (title, body) = match (l, n) {
+        (Lang::It, Notice::Held) => (
+            "Link sospeso",
+            "Questo link e' temporaneamente sospeso. Riprova piu' tardi o chiedi a chi te l'ha inviato.",
+        ),
+        (Lang::Fr, Notice::Held) => (
+            "Lien suspendu",
+            "Ce lien est temporairement suspendu. Reessayez plus tard ou demandez a la personne qui vous l'a envoye.",
+        ),
+        (_, Notice::Held) => (
+            "Link on hold",
+            "This link is on hold for now. Try again later, or ask whoever sent it to you.",
+        ),
+        (Lang::It, Notice::Reported) => (
+            "Segnalazione ricevuta",
+            "Grazie. Il link e' stato sospeso in attesa di una verifica da parte di chi lo ha creato.",
+        ),
+        (Lang::Fr, Notice::Reported) => (
+            "Signalement recu",
+            "Merci. Le lien est suspendu en attendant la verification de la personne qui l'a cree.",
+        ),
+        (_, Notice::Reported) => (
+            "Report received",
+            "Thank you. The link is on hold until the person who created it has looked at it.",
+        ),
+        (Lang::It, Notice::Busy) => (
+            "Riprova",
+            "Troppe segnalazioni da questa rete. Riprova piu' tardi.",
+        ),
+        (Lang::Fr, Notice::Busy) => (
+            "Reessayez",
+            "Trop de signalements depuis ce reseau. Reessayez plus tard.",
+        ),
+        (_, Notice::Busy) => (
+            "Try again later",
+            "Too many reports from this network. Try again later.",
+        ),
+    };
+    shell(
+        l,
+        title,
+        &format!("<h1>{title}</h1><section class=\"card\"><p>{body}</p></section>"),
+    )
 }
 
 #[cfg(test)]
@@ -374,6 +552,16 @@ mod tests {
         assert_eq!(Lang::from_header(Some("de, fr;q=0.5")), Lang::Fr);
         assert_eq!(Lang::from_header(Some("de")), Lang::En);
         assert_eq!(Lang::from_header(None), Lang::En);
+        // the q-values decide, not the order; q=0 excludes; other languages and `*` are English
+        assert_eq!(Lang::from_header(Some("en;q=0.5, it;q=0.9")), Lang::It);
+        assert_eq!(Lang::from_header(Some("fr-CA, en;q=0.8")), Lang::Fr);
+        assert_eq!(Lang::from_header(Some("it;q=0, fr;q=0.1")), Lang::Fr);
+        assert_eq!(Lang::from_header(Some("it;q=0")), Lang::En);
+        assert_eq!(Lang::from_header(Some("de-DE,de;q=0.9,*;q=0.5")), Lang::En);
+        assert_eq!(Lang::from_header(Some("es, pt;q=0.8, it;q=0.2")), Lang::It);
+        assert_eq!(Lang::from_header(Some("IT-it")), Lang::It);
+        assert_eq!(Lang::from_header(Some("it;q=bogus")), Lang::It);
+        assert_eq!(Lang::from_header(Some("itx, fr")), Lang::Fr);
     }
 
     #[test]

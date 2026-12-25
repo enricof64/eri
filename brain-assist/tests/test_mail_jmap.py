@@ -159,7 +159,7 @@ def test_mailbox_changes(fake):
 def _box(row, source="connector"):
     from assist import himalaya
     from assist.mailclient import service as V
-    return V.Box("enrico", himalaya.Account(name="own", email="owner@example.com", source=source), row)
+    return V.Box("alice", himalaya.Account(name="own", email="owner@example.com", source=source), row)
 
 
 JROW = {"address": "owner@example.com", "protocol": "jmap", "jmap_url": "https://mail.example.com/.well-known/jmap",

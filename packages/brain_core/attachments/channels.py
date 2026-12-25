@@ -23,8 +23,8 @@ ignored), Office and OpenDocument text allowed there and nowhere else, a longer 
 `share` is outbound: the OWNER'S OWN files (Nextcloud, Paperless, attachments) about to be published through a share
 link. Only the quarantine and the antivirus matter, so the plan is always `av_only` whatever the trust label, no type
 allowlist applies (a legal dossier holds pdf, heic, docx, xlsx, audio, video, zip...: ClamAV scans the bytes whatever
-they are) and the size cap is `Limits.share_max_bytes` (ATTACH_SHARE_MAX_BYTES, default 100 MiB, the ClamAV
-StreamMaxLength default). The caller must still treat only `delivered` as a pass. The file NAME is still checked.
+they are) and the size cap is `Limits.share_max_bytes` (ATTACH_MAXSCAN_BYTES, formerly ATTACH_SHARE_MAX_BYTES, default 2000 MiB: keep it at or below
+clamd's StreamMaxLength and MaxFileSize, docs/operate/share-gateway.md section 9). The caller must still treat only `delivered` as a pass. The file NAME is still checked.
 
 The "media must be asked for" rule and the per-sender rate limit are chat behaviour and live with the WhatsApp channel
 (`brain-assist/assist/channels/wa_media.py`). Link previews are never fetched anywhere in this feature.

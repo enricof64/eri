@@ -13,12 +13,13 @@
 use crate::App;
 use crate::api::{ApiErr, err, from_core, uid_of};
 use crate::auth::Principal;
+use crate::config::OverLimit;
 use crate::scope::scope_for;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use eri_files_core::fsops;
 use eri_files_core::sharelink::ShareRow;
 use eri_files_core::time::now_secs;
@@ -50,18 +51,22 @@ fn writer() -> std::sync::MutexGuard<'static, ()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-/// Files scanned by the gate are read into memory: bigger ones are not scanned (and the share says so).
-const SCAN_MAX: u64 = 64 * 1024 * 1024;
 const REPORT_TAIL: u64 = 1024 * 1024;
 
 pub fn routes() -> axum::Router<Arc<App>> {
     axum::Router::new()
         .route("/v1/share-links", get(list).post(create))
+        .route("/v1/share-links/config", get(settings))
+        .route(
+            "/v1/share-links/settings",
+            get(admin_get).patch(admin_patch).delete(admin_reset),
+        )
         .route(
             "/v1/share-links/{id}",
             get(one).patch(update).delete(revoke),
         )
         .route("/v1/share-links/{id}/report", get(report))
+        .route("/v1/share-links/{id}/release", post(release))
 }
 
 fn not_found() -> ApiErr {
@@ -135,13 +140,20 @@ struct Req {
     note: String,
     mode: String,
     title: Option<String>,
+    /// `show_name: false` keeps the sharer's name off the public page for this link.
+    show_name: bool,
 }
 
 fn bad(m: &str) -> ApiErr {
     err(StatusCode::BAD_REQUEST, "bad_request", m)
 }
 
-fn parse_req(b: &Value) -> Result<Req, ApiErr> {
+/// The longest life a link can ask for, in whole days (`ERI_FILES_SHARE_MAX_LIFE_DAYS`, at most 90).
+fn max_days(cfg: &crate::config::Config) -> i64 {
+    (cfg.share_max_life_secs / 86_400).clamp(1, crate::config::MAX_LIFE_DAYS)
+}
+
+fn parse_req(b: &Value, default_days: i64, max_days: i64) -> Result<Req, ApiErr> {
     let space = b["space"]
         .as_str()
         .ok_or_else(|| bad("space is required"))?
@@ -161,11 +173,11 @@ fn parse_req(b: &Value) -> Result<Req, ApiErr> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let days = match b.get("days") {
-        None | Some(Value::Null) => 7,
+        None | Some(Value::Null) => default_days.min(max_days),
         Some(v) => v
             .as_i64()
-            .filter(|d| (1..=30).contains(d))
-            .ok_or_else(|| bad("days must be 1 to 30"))?,
+            .filter(|d| (1..=max_days).contains(d))
+            .ok_or_else(|| bad(&format!("days must be 1 to {max_days}")))?,
     };
     let password = match b.get("password") {
         None | Some(Value::Null) => None,
@@ -222,6 +234,7 @@ fn parse_req(b: &Value) -> Result<Req, ApiErr> {
         note,
         mode,
         title,
+        show_name: b.get("show_name").and_then(Value::as_bool).unwrap_or(true),
     })
 }
 
@@ -307,13 +320,84 @@ struct ScanCfg {
     owner: String,
 }
 
-/// `Ok(true)` scanned and clean, `Ok(false)` not scanned (too big, or the gate does not answer), `Err` a verdict against it.
-fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<bool, ApiErr> {
-    if size > SCAN_MAX {
-        return Ok(false);
+/// What the gate said about one file (a verdict against it is an `Err`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scan {
+    Clean,
+    /// The scanner cannot take it: over the gate's size limit, or clamd stopped at one of its own limits (`av_size_limit`).
+    /// Not a malware verdict, and the scanner is not down: `ERI_FILES_SHARE_SCAN_OVER_LIMIT` decides.
+    TooBig,
+    /// The copy could not be read, the gate did not answer or timed out, or it answered without a verdict, or its antivirus is down.
+    NoAnswer,
+}
+
+/// The refusal for a file the scanner cannot take while `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block`, or whose scan failed while the scan is required.
+fn unscannable(name: &str, why: Scan) -> ApiErr {
+    let leaf = names::leaf(name);
+    match why {
+        Scan::TooBig => err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unscanned",
+            &format!(
+                "`{leaf}` is too big to be scanned for viruses, so no public link was created: send the file another way, or ask the administrator of this server to allow links to files that are not scanned (ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned)"
+            ),
+        ),
+        _ => err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "scan_unavailable",
+            &format!(
+                "`{leaf}` could not be scanned for viruses (the scanner did not answer), so no public link was created: try again later"
+            ),
+        ),
     }
-    let Ok(body) = std::fs::read(path) else {
-        return Ok(false);
+}
+
+/// How long the gate may stay silent after the body went out, for a file of `size` bytes: a base, plus the size at 1 MiB/s (the gate
+/// allows 2 MiB/s). Connecting and every write keep the short 120 s: a gate that stops reading is dropped long before that.
+fn scan_timeout(size: u64) -> Duration {
+    Duration::from_secs(120 + size / (1024 * 1024))
+}
+
+/// What the gate's answer to one file means. Pure, so it is tested without a gate.
+fn verdict_of(status: u16, body: &[u8], name: &str) -> Result<Scan, ApiErr> {
+    let refused = || {
+        err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "blocked",
+            &format!("the scan refused `{}`", names::leaf(name)),
+        )
+    };
+    match status {
+        200 => {
+            let v: Value = serde_json::from_slice(body).unwrap_or_default();
+            let reason = v["reason"].as_str().unwrap_or("");
+            match (v["verdict"].as_str(), reason) {
+                (Some("delivered"), _) => Ok(Scan::Clean),
+                // the scanner could not take it (the gate's cap, or clamd's own limits): not malware
+                (Some("rejected"), "too_large" | "av_size_limit") => Ok(Scan::TooBig),
+                // clamd is down or broke: that is "the scanner does not answer", never "clean" and never "infected"
+                (Some("blocked"), "av_unavailable") => Ok(Scan::NoAnswer),
+                (Some(_), _) => Err(refused()),
+                (None, _) => Ok(Scan::NoAnswer),
+            }
+        }
+        413 => Ok(Scan::TooBig),
+        _ => Ok(Scan::NoAnswer),
+    }
+}
+
+fn scan_one(
+    c: &ScanCfg,
+    name: &str,
+    path: &FsPath,
+    size: u64,
+    max_bytes: u64,
+) -> Result<Scan, ApiErr> {
+    if size > max_bytes {
+        return Ok(Scan::TooBig);
+    }
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return Ok(Scan::NoAnswer);
     };
     let enc = |s: &str| {
         percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
@@ -331,27 +415,17 @@ fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<bool, A
         h.push(("Authorization", a.as_str()));
     }
     let url = format!("{}/v1/scan", c.url.trim_end_matches('/'));
-    match eri_files_core::httpc::request(
+    // the file goes from disk to the socket in pieces: a 2 GiB file is never in this process's memory
+    match eri_files_core::httpc::request_reader(
         "POST",
         &url,
         &h,
-        &body,
-        Duration::from_secs(120),
+        (&mut file, size),
+        (Duration::from_secs(120), scan_timeout(size)),
         1024 * 1024,
     ) {
-        Ok(r) if r.status == 200 => {
-            let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
-            match v["verdict"].as_str() {
-                Some("delivered") => Ok(true),
-                Some(_) => Err(err(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "blocked",
-                    &format!("the scan refused `{}`", names::leaf(name)),
-                )),
-                None => Ok(false),
-            }
-        }
-        _ => Ok(false),
+        Ok(r) => verdict_of(r.status, &r.body, name),
+        Err(_) => Ok(Scan::NoAnswer),
     }
 }
 
@@ -378,16 +452,27 @@ fn build(
     let (n_active, bytes_active) = store
         .share_usage(owner, PRODUCER)
         .map_err(|e| from_core(e, store))?;
-    if n_active >= cfg.share_max_active {
+    let lim = cfg.share_limits(owner);
+    if lim.max_active.is_some_and(|m| n_active >= m) {
         return Err(err(
             StatusCode::CONFLICT,
             "quota",
             "too many active shares: revoke or wait for one to expire",
         ));
     }
-    let files = collect(store, sp, &metas, cfg.share_max_bytes)?;
+    if cfg.share_scan && cfg.share_scan_url.is_none() {
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "scan_unavailable",
+            "public links need the virus scan and no scanner is configured on this server: ask the administrator (ERI_FILES_SHARE_SCAN_URL, or ERI_FILES_SHARE_SCAN=0 to publish without a scan)",
+        ));
+    }
+    let files = collect(store, sp, &metas, lim.max_bytes.unwrap_or(u64::MAX))?;
     let total: u64 = files.iter().map(|f| f.meta.size).sum();
-    if bytes_active.saturating_add(total) > cfg.share_quota_bytes {
+    if lim
+        .quota_bytes
+        .is_some_and(|q| bytes_active.saturating_add(total) > q)
+    {
         return Err(err(
             StatusCode::CONFLICT,
             "quota",
@@ -425,7 +510,7 @@ fn build(
             token: cfg.share_scan_token.clone(),
             owner: owner.to_owned(),
         });
-        let mut all_scanned = scan.is_some();
+        let mut all_scanned = true;
         let mut entries = Vec::with_capacity(files.len());
         for (n, f) in files.iter().enumerate() {
             // ONE open of the source, beneath the space root, with no link followed on the way; what is checked (a regular file of the
@@ -453,9 +538,26 @@ fn build(
                 .and_then(|mut x| x.read(&mut head))
                 .map_err(io_err)?;
             let kind = names::sniff(&head[..got]);
-            if let Some(sc) = &scan {
-                all_scanned &= scan_one(sc, &f.path, &dst, f.meta.size)?;
-            }
+            let outcome = match &scan {
+                Some(sc) => scan_one(sc, &f.path, &dst, f.meta.size, cfg.share_scan_max_bytes)?,
+                None => Scan::NoAnswer,
+            };
+            let unscanned = match outcome {
+                Scan::Clean => false,
+                // above what the scanner can take: published and marked "not scanned" (the default), or refused
+                Scan::TooBig
+                    if cfg.share_over_limit == OverLimit::AllowUnscanned || !cfg.share_scan =>
+                {
+                    true
+                }
+                Scan::TooBig => return Err(unscannable(&f.path, Scan::TooBig)),
+                // a scanner that is down or times out is fail closed while the scan is required; `ERI_FILES_SHARE_SCAN=0` publishes anyway
+                Scan::NoAnswer if cfg.share_scan => {
+                    return Err(unscannable(&f.path, Scan::NoAnswer));
+                }
+                Scan::NoAnswer => true,
+            };
+            all_scanned &= !unscanned;
             entries.push(Entry {
                 n: u32::try_from(n).unwrap_or(u32::MAX),
                 path: f.path.clone(),
@@ -463,6 +565,7 @@ fn build(
                 blake3: hash.iter().map(|b| format!("{b:02x}")).collect(),
                 kind: kind.to_owned(),
                 inline: names::inline_ok(kind),
+                unscanned,
             });
         }
         let expires = now + req.days * 86_400;
@@ -486,6 +589,11 @@ fn build(
             mode: req.mode.clone(),
             note: req.note.clone(),
             title: title.chars().take(manifest::MAX_TITLE).collect(),
+            sharer_label: if req.show_name {
+                cfg.share_sharer_label(owner)
+            } else {
+                None
+            },
             scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
             entries,
         };
@@ -595,7 +703,8 @@ fn write_manifest(path: &FsPath, json: &[u8], fresh: bool) -> std::io::Result<()
 
 async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
     on(&app)?;
-    let req = parse_req(&b)?;
+    let eff = app.share_settings.effective(&app.cfg);
+    let req = parse_req(&b, eff.share_default_days, max_days(&eff))?;
     let sc = scope_for(&app, &pr, &req.space)?;
     if !create_allowed(sc.manage) {
         if sc.folder_only() {
@@ -609,7 +718,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
         ));
     }
     let (shares, work) = dirs(&app)?;
-    let (cfg, owner) = (app.cfg.clone(), pr.subject.clone());
+    let (cfg, owner) = (eff, pr.subject.clone());
     let sp = sc.sp.clone();
     let space_id = sp.id;
     let made = blk({
@@ -617,6 +726,19 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
         move || {
             let _w = writer();
             let store = &app.store;
+            // one person cannot create links in a loop: generous (default 120 an hour), counted in the index so it survives a restart
+            if let Some(max) = cfg.share_rate(&owner) {
+                let n = store
+                    .share_created_since(&owner, now_secs() - 3600)
+                    .map_err(|e| from_core(e, store))?;
+                if n >= max {
+                    return Err(err(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "rate_limited",
+                        "too many links created in the last hour: try again later",
+                    ));
+                }
+            }
             // every item must exist in this space and be readable by the caller (the owner reads everything)
             let mut metas = Vec::new();
             for u in &req.items {
@@ -691,8 +813,22 @@ fn row_json(app: &App, pr: &Principal, r: &ShareRow, with_events: bool) -> Value
         j["downloads"] = json!(s.downloads);
         j["last_access"] = json!(s.last);
         j["failed_attempts"] = json!(s.failed);
+        // a reported link is held by the gateway until its owner releases it (or revokes it)
+        j["held"] = json!(is_held(app, &r.id, s.reported));
+        j["reported_at"] = json!(s.reported);
     }
     j
+}
+
+/// The time of the owner's last release (the file the gateway reads), if any.
+fn released_at(app: &App, id: &str) -> Option<i64> {
+    let (shares, _) = dirs(app).ok()?;
+    let raw = std::fs::read(shares.join(id).join(eri_share_core::hold::RELEASED_FILE)).ok()?;
+    eri_share_core::hold::parse_stamp(&raw)
+}
+
+fn is_held(app: &App, id: &str, reported: Option<i64>) -> bool {
+    eri_share_core::hold::is_held(reported, released_at(app, id))
 }
 
 /// The creator, a CURRENT manager of the space the share came from, and the administrator. A creator who lost the space does
@@ -706,6 +842,116 @@ fn visible(app: &App, pr: &Principal, r: &ShareRow) -> bool {
         || r.space
             .and_then(|s| app.store.space_by_id(s))
             .is_some_and(|sp| pr.access(&app.store, &sp).manage)
+}
+
+/// What this server will do with a link made by the caller, so a client shows the real day range, the scan policy and the person's own
+/// limits before they choose anything. `null` = no limit. Read-only and the same for everybody who can sign in; it holds no secret.
+async fn settings(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    let v = blk(move || {
+        let eff = app.share_settings.effective(&app.cfg);
+        let cfg = &eff;
+        let lim = cfg.share_limits(&pr.subject);
+        let (active, bytes) = app
+            .store
+            .share_usage(&pr.subject, PRODUCER)
+            .map_err(|e| from_core(e, &app.store))?;
+        let max = max_days(cfg);
+        Ok(json!({
+            "min_days": 1,
+            "default_days": cfg.share_default_days.min(max),
+            "max_days": max,
+            "scan": cfg.share_scan,
+            "over_limit": match cfg.share_over_limit {
+                crate::config::OverLimit::AllowUnscanned => "allow_unscanned",
+                crate::config::OverLimit::Block => "block",
+            },
+            "scan_max_bytes": cfg.share_scan.then_some(cfg.share_scan_max_bytes),
+            "limits": {"max_bytes": lim.max_bytes, "max_active": lim.max_active, "quota_bytes": lim.quota_bytes},
+            "usage": {"active": active, "bytes": bytes},
+        }))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+// ---- administrator settings -------------------------------------------------------------------------------------------
+
+fn admin_only(pr: &Principal) -> Result<(), ApiErr> {
+    if pr.admin {
+        Ok(())
+    } else {
+        Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "only the administrator of this server changes these settings",
+        ))
+    }
+}
+
+/// What the administrator set, what the environment says, and what runs now. Same shape in the three so a screen can show "default: X".
+fn settings_view(app: &App) -> Value {
+    let env = &app.cfg;
+    let eff = app.share_settings.effective(env);
+    let one = |c: &crate::config::Config| {
+        json!({
+            "default_days": c.share_default_days.min(max_days(c)),
+            "max_days": max_days(c),
+            "max_mb": c.share_max_bytes / (1024 * 1024),
+            "max_active": c.share_max_active,
+            "quota_mb": c.share_quota_bytes / (1024 * 1024),
+            "scan": c.share_scan,
+            "over_limit": match c.share_over_limit {
+                OverLimit::AllowUnscanned => "allow_unscanned",
+                OverLimit::Block => "block",
+            },
+            "scan_max_mb": c.share_scan_max_bytes / (1024 * 1024),
+        })
+    };
+    json!({
+        "stored": app.share_settings.stored(),
+        "environment": one(env),
+        "effective": one(&eff),
+        "ceilings": {
+            "max_days": crate::config::MAX_LIFE_DAYS,
+            "max_mb": crate::sharesettings::MAX_LIMIT_MB,
+            "max_active": crate::sharesettings::MAX_ACTIVE_CEILING,
+            "scan_max_mb": env.share_scan_max_bytes / (1024 * 1024),
+        },
+    })
+}
+
+async fn admin_get(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    Ok(Json(settings_view(&app)).into_response())
+}
+
+/// Merge: a field set to a value changes it, a field set to `null` goes back to the environment value, a field left out is untouched.
+async fn admin_patch(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    let v = blk(move || {
+        let _w = writer();
+        app.share_settings
+            .patch(&app.cfg, &b)
+            .map_err(|m| bad(&m))?;
+        Ok(settings_view(&app))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+async fn admin_reset(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    let v = blk(move || {
+        let _w = writer();
+        app.share_settings.reset().map_err(|m| bad(&m))?;
+        Ok(settings_view(&app))
+    })
+    .await?;
+    Ok(Json(v).into_response())
 }
 
 async fn list(
@@ -762,6 +1008,8 @@ struct Summary {
     downloads: u64,
     zips: u64,
     failed: u64,
+    /// The last `report` event: somebody reported the link through the gateway.
+    reported: Option<i64>,
     events: Vec<Event>,
 }
 
@@ -814,6 +1062,7 @@ fn summary(app: &App, id: &str) -> Summary {
                 s.zips += 1;
             }
             "unlock_fail" => s.failed += 1,
+            "report" => s.reported = Some(s.reported.map_or(e.ts, |x| x.max(e.ts))),
             _ => {}
         }
         s.events.push(e);
@@ -834,6 +1083,7 @@ async fn report(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) 
         Ok(json!({
             "id": r.id, "available": available, "first_access": s.first, "last_access": s.last,
             "downloads": s.downloads, "zip_downloads": s.zips, "failed_attempts": s.failed,
+            "held": is_held(&app, &r.id, s.reported), "reported_at": s.reported,
             "events": s.events.iter().map(|e| json!({"ts": e.ts, "kind": e.kind, "entry": e.n, "client": e.client})).collect::<Vec<_>>(),
             "audit": app.store.share_audit(&r.id).unwrap_or_default().iter()
                 .map(|(ts, actor, op, d)| json!({"ts": ts, "actor": actor, "op": op, "detail": d})).collect::<Vec<_>>(),
@@ -871,13 +1121,15 @@ async fn update(
         let mut what = Vec::new();
         let mut new_password = None;
         if let Some(d) = b.get("days") {
+            let eff = app.share_settings.effective(&app.cfg);
+            let maxd = max_days(&eff);
             let d = d
                 .as_i64()
-                .filter(|d| (1..=30).contains(d))
-                .ok_or_else(|| bad("days must be 1 to 30"))?;
-            // each extension reaches at most 30 days ahead of NOW, and the total life has a hard cap counted from creation
+                .filter(|d| (1..=maxd).contains(d))
+                .ok_or_else(|| bad(&format!("days must be 1 to {maxd}")))?;
+            // each extension reaches at most the maximum life ahead of NOW, and the total life has the same cap counted from creation
             let wanted = now + d * 86_400;
-            let capped = wanted.min(m.created + app.cfg.share_max_life_secs);
+            let capped = wanted.min(m.created + eff.share_max_life_secs);
             if wanted > m.expires && capped <= m.expires {
                 return Err(err(
                     StatusCode::CONFLICT,
@@ -964,14 +1216,98 @@ async fn update(
     Ok(Json(v).into_response())
 }
 
+/// The owner lets a reported link go live again. The gateway compares this stamp with the time of the report, so a LATER report holds
+/// the link again. Revoking stays the other way out. Works the same whether or not the events are readable here.
+async fn release(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> R {
+    on(&app)?;
+    let (shares, _) = dirs(&app)?;
+    let v = blk(move || {
+        let r = load(&app, &pr, &id)?;
+        let _w = writer();
+        if r.state != "active" || r.expires <= now_secs() {
+            return Err(err(StatusCode::CONFLICT, "not_active", "this link is over"));
+        }
+        let live = shares.join(&r.id);
+        if !live.is_dir() {
+            return Err(not_found());
+        }
+        let tmp = live.join("released.new");
+        std::fs::write(&tmp, now_secs().to_string()).map_err(io_err)?;
+        std::fs::rename(&tmp, live.join(eri_share_core::hold::RELEASED_FILE)).map_err(io_err)?;
+        app.store
+            .share_audit_add(&r.id, &pr.subject, "released", "")
+            .map_err(|e| from_core(e, &app.store))?;
+        Ok(row_json(&app, &pr, &r, true))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+/// Reports taken by the gateway since the last pass: one audit line and one notification to the owner per report (best effort).
+/// Only the files that changed are read again.
+fn notice_reports(app: &App) {
+    static SEEN: std::sync::Mutex<Option<HashMap<String, std::time::SystemTime>>> =
+        std::sync::Mutex::new(None);
+    let Some(dir) = app.cfg.share_events_dir.clone() else {
+        return;
+    };
+    let Ok(rows) = app.store.share_list(None, 1000) else {
+        return;
+    };
+    for r in rows.iter().filter(|r| r.state == "active") {
+        let Ok(mt) =
+            std::fs::symlink_metadata(dir.join(event::file_name(&r.id))).and_then(|m| m.modified())
+        else {
+            continue;
+        };
+        {
+            let mut g = SEEN
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let m = g.get_or_insert_with(HashMap::new);
+            if m.get(&r.id) == Some(&mt) {
+                continue;
+            }
+            m.insert(r.id.clone(), mt);
+        }
+        let Some(at) = summary(app, &r.id).reported else {
+            continue;
+        };
+        let tag = format!("at={at}");
+        let known = app
+            .store
+            .share_audit(&r.id)
+            .unwrap_or_default()
+            .iter()
+            .any(|(_, _, op, d)| op == "reported" && *d == tag);
+        if known {
+            continue;
+        }
+        if app
+            .store
+            .share_audit_add(&r.id, "gateway", "reported", &tag)
+            .is_ok()
+        {
+            eri_obs::tracing::warn!(share = %ids::short(&r.id), "a link was reported and is on hold");
+            let body = json!({"kind": "share_reported", "to": r.owner, "title": r.title, "reported_at": at, "held": true}).to_string();
+            send_notify(app, body);
+        }
+    }
+}
+
 /// The creator is told when somebody else extends a link of theirs (best effort, never blocks the change). Only the title and the new
 /// date travel: never the id, the link or the password.
 fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
+    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
+    send_notify(app, body);
+}
+
+/// Hand a small JSON to the notification hook (`ERI_FILES_SHARE_NOTIFY_URL`, optional bearer), on a thread, never blocking the caller.
+fn send_notify(app: &App, body: String) {
     let Some(url) = app.cfg.share_notify_url.clone() else {
         return;
     };
     let token = app.cfg.share_notify_token.clone();
-    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
     std::thread::spawn(move || {
         let auth = token.map(|t| format!("Bearer {t}"));
         let mut h = vec![("Content-Type", "application/json")];
@@ -990,7 +1326,7 @@ fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
         if !ok {
             eri_obs::tracing::warn!(
                 kind = "share_notify",
-                "the creator could not be told about an extension"
+                "the owner could not be told about a link event"
             );
         }
     });
@@ -1040,6 +1376,7 @@ pub fn sweep(app: &App, now: i64) {
     };
     let (dir, work) = (meta.join("shares"), meta.join("shares-work"));
     let _w = writer();
+    notice_reports(app);
     for id in app.store.share_due(now).unwrap_or_default() {
         if remove_bundle(&dir, &work, &id).is_ok() {
             let _ = app.store.share_end(&id, "expired", "sweep");
@@ -1103,6 +1440,7 @@ mod tests {
             mode: "download".into(),
             note: String::new(),
             title: "t".into(),
+            sharer_label: None,
             scan: "clean".into(),
             entries: vec![],
         };
@@ -1114,6 +1452,7 @@ mod tests {
                 blake3: "0".repeat(64),
                 kind: "other".into(),
                 inline: false,
+                unscanned: false,
             });
         }
         m

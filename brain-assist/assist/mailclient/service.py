@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import himalaya, mail_triage, mailboxes
 from . import audience as A
 from . import backend as B
-from . import crypto, events, filemail, store as S
+from . import crypto, events, filemail, safe, store as S
 from . import settings as cfg
 from .adapters.gmail import GmailAdapter
 from .adapters import gmail_imap
@@ -153,6 +153,16 @@ async def boxes_of(user: str) -> List[Box]:
         for entry in await asyncio.to_thread(filemail.list_boxes, user):
             out.append(Box(user, filemail.account_of(user, entry), {"kind": "personal"}))
     return out
+
+
+async def agent_unread(box: Box) -> Optional[int]:
+    """How many unread messages an AGENT mailbox's Inbox holds, for the agents page (a read-only count: the listing is a peek and marks
+    nothing). `None` when the provider does not answer in a few seconds: the page then shows no number rather than a wrong one."""
+    try:
+        page = await asyncio.wait_for(backend_for(box).list(B.Scope(container="INBOX", unread_only=True), None, 100), 5)
+        return len(page.items)
+    except Exception:  # noqa: BLE001 - unreachable, slow or refused: no number
+        return None
 
 
 async def box_of(user: str, mailbox_id: str) -> Optional[Box]:
@@ -292,6 +302,7 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             st.set_state(state="idle", error="", last_sync=str(int(time.time())), last_ok=str(int(time.time())))
             if events.enabled() and st.get_state("version", "0") != version0:
                 await asyncio.to_thread(events.record, st, "changed", int(st.get_state("version", "0") or 0))
+            await asyncio.to_thread(_reindex_step, st)             # a search index the code dropped or fell behind on: refilled, bounded per sync
             from .ai import smart                                  # the live smart inbox: triage of the new mail, BEFORE the rules so `ai_label` sees it
             await smart.scan_new(box, st)                          # (off unless both switches are on; never raises; at most 10 messages per sync)
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
@@ -378,6 +389,26 @@ async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
             for e in envs:
                 st.upsert(e, verdict_of(e, box))
     await asyncio.to_thread(go)
+
+
+REINDEX_PER_SYNC = 5000
+
+
+def _reindex_step(st: S.MailStore) -> int:
+    """Refill up to `REINDEX_PER_SYNC` missing search rows (a schema change drops the index and nothing else refills it; the
+    status says `rebuilding`/`behind` until it is done). Never raises: search falling behind must not break a sync."""
+    try:
+        if st.fts is None:
+            return 0
+        ix = st.index_state(detail=True)
+        if ix["state"] == "ready" and not ix.get("missing"):
+            return 0
+        n = st.reindex(limit=REINDEX_PER_SYNC)
+        log.info("mail client: search index refilled %d rows", n)
+        return n
+    except Exception as e:  # noqa: BLE001
+        log.warning("mail client: search index refill failed (%s)", type(e).__name__)
+        return 0
 
 
 SENT_FILL = 100
@@ -655,11 +686,21 @@ def _flags(e: B.Envelope) -> List[str]:
     return (["seen"] if e.seen else []) + (["flagged"] if e.flagged else [])
 
 
+def _addr_list(xs: Any) -> List[str]:
+    return [safe.neutralise(x, keep_newlines=False) for x in (xs or [])]
+
+
 def env_json(e: B.Envelope, box: Box, *, verdict: Optional[Tuple[str, float, str, int]] = None) -> Dict[str, Any]:
+    """The row a client shows. Everything DISPLAYED goes through `safe.neutralise` (bidi controls, zero-width and other
+    invisible formatting) and the sender carries `display_domain` / `suspicious_domain` (look-alike or punycode domain);
+    the stored envelope, `message_id` and the thread keys stay raw: they are what sending and threading use."""
     v = verdict or verdict_of(e, box)
-    return {"id": e.id, "thread_id": e.thread_id, "from": {"name": e.from_name, "addr": e.from_addr}, "to": e.to, "cc": e.cc,
-            "subject": e.subject, "snippet": e.snippet, "date": e.date, "flags": _flags(e), "has_att": e.has_attachment,
-            "size": e.size, "attachments": [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime} for a in e.attachments],
+    dv = safe.domain_view(e.from_addr)
+    n = lambda x: safe.neutralise(x, keep_newlines=False)  # noqa: E731
+    return {"id": e.id, "thread_id": e.thread_id, "from": {"name": n(e.from_name), "addr": n(e.from_addr), **dv},
+            "to": _addr_list(e.to), "cc": _addr_list(e.cc),
+            "subject": n(e.subject), "snippet": n(e.snippet), "date": e.date, "flags": _flags(e), "has_att": e.has_attachment,
+            "size": e.size, "attachments": [{"id": a.id, "name": n(a.name), "size": a.size, "mime": a.mime} for a in e.attachments],
             "containers": e.containers, "triage": {"label": v[0], "reason": v[2], "layer": v[3]},
             "message_id": e.message_id, "in_reply_to": e.in_reply_to, "list_id": e.list_id}
 
@@ -682,7 +723,11 @@ def _open_store(box: Box) -> Optional[S.MailStore]:
         return None
 
 
-async def list_messages(box: Box, *, container: Optional[str], view: Optional[str], q: str, unread: bool,
+async def list_messages(*a: Any, **k: Any) -> Dict[str, Any]:
+    return safe.annotate(await _list_messages(*a, **k))
+
+
+async def _list_messages(box: Box, *, container: Optional[str], view: Optional[str], q: str, unread: bool,
                         cursor: Optional[str], limit: int, provider: bool = False) -> Dict[str, Any]:
     from . import query as Q
     be = backend_for(box)
@@ -851,15 +896,15 @@ def body_of(m: B.Message, *, collapse: bool = True) -> Tuple[str, int]:
     """(cleaned text, links touched) through the §940 cleaner; the plain part wins, HTML is the fallback."""
     from .. import mail_text
     if not mail_text.enabled():
-        return mail_text.body_text(m.text or m.html or "", raw=True), 0
+        return safe.neutralise(mail_text.body_text(m.text or m.html or "", raw=True)), 0
     rep = mail_text.clean_mail_text_report(m.text or None, None if m.text else m.html, collapse_quotes=collapse)
-    return rep.text, sum(1 for c in rep.links if c.kind in ("unwrapped", "shortened", "dropped"))
+    return safe.neutralise(rep.text), sum(1 for c in rep.links if c.kind in ("unwrapped", "shortened", "dropped"))
 
 
 def _msg_json(m: B.Message, box: Box, *, text: bool = True, quotes: bool = False) -> Dict[str, Any]:
     e = m.envelope
     out = env_json(e, box)
-    out["attachments"] = [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime, "state": "available"} for a in m.attachments]
+    out["attachments"] = [{"id": a.id, "name": safe.neutralise(a.name, keep_newlines=False), "size": a.size, "mime": a.mime, "state": "available"} for a in m.attachments]
     out["has_att"] = bool(m.attachments)
     out["has_html"] = bool(m.html)
     from .adapters import mime as M
@@ -878,7 +923,11 @@ async def message_view(box: Box, mid: str, *, quotes: bool = False) -> Dict[str,
     return _msg_json(await _message(box, mid), box, quotes=quotes)
 
 
-async def thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]:
+async def thread_view(*a: Any, **k: Any) -> Dict[str, Any]:
+    return safe.annotate(await _thread_view(*a, **k))
+
+
+async def _thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]:
     """The conversation, from the PROVIDER first (it has the owner's own replies in every folder), and from the store
     when the provider cannot be reached (offline reading of an index mailbox)."""
     st = await asyncio.to_thread(_open_store, box)

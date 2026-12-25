@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS pref (user TEXT NOT NULL, mailbox TEXT NOT NULL, doc 
 """
 DEFAULT_TTL_S = 30 * 86400
 PREFS_DEFAULT: Dict[str, Any] = {"enabled": True, "summaries": "auto", "triage": "on", "extraction": "on", "style_learning": False,
-                                 "triage_live": False}
-BOOLS = ("enabled", "style_learning", "triage_live")
+                                 "triage_live": False, "reply_cloud": False}
+BOOLS = ("enabled", "style_learning", "triage_live", "reply_cloud")
 PREF_CHOICES = {"summaries": ("auto", "manual", "off"), "triage": ("on", "off"), "extraction": ("on", "off")}
 
 

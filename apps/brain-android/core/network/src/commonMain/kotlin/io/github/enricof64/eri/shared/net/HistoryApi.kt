@@ -409,6 +409,28 @@ class HistoryApi(
             BrainJson.encodeToString(CardActionRequest.serializer(), CardActionRequest(version, action, form)),
             CardActionResult.serializer())
 
+    // ── «Share with a link» for an artifact (docs/dev/share-sources.md) ─────
+    suspend fun artifactShareConfig(): io.github.enricof64.eri.shared.history.ArtifactShareConfig =
+        getJson("/v1/artifact-share/config", io.github.enricof64.eri.shared.history.ArtifactShareConfig.serializer())
+
+    suspend fun artifactShareLinks(id: String): io.github.enricof64.eri.shared.history.ArtifactShareLinks =
+        getJson("/v1/artifacts/${seg(id)}/share-links", io.github.enricof64.eri.shared.history.ArtifactShareLinks.serializer())
+
+    /** Saves the version into the person's ERI Files and makes the link. A field left null is left out (no password = generated). */
+    suspend fun createArtifactShare(id: String, version: Int?, days: Int, password: String?, maxDownloads: Int?): io.github.enricof64.eri.shared.history.ArtifactShareMade =
+        send("/v1/artifacts/${seg(id)}/share-links", Verb.POST,
+            BrainJson.encodeToString(JsonObject.serializer(), buildJsonObject {
+                version?.let { put("version", JsonPrimitive(it)) }
+                put("days", JsonPrimitive(days))
+                password?.let { put("password", JsonPrimitive(it)) }
+                maxDownloads?.let { put("max_downloads", JsonPrimitive(it)) }
+            }),
+            io.github.enricof64.eri.shared.history.ArtifactShareMade.serializer())
+
+    suspend fun revokeArtifactShare(id: String, shareId: String) {
+        call { http.delete("$baseUrl/v1/artifacts/${seg(id)}/share-links/${seg(shareId)}") { auth() } }
+    }
+
     // ── mechanics (same as BrainApi) ────────────────────────────────────────
     private enum class Verb { POST, PATCH, PUT }
 

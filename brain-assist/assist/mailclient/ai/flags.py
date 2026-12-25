@@ -25,10 +25,15 @@ def triage_live() -> bool:
     return _on("MAIL_AI_TRIAGE_LIVE")
 
 
+def replies() -> bool:
+    """Smart replies (short suggestions). Reply drafting itself is merged and unchanged."""
+    return _on("MAIL_AI_REPLIES")
+
+
 def snapshot() -> dict:
-    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live()}
+    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies()}
 
 
 def require(name: str) -> None:
-    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live}[name]():
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")

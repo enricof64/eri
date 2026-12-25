@@ -1,0 +1,1392 @@
+{
+ "candidates": {
+  "amount_cents": 80000,
+  "paid_on": "2026-09-01",
+  "tags": [
+   "donation_association",
+   "home_help_employment"
+  ],
+  "tax_year": 2026
+ },
+ "candidates_replies": [
+  {
+   "advance_vs_due": {
+    "advanced_cents": 600000,
+    "difference_cents": -569255,
+    "direction": "refund",
+    "due_cents": 30745,
+    "informational": true,
+    "paid_cents": 0,
+    "withheld_cents": 600000
+   },
+   "at_risk_rules": [
+    "ir_brackets",
+    "household_parts_couple",
+    "decote_couple"
+   ],
+   "balance_cents": {
+    "expected": -569255,
+    "high": -569255,
+    "low": -569255
+   },
+   "breakdown": [
+    {
+     "at_risk": false,
+     "cents": 600000,
+     "confidence": "secondary",
+     "effect": "deduction",
+     "primitive": "relief",
+     "rule": "employment_expenses_allowance",
+     "source": "service_public_f1989"
+    },
+    {
+     "at_risk": true,
+     "cents": 202785,
+     "confidence": "verified",
+     "effect": "tax",
+     "primitive": "bracket_schedule",
+     "rule": "ir_brackets",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": true,
+     "cents": 59540,
+     "confidence": "secondary",
+     "effect": "reduction",
+     "primitive": "taper",
+     "rule": "decote_couple",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": false,
+     "cents": 112500,
+     "confidence": "verified",
+     "effect": "reduction",
+     "primitive": "relief",
+     "rule": "donation_aid_people",
+     "source": "service_public_f426"
+    }
+   ],
+   "carry_forward": [],
+   "credits": [
+    {
+     "cents": 59540,
+     "kind": "gross_tax",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "decote_couple"
+    },
+    {
+     "cents": 112500,
+     "kind": "donations_aid_people",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "donation_aid_people"
+    }
+   ],
+   "currency": "EUR",
+   "deductions_applied": [
+    {
+     "base_cents": 6000000,
+     "effect_cents": 600000,
+     "eligible_cents": 6000000,
+     "kind": "employment",
+     "relief": "deduction_from_base",
+     "rule": "employment_expenses_allowance"
+    },
+    {
+     "base_cents": 150000,
+     "effect_cents": 112500,
+     "eligible_cents": 150000,
+     "kind": "donations_aid_people",
+     "relief": "tax_reduction",
+     "rule": "donation_aid_people"
+    }
+   ],
+   "disclaimer": "estimate, not tax advice",
+   "estimate": true,
+   "liability_cents": {
+    "expected": 30745,
+    "high": 30745,
+    "low": 30745
+   },
+   "lowest_confidence": "secondary",
+   "not_modelled": [
+    {
+     "id": "zones",
+     "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+    },
+    {
+     "id": "household_details",
+     "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+     "source": "service_public_f1419"
+    },
+    {
+     "id": "employment_allowance_minimum",
+     "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
+     "source": "service_public_f1989"
+    },
+    {
+     "id": "payroll_social_levies",
+     "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+    },
+    {
+     "id": "donation_income_cap",
+     "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+     "source": "service_public_f426"
+    },
+    {
+     "id": "home_employment_details",
+     "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+     "source": "service_public_f12"
+    },
+    {
+     "id": "flat_amount_credits",
+     "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "overseas_extra_cap",
+     "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "rental_details",
+     "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+    },
+    {
+     "id": "capital_gains_wealth",
+     "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+    },
+    {
+     "id": "advance_payments",
+     "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+    },
+    {
+     "id": "law_2027_pending",
+     "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+     "source": "an_texte_413"
+    },
+    {
+     "id": "commuting_exemption",
+     "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+     "source": "an_texte_413"
+    }
+   ],
+   "pack": {
+    "as_of": "2026-12-23",
+    "country": "FR",
+    "origin": "pack",
+    "tax_year": 2026,
+    "used": "pack",
+    "version": 1
+   },
+   "proposals_ignored": [
+    {
+     "base_cents": 20000,
+     "kind": "donations",
+     "state": "proposed"
+    }
+   ],
+   "proposals_only": true,
+   "regimes": [
+    {
+     "kind": "employment",
+     "reason": "default",
+     "regime": "ordinary"
+    }
+   ],
+   "reserve": {
+    "due_by": "2027-12-28",
+    "monthly_cents": 0,
+    "months_left": 12,
+    "planned_cents": 0
+   },
+   "schedule": [
+    {
+     "estimated": true,
+     "from": "2027-04-08",
+     "kind": "declaration",
+     "to": "2027-05-20",
+     "zone": "zone1"
+    },
+    {
+     "cents": {
+      "expected": -569255,
+      "high": -569255,
+      "low": -569255
+     },
+     "estimated": true,
+     "from": "2027-09-25",
+     "kind": "balance",
+     "to": "2027-12-28"
+    }
+   ],
+   "skipped_unknown": [],
+   "warnings": []
+  },
+  {
+   "advance_vs_due": {
+    "advanced_cents": 600000,
+    "difference_cents": -600000,
+    "direction": "refund",
+    "due_cents": 0,
+    "informational": true,
+    "paid_cents": 0,
+    "withheld_cents": 600000
+   },
+   "at_risk_rules": [
+    "ir_brackets",
+    "household_parts_couple",
+    "decote_couple"
+   ],
+   "balance_cents": {
+    "expected": -600000,
+    "high": -600000,
+    "low": -600000
+   },
+   "breakdown": [
+    {
+     "at_risk": false,
+     "cents": 600000,
+     "confidence": "secondary",
+     "effect": "deduction",
+     "primitive": "relief",
+     "rule": "employment_expenses_allowance",
+     "source": "service_public_f1989"
+    },
+    {
+     "at_risk": true,
+     "cents": 202785,
+     "confidence": "verified",
+     "effect": "tax",
+     "primitive": "bracket_schedule",
+     "rule": "ir_brackets",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": true,
+     "cents": 59540,
+     "confidence": "secondary",
+     "effect": "reduction",
+     "primitive": "taper",
+     "rule": "decote_couple",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": false,
+     "cents": 112500,
+     "confidence": "verified",
+     "effect": "reduction",
+     "primitive": "relief",
+     "rule": "donation_aid_people",
+     "source": "service_public_f426"
+    },
+    {
+     "at_risk": false,
+     "cents": 30745,
+     "confidence": "verified",
+     "effect": "reduction",
+     "primitive": "relief",
+     "rule": "donation_general",
+     "source": "service_public_f426"
+    }
+   ],
+   "carry_forward": [],
+   "credits": [
+    {
+     "cents": 59540,
+     "kind": "gross_tax",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "decote_couple"
+    },
+    {
+     "cents": 112500,
+     "kind": "donations_aid_people",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "donation_aid_people"
+    },
+    {
+     "cents": 30745,
+     "kind": "donations",
+     "lost_cents": 22055,
+     "refundable": false,
+     "rule": "donation_general"
+    }
+   ],
+   "currency": "EUR",
+   "deductions_applied": [
+    {
+     "base_cents": 6000000,
+     "effect_cents": 600000,
+     "eligible_cents": 6000000,
+     "kind": "employment",
+     "relief": "deduction_from_base",
+     "rule": "employment_expenses_allowance"
+    },
+    {
+     "base_cents": 150000,
+     "effect_cents": 112500,
+     "eligible_cents": 150000,
+     "kind": "donations_aid_people",
+     "relief": "tax_reduction",
+     "rule": "donation_aid_people"
+    },
+    {
+     "base_cents": 80000,
+     "effect_cents": 52800,
+     "eligible_cents": 80000,
+     "kind": "donations",
+     "relief": "tax_reduction",
+     "rule": "donation_general"
+    }
+   ],
+   "disclaimer": "estimate, not tax advice",
+   "estimate": true,
+   "liability_cents": {
+    "expected": 0,
+    "high": 0,
+    "low": 0
+   },
+   "lowest_confidence": "secondary",
+   "not_modelled": [
+    {
+     "id": "zones",
+     "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+    },
+    {
+     "id": "household_details",
+     "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+     "source": "service_public_f1419"
+    },
+    {
+     "id": "employment_allowance_minimum",
+     "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
+     "source": "service_public_f1989"
+    },
+    {
+     "id": "payroll_social_levies",
+     "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+    },
+    {
+     "id": "donation_income_cap",
+     "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+     "source": "service_public_f426"
+    },
+    {
+     "id": "home_employment_details",
+     "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+     "source": "service_public_f12"
+    },
+    {
+     "id": "flat_amount_credits",
+     "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "overseas_extra_cap",
+     "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "rental_details",
+     "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+    },
+    {
+     "id": "capital_gains_wealth",
+     "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+    },
+    {
+     "id": "advance_payments",
+     "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+    },
+    {
+     "id": "law_2027_pending",
+     "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+     "source": "an_texte_413"
+    },
+    {
+     "id": "commuting_exemption",
+     "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+     "source": "an_texte_413"
+    }
+   ],
+   "pack": {
+    "as_of": "2026-12-23",
+    "country": "FR",
+    "origin": "pack",
+    "tax_year": 2026,
+    "used": "pack",
+    "version": 1
+   },
+   "proposals_ignored": [
+    {
+     "base_cents": 20000,
+     "kind": "donations",
+     "state": "proposed"
+    }
+   ],
+   "proposals_only": true,
+   "regimes": [
+    {
+     "kind": "employment",
+     "reason": "default",
+     "regime": "ordinary"
+    }
+   ],
+   "reserve": {
+    "due_by": "2027-12-28",
+    "monthly_cents": 0,
+    "months_left": 12,
+    "planned_cents": 0
+   },
+   "schedule": [
+    {
+     "estimated": true,
+     "from": "2027-04-08",
+     "kind": "declaration",
+     "to": "2027-05-20",
+     "zone": "zone1"
+    },
+    {
+     "cents": {
+      "expected": -600000,
+      "high": -600000,
+      "low": -600000
+     },
+     "estimated": true,
+     "from": "2027-09-25",
+     "kind": "balance",
+     "to": "2027-12-28"
+    }
+   ],
+   "skipped_unknown": [],
+   "warnings": []
+  },
+  {
+   "advance_vs_due": {
+    "advanced_cents": 600000,
+    "difference_cents": -609255,
+    "direction": "refund",
+    "due_cents": -9255,
+    "informational": true,
+    "paid_cents": 0,
+    "withheld_cents": 600000
+   },
+   "at_risk_rules": [
+    "ir_brackets",
+    "household_parts_couple",
+    "decote_couple"
+   ],
+   "balance_cents": {
+    "expected": -609255,
+    "high": -609255,
+    "low": -609255
+   },
+   "breakdown": [
+    {
+     "at_risk": false,
+     "cents": 600000,
+     "confidence": "secondary",
+     "effect": "deduction",
+     "primitive": "relief",
+     "rule": "employment_expenses_allowance",
+     "source": "service_public_f1989"
+    },
+    {
+     "at_risk": false,
+     "cents": 40000,
+     "confidence": "verified",
+     "effect": "credit",
+     "primitive": "relief",
+     "rule": "home_employment_credit",
+     "source": "service_public_f12"
+    },
+    {
+     "at_risk": true,
+     "cents": 202785,
+     "confidence": "verified",
+     "effect": "tax",
+     "primitive": "bracket_schedule",
+     "rule": "ir_brackets",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": true,
+     "cents": 59540,
+     "confidence": "secondary",
+     "effect": "reduction",
+     "primitive": "taper",
+     "rule": "decote_couple",
+     "source": "an_texte_413"
+    },
+    {
+     "at_risk": false,
+     "cents": 112500,
+     "confidence": "verified",
+     "effect": "reduction",
+     "primitive": "relief",
+     "rule": "donation_aid_people",
+     "source": "service_public_f426"
+    }
+   ],
+   "carry_forward": [],
+   "credits": [
+    {
+     "cents": 40000,
+     "kind": "home_employment_expenses",
+     "lost_cents": 0,
+     "refundable": true,
+     "rule": "home_employment_credit"
+    },
+    {
+     "cents": 59540,
+     "kind": "gross_tax",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "decote_couple"
+    },
+    {
+     "cents": 112500,
+     "kind": "donations_aid_people",
+     "lost_cents": 0,
+     "refundable": false,
+     "rule": "donation_aid_people"
+    }
+   ],
+   "currency": "EUR",
+   "deductions_applied": [
+    {
+     "base_cents": 6000000,
+     "effect_cents": 600000,
+     "eligible_cents": 6000000,
+     "kind": "employment",
+     "relief": "deduction_from_base",
+     "rule": "employment_expenses_allowance"
+    },
+    {
+     "base_cents": 150000,
+     "effect_cents": 112500,
+     "eligible_cents": 150000,
+     "kind": "donations_aid_people",
+     "relief": "tax_reduction",
+     "rule": "donation_aid_people"
+    },
+    {
+     "base_cents": 80000,
+     "effect_cents": 40000,
+     "eligible_cents": 80000,
+     "kind": "home_employment_expenses",
+     "relief": "refundable_credit",
+     "rule": "home_employment_credit"
+    }
+   ],
+   "disclaimer": "estimate, not tax advice",
+   "estimate": true,
+   "liability_cents": {
+    "expected": -9255,
+    "high": -9255,
+    "low": -9255
+   },
+   "lowest_confidence": "secondary",
+   "not_modelled": [
+    {
+     "id": "zones",
+     "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+    },
+    {
+     "id": "household_details",
+     "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+     "source": "service_public_f1419"
+    },
+    {
+     "id": "employment_allowance_minimum",
+     "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
+     "source": "service_public_f1989"
+    },
+    {
+     "id": "payroll_social_levies",
+     "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+    },
+    {
+     "id": "donation_income_cap",
+     "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+     "source": "service_public_f426"
+    },
+    {
+     "id": "home_employment_details",
+     "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+     "source": "service_public_f12"
+    },
+    {
+     "id": "flat_amount_credits",
+     "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "overseas_extra_cap",
+     "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+     "source": "service_public_f31179"
+    },
+    {
+     "id": "rental_details",
+     "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+    },
+    {
+     "id": "capital_gains_wealth",
+     "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+    },
+    {
+     "id": "advance_payments",
+     "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+    },
+    {
+     "id": "law_2027_pending",
+     "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+     "source": "an_texte_413"
+    },
+    {
+     "id": "commuting_exemption",
+     "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+     "source": "an_texte_413"
+    }
+   ],
+   "pack": {
+    "as_of": "2026-12-23",
+    "country": "FR",
+    "origin": "pack",
+    "tax_year": 2026,
+    "used": "pack",
+    "version": 1
+   },
+   "proposals_ignored": [
+    {
+     "base_cents": 20000,
+     "kind": "donations",
+     "state": "proposed"
+    }
+   ],
+   "proposals_only": true,
+   "regimes": [
+    {
+     "kind": "employment",
+     "reason": "default",
+     "regime": "ordinary"
+    }
+   ],
+   "reserve": {
+    "due_by": "2027-12-28",
+    "monthly_cents": 0,
+    "months_left": 12,
+    "planned_cents": 0
+   },
+   "schedule": [
+    {
+     "estimated": true,
+     "from": "2027-04-08",
+     "kind": "declaration",
+     "to": "2027-05-20",
+     "zone": "zone1"
+    },
+    {
+     "cents": {
+      "expected": -609255,
+      "high": -609255,
+      "low": -609255
+     },
+     "estimated": true,
+     "from": "2027-09-25",
+     "kind": "balance",
+     "to": "2027-12-28"
+    }
+   ],
+   "skipped_unknown": [],
+   "warnings": []
+  }
+ ],
+ "engine_result": {
+  "advance_vs_due": {
+   "advanced_cents": 600000,
+   "difference_cents": -569255,
+   "direction": "refund",
+   "due_cents": 30745,
+   "informational": true,
+   "paid_cents": 0,
+   "withheld_cents": 600000
+  },
+  "at_risk_rules": [
+   "ir_brackets",
+   "household_parts_couple",
+   "decote_couple"
+  ],
+  "balance_cents": {
+   "expected": -569255,
+   "high": -569255,
+   "low": -569255
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 600000,
+    "confidence": "secondary",
+    "effect": "deduction",
+    "primitive": "relief",
+    "rule": "employment_expenses_allowance",
+    "source": "service_public_f1989"
+   },
+   {
+    "at_risk": true,
+    "cents": 202785,
+    "confidence": "verified",
+    "effect": "tax",
+    "primitive": "bracket_schedule",
+    "rule": "ir_brackets",
+    "source": "an_texte_413"
+   },
+   {
+    "at_risk": true,
+    "cents": 59540,
+    "confidence": "secondary",
+    "effect": "reduction",
+    "primitive": "taper",
+    "rule": "decote_couple",
+    "source": "an_texte_413"
+   },
+   {
+    "at_risk": false,
+    "cents": 112500,
+    "confidence": "verified",
+    "effect": "reduction",
+    "primitive": "relief",
+    "rule": "donation_aid_people",
+    "source": "service_public_f426"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [
+   {
+    "cents": 59540,
+    "kind": "gross_tax",
+    "lost_cents": 0,
+    "refundable": false,
+    "rule": "decote_couple"
+   },
+   {
+    "cents": 112500,
+    "kind": "donations_aid_people",
+    "lost_cents": 0,
+    "refundable": false,
+    "rule": "donation_aid_people"
+   }
+  ],
+  "currency": "EUR",
+  "deductions_applied": [
+   {
+    "base_cents": 6000000,
+    "effect_cents": 600000,
+    "eligible_cents": 6000000,
+    "kind": "employment",
+    "relief": "deduction_from_base",
+    "rule": "employment_expenses_allowance"
+   },
+   {
+    "base_cents": 150000,
+    "effect_cents": 112500,
+    "eligible_cents": 150000,
+    "kind": "donations_aid_people",
+    "relief": "tax_reduction",
+    "rule": "donation_aid_people"
+   }
+  ],
+  "disclaimer": "estimate, not tax advice",
+  "estimate": true,
+  "liability_cents": {
+   "expected": 30745,
+   "high": 30745,
+   "low": 30745
+  },
+  "lowest_confidence": "secondary",
+  "not_modelled": [
+   {
+    "id": "zones",
+    "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+   },
+   {
+    "id": "household_details",
+    "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+    "source": "service_public_f1419"
+   },
+   {
+    "id": "employment_allowance_minimum",
+    "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
+    "source": "service_public_f1989"
+   },
+   {
+    "id": "payroll_social_levies",
+    "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+   },
+   {
+    "id": "donation_income_cap",
+    "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+    "source": "service_public_f426"
+   },
+   {
+    "id": "home_employment_details",
+    "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+    "source": "service_public_f12"
+   },
+   {
+    "id": "flat_amount_credits",
+    "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+    "source": "service_public_f31179"
+   },
+   {
+    "id": "overseas_extra_cap",
+    "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+    "source": "service_public_f31179"
+   },
+   {
+    "id": "rental_details",
+    "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+   },
+   {
+    "id": "capital_gains_wealth",
+    "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+   },
+   {
+    "id": "advance_payments",
+    "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+   },
+   {
+    "id": "law_2027_pending",
+    "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+    "source": "an_texte_413"
+   },
+   {
+    "id": "commuting_exemption",
+    "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+    "source": "an_texte_413"
+   }
+  ],
+  "pack": {
+   "as_of": "2026-12-23",
+   "country": "FR",
+   "origin": "pack",
+   "tax_year": 2026,
+   "used": "pack",
+   "version": 1
+  },
+  "proposals_ignored": [
+   {
+    "base_cents": 20000,
+    "kind": "donations",
+    "state": "proposed"
+   }
+  ],
+  "proposals_only": true,
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "ordinary"
+   }
+  ],
+  "reserve": {
+   "due_by": "2027-12-28",
+   "monthly_cents": 0,
+   "months_left": 12,
+   "planned_cents": 0
+  },
+  "schedule": [
+   {
+    "estimated": true,
+    "from": "2027-04-08",
+    "kind": "declaration",
+    "to": "2027-05-20",
+    "zone": "zone1"
+   },
+   {
+    "cents": {
+     "expected": -569255,
+     "high": -569255,
+     "low": -569255
+    },
+    "estimated": true,
+    "from": "2027-09-25",
+    "kind": "balance",
+    "to": "2027-12-28"
+   }
+  ],
+  "skipped_unknown": [],
+  "warnings": []
+ },
+ "expect": {
+  "advance_note": "Advance paid against tax due, from the withholdings you entered and the payments you recorded. Informational.",
+  "advance_vs_due": {
+   "advanced_cents": 600000,
+   "difference_cents": -569255,
+   "direction": "refund",
+   "due_cents": 30745,
+   "informational": true,
+   "paid_cents": 0,
+   "withheld_cents": 600000
+  },
+  "at_risk_rules": [
+   "ir_brackets",
+   "household_parts_couple",
+   "decote_couple"
+  ],
+  "balance_cents": {
+   "expected": -569255,
+   "high": -569255,
+   "low": -569255
+  },
+  "breakdown": [
+   {
+    "at_risk": false,
+    "cents": 600000,
+    "confidence": "secondary",
+    "effect": "deduction",
+    "primitive": "relief",
+    "rule": "employment_expenses_allowance",
+    "source": "service_public_f1989"
+   },
+   {
+    "at_risk": true,
+    "cents": 202785,
+    "confidence": "verified",
+    "effect": "tax",
+    "primitive": "bracket_schedule",
+    "rule": "ir_brackets",
+    "source": "an_texte_413"
+   },
+   {
+    "at_risk": true,
+    "cents": 59540,
+    "confidence": "secondary",
+    "effect": "reduction",
+    "primitive": "taper",
+    "rule": "decote_couple",
+    "source": "an_texte_413"
+   },
+   {
+    "at_risk": false,
+    "cents": 112500,
+    "confidence": "verified",
+    "effect": "reduction",
+    "primitive": "relief",
+    "rule": "donation_aid_people",
+    "source": "service_public_f426"
+   }
+  ],
+  "carry_forward": [],
+  "credits": [
+   {
+    "cents": 59540,
+    "kind": "gross_tax",
+    "lost_cents": 0,
+    "refundable": false,
+    "rule": "decote_couple"
+   },
+   {
+    "cents": 112500,
+    "kind": "donations_aid_people",
+    "lost_cents": 0,
+    "refundable": false,
+    "rule": "donation_aid_people"
+   }
+  ],
+  "currency": "EUR",
+  "custom": {
+   "label": null,
+   "used": false
+  },
+  "deductions_applied": [
+   {
+    "base_cents": 6000000,
+    "effect_cents": 600000,
+    "eligible_cents": 6000000,
+    "kind": "employment",
+    "relief": "deduction_from_base",
+    "rule": "employment_expenses_allowance"
+   },
+   {
+    "base_cents": 150000,
+    "effect_cents": 112500,
+    "eligible_cents": 150000,
+    "kind": "donations_aid_people",
+    "relief": "tax_reduction",
+    "rule": "donation_aid_people"
+   }
+  ],
+  "disclaimer": "estimate, not tax advice",
+  "dismissed": 0,
+  "engine": "rust",
+  "estimate": true,
+  "informational": true,
+  "items": [
+   {
+    "base_cents": 150000,
+    "confirmed_on": "2026-12-01",
+    "has_evidence": false,
+    "id": "t1",
+    "kind": "donations_aid_people",
+    "pack_as_of": "",
+    "pack_version": null,
+    "paid_on": "2026-03-01",
+    "proposed_by": "agent",
+    "rule_ref": "donations_aid_people",
+    "state": "confirmed",
+    "tax_year": 2026,
+    "warnings": [
+     "no_evidence"
+    ]
+   },
+   {
+    "base_cents": 20000,
+    "confirmed_on": null,
+    "has_evidence": false,
+    "id": "t2",
+    "kind": "donations",
+    "pack_as_of": "",
+    "pack_version": null,
+    "paid_on": "2026-06-01",
+    "proposed_by": "agent",
+    "rule_ref": "donations_general",
+    "state": "proposed",
+    "tax_year": 2026,
+    "warnings": [
+     "no_evidence"
+    ]
+   }
+  ],
+  "known_kinds": [
+   "child_support_paid",
+   "childcare_under6_expenses",
+   "compensatory_allowance_paid",
+   "dependant_housing_paid",
+   "donations",
+   "donations_aid_people",
+   "donations_political",
+   "employment",
+   "home_employment_expenses"
+  ],
+  "liability_cents": {
+   "expected": 30745,
+   "high": 30745,
+   "low": 30745
+  },
+  "lowest_confidence": "secondary",
+  "not_modelled": [
+   {
+    "id": "zones",
+    "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+   },
+   {
+    "id": "household_details",
+    "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+    "source": "service_public_f1419"
+   },
+   {
+    "id": "employment_allowance_minimum",
+    "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
+    "source": "service_public_f1989"
+   },
+   {
+    "id": "payroll_social_levies",
+    "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+   },
+   {
+    "id": "donation_income_cap",
+    "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+    "source": "service_public_f426"
+   },
+   {
+    "id": "home_employment_details",
+    "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+    "source": "service_public_f12"
+   },
+   {
+    "id": "flat_amount_credits",
+    "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+    "source": "service_public_f31179"
+   },
+   {
+    "id": "overseas_extra_cap",
+    "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+    "source": "service_public_f31179"
+   },
+   {
+    "id": "rental_details",
+    "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+   },
+   {
+    "id": "capital_gains_wealth",
+    "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+   },
+   {
+    "id": "advance_payments",
+    "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+   },
+   {
+    "id": "law_2027_pending",
+    "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+    "source": "an_texte_413"
+   },
+   {
+    "id": "commuting_exemption",
+    "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+    "source": "an_texte_413"
+   }
+  ],
+  "overrides": [],
+  "pack": {
+   "as_of": "2026-12-23",
+   "country": "FR",
+   "origin": "pack",
+   "tax_year": 2026,
+   "used": "pack",
+   "version": 1
+  },
+  "profile": {
+   "country": "FR",
+   "filing_mode": "joint",
+   "members": 4,
+   "situation": "couple"
+  },
+  "proposals_ignored": [
+   {
+    "base_cents": 20000,
+    "kind": "donations",
+    "state": "proposed"
+   }
+  ],
+  "regimes": [
+   {
+    "kind": "employment",
+    "reason": "default",
+    "regime": "ordinary"
+   }
+  ],
+  "reserve": {
+   "due_by": "2027-12-28",
+   "monthly_cents": 0,
+   "months_left": 12,
+   "planned_cents": 0
+  },
+  "reserve_note": "The reserve is what to set aside for the balance; it is an estimate and changes no other number here.",
+  "schedule": [
+   {
+    "estimated": true,
+    "from": "2027-04-08",
+    "kind": "declaration",
+    "to": "2027-05-20",
+    "zone": "zone1"
+   },
+   {
+    "cents": {
+     "expected": -569255,
+     "high": -569255,
+     "low": -569255
+    },
+    "estimated": true,
+    "from": "2027-09-25",
+    "kind": "balance",
+    "to": "2027-12-28"
+   }
+  ],
+  "skipped_unknown": [],
+  "state": "ok",
+  "tax_year": 2026,
+  "warnings": []
+ },
+ "expect_candidates": {
+  "candidates": [
+   {
+    "ceiling": "20% of taxable income; the excess is carried forward for 5 years",
+    "citation": {
+     "as_of": "2026-12-23",
+     "catalogue_version": 1,
+     "text": "CGI art. 200",
+     "verified": false
+    },
+    "conditions": [
+     "a body of general interest, not a political party",
+     "no disproportionate consideration for the donor"
+    ],
+    "confidence": "verified",
+    "counts_in_estimate": true,
+    "declaration_ref": "7UF",
+    "effect": "tax_reduction",
+    "effect_on_estimate": {
+     "balance_after_cents": -600000,
+     "balance_before_cents": -569255,
+     "balance_delta_cents": -30745,
+     "liability_delta_cents": -30745,
+     "reading": "a lower balance to pay"
+    },
+    "entry": "donations_general",
+    "evidence_checklist": [
+     "the tax receipt (Cerfa 11580): keep it, do not attach it",
+     "the list of the payments"
+    ],
+    "evidence_linked": false,
+    "kind": "donations",
+    "label": "Gifts to associations of general interest (66%)",
+    "pack_gap": "donation_income_cap",
+    "payment": "any means, cash included with a receipt",
+    "pitfalls": [
+     "Gifts and school fees are outside the overall cap of 10,000 euro on tax advantages."
+    ],
+    "rate": "66% of the gift",
+    "source": "sp_donations",
+    "timing": "A reduction lowers the tax; with no tax left there is no refund (it is not a credit). Declared in spring of the year after the gift."
+   },
+   {
+    "ceiling": "12,000 euro, +1,500 euro per dependent child or person over 65 (max 15,000); first year of direct employment 15,000 or 18,000; disabled holder of an invalidity card 20,000; sub-limits for odd jobs (500), IT help (3,000) and gardening (5,000)",
+    "citation": {
+     "as_of": "2026-12-23",
+     "catalogue_version": 1,
+     "text": "form box 7DB, 7DQ, 7DG, 7DL, as listed by the official source of this entry",
+     "verified": false
+    },
+    "conditions": [
+     "direct employer, or an approved body or firm",
+     "a service at home within the list of personal services"
+    ],
+    "confidence": "verified",
+    "counts_in_estimate": true,
+    "declaration_ref": "7DB, 7DQ, 7DG, 7DL",
+    "effect": "refundable_credit",
+    "effect_on_estimate": {
+     "balance_after_cents": -609255,
+     "balance_before_cents": -569255,
+     "balance_delta_cents": -40000,
+     "liability_delta_cents": -40000,
+     "reading": "a lower balance to pay"
+    },
+    "entry": "home_employment",
+    "evidence_checklist": [
+     "the annual tax certificate of the body, or the CESU/Pajemploi summary",
+     "invoices"
+    ],
+    "evidence_linked": false,
+    "kind": "home_employment_expenses",
+    "label": "Services at home (domestic help, childcare at home, gardening, tutoring)",
+    "pack_gap": "home_employment_details",
+    "payment": "no cash for declared work: use the CESU or Pajemploi systems, transfers or cards",
+    "pitfalls": [
+     "For the home-employment credit, subtract the aid received before the 50%.",
+     "Home employment, childcare under 6 and rental investment are inside the overall cap of 10,000 euro."
+    ],
+    "rate": "50% of the expenses paid, net of the aid received (care allowances, the employer's share)",
+    "source": "sp_home_employment",
+    "timing": "A refundable credit: an advance of 60% in January of the following year on the credit of the year before, the balance in summer after the notice, any excess advance given back in September."
+   }
+  ],
+  "catalogue": {
+   "as_of": "2026-12-23",
+   "notice": "An estimate, not tax advice. The agent only proposes: a person confirms each item, and nothing is filed anywhere. An expense paid in the year N is declared in spring N+1. Rules that depend on the 2027 finance law are a scenario until it is promulgated.",
+   "version": 1
+  },
+  "country": "FR",
+  "disclaimer": "estimate, not tax advice",
+  "estimate": true,
+  "general_pitfalls": [
+   "Only expenses PAID in the year count, not those invoiced.",
+   "Cash payment is not allowed for some credits (declared work, services): use traceable means (recalled, not re-checked)."
+  ],
+  "how_to_add": "An agent card may propose an item (tax_item_propose with the entry as rule_ref); you confirm it on your own screen.",
+  "note": "These are possibilities to read, not decisions. Nothing is added, counted or filed until you confirm an item yourself.",
+  "proposals_only": true,
+  "state": "ok",
+  "tax_year": 2026
+ },
+ "input": {
+  "incomes": [
+   {
+    "gross_cents": 6000000,
+    "id": "i1",
+    "kind": "employment",
+    "tax_year": 2026,
+    "withheld_cents": 600000
+   }
+  ],
+  "items": [
+   {
+    "base_cents": 150000,
+    "id": "t1",
+    "kind": "donations_aid_people",
+    "paid_on": "2026-03-01",
+    "proposed_by": "agent",
+    "rule_ref": "donations_aid_people",
+    "state": "confirmed"
+   },
+   {
+    "base_cents": 20000,
+    "id": "t2",
+    "kind": "donations",
+    "paid_on": "2026-06-01",
+    "proposed_by": "agent",
+    "rule_ref": "donations_general",
+    "state": "proposed"
+   }
+  ],
+  "payments": [],
+  "profile": {
+   "country": "FR",
+   "filing_mode": "joint",
+   "members": 4,
+   "situation": "couple",
+   "zone": "zone1"
+  },
+  "tax_year": 2026,
+  "today": "2026-12-24"
+ },
+ "name": "FR 2026: a couple with two children; a confirmed aid-to-people gift counts, a general gift is only a proposal",
+ "request": {
+  "country": "FR",
+  "declared": [
+   {
+    "base_cents": 150000,
+    "date": "2026-03-01",
+    "kind": "donations_aid_people",
+    "state": "confirmed"
+   },
+   {
+    "base_cents": 20000,
+    "date": "2026-06-01",
+    "kind": "donations",
+    "state": "proposed"
+   }
+  ],
+  "household": {
+   "members": 4,
+   "situation": "couple"
+  },
+  "incomes": [
+   {
+    "costs_cents": 0,
+    "gross_cents": 6000000,
+    "kind": "employment",
+    "withheld_cents": 600000
+   }
+  ],
+  "packs": [
+   {
+    "country": "FR",
+    "origin": "pack",
+    "tax_year": 2026,
+    "version": 1
+   }
+  ],
+  "payments": [],
+  "residence": {
+   "zone": "zone1"
+  },
+  "tax_year": 2026,
+  "today": "2026-12-24"
+ }
+}

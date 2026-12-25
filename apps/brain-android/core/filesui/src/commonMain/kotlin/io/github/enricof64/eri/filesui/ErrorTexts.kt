@@ -39,6 +39,8 @@ fun errorTextResource(e: FilesError): StringResource = when (e.i18nKey.removePre
     "not_active" -> Res.string.error_files_not_active
     "changed" -> Res.string.error_files_changed
     "blocked" -> Res.string.error_files_blocked
+    "scan_unavailable" -> Res.string.error_files_scan_unavailable
+    "unscanned" -> Res.string.error_files_unscanned
     "too_many_files" -> Res.string.error_files_too_many_files
     "bad_name" -> Res.string.error_files_bad_name
     "unknown" -> Res.string.error_files_unknown

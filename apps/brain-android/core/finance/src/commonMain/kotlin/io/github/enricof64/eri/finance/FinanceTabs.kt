@@ -27,3 +27,9 @@ fun visibleTabs(status: FinanceStatus?, scope: FinanceSection, demo: Boolean = f
         if (demo || status?.householdVisible() == true) add(FinanceTab.SPLIT)
     }
 }
+
+/** What the Cashflow tab is: the Budget zone (cash-flow layer on, or the demo) or the Flows screen exactly as it was. Only the personal scope has it. */
+enum class CashTabMode { BUDGET, FLOWS }
+
+fun cashTabMode(status: FinanceStatus?, scope: FinanceSection, demo: Boolean = false): CashTabMode =
+    if (scope == FinanceSection.HOME && (demo || status?.cashflowLayerVisible() == true)) CashTabMode.BUDGET else CashTabMode.FLOWS

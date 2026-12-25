@@ -20,6 +20,10 @@ pub struct Config {
     /// Event files: per share and for the whole directory.
     pub events_share_max: u64,
     pub events_total_max: u64,
+    /// Wrong passwords from one client on one link before it is blocked for that link (`ERI_SHARE_LOCKOUT_ATTEMPTS`, default 10, 0 = off)
+    /// and for how long (`ERI_SHARE_LOCKOUT_SECS`, default 3600).
+    pub lockout_attempts: u32,
+    pub lockout_secs: u64,
     pub max_zips: usize,
     pub max_streams: usize,
     pub session_secs: i64,
@@ -62,6 +66,8 @@ impl Config {
             contact: get_or(src, "ERI_SHARE_CONTACT", ""),
             events_share_max: num("ERI_SHARE_EVENTS_SHARE_MAX_KB", 4096)? * 1024,
             events_total_max: num("ERI_SHARE_EVENTS_TOTAL_MAX_MB", 256)? * 1024 * 1024,
+            lockout_attempts: u32::try_from(num("ERI_SHARE_LOCKOUT_ATTEMPTS", 10)?).unwrap_or(10),
+            lockout_secs: num("ERI_SHARE_LOCKOUT_SECS", 3600)?.clamp(60, 7 * 86_400),
             max_zips: usize::try_from(num("ERI_SHARE_MAX_ZIPS", 4)?).unwrap_or(4),
             max_streams: usize::try_from(num("ERI_SHARE_MAX_STREAMS", 32)?).unwrap_or(32),
             session_secs: i64::try_from(num("ERI_SHARE_SESSION_SECS", 7200)?)

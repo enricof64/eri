@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Slice CF4 on a REAL Postgres: the schema applies twice, the new recurring-item columns round-trip through the subscriptions store (a free-text cadence needs no
 migration), the reserve mode is checked, earmarks are person-scoped and zero removes one, the plan setting keeps the runway and the cap, and the rollback drops only what
-CF4 created. Skipped unless `FINANCE_PLAN_PG_TEST_DSN` points at a throw-away database (never a real one). No CI job provides a database: NOT repeated in CI."""
+CF4 created. Skipped unless `FINANCE_PLAN_PG_TEST_DSN` points at a throw-away database (never a real one). CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from pathlib import Path

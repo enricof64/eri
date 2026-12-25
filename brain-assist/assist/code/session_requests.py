@@ -58,7 +58,7 @@ async def request_pr(p: Principal, r: Dict[str, Any], finish: Dict[str, Any]) ->
     res = await approvals.create_custom(
         p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "pr", branch,
         t("label_pr", branch=branch), payload,
-        t("approval_pr_title", assistant=assistant()),
+        t("approval_pr_title", assistant=assistant(r.get("owner"))),
         t("approval_pr_body", branch=branch, repo=where, title=r.get("title") or ""),
         "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
@@ -95,7 +95,7 @@ async def request_publish(p: Principal, r: Dict[str, Any], finish: Dict[str, Any
         t("label_publish", repo=where),
         {"session_id": r["id"], "action": "publish", "finish": {**finish, "action": "publish"},
          "target": {"connection_id": cid, "owner": owner, "repo": name, "private": private}},
-        t("approval_publish_title", assistant=assistant(), provider=conn["provider"]),
+        t("approval_publish_title", assistant=assistant(r.get("owner")), provider=conn["provider"]),
         t("approval_publish_body", repo=where, visibility=t("private" if private else "public"),
           title=r.get("title") or ""),
         "eri-code", hold_for=p)
@@ -129,7 +129,7 @@ async def request_full_auto(p: Principal, r: Dict[str, Any]) -> Dict[str, Any]:
         p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "full_auto",
         r.get("title") or "", t("label_full_auto", title=r.get("title") or ""),
         {"session_id": r["id"], "action": "full_auto", "by": spaces.person(p)},
-        t("approval_full_auto_title", assistant=assistant()),
+        t("approval_full_auto_title", assistant=assistant(r.get("owner"))),
         t("approval_full_auto_body", title=r.get("title") or ""),
         "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
@@ -157,7 +157,7 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
         p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "host_access",
         project, t("label_host_access", title=r.get("title") or ""),
         {"session_id": r["id"], "action": "host_access", "by": person, "reason": reason, **work},
-        t("approval_host_access_title", assistant=assistant()),
+        t("approval_host_access_title", assistant=assistant(r.get("owner"))),
         t("approval_host_access_body", title=r.get("title") or "",
           reason=reason or t("host_access_default_reason")),
         "eri-code", hold_for=p)
@@ -210,7 +210,7 @@ async def request_merge(p: Principal, r: Dict[str, Any], method: Optional[str]) 
         {"session_id": r["id"], "action": "merge", "method": method or "",
          "expected_sha": pr.get("head_sha") or "", "number": pr.get("number") or "",
          "by": person or ""},
-        t("approval_merge_title", assistant=assistant(), number=pr.get("number") or ""),
+        t("approval_merge_title", assistant=assistant(r.get("owner")), number=pr.get("number") or ""),
         t("approval_merge_body", title=pr.get("title") or "", branch=f"{pr.get('head') or '?'} → {pr.get('base') or '?'}",
           checks=f"{st.get('ci', {}).get('passed') or 0}/{st.get('ci', {}).get('total') or 0}",
           files=pr.get("changed_files") or 0),

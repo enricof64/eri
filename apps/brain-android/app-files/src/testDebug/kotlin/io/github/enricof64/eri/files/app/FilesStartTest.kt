@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 
 /** "No profile" never lands in the demo: the demo is only what a person chose. */
 class FilesStartTest {
-    private val ok = Profile(id = "a", name = "Enrico", serverUrl = "https://assist.example.test")
+    private val ok = Profile(id = "a", name = "Alex", serverUrl = "https://assist.example.test")
     private val blank = Profile(id = "b", name = "Empty", serverUrl = "")
 
     @Test fun firstRunWithNoProfileIsTheSignInScreen() = assertEquals(Start.SIGN_IN, FilesStart.route(false, false, null))

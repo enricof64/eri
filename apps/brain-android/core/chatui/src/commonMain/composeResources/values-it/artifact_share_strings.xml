@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artifact_share_link">Condividi con link</string>
+    <string name="artifact_share_title">Condividi con link</string>
+    <string name="artifact_share_saved_in">Una copia viene salvata nei tuoi ERI Files, cartella “%1$s”, e condivisa da lì.</string>
+    <string name="artifact_share_version">Versione %1$d</string>
+    <string name="artifact_share_expires">Scade dopo: %1$s</string>
+    <plurals name="artifact_share_days">
+        <item quantity="one">%1$d giorno</item>
+        <item quantity="many">%1$d di giorni</item>
+        <item quantity="other">%1$d giorni</item>
+    </plurals>
+    <plurals name="artifact_share_days_left">
+        <item quantity="one">%1$d giorno rimasto</item>
+        <item quantity="many">%1$d di giorni rimasti</item>
+        <item quantity="other">%1$d giorni rimasti</item>
+    </plurals>
+    <string name="artifact_share_password_own">Scelgo io la password</string>
+    <string name="artifact_share_password_generated">Una password robusta viene creata per te e mostrata una volta sola, dopo la creazione del link.</string>
+    <string name="artifact_share_password_label">Password (almeno %1$d caratteri)</string>
+    <string name="artifact_share_limit">Limite di download (facoltativo)</string>
+    <string name="artifact_share_create">Crea link</string>
+    <string name="artifact_share_ready">Link pronto</string>
+    <string name="artifact_share_copy_link">Copia link</string>
+    <string name="artifact_share_copy_password">Copia password</string>
+    <string name="artifact_share_password_once">Password. Viene mostrata solo ora: copiala prima di chiudere.</string>
+    <string name="artifact_share_saved_as">Salvato come %1$s</string>
+    <string name="artifact_share_no_pdf">La versione PDF non si è potuta creare: il link contiene solo il Markdown.</string>
+    <string name="artifact_share_existing">Link di questo artifact</string>
+    <string name="artifact_share_revoke">Revoca</string>
+    <string name="artifact_share_downloads">%1$d di %2$d download</string>
+    <string name="artifact_share_close">Chiudi</string>
+    <string name="artifact_share_err_generic">Non è stato possibile creare il link. Riprova.</string>
+    <string name="artifact_share_err_scan_unavailable">La scansione antivirus non è disponibile ora, quindi nessun link è stato creato. Riprova più tardi.</string>
+    <string name="artifact_share_err_unscanned">Il file è troppo grande per la scansione antivirus, quindi nessun link è stato creato.</string>
+    <string name="artifact_share_err_blocked">La scansione antivirus ha rifiutato il file, quindi nessun link è stato creato.</string>
+    <string name="artifact_share_err_quota">Hai raggiunto il limite di link attivi: revocane uno o aspetta che scada.</string>
+    <string name="artifact_share_err_too_large">È più grande del limite per un link.</string>
+    <string name="artifact_share_err_disabled">I link pubblici sono spenti su questo server.</string>
+    <string name="artifact_share_err_not_allowed">Non puoi creare link pubblici.</string>
+    <string name="artifact_share_err_not_configured">I link pubblici non sono configurati su questo server.</string>
+    <string name="artifact_share_err_days">Scegli tra 1 e 90 giorni.</string>
+    <string name="artifact_share_err_password">Usa almeno 12 caratteri per la password.</string>
+    <string name="artifact_share_err_ephemeral">Una chat temporanea non conserva nulla, quindi non si può condividere con un link.</string>
+    <string name="artifact_share_err_not_shareable">Questo tipo di artifact non si può condividere con un link.</string>
+    <string name="artifact_share_err_no_space">Il server non ha abbastanza spazio libero ora.</string>
+    <string name="artifact_share_err_no_personal_space">Non hai uno spazio personale in ERI Files dove salvare il file.</string>
+    <string name="artifact_share_err_name_taken">Troppi file con questo nome nella cartella: rinominane o eliminane qualcuno.</string>
+    <string name="artifact_share_err_unreachable">ERI Files non ha risposto. Riprova.</string>
+    <string name="artifact_share_err_downloads">Il limite di download deve essere un numero intero da 1.</string>
+    <string name="artifact_share_err_empty">Non c'è nulla da condividere in questa versione.</string>
+</resources>

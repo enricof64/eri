@@ -62,11 +62,11 @@ class FilesAccountTest {
 
     @Test fun theMenuOffersSettingsAboutAndSignOutAndSignOutAsks() {
         var out = 0
-        val account = FilesAccount("Enrico", "assist.example.test", "EF", listOf(FilesProfileEntry("p1", "Enrico", "assist.example.test", "EF", true)), onSignOut = { out++ }, version = "1.2.3")
+        val account = FilesAccount("Alex", "assist.example.test", "EF", listOf(FilesProfileEntry("p1", "Alex", "assist.example.test", "EF", true)), onSignOut = { out++ }, version = "1.2.3")
         rule.setContent { BrainTheme { FilesRoot(env(false, account = account)) } }
         waitText("alice")
         menu()
-        waitText("Enrico")
+        waitText("Alex")
         rule.onNodeWithText("Settings").assertIsDisplayed()
         rule.onNodeWithText("About").performClick()
         waitText("ERI Files 1.2.3")
@@ -81,11 +81,11 @@ class FilesAccountTest {
 
     @Test fun theOtherProfilesCanBeSwitchedTo() {
         var picked: String? = null
-        val account = FilesAccount("Enrico", "a.example", "EF", listOf(FilesProfileEntry("p1", "Enrico", "a.example", "EF", true), FilesProfileEntry("p2", "Chiara", "b.example", "CH", false)), onSwitch = { picked = it })
+        val account = FilesAccount("Alex", "a.example", "EF", listOf(FilesProfileEntry("p1", "Alex", "a.example", "EF", true), FilesProfileEntry("p2", "Carol", "b.example", "CH", false)), onSwitch = { picked = it })
         rule.setContent { BrainTheme { FilesRoot(env(false, account = account)) } }
         waitText("alice")
         menu()
-        rule.onNodeWithText("Chiara").performClick()
+        rule.onNodeWithText("Carol").performClick()
         assertEquals("p2", picked)
     }
 

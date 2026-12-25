@@ -12,6 +12,7 @@ provider. Pick one with `WEB_SEARCH_PROVIDER` in `brain-assist.env` and restart
 | `brave` | `BRAVE_API_KEY` | yes | Brave Search API |
 | `tavily` | `TAVILY_API_KEY` | yes | Tavily API |
 | `exa` | `EXA_API_KEY` | yes | Exa API |
+| `eri-search` | `ERI_SEARCH_URL` (+ `ERI_SEARCH_TOKEN` unless its network is allow-listed) | no | the [ERI Search gateway](../operate/eri-search.md), which applies the provider chain, caps and cache itself. Off unless named here |
 
 Unset keeps the old rule: SearXNG when `SEARXNG_URL` is set, otherwise search is off. An unknown
 name turns web search off (Settings → Features shows it as missing); a typo never falls back to another engine.
@@ -64,6 +65,13 @@ number is never sent to a hosted provider.
 
 Adding a provider: one entry in `_PROVIDERS`, one `_<name>` function mapping its answer to
 `title / url / content`, and the mocked-HTTP tests in `brain-assist/tests/test_websearch_providers.py`.
+
+## Chain with budgets
+
+For several hosted providers with a monthly budget each, and SearXNG as the last resort, use
+`WEB_SEARCH_CHAIN=brave,tavily,exa,searxng` with `WEB_SEARCH_CAPS=brave:1000,tavily:900,exa:900` (check your provider
+dashboard for the allowance of your plan). Details and an example:
+[configuration](../operate/configuration.md#web-search-chain), SPEC §931.
 
 ## Fallback provider
 

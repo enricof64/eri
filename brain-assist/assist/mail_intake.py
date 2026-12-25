@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Protocol, Tuple
 from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
+from .speaker import speaker_name
 from .untrusted import wrap_untrusted
 from . import instance as _inst
 
@@ -47,8 +48,8 @@ _SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9.\-=^]{0,19}$")
 _CCY = re.compile(r"^[A-Z]{3}$")
 
 TEXTS: Dict[str, Dict[str, str]] = {
-    "sig": {"en": "—\nERI, AI assistant — automated reply", "it": "—\nERI, assistente AI — risposta automatica",
-            "fr": "—\nERI, assistante IA — réponse automatique"},
+    "sig": {"en": "—\n{assistant}, AI assistant — automated reply", "it": "—\n{assistant}, assistente AI — risposta automatica",
+            "fr": "—\n{assistant}, assistante IA — réponse automatique"},
     "filed": {"en": "Filed in Paperless: {names}.", "it": "Archiviato in Paperless: {names}.",
               "fr": "Classé dans Paperless : {names}."},
     "processing": {"en": "Sent to Paperless, still being processed: {names}.", "it": "Inviato a Paperless, ancora in elaborazione: {names}.",
@@ -643,7 +644,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
     subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
     try:
-        m = himalaya.build_message(acc, [sender], subj, text + "\n\n" + tx("sig", lang),
+        m = himalaya.build_message(acc, [sender], subj, text + "\n\n" + tx("sig", lang, assistant=speaker_name(person)),
                                    in_reply_to=h.get("message-id", "")[:300], references=h.get("references", "")[:600], auto_reply=True)
         await (sinks.get("send") or himalaya.send_raw)(acc, m, autoreply_job=True)
         item["replied"], item["reply_text"] = True, text

@@ -88,7 +88,7 @@ def _expand(out: List[Dict[str, Any]], base: Dict[str, Any], w: Tuple[date, date
             break
         if wb >= today:
             mid = wa + timedelta(days=(wb - wa).days // 2)
-            out.append({**base, "mid": max(mid, today)})
+            out.append({**base, "lo": max(wa, today), "mid": max(mid, today)})
             if len(out) > MAX_OCCURRENCES:
                 raise ValueError(f"more than {MAX_OCCURRENCES} occurrences")
         if not every:
@@ -96,12 +96,12 @@ def _expand(out: List[Dict[str, Any]], base: Dict[str, Any], w: Tuple[date, date
         k += 1
 
 
-def compile_(p: Mapping[str, Any]) -> Dict[str, Any]:
+def compile_(p: Mapping[str, Any], max_horizon: int = MAX_HORIZON) -> Dict[str, Any]:
     allowed = {"today", "horizon_days", "seed", "paths", "start_balance_cents", "buffer_cents", "items", "variable", "pools", "transfers", "period_days"}
     if set(p) - allowed:
         raise ValueError("unknown fields: " + ", ".join(sorted(set(p) - allowed))[:100])
     today = _date(p.get("today"), "today")
-    horizon = _int(p.get("horizon_days"), "horizon_days", 1, MAX_HORIZON)
+    horizon = _int(p.get("horizon_days"), "horizon_days", 1, max_horizon)
     seed = _int(p.get("seed", 0), "seed", 0, 2 ** 64 - 1)
     paths = _int(p.get("paths", 2000), "paths", 0, MAX_PATHS)
     items, transfers, pools_in = list(p.get("items") or ()), list(p.get("transfers") or ()), list(p.get("pools") or ())
@@ -148,7 +148,7 @@ def compile_(p: Mapping[str, Any]) -> Dict[str, Any]:
         low, exp, high = (_money(it.get(k), f"{at}.{k}") for k in ("low_cents", "expected_cents", "high_cents"))
         if not low <= exp <= high:
             raise ValueError(f"{at}: low_cents <= expected_cents <= high_cents")
-        base = {"pool": pool_of(it.get("pool"), f"{at}.pool"), "to": None, "exp": exp, "p": _prob(it.get("p", 1.0), at), "sign": 1 if kind == "income" else -1}
+        base = {"item": i, "pool": pool_of(it.get("pool"), f"{at}.pool"), "to": None, "exp": exp, "p": _prob(it.get("p", 1.0), at), "sign": 1 if kind == "income" else -1}
         _expand(occs, base, _window(it.get("window"), at), it.get("repeat"), today, last, at)
     tseen = set()
     for i, t in enumerate(transfers):
@@ -156,7 +156,7 @@ def compile_(p: Mapping[str, Any]) -> Dict[str, Any]:
         if not t.get("id") or t["id"] in tseen:
             raise ValueError(f"{at}.id: every transfer has its own id")
         tseen.add(t["id"])
-        base = {"pool": pool_of(t.get("from"), f"{at}.from") if t.get("from") is not None else _bad(f"{at}.from"), "to": pool_of(t.get("to"), f"{at}.to") if t.get("to") is not None else _bad(f"{at}.to"),
+        base = {"item": None, "pool": pool_of(t.get("from"), f"{at}.from") if t.get("from") is not None else _bad(f"{at}.from"), "to": pool_of(t.get("to"), f"{at}.to") if t.get("to") is not None else _bad(f"{at}.to"),
                 "exp": _money(t.get("expected_cents"), f"{at}.expected_cents"), "p": _prob(t.get("p", 1.0), at), "sign": 0}
         _expand(occs, base, _window(t.get("window"), at), t.get("repeat"), today, last, at)
     if paths * (horizon + 1) * len(pools) > MAX_CELLS:

@@ -40,7 +40,8 @@ object FinanceDemoBudgetJson {
 {"id":"e1","name":"Groceries","kind":"flexible","target":500.0,"carried_in":0.0,"spent":412.5,"available":87.5,"pace":0.12,"projected":560.0,"remaining_ratio":0.175},
 {"id":"e2","name":"Eating out","kind":"flexible","target":150.0,"carried_in":20.0,"spent":96.0,"available":74.0,"pace":-0.08,"projected":140.0,"remaining_ratio":0.435},
 {"id":"e3","name":"Rent","kind":"fixed","target":900.0,"carried_in":0.0,"spent":900.0,"available":0.0,"pace":0.0,"projected":900.0,"remaining_ratio":0.0}],
-"basis":["spent = net outflows of the limit's categories","available = target + carried in - spent"]}"""
+"basis":["spent = net outflows of the limit's categories","available = target + carried in - spent"],
+"spendable":{"spendable_month_cents":60000,"allocated_flexible_cents":65000,"remainder_cents":-5000,"source":"cashflow","estimate":true}}"""
 
     val bodies: Map<String, String> = mapOf(
         "household/split" to SPLIT, "assets" to ASSETS, "liabilities" to LIABILITIES, "envelopes" to ENVELOPES,

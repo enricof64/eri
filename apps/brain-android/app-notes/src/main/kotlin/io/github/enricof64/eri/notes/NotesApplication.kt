@@ -44,7 +44,7 @@ class NotesContainer(private val context: Context) {
     val http = brainHttpClient(observer = session::observe)
     val repository = BrainRepository(profiles, http)
     /** Change token, log out, switch/remove profiles (core:network, shared with ERI Chat). */
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val accounts = AccountManager(profiles, repository::verify, session, revokeToken = { server, token -> repository.authApi().logout(server, token) }) { server, code -> repository.redeemPairing(server, code).token }
     private val notesDir = File(context.noBackupFilesDir, "notes")
     private val kept = KeptNotes(notesDir)
 

@@ -255,3 +255,71 @@ def test_adopt_is_a_card_first_and_runs_as_its_owner(client, fake, world):
     assert seen[-1]["path"].endswith("/connections/sess-1/adopt") and seen[-1]["user"] == "alice"
     assert client.post("/v1/finance/view/connections/x;y/adopt", json={}, headers=A).status_code in (404, 422)
     assert client.post("/v1/finance/view/connections/sess-1/adopt", json={"who": "bob"}, headers=A).status_code == 422
+
+
+# ── the Connections page: sync now (dry run first) and remove a connection ───────────────────────────────────────────
+
+def _route(fake, seen, key, answer):
+    fake.routes[key] = lambda req: (seen.append({"path": req.url.path, "user": req.headers.get("x-brain-user"), "body": req.content})
+                                    or httpx.Response(200, json=answer))
+
+
+def test_connections_is_a_read_the_view_forwards(client, fake, world):
+    seen, _ = world
+    _route(fake, seen, "GET finance/app/view/v1/native/connections", {"connections": [{"ref": "a" * 12, "bank": "Example Bank"}]})
+    r = client.get("/v1/finance/view/native/connections", headers=A)
+    assert r.status_code == 200 and r.json()["connections"][0]["bank"] == "Example Bank" and seen[-1]["user"] == "alice"
+    assert client.get("/v1/finance/view/native/connections/remove", headers=A).status_code == 404       # nothing else under that name
+
+
+def test_sync_with_calls_left_is_a_card_that_says_how_many_and_runs_as_its_owner(client, fake, world):
+    seen, _ = world
+    _route(fake, seen, "POST finance/app/view/v1/native/sync/check", {"planned_calls": 2, "scope": "the whole «Example Bank» connection"})
+    _route(fake, seen, "POST finance/app/view/v1/native/sync", {"inserted": 3, "calls": 2, "deferred": [], "expired": [], "errors": []})
+    r = client.post("/v1/finance/view/sync", json={"account": "acc-1"}, headers=A)
+    assert r.status_code == 202 and r.json()["status"] == "approval_pending"
+    assert [s["path"].rsplit("/", 1)[-1] for s in seen] == ["check"]                       # the dry run only: no bank call yet
+    c = cards[0]
+    assert "2 request(s)" in c["body"] and "Example Bank" in c["body"]
+    assert json.loads(c["payload"]) == {"op": "sync_connection", "owner": "alice", "account": "acc-1"}
+    ok, title, text = run(finance_writes.execute_approved({**c, "owner": "alice"}))
+    assert ok and title == "Synced: Sync bank now" and "3 new movement(s), 2 bank request(s)" in text
+    assert seen[-1]["path"].endswith("/native/sync") and seen[-1]["user"] == "alice" and json.loads(seen[-1]["body"]) == {"account": "acc-1"}
+
+
+def test_sync_with_no_call_left_is_refused_honestly_and_asks_no_approval(client, fake, world):
+    seen, _ = world
+    _route(fake, seen, "POST finance/app/view/v1/native/sync/check", {"planned_calls": 0, "deferred": [
+        {"where": "Example Bank", "code": "daily_budget", "message": "today's bank call allowance for this account is used up", "next_allowed": "2026-10-13 00:00 UTC"}]})
+    r = client.post("/v1/finance/view/sync", json={}, headers=A)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "finance.sync_deferred"
+    assert "no bank call was made" in r.json()["error"]["message"] and "allowance" in r.json()["error"]["message"] and "2026-10-13" in r.json()["error"]["message"]
+    assert not cards and len(seen) == 1
+    assert client.post("/v1/finance/view/sync", json={"account": "a b"}, headers=A).status_code == 422
+    assert client.post("/v1/finance/view/sync", json={"owner": "bob"}, headers=A).status_code == 422
+
+
+def test_remove_is_a_card_naming_the_bank_and_runs_as_its_owner(client, fake, world):
+    seen, _ = world
+    ref = "0123456789ab"
+    _route(fake, seen, "GET finance/app/view/v1/native/connections", {"connections": [{"ref": ref, "bank": "Example <Bank>"}]})
+    _route(fake, seen, "POST finance/app/view/v1/native/connections/remove", {"removed": True, "accounts_kept": 2})
+    assert client.post("/v1/finance/view/connections/remove", json={"ref": "ffffffffffff"}, headers=A).status_code == 404
+    assert client.post("/v1/finance/view/connections/remove", json={"ref": "sess-1"}, headers=A).status_code == 422
+    assert not cards
+    r = client.post("/v1/finance/view/connections/remove", json={"ref": ref}, headers=A)
+    assert r.status_code == 202 and not any(s["path"].endswith("/remove") for s in seen)    # a card; nothing removed yet
+    c = cards[0]
+    assert c["title"] == "Remove the connection to «Example <Bank>»?" and "stay" in c["body"] and "revoke" in c["body"]
+    assert json.loads(c["payload"]) == {"op": "remove_connection", "owner": "alice", "ref": ref}
+    ok, title, text = run(finance_writes.execute_approved({**c, "owner": "alice"}))
+    assert ok and title.startswith("Removed") and "2 account(s)" in text
+    assert seen[-1]["path"].endswith("/connections/remove") and json.loads(seen[-1]["body"]) == {"ref": ref}
+    bad = {**c, "owner": "bob"}                                                              # a card of alice's run for somebody else does nothing
+    assert run(finance_writes.execute_approved(bad))[0] is False
+
+
+def test_the_new_writes_are_off_with_the_flag(client, world, monkeypatch):
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "0")
+    assert client.post("/v1/finance/view/sync", json={}, headers=A).status_code == 404
+    assert client.post("/v1/finance/view/connections/remove", json={"ref": "0123456789ab"}, headers=A).status_code == 404

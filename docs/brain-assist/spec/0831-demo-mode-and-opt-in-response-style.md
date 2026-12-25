@@ -36,8 +36,10 @@ becomes **opt-in**, chosen per person in the first-run flow and in Settings; who
   deactivates the three accounts (`DELETE /v1/users/{id}`). **There is no cascade that hard-deletes a person**: the
   user registry only deactivates (its docstring says hard deletion is a manual database operation), so deactivated
   `demo-*` rows remain and a later `--demo` re-activates them.
-- **Not seeded, on purpose:** contacts, tasks and calendar events. They live in separate backends (Monica, a CalDAV
-  server) that the core install does not have; seeding them would need accounts and tokens on those systems.
+- **Extended 2026-12-24:** the seeder also writes tasks, contacts (with notes, interactions and birthday reminders), a
+  calendar, notes, chats and about 320 mail messages, module by module (each skipped with its reason when the backend is
+  absent), from the pure generator `scripts/demo_world.py`; Files and Finance have their own loaders. See
+  `docs/dev/demo-server.md`.
 - A public demo instance (App Store / Play review) is documented in `docs/dev/demo-server.md`; nothing is created
   on a production server by this section.
 

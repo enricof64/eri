@@ -42,7 +42,9 @@ async def _request(ctx: ToolContext, ops: Tuple[str, ...], label: str, a: Dict[s
         msg = _text(getattr(e, "message", ""), 200)
         return NOT_ON if getattr(e, "status", 0) == 404 or e.code == "finance.not_found" else f"Not done: {msg or 'the request is not valid'}."
     frozen = dict(prep.get("args") or {})
-    frozen["rev"] = str(prep.get("rev") or "")
+    if not str(prep.get("rev") or "").strip():                       # a write without the revision of its prepare is refused by the service: no card for it
+        return "Not done: the service gave no revision to freeze, so nothing was asked of the person."
+    frozen["rev"] = str(prep.get("rev"))
     preview = _text(prep.get("preview"), 600)
     return await _ask(ctx, who, op, label, op + "|" + str(sorted(frozen.items()))[:90], frozen, f"{label}?", preview)
 

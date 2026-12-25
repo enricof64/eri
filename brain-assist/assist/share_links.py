@@ -79,6 +79,23 @@ def configured() -> bool:
     return bool(base_url() and _user() and _password())
 
 
+def provider() -> str:
+    """Who makes the public links: `external` (default: the external share service of this module) or `eri` (ERI Share, through
+    the Files server: `share_eri.py`). Anything else is `external`, so an unset or mistyped value changes nothing."""
+    v = (os.getenv("SHARE_PROVIDER") or "").strip().lower()
+    if v and v not in ("eri", "external"):
+        log.warning("SHARE_PROVIDER=%r is not eri or external: using external", v[:20])
+    return "eri" if v == "eri" else "external"
+
+
+def available() -> bool:
+    """Is the selected provider set up? (The tools are offered only then.)"""
+    if provider() == "eri":
+        from . import share_eri
+        return share_eri.configured()
+    return configured()
+
+
 @dataclass(frozen=True)
 class Account:
     """The Pingvin account a share is made with. `key` names the token cache entry (never the password)."""

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.MailOp
+import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.ThreadMessage
 import io.github.enricof64.eri.mail.ThreadState
 import io.github.enricof64.eri.mailui.resources.*
@@ -60,7 +61,7 @@ internal fun ThreadScreen(env: MailAppEnv, t: ThreadState, inbox: InboxState, c:
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
             Column(Modifier.weight(1f)) {
-                Text(item.subject.ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3)
             }
             if (writable) {

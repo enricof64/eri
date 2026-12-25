@@ -955,8 +955,8 @@ CONTINUES = ("[This message continues the conversation above: read it in the lig
 
 
 # SPEC §117: the line of a consulted agent's sub-turn (ERI asks, not the person).
-CONSULTED = ("[ERI, the main assistant, is consulting you on behalf of the user, who does not see "
-             "this exchange: answer ERI's question completely in this one reply, with the facts, "
+CONSULTED = ("[The main assistant is consulting you on behalf of the user, who does not see "
+             "this exchange: answer its question completely in this one reply, with the facts, "
              "figures and dates you found and where they come from. Do not ask questions and do not "
              "use artifacts, question cards, timers, follow-ups or work plans (they are refused); "
              "if something essential is missing, say exactly what.]")
