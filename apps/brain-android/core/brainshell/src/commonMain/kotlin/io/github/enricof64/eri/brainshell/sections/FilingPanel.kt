@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.shared.filing.FilingCard
 import io.github.enricof64.eri.shared.filing.FilingFolder
 import io.github.enricof64.eri.shared.filing.FilingStep
@@ -67,7 +68,7 @@ fun FilingPanel(controller: FilingController, modifier: Modifier = Modifier) {
         stringResource(Res.string.filing_title), Icons.Rounded.FolderOpen, BrainTheme.colors.aqua,
         modifier.padding(horizontal = Space.margin, vertical = Space.xs), onClick = { open = true },
         trailing = { Pill(waiting.toString()) },
-    ) { Text(stringResource(Res.string.filing_blurb), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    ) { Text(stringResource(Res.string.filing_blurb, assistantLabel()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (open) FilingDialog(controller, onClose = { open = false })
 }
 
@@ -166,7 +167,7 @@ private fun StepBody(controller: FilingController, ui: FilingUi, step: FilingSte
             "group" -> stringResource(Res.string.filing_step_group, step.items.size)
             "backlog" -> stringResource(Res.string.filing_step_backlog)
             "rule" -> stringResource(Res.string.filing_step_rule, step.docType, step.domain.ifBlank { step.correspondent })
-            "audit" -> stringResource(Res.string.filing_step_audit)
+            "audit" -> stringResource(Res.string.filing_step_audit, assistantLabel())
             else -> stringResource(Res.string.filing_step_unknown)
         },
         style = MaterialTheme.typography.titleSmall,

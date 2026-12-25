@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="filing_title">To tidy</string>
-    <string name="filing_blurb">ERI suggests where new files belong. Nothing moves until you say yes.</string>
+    <string name="filing_blurb">%1$s suggests where new files belong. Nothing moves until you say yes.</string>
     <string name="filing_session">Weekly tidy-up</string>
     <string name="filing_close">Close</string>
     <string name="filing_no_cards">Nothing is waiting for you.</string>
@@ -24,7 +24,7 @@
     <string name="filing_step_group">Put these %1$d files here?</string>
     <string name="filing_step_backlog">Move this whole folder here?</string>
     <string name="filing_step_rule">From now on, always put %1$s from %2$s here?</string>
-    <string name="filing_step_audit">ERI found a few things out of place. Fix them?</string>
+    <string name="filing_step_audit">%1$s found a few things out of place. Fix them?</string>
     <string name="filing_step_unknown">This step needs a newer version of the app. Skip it for now.</string>
     <string name="filing_note_moved">Filed. You can undo it from the log.</string>
     <string name="filing_note_done">Done.</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="filing_title">Da sistemare</string>
-    <string name="filing_blurb">ERI suggerisce dove vanno i file nuovi. Non sposta nulla finché non dici di sì.</string>
+    <string name="filing_blurb">%1$s suggerisce dove vanno i file nuovi. Non sposta nulla finché non dici di sì.</string>
     <string name="filing_session">Sistemiamo (settimanale)</string>
     <string name="filing_close">Chiudi</string>
     <string name="filing_no_cards">Non c'è niente che aspetta te.</string>
@@ -24,7 +24,7 @@
     <string name="filing_step_group">Metto questi %1$d file qui?</string>
     <string name="filing_step_backlog">Sposto tutta questa cartella qui?</string>
     <string name="filing_step_rule">Da ora metto sempre qui %1$s da %2$s?</string>
-    <string name="filing_step_audit">ERI ha trovato qualche cosa fuori posto. Sistemo?</string>
+    <string name="filing_step_audit">%1$s ha trovato qualche cosa fuori posto. Sistemo?</string>
     <string name="filing_step_unknown">Questo passo richiede una versione più nuova dell'app. Per ora saltalo.</string>
     <string name="filing_note_moved">Archiviato. Puoi annullare dal registro.</string>
     <string name="filing_note_done">Fatto.</string>
