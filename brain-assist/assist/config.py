@@ -119,10 +119,17 @@ class Settings:
     # SPEC §931: providers tried in order when the primary gives nothing or fails; cap on their calls per month (0 = none).
     web_search_fallback: str = ""
     web_search_fallback_monthly_cap: int = 0
+    web_search_cache_ttl_s: int = 1800   # SPEC §931: identical searches reuse the answer; 0 = off
     web_search_caps: str = ""   # SPEC §931: `brave:1000,tavily:900`, calls per month per provider
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
     exa_api_key: str = field(default="", repr=False)
+    # ERI Search gateway (docs/operate/eri-search.md): used only when WEB_SEARCH_PROVIDER=eri-search (or it is named as a fallback).
+    # The URL is where it listens; the token is optional (not needed when this container's network is in the gateway's allow-list).
+    eri_search_url: str = ""
+    eri_search_token: str = field(default="", repr=False)
+    # Opens the gateway's admin API for the settings page (an administrator only). Empty = the page has nothing to show.
+    eri_search_admin_token: str = field(default="", repr=False)
     # Firecrawl self-hosted: used only for deliberate, multi-source research.
     # Empty disables the expensive extractor while ordinary web_search remains
     # available through SearXNG. Same rule: unset = off.
@@ -256,10 +263,14 @@ class Settings:
             web_search_provider=(e.get("WEB_SEARCH_PROVIDER") or "").strip().lower(),
             web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
             web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
+            web_search_cache_ttl_s=max(0, _int(e.get("WEB_SEARCH_CACHE_TTL_S"), 1800)),
             web_search_caps=(e.get("WEB_SEARCH_CAPS") or "").strip().lower(),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
             exa_api_key=(e.get("EXA_API_KEY") or "").strip(),
+            eri_search_url=(e.get("ERI_SEARCH_URL") or "").strip().rstrip("/"),
+            eri_search_token=(e.get("ERI_SEARCH_TOKEN") or "").strip(),
+            eri_search_admin_token=(e.get("ERI_SEARCH_ADMIN_TOKEN") or "").strip(),
             firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
             crawl4ai_url=(e.get("CRAWL4AI_URL") or "").strip().rstrip("/"),
             crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),

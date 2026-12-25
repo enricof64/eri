@@ -1422,3 +1422,385 @@ fn a_typo_in_over_limit_stops_the_server_rather_than_guess() {
     );
     assert!(r.is_err());
 }
+
+#[test]
+fn the_config_tells_a_client_what_the_server_will_accept() {
+    // off: the route does not exist, like the others
+    let s = start(&[]);
+    assert_eq!(
+        call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null).0,
+        404
+    );
+    // defaults: 7 days, at most 90, no limit anywhere, the scan on and over-limit files allowed (the harness switches the scan off)
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let (st, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(st, 200, "{c}");
+    assert_eq!(
+        (
+            c["min_days"].as_i64(),
+            c["default_days"].as_i64(),
+            c["max_days"].as_i64()
+        ),
+        (Some(1), Some(7), Some(90))
+    );
+    assert_eq!(
+        c["limits"],
+        json!({"max_bytes": null, "max_active": null, "quota_bytes": null})
+    );
+    assert_eq!(c["over_limit"], "allow_unscanned");
+    assert_eq!(c["usage"], json!({"active": 0, "bytes": 0}));
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    let (_, c) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(c["usage"]["active"], 1);
+    // a lowered ceiling, a person's own limits and the block policy are what the client reads
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_LIFE_DAYS", "5"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "3"),
+        ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            "{\"alice\":{\"max_mb\":2,\"max_active\":0}}",
+        ),
+    ]);
+    let (_, a) = call(&s, &s.alice, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        (a["max_days"].as_i64(), a["default_days"].as_i64()),
+        (Some(5), Some(5))
+    );
+    assert_eq!(a["over_limit"], "block");
+    assert_eq!(
+        a["limits"],
+        json!({"max_bytes": 2 * 1024 * 1024, "max_active": null, "quota_bytes": null})
+    );
+    let (_, b) = call(&s, &s.bob, "GET", "/v1/share-links/config", &Value::Null);
+    assert_eq!(
+        b["limits"]["max_active"], 3,
+        "another person has the instance values"
+    );
+    // never a secret, never a path or an address
+    let text = b.to_string();
+    for bad in ["token", "password", "http", "/"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
+    assert_eq!(
+        call(
+            &s,
+            "not-a-token",
+            "GET",
+            "/v1/share-links/config",
+            &Value::Null
+        )
+        .0,
+        401
+    );
+}
+
+#[test]
+fn the_administrator_changes_the_limits_without_a_restart() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "5"),
+    ]);
+    let (docs, _) = world(&s);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let cfg = |who: &str| call(&s, who, "GET", "/v1/share-links/config", &Value::Null).1;
+
+    // a person who is not the administrator can neither read nor write the settings
+    for m in ["GET", "PATCH", "DELETE"] {
+        let (st, _) = call(&s, &s.alice, m, "/v1/share-links/settings", &json!({}));
+        assert_eq!(st, 403, "{m}");
+    }
+    assert_eq!(
+        call(&s, "nope", "GET", "/v1/share-links/settings", &Value::Null).0,
+        401
+    );
+    let (st, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["stored"], json!({}));
+    assert_eq!(v["environment"]["max_active"], 5);
+    assert_eq!(v["ceilings"]["max_days"], 90);
+
+    // a change is read by the very next request
+    let (st, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_days": 10, "default_days": 2, "max_active": 1, "over_limit": "block"}),
+    );
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["effective"]["max_days"], 10);
+    assert_eq!(
+        v["environment"]["max_days"], 90,
+        "the environment is untouched"
+    );
+    let c = cfg(&s.alice);
+    assert_eq!(
+        (c["default_days"].as_i64(), c["max_days"].as_i64()),
+        (Some(2), Some(10))
+    );
+    assert_eq!(c["limits"]["max_active"], 1);
+    assert_eq!(c["over_limit"], "block");
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 11})).0, 400);
+    let (st, made) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 201, "{made}");
+    let ahead = made["expires"].as_i64().unwrap() - eri_files_core::time::now_secs();
+    assert!(
+        (2 * 86_400 - 120..=2 * 86_400).contains(&ahead),
+        "the stored default is what a link gets: {ahead}"
+    );
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (409, Some("quota")));
+
+    // refused: above a ceiling, the scan off, a typo, a default above the maximum; nothing is stored
+    for bad in [
+        json!({"max_days": 91}),
+        json!({"scan": false}),
+        json!({"max_dayz": 3}),
+        json!({"default_days": 11}),
+    ] {
+        let (st, _) = call(&s, &admin, "PATCH", "/v1/share-links/settings", &bad);
+        assert_eq!(st, 400, "{bad}");
+    }
+    let (_, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(v["stored"]["max_days"], 10);
+
+    // null gives the environment value back; DELETE gives everything back
+    let (_, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_active": null}),
+    );
+    assert_eq!(v["effective"]["max_active"], 5);
+    let (st, v) = call(
+        &s,
+        &admin,
+        "DELETE",
+        "/v1/share-links/settings",
+        &Value::Null,
+    );
+    assert_eq!((st, v["stored"].clone()), (200, json!({})));
+    assert_eq!(cfg(&s.alice)["max_days"], 90);
+}
+
+#[test]
+fn stored_settings_survive_a_restart_and_the_settings_routes_follow_the_feature_flag() {
+    let off = start(&[]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    off.store.add_device("root", "all", &admin).unwrap();
+    assert_eq!(
+        call(
+            &off,
+            &admin,
+            "GET",
+            "/v1/share-links/settings",
+            &Value::Null
+        )
+        .0,
+        404
+    );
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let (st, _) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_mb": 3, "quota_mb": 8}),
+    );
+    assert_eq!(st, 200);
+    // a second App over the same volume (a restart) reads the file
+    let again = eri_files_server::App::new(s.store.clone(), s.app.cfg.clone(), Default::default());
+    let eff = again.share_settings.effective(&again.cfg);
+    assert_eq!(
+        (eff.share_max_bytes, eff.share_quota_bytes),
+        (3 * 1024 * 1024, 8 * 1024 * 1024)
+    );
+    // the file is private to the server and outside the part the gateway mounts
+    let meta = s.store.meta_dir(&s.app.cfg.share_volume).unwrap();
+    let f = meta.join("share-settings.json");
+    assert!(f.exists() && !meta.join("shares").join("share-settings.json").exists());
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&f).unwrap().permissions().mode() & 0o077,
+        0
+    );
+}
+
+// ---- creation rate (G7) and the hold of a reported link (G8) ------------------------------------------------------------
+
+#[test]
+fn creating_links_in_a_loop_is_stopped_and_a_person_can_have_their_own_rate() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_RATE_PER_HOUR", "3"),
+    ]);
+    let (docs, _) = world(&s);
+    let mut ids_made = Vec::new();
+    for _ in 0..3 {
+        let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(st, 201);
+        ids_made.push(j["id"].as_str().unwrap().to_owned());
+    }
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (429, Some("rate_limited"))
+    );
+    // revoking does not give the allowance back: create-and-revoke in a loop is the loop being stopped
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{}", ids_made[0]),
+        &Value::Null,
+    );
+    assert_eq!(st, 200);
+    assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 429);
+    // a person's own value wins over the instance's, and 0 is "no limit" for them
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_RATE_PER_HOUR", "1"),
+        (
+            "ERI_FILES_SHARE_PERSON_LIMITS",
+            r#"{"alice":{"rate_per_hour":0}}"#,
+        ),
+    ]);
+    let (docs, _) = world(&s);
+    for _ in 0..5 {
+        assert_eq!(create(&s, &s.alice, &[docs], json!({})).0, 201);
+    }
+    // the setting is never silently ignored: a bad value stops the server
+    assert!(Config::from_source(&[("ERI_FILES_SHARE_RATE_PER_HOUR", "often")][..]).is_err());
+}
+
+#[test]
+fn a_reported_link_is_held_audited_notified_and_released_by_its_owner() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/n", l.local_addr().unwrap());
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_NOTIFY_URL", url.as_str()),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let one = |tok: &str| {
+        call(
+            &s,
+            tok,
+            "GET",
+            &format!("/v1/share-links/{id}"),
+            &Value::Null,
+        )
+        .1
+    };
+    assert_eq!(one(&s.alice)["held"], false);
+    let h = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 2048];
+        while !String::from_utf8_lossy(&buf).contains("share_reported") || !buf.ends_with(b"}") {
+            let n = c.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    // the gateway (untrusted) logs the report
+    let at = eri_files_core::time::now_secs();
+    std::fs::write(
+        s.dir.join("events").join(event::file_name(&id)),
+        event::Event {
+            ts: at,
+            kind: "report".into(),
+            n: None,
+            client: "203.0.113.0/24".into(),
+        }
+        .line(),
+    )
+    .unwrap();
+    let j = one(&s.alice);
+    assert_eq!(
+        (j["held"].clone(), j["reported_at"].clone()),
+        (json!(true), json!(at))
+    );
+    // the minute sweep records it once and tells the owner, without the id or the link
+    sharelinks::sweep(&s.app, at);
+    sharelinks::sweep(&s.app, at + 60);
+    let req = h.join().unwrap();
+    assert!(
+        req.contains("\"to\":\"alice\"") && req.contains("share_reported"),
+        "{req}"
+    );
+    assert!(!req.contains(&id), "the link itself never travels");
+    let reported = s
+        .store
+        .share_audit(&id)
+        .unwrap()
+        .iter()
+        .filter(|a| a.2 == "reported")
+        .count();
+    assert_eq!(reported, 1);
+
+    // only the owner (or a manager, or the administrator) releases; a stranger does not even learn the link exists
+    let (st, _) = call(
+        &s,
+        &s.carol,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!(st, 404);
+    assert_eq!(one(&s.alice)["held"], true);
+    // the release is a stamp inside the bundle, which the gateway reads
+    let rel = shares_dir(&s).join(&id).join("released");
+    assert!(!rel.exists());
+    let (st, j) = call(
+        &s,
+        &s.alice,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!((st, j["held"].clone()), (200, json!(false)));
+    let stamp = eri_share_core::hold::parse_stamp(&std::fs::read(&rel).unwrap()).unwrap();
+    assert!(!eri_share_core::hold::is_held(Some(at), Some(stamp)));
+    // the audit says who released
+    assert!(
+        s.store
+            .share_audit(&id)
+            .unwrap()
+            .iter()
+            .any(|a| a.1 == "alice" && a.2 == "released")
+    );
+    // a revoked link cannot be released
+    call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{id}"),
+        &Value::Null,
+    );
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "POST",
+        &format!("/v1/share-links/{id}/release"),
+        &Value::Null,
+    );
+    assert_eq!(st, 409);
+}

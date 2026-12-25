@@ -66,9 +66,13 @@ class SyncRegistry(private val file: File) {
 
 /** The command lines of `eri-sync` (pure: a test checks them without running anything). The token never appears in one. */
 object SyncCommands {
-    fun init(dir: String, url: String, space: String, tokenFile: String, device: String, adopt: Boolean, caFile: String? = null): List<String> =
+    /** [tokenFile] is read once; with [keychainAccount] instead, the token is not in a file at all: the engine reads that Keychain item. */
+    fun init(dir: String, url: String, space: String, tokenFile: String?, device: String, adopt: Boolean, caFile: String? = null, keychainAccount: String? = null): List<String> =
         buildList {
-            addAll(listOf("init", "--dir", dir, "--url", url, "--space", space, "--token-file", tokenFile, "--device", device))
+            addAll(listOf("init", "--dir", dir, "--url", url, "--space", space))
+            if (keychainAccount != null) addAll(listOf("--token-keychain-account", keychainAccount, "--token-keychain-service", KeychainSecretStore.SERVICE))
+            else addAll(listOf("--token-file", requireNotNull(tokenFile) { "a token file or a Keychain account" }))
+            addAll(listOf("--device", device))
             if (adopt) add("--adopt")
             if (!caFile.isNullOrBlank()) addAll(listOf("--ca-file", caFile))
         }
@@ -91,6 +95,9 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     /** The login items of the folders (a Mac with launchd); null elsewhere and in a scratch home. Set once, before the first [start]. */
     var launchAgents: LaunchAgents? = null
     private val agents get() = launchAgents
+
+    /** Where the device tokens of the folders are kept instead of their `.eri-sync/config.json` (the Keychain). Set once, before the first [start]. */
+    var secrets: SecretStore = NoSecretStore
 
     private val running = HashMap<String, Process>()
 
@@ -121,27 +128,33 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     fun stopAll() = synchronized(this) { running.keys.toList() }.forEach(::stop)
 
     /** Starts what should run: every registered folder. Call when the app opens and now and then. */
-    fun ensureRunning() = registry.load().forEach { start(it.dir) }
+    fun ensureRunning() = registry.load().forEach { moveTokenToSecrets(it.dir); start(it.dir) }
 
-    /** Sets a folder up (the token goes through a private temporary file, not the command line) and starts watching it. */
+    /** Sets a folder up (the token goes to the Keychain, or through a private temporary file, never the command line) and starts watching it. */
     fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String? = null): Result<Unit> = runCatching {
         val bin = binary() ?: error("eri-sync was not found")
+        check(!TransportPolicy.refusesPlainHttp(f.url)) { "a plain http:// address is only allowed for this machine: use https://" }
         // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on
         if (!refreshConfig(File(f.dir), f.url, f.space, token)) {
-            val tokenFile = File.createTempFile("eri-sync-token", null)
+            val account = accountFor(f.dir)
+            val inSecrets = secrets.put(account, token)
+            val tokenFile = if (inSecrets) null else File.createTempFile("eri-sync-token", null)
             try {
-                writePrivate(tokenFile, token)
-                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt, caFile))
+                tokenFile?.let { writePrivate(it, token) }
+                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile?.path, device, adopt, caFile, if (inSecrets) account else null))
                     .redirectErrorStream(true).start()
                 val out = p.inputStream.bufferedReader().readText()
-                check(p.waitFor() == 0) { out.trim().ifEmpty { "eri-sync init failed" } }
+                if (p.waitFor() != 0) { if (inSecrets) secrets.delete(account); error(out.trim().ifEmpty { "eri-sync init failed" }) }
             } finally {
-                tokenFile.delete()
+                tokenFile?.delete()
             }
         }
         registry.add(f)
         start(f.dir)
     }
+
+    /** The Keychain account of a folder's token: stable for the path, never the path itself. */
+    fun accountFor(dir: String) = "sync-" + java.security.MessageDigest.getInstance("SHA-256").digest(dir.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
 
     /** True when [dir] already holds the setup of this very space and address (its token is replaced); false = set it up. */
     private fun refreshConfig(dir: File, url: String, space: String, token: String): Boolean {
@@ -150,13 +163,45 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
         if (o["url"]?.jsonPrimitive?.contentOrNull != url || o["space"]?.jsonPrimitive?.contentOrNull != space) {
             error("${dir.path} is already kept in step with another space or address: remove .eri-sync there first")
         }
-        writePrivate(cfg, json.encodeToString(JsonObject.serializer(), JsonObject(o + ("token" to JsonPrimitive(token)))))
+        val account = accountFor(dir.path)
+        writePrivate(cfg, json.encodeToString(JsonObject.serializer(), withToken(o, token, account) ?: o))
         return true
+    }
+
+    /** [o] with the token in the Keychain (the file keeps only where to find it) when it can be, in the file when not. Null: nothing to change. */
+    private fun withToken(o: JsonObject, token: String, account: String): JsonObject? =
+        if (secrets.put(account, token)) {
+            JsonObject(o + ("token" to JsonPrimitive("")) + ("token_keychain" to JsonObject(mapOf("service" to JsonPrimitive(KeychainSecretStore.SERVICE), "account" to JsonPrimitive(account)))))
+        } else {
+            JsonObject((o - "token_keychain") + ("token" to JsonPrimitive(token)))
+        }
+
+    /**
+     * A folder set up by an earlier version holds its token in `.eri-sync/config.json`: move it to the Keychain. A login item runs a COPY of the
+     * engine, so it is replaced first by one that can read the Keychain. No Keychain, or a folder already moved: nothing happens.
+     */
+    fun moveTokenToSecrets(dir: String) {
+        if (secrets === NoSecretStore) return
+        val cfg = File(dir, ".eri-sync/config.json").takeIf { it.isFile } ?: return
+        val o = runCatching { json.parseToJsonElement(cfg.readText()).jsonObject }.getOrNull() ?: return
+        val token = o["token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (token.isEmpty()) return
+        // 1. the Keychain must take it (else the token stays where it is and nothing else is touched: no agent restart every 15 seconds)
+        val moved = withToken(o, token, accountFor(dir)) ?: return
+        if (!moved["token"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()) return
+        // 2. a login item runs a COPY of the engine: it gets one that reads the Keychain before the file stops holding the token
+        if (agents?.isInstalled(dir) == true) {
+            val bin = binary() ?: return
+            if (agents?.install(dir, bin)?.isSuccess != true) return
+        }
+        // 3. the file
+        writePrivate(cfg, json.encodeToString(JsonObject.serializer(), moved))
     }
 
     fun remove(dir: String) {
         stop(dir)
         agents?.remove(dir)
+        secrets.delete(accountFor(dir))
         registry.remove(dir) // the folder and its files stay exactly as they are
     }
 

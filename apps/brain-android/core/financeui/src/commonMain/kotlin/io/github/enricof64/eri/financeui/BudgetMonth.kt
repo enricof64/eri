@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enricof64.eri.finance.CashflowUi
 import io.github.enricof64.eri.finance.EnvelopesStatus
+import io.github.enricof64.eri.finance.MonthAllocation
+import io.github.enricof64.eri.finance.MonthReport
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.Spendable
 import io.github.enricof64.eri.finance.centsToUnits
@@ -41,9 +43,15 @@ internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Bool
                 GoalsDebtsCard(s, cur, style, editable, session)
             }
         }
+        // CF8: the editor takes the read-only card's place while its read answers; when that read is off the old card stays
+        val alloc = (ui.allocation as? FinanceLoad.Ready<MonthAllocation>)?.data
         val pool = (ui.envelopes as? FinanceLoad.Ready<EnvelopesStatus>)?.data
-        if (pool?.spendable != null) AllocationCard(pool, cur, style)
+        if (alloc != null) AllocationEditorCard(alloc, cur, style, editable, session)
+        else if (pool?.spendable != null) AllocationCard(pool, cur, style)
         if (!ui.recurring.isHidden() || !ui.occurrences.isHidden()) RegularityCard(ui)
+        if (!ui.report.isHidden()) {
+            LoadBox(ui.report, onRetry = session.cashflow::reload) { r: MonthReport -> ReportCard(r, cur, style, ui.reportMonths, session.cashflow::setReportMonths) }
+        }
         if (!ui.roles.isHidden()) {
             BrainCard(onClick = onRoles) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

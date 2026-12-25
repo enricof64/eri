@@ -22,8 +22,8 @@ a side service).
 | Weather, reading a web page | core | Open-Meteo (no key) |
 | Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja (`backend = vikunja`, per person) |
 | Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
-| Files: «save this to my cloud», project folders, indexing of your files | a file provider: a WebDAV server or a plain folder (Nextcloud is one WebDAV provider with extras) | `webdav` (generic), `nextcloud` and `local_folder` are available; real-server testing so far is Nextcloud and `rclone serve webdav` ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md), block B); ERI's own file system (ERI Files) comes later; attachments in chat work without any of it |
-| Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it | works without Nextcloud (SPEC §246) |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: a WebDAV server or a plain folder (Nextcloud is one WebDAV provider with extras) | `webdav` (generic), `nextcloud` and `local_folder` are available; real-server testing so far is Nextcloud and `rclone serve webdav` ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md), block B); ERI's own file system is [ERI Files](eri-files.md), and public links to its files are [ERI Share](eri-share.md); attachments in chat work without any of it |
+| Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it; or plain files in your own Files space ([Notes and wiki on Files](notes-and-wiki.md)) | works without Nextcloud (SPEC §246) |
 | Scanned documents | Paperless-ngx | — |
 | Photos | Immich | — |
 | Contacts | Monica | **today: Monica is the only CRM.** CardDAV is planned, not available yet (SPEC §784) |
@@ -33,7 +33,7 @@ a side service).
 | Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
 | Finance *(experimental)* | `finance` profile + Wealthfolio | — |
 | Health *(experimental)* | `health` profile + Open Wearables | — |
-| Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL` | — |
+| Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL`; how it picks a provider and reads a page: [ERI Search](eri-search.md) | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
 | Hand you a file as a card with Preview and Download (`send_file`): from Nextcloud, Paperless, the chat or an earlier document | Nextcloud/Paperless connected; the attachment gate for files from outside the chat | — |
 | Report a gap in its own tools to the coding side as a ticket (`ticket_report`, every agent, a few per day, nothing starts) | A project named by `AGENT_TICKET_PROJECT` (default `eri`) in a work space you can write tickets in | — |

@@ -67,6 +67,7 @@ from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
+from .notes_share import router as notes_share_router
 from .wiki import router as wiki_router
 from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
@@ -78,6 +79,7 @@ from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
 from .approval_policy_settings import router as approval_policy_router
 from .safety_settings import router as safety_router
+from .search_gateway_admin import router as search_gateway_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
 from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
@@ -391,6 +393,7 @@ app.include_router(desktops.router)       # ERI Desktop as a device: list/revoke
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
+app.include_router(notes_share_router)    # sharing one note on the files provider (SPEC 1001 N3); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
 app.include_router(wiki_router)           # the native wiki, proxied to eri-brain-api (SPEC §806)
 app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
@@ -411,6 +414,7 @@ app.include_router(project_memory_router)  # memory of a shared work project, th
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(_voice.live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
 app.include_router(approval_policy_router)   # the approval policy of ERI Code (before `/v1/app/settings/{…}`)
+app.include_router(search_gateway_router)   # ERI Search settings (administrator, off unless configured)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag

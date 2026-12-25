@@ -2865,6 +2865,42 @@
       "mailadmin": {
         "title": "Assistant mailboxes and mail switches",
         "intro": "Only the host's own mailboxes can be picked. Saving the list needs a typed confirmation."
+      },
+      "search": {
+        "title": "ERI Search",
+        "intro": "The web-search gateway: it picks a provider for each search, keeps each free tier under its cap and answers repeated searches from a cache. Changes apply after a restart of the gateway.",
+        "policy_label": "Order",
+        "policy": {
+          "api_first": "Hosted APIs first, self-hosted search last",
+          "free_first": "Self-hosted search first"
+        },
+        "daily": "Per day",
+        "monthly": "Per month",
+        "cost": "Cost per call",
+        "key_name": "Secret:",
+        "key_present": "present",
+        "key_missing": "missing",
+        "uncapped": "No cap is set, so this provider is not asked. Set a cap from your provider's dashboard.",
+        "ceiling": "Monthly spend ceiling",
+        "cache_entries": "Cached searches",
+        "secrets_note": "Keys are never shown or typed here: they are read by name from the server environment.",
+        "save": "Save",
+        "saved": "Saved. It applies after the gateway restarts.",
+        "clear_cache": "Empty the cache",
+        "cache_cleared": "Cache emptied.",
+        "restart_needed": "Saved changes are waiting for a restart.",
+        "restart": "Restart now",
+        "restarting": "Restarting the gateway.",
+        "invalid": "Check this field: {field}",
+        "error": "The gateway refused the request.",
+        "tokens": "Client tokens",
+        "tokens_note": "A token lets another service use the gateway. Its value is shown once, when you create it.",
+        "token_name": "Name (letters, digits, - and _)",
+        "token_add": "Create token",
+        "token_once": "Copy it now, it will not be shown again:",
+        "token_revoked": "revoked",
+        "token_calls": "{n} paid calls this month",
+        "revoke": "Revoke"
       }
     },
     "journal": {
@@ -11784,6 +11820,64 @@
         "note": "The monthly amounts are set in one place, the classic Budget view.",
         "open": "Open the classic views"
       },
+      "alloc": {
+        "title": "Allocation of the month",
+        "empty": "There are no flexible envelopes yet. Create them in the classic Budget view and they appear here.",
+        "no_pool": "Your spendable month cannot be worked out right now, so nothing is compared. You can still change the targets.",
+        "other_month": "Only the current month has a spendable month to compare with.",
+        "pool": "Spendable month {pool}, assigned {assigned}",
+        "over": "Your allocation is {amount} above your spendable month.",
+        "over_note": "Nothing was changed. Reserves, fixed bills, goals and debts are already taken out of it, so they are not touched.",
+        "reduce_preview": "Reducing in proportion would give:",
+        "becomes": "becomes",
+        "unfit": "Even at what is already spent it stays {amount} above your spendable month: edit by hand.",
+        "reduce": "Reduce in proportion",
+        "hand": "Edit by hand",
+        "target_for": "Target for {name}",
+        "spent": "spent",
+        "save": "Save the allocation",
+        "suggest": "Use the suggested split",
+        "suggest_note": "The suggestion is the median of your last three full months for each envelope. It only fills the fields: nothing is saved until you save.",
+        "suggest_note_scaled": "The suggestion is the median of your last three full months for each envelope, scaled down to fit your spendable month. It only fills the fields: nothing is saved until you save.",
+        "suggest_filled": "The suggested split is in the fields. Nothing is saved yet.",
+        "nothing": "Nothing to save: no target changed.",
+        "read_only": "Only the current month can be edited.",
+        "note": "This is the one place that sets the targets of a month. What is left over may stay unassigned."
+      },
+      "report": {
+        "title": "Monthly report",
+        "empty": "There are no movements to report yet.",
+        "window": "{n} months",
+        "window_label": "Months shown",
+        "best": "Best month",
+        "best_kept": "You kept {amount}, the most of the months shown.",
+        "no_best": "No best month yet: it needs a full month with movements.",
+        "chart": "Money in and money out, month by month",
+        "out": "Bills and spending",
+        "current": "in progress",
+        "partial": "partial",
+        "table": "The report as a table",
+        "caption": "Month by month: in, bills, spending, kept and the share of income that went to recurring bills",
+        "col": {
+          "month": "Month",
+          "in": "In",
+          "bills": "Bills",
+          "spending": "Spending",
+          "kept": "Kept",
+          "share": "Bills / in",
+          "amount": "Amount",
+          "part": "Share"
+        },
+        "uncategorised": "Uncategorised",
+        "other": "Other",
+        "donut": "Where the money went, by envelope",
+        "donut_center": "Went out",
+        "donut_table": "Where the money went, as a table",
+        "where": "Where the money went",
+        "set_aside": "This month you also set aside {amount} for your reserves. It is a plan and is not counted in what you kept.",
+        "partial_note": "A month in progress, or one your history does not cover entirely, is shown but never counts as the best month.",
+        "note": "Transfers between your own accounts are neither income nor spending. «Bills» are the payments of your active recurring items."
+      },
       "reg": {
         "title": "Regularity of recurring costs",
         "sub_one": "{count} active item, last 12 months",
@@ -12027,6 +12121,7 @@
       "views": "Smart views",
       "bulk": "Actions on the selection",
       "selected": "{n} selected",
+      "more_actions": "More actions",
       "clear": "Clear selection",
       "select_row": "Select this conversation",
       "unread": "Unread",
@@ -12162,7 +12257,25 @@
       },
       "sync": {
         "title": "Sync",
-        "reauth": "sign in again"
+        "reauth": "sign in again",
+        "group": "Sync",
+        "now": "Sync",
+        "now_title": "Fetch new mail now",
+        "running": "Syncing…",
+        "done": "Mail updated",
+        "updated": "Updated {when}",
+        "just_now": "just now",
+        "ago_minutes_one": "{count} min ago",
+        "ago_minutes_other": "{count} min ago",
+        "ago_hours_one": "{count} h ago",
+        "ago_hours_other": "{count} h ago",
+        "ago_days_one": "{count} day ago",
+        "ago_days_other": "{count} days ago",
+        "failed": "Sync failed. Nothing was lost: try again.",
+        "reauth_status": "Sign in again to sync this account.",
+        "pull": "Pull to sync",
+        "release": "Release to sync",
+        "index_progress": "Preparing search: {done} of {total}"
       },
       "health": {
         "reauth": "{name}: the provider no longer accepts the saved access. Reconnect the account.",
@@ -12197,7 +12310,8 @@
         "switch": "Switch",
         "selection": "On the selection",
         "filter": "Filter",
-        "only": "Only {name}"
+        "only": "Only {name}",
+        "action": "Action"
       },
       "keys": {
         "title": "Keyboard shortcuts",
@@ -12231,7 +12345,8 @@
         "compose": "Write",
         "search": "Search",
         "palette": "Command palette",
-        "help": "This sheet"
+        "help": "This sheet",
+        "sync": "Sync now"
       },
       "nav": {
         "label": "Mail sections",
@@ -12292,7 +12407,7 @@
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
-        "operator": "The server has not allowed changes to mail.",
+        "operator": "Changes to mail are not switched on.",
         "off": "Changes are switched off for this mailbox.",
         "soon": "Coming soon."
       },
@@ -12409,6 +12524,20 @@
         "resume": "Resume",
         "used": "{size} used on the server",
         "perms": "What ERI may do on this account",
+        "aud": {
+          "only_you": "Only you",
+          "chat_read": "ERI Chat: read",
+          "chat_read_write": "ERI Chat: read + propose replies",
+          "plus_agents": "+ {n} agents"
+        },
+        "aud_hint": "Who besides you may use this mailbox. The assistant never sends or changes mail by itself.",
+        "mode_note": {
+          "store_unavailable": "The mail store is not available on this server, so this mailbox is read live.",
+          "store_key_missing": "The mail store has no key file, so this mailbox is read live.",
+          "store_key_invalid": "The mail store key file is not the right one, so this mailbox is read live.",
+          "full_later": "The full copy is not available yet: this mailbox is read live."
+        },
+        "live_note": "This mailbox is read live from the provider: nothing is copied to your server.",
         "perm": {
           "organise": "Organise (archive, trash, star, read)",
           "send": "Send",
@@ -12443,6 +12572,7 @@
         "file_delete": "Delete this archive",
         "file_delete_confirm": "Delete the archive «{name}» from ERI? The file you imported is not touched."
       },
+      "thread_truncated": "Only the most recent messages of this conversation are shown.",
       "rule": {
         "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
         "account": "Mailbox",

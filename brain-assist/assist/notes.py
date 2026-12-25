@@ -43,7 +43,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Uplo
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import docstores, http, llm, notes_backend, notes_internal, notes_providers, notes_push, trash, untrusted
+from . import docstores, http, llm, notes_backend, notes_files, notes_internal, notes_providers, notes_push, trash, untrusted
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
@@ -82,6 +82,9 @@ async def _require(p: Principal, write: bool = False) -> Optional[NextcloudConf]
     b = await notes_backend.resolve(p)
     if b.kind == "nextcloud":
         return b.conf
+    if b.kind == "files":
+        notes_files.bind(p)                     # `notes_internal.call` is answered by the Files provider for the rest of this request
+        return None
     if b.kind == "internal":
         if write and b.read_only:
             raise ApiError(403, "notes.read_only", "you can read this space's notes, not change them")

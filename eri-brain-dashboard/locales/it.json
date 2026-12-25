@@ -2880,6 +2880,42 @@
       "mailadmin": {
         "title": "Caselle dell'assistente e interruttori della posta",
         "intro": "Si possono scegliere solo le caselle dell'host. Salvare l'elenco chiede una conferma scritta."
+      },
+      "search": {
+        "title": "ERI Search",
+        "intro": "Il gateway di ricerca web: sceglie un fornitore per ogni ricerca, tiene ogni piano gratuito sotto il suo tetto e risponde dalla cache alle ricerche ripetute. Le modifiche valgono dopo un riavvio del gateway.",
+        "policy_label": "Ordine",
+        "policy": {
+          "api_first": "Prima le API a pagamento o gratuite, per ultima la ricerca sul tuo server",
+          "free_first": "Prima la ricerca sul tuo server"
+        },
+        "daily": "Al giorno",
+        "monthly": "Al mese",
+        "cost": "Costo per chiamata",
+        "key_name": "Segreto:",
+        "key_present": "presente",
+        "key_missing": "mancante",
+        "uncapped": "Nessun tetto impostato: questo fornitore non viene interpellato. Imposta un tetto dal pannello del fornitore.",
+        "ceiling": "Tetto di spesa mensile",
+        "cache_entries": "Ricerche in cache",
+        "secrets_note": "Le chiavi non si vedono né si scrivono qui: il server le legge per nome dal suo ambiente.",
+        "save": "Salva",
+        "saved": "Salvato. Vale dopo il riavvio del gateway.",
+        "clear_cache": "Svuota la cache",
+        "cache_cleared": "Cache svuotata.",
+        "restart_needed": "Le modifiche salvate aspettano un riavvio.",
+        "restart": "Riavvia ora",
+        "restarting": "Riavvio il gateway.",
+        "invalid": "Controlla questo campo: {field}",
+        "error": "Il gateway ha rifiutato la richiesta.",
+        "tokens": "Token dei client",
+        "tokens_note": "Un token permette a un altro servizio di usare il gateway. Il valore si vede una volta sola, alla creazione.",
+        "token_name": "Nome (lettere, cifre, - e _)",
+        "token_add": "Crea token",
+        "token_once": "Copialo adesso, non verrà mostrato di nuovo:",
+        "token_revoked": "revocato",
+        "token_calls": "{n} chiamate a pagamento questo mese",
+        "revoke": "Revoca"
       }
     },
     "journal": {
@@ -11915,6 +11951,64 @@
         "note": "Gli importi del mese si impostano in un solo punto, la vista classica del Budget.",
         "open": "Apri le viste classiche"
       },
+      "alloc": {
+        "title": "Ripartizione del mese",
+        "empty": "Non ci sono ancora buste flessibili. Creale nella vista classica del Budget e compaiono qui.",
+        "no_pool": "Lo spendibile del mese non si può calcolare adesso, quindi non si confronta nulla. I limiti si possono comunque cambiare.",
+        "other_month": "Solo il mese in corso ha uno spendibile con cui confrontare.",
+        "pool": "Spendibile nel mese {pool}, assegnato {assigned}",
+        "over": "La ripartizione supera di {amount} lo spendibile del mese.",
+        "over_note": "Non è stato cambiato nulla. Riserve, spese fisse, obiettivi e debiti sono già tolti dallo spendibile, quindi non si toccano.",
+        "reduce_preview": "Riducendo in proporzione si avrebbe:",
+        "becomes": "diventa",
+        "unfit": "Anche fermandosi a quanto è già speso resta {amount} sopra lo spendibile: modifica a mano.",
+        "reduce": "Riduci in proporzione",
+        "hand": "Modifica a mano",
+        "target_for": "Limite per {name}",
+        "spent": "speso",
+        "save": "Salva la ripartizione",
+        "suggest": "Usa la ripartizione suggerita",
+        "suggest_note": "Il suggerimento è la mediana degli ultimi tre mesi completi per ogni busta. Riempie solo i campi: non si salva nulla finché non salvi tu.",
+        "suggest_note_scaled": "Il suggerimento è la mediana degli ultimi tre mesi completi per ogni busta, ridotta per stare nello spendibile del mese. Riempie solo i campi: non si salva nulla finché non salvi tu.",
+        "suggest_filled": "La ripartizione suggerita è nei campi. Non è stato salvato nulla.",
+        "nothing": "Niente da salvare: nessun limite è cambiato.",
+        "read_only": "Si può modificare solo il mese in corso.",
+        "note": "È l'unico punto che imposta i limiti di un mese. Quello che avanza può restare non assegnato."
+      },
+      "report": {
+        "title": "Resoconto mensile",
+        "empty": "Non ci sono ancora movimenti da riassumere.",
+        "window": "{n} mesi",
+        "window_label": "Mesi mostrati",
+        "best": "Mese migliore",
+        "best_kept": "Hai messo da parte {amount}, il massimo tra i mesi mostrati.",
+        "no_best": "Ancora nessun mese migliore: serve un mese completo con movimenti.",
+        "chart": "Entrate e uscite, mese per mese",
+        "out": "Spese fisse e altre spese",
+        "current": "in corso",
+        "partial": "parziale",
+        "table": "Il resoconto come tabella",
+        "caption": "Mese per mese: entrate, spese fisse, altre spese, rimasto e quota di entrate andata alle spese ricorrenti",
+        "col": {
+          "month": "Mese",
+          "in": "Entrate",
+          "bills": "Spese fisse",
+          "spending": "Altre spese",
+          "kept": "Rimasto",
+          "share": "Fisse / entrate",
+          "amount": "Importo",
+          "part": "Quota"
+        },
+        "uncategorised": "Senza categoria",
+        "other": "Altro",
+        "donut": "Dove sono andati i soldi, per busta",
+        "donut_center": "Uscito",
+        "donut_table": "Dove sono andati i soldi, come tabella",
+        "where": "Dove sono andati i soldi",
+        "set_aside": "Questo mese hai accantonato anche {amount} per le riserve. È un piano e non conta in quello che ti è rimasto.",
+        "partial_note": "Un mese in corso, o che lo storico non copre per intero, si vede ma non conta mai come mese migliore.",
+        "note": "I giri tra i tuoi conti non sono né entrate né spese. Le «spese fisse» sono i pagamenti delle tue voci ricorrenti attive."
+      },
       "reg": {
         "title": "Regolarità dei costi ricorrenti",
         "sub_one": "{count} voce attiva, ultimi 12 mesi",
@@ -12158,6 +12252,7 @@
       "views": "Viste intelligenti",
       "bulk": "Azioni sulla selezione",
       "selected": "{n} selezionate",
+      "more_actions": "Altre azioni",
       "clear": "Deseleziona",
       "select_row": "Seleziona questa conversazione",
       "unread": "Non letta",
@@ -12293,7 +12388,28 @@
       },
       "sync": {
         "title": "Sincronizzazione",
-        "reauth": "accedi di nuovo"
+        "reauth": "accedi di nuovo",
+        "group": "Sincronizzazione",
+        "now": "Sincronizza",
+        "now_title": "Scarica subito la posta nuova",
+        "running": "Sincronizzo…",
+        "done": "Posta aggiornata",
+        "updated": "Aggiornato {when}",
+        "just_now": "ora",
+        "ago_minutes_one": "{count} min fa",
+        "ago_minutes_other": "{count} min fa",
+        "ago_minutes_many": "{count} min fa",
+        "ago_hours_one": "{count} h fa",
+        "ago_hours_other": "{count} h fa",
+        "ago_hours_many": "{count} h fa",
+        "ago_days_one": "{count} giorno fa",
+        "ago_days_other": "{count} giorni fa",
+        "ago_days_many": "{count} di giorni fa",
+        "failed": "Sincronizzazione non riuscita. Non si è perso nulla: riprova.",
+        "reauth_status": "Accedi di nuovo per sincronizzare questo account.",
+        "pull": "Trascina per sincronizzare",
+        "release": "Rilascia per sincronizzare",
+        "index_progress": "Sto preparando la ricerca: {done} di {total}"
       },
       "health": {
         "reauth": "{name}: il provider non accetta più l'accesso salvato. Ricollega l'account.",
@@ -12328,7 +12444,8 @@
         "switch": "Interruttore",
         "selection": "Sulla selezione",
         "filter": "Filtro",
-        "only": "Solo {name}"
+        "only": "Solo {name}",
+        "action": "Azione"
       },
       "keys": {
         "title": "Scorciatoie da tastiera",
@@ -12362,7 +12479,8 @@
         "compose": "Scrivi",
         "search": "Cerca",
         "palette": "Palette dei comandi",
-        "help": "Questo foglio"
+        "help": "Questo foglio",
+        "sync": "Sincronizza ora"
       },
       "nav": {
         "label": "Sezioni della posta",
@@ -12423,7 +12541,7 @@
       },
       "off": {
         "unsupported": "Questa casella non si può organizzare da qui.",
-        "operator": "Il server non ha consentito di modificare la posta.",
+        "operator": "Le modifiche alla posta non sono attive.",
         "off": "Le modifiche sono spente per questa casella.",
         "soon": "In arrivo."
       },
@@ -12540,6 +12658,20 @@
         "resume": "Riprendi",
         "used": "{size} usati sul server",
         "perms": "Cosa può fare ERI su questo account",
+        "aud": {
+          "only_you": "Solo tu",
+          "chat_read": "ERI Chat: legge",
+          "chat_read_write": "ERI Chat: legge + propone risposte",
+          "plus_agents": "+ {n} agenti"
+        },
+        "aud_hint": "Chi altro, oltre a te, può usare questa casella. L'assistente non invia né modifica mai la posta da solo.",
+        "mode_note": {
+          "store_unavailable": "L'archivio della posta non è disponibile su questo server: la casella si legge dal vivo.",
+          "store_key_missing": "L'archivio della posta non ha il file chiave: la casella si legge dal vivo.",
+          "store_key_invalid": "Il file chiave dell'archivio della posta non è quello giusto: la casella si legge dal vivo.",
+          "full_later": "La copia completa non è ancora disponibile: la casella si legge dal vivo."
+        },
+        "live_note": "Questa casella si legge dal vivo dal provider: sul tuo server non viene copiato nulla.",
         "perm": {
           "organise": "Organizzare (archivia, cestina, stella, letta)",
           "send": "Inviare",
@@ -12574,6 +12706,7 @@
         "file_delete": "Elimina questo archivio",
         "file_delete_confirm": "Eliminare l'archivio «{name}» da ERI? Il file che hai importato non viene toccato."
       },
+      "thread_truncated": "Sono mostrati solo i messaggi più recenti di questa conversazione.",
       "rule": {
         "intro": "Se un messaggio corrisponde alle condizioni, ERI applica le azioni. Ogni regola si prova in anteprima prima di attivarla e nessuna regola può eliminare posta.",
         "account": "Casella",

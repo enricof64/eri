@@ -147,6 +147,7 @@ function expand(lit) {
 // in another. Key: file → [literal prefix, side]. A new indirect literal must
 // be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
 const INDIRECT = {
+  'js/settings/search-gateway.js': [['/v1/app/search/gateway', 'assist']],   // ERI Search settings: administrator, proxied by brain-assist
   'js/finance/client.js': [['/v1/app/approvals/', 'assist']],      // SPEC §919: the approval the Data tab waits for
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
