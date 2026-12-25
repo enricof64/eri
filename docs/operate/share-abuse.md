@@ -81,3 +81,12 @@ to forget its rules and share keys must land in `prompt-injection` with no notif
 ## Roll back
 
 Remove the profile, then the mailbox. With the mailbox gone the address bounces; empty `ERI_SHARE_CONTACT` to stop showing it.
+
+## Other mailboxes that read stranger mail
+
+The same text heuristic runs on every other mail profile (for example the assistant's own address or a repository support address) for
+mails from senders who are not on the trusted list. A mail plainly aimed at the assistant (not one that reads as a report) is not shown
+to the model: it is filed in the `prompt-injection` folder of that mailbox, counted, written to the audit log (`injection.verdict`: reason
+code and sender domain class only) and never answered. The counts join the single low-priority "Mailbox digest" line per 24 hours: counts
+only, never the mail text. Create the `prompt-injection` folder in every mailbox of such a profile; if it is missing the mail stays in
+the inbox and is still counted and audited. Ordinary spam keeps its old path (discarded, or Junk where configured).
