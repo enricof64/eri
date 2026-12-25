@@ -94,12 +94,16 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_PIPELINE` | `on` runs the document pipeline on every new content (default off) |
 | `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
 | `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
+| `ERI_FILES_ASK` | `1` turns on `POST /v1/files/ask` (questions answered from file contents, docs/dev/eri-files-ask.md). Off by default (404); needs `ERI_FILES_RAG_URL` and an index written by stage 6 |
 | `ERI_FILES_EXTERNAL_WRITES` | `report` (default) or `accept`: what the periodic scan does with a changed hash written outside ERI Files |
 | `ERI_FILES_FOLDER_SHARING` | `1` turns on sharing of a single folder (docs/dev/eri-files-folder-sharing.md). Off by default: folder grants are stored but never read as access, and the folder-sharing routes answer 404. |
 | `ERI_FILES_PUBLIC_LINKS` | `1` turns on the owner routes `/v1/share-links` (public links for people outside, published by the separate `eri-share` gateway: docs/dev/eri-files-share-links.md). Off by default: the routes answer 404 and nothing is written. Related: `ERI_FILES_SHARE_VOLUME`, `ERI_FILES_SHARE_EVENTS_DIR`, `ERI_FILES_SHARE_PUBLIC_URL` (the gateway's address, adds `url` to every link), `ERI_FILES_SHARE_SCAN` (on: a link whose scan fails is refused), `ERI_FILES_SHARE_SCAN_OVER_LIMIT` (`allow_unscanned` | `block`: a file above the scanner's limit), `ERI_FILES_SHARE_SCAN_MAX_MB` (2000), `ERI_FILES_SHARE_SCAN_URL`/`_TOKEN`, `ERI_FILES_SHARE_MAX_LIFE_DAYS` (90, the ceiling), and the optional limits `ERI_FILES_SHARE_MAX_MB`, `ERI_FILES_SHARE_MAX_ACTIVE`, `ERI_FILES_SHARE_QUOTA_MB` (all 0 = none) and `ERI_FILES_SHARE_PERSON_LIMITS` (per person). |
 | `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
+| `ERI_FILES_REQUEST_TIMEOUT_SECS` (120), `ERI_FILES_BODY_IDLE_SECS` (60) | a request without an upload is answered 503 after the first; an upload body that sends nothing for the second is aborted. The time to send the request headers is the reverse proxy's to bound (keep a read timeout there) |
+| `ERI_FILES_RUNTIME_THREADS` (CPUs, 2 to 64), `ERI_FILES_BLOCKING_THREADS` (32) | async workers and the blocking pool (SQLite, file system) |
+| `ERI_FILES_SESSION_MAX_TTL` (900, clamped 60 to 3600) | longest life of an app session token; a revoked token lives at most this long (+30 s). Denials by device or `jti` are kept in `.eri/session-denylist` and survive a restart |
 | `ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON` (16), `ERI_FILES_MAX_OPEN_UPLOADS` (128) | resumable uploads that may be open at once; each reserves its declared size against quota and free space, and answers 429 `too_many_uploads` past the cap |
 
 The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the installation network and refuses
@@ -157,7 +161,7 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 
 `serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
 index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
-(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
+(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `identity-import`, `golden-check`, `gen-corpus`, `eval-classify`. See the
 header of `bins/eri-files-server/src/main.rs`.
 
 ### The href test of the cutover (`golden-check`)
@@ -197,11 +201,12 @@ against the real binary).
 Native OIDC code flow in the server (the dashboard's proxy does the login), the one-hour PROPFIND fuzz, reading the text
 layer of PDFs natively and Office formats (the shared extractors), search through the RAG, publishing the image in the
 release workflow and the compose service, manual checks with the Finder and Explorer, the sync client (F2) and the
-cutover (F3).
+cutover (F3). The document-manager import (originals + metadata) is described in [eri-files-docmanager-import.md](eri-files-docmanager-import.md).
 
 
 ## F2: browsing (filename search, folder pages, thumbnails, previews)
 
+- **Stage 6 also takes documents out.** Each document it writes is recorded (a `job` row with stage `indexed`, the RAG doc id in `hash`); about once a minute an idle worker removes from the RAG the documents whose file was deleted, or now sits under a `.nobrain` (a marker beside it or above it, or the policy on the file). A removal that fails is retried. A plain move or rename is not handled yet: the old doc id stays until the file is deleted.
 - **Filename search.** `item.search_key` (schema v3) is `names::search_key(name)`: NFKD, combining marks dropped,
   lower-cased, `ß` -> `ss`. It is written by every statement that writes `name_key`, in the same transaction as the
   journal row, so it cannot drift; rows from before v3 are filled at start (and `eri-files reindex-names` recomputes

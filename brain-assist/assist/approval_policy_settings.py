@@ -45,6 +45,7 @@ NON_ADMIN_MAY_AUTO = frozenset(SHIPPED["non_admin_may_auto"])      # the positiv
 NON_ADMIN_AUTO_MODES = tuple(SHIPPED["non_admin_auto_modes"])
 FLOOR_NON_ADMIN: Dict[str, str] = dict(SHIPPED["floor_non_admin"])  # on top of FLOOR for everyone who is not an administrator
 ADMIN_ONLY = frozenset(SHIPPED["admin_only"])
+FULL_AUTO_ADMIN_FLOOR = frozenset(SHIPPED["full_auto_admin_floor"])   # floored even for an administrator in Full-auto
 NEVER_ASK_IN_AUTO = frozenset(SHIPPED["never_ask_in_auto"])
 PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {n: {m: dict(t) for m, t in v.items()} for n, v in SHIPPED["presets"].items()}
 PRESET_DEFAULT: str = SHIPPED["preset_default"]
@@ -69,7 +70,7 @@ def floor_of(mode: str, category: str, admin: bool = False) -> str:
 
 
 def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
-    if admin and mode == "full_auto" and category.startswith("host_"):
+    if admin and mode == "full_auto" and category.startswith("host_") and category not in FULL_AUTO_ADMIN_FLOOR:
         return lvl                                       # an administrator in Full-auto, the server's own categories only
     f = floor_of(mode, category, admin)
     return f if RANK[f] > RANK[lvl] else lvl

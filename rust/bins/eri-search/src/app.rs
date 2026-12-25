@@ -4,6 +4,7 @@
 use crate::clients::{Caller, Denied};
 use crate::compat::searxng_json;
 use crate::engine::{Attempt, Engine, Outcome, Served};
+use crate::fetch::{Fetcher, envelope};
 use crate::providers::{Freshness, Query};
 use crate::routing;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
@@ -23,13 +24,24 @@ const MAX_BODY: usize = 16 * 1024;
 
 pub struct App {
     pub engine: Engine,
+    pub fetcher: Fetcher,
     kill_env: bool,
 }
 
 impl App {
     pub fn new(engine: Engine) -> Arc<App> {
+        let fetcher = Fetcher::new(engine.cfg.fetch.clone(), engine.clock.clone());
+        Self::with_fetcher(engine, fetcher)
+    }
+
+    /// With a given fetcher (tests give it a table resolver and a dialer).
+    pub fn with_fetcher(engine: Engine, fetcher: Fetcher) -> Arc<App> {
         let kill_env = eri_config::flag(&eri_config::Env, "ERI_SEARCH_KILL");
-        Arc::new(App { engine, kill_env })
+        Arc::new(App {
+            engine,
+            fetcher,
+            kill_env,
+        })
     }
 
     /// The kill switch: `ERI_SEARCH_KILL=1` at start, or the configured file existing right now (create it to stop, remove it to resume).
@@ -49,6 +61,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/health", get(health))
         .route("/search", get(searxng_search))
         .route("/v1/search", post(native_search))
+        .route("/v1/fetch", post(native_fetch))
+        .route("/fetch", get(get_fetch))
         .route("/v1/usage", get(usage))
         .route("/metrics", get(metrics))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -410,4 +424,124 @@ async fn metrics(
         app.engine.metrics.render(),
     )
         .into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FetchReq {
+    url: String,
+    #[serde(default)]
+    max_chars: Option<usize>,
+}
+
+async fn do_fetch(app: &Arc<App>, who: &Caller, url: &str, max_chars: Option<usize>) -> Response {
+    if app.killed() {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "disabled",
+            "Web search is switched off by the operator.",
+        );
+    }
+    if !app.fetcher.cfg.enabled {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "fetch_disabled",
+            "Page fetching is not enabled on this installation.",
+        );
+    }
+    let m = &app.engine.metrics;
+    let t0 = std::time::Instant::now();
+    match app.fetcher.fetch(url, max_chars, who).await {
+        Ok(f) => {
+            m.inc(
+                "eri_search_fetch_total",
+                &[
+                    ("consumer", who.name.as_str()),
+                    ("result", if f.cached { "cached" } else { "ok" }),
+                ],
+            );
+            eri_obs::tracing::info!(
+                status = 200,
+                ms = t0.elapsed().as_millis() as u64,
+                cached = f.cached,
+                "page fetch"
+            );
+            Json(json!({
+                "url": f.url,
+                "final_url": f.final_url,
+                "title": f.title,
+                "fetched_at": crate::time::iso(f.fetched_at),
+                "content_type": f.content_type,
+                "truncated": f.truncated,
+                "cached": f.cached,
+                "chars": f.markdown.chars().count(),
+                "untrusted": true,
+                "content": envelope(&f),
+            }))
+            .into_response()
+        }
+        Err(e) => {
+            m.inc(
+                "eri_search_fetch_total",
+                &[("consumer", who.name.as_str()), ("result", e.code)],
+            );
+            eri_obs::tracing::info!(
+                status = e.status,
+                ms = t0.elapsed().as_millis() as u64,
+                kind = e.code,
+                "page fetch refused"
+            );
+            err(
+                StatusCode::from_u16(e.status).unwrap_or(StatusCode::BAD_GATEWAY),
+                e.code,
+                &e.message,
+            )
+        }
+    }
+}
+
+async fn native_fetch(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
+    body: Result<Json<FetchReq>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let who = match authorize(&app, &h, peer) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let Ok(Json(r)) = body else {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "The body must be JSON with a `url`.",
+        );
+    };
+    do_fetch(&app, &who, &r.url, r.max_chars).await
+}
+
+async fn get_fetch(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
+    axum::extract::Query(m): axum::extract::Query<HashMap<String, String>>,
+) -> Response {
+    let who = match authorize(&app, &h, peer) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let Some(url) = m.get("url") else {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "A `url` is required.",
+        );
+    };
+    do_fetch(
+        &app,
+        &who,
+        url,
+        m.get("max_chars").and_then(|c| c.parse().ok()),
+    )
+    .await
 }

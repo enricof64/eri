@@ -23,7 +23,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +52,14 @@ import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.filesui.resources.Res
 import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
+import io.github.enricof64.eri.filesui.resources.action_scan_document
+import io.github.enricof64.eri.filesui.resources.dialog_ok
+import io.github.enricof64.eri.filesui.resources.scan_add_page
+import io.github.enricof64.eri.filesui.resources.scan_cancel
+import io.github.enricof64.eri.filesui.resources.scan_failed
+import io.github.enricof64.eri.filesui.resources.scan_file_prefix
+import io.github.enricof64.eri.filesui.resources.scan_finish
+import io.github.enricof64.eri.filesui.resources.scan_page_done
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -181,6 +198,73 @@ class AndroidLocalFileHost(
         }
     }
 
+    override suspend fun pdfThumbnail(handle: String, widthPx: Int): ImageBitmap? = withContext(Dispatchers.Default) {
+        when (val r = pdf.openChecked(handle)) {
+            is PdfOpenResult.Failed -> null
+            is PdfOpenResult.Opened -> try { r.doc.render(0, widthPx) } finally { r.doc.close() }
+        }
+    }
+
+    override val canStageText: Boolean get() = true
+
+    override fun stageText(name: String, text: String): PickedFile? = runCatching {
+        val f = AndroidIncomingFiles(context).stage(name) { it.writeText(text) }
+        PickedFile(f.name, f.size, f.ref)
+    }.getOrNull()
+
+    @Composable
+    override fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? {
+        val prefix = stringResource(Res.string.scan_file_prefix)
+        val scope = rememberCoroutineScope()
+        // the captured pages survive a rotation (and the camera app killing this process): they are plain file paths
+        var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
+        var pending by rememberSaveable { mutableStateOf<String?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            val p = pending; pending = null
+            if (ok && p != null && File(p).length() > 0) pages = pages + p else if (pages.isEmpty()) AndroidDocumentScan.clear(context)
+        }
+        fun capture() {
+            val f = AndroidDocumentScan.pageFile(context, pages.size + 1)
+            pending = f.absolutePath
+            camera.launch(FileProvider.getUriForFile(context, context.packageName + ".erifiles", f))
+        }
+        fun discard() { pages = emptyList(); AndroidDocumentScan.clear(context) }
+        if (pages.isNotEmpty()) AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(Res.string.action_scan_document)) },
+            text = {
+                Column {
+                    Text(stringResource(Res.string.scan_page_done, pages.size))
+                    TextButton({ discard() }) { Text(stringResource(Res.string.scan_cancel)) }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val shot = pages; pages = emptyList()
+                    scope.launch {
+                        val staged = withContext(Dispatchers.IO) {
+                            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date(nowMs()))
+                            runCatching {
+                                var ok = false
+                                val f = AndroidIncomingFiles(context).stage("$prefix $stamp.pdf") { ok = AndroidDocumentScan.writePdf(shot, it) }
+                                if (ok) PickedFile(f.name, f.size, f.ref) else null
+                            }.getOrNull().also { AndroidDocumentScan.clear(context) }
+                        }
+                        if (staged != null) onScanned(staged) else failed = true
+                    }
+                }) { Text(stringResource(Res.string.scan_finish)) }
+            },
+            dismissButton = { TextButton({ capture() }) { Text(stringResource(Res.string.scan_add_page)) } },
+        )
+        if (failed) AlertDialog(
+            onDismissRequest = { failed = false },
+            text = { Text(stringResource(Res.string.scan_failed)) },
+            confirmButton = { TextButton({ failed = false }) { Text(stringResource(Res.string.dialog_ok)) } },
+        )
+        return { discard(); capture() }
+    }
+
     override fun forget(space: String, itemId: String) {
         index.forget(space, itemId).forEach { File(dir, it).delete() }
     }
@@ -242,6 +326,8 @@ class AndroidLocalFileHost(
         val i = Intent(action).apply {
             if (action == Intent.ACTION_SEND) { type = mime; putExtra(Intent.EXTRA_STREAM, uri) } else setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            // the chooser passes the read grant on to the app picked only through the clip data
+            clipData = android.content.ClipData.newRawUri(name, uri)
         }
         context.startActivity(if (action == Intent.ACTION_SEND) Intent.createChooser(i, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i)
     }

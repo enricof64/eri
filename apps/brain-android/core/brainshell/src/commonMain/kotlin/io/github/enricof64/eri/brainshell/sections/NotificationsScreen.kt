@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -147,7 +148,7 @@ private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit,
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
-        Text(stringResource(Res.string.notif_permission_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        Text(stringResource(Res.string.notif_permission_title, assistantLabel()), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(bottom = Space.xs))
         list.forEach { r ->
             Surface(
@@ -241,7 +242,7 @@ fun NotificationsScreen(
                 if (list.isEmpty()) {
                     EmptyHint(
                         Icons.Rounded.Notifications,
-                        if (ui.filter == null) stringResource(Res.string.notif_empty)
+                        if (ui.filter == null) stringResource(Res.string.notif_empty, assistantLabel())
                         else stringResource(Res.string.notif_empty_filter),
                     )
                 } else {

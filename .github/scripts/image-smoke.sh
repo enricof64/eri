@@ -226,6 +226,14 @@ case "$SVC" in
     timeout "$T" docker run --rm --network none --read-only --user 65532:65532 --cap-drop ALL --entrypoint python "$IMG" -c \
       'import io,json,PIL.Image as I; from brain_core.attachments import worker, policy; b=io.BytesIO(); I.new("RGB",(4,4)).save(b,"PNG"); r=json.loads(worker.run_job("a.png",b.getvalue(),policy.Limits())); assert r["ok"] and r["images"], r; print("png ok")'
     ;;
+  code-gateway)
+    # The egress gateway's own image: standard library only (tests/test_gateway_image.py keeps the module list in step
+    # with its imports). Imports for real as the image's USER, then the real CMD (placeholder key, DNS off: port 53
+    # needs the sysctl the compose file sets) must pass its own HEALTHCHECK, with no capability and a read-only root.
+    imports code_runner.gateway code_runner.gateway_dns
+    import_ -- code_runner.gateway
+    start --read-only --cap-drop ALL -e "CODE_GATEWAY_KEY=$(printf 'k%.0s' $(seq 1 40))" -e CODE_GATEWAY_DNS_PORT=0
+    ;;
   code-docker-proxy)
     imports docker_proxy.server
     import_ -- docker_proxy.server

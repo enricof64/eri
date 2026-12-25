@@ -33,7 +33,7 @@ import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from .. import http, job_models, llm
+from .. import assistant_identity, http, job_models, llm
 from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
@@ -124,7 +124,7 @@ async def embed(texts: List[str]) -> List[Optional[List[float]]]:
 # ── classification ──────────────────────────────────────────────────────────
 
 CLASSIFY_SYSTEM = (
-    "You are ERI's news filter for {name}. You receive articles from the person's RSS feeds. "
+    "You are {assistant}'s news filter for {name}. You receive articles from the person's RSS feeds. "
     "For EACH article answer with a JSON object and return ONLY a JSON array, with no text "
     "around it: [{{\"i\": <number>, \"section\": <one of the sections>, \"score\": <0-3>, "
     "\"summary\": <one line in <<language>>, max 160 characters, the facts>, \"why\": <why it interests "
@@ -215,10 +215,11 @@ def _item_line(i: int, it: Dict[str, Any]) -> str:
 async def classify(items: List[Dict[str, Any]], *, name: str, sections: List[str],
                    rules: Optional[str], interests: List[str],
                    liked: List[str], disliked: List[str],
-                   subtopics: Optional[Dict[str, List[str]]] = None) -> Dict[int, Dict[str, Any]]:
+                   subtopics: Optional[Dict[str, List[str]]] = None,
+                   assistant: str = assistant_identity.DEFAULT) -> Dict[int, Dict[str, Any]]:
     """Classify `items` (dicts with item_id/feed/title/excerpt) in batches;
     returns {item_id: classification} for those the model answered."""
-    system = localize(CLASSIFY_SYSTEM).format(name=name, sections=", ".join(sections))
+    system = localize(CLASSIFY_SYSTEM).format(name=name, sections=", ".join(sections), assistant=assistant)
     topics_str = topics_line(subtopics)
     if topics_str:
         system += TOPICS_HINT.format(topics=topics_str)

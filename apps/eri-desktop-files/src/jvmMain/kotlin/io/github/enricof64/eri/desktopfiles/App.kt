@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -38,7 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private enum class Section { FILES, FOLDERS }
+private enum class Section { FILES, FOLDERS, FILED }
 
 /** The Mac app: connect (or try the demo), then a rail with the shared Files screens and the folders kept in step on this Mac. */
 @Composable
@@ -66,26 +67,28 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
         Box(Modifier.fillMaxSize().padding(0.dp)) {
             when {
                 env == null && config == null -> Connect(texts, onConnect = { container.config.save(it); config = it }, onDemo = { demo = true })
-                env == null -> Message(texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
-                else -> Shell(env, config, demo, texts, engine, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
+                env == null -> Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
+                else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
             }
         }
     }
 }
 
 @Composable
-private fun Shell(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine, onSignOut: () -> Unit) {
+private fun Shell(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine, notices: FilingNoticeSource, onSignOut: () -> Unit) {
     var section by remember { mutableStateOf(Section.FILES) }
     Row(Modifier.fillMaxSize()) {
         NavigationRail {
             NavigationRailItem(section == Section.FILES, { section = Section.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(texts.files) })
             NavigationRailItem(section == Section.FOLDERS, { section = Section.FOLDERS }, { Icon(Icons.Default.Sync, null) }, label = { Text(texts.folders) })
+            NavigationRailItem(section == Section.FILED, { section = Section.FILED }, { Icon(Icons.Default.Notifications, null) }, label = { Text(texts.filed) })
             NavigationRailItem(false, onSignOut, { Icon(Icons.Default.Logout, null) }, label = { Text(if (demo) texts.leaveDemo else texts.signOut) })
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             when (section) {
                 Section.FILES -> FilesRoot(env)
                 Section.FOLDERS -> SyncScreen(env, config, demo, texts, engine)
+                Section.FILED -> NoticesScreen(notices, texts)
             }
         }
     }
@@ -107,10 +110,12 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
         OutlinedTextField(ca, { ca = it }, label = { Text(texts.caFile) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        val plain = TransportPolicy.refusesAny(server, files)
+        if (plain) Text(texts.plainHttpRefused, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim(), ca.trim().ifEmpty { null })) },
-                enabled = server.isNotBlank() && token.isNotBlank(),
+                enabled = server.isNotBlank() && token.isNotBlank() && !plain,
             ) { Text(texts.connect) }
             OutlinedButton(onDemo) { Text(texts.demo) }
         }

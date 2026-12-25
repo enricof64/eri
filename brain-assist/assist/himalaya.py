@@ -8,7 +8,7 @@ mailboxes are added one at a time without touching the code.
 Security rules (they apply to EVERYTHING that goes through here):
 - **never mark as read**: reading ALWAYS uses `message read --preview`
   (`peek_messages`, i.e. `BODY.PEEK` in IMAP); `envelope list` does not touch
-  flags. No `flag`, `move`, `delete`, `copy`, `template` command goes through
+  flags. No `flag`, free `move`, `delete`, `copy`, `template` command goes through
   this module: `_check_argv` rejects them before launching the process.
 - **never `shell=True`**: explicit argv, user text only as a validated
   argument (no quotes, backslashes or control characters).
@@ -55,7 +55,9 @@ MAX_OUT = 2_000_000          # bytes read from stdout: a huge mail does not fill
 # Allowed subcommands. Everything else (flag, move, delete, copy, template,
 # attachment, account configure…) is rejected before launching the process.
 _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("message", "save"),
-            ("folder", "list"), ("attachment", "download")}
+            ("folder", "list"), ("attachment", "download"), ("message", "move")}
+# `message move` is allowed ONLY into these two folders (report-intake filing): never a delete, never an arbitrary target.
+MOVE_TARGETS = ("prompt-injection", "Junk")
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Precedence", "Auto-Submitted",
@@ -257,6 +259,8 @@ def _check_argv(args: Sequence[str]) -> None:
         # The lock for "never mark as read": a read without --preview
         # would apply the Seen flag. It must not be able to start, not even by mistake.
         raise MailError("message read senza --preview: rifiutato")
+    if sub == ("message", "move") and (len(args) < 3 or args[-2] not in MOVE_TARGETS):
+        raise MailError("message move: only into the report-intake folders")
     if sub == ("attachment", "download") and "--downloads-dir" not in args:
         # Never into the default downloads directory: only into the private temp dir of fetch_attachment().
         raise MailError("attachment download senza --downloads-dir: rifiutato")
@@ -491,6 +495,14 @@ async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INB
         # himalaya 1.2 answers rc=0 and empty text for a nonexistent id (measured)
         raise MailError(f"messaggio {mid} non trovato in {folder}")
     return m
+
+
+async def move_message(acc: Union[str, Account], mid: str, target: str, *, folder: str = "INBOX") -> None:
+    """File one message into `target` (one of MOVE_TARGETS). Raises MailError when the folder does not exist."""
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")) or target not in MOVE_TARGETS:
+        raise MailError("invalid message move")
+    await run(["message", "move", "--account", _name(acc), "--folder", folder, target, str(mid)], json_out=False,
+              acc=acc if isinstance(acc, Account) else None)
 
 
 def html_to_text(s: str) -> str:

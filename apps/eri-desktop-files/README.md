@@ -18,3 +18,6 @@ ERI_SYNC_BIN=.../eri-sync ERI_FILES_BIN=.../eri-files ../brain-android/gradlew j
 
 `ERI_FILES_HOME` moves the app's own folder (default `~/Library/Application Support/ERI Files`: `config.json` mode 0600, the offline
 cache `eri-files.db`, `folders.json`).
+
+Secrets and transport: the device token is in the Keychain (service `ERI Files`), both the app's own and, for each synced folder, the engine's
+(`eri-sync` reads it through `security`; `.eri-sync/config.json` holds no token). A plain `http://` address is refused unless the host is this Mac.

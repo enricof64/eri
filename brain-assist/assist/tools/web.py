@@ -62,6 +62,12 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # Configuration and quota problems say so (the model must not retry);
         # anything else is "the service does not answer" and is not asked again for a minute.
         report(err=e.kind)
+        skipped = websearch.skipped_text(e)
+        if skipped:       # SPEC §931: name who was skipped and why, so the answer can say it
+            if e.kind not in (websearch.NO_KEY, websearch.CAP):
+                _down_until = time.monotonic() + _DOWN_FOR_S
+            log.warning("web_search chain failed: %s", skipped)
+            return websearch.MESSAGES.get(e.kind, SEARCH_UNAVAILABLE) + " " + skipped
         if e.kind in websearch.MESSAGES:
             if e.kind not in (websearch.NO_KEY, websearch.CAP):
                 _down_until = time.monotonic() + _DOWN_FOR_S
@@ -186,7 +192,8 @@ async def _research_inline(ctx: ToolContext, b: Any) -> Started:
             await ctx.emit({"type": "status", "turn_id": ctx.turn_id, "text": "Deep Search: " + str(ev["phase"])})
 
     with llm.background():
-        job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress))
+        job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress,
+                                                  person=ctx.principal.user_id))
     try:
         result, _steps = await asyncio.wait_for(asyncio.shield(job), timeout=cfg["research_budget"])
     except asyncio.TimeoutError:
