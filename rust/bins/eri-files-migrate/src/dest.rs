@@ -234,6 +234,34 @@ impl Dest {
         }
     }
 
+    /// Send the carried metadata to the per-file `doc` record (`PATCH /docs/{uid}`: marks it as a person's, so the classifier keeps it).
+    pub fn doc_patch(&self, space: &str, uid: &str, body: &Value) -> Result<()> {
+        let (st, _) = self.json(
+            "PATCH",
+            &format!("/{}/docs/{}", Self::sp(space), Self::sp(uid)),
+            Some(body),
+        )?;
+        match st {
+            200 => Ok(()),
+            404 => Err(err("doc_item_missing")),
+            s => Err(Error(format!("doc_patch_{s}"))),
+        }
+    }
+
+    /// The item as the server shows it, with its `doc` record (`None`: no such item).
+    pub fn item(&self, space: &str, uid: &str) -> Result<Option<Value>> {
+        let (st, v) = self.json(
+            "GET",
+            &format!("/{}/items/{}", Self::sp(space), Self::sp(uid)),
+            None,
+        )?;
+        match st {
+            200 => Ok(Some(v)),
+            404 => Ok(None),
+            s => Err(Error(format!("item_{s}"))),
+        }
+    }
+
     pub fn abort(&self, space: &str, id: &str) {
         let t = format!(
             "{}/v1/files/{}/uploads/{id}",

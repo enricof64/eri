@@ -307,7 +307,7 @@ pub fn inventory(
     w.plan
 }
 
-fn hash_file(p: &Path) -> std::io::Result<(String, String, u64)> {
+pub(crate) fn hash_file(p: &Path) -> std::io::Result<(String, String, u64)> {
     let mut f = std::fs::File::open(p)?;
     let (mut sha, mut b3) = (Sha256::new(), blake3::Hasher::new());
     let mut buf = vec![0u8; 1 << 20];
@@ -325,7 +325,7 @@ fn hash_file(p: &Path) -> std::io::Result<(String, String, u64)> {
     Ok((hex(&sha.finalize()), b3.finalize().to_hex().to_string(), n))
 }
 
-fn spool_path(dir: &Path, key: &str) -> PathBuf {
+pub(crate) fn spool_path(dir: &Path, key: &str) -> PathBuf {
     let d = Sha256::digest(key.as_bytes());
     let h: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
     dir.join(format!("migrate-{h}.part"))
@@ -510,7 +510,7 @@ fn copy_one(
     Outcome::Failed("dest_differs".into(), false)
 }
 
-fn wait_quiet(opts: &Options, rep: &mut Report) {
+pub(crate) fn wait_quiet(opts: &Options, rep: &mut Report) {
     let Some(q) = opts.quiet else { return };
     loop {
         let left = q.minutes_left(local_minute());

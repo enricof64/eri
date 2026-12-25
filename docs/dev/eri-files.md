@@ -151,7 +151,7 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 
 `serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
 index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
-(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
+(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `identity-import`, `golden-check`, `gen-corpus`, `eval-classify`. See the
 header of `bins/eri-files-server/src/main.rs`.
 
 ### The href test of the cutover (`golden-check`)
@@ -191,7 +191,7 @@ against the real binary).
 Native OIDC code flow in the server (the dashboard's proxy does the login), the one-hour PROPFIND fuzz, reading the text
 layer of PDFs natively and Office formats (the shared extractors), search through the RAG, publishing the image in the
 release workflow and the compose service, manual checks with the Finder and Explorer, the sync client (F2) and the
-cutover (F3).
+cutover (F3). The document-manager import (originals + metadata) is described in [eri-files-docmanager-import.md](eri-files-docmanager-import.md).
 
 
 ## F2: browsing (filename search, folder pages, thumbnails, previews)
