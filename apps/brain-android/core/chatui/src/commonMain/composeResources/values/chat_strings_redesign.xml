@@ -46,6 +46,7 @@
     <string name="voice_route_to_earpiece">Switch to the earpiece (hold the phone to your ear)</string>
     <string name="voice_route_to_speaker">Switch to the loudspeaker</string>
     <string name="settings_assistant_name_title">Assistant name</string>
+    <!-- eri-ok: says that ERI is the name of the app -->
     <string name="settings_assistant_name_body">What you call your assistant. ERI stays the name of the app.</string>
     <string name="settings_assistant_name_save">Save</string>
     <string name="settings_assistant_name_reset">Use the default</string>
