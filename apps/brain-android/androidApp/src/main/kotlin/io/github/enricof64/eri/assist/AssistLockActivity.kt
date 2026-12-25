@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import androidx.compose.ui.res.stringResource
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -344,7 +346,7 @@ class AssistLockActivity : ComponentActivity() {
     /** True when the server answered here. False = could not or must not: the caller asks to unlock. */
     private suspend fun askFromLockScreen(question: String, categories: List<String>, lang: String): Boolean {
         busy = true
-        status = getString(io.github.enricof64.eri.R.string.lock_asking)
+        status = getString(io.github.enricof64.eri.R.string.lock_asking, container.profiles.assistantSentenceName())
         val r = withTimeoutOrNull(25_000) {
             runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, container.profiles.state.value.active?.id)?.lockedAsk(question, categories) } }
                 .onFailure { log("lock-screen ask failed: ${it.message}") }.getOrNull() // i18n-ok: log line
@@ -471,8 +473,8 @@ class AssistLockActivity : ComponentActivity() {
                 y = root.height - navBottom - (Space.md + 34.dp).toPx(),
             )
         }
-        val orbDesc = stringResource(io.github.enricof64.eri.R.string.lock_orb_desc)
-        val answerDesc = stringResource(io.github.enricof64.eri.R.string.lock_answer_desc)
+        val orbDesc = stringResource(io.github.enricof64.eri.R.string.lock_orb_desc, assistantLabel())
+        val answerDesc = stringResource(io.github.enricof64.eri.R.string.lock_answer_desc, assistantLabel())
 
         Box(Modifier.fillMaxSize().background(c.bg).onSizeChanged { root = it }) {
             // the pill panel the card turns into (same geometry as AssistOverlayPanel's Pill)
@@ -548,11 +550,11 @@ class AssistLockActivity : ComponentActivity() {
                     val unlockQuestion = { askUnlock(heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() }) }
                     if (phase == LockPhase.NEEDS_UNLOCK) {
                         Button(onClick = unlockQuestion, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("lock_unlock")) {
-                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask, assistantLabel()), style = MaterialTheme.typography.titleMedium)
                         }
                     } else {
                         TextButton(onClick = unlockQuestion, modifier = Modifier.testTag("lock_unlock")) {
-                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask))
+                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask, assistantLabel()))
                         }
                     }
                     Spacer(Modifier.height(8.dp))

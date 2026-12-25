@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 import httpx
 
@@ -22,7 +22,8 @@ class FilesError(Exception):
 class FilesPort(Protocol):
     async def spaces(self) -> List[Dict[str, Any]]: ...
     async def children(self, space: str, parent: Optional[str], after: Optional[str] = None) -> Dict[str, Any]: ...
-    async def put(self, space: str, folder: str, name: str, data: bytes, op_id: str) -> Dict[str, Any]: ...
+    async def put(self, space: str, folder: str, name: str, data: bytes, op_id: str, if_match: Optional[str] = None) -> Dict[str, Any]: ...
+    async def get(self, space: str, folder: Optional[str], name: str) -> Optional[Tuple[bytes, str]]: ...
     async def delete(self, space: str, folder: str, name: str, op_id: str) -> None: ...
 
 
@@ -43,7 +44,7 @@ class HttpFilesPort:
             raise FilesError("files_unreachable") from None
         if r.status_code in (401, 403):
             raise FilesError("files_forbidden")
-        if r.status_code == 409:
+        if r.status_code in (409, 412):                      # 412 `stale_revision`: an If-Match that lost the race (two writers)
             raise FilesError("files_conflict")
         if r.status_code >= 400:
             raise FilesError("files_error")
@@ -60,13 +61,32 @@ class HttpFilesPort:
             q["after"] = after
         return (await self._req("GET", f"/v1/files/{space}/tree", params=q)).json()
 
-    async def put(self, space: str, folder: str, name: str, data: bytes, op_id: str) -> Dict[str, Any]:
-        r = await self._req("PUT", f"/v1/files/{space}/content", params={"root": folder, "path": name}, content=data,
-                            headers={"X-Op-Id": op_id, "If-None-Match": "*", "Content-Type": "application/octet-stream"})
+    async def put(self, space: str, folder: str, name: str, data: bytes, op_id: str, if_match: Optional[str] = None) -> Dict[str, Any]:
+        """Create-only by default (`If-None-Match: *`); with `if_match` it replaces exactly that revision (a stale one is `files_conflict`)."""
+        cond = {"If-Match": if_match} if if_match else {"If-None-Match": "*"}
+        params = {"root": folder, "path": name} if folder else {"path": name}          # no `root`: the space root itself
+        r = await self._req("PUT", f"/v1/files/{space}/content", params=params, content=data,
+                            headers={"X-Op-Id": op_id, **cond, "Content-Type": "application/octet-stream"})
         try:
             return r.json() if r.content else {}
         except ValueError:
             return {}
+
+    async def get(self, space: str, folder: Optional[str], name: str) -> Optional[Tuple[bytes, str]]:
+        """The bytes and the revision (ETag) of a file, or None when it does not exist."""
+        params = {"root": folder, "path": name} if folder else {"path": name}
+        try:
+            async with httpx.AsyncClient(timeout=30.0, transport=self._t, follow_redirects=False) as c:
+                r = await c.request("GET", f"{self.base}/v1/files/{space}/content", params=params, headers=self._h)
+        except httpx.HTTPError:
+            raise FilesError("files_unreachable") from None
+        if r.status_code == 404:
+            return None
+        if r.status_code in (401, 403):
+            raise FilesError("files_forbidden")
+        if r.status_code >= 400:
+            raise FilesError("files_error")
+        return r.content, r.headers.get("etag", "").strip().strip('"')
 
     async def delete(self, space: str, folder: str, name: str, op_id: str) -> None:
         await self._req("POST", f"/v1/files/{space}/ops", json={"ops": [{"op": "delete", "path": name, "root": folder, "op_id": op_id}]})

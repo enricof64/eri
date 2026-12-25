@@ -106,6 +106,14 @@ pub struct Client {
     pub timeout: Duration,
 }
 
+/// `localhost`, `127.0.0.0/8`, `::1`.
+pub fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_start_matches('[').trim_end_matches(']');
+    h.eq_ignore_ascii_case("localhost")
+        || h.parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 /// `http://host[:port][/path]` -> (secure, host, port, path)
 pub fn split_url(url: &str) -> Result<(bool, String, u16, String)> {
     let (secure, rest) = match (url.strip_prefix("http://"), url.strip_prefix("https://")) {
@@ -231,8 +239,28 @@ impl<R: BufRead> Read for Chunked<R> {
 }
 
 impl Client {
+    /// Refuses `http://` with credentials unless the host is this machine. See [`Client::new_allowing_plain`].
     pub fn new(url: &str, auth: Auth, ca_pem: &[u8]) -> Result<Client> {
+        Client::new_allowing_plain(url, auth, ca_pem, false)
+    }
+
+    /// `allow_plain`: accept a Basic password over plain `http://` to another machine (`--allow-plain-http`). Without it the
+    /// password is never sent unencrypted off this machine. A bearer token to the installation's own server
+    /// (`http://eri-files:8795` on the internal network) stays allowed.
+    pub fn new_allowing_plain(
+        url: &str,
+        auth: Auth,
+        ca_pem: &[u8],
+        allow_plain: bool,
+    ) -> Result<Client> {
         let (secure, host, port, base_path) = split_url(url)?;
+        if !secure
+            && !allow_plain
+            && matches!(&auth, Auth::Header(h) if h.starts_with("Basic "))
+            && !is_loopback_host(&host)
+        {
+            return Err(err("plain_http_with_credentials"));
+        }
         Ok(Client {
             host,
             port,
@@ -343,6 +371,35 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_never_go_over_plain_http_off_this_machine() {
+        let basic = || Auth::basic("owner", "secret-for-test");
+        for bad in ["http://192.0.2.7/dav", "http://files.example.org/dav"] {
+            assert_eq!(
+                Client::new(bad, basic(), &[]).err().map(|e| e.0),
+                Some("plain_http_with_credentials".into()),
+                "{bad}"
+            );
+            assert!(
+                Client::new(bad, Auth::bearer("t"), &[]).is_ok(),
+                "{bad}: the internal server takes a token over http"
+            );
+            assert!(
+                Client::new_allowing_plain(bad, basic(), &[], true).is_ok(),
+                "{bad}: explicit opt-in"
+            );
+            // without credentials there is nothing to leak
+            assert!(Client::new(bad, Auth::None, &[]).is_ok(), "{bad}");
+        }
+        for ok in [
+            "http://127.0.0.1:8080/dav",
+            "http://localhost/dav",
+            "https://files.example.org/dav",
+        ] {
+            assert!(Client::new(ok, basic(), &[]).is_ok(), "{ok}");
+        }
+    }
 
     #[test]
     fn urls_split_and_refuse_odd_ones() {

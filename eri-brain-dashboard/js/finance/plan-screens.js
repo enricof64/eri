@@ -91,7 +91,7 @@ export function renderLimits(env, budget, st, h) {
           paceBar(r, elapsed, { label, gid: `pb${i}` }) +
           `<div class="fx-grp"><span class="fx-num">${escHtml(money(h, r.spent))} / ${escHtml(money(h, num(r.target) && num(r.carried_in) ? r.target + r.carried_in : r.target))}</span><span class="fx-num">${escHtml(leftText)}</span></div>` +
           `<p class="fx-muted">${escHtml(paceText(r, h))} · ${escHtml(h.t('finance.plan.projected', { amount: money(h, r.projected) }))}</p>` +
-          (r.kind !== 'system' && r.id ? `<div class="fx-af"><label>${escHtml(h.t('finance.plan.edit.label', { name: r.name }))} <input id="fx-lim-${escHtml(r.id)}" inputmode="decimal" autocomplete="off" value="${escHtml(num(r.target) ? String(r.target) : '')}"></label>` +
+          (r.kind !== 'system' && r.id && !st.allocReadonly ? `<div class="fx-af"><label>${escHtml(h.t('finance.plan.edit.label', { name: r.name }))} <input id="fx-lim-${escHtml(r.id)}" inputmode="decimal" autocomplete="off" value="${escHtml(num(r.target) ? String(r.target) : '')}"></label>` +
             `<button type="button" class="fx-btn" data-fx-plan="limit_set" data-fx-envid="${escHtml(r.id)}">${escHtml(h.t('finance.plan.edit.save'))}</button></div>` : '') + '</div>';
       }).join('');
       html += `<p class="fx-legendline"><i class="fx-lg fx-lg-carried"></i>${escHtml(h.t('finance.plan.legend.carried'))} <i class="fx-lg fx-lg-tick"></i>${escHtml(h.t('finance.plan.legend.limit'))} <i class="fx-lg fx-lg-marker"></i>${escHtml(h.t('finance.plan.legend.elapsed'))}</p>`;
@@ -101,7 +101,9 @@ export function renderLimits(env, budget, st, h) {
         rows: rows.map(r => [r.name, money(h, r.target), money(h, r.carried_in), money(h, r.spent), sgn(h, r.available), paceText(r, h), money(h, r.projected)]),
       });
     }
-    const sug = (e.suggested || []).filter(s => num(s.suggested));
+    // CF8: while the Allocation answers for this month it is the one editor of the month's amounts: here they are read only, with a way there
+    if (st.allocReadonly && rows.length) html += `<p class="fx-hint" role="note">${escHtml(h.t('finance.plan.limits.in_allocation'))} <a href="#/flows/month">${escHtml(h.t('finance.plan.limits.open_allocation'))}</a></p>`;
+    const sug = st.allocReadonly ? [] : (e.suggested || []).filter(s => num(s.suggested));
     if (sug.length) {
       html += `<h3>${escHtml(h.t('finance.plan.suggested.title'))}</h3>` + sug.map(s =>
         `<div class="fx-row"><div class="fx-l"><span>${escHtml(s.category)}</span><span class="fx-muted">${escHtml(h.t('finance.plan.suggested.row', { current: money(h, s.current), suggested: money(h, s.suggested) }))}</span></div>` +

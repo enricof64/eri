@@ -67,8 +67,9 @@ says once "the filing rules of Houses cannot be read"; it never falls back to "n
 
 **a) The space policy: `<space root>/.eri-filing.json`.** Read with the person's session (any reader of the space reads
 it), written by `PUT /v1/files/{space}/content` with `If-Match` on its revision (two writers: one gets 409 and re-reads).
-Who may change it: the space's owner and its `write` members (in a shared space both partners are co-organisers; an open
-question in §999.13). It is an ordinary file for sync clients and WebDAV (they see it, and may back it up), kept in the
+Who may change it: **the space's owner only** (owner decision 2026-12-24; a `write` member reads it and may propose a change
+to the owner, never write it). The Files server enforces it: a root-level `.eri-*` name is created, replaced, moved or deleted
+only by whoever *manages* the space, through content `PUT`, `ops`, uploads and WebDAV alike (403 otherwise); every reader reads it. It is an ordinary file for sync clients and WebDAV (they see it, and may back it up), kept in the
 space's versions like any file, so a bad edit is restored from Files. What keeps it out of the rest is a rule built in
 slice 1, not an assumption: the Files pipeline (every stage, stage 6 included) skips names starting with `.eri-`, the
 filing tree listing hides them, and the filer never files, moves or renames them.
@@ -99,15 +100,15 @@ filing tree listing hides them, and the filer never files, moves or renames them
     "date_format": "YYYY-MM-DD",
     "words": "short, plain; English where natural",
     "forbid": ["numeric_codes", "all_caps", "trailing_copy_suffix"],
-    "rename": "propose"
+    "rename": "weekly"
   },
   "rules": [
     {"id": "r_9f2", "when": {"sender_domain": ["energy.example.org"], "doc_type": ["invoice", "bill"]},
      "then": {"folder": "1b2d…/Bollette"}, "origin": "person", "approved_by": "alice", "since": "2026-12-24"}
   ],
-  "sensitive_ok": ["legal"],
+  "sensitive_ok": ["finance"],
   "filers": ["alice", "bob"],
-  "archive_rotation": [{"from": "Bollette", "older_than_months": 24, "to": "archive", "keep_last": 6}]
+  "archive_rotation": []
 }
 ```
 
@@ -127,8 +128,11 @@ filing tree listing hides them, and the filer never files, moves or renames them
   person's own `cross_space_router` (part b). A rule written by another member of a shared space can therefore never
   pull a file out of someone's private space: a cross-space destination comes only from the person's own settings or
   their own tap.
-- **`sensitive_ok`.** The sensitivity classes the space accepts without a warning (a house space may accept `legal` for a
-  dispute with a builder; it does not accept `health`). Classes: `health`, `legal`, `finance`, `identity`, `intimate`.
+- **`sensitive_ok`.** The sensitivity classes the space accepts without a warning (a house space may accept `finance`; it does
+  not accept `health`). Classes: `health`, `legal`, `finance`, `identity`, `intimate`. **`legal` can never be listed** (owner
+  decision 2026-12-24: a legal document going into a space someone else can see ALWAYS warns): the schema refuses it
+  (`policy.legal_always_warns`). Empty by default for every space.
+- **`archive_rotation`.** `[]` by default: **no rotation until the owner asks** (owner decision).
 - **`filers`.** Whose assistants may file into this space. A person absent from the list gets only proposals they file
   by hand. This is the shared-space consent (§999.7) and the loop guard (§999.6).
 - **`nobrain`** on a node mirrors a `.nobrain` file in that folder: the policy is the readable view, the `.nobrain` file
@@ -153,7 +157,7 @@ only, audited without content, like `/v1/app/settings/approvals` (§998.2).
   "digest": {"time": "18:30", "channel": "push", "max_cards_per_day": 3},
   "weekly_session": {"day": "sun", "time": "10:30", "minutes": 5},
   "accessibility": {"plain_words": true, "voice_first": false, "one_card_at_a_time": true, "read_aloud": false},
-  "rename": "propose"
+  "rename": "weekly"
 }
 ```
 
@@ -242,8 +246,8 @@ characters: «Da energy.example.org, è una bolletta: come le altre 14 in Elm St
 never reach the person, so text planted in a document cannot talk to them through the card.
 
 **Outcome.** `file` (a folder, a confidence, the reason, the evidence codes), `ask` (top 3 suggestions), or `stay` (no
-candidate ≥ `thresholds.propose`: the item stays in `Da sistemare` and waits for the weekly session; no card). Plus,
-separately, an optional `rename` proposal (§999.5).
+candidate ≥ `thresholds.propose`: the item stays in `Da sistemare` and waits for the weekly session; no card). Renames
+are not part of the outcome: they are proposed only in the weekly session (§999.5).
 
 **Modes.**
 
@@ -295,8 +299,8 @@ Bolletta gas dicembre.pdf
 - "Altro posto" shows the two other suggestions as big buttons and a search box (the folder picker of the Files apps,
   `FolderPicker`); never a full tree.
 - "Dopo" and not answering do the same: nothing. The file stays in `Da sistemare`; the card moves to the weekly session.
-- A rename proposal is a second, optional line on the same card: «Nome: `2026-12-03 Bolletta gas`» with a small toggle,
-  off unless `rename: auto`. Renames are never forced; an original name is kept in the log so undo restores it.
+- **No rename on a card.** Renames are proposed only in the weekly session (owner decision 2026-12-24), as a group the person
+  confirms; never forced, and the original name is kept in the log so undo restores it.
 - A shared-space warning is the first line, in plain words: «Attenzione: Bob vede tutto in Houses. Sembra un documento
   medico.» The default button then becomes "Tienilo in Alice".
 - At most `max_cards_per_day` (default 3) new cards a day; the rest wait for the weekly session. No badge counter grows
@@ -497,7 +501,7 @@ One feature = one branch = one PR each; sub-steps are commits on the branch. Siz
    Rust: a session outside `sp` is 403 on every route, a non-listed op is 403, the actor is stamped.
 3. **PR 3 — Model-assisted proposer and cards** (`feat/filing-cards`, ~2 000). `model.py` (moved and generalised from
    §941.3.8), sensitivity, `sources/` (`mail_attachment` re-based on it, `inbox` with `watcher.py`, `chat_export`),
-   cards and their routes, the shared-space warning, rename proposals, correction capture and rule candidates, shadow
+   cards and their routes, the shared-space warning, correction capture and rule candidates, shadow
    recording. Apps: the card contract (the phone UI can follow in an app PR). Tests: the golden set in CI with the mocked
    model (all hard targets), parser drops paths and out-of-range numbers, the model cap without a deterministic signal,
    the reason never contains model text, `.nobrain` exit asks, `filers` absent → proposals only, mail adapter keeps
@@ -512,24 +516,48 @@ One feature = one branch = one PR each; sub-steps are commits on the branch. Siz
 After the four: voice answers on the cards, the phone apps' card screens (Android/iOS, shared module), the `eri_mailbox`
 adapter (with the mail-profile allow-list), and the migration mapping screen of §999.10.
 
-### 999.13 Open questions for the owner
+### 999.13 Decisions of the owner (2026-12-24)
 
-1. **Where the space policy lives:** in the space (`.eri-filing.json`, proposed: shared spaces share it, it travels with
-   the space) or in brain-assist (simpler, but two policies for a shared space).
-2. **Who may change a shared space's policy:** every `write` member (proposed) or only the space owner.
-3. **Duplicates and empty folders:** report only (as specified: the person's own client removes them), or, later, a
-   "tieni questo" tap that the filer executes (it would widen `trash_own` beyond the two deletes of §999.6).
-4. **Defaults:** digest time (18:30?), channel (push only?), 3 cards a day, weekly session on Sunday morning, auto
-   threshold 0.92.
-5. **Which spaces may ever be `auto`:** Finance and the private space only, or every space after the gate.
-6. **Renames:** proposed on cards (proposed) or only in the weekly session.
-7. **Archive rotation default:** 24 months and keep the last 6 for bills, or no rotation until asked.
-8. **`sensitive_ok` defaults:** empty for every shared space (always warn), or pre-filled per space kind at setup.
-9. **A space linked to an ERI project:** may the project's agent read the filing log of that space, or is filing strictly
-   personal.
-10. **Photos:** confirm they stay out (only document-like images are filed).
+All ten questions are answered. They are built into the sections above; this is the list.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Where the space policy lives | In the space: `.eri-filing.json`. |
+| 2 | Who changes a shared space's policy | **Only the space's owner** (a `write` member reads it). Enforced by the Files server on `.eri-*` names (§999.2). |
+| 3 | Duplicates and empty folders | Only **flagged**; the person deletes them with their own client. `trash_own` stays at its two uses. |
+| 4 | Defaults | Digest 18:30, push only, at most 3 cards a day; the weekly «sistemiamo» session on Sunday morning; auto threshold 0.92. |
+| 5 | Which spaces may be `auto` | **All of them**, after the gate (≥ 95% on ≥ 50 decisions); back to `ask` when the undo rate passes 10%. |
+| 6 | Renames | Proposed **only in the weekly session**, never on a card. |
+| 7 | Archive rotation | None until the owner asks (`archive_rotation: []`). |
+| 8 | `sensitive_ok` | Empty by default; **legal documents going into a shared space always warn** (the schema refuses `legal` in the list). |
+| 9 | A space linked to a project | The project's agent **may read that space's filing log** (the log has ids and evidence codes, no content). |
+| 10 | Photos | They stay out of the filer, except documents, receipts and scans (what the pipeline's `doc_type` says is a document). |
 
 ### 999.14 Tests and what is verified
 
 Nothing is built by this section; it is a design and a plan. The test list of each slice is in §999.12; the evaluation
 contract in §999.11.
+
+### 999.15 Slice 1 as built: policy data and API (2026-12-24, branch `feat/filing-policy`)
+
+Everything is behind `FILING_MODE` (`off` by default: the routes answer `409 filing.off`, the web section is not offered). Nothing files,
+moves or reads a document yet.
+
+- **Schema** `assist/filing/policy.py`: `schema: 1`, a monotonic `version` the server counts on every write (a client cannot rewind
+  it), strict (unknown key, depth > 3, a name with a slash, a regex where a glob belongs, `legal` in `sensitive_ok`, an unapproved
+  `learned` rule are each refused with a stable `policy.<code>` and the FIELD path, never the value). `parse` fails closed.
+  `refresh_names` copies the live Files names over the stored ones **by uid** and reports the uids that no longer exist (drift).
+- **Settings** `assist/filing/store.py`: `GET/PUT /v1/app/settings/filing`, per person, JSON in `FILING_SETTINGS_STORE`
+  (default `/data/filing_settings.json`, mode 0600), person-only (`mail_card.require_person` + `strong_caller`), audited by FIELD name
+  only. `auto`/`silent` in `modes.by_space_source` is `409 filing.gate_not_passed` until the gate of §999.11 exists (no shadow data
+  yet, so it is closed everywhere). `GET` also returns the mail filer's hints as `legacy_hints` proposals for `about` lines (read only).
+- **Policy** `assist/filing/routes.py`: `GET/PUT /v1/filing/policy/{space}` with the person's OWN Files session. `GET` answers
+  `state: missing` (with a default policy to create), `ok` (names refreshed from Files, `drift`) or `invalid` (the error path; the filer
+  does nothing for the space). `PUT {policy, etag}` is owner-only (`403 filing.owner_only`), create-only when `etag` is null, `If-Match`
+  otherwise; a stale revision is `409 filing.policy_conflict`. The Files port gained `get` (bytes + revision) and `put(if_match=)`.
+- **Files server (Rust)**: `.eri-*` names are skipped by every pipeline stage (`dedup` marks them `unsupported`, stage 6 skips them), and
+  a root-level `.eri-*` name is writable only by whoever manages the space, on content `PUT`, `ops` (`mkdir`/`move`/`delete`, both ends),
+  uploads (refused when opened) and WebDAV (both roots). Reading is open to every reader of the space.
+- **Web**: Files > Organisation (`js/files/organisation.js`, `organisation-model.js`): folders with the `about` line, the rules in plain
+  words (remove), «ERI may file in this space» and the mode per source. `auto`/`silent` are listed and disabled until the gate opens.
+  nginx forwards `/assist/v1/app/settings/filing` and `/assist/v1/filing/policy/<space>`.

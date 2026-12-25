@@ -62,7 +62,9 @@ import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.FilesLoad
 import io.github.enricof64.eri.files.ShareLink
+import io.github.enricof64.eri.files.ShareConfig
 import io.github.enricof64.eri.files.ShareLinksController
+import io.github.enricof64.eri.files.ShareSettingsController
 import io.github.enricof64.eri.files.ShareOptions
 import io.github.enricof64.eri.files.ShareRules
 import io.github.enricof64.eri.files.ShareUrl
@@ -84,7 +86,7 @@ internal fun shareErrorText(e: FilesError): String = when {
 private fun days(n: Int): String = if (n == 1) stringResource(Res.string.link_days_one) else stringResource(Res.string.link_days_other, n)
 
 @Composable
-private fun ErrorLine(text: String) {
+internal fun ErrorLine(text: String) {
     Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
 }
@@ -114,7 +116,9 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
     val scope = rememberCoroutineScope()
     val ctl = remember(env) { ShareLinksController(env.backend) { env.nowMs() / 1000 } }
     var phase by remember { mutableStateOf<Phase>(Phase.Form) }
-    var daysValue by remember { mutableStateOf(ShareRules.DEFAULT_DAYS.toFloat()) }
+    // the server's own range; the built-in one until it answers (or for a server that has no such route)
+    var cfg by remember { mutableStateOf(ctl.config) }
+    var daysValue by remember { mutableStateOf(ctl.config.defaultDays.toFloat()) }
     var own by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -128,7 +132,9 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
             is FilesLoad.Failed -> r.error is FilesError.Unreachable || r.error is FilesError.Timeout
         }
     }
-    val n = daysValue.toInt().coerceIn(ShareRules.MIN_DAYS, ShareRules.MAX_DAYS)
+    // after the first read of the screen above, so a test that fails "the first call" still hits that one
+    LaunchedEffect(ctl) { cfg = ctl.loadConfig(); daysValue = cfg.defaultDays.toFloat() }
+    val n = daysValue.toInt().coerceIn(cfg.minDays, cfg.maxDays)
     val passwordShort = own && password.length < ShareRules.MIN_PASSWORD
     val title = if (items.size == 1) stringResource(Res.string.link_create_title, items[0].name) else stringResource(Res.string.link_create_title_many, items.size)
     Dialog(onClose, FullScreen) {
@@ -148,8 +154,9 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
                         Text(stringResource(Res.string.link_expires_after, days(n)), style = MaterialTheme.typography.titleSmall)
                         val daysText = days(n)
                         val sliderLabel = stringResource(Res.string.link_expiry_slider)
-                        Slider(daysValue, { daysValue = it }, valueRange = ShareRules.MIN_DAYS.toFloat()..ShareRules.MAX_DAYS.toFloat(), steps = ShareRules.MAX_DAYS - ShareRules.MIN_DAYS - 1,
+                        if (cfg.minDays < cfg.maxDays) Slider(daysValue, { daysValue = it }, valueRange = cfg.minDays.toFloat()..cfg.maxDays.toFloat(), steps = (cfg.maxDays - cfg.minDays - 1).coerceAtLeast(0),
                             modifier = Modifier.semantics { contentDescription = sliderLabel; stateDescription = daysText })
+                        ShareLimitsLines(cfg, modifier = Modifier)
                         Row(Modifier.fillMaxWidth().toggleable(own, role = Role.Switch, onValueChange = { own = it }), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(Res.string.link_password_own), Modifier.weight(1f))
                             Switch(own, null)
@@ -257,9 +264,17 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
     var extend by remember { mutableStateOf<ShareLink?>(null) }
     var confirm by remember { mutableStateOf<LinkConfirm?>(null) }
     var newPassword by remember { mutableStateOf<ShareLink?>(null) }
+    var cfg by remember { mutableStateOf(ctl.config) }
+    var settings by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf("") }
     val base by env.shareBase.collectAsState()
     LaunchedEffect(ctl, reload) { listing = ctl.list() }
+    // the administrator's screen is offered only when the server says yes (it answers 403 to anybody else)
+    LaunchedEffect(ctl) {
+        cfg = ctl.loadConfig()
+        isAdmin = ShareSettingsController(env.backend).load() is ShareSettingsController.Loaded.Ready
+    }
     fun apply(call: suspend () -> ShareLinksController.Changed) {
         scope.launch {
             failure = null
@@ -279,7 +294,9 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(stringResource(Res.string.links_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                    if (isAdmin) TextButton({ settings = true }) { Text(stringResource(Res.string.linkset_open)) }
                 }
+                ShareLimitsLines(cfg, usage = true)
                 Text(stringResource(Res.string.links_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 failure?.let { ErrorLine(shareErrorText(it)) }
                 if (copied.isNotEmpty()) Text(copied, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
@@ -298,7 +315,7 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
                         if (base == null && l.links.any { it.isActive && ShareUrl.pick(it.url, it.shareBase, null, it.urlPath) == null }) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ShareBaseForm(env) }
                         LazyColumn(Modifier.weight(1f)) {
                             items(l.links, key = { it.id }) { link ->
-                                LinkRow(link, nowSec, ShareUrl.pick(link.url, link.shareBase, base, link.urlPath), onCopied = { copied = it },
+                                LinkRow(link, nowSec, cfg.maxDays, ShareUrl.pick(link.url, link.shareBase, base, link.urlPath), onCopied = { copied = it },
                                     onExtend = { extend = link }, onNewPassword = { confirm = LinkConfirm.NewPassword(link) }, onRevoke = { confirm = LinkConfirm.Revoke(link) })
                                 HorizontalDivider()
                             }
@@ -308,7 +325,8 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
             }
         }
     }
-    extend?.let { link -> ExtendDialog(link, nowSec, { extend = null }) { d -> extend = null; apply { ctl.extend(link, d) } } }
+    if (settings) ShareSettingsScreen(env) { settings = false; reload++ }
+    extend?.let { link -> ExtendDialog(link, nowSec, cfg.maxDays, { extend = null }) { d -> extend = null; apply { ctl.extend(link, d) } } }
     when (val c = confirm) {
         null -> Unit
         is LinkConfirm.Revoke -> ConfirmDialog(stringResource(Res.string.link_revoke_confirm, c.link.title), stringResource(Res.string.link_revoke), { confirm = null }) { confirm = null; apply { ctl.revoke(c.link) } }
@@ -330,7 +348,7 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
 }
 
 @Composable
-private fun LinkRow(link: ShareLink, nowSec: Long, url: String?, onCopied: (String) -> Unit, onExtend: () -> Unit, onNewPassword: () -> Unit, onRevoke: () -> Unit) {
+private fun LinkRow(link: ShareLink, nowSec: Long, maxDays: Int, url: String?, onCopied: (String) -> Unit, onExtend: () -> Unit, onNewPassword: () -> Unit, onRevoke: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
     val copiedText = stringResource(Res.string.link_copied)
@@ -355,7 +373,7 @@ private fun LinkRow(link: ShareLink, nowSec: Long, url: String?, onCopied: (Stri
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, actions) }
                     DropdownMenu(menu, { menu = false }) {
                         if (url != null) DropdownMenuItem({ Text(stringResource(Res.string.link_copy_link)) }, { menu = false; clip.setText(AnnotatedString(url)); onCopied(copiedText) })
-                        if (ShareLinksController.canExtend(link, nowSec)) DropdownMenuItem({ Text(stringResource(Res.string.link_extend)) }, { menu = false; onExtend() })
+                        if (ShareLinksController.canExtend(link, nowSec, maxDays)) DropdownMenuItem({ Text(stringResource(Res.string.link_extend)) }, { menu = false; onExtend() })
                         DropdownMenuItem({ Text(stringResource(Res.string.link_regenerate)) }, { menu = false; onNewPassword() })
                         DropdownMenuItem({ Text(stringResource(Res.string.link_revoke)) }, { menu = false; onRevoke() })
                     }
@@ -367,10 +385,10 @@ private fun LinkRow(link: ShareLink, nowSec: Long, url: String?, onCopied: (Stri
 
 /** Extend: the slider starts at the days the link has left plus one, so no choice can shorten it; the real new date is shown by the list after the server answers. */
 @Composable
-private fun ExtendDialog(link: ShareLink, nowSec: Long, onDismiss: () -> Unit, onOk: (Int) -> Unit) {
+private fun ExtendDialog(link: ShareLink, nowSec: Long, maxDays: Int, onDismiss: () -> Unit, onOk: (Int) -> Unit) {
     val min = ShareLinksController.minExtendDays(link, nowSec)
     var value by remember { mutableStateOf(min.toFloat()) }
-    val d = value.toInt().coerceIn(min, ShareRules.MAX_DAYS)
+    val d = value.toInt().coerceIn(min, maxDays.coerceAtLeast(min))
     val daysText = days(d)
     val label = stringResource(Res.string.link_expiry_slider)
     AlertDialog(
@@ -379,7 +397,7 @@ private fun ExtendDialog(link: ShareLink, nowSec: Long, onDismiss: () -> Unit, o
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(Res.string.link_extend_to, daysText, FilesFormat.date(nowSec + d * ShareRules.DAY_SEC)), style = MaterialTheme.typography.titleSmall)
-                if (min < ShareRules.MAX_DAYS) Slider(value, { value = it }, valueRange = min.toFloat()..ShareRules.MAX_DAYS.toFloat(), steps = (ShareRules.MAX_DAYS - min - 1).coerceAtLeast(0),
+                if (min < maxDays) Slider(value, { value = it }, valueRange = min.toFloat()..maxDays.toFloat(), steps = (maxDays - min - 1).coerceAtLeast(0),
                     modifier = Modifier.semantics { contentDescription = label; stateDescription = daysText })
                 Text(stringResource(when (link.mine) { true -> Res.string.link_extend_note_untold; false -> Res.string.link_extend_note_told; null -> Res.string.link_extend_note }), style = MaterialTheme.typography.bodySmall)
             }
@@ -387,4 +405,25 @@ private fun ExtendDialog(link: ShareLink, nowSec: Long, onDismiss: () -> Unit, o
         confirmButton = { TextButton({ onOk(d) }) { Text(stringResource(Res.string.link_extend)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.dialog_cancel)) } },
     )
+}
+
+/**
+ * The limits the server puts on THIS person, read from `GET /v1/share-links/config`: nothing is shown for what has no limit, so an
+ * installation without limits adds no text. With [usage] it also says how many active links the person has.
+ */
+@Composable
+internal fun ShareLimitsLines(cfg: ShareConfig, usage: Boolean = false, modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    val lines = ArrayList<String>()
+    val l = cfg.limits
+    if (l.hasMaxBytes) lines += stringResource(Res.string.linkcfg_max_bytes, FilesFormat.size(l.maxBytes ?: 0))
+    if (l.hasMaxActive) lines += if (usage) stringResource(Res.string.linkcfg_active_used, cfg.usage.active.toInt(), (l.maxActive ?: 0).toInt())
+        else stringResource(Res.string.linkcfg_max_active, (l.maxActive ?: 0).toInt())
+    if (l.hasQuota) lines += stringResource(Res.string.linkcfg_quota, FilesFormat.size(cfg.usage.bytes), FilesFormat.size(l.quotaBytes ?: 0))
+    if (!cfg.scan) lines += stringResource(Res.string.linkcfg_scan_off)
+    else if (cfg.blocksOverLimit) lines += stringResource(Res.string.linkcfg_over_limit_block)
+    if (lines.isEmpty()) return
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(Res.string.linkcfg_title), style = MaterialTheme.typography.labelLarge)
+        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }

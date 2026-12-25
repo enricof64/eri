@@ -25,10 +25,8 @@ io/github/enricof64/eri/assist/AssistMediaActivity.kt:Senza fotocamera ERI non p
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt: + partial.takeLast(90).trimStart() else partial}»
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Chiudi la tastiera
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ci penso…
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Interrompi ERI
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Mi collego…
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Qualcosa non va
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi a ERI: la conversazione resta qui.
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o consenti il microfono
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o tocca il microfono per parlare
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Serve la tua conferma
@@ -107,7 +105,6 @@ io/github/enricof64/eri/assist/vision/AssistVision.kt:App esclusa (${capture?.pa
 io/github/enricof64/eri/assist/vision/AssistVision.kt:Per farmi vedere lo schermo: Impostazioni → App predefinite → Assistente digitale → attiva «Usa screenshot» e «Usa testo dello schermo».
 io/github/enricof64/eri/assist/vision/AssistVision.kt:Questa app protegge lo schermo: ERI non può guardarla.
 io/github/enricof64/eri/assist/vision/CameraFrames.kt:fotocamera non disponibile
-io/github/enricof64/eri/assist/voice/PillNotification.kt:ERI ti ascolta
 io/github/enricof64/eri/assist/voice/PillNotification.kt:Il microfono è aperto finché la conversazione è in corso
 io/github/enricof64/eri/assist/voice/offline/OfflineVoice.kt:Installazione fallita: ${e.message ?: e::class.java.simpleName}
 io/github/enricof64/eri/assist/voice/offline/OfflineVoice.kt:l'archivio non contiene ${p.dir}
@@ -305,7 +302,6 @@ io/github/enricof64/eri/push/PushManager.kt:Server: token assente
 io/github/enricof64/eri/share/ShareActivity.kt:(condiviso senza istruzioni)
 io/github/enricof64/eri/share/ShareActivity.kt:(risposta vuota)
 io/github/enricof64/eri/share/ShareActivity.kt:Che cosa ne faccio?
-io/github/enricof64/eri/share/ShareActivity.kt:Condividi con ERI
 io/github/enricof64/eri/share/ShareActivity.kt:Errore inatteso: ${e.message}
 io/github/enricof64/eri/share/ShareActivity.kt:File non leggibile: ${e.message}
 io/github/enricof64/eri/share/ShareActivity.kt:Nessun profilo: apri ERI Brain e collega un profilo.

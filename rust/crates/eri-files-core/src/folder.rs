@@ -69,6 +69,21 @@ pub(crate) fn inside_in(c: &Connection, id: i64, roots: &[i64]) -> Result<bool> 
     Ok(chain_in(c, id)?.iter().any(|a| roots.contains(a)))
 }
 
+/// A service tag in `granted_by`: `kind:id` (`project:pr_1`). Never a bare scope name, so a derived grant cannot be mistaken for a person's.
+pub fn valid_service_tag(t: &str) -> bool {
+    let Some((k, id)) = t.split_once(':') else {
+        return false;
+    };
+    (2..=24).contains(&k.len())
+        && k.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+        && k.as_bytes()[0].is_ascii_lowercase()
+        && (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+}
+
 impl Store {
     // ---- the switch -------------------------------------------------------------------------------
 
@@ -94,6 +109,39 @@ impl Store {
         role: Role,
         by: &str,
     ) -> Result<()> {
+        self.put_folder_member(space, owner_scope, item_uid, member, role, by, false)
+            .map(|_| ())
+    }
+
+    /// SPEC 1001 F2, the service path: write a grant tagged `by` (e.g. `project:<id>`) but NEVER replace a row that carries another tag.
+    /// A person's manual grant (tagged with their subject) is therefore never overwritten by a derived one. `false` = the row belongs to
+    /// somebody else and was left alone.
+    pub fn set_service_grant(
+        &self,
+        space: i64,
+        owner_scope: &str,
+        item_uid: &[u8; 16],
+        member: &str,
+        role: Role,
+        by: &str,
+    ) -> Result<bool> {
+        if !valid_service_tag(by) {
+            return Err(Error::InvalidName);
+        }
+        self.put_folder_member(space, owner_scope, item_uid, member, role, by, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn put_folder_member(
+        &self,
+        space: i64,
+        owner_scope: &str,
+        item_uid: &[u8; 16],
+        member: &str,
+        role: Role,
+        by: &str,
+        only_own: bool,
+    ) -> Result<bool> {
         if !valid_member(member) || member == owner_scope {
             return Err(Error::InvalidName);
         }
@@ -115,9 +163,10 @@ impl Store {
             Role::Admin => ("write", 1),
             other => (other.as_str(), 0),
         };
-        c.execute(
+        let n = c.execute(
             "INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts,admin) VALUES(?1,?2,?3,?4,?5,?6,?7)
-             ON CONFLICT(space,item_uid,member) DO UPDATE SET role=excluded.role, admin=excluded.admin, granted_by=excluded.granted_by, ts=excluded.ts",
+             ON CONFLICT(space,item_uid,member) DO UPDATE SET role=excluded.role, admin=excluded.admin, granted_by=excluded.granted_by, ts=excluded.ts
+             WHERE ?8=0 OR folder_member.granted_by=excluded.granted_by",
             params![
                 space,
                 item_uid.as_slice(),
@@ -125,10 +174,11 @@ impl Store {
                 stored,
                 by,
                 now_secs(),
-                admin
+                admin,
+                i64::from(only_own)
             ],
         )?;
-        Ok(())
+        Ok(n > 0)
     }
 
     /// Remove a folder grant. The next request of that member is the first one refused.
@@ -143,6 +193,56 @@ impl Store {
             "DELETE FROM folder_member WHERE space=?1 AND item_uid=?2 AND member=?3",
             params![space, item_uid.as_slice(), member],
         )? > 0)
+    }
+
+    /// SPEC 1001 F2: remove the grant only if it carries the tag `by`. `Some(false)`: a row exists but belongs to somebody else
+    /// (left alone); `None`: no row at all.
+    pub fn remove_service_grant(
+        &self,
+        space: i64,
+        item_uid: &[u8; 16],
+        member: &str,
+        by: &str,
+    ) -> Result<Option<bool>> {
+        if !valid_service_tag(by) {
+            return Err(Error::InvalidName);
+        }
+        let c = self.writer()?;
+        let n = c.execute(
+            "DELETE FROM folder_member WHERE space=?1 AND item_uid=?2 AND member=?3 AND granted_by=?4",
+            params![space, item_uid.as_slice(), member, by],
+        )?;
+        if n > 0 {
+            return Ok(Some(true));
+        }
+        let any: Option<i64> = c
+            .query_row(
+                "SELECT 1 FROM folder_member WHERE space=?1 AND item_uid=?2 AND member=?3",
+                params![space, item_uid.as_slice(), member],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(any.map(|_| false))
+    }
+
+    /// Every grant of the space carrying the tag `by`: `(item uid, member, role)`, so a reconciler can find the rows it wrote anywhere.
+    pub fn service_grants(&self, space: i64, by: &str) -> Result<Vec<([u8; 16], String, Role)>> {
+        self.read(|c| {
+            let mut st = c.prepare_cached(
+                "SELECT f.item_uid,f.member,CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END FROM folder_member f
+                 JOIN item i ON i.uid=f.item_uid AND i.space=f.space
+                 WHERE f.space=?1 AND f.granted_by=?2 AND i.deleted=0 ORDER BY i.id,f.member",
+            )?;
+            let rows = st
+                .query_map(params![space, by], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows
+                .into_iter()
+                .filter_map(|(u, m, r)| Some((arr16(&u), m, Role::parse_folder(&r)?)))
+                .collect())
+        })
     }
 
     fn members_of(rows: Vec<(Vec<u8>, String, String, String, i64)>) -> Vec<(Vec<u8>, Member)> {
