@@ -13,6 +13,7 @@
     <string name="bg_per_day">per day · %1$d days</string>
     <string name="bg_period_elapsed">%1$s of the period</string>
     <string name="bg_shortfall">Short by %1$s</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bg_until_missing">Not available yet: ERI has no balance for your spending accounts.</string>
     <string name="bg_pace_usual">Your usual spending until payday is %1$s</string>
     <string name="bg_pace_left">that would leave %1$s</string>
@@ -92,6 +93,7 @@
 
     <!-- Cash and year: reserves, detected costs -->
     <string name="bg_res_title">Reserves</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bg_res_note">For yearly and irregular costs. ERI does not move money.</string>
     <string name="bg_res_so_far_total">Set aside so far %1$s</string>
     <string name="bg_res_due">due %1$s · %2$s</string>
@@ -138,6 +140,7 @@
     <string name="bg_roles_empty">No accounts to show.</string>
     <string name="bg_pairs_title">Transfers between your accounts</string>
     <string name="bg_pairs_intro">Both legs of a pair are left out of income and spending.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bg_pairs_auto">Paired by ERI: %1$d</string>
     <string name="bg_pairs_queue">To confirm</string>
     <string name="bg_pairs_queue_row">%1$s · option %2$d, %3$d days apart</string>
@@ -153,6 +156,7 @@
     <string name="bg_edit_confirm">Confirm</string>
     <string name="bg_edit_cancel">Cancel</string>
     <string name="bg_edit_stale">The data changed in the meantime. This is what would happen now.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bg_edit_needs_card">This account asks you to approve every plan change from the chat with ERI.</string>
     <string name="bg_edit_off">This change is not available right now.</string>
     <string name="bg_edit_error">The change did not go through. Try again.</string>
@@ -185,6 +189,7 @@
     <string name="bg_h_goal_clear">Remove the contribution to %1$s</string>
     <string name="bg_h_debt_set">Debt %1$s: minimum %2$s</string>
     <string name="bg_h_debt_close">Close the debt %1$s</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bg_edit_detail">Details from ERI (in English)</string>
     <string name="bg_rec_unnamed">Unnamed cost</string>
     <string name="bg_res_funded">On savings %1$s</string>

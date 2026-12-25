@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chat.conversation.ensureBoard
 import io.github.enricof64.eri.chat.conversation.startBoard
 import io.github.enricof64.eri.chat.conversation.stopBoard
@@ -273,7 +274,7 @@ fun ChatHome(
     val rs = roster?.state?.collectLifecycle()?.value
     // SPEC §423: the proposals page (all agents, or the one whose home page the person came from); Approve after the device unlock
     var proposalsAgent by remember { mutableStateOf<String?>(null) }
-    val unlockSubtitle = stringResource(Res.string.approval_unlock_subtitle)
+    val unlockSubtitle = stringResource(Res.string.approval_unlock_subtitle, assistantLabel())
     val gateFactory = rememberApprovalGateFactory()
     val proposalsModel = remember(proposals, gateFactory) {
         proposals?.let { io.github.enricof64.eri.chatui.proposals.ProposalsModel(it, scope, gateFactory(unlockSubtitle)) }

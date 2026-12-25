@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_title">ERI Mail</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="first_run_subtitle">Connect to your ERI server to read your mail. Your mailboxes stay on your server: this phone never talks to Gmail, Microsoft or any mail provider.</string>
 
     <!-- demo -->

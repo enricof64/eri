@@ -13,7 +13,7 @@
     <string name="agents_title">Agents</string>
     <string name="approval_card_agent">Asked by %1$s</string>
     <string name="approval_card_expires">Expires in %1$s</string>
-    <string name="approval_card_image">The page, with the element ERI will use outlined</string>
+    <string name="approval_card_image">The page, with the element %1$s will use outlined</string>
     <string name="approval_card_on_phone">Approve on the phone: this profile cannot approve here.</string>
     <string name="artifact_save">Download</string>
     <string name="artifact_save_failed">Could not save the file.</string>
@@ -733,7 +733,7 @@
     <string name="voice_chat_mute">Mute the microphone</string>
     <string name="voice_chat_unmute">Turn the microphone on</string>
     <string name="approval_card_label">Approval</string>
-    <string name="approval_unlock_subtitle">ERI asks to act on your behalf</string>
+    <string name="approval_unlock_subtitle">%1$s asks to act on your behalf</string>
     <string name="approval_details_hide">Hide technical details</string>
     <string name="approval_details_show">Technical details</string>
     <string name="steps_collapse">Hide details</string>

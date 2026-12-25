@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shell_app_name">ERI Brain</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="shell_onboarding_subtitle">Connect this phone to your ERI server.</string>
     <string name="shell_tab_today">Today</string>
     <string name="shell_tab_chat">ERI</string>

@@ -8,9 +8,11 @@
     <string name="add_reply">Add</string>
     <string name="add_to_existing">Add to existing contact</string>
     <string name="addresses">Addresses</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="after_failed">Not saved: ERI cannot be reached.</string>
     <string name="after_hint">What was said, what to do…</string>
     <string name="after_save">Save</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="after_saved">Saved in ERI.</string>
     <string name="after_skip">Not now</string>
     <string name="after_summary_hint">The summary of the call arrives in ERI Brain when its recording is imported.</string>
@@ -18,6 +20,7 @@
     <string name="always_record">Always record calls with this contact</string>
     <string name="answer">Answer</string>
     <string name="answer_and_end">Answer and end</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="ask_eri">Ask ERI</string>
     <string name="autorec_all">All</string>
     <string name="autorec_chosen">Chosen</string>
@@ -32,10 +35,14 @@
         <item quantity="one">Birthday tomorrow</item>
         <item quantity="other">Birthday in %1$d days</item>
     </plurals>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="brain_card_title">What ERI knows</string>
     <string name="brain_last">last time %1$s</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="brain_loading">Asking ERI…</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="brain_not_connected">Connect ERI (Settings) to see notes, last talk and open tasks here.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="brain_unknown">ERI does not know this number yet.</string>
     <string name="call">Call</string>
     <string name="call_active_prefix">On the call</string>
@@ -45,6 +52,7 @@
     <string name="call_log_write_title">The call log cannot be changed</string>
     <string name="call_with">Call with</string>
     <string name="call_with_ask_hint">«Ask» opens WhatsApp without choosing the app: Samsung's Dual Messenger then offers your second WhatsApp too.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="call_with_clone_hint">The Dual Messenger copy: with Shizuku ERI opens the chat directly; without it, the copy opens on its chat list.</string>
     <string name="cancel">Cancel</string>
     <string name="city">City</string>
@@ -58,6 +66,7 @@
         <item quantity="other">Conference · %1$d people</item>
     </plurals>
     <string name="contact_card_open">Contact card</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="contact_facts">What ERI knows</string>
     <string name="contact_last_interactions">Last interactions</string>
     <string name="contact_numbers">Numbers and e-mail</string>
@@ -65,6 +74,7 @@
     <string name="contact_save_failed">The contact could not be saved.</string>
     <string name="contact_tags">Tags</string>
     <string name="contact_write_denied">ERI Phone needs the permission to edit contacts.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="cosa_sa_eri_empty">ERI has no notes on this contact yet.</string>
     <string name="country">Country</string>
     <string name="ctl_add">Add call</string>
@@ -92,12 +102,15 @@
     <string name="email">E-mail</string>
     <string name="emails">E-mail</string>
     <string name="emergency_call">Emergency call</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_connect">Connect ERI</string>
     <string name="eri_limits_body">Calls go through the system: Samsung's call screen, its recorder and Android Auto stay as they are. Emergency numbers always open the system dialer. WhatsApp: the main app and Business can be chosen per contact; the Dual Messenger copy only through «Ask».</string>
     <string name="eri_limits_title">What a phone app can and cannot do</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_permissions_body">Contacts, call log, phone calls and phone state: all stay on the phone. Only the number on screen is sent to ERI, to ask what it knows.</string>
     <string name="eri_permissions_title">Permissions</string>
     <string name="eri_preview_body">The orb at the centre, the two voices below. A preview until ERI Phone becomes the default phone app.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_profile_title">ERI</string>
     <string name="filter_all">All</string>
     <string name="filter_missed">Missed</string>
@@ -123,6 +136,7 @@
     <string name="notes">Notes</string>
     <string name="notif_off_title">Notifications are off</string>
     <string name="ok">OK</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="onboarding_subtitle">Your phone works without it. Connect a profile to see what ERI knows about who you are calling, sync «Call with» and save notes after a call.</string>
     <string name="open">Open</string>
     <string name="open_settings">Settings</string>
@@ -146,7 +160,9 @@
     <string name="pick_contact_none">No contact found</string>
     <string name="pick_contact_search">Search by name or number</string>
     <string name="pick_sim">Which SIM?</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="pill_hint">Long press the orb (top right, or the call button) to talk to ERI: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="pill_missing">ERI's pill needs ERI Brain as the phone's assistant.</string>
     <string name="post_dial">Send the tones %1$s?</string>
     <string name="postcode">Postcode</string>
@@ -155,10 +171,13 @@
     <string name="preview_name">Preview</string>
     <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
     <string name="rec_allow">Allow in Shizuku</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="rec_body">Records calls placed from ERI through Shizuku and sends them straight to ERI (transcript, summary, caller card). Recording a call may require the other person's consent: tell them.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="rec_needs_profile">Connect ERI first: the recordings go to your ERI.</string>
     <string name="rec_title">Call recording (experimental)</string>
     <string name="recording_failed">Recording not sent: it stays on the phone and is retried next time.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="recording_sent">Recording sent to ERI.</string>
     <string name="region">Region</string>
     <string name="reject_with_message">Decline with a message</string>
@@ -205,6 +224,7 @@
     <string name="sim_diag_title">SIM diagnostics (debug)</string>
     <string name="sim_for_contact">SIM for this contact</string>
     <string name="sms">SMS</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="spam_body">For numbers that are NOT in your contacts, ERI searches the number online (only the number, through your ERI server's own search engine) and shows «probabile spam» or the company it belongs to. Your contacts and your call log are never sent.</string>
     <string name="spam_title">Look up unknown numbers</string>
     <string name="split">Private</string>
@@ -216,7 +236,9 @@
         <item quantity="one">%1$d contact</item>
         <item quantity="other">%1$d contacts</item>
     </plurals>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="tab_eri">ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="talk_to_eri">Talk to ERI</string>
     <string name="today">Today</string>
     <string name="ultime_chiamate">Recent calls</string>
@@ -226,6 +248,7 @@
     <string name="video_soon">Video (soon)</string>
     <string name="voip_apps">Per app</string>
     <string name="voip_ask">Ask</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="voip_body">When a call starts in Teams, WhatsApp, Meet, Signal… ERI shows a quiet «Record» notification, never an overlay. Recording goes through Shizuku. Off by default.</string>
     <string name="voip_never">Never</string>
     <string name="voip_title">Record other apps' calls</string>
@@ -237,6 +260,7 @@
     <string name="wa_missed_grant">Allow notification access (WhatsApp only)</string>
     <string name="wa_missed_label">WhatsApp</string>
     <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="wifi_auto_body">Before an outgoing call that automatic recording will record, ERI switches Wi-Fi calling off (through Shizuku) so the call goes out on the mobile network, and switches it back on afterwards, also after a crash.</string>
     <string name="wifi_auto_title">Mobile network for recorded calls</string>
     <string name="wifi_rec_switch">Switch to mobile network</string>
@@ -268,6 +292,7 @@
     <string name="after_audio_recorded">Recorded · %1$s</string>
     <string name="after_audio_again">Record again</string>
     <string name="after_audio_discard">Delete</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="after_audio_hint">ERI turns it into text in the background. It shows as processing in the call's history, then the result.</string>
     <string name="after_audio_failed">The recording could not start.</string>
     <string name="after_mic_denied">The microphone permission is needed. You can still type the note.</string>
@@ -276,6 +301,7 @@
     <string name="after_chip_document">Send a document</string>
     <string name="after_chip_appointment">Set an appointment</string>
     <string name="after_chip_none">No action</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="after_saved_online">Saved. ERI is processing it.</string>
     <string name="after_saved_offline">Saved on the phone. It goes up when the network is back.</string>
     <string name="contact_notes_title">Notes on calls</string>

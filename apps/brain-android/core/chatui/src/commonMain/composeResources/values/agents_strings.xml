@@ -20,6 +20,7 @@
     <string name="proposals_status_failed">Failed</string>
     <string name="proposals_status_open">Open</string>
     <string name="proposals_err_decided">Someone already decided this proposal. The list has been refreshed.</string>
+    <!-- eri-ok: the ERI app (platform) -->
     <string name="proposals_err_owner">Only the owner can decide it, from the ERI app or the web login. This session cannot.</string>
     <string name="proposals_err_gone">This proposal no longer exists. The list has been refreshed.</string>
     <string name="proposals_err_offline">Cannot reach the server. Check your connection or the VPN, then try again.</string>

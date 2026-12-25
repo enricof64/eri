@@ -7,6 +7,7 @@
     <string name="chat_retry">Retry</string>
     <string name="chat_loading">Loading</string>
     <string name="chat_offline_title">No connection</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="chat_offline_body">The ERI server cannot be reached. Check your network and try again.</string>
     <string name="chat_error_title">Something went wrong</string>
     <string name="chat_error_auth">The server did not accept the access token.</string>
@@ -139,6 +140,7 @@ Connect a profile to start.</string>
     <string name="chat_folder_nc_setup">To use it, connect your Nextcloud in ERI Brain: Settings, My connections, Nextcloud (address, user and app password). Then come back here and pick the folder.</string>
     <string name="chat_folder_local_setup">Server folders are available only to the people the administrator enabled.</string>
     <string name="chat_folders_failed">I could not link the folders. Try again.</string>
+    <!-- eri-ok: fallback of LocalAssistantName (ChatPaneHost reads the name first) -->
     <string name="chat_reply_assistant">ERI</string>
     <string name="chat_reply_not_found">Reply not sent: the quoted message is no longer in this chat. Your text is back in the field; send it again without the quote.</string>
     <string name="chat_reply_not_shown">The original message could not be found: it is on another branch or was removed. Use the arrows next to a message to change branch.</string>

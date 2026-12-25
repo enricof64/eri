@@ -62,6 +62,7 @@
     <string name="life_system_subtitle">Read only</string>
     <string name="life_system_subtitle_app">Read only · app %1$s</string>
     <string name="life_system_syncing">Syncing…</string>
+    <!-- eri-ok: health of the platform, not the assistant speaking -->
     <string name="life_system_fine">ERI is in good shape</string>
     <plurals name="life_system_down">
         <item quantity="one">%1$d service is not responding</item>

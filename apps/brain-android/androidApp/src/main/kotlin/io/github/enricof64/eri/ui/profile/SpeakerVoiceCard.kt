@@ -50,6 +50,7 @@ import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentStep
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerCondition
 import io.github.enricof64.eri.shared.assist.voice.speaker.TestSessions
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -137,7 +138,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.speaker_use), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        stringResource(if (ready) R.string.speaker_use_on else R.string.speaker_use_off),
+                        if (ready) stringResource(R.string.speaker_use_on, assistantLabel()) else stringResource(R.string.speaker_use_off),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -208,7 +209,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(Space.md))
             Text(stringResource(R.string.speaker_locked_title), style = MaterialTheme.typography.labelLarge)
             Text(
-                stringResource(R.string.speaker_locked_note),
+                stringResource(R.string.speaker_locked_note, assistantLabel()),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val lockedOk = enabled && ready
@@ -315,7 +316,7 @@ private fun EnrollmentDialog(initialLang: String, firstLanguage: Boolean, onClos
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (lang.isEmpty()) {
-                    Text(stringResource(R.string.speaker_which_language_body))
+                    Text(stringResource(R.string.speaker_which_language_body, assistantLabel()))
                     (EnrollmentPlan.SCRIPTED + "free").forEach { l ->
                         OutlinedButton(onClick = { lang = l; stepIndex = 0; message = null }, modifier = Modifier.fillMaxWidth()) { Text(langLabel(l)) }
                     }

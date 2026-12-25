@@ -7,6 +7,7 @@
     <string name="action_remove_from_channels">Remove from Channels</string>
     <string name="action_unarchive">Unarchive</string>
     <string name="action_unmute">Unmute</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="ai_feature_needs_eri_profile">Connect ERI (Settings) to use this.</string>
     <string name="archive_destination">Archive (%1$d)</string>
     <string name="archive_title">Archive</string>
@@ -28,9 +29,11 @@
     <string name="bridge_relogin">Link again</string>
     <string name="bridge_logout">Unlink</string>
     <string name="bridge_logout_title">Unlink this account?</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bridge_logout_text">ERI Message stops receiving and sending Instagram messages. The Instagram account itself is not touched.</string>
     <string name="bridge_banner_instagram">The Instagram link has expired: messages are not arriving.</string>
     <string name="bridge_login_title">Link Instagram</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="bridge_login_risk">This is not an official Instagram connection: ERI signs in like another device would.\nMeta can ask you to verify the account, and in rare cases limit it. Use an account you can afford to unlock.</string>
     <string name="bridge_login_method_web">Sign in on Instagram's site (recommended)</string>
     <string name="bridge_login_method_password">Username and password</string>
@@ -65,19 +68,25 @@
     <string name="bridge_status_disconnected">Link expired: messages are not arriving</string>
     <string name="bridge_status_unknown">Status unknown</string>
     <string name="call_cd">Call</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="camera_unavailable">Could not open the camera. Allow the camera for ERI Message in the phone settings (Apps, Permissions) and try again.</string>
     <string name="cancel">Cancel</string>
     <string name="category_all">All</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_ask">Ask ERI</string>
     <string name="chat_assist_ask_button">Ask</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_ask_title">Ask ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_cd">ERI on this chat</string>
     <string name="chat_assist_draft">Draft a reply</string>
     <string name="chat_assist_draft_button">Draft</string>
     <string name="chat_assist_draft_title">Draft a reply</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_empty">ERI has no answer this time.</string>
     <string name="chat_assist_failed">Something went wrong. Try again.</string>
     <string name="chat_assist_instruction_label">Instruction (optional) — e.g. "shorter", "say I can't make it"</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_primary_only">Only available for the primary ERI account.</string>
     <string name="chat_assist_question_label">Your question</string>
     <string name="chat_assist_summarize">Summarize</string>
@@ -85,6 +94,7 @@
     <string name="chat_colors_hint">The color of your own bubbles. Saved on this phone only.</string>
     <string name="chat_colors_imessage">iMessage</string>
     <string name="chat_colors_minimal">Minimal</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_colors_pastel">ERI pastel (one per chat)</string>
     <string name="chat_colors_preview_in">And this is a reply</string>
     <string name="chat_colors_preview_out">This is how your messages look</string>
@@ -119,11 +129,17 @@
         <item quantity="one">%1$d unread message — tap for a quick summary.</item>
         <item quantity="other">%1$d unread messages — tap for a quick summary.</item>
     </plurals>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_connect">Connect ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_connected">Connected: ERI can draft replies, summarise and look things up on top of your chats.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_disconnect">Disconnect ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_not_connected">Not connected. ERI Message works anyway; connecting unlocks ERI-powered features.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_onboarding_subtitle">ERI Message works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_profile_title">ERI</string>
     <string name="expand_chat_cd">Full screen</string>
     <string name="fab_new_label">New</string>
@@ -149,9 +165,11 @@
     <string name="image_viewer_share_cd">Forward</string>
     <string name="image_viewer_share_failed">Couldn't share this image.</string>
     <string name="image_viewer_share_title">Share image</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="inbox_assist_ask_title">Ask ERI</string>
     <string name="inbox_assist_suggestions_empty">Nothing waiting right now.</string>
     <string name="inbox_assist_suggestions_title">Suggestions</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="inbox_assist_title">ERI — your messages</string>
     <string name="info_chat_contact_card">Contact card</string>
     <string name="info_chat_title">Chat info</string>
@@ -227,6 +245,7 @@
     <string name="relink_err_cancelled">Pairing was cancelled on the phone.</string>
     <string name="relink_err_cookies_missing">Some required cookies are missing. Sign in again or paste the full set.</string>
     <string name="relink_err_cookies_unreadable">Could not read those cookies. Use JSON, a cURL command or a "name=value; …" line.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="relink_err_network">No connection to ERI. Check the network and try again.</string>
     <string name="relink_err_no_devices">Google found no phone to pair. Open Google Messages › Device pairing on the phone and try again.</string>
     <string name="relink_err_other">Something went wrong. Try again.</string>
@@ -250,6 +269,7 @@
     <string name="reply_cancel">Cancel reply</string>
     <string name="reply_original_unavailable">Original message not available</string>
     <string name="reply_quote_you">You</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="reply_with_eri">Reply with ERI</string>
     <string name="sched_add">Add to calendar</string>
     <string name="sched_added">Added to your calendar.</string>
@@ -264,15 +284,19 @@
     <string name="sched_cancel">Cancel</string>
     <string name="sched_confirm_add">Add</string>
     <string name="sched_confirm_title">Add to calendar</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_enrich">Complete with ERI</string>
     <string name="sched_enrich_failed">Couldn't look it up. Try again.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_enrich_hint">ERI looks the place up on OpenStreetMap. You can edit the result.</string>
     <string name="sched_enrich_none">Nothing found. Check the place name.</string>
     <string name="sched_enrich_other">Other result: %1$s</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_enriching">ERI is looking…</string>
     <string name="sched_err_calendar">Choose one of your own calendars.</string>
     <string name="sched_err_failed">The calendar «%1$s» did not accept the event. Try again or choose another calendar.</string>
     <string name="sched_err_gone">The calendar «%1$s» no longer exists. Choose another one.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_err_network">No connection to ERI. Try again.</string>
     <string name="sched_err_read_only">The calendar «%1$s» is read-only. Choose another one.</string>
     <string name="sched_err_timeout">The calendar did not answer in time. Try again.</string>
@@ -289,9 +313,11 @@
     <string name="sched_opt_free">Free</string>
     <string name="sched_overlap">Overlaps with %1$s (%2$s–%3$s), %4$s</string>
     <string name="sched_setting_cards">Also tasks, dates and other suggestions</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_setting_failed">Couldn't reach ERI.</string>
     <string name="sched_setting_groups">Also in group chats</string>
     <string name="sched_setting_hint">Checks your calendar and offers to add appointments. Off by default.</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sched_setting_title">ERI suggests events from messages</string>
     <string name="sched_something">something</string>
     <string name="sched_today">today</string>
@@ -323,6 +349,7 @@
     <string name="send">Send</string>
     <string name="send_location">Send current location</string>
     <string name="settings_account">Account</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="settings_app_version">ERI Message · version %1$s</string>
     <string name="settings_links_title">Links</string>
     <string name="settings_not_signed_in">Not signed in</string>
@@ -336,6 +363,7 @@
     <string name="sms_copy_erase_confirm">Delete</string>
     <string name="sms_copy_erase_failed">Could not reach the server. Nothing was deleted; try again.</string>
     <string name="sms_copy_erase_title">Delete the server copy?</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sms_copy_err_not_linked">Link ERI in Settings to copy your SMS.</string>
     <string name="sms_copy_err_not_ready">The server is not ready for SMS copies yet. It will retry.</string>
     <string name="sms_copy_err_offline">Waiting for a connection. It resumes by itself.</string>
@@ -361,6 +389,7 @@
     <string name="sms_rationale_not_now">Not now</string>
     <string name="sms_rationale_permission">Android will now ask for the permission to read SMS. You can turn this off, and revoke the permission, at any time.</string>
     <string name="sms_rationale_title">Read SMS from this phone</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="sms_rationale_why">ERI Message can show the SMS stored on this phone next to your other chats. It keeps working with no internet (GSM only) and while the Google Messages link is down.</string>
     <string name="staged_photo_ready">Photo ready — add a caption and send.</string>
     <string name="staged_video_ready">Video ready — add a caption and send.</string>
@@ -426,8 +455,10 @@
     <string name="voice_draft_resume_cd">Resume recording</string>
     <string name="voice_summarize_unavailable_cd">%1$s (%2$s)</string>
     <string name="action_mark_read">Mark as read</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_assist_thinking">ERI is thinking… this can take about a minute.</string>
     <string name="contact_not_found">No matching contact</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_summary_cd">ERI — your messages</string>
     <string name="file_unsupported">SMS/RCS does not support sending a file this round — WhatsApp only.</string>
     <string name="location_unsupported">SMS/RCS does not support sending a location — WhatsApp only.</string>
@@ -476,7 +507,9 @@
     <string name="search_scope_links">Links</string>
     <string name="search_scope_mine">From me</string>
     <string name="search_scope_others">From others</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_card_label">ERI</string>
+    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_suggestion_cd">Suggestion from ERI</string>
     <string name="gif_badge">GIF</string>
     <string name="media_gif">🎞 GIF</string>
