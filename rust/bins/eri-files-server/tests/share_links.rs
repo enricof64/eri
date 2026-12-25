@@ -1496,3 +1496,139 @@ fn the_config_tells_a_client_what_the_server_will_accept() {
         401
     );
 }
+
+#[test]
+fn the_administrator_changes_the_limits_without_a_restart() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_MAX_ACTIVE", "5"),
+    ]);
+    let (docs, _) = world(&s);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let cfg = |who: &str| call(&s, who, "GET", "/v1/share-links/config", &Value::Null).1;
+
+    // a person who is not the administrator can neither read nor write the settings
+    for m in ["GET", "PATCH", "DELETE"] {
+        let (st, _) = call(&s, &s.alice, m, "/v1/share-links/settings", &json!({}));
+        assert_eq!(st, 403, "{m}");
+    }
+    assert_eq!(
+        call(&s, "nope", "GET", "/v1/share-links/settings", &Value::Null).0,
+        401
+    );
+    let (st, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["stored"], json!({}));
+    assert_eq!(v["environment"]["max_active"], 5);
+    assert_eq!(v["ceilings"]["max_days"], 90);
+
+    // a change is read by the very next request
+    let (st, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_days": 10, "default_days": 2, "max_active": 1, "over_limit": "block"}),
+    );
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["effective"]["max_days"], 10);
+    assert_eq!(
+        v["environment"]["max_days"], 90,
+        "the environment is untouched"
+    );
+    let c = cfg(&s.alice);
+    assert_eq!(
+        (c["default_days"].as_i64(), c["max_days"].as_i64()),
+        (Some(2), Some(10))
+    );
+    assert_eq!(c["limits"]["max_active"], 1);
+    assert_eq!(c["over_limit"], "block");
+    assert_eq!(create(&s, &s.alice, &[docs], json!({"days": 11})).0, 400);
+    let (st, made) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 201, "{made}");
+    let ahead = made["expires"].as_i64().unwrap() - eri_files_core::time::now_secs();
+    assert!(
+        (2 * 86_400 - 120..=2 * 86_400).contains(&ahead),
+        "the stored default is what a link gets: {ahead}"
+    );
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (409, Some("quota")));
+
+    // refused: above a ceiling, the scan off, a typo, a default above the maximum; nothing is stored
+    for bad in [
+        json!({"max_days": 91}),
+        json!({"scan": false}),
+        json!({"max_dayz": 3}),
+        json!({"default_days": 11}),
+    ] {
+        let (st, _) = call(&s, &admin, "PATCH", "/v1/share-links/settings", &bad);
+        assert_eq!(st, 400, "{bad}");
+    }
+    let (_, v) = call(&s, &admin, "GET", "/v1/share-links/settings", &Value::Null);
+    assert_eq!(v["stored"]["max_days"], 10);
+
+    // null gives the environment value back; DELETE gives everything back
+    let (_, v) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_active": null}),
+    );
+    assert_eq!(v["effective"]["max_active"], 5);
+    let (st, v) = call(
+        &s,
+        &admin,
+        "DELETE",
+        "/v1/share-links/settings",
+        &Value::Null,
+    );
+    assert_eq!((st, v["stored"].clone()), (200, json!({})));
+    assert_eq!(cfg(&s.alice)["max_days"], 90);
+}
+
+#[test]
+fn stored_settings_survive_a_restart_and_the_settings_routes_follow_the_feature_flag() {
+    let off = start(&[]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    off.store.add_device("root", "all", &admin).unwrap();
+    assert_eq!(
+        call(
+            &off,
+            &admin,
+            "GET",
+            "/v1/share-links/settings",
+            &Value::Null
+        )
+        .0,
+        404
+    );
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let (st, _) = call(
+        &s,
+        &admin,
+        "PATCH",
+        "/v1/share-links/settings",
+        &json!({"max_mb": 3, "quota_mb": 8}),
+    );
+    assert_eq!(st, 200);
+    // a second App over the same volume (a restart) reads the file
+    let again = eri_files_server::App::new(s.store.clone(), s.app.cfg.clone(), Default::default());
+    let eff = again.share_settings.effective(&again.cfg);
+    assert_eq!(
+        (eff.share_max_bytes, eff.share_quota_bytes),
+        (3 * 1024 * 1024, 8 * 1024 * 1024)
+    );
+    // the file is private to the server and outside the part the gateway mounts
+    let meta = s.store.meta_dir(&s.app.cfg.share_volume).unwrap();
+    let f = meta.join("share-settings.json");
+    assert!(f.exists() && !meta.join("shares").join("share-settings.json").exists());
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&f).unwrap().permissions().mode() & 0o077,
+        0
+    );
+}

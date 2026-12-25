@@ -58,6 +58,10 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/share-links", get(list).post(create))
         .route("/v1/share-links/config", get(settings))
         .route(
+            "/v1/share-links/settings",
+            get(admin_get).patch(admin_patch).delete(admin_reset),
+        )
+        .route(
             "/v1/share-links/{id}",
             get(one).patch(update).delete(revoke),
         )
@@ -146,7 +150,7 @@ fn max_days(cfg: &crate::config::Config) -> i64 {
     (cfg.share_max_life_secs / 86_400).clamp(1, crate::config::MAX_LIFE_DAYS)
 }
 
-fn parse_req(b: &Value, max_days: i64) -> Result<Req, ApiErr> {
+fn parse_req(b: &Value, default_days: i64, max_days: i64) -> Result<Req, ApiErr> {
     let space = b["space"]
         .as_str()
         .ok_or_else(|| bad("space is required"))?
@@ -166,7 +170,7 @@ fn parse_req(b: &Value, max_days: i64) -> Result<Req, ApiErr> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let days = match b.get("days") {
-        None | Some(Value::Null) => 7.min(max_days),
+        None | Some(Value::Null) => default_days.min(max_days),
         Some(v) => v
             .as_i64()
             .filter(|d| (1..=max_days).contains(d))
@@ -690,7 +694,8 @@ fn write_manifest(path: &FsPath, json: &[u8], fresh: bool) -> std::io::Result<()
 
 async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
     on(&app)?;
-    let req = parse_req(&b, max_days(&app.cfg))?;
+    let eff = app.share_settings.effective(&app.cfg);
+    let req = parse_req(&b, eff.share_default_days, max_days(&eff))?;
     let sc = scope_for(&app, &pr, &req.space)?;
     if !create_allowed(sc.manage) {
         if sc.folder_only() {
@@ -704,7 +709,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
         ));
     }
     let (shares, work) = dirs(&app)?;
-    let (cfg, owner) = (app.cfg.clone(), pr.subject.clone());
+    let (cfg, owner) = (eff, pr.subject.clone());
     let sp = sc.sp.clone();
     let space_id = sp.id;
     let made = blk({
@@ -808,7 +813,8 @@ fn visible(app: &App, pr: &Principal, r: &ShareRow) -> bool {
 async fn settings(State(app): A, axum::Extension(pr): Pr) -> R {
     on(&app)?;
     let v = blk(move || {
-        let cfg = &app.cfg;
+        let eff = app.share_settings.effective(&app.cfg);
+        let cfg = &eff;
         let lim = cfg.share_limits(&pr.subject);
         let (active, bytes) = app
             .store
@@ -817,7 +823,7 @@ async fn settings(State(app): A, axum::Extension(pr): Pr) -> R {
         let max = max_days(cfg);
         Ok(json!({
             "min_days": 1,
-            "default_days": 7.min(max),
+            "default_days": cfg.share_default_days.min(max),
             "max_days": max,
             "scan": cfg.share_scan,
             "over_limit": match cfg.share_over_limit {
@@ -828,6 +834,85 @@ async fn settings(State(app): A, axum::Extension(pr): Pr) -> R {
             "limits": {"max_bytes": lim.max_bytes, "max_active": lim.max_active, "quota_bytes": lim.quota_bytes},
             "usage": {"active": active, "bytes": bytes},
         }))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+// ---- administrator settings -------------------------------------------------------------------------------------------
+
+fn admin_only(pr: &Principal) -> Result<(), ApiErr> {
+    if pr.admin {
+        Ok(())
+    } else {
+        Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "only the administrator of this server changes these settings",
+        ))
+    }
+}
+
+/// What the administrator set, what the environment says, and what runs now. Same shape in the three so a screen can show "default: X".
+fn settings_view(app: &App) -> Value {
+    let env = &app.cfg;
+    let eff = app.share_settings.effective(env);
+    let one = |c: &crate::config::Config| {
+        json!({
+            "default_days": c.share_default_days.min(max_days(c)),
+            "max_days": max_days(c),
+            "max_mb": c.share_max_bytes / (1024 * 1024),
+            "max_active": c.share_max_active,
+            "quota_mb": c.share_quota_bytes / (1024 * 1024),
+            "scan": c.share_scan,
+            "over_limit": match c.share_over_limit {
+                OverLimit::AllowUnscanned => "allow_unscanned",
+                OverLimit::Block => "block",
+            },
+            "scan_max_mb": c.share_scan_max_bytes / (1024 * 1024),
+        })
+    };
+    json!({
+        "stored": app.share_settings.stored(),
+        "environment": one(env),
+        "effective": one(&eff),
+        "ceilings": {
+            "max_days": crate::config::MAX_LIFE_DAYS,
+            "max_mb": crate::sharesettings::MAX_LIMIT_MB,
+            "max_active": crate::sharesettings::MAX_ACTIVE_CEILING,
+            "scan_max_mb": env.share_scan_max_bytes / (1024 * 1024),
+        },
+    })
+}
+
+async fn admin_get(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    Ok(Json(settings_view(&app)).into_response())
+}
+
+/// Merge: a field set to a value changes it, a field set to `null` goes back to the environment value, a field left out is untouched.
+async fn admin_patch(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    let v = blk(move || {
+        let _w = writer();
+        app.share_settings
+            .patch(&app.cfg, &b)
+            .map_err(|m| bad(&m))?;
+        Ok(settings_view(&app))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+async fn admin_reset(State(app): A, axum::Extension(pr): Pr) -> R {
+    on(&app)?;
+    admin_only(&pr)?;
+    let v = blk(move || {
+        let _w = writer();
+        app.share_settings.reset().map_err(|m| bad(&m))?;
+        Ok(settings_view(&app))
     })
     .await?;
     Ok(Json(v).into_response())
@@ -996,14 +1081,15 @@ async fn update(
         let mut what = Vec::new();
         let mut new_password = None;
         if let Some(d) = b.get("days") {
-            let maxd = max_days(&app.cfg);
+            let eff = app.share_settings.effective(&app.cfg);
+            let maxd = max_days(&eff);
             let d = d
                 .as_i64()
                 .filter(|d| (1..=maxd).contains(d))
                 .ok_or_else(|| bad(&format!("days must be 1 to {maxd}")))?;
             // each extension reaches at most the maximum life ahead of NOW, and the total life has the same cap counted from creation
             let wanted = now + d * 86_400;
-            let capped = wanted.min(m.created + app.cfg.share_max_life_secs);
+            let capped = wanted.min(m.created + eff.share_max_life_secs);
             if wanted > m.expires && capped <= m.expires {
                 return Err(err(
                     StatusCode::CONFLICT,
