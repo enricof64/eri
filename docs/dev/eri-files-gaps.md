@@ -20,7 +20,7 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Dead WebDAV properties and the lock table | done | per item 64 properties, 16 KiB a value, 128 KiB in all; locks capped at 10000 (500 per person) and never longer than an hour (`423` past the cap) |
 | Thumbnail cache is keyed by the index hash, not checked on the file | missing | low |
 | `ERI_FILES_INTERNAL_LISTEN` on a non-loopback address | done | still accepted, but the server logs a warning at start: an identity header is trusted there |
-| Semantic search (`ask`) | missing | the search route matches names only; the Ask mode stays hidden |
+| Semantic search (`ask`) | server done, off by default | `POST /v1/files/ask` (docs/dev/eri-files-ask.md); the apps do not call it yet, the Ask mode stays hidden |
 | Space move command | owned | |
 | Filing policy and executor (999 slices 1-2) | owned | #498, #499 |
 | Grant on a single file (1001 F1) | owned | #505 |

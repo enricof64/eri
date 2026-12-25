@@ -114,6 +114,9 @@ pub struct Config {
     pub rag_url: Option<String>,
     pub rag_token: Option<String>,
     pub stage6: bool,
+    /// `ERI_FILES_ASK=on`: `POST /v1/files/ask` answers questions over the documents the caller may read, through the RAG
+    /// search. Off by default; needs `ERI_FILES_RAG_URL` (and the index that stage 6 writes).
+    pub ask: bool,
     pub pipeline: bool,
     pub workers: usize,
     pub scan_interval_secs: u64,
@@ -206,6 +209,10 @@ impl Config {
         if stage6 && rag_url.is_none() {
             return Err("ERI_FILES_STAGE6 needs ERI_FILES_RAG_URL".into());
         }
+        let ask = flag(src, "ERI_FILES_ASK");
+        if ask && rag_url.is_none() {
+            return Err("ERI_FILES_ASK needs ERI_FILES_RAG_URL".into());
+        }
         let pipeline = flag(src, "ERI_FILES_PIPELINE");
         let folder_sharing = flag(src, "ERI_FILES_FOLDER_SHARING");
         let share_volume =
@@ -230,6 +237,7 @@ impl Config {
             rag_url,
             rag_token: sec("ERI_FILES_RAG_TOKEN")?,
             stage6,
+            ask,
             pipeline,
             session_jwks_url: get(src, "ERI_FILES_SESSION_JWKS_URL"),
             session_audience: get_or(src, "ERI_FILES_SESSION_AUDIENCE", "eri-files"),

@@ -7,6 +7,7 @@
 //! "one binary per trust level").
 
 pub mod api;
+pub mod ask;
 pub mod auth;
 pub mod browse;
 pub mod config;
@@ -122,6 +123,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .route("/metrics", get(api::metrics))
         .merge(api::routes())
         .merge(browse::routes())
+        .merge(ask::routes())
         .merge(share::routes())
         .merge(sharelinks::routes())
         .fallback(dav_entry)
