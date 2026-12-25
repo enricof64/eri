@@ -583,3 +583,40 @@ def test_final_verdict_rules():
     assert ri.final_verdict("spam", False, None) == ("spam", False)
     assert ri.final_verdict("unsure", False, None) == ("other", False)
     assert ri.final_verdict("prompt_injection", False, None) == ("prompt_injection", True)
+
+
+# ── the assistant's own mailbox keeps the secretary run when profiles exist only on OTHER mailboxes ────────────────
+
+def _split_world(w, monkeypatch, tmp_path, profile_account):
+    """Two mailboxes: `assistant` (own, single-address secretary) and `assistant-inbox`; one profile on `profile_account`."""
+    monkeypatch.setenv("MAIL_AUTOREPLY_ACCOUNT", "assistant")
+    monkeypatch.setenv("MAIL_AUTOREPLY_STATE", str(tmp_path / "single.json"))
+    monkeypatch.setenv("MAIL_AUTOREPLY_AUTHSERV_ID", "mx.example.net")
+    monkeypatch.setattr(himalaya, "account", lambda n: himalaya.Account(name=n, email=f"{n}@example.org", source="legacy"))
+    seen_boxes = []
+
+    async def lst(name, **k):
+        seen_boxes.append(name)
+        return [e for e, _ in w.mails] if name == "assistant" else []
+    monkeypatch.setattr(himalaya, "list_envelopes", lst)
+    setup_profile("p1", preset="custom", address="inbox@example.org", account=profile_account, reply_mode="notify_only", tools=[])
+    return seen_boxes
+
+
+def test_own_mailbox_gets_the_secretary_run_when_no_profile_names_it(w, monkeypatch, tmp_path):
+    from assist import mail_autoreply as ma
+    seen_boxes = _split_world(w, monkeypatch, tmp_path, "assistant-inbox")
+    assert mp.active() and not ma._single_covered("assistant", mp.load())
+    run(ma.job_mail_autoreply({}))                                   # first live run = baseline: marks, never replies
+    w.add(5, body="Please tell the owner I called")
+    w.script.append({"content": json.dumps({"reply": "Hello, I will pass it on.", "kind": "message", "summary": "a call"})})
+    r = run(ma.job_mail_autoreply({}))
+    assert "assistant" in seen_boxes and r["replied"] == 1 and len(w.sent) == 1
+    assert "do NOT reveal" in w.chat_calls[-1]["messages"][0]["content"] and not w.chat_calls[-1]["tools"]
+
+
+def test_a_profile_on_the_own_mailbox_keeps_the_profile_run_only(w, monkeypatch, tmp_path):
+    from assist import mail_autoreply as ma
+    _split_world(w, monkeypatch, tmp_path, "assistant")
+    assert ma._single_covered("assistant", mp.load())
+    assert ma._single_covered("", mp.load())
