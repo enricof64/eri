@@ -10,6 +10,7 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 |---|---|---|---|---|
 | 1a | Scheduled bank sync (status per connection, backoff, consent alarms; see `finance-sync-job.md`) | `finance_agent.native.syncjob run` (`--dry-run`, `--person`, `--connection`, `--force`; also `health`, `status`) | `FINANCE_NATIVE_ENABLED`, the call ledger | the bank, within the per-connection budget |
 | 1 | Bank sync | `finance_agent.native.sync` (`--dry-run`, `--person`, `--connection`) | `FINANCE_NATIVE_ENABLED`, the call ledger | the bank, within the per-connection budget |
+| 1b | Raw ledger to native store (copy, attach, never delete; `finance-derive.md`) | `finance_agent.native.derive {preview,apply}` | `FINANCE_DERIVE_ENABLED`, `FINANCE_RAW_ENABLED`, the raw key file | no |
 | 2 | History import (once, per account, before the boundary date) | `finance_agent.native.history {check,accounts,alias,preview,commit,parity}` | `FINANCE_NATIVE_ENABLED`, a read-only DSN file for the legacy table | no (reads the legacy table) |
 | 3 | Native to wrapper feed | `finance_agent.native.legacy_feed run [--dry-run] [--person P]`, `grant` / `revoke` / `export --out FILE` | `FINANCE_LEGACY_FEED`; the Wealthfolio push also `FINANCE_LEGACY_FEED_WF_PUSH` and a stored per-person grant | the person's Wealthfolio, only with the push flag and the grant |
 | 4 | Portfolio prices and FX | `finance_agent.native.portfolio.cli sync --person P [--dry-run] [--max-requests N]` | `FINANCE_PORTFOLIO_ENABLED` | the opt-in price providers, within their daily caps |
