@@ -2,8 +2,8 @@
   "chatpage": {
     "open_dashboard": "Apri la dashboard in una finestra a parte",
     "quick_open": "Apri nella chat grande",
-    "quick_state_listening": "ERI ti ascolta",
-    "quick_state_thinking": "ERI sta pensando",
+    "quick_state_listening": "{assistantName} ti ascolta",
+    "quick_state_thinking": "{assistantName} sta pensando",
     "quick_state_error": "Qualcosa è andato storto",
     "apps": "App ERI",
     "app_brain": "ERI Brain",
@@ -108,7 +108,7 @@
       "chat": "Chat",
       "accessi": "Accessi alle memorie",
       "gestisci": "Gestisci utenti",
-      "eri": "ERI",
+      "eri": "{assistantName}",
       "lavoro": "Panoramica",
       "progetti": "Progetti",
       "ticket": "Ticket",
@@ -3038,7 +3038,7 @@
       "overdraft_n_many": "{count} di conti in scoperto ({names}): {amount} in tutto.",
       "overdraft_n_other": "{count} conti in scoperto ({names}): {amount} in tutto.",
       "overdraft_prompt": "In Finanza vedo uno scoperto su {names} ({amount}). Aiutami a capire da cosa dipende e come rientrare.",
-      "ask_eri": "Chiedi a ERI",
+      "ask_eri": "Chiedi a {assistantName}",
       "zero_accounts_one": "{count} conto a zero",
       "zero_accounts_many": "{count} di conti a zero",
       "zero_accounts_other": "{count} conti a zero",
@@ -3434,10 +3434,10 @@
       "x_task_overdue": "scaduta dal {date}",
       "new_event_short": "Evento",
       "booking": "Prenotazioni",
-      "eri_label": "Chiedi a ERI o aggiungi a parole",
+      "eri_label": "Chiedi a {assistantName} o aggiungi a parole",
       "eri_placeholder": "«Dentista giovedì alle 15» o «cosa ho venerdì?»",
       "eri_week": "Riassumi la settimana",
-      "eri_send": "Invia a ERI",
+      "eri_send": "Invia a {assistantName}",
       "eri_prompt": "Sulla mia agenda: {text}",
       "eri_week_prompt": "Riassumi la mia agenda di questa settimana: giorni pieni, spazi liberi, cosa preparare.",
       "all_day_short": "Tutto il g.",
@@ -3554,15 +3554,15 @@
       "unavailable": "Dato non disponibile",
       "untitled": "Senza titolo",
       "tasks_not_linked": "Nessun archivio task collegato al tuo profilo: collega Nextcloud (oppure il tuo Vikunja) in Profili → Moduli collegati → Attività.",
-      "card_brief": "Il brief di ERI",
+      "card_brief": "Il brief di {assistantName}",
       "welcome": {
         "kicker": "Primi passi",
         "title": "Benvenuto in ERI",
-        "what": "ERI è il tuo assistente privato con una memoria. Gira sul tuo server: quello che gli dici, e quello che impara dai servizi che colleghi, resta a te.",
+        "what": "{assistantName} è l'assistente privato con una memoria. Gira sul tuo server: quello che racconti, e quello che impara dai servizi che colleghi, resta con te.",
         "now_title": "Funziona già",
         "core": {
-          "chat": "Chat con ERI",
-          "memory": "Memorie: ERI ricorda quello che gli dici",
+          "chat": "Chat con {assistantName}",
+          "memory": "Memorie: ciò che dici a {assistantName} viene ricordato",
           "search": "Ricerca fra memorie e documenti"
         },
         "state": {
@@ -3586,7 +3586,7 @@
           "files": "serve Nextcloud"
         },
         "try_title": "Prova subito",
-        "try_text": "Di' a ERI qualcosa da ricordare, poi chiediglielo, anche in una chat nuova. Funziona con il solo nucleo.",
+        "try_text": "Di' a {assistantName} qualcosa da ricordare, poi chiedilo, anche in una chat nuova. Funziona con il solo nucleo.",
         "try_remember": "Ricordati che preferisco il tè verde al caffè",
         "try_recall": "Cosa preferisco bere, tè o caffè?",
         "next_title": "Prossimi passi",
@@ -3595,7 +3595,7 @@
           "connect_btn": "Moduli collegati",
           "app": "Abbina l'app del telefono inquadrando un codice QR.",
           "app_btn": "Collega l'app",
-          "cli": "Usa ERI dal terminale: installa la CLI di ERI e accedi con un token da «Collega l'app».",
+          "cli": "Usa {assistantName} dal terminale: installa la CLI di ERI e accedi con un token da «Collega l'app».",
           "cli_btn": "Prendi un token"
         },
         "dismiss": "Ho capito, nascondi",
@@ -3604,7 +3604,7 @@
         "firstrun": {
           "kicker": "Un nuovo inizio",
           "title": "Il tuo Brain è vuoto",
-          "text": "ERI non sa ancora nulla di te. Il modo più rapido per partire è portare ciò che un altro assistente sa già: ChatGPT, Claude, Gemini… Ogni fatto lo controlli tu prima che sia salvato.",
+          "text": "{assistantName} non sa ancora nulla di te. Il modo più rapido per partire è portare ciò che un altro assistente sa già: ChatGPT, Claude, Gemini… Ogni fatto lo controlli tu prima che sia salvato.",
           "import": "Importa da un altro assistente",
           "later": "Non ora",
           "interview": "Conosciamoci (7 minuti)"
@@ -3793,7 +3793,7 @@
       "pim_commitments": "Impegni aperti",
       "pim_cm_add": "Aggiungi un impegno",
       "pim_cm_empty": "Niente di aperto fra voi.",
-      "pim_cm_proposed_hint": "ERI li ha notati. Contano solo dopo la tua conferma.",
+      "pim_cm_proposed_hint": "{assistantName} li ha notati. Contano solo dopo la tua conferma.",
       "pim_cm_mine": "Devo io",
       "pim_cm_theirs": "Dovuto a me",
       "pim_cm_done": "Fatto",
@@ -4089,7 +4089,7 @@
         "split_done_other": "{count} memorie riassegnate"
       },
       "add_short": "Memoria",
-      "synth": "Sintetizza con ERI",
+      "synth": "Sintetizza con {assistantName}",
       "synth_prompt_l3": "Sintetizza la mia persona (livello L3) dalle mie memorie.",
       "synth_prompt_l2": "Sintetizza gli scenari (livello L2) dalle mie memorie, per categoria.",
       "nocat_short": "senza categoria",
@@ -4098,7 +4098,7 @@
       "prov": {
         "document": "dal documento «{title}»",
         "document_page": "dal documento «{title}» p. {page}",
-        "chat_assistant": "da una chat · l'ha detto ERI",
+        "chat_assistant": "da una chat · detto da {assistantName}",
         "chat_person": "da una chat · l'hai detto tu",
         "chat_unknown": "da una chat",
         "stated": "detto da te",
@@ -4137,7 +4137,7 @@
         "conflicts_one": "{count} in conflitto con un documento",
         "conflicts_many": "{count} di memorie in conflitto con un documento",
         "conflicts_other": "{count} in conflitto con un documento",
-        "intro": "Qui ci sono le memorie in conflitto con un documento, i fatti presi da una chat che nessuno ha confermato e i fatti importati da un altro assistente. Confermale, correggile, segnale come vecchie o eliminale: quelle confermate pesano di più quando ERI risponde."
+        "intro": "Qui ci sono le memorie in conflitto con un documento, i fatti presi da una chat che nessuno ha confermato e i fatti importati da un altro assistente. Confermale, correggile, segnale come vecchie o eliminale: quelle confermate pesano di più quando {assistantName} risponde."
       },
       "outdated": "Vecchio: era vero un tempo",
       "outdated_done": "Segnato come vecchio: non conta più",
@@ -4245,8 +4245,8 @@
       "error": "Errore: {message}",
       "back": "Note",
       "brief_title": "In breve",
-      "brief_body": "ERI legge la nota e ne scrive il succo nel pannello di ERI.",
-      "brief_go": "Riassumi con ERI",
+      "brief_body": "{assistantName} legge la nota e ne scrive il succo nel pannello di {assistantName}.",
+      "brief_go": "Riassumi con {assistantName}",
       "brief_prompt": "Riassumi in breve la nota della wiki «{title}» (SiYuan, id {id}): i punti chiave, in poche righe.",
       "unavailable": "La wiki non è disponibile.",
       "siyuan_legacy": "SiYuan (legacy)"
@@ -4681,7 +4681,7 @@
         "badge": "Immagine"
       },
       "reason": "Ragiona",
-      "reason_hint": "Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat, ERI o un agente, ed è ricordato per la conversazione",
+      "reason_hint": "Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat, {assistantName} o un agente, ed è ricordato per la conversazione",
       "reason_on": "acceso",
       "reason_off": "spento",
       "reason_select": {
@@ -4717,7 +4717,7 @@
         "limit": "Limite di download",
         "limit_n": "{n} visualizzazione/i",
         "limit_none": "nessuno",
-        "change_hint": "Per cambiare file, scadenza, password o limite dillo a ERI in chat: mostra una nuova anteprima.",
+        "change_hint": "Per cambiare file, scadenza, password o limite dillo a {assistantName} in chat: mostra una nuova anteprima.",
         "approve": "Approva e crea il link",
         "cancel": "Annulla",
         "source": {
@@ -4734,7 +4734,7 @@
         "select_failed": "Non sono riuscito a salvare la selezione: riprova.",
         "password_typed": "sì (scritta da te)",
         "account": "Account",
-        "account_eri": "l'account condiviso di ERI",
+        "account_eri": "l'account condiviso di {assistantName}",
         "account_me": "il tuo account Pingvin",
         "result": {
           "title": "Il link è pronto",
@@ -4743,7 +4743,7 @@
           "copy": "Copia",
           "copied": "Copiato",
           "hint": "Chiunque abbia il link può scaricare per {n} giorni. Invia la password con un canale diverso dal link.",
-          "gone": "Link e password si vedono una sola volta. Chiedi a ERI di elencare i tuoi link per rivedere il link."
+          "gone": "Link e password si vedono una sola volta. Chiedi a {assistantName} di elencare i tuoi link per rivedere il link."
         }
       },
       "cat": {
@@ -4860,7 +4860,7 @@
           "model_unavailable": "questo modello non è disponibile ora. Scegline un altro dal selettore dei modelli.",
           "not_found": "l'elemento non esiste più (cancellato o spostato). Ricarica l'elenco.",
           "space_forbidden": "non fai parte di quello spazio, oppure non puoi accedere a quel progetto. Scegli un progetto di uno dei tuoi spazi.",
-          "turn_running": "ERI sta ancora rispondendo in questa chat. Aspetta la fine della risposta, poi spostala.",
+          "turn_running": "{assistantName} sta ancora rispondendo in questa chat. Aspetta la fine della risposta, poi spostala.",
           "move_blocked": "questa chat ha ancora attività legate al suo spazio attuale (un'approvazione, un lavoro in background, un promemoria o una pianificazione). Concludile o rimuovile, poi sposta la chat.",
           "move_unsupported": "questo tipo di chat non può cambiare spazio (cartelle e account condivisi, chat di ERI Code e della segreteria restano dove sono).",
           "project_unavailable": "quel progetto non è disponibile: è stato eliminato oppure non puoi accedervi. Scegline un altro.",
@@ -5253,7 +5253,7 @@
       "filters_clear": "Togli i filtri",
       "agent_filter": {
         "archived": "archiviato",
-        "roster_failed": "Non è stato possibile caricare l'elenco degli agenti: sono mostrati solo ERI e la tua scelta attuale. Controlla la connessione o la VPN.",
+        "roster_failed": "Non è stato possibile caricare l'elenco degli agenti: sono mostrati solo {assistantName} e la tua scelta attuale. Controlla la connessione o la VPN.",
         "empty": "Ancora nessuna chat con {names}.",
         "empty_search": "Nessuna chat con {names} corrisponde a «{q}».",
         "show_all": "Mostra tutti gli agenti",
@@ -5525,7 +5525,7 @@
             "state_offline": "offline",
             "mode": "Permessi",
             "stop": "Interrompi",
-            "asks": "ERI chiede di eseguire",
+            "asks": "{assistantName} chiede di eseguire",
             "expires": "scade tra {s} s",
             "allow": "Sì",
             "allow_session": "Sì per la sessione",
@@ -5548,7 +5548,7 @@
           "tool": "strumento",
           "result": "risultato",
           "error": "Non riesco a caricare la sessione del terminale.",
-          "note": "Questa sessione gira nella CLI eri sul tuo computer. ERI la mostra in sola lettura."
+          "note": "Questa sessione gira nella CLI eri sul tuo computer. {assistantName} la mostra in sola lettura."
         },
         "parked": "Spazio di lavoro archiviato per liberare spazio: verrà ripristinato col prossimo messaggio (il ramo resta).",
         "resume_hint": "L'ultima esecuzione non è finita: «Riprendi» la riparte da dove si è fermata.",
@@ -5765,7 +5765,7 @@
         "first_message_help": "Lascialo vuoto per entrare subito nella sessione con l'ambiente pronto e scriverlo lì.",
         "open_session": "Apri la sessione",
         "first_message_hint": "Cosa facciamo in questo progetto?",
-        "ready": "Ambiente pronto ({where}). Scrivi il primo messaggio: cosa deve fare ERI in questo progetto?",
+        "ready": "Ambiente pronto ({where}). Scrivi il primo messaggio: cosa deve fare {assistantName} in questo progetto?",
         "work_no_projects": "Nessuna cartella qui contiene il repository primario di uno dei tuoi progetti.",
         "vis_project_help": "La vede e la può continuare ogni membro con ERI Code nel progetto.",
         "vis_private_help": "La vedi solo tu; non scrive nulla nel diario del progetto.",
@@ -6122,7 +6122,7 @@
           "expired": "Scaduta: non è stato eseguito nulla",
           "cancelled": "Annullata"
         },
-        "image": "La pagina, con evidenziato l'elemento che ERI userà",
+        "image": "La pagina, con evidenziato l'elemento che {assistantName} userà",
         "remember_phone": "Sul telefono puoi anche scegliere «{what}».",
         "confirm": {
           "title": "Conferma questa decisione",
@@ -6312,7 +6312,7 @@
         "templates_hint": "Istruzioni pronte da adattare: non si salva nulla finché non premi Salva.",
         "use_template": "Usa",
         "presets": "Agenti pronti",
-        "presets_hint": "Gli agenti di ERI, nello stesso formato JSON che esporti e importi.",
+        "presets_hint": "Gli agenti di {assistantName}, nello stesso formato JSON che esporti e importi.",
         "presets_empty": "Nessun agente pronto su questo server.",
         "sub": {
           "agents": "Agenti",
@@ -6375,12 +6375,12 @@
           "g_tools": "Strumenti ({n} di {total})",
           "extra": "Consentiti anche (schemi o sorgenti non collegate):",
           "trusted": "senza conferma",
-          "approval_hint": "Vale per tutto il server: per ogni agente e per ERI.",
+          "approval_hint": "Vale per tutto il server: per ogni agente e per {assistantName}.",
           "lang": "Lingua dell’agente",
-          "summary": "A cosa serve (per ERI)",
-          "summary_hint": "Una riga breve: ERI la legge per sapere quando chiedere a questo agente. Vuota: la prima frase della descrizione.",
-          "keywords": "Parole chiave (per ERI)",
-          "keywords_hint": "Parole o frasi separate da virgole: quando un messaggio ne contiene una, ERI pensa a questo agente. Un * finale vale per l’inizio della parola (ricett* → ricette).",
+          "summary": "A cosa serve (per {assistantName})",
+          "summary_hint": "Una riga breve: {assistantName} la legge per sapere quando chiedere a questo agente. Vuota: la prima frase della descrizione.",
+          "keywords": "Parole chiave (per {assistantName})",
+          "keywords_hint": "Parole o frasi separate da virgole: quando un messaggio ne contiene una, {assistantName} pensa a questo agente. Un * finale vale per l’inizio della parola (ricett* → ricette).",
           "lang_hint": "Installato in più lingue: cambia nome, descrizione, istruzioni e domande di esempio (nuova versione, le modifiche non salvate si perdono).",
           "lang_confirm": "Passare l’agente a {lang}? Nome, descrizione, istruzioni e domande di esempio vengono sostituiti (puoi tornare indietro dalle versioni).",
           "lang_done": "Agente in {lang}"
@@ -6406,7 +6406,7 @@
           "conv_title": "Prova Studio · {name}"
         },
         "src": {
-          "lead": "I server i cui strumenti possono usare i tuoi agenti: gli agenti di ERI, i servizi di casa, i server MCP remoti.",
+          "lead": "I server i cui strumenti possono usare i tuoi agenti: gli agenti di {assistantName}, i servizi di casa, i server MCP remoti.",
           "connected": "Collegate",
           "add": "Aggiungi",
           "added": "aggiunta",
@@ -6420,7 +6420,7 @@
           "test_discover": "Prova e scopri gli strumenti",
           "missing": "Compila: {list}",
           "group": {
-            "eri": "Agenti di ERI",
+            "eri": "Agenti di {assistantName}",
             "home": "Casa e self-hosted",
             "remote": "Server MCP remoti",
             "custom": "Altro"
@@ -6443,7 +6443,7 @@
           "configured_in_links": "Configurato in Collegamenti"
         },
         "sk": {
-          "lead": "Le skill sono indicazioni di solo testo che cambiano come ERI ti risponde. «Sempre attiva»: il testo intero è sempre nelle istruzioni di ERI. «Su richiesta»: ERI vede nome e descrizione e legge il testo quando una richiesta lo richiede. «Catalogo»: ERI non ne vede nulla finché non gli chiedi di usarla («usa la skill …»); allora la cerca, la legge e la segue per il resto della conversazione. Una skill non dà mai a ERI strumenti o permessi.",
+          "lead": "Le skill sono indicazioni di solo testo che cambiano come {assistantName} ti risponde. «Sempre attiva»: il testo intero è sempre nelle istruzioni di {assistantName}. «Su richiesta»: {assistantName} vede nome e descrizione e legge il testo quando una richiesta lo richiede. «Catalogo»: {assistantName} non ne vede nulla finché non chiedi di usarla («usa la skill …»); allora la cerca, la legge e la segue per il resto della conversazione. Una skill non dà mai a {assistantName} strumenti o permessi.",
           "new": "Nuova skill",
           "read": "Leggi",
           "reset": "Predefinita",
@@ -6461,7 +6461,7 @@
           "err_body": "Scrivi il testo della skill.",
           "err_long": "Troppo lunga per essere sempre attiva: scegli «Su richiesta».",
           "origin": {
-            "builtin": "Skill di ERI",
+            "builtin": "Skill di {assistantName}",
             "shared": "Dell'installazione",
             "personal": "Le mie skill"
           },
@@ -6482,28 +6482,28 @@
           "f": {
             "name": "Nome",
             "description": "Descrizione",
-            "description_hint": "Una riga: quando si applica. Con «Su richiesta» è tutto ciò che ERI vede finché non legge il testo.",
+            "description_hint": "Una riga: quando si applica. Con «Su richiesta» è tutto ciò che {assistantName} vede finché non legge il testo.",
             "mode_hint": "Sempre attiva costa un po' di contesto in ogni risposta; su richiesta costa un passo quando serve.",
             "body": "Testo (Markdown)",
-            "body_hint": "Indicazioni per ERI, come in un SKILL.md. Solo testo: nulla viene mai eseguito."
+            "body_hint": "Indicazioni per {assistantName}, come in un SKILL.md. Solo testo: nulla viene mai eseguito."
           },
           "imp": {
             "open": "Importa da URL",
             "title": "Importa una skill",
             "url": "Indirizzo",
-            "url_hint": "Un repository o una cartella GitHub con un SKILL.md, oppure il SKILL.md grezzo. Da una cartella GitHub arrivano anche i file di testo accanto al SKILL.md (riferimenti, schemi, script) come dati: ERI non li esegue mai.",
+            "url_hint": "Un repository o una cartella GitHub con un SKILL.md, oppure il SKILL.md grezzo. Da una cartella GitHub arrivano anche i file di testo accanto al SKILL.md (riferimenti, schemi, script) come dati: {assistantName} non li esegue mai.",
             "preview": "Anteprima",
-            "review": "Leggi il testo prima di aggiungerla: diventa un'indicazione per ERI.",
+            "review": "Leggi il testo prima di aggiungerla: diventa un'indicazione per {assistantName}.",
             "enable_now": "Attivala subito",
             "add": "Aggiungi skill",
-            "note_scripts": "La skill cita script o comandi: non vengono scaricati e ERI non li esegue mai.",
+            "note_scripts": "La skill cita script o comandi: non vengono scaricati e {assistantName} non li esegue mai.",
             "note_tools": "La skill chiede strumenti («allowed-tools»): ignorati, una skill non concede nulla.",
             "note_licence": "Nessuna licenza trovata: tienila per te e verifica i termini dell'autore.",
             "check": "Controlla aggiornamenti",
             "up_to_date": "Nessuna modifica all'origine.",
             "apply": "Aggiorna a questo testo",
             "url_placeholder": "https://github.com/owner/repo",
-            "note_files": "La skill porta con sé dei file (elencati sotto): sono salvati come testo, leggili prima di aggiungerla. ERI non li esegue; in ERI Code stanno accanto al SKILL.md nella sandbox della sessione.",
+            "note_files": "La skill porta con sé dei file (elencati sotto): sono salvati come testo, leggili prima di aggiungerla. {assistantName} non li esegue; in ERI Code stanno accanto al SKILL.md nella sandbox della sessione.",
             "note_files_skipped": "Alcuni file della cartella non vengono presi (binari, collegamenti, troppo grandi o troppi): vedi l'elenco.",
             "note_files_unavailable": "Non è stato possibile elencare i file della cartella: si importa solo il testo."
           },
@@ -6516,7 +6516,7 @@
             "filter_hint": "Parole che devono comparire nel percorso della skill: per sfogliare una raccolta enorme un pezzo alla volta.",
             "found": "{n} skill trovate",
             "truncated": "La raccolta ne ha {n}: qui ci sono le prime {max}. Usa il filtro o una sottocartella per le altre.",
-            "review": "Controlla cosa spunti: ogni skill diventa un'indicazione per ERI. Quelle segnalate (rischiose, non commerciali, caratteri nascosti, comandi curl | sh, doppioni) partono non spuntate.",
+            "review": "Controlla cosa spunti: ogni skill diventa un'indicazione per {assistantName}. Quelle segnalate (rischiose, non commerciali, caratteri nascosti, comandi curl | sh, doppioni) partono non spuntate.",
             "ticked": "{n} spuntate · circa {tokens} token se le usi tutte (in catalogo non costano nulla finché non le chiedi)",
             "tick_all": "Spunta tutte",
             "tick_none": "Nessuna",
@@ -6527,7 +6527,7 @@
             "error": "non importabile ({code})",
             "excerpt": "Inizio del testo",
             "mode_suggested": "Quella consigliata dall'hub (altrimenti Catalogo)",
-            "mode_hint": "Catalogo: nessun costo nel prompt, ERI la usa quando gliela chiedi per nome. «Sempre attiva» si sceglie poi, skill per skill.",
+            "mode_hint": "Catalogo: nessun costo nel prompt, {assistantName} la usa quando la richiedi per nome. «Sempre attiva» si sceglie poi, skill per skill.",
             "add": "Aggiungi {n} skill",
             "done": "{n} skill aggiunte, {skipped} saltate",
             "err_none": "Spunta almeno una skill.",
@@ -6570,21 +6570,21 @@
             "work": "Solo spazi di lavoro",
             "everywhere": "Ovunque",
             "default_label": "Le mie nuove skill valgono in",
-            "hint": "Una skill personale non arriva mai a ERI in uno spazio di lavoro; una di lavoro mai nel Personale."
+            "hint": "Una skill personale non arriva mai a {assistantName} in uno spazio di lavoro; una di lavoro mai nel Personale."
           },
           "target": {
             "label": "Per",
-            "chat": "ERI",
+            "chat": "{assistantName}",
             "code": "ERI Code",
-            "both": "ERI e ERI Code",
+            "both": "{assistantName} e ERI Code",
             "show": "Mostra",
             "all": "Tutte"
           },
           "learn": {
-            "title": "Procedure imparate da ERI",
-            "lead": "ERI salva da solo come si fa un compito che ritorna: dopo un lavoro in più passi riuscito, quando lo correggi («no, si fa così»), quando una diagnosi «Non va» trova un modo di lavorare migliore o quando glielo chiedi («ricordati come si fa»). Sono procedure brevi, non fatti: i fatti restano nelle memorie. ERI vede solo nome e descrizione (dal giorno dopo) e legge il testo quando serve. Puoi leggerle, modificarle, spegnerle o annullare l'ultima modifica di ERI.",
-            "toggle": "ERI salva da solo le procedure",
-            "empty": "ERI non ha ancora imparato procedure.",
+            "title": "Procedure imparate da {assistantName}",
+            "lead": "{assistantName} salva in autonomia come si fa un compito che ritorna: dopo un lavoro in più passi riuscito, quando lo correggi («no, si fa così»), quando una diagnosi «Non va» trova un modo di lavorare migliore o quando lo chiedi tu («ricordati come si fa»). Sono procedure brevi, non fatti: i fatti restano nelle memorie. {assistantName} vede solo nome e descrizione (dal giorno dopo) e legge il testo quando serve. Puoi leggerle, modificarle, spegnerle o annullare l'ultima modifica di {assistantName}.",
+            "toggle": "{assistantName} salva le procedure in autonomia",
+            "empty": "{assistantName} non ha ancora imparato procedure.",
             "why": {
               "task": "da un lavoro riuscito",
               "correction": "da una tua correzione",
@@ -6598,16 +6598,16 @@
             "contested": "da rivedere: risposte segnate «Non va»",
             "never_used": "Non ancora usata",
             "used": "Usata {n} volte, l'ultima il {date}",
-            "undo": "Annulla ultima modifica di ERI",
-            "undo_confirm": "Riportare «{name}» al testo di prima della modifica di ERI?",
-            "undo_confirm_delete": "ERI ha appena creato «{name}»: annullarla la elimina. Procedere?",
+            "undo": "Annulla ultima modifica di {assistantName}",
+            "undo_confirm": "Riportare «{name}» al testo di prima della modifica di {assistantName}?",
+            "undo_confirm_delete": "{assistantName} ha appena creato «{name}»: annullarla la elimina. Procedere?",
             "undone": "Annullato",
             "export_mine": "Esporta le mie skill",
             "export_learned": "Esporta le procedure",
             "versions": "Versioni",
             "version_line": "v{n} · {who} · {reason} · {date}",
             "current": "attuale",
-            "by_eri": "ERI",
+            "by_eri": "{assistantName}",
             "by_you": "tu",
             "revert": "Ripristina",
             "revert_confirm": "Ripristinare la versione {n}? Il testo attuale resta fra le versioni.",
@@ -6623,20 +6623,20 @@
               "import": "importata"
             },
             "note": {
-              "hermes_tools": "Nomina strumenti di un altro assistente (per esempio skill_view, terminal): ERI ne ha altri. Correggi i passi prima di attivarla.",
+              "hermes_tools": "Nomina strumenti di un altro assistente (per esempio skill_view, terminal): {assistantName} ne ha altri. Correggi i passi prima di attivarla.",
               "unused": "L'altro assistente non l'ha mai usata.",
-              "long": "Più lunga di una procedura di ERI (4000 caratteri): valuta di accorciarla."
+              "long": "Più lunga di una procedura di {assistantName} (4000 caratteri): valuta di accorciarla."
             }
           },
           "hub": {
             "title": "L'Hub",
-            "lead": "ERI sa che l'Hub pubblico esiste. Quando un compito è difficile può cercare una skill o un agente già pronti e proporteli. Non installa nulla: decidi tu su una scheda (Approva / Rifiuta) e gli script inclusi in una skill restano spenti.",
-            "toggle": "ERI può suggerire skill e agenti dall'Hub"
+            "lead": "{assistantName} sa che l'Hub pubblico esiste. Quando un compito è difficile può cercare una skill o un agente già pronti e proporteli. Non installa nulla: decidi tu su una scheda (Approva / Rifiuta) e gli script inclusi in una skill restano spenti.",
+            "toggle": "{assistantName} può suggerire skill e agenti dall'Hub"
           },
           "files": {
             "title": "File allegati",
             "summary": "{n} file · {size}",
-            "hint": "Testo salvato con la skill. In ERI Code sono accanto al SKILL.md; in chat ERI può leggerne uno quando la skill lo cita. Gli script girano solo in ERI Code e QuERI, e solo dopo il tuo consenso.",
+            "hint": "Testo salvato con la skill. In ERI Code sono accanto al SKILL.md; in chat {assistantName} può leggerne uno quando la skill lo cita. Gli script girano solo in ERI Code e QuERI, e solo dopo il tuo consenso.",
             "skipped_title": "Non presi",
             "open": "Mostra",
             "loading": "Caricamento…",
@@ -7123,7 +7123,7 @@
         "loading": "Caricamento…",
         "note_label": "Cosa non va? (facoltativo, una riga)",
         "note_placeholder": "Es.: il valore non è quello del documento",
-        "intro": "ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat, apre anche un ticket. Ti avviso quando è pronta.",
+        "intro": "{assistantName} rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat, apre anche un ticket. Ti avviso quando è pronta.",
         "send": "Invia",
         "pending": "Analisi in corso: ti avviso quando la diagnosi è pronta.",
         "failed": "La diagnosi non è riuscita.",
@@ -7213,25 +7213,25 @@
         "steps_so_far_other": "{count} passaggi finora"
       },
       "browser": {
-        "label": "Browser di ERI",
+        "label": "Browser di {assistantName}",
         "open": "Guarda il browser",
         "address": "Indirizzo",
         "go": "Vai",
-        "picture": "La pagina nel browser di ERI: clicca per interagire",
+        "picture": "La pagina nel browser di {assistantName}: clicca per interagire",
         "type": "Scrivi nel campo selezionato…",
         "hide": "Nascondi (password)",
         "send": "Scrivi",
         "up": "Su",
         "down": "Giù",
         "back": "Indietro",
-        "state_you": "Stai controllando tu il browser: ERI aspetta.",
-        "state_eri": "ERI sta usando il browser. Clicca o scrivi per prendere il controllo.",
+        "state_you": "Stai controllando tu il browser: {assistantName} aspetta.",
+        "state_eri": "{assistantName} sta usando il browser. Clicca o scrivi per prendere il controllo.",
         "take": "Prendi il controllo",
-        "give_back": "Restituisci a ERI",
+        "give_back": "Restituisci a {assistantName}",
         "save_login": "Salva accesso",
         "close_browser": "Chiudi browser",
         "done": "Fatto",
-        "privacy": "Quello che scrivi qui va solo al browser: ERI non lo vede. «Salva accesso» conserva l'accesso a questo sito (cifrato) per la prossima volta; riusarlo chiede la tua approvazione.",
+        "privacy": "Quello che scrivi qui va solo al browser: {assistantName} non lo vede. «Salva accesso» conserva l'accesso a questo sito (cifrato) per la prossima volta; riusarlo chiede la tua approvazione.",
         "login_saved": "Accesso a {site} salvato.",
         "key": {
           "Enter": "Invio",
@@ -7307,7 +7307,7 @@
         },
         "err": {
           "generic": "Non riesco a farlo: {message}",
-          "gone": "Questa bozza non è più disponibile. Chiedi a ERI di prepararla di nuovo.",
+          "gone": "Questa bozza non è più disponibile. Chiedi a {assistantName} di prepararla di nuovo.",
           "rate": "Troppi messaggi in poco tempo. Riprova tra un minuto.",
           "person": "Solo tu, con l'accesso fatto, puoi inviare dalla tua casella.",
           "mailbox": "Quella casella non è tua.",
@@ -7320,7 +7320,7 @@
           "pending": "Completa o togli l'indirizzo che hai scritto: {address}",
           "attach_size": "Gli allegati superano il limite di dimensione. Togline uno.",
           "attach_count": "Troppi allegati. Togline uno.",
-          "attach_gone": "Un file non è più disponibile. Toglilo, o chiedi a ERI di allegarlo di nuovo.",
+          "attach_gone": "Un file non è più disponibile. Toglilo, o chiedi a {assistantName} di allegarlo di nuovo.",
           "attach_gate": "Per ora non si possono inviare allegati. Toglili per inviare il messaggio senza.",
           "attach_failed": "Non è stato possibile controllare gli allegati. Non è partito niente."
         },
@@ -7340,14 +7340,14 @@
             "nextcloud": "Nextcloud",
             "attachment": "allegato a questa chat",
             "paperless": "Paperless",
-            "artifact": "creato da ERI",
+            "artifact": "creato da {assistantName}",
             "other": "file"
           },
           "problem": {
             "gone": "Non più disponibile",
             "changed": "Cambiato dopo l'anteprima",
             "blocked": "Bloccato dal controllo di sicurezza",
-            "nobrain": "Segnato come privato: ERI non lo invia",
+            "nobrain": "Segnato come privato: {assistantName} non lo invia",
             "unreadable": "Non si riesce a leggere",
             "too_large": "Troppo grande"
           }
@@ -7503,7 +7503,7 @@
         "open": "Apri la lavagna"
       },
       "voice": {
-        "start": "Avvia una chat vocale con ERI"
+        "start": "Avvia una chat vocale con {assistantName}"
       },
       "plus": {
         "label": "Aggiungi"
@@ -7518,7 +7518,7 @@
         "group_api": "Cloud API",
         "more": "Altri modelli",
         "more_count": "{count} modelli API",
-        "api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.",
+        "api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, {assistantName} chiede conferma.",
         "space_note": "In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.",
         "effort_stale": "«{wanted}» non è disponibile su questo modello: uso «{used}».",
         "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.",
@@ -7594,18 +7594,18 @@
           "cancelled": "Annullato.",
           "expired": "La scheda è scaduta. Chiedi di nuovo.",
           "readonly": "Solo l'amministratore può configurarlo. Chiediglielo.",
-          "stored": "Password salvata. ERI non la vede.",
+          "stored": "Password salvata. {assistantName} non la vede.",
           "shown": "Link creato."
         }
       },
       "setup": {
         "title": "Chat di configurazione",
-        "intro": "Di' a ERI cosa collegare. Niente di questa chat viene salvato.",
+        "intro": "Di' a {assistantName} cosa collegare. Niente di questa chat viene salvato.",
         "not_saved": "Questa chat non viene salvata. Chiudendola si cancella.",
         "placeholder": "es. collega Paperless a https://…",
         "send": "Invia",
         "end": "Termina e cancella",
-        "no_keys": "Non scrivere mai una chiave qui: ERI mostrerà una scheda sicura.",
+        "no_keys": "Non scrivere mai una chiave qui: {assistantName} mostrerà una scheda sicura.",
         "error": "Qualcosa è andato storto. Riprova.",
         "unavailable": "La chat di configurazione non è disponibile su questo server.",
         "cards_off": "Le schede sicure non sono attive su questo server: chiedi all'amministratore.",
@@ -7889,7 +7889,7 @@
         },
         "nextcloud_folder": {
           "title": "Cartella Nextcloud",
-          "hint": "ERI cerca e legge qui quando parli del progetto. Cartella collegata, niente copie.",
+          "hint": "{assistantName} cerca e legge qui quando parli del progetto. Cartella collegata, niente copie.",
           "placeholder": "/Lavoro/Acme",
           "input": "Percorso della cartella nextcloud",
           "none": "Nessuna cartella collegata"
@@ -8421,7 +8421,7 @@
       "gallery_title": "Scegli un modello",
       "gallery_hint": "Crew già pronti dall'ERI Hub. Ne scegli uno, poi indichi l'agente installato per ogni ruolo.",
       "src": {
-        "eri": "ERI",
+        "eri": "{assistantName}",
         "validated": "Verificato",
         "community": "Comunità"
       },
@@ -9409,7 +9409,7 @@
     },
     "note": {
       "title": "Note",
-      "subtitle": "Le note di ERI, le stesse dell'app ERI Note"
+      "subtitle": "Le note di {assistantName}, le stesse dell'app ERI Note"
     },
     "task": {
       "title": "Task",
@@ -9462,7 +9462,7 @@
       "subtitle": "Chi può leggere le memorie di chi — persone, gruppi, agenti"
     },
     "eri": {
-      "title": "ERI",
+      "title": "{assistantName}",
       "subtitle": "La tua assistente"
     },
     "lavoro": {
@@ -9486,7 +9486,7 @@
     "local": "locale",
     "close": "Chiudi il dock",
     "conversation": "Conversazione con l'assistente",
-    "placeholder": "Scrivi a ERI…",
+    "placeholder": "Scrivi a {assistantName}…",
     "send": "Invia",
     "thinking": "sto pensando…",
     "empty_answer": "Il modello ha ragionato ma non ha prodotto una risposta. Prova a riformulare la domanda.",
@@ -9510,7 +9510,7 @@
     "hello": "Ciao, sono {name}.",
     "blurb": "Memorie, documenti, agenda e web. Chiedimi qualcosa su questa pagina.",
     "blurb_work": "Spazio Lavoro: vedo solo memorie, documenti e sessioni di lavoro.",
-    "voice": "Parla con ERI",
+    "voice": "Parla con {assistantName}",
     "blurb_page": "Memorie, documenti, agenda e web. Tocca l'orb o scrivi."
   },
   "work": {
@@ -9737,20 +9737,20 @@
     },
     "eri": {
       "plan": "Prepara un piano",
-      "work": "Fai lavorare ERI",
+      "work": "Fai lavorare {assistantName}",
       "open": "Apri sessione",
       "execute": "Esegui il piano",
-      "hint": "Prima un piano (sola lettura, lo approvi tu), oppure ERI lavora subito nella sua sessione ERI Code.",
-      "plan_started": "ERI sta preparando un piano",
-      "work_started": "ERI è al lavoro",
+      "hint": "Prima un piano (sola lettura, lo approvi tu), oppure {assistantName} lavora subito nella sua sessione ERI Code.",
+      "plan_started": "{assistantName} sta preparando un piano",
+      "work_started": "{assistantName} è al lavoro",
       "executed": "Il piano è partito",
       "close_pr_prompt": "Chiudi con la PR di {repo} che lo risolve: numero o link (vuoto = senza PR)",
       "close_pr_bad": "Un numero (12) o il link della PR",
       "state": {
-        "plan_ready": "Il piano di ERI è pronto: eseguilo, o apri la sessione per rivederlo",
-        "planning": "ERI sta preparando un piano",
-        "working": "ERI sta lavorando",
-        "idle": "ERI ha lavorato a questo ticket: la sessione è ancora aperta"
+        "plan_ready": "Il piano di {assistantName} è pronto: eseguilo, o apri la sessione per rivederlo",
+        "planning": "{assistantName} sta preparando un piano",
+        "working": "{assistantName} sta lavorando",
+        "idle": "{assistantName} ha lavorato a questo ticket: la sessione è ancora aperta"
       },
       "reason": {
         "closed": "Il ticket è chiuso",
@@ -9758,7 +9758,7 @@
         "not_configured": "ERI Code non è configurato su questo server",
         "no_code_permission": "Non puoi usare ERI Code in questo progetto",
         "client": "ERI Code non è abilitato per questo client",
-        "no_repo": "A ERI serve un repository: il progetto non ne ha",
+        "no_repo": "A {assistantName} serve un repository: il progetto non ne ha",
         "no_checkout": "Il repository non è sul server né raggiungibile da una connessione dello spazio",
         "unavailable": "ERI Code non risponde in questo momento"
       }
@@ -9821,7 +9821,7 @@
   },
   "live": {
     "open": "Live",
-    "open_title": "Mostra cosa usa ERI mentre risponde (Live Brain View)",
+    "open_title": "Mostra cosa usa {assistantName} mentre risponde (Live Brain View)",
     "controls_label": "Live Brain View",
     "source_label": "Sorgente",
     "src_live": "Live",
@@ -9834,7 +9834,7 @@
     "badge_demo": "DATI SINTETICI - DEMO",
     "status_demo": "Demo guidata su un grafo sintetico",
     "status_connecting": "Connessione...",
-    "status_live": "Live: in attesa di ERI",
+    "status_live": "Live: in attesa di {assistantName}",
     "status_reconnecting": "Riconnessione...",
     "status_off": "La vista live è spenta su questo server",
     "status_unreachable": "Vista live non raggiungibile",
@@ -9911,9 +9911,9 @@
       "error": "Non sono riuscito a salvare la scelta. Puoi farla dopo in Impostazioni → Chat."
     },
     "memories": {
-      "lead": "Carica l'esportazione di un altro assistente (ChatGPT, Claude, Google). ERI costruisce i suoi ricordi da tutto ciò che porti, e li controlli tu prima che vengano salvati.",
+      "lead": "Carica l'esportazione di un altro assistente (ChatGPT, Claude, Google). {assistantName} costruisce i suoi ricordi da tutto ciò che porti, e li controlli tu prima che vengano salvati.",
       "paste": "Oppure incolla la risposta di un assistente",
-      "background": "Lavora in background: puoi continuare a usare ERI mentre procede."
+      "background": "Lavora in background: puoi continuare a usare {assistantName} mentre procede."
     },
     "connect": {
       "calendar": "Calendario",
@@ -10183,7 +10183,7 @@
       "blocked": "Bloccate dal browser"
     },
     "state": {
-      "on": "Questo dispositivo riceve una notifica quando finisce un lavoro lungo, c'è un'approvazione in attesa, qualcosa ha bisogno di te o un agente ha una proposta. Ognuna dice solo che ERI ha qualcosa per te; di cosa si tratta lo vedi dopo averla aperta.",
+      "on": "Questo dispositivo riceve una notifica quando finisce un lavoro lungo, c'è un'approvazione in attesa, qualcosa ha bisogno di te o un agente ha una proposta. Ognuna dice solo che {assistantName} ha qualcosa per te; di cosa si tratta lo vedi dopo averla aperta.",
       "off": "Attiva per ricevere una notifica su questo dispositivo quando finisce un lavoro lungo, c'è un'approvazione in attesa, qualcosa ha bisogno di te o un agente ha una proposta.",
       "blocked": "Il browser blocca le notifiche di questo sito, quindi ERI non può chiederle di nuovo. Consentile nelle impostazioni del browser per questo sito (Safari: menu Safari > Impostazioni per questo sito web > Notifiche; Chrome ed Edge: l'icona del lucchetto accanto all'indirizzo, poi Notifiche), poi premi «Controlla di nuovo».",
       "server_off": "Le notifiche web non sono attive su questo server. Deve accenderle un amministratore (WEBPUSH_ENABLED e le chiavi VAPID); fino ad allora ERI notifica solo le app per telefono.",
@@ -10199,7 +10199,7 @@
       "recheck": "Controlla di nuovo",
       "test": "Invia una prova"
     },
-    "privacy": "Le notifiche non contengono mai i tuoi messaggi né i nomi dei lavori: dicono solo che ERI ha qualcosa per te e aprono la chat.",
+    "privacy": "Le notifiche non contengono mai i tuoi messaggi né i nomi dei lavori: dicono solo che {assistantName} ha qualcosa per te e aprono la chat.",
     "test_sent": "Prova inviata. Dovrebbe comparire fra qualche secondo.",
     "err": {
       "permission": "Le notifiche non sono state consentite, quindi non ho attivato nulla. Se hai premuto Blocca, consentile nelle impostazioni del browser per questo sito e riprova.",
@@ -10214,17 +10214,17 @@
       "unknown": "Qualcosa è andato storto nell'attivare o disattivare le notifiche: {message}"
     },
     "push": {
-      "task": "ERI ha finito un lavoro",
-      "approval": "ERI attende la tua approvazione",
+      "task": "{assistantName} ha finito un lavoro",
+      "approval": "{assistantName} attende la tua approvazione",
       "needs_you": "Qualcosa ha bisogno di te",
       "proposal": "Un agente ha una proposta",
-      "reminder": "Un promemoria da ERI",
+      "reminder": "Un promemoria da {assistantName}",
       "briefing": "Il tuo briefing è pronto",
-      "alert": "Un avviso di ERI",
-      "message": "ERI ha un messaggio per te",
+      "alert": "Un avviso di {assistantName}",
+      "message": "{assistantName} ha un messaggio per te",
       "test": "Le notifiche funzionano",
-      "generic": "ERI ha qualcosa per te",
-      "body": "Apri ERI per vedere i dettagli."
+      "generic": "{assistantName} ha qualcosa per te",
+      "body": "Apri {assistantName} per vedere i dettagli."
     }
   },
   "voice": {
@@ -10250,8 +10250,8 @@
       "blocked_by": "Bloccata da {keys}"
     },
     "executor": {
-      "assigned": "ERI",
-      "linked": "ERI · sessione"
+      "assigned": "{assistantName}",
+      "linked": "{assistantName} · sessione"
     },
     "add": "+ aggiungi",
     "add_to": "Aggiungi una scheda a {column}",
@@ -10496,7 +10496,7 @@
   "tab.sistema.today.reset": "Torna all'insieme predefinito",
   "tab.sistema.today.saved": "Oggi aggiornato",
   "tab.sistema.today.widget.kpi": "Numeri (memorie, documenti, task, storico)",
-  "tab.sistema.today.widget.brief": "Il brief di ERI",
+  "tab.sistema.today.widget.brief": "Il brief di {assistantName}",
   "tab.sistema.today.widget.agenda": "Agenda",
   "tab.sistema.today.widget.task": "Task",
   "tab.sistema.today.widget.people": "Persone",
