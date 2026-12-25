@@ -73,10 +73,32 @@ def provider_name(s: Any = None) -> str:
     off too (a typo must not silently fall back to another engine)."""
     from .config import settings
     s = s or settings()
+    chain = chain_names(s)
+    if chain:     # SPEC §931: the first entry that can answer; none = off
+        return next((n for n in chain if _usable(n, s)), "")
     name = (getattr(s, "web_search_provider", "") or "").strip().lower()
     if not name:
         return SEARXNG if getattr(s, "searxng_url", "") else ""
     return name if name in _PROVIDERS else ""
+
+
+def _usable(name: str, s: Any) -> bool:
+    return _ready(name, s)
+
+
+def chain_names(s: Any) -> List[str]:
+    """`WEB_SEARCH_CHAIN` (SPEC §931): the known providers in order, each once; [] = not used.
+    When set it replaces WEB_SEARCH_PROVIDER and WEB_SEARCH_FALLBACK (one warning)."""
+    names, bad = searchcore.parse_chain(getattr(s, "web_search_chain", "") or "", _PROVIDERS)
+    for b in bad:
+        if ("chain", b) not in _warned:
+            _warned.add(("chain", b))
+            log.warning("WEB_SEARCH_CHAIN entry ignored (unknown): %s", b)
+    if names and (getattr(s, "web_search_provider", "") or getattr(s, "web_search_fallback", "")) \
+            and "chain-over" not in _warned:
+        _warned.add("chain-over")
+        log.warning("WEB_SEARCH_CHAIN is set: WEB_SEARCH_PROVIDER and WEB_SEARCH_FALLBACK are ignored")
+    return names
 
 
 def _key(name: str, s: Any) -> str:
@@ -100,6 +122,8 @@ def configured(s: Any = None) -> bool:
     name = provider_name(s)
     if not name:
         return False
+    if chain_names(s):
+        return True
     return _ready(name, s)
 
 
@@ -108,6 +132,8 @@ def problem(s: Any = None) -> str:
     deliberately off). For the Settings → Features row; never the key."""
     from .config import settings
     s = s or settings()
+    if chain_names(s):
+        return "" if provider_name(s) else "no entry of WEB_SEARCH_CHAIN has its key or SEARXNG_URL"
     raw = (getattr(s, "web_search_provider", "") or "").strip().lower()
     if raw and raw not in _PROVIDERS:
         return f"unknown provider '{raw[:30]}' (use one of: {', '.join(PROVIDERS)})"
@@ -117,6 +143,20 @@ def problem(s: Any = None) -> str:
             return "SEARXNG_URL is empty" if name == SEARXNG else "ERI_SEARCH_URL is empty"
         return f"{_PROVIDERS[name]} is empty"
     return ""
+
+
+_SKIP_TEXT = {searchcore.SKIP_CAP: "monthly budget reached", searchcore.SKIP_NO_KEY: "no API key",
+              searchcore.SKIP_DOWN: "failed a moment ago", searchcore.SKIP_AUTH: "key refused",
+              searchcore.SKIP_FAILED: "did not answer", searchcore.SKIP_TURN: "per-turn limit"}
+
+
+def skipped_text(e: Exception) -> str:
+    """"Skipped: brave (monthly budget reached), exa (no API key)." for what the model reads, or "".
+    Provider names and fixed phrases only: never a key, a query or a provider's message."""
+    sk = getattr(e, "skipped", None) or []
+    if not sk:
+        return ""
+    return "Skipped: " + ", ".join(f"{n} ({_SKIP_TEXT.get(r, r)})" for n, r in sk) + "."
 
 
 def _clip(text: Any, n: int = 400) -> str:
@@ -289,6 +329,7 @@ FALLBACK_PER_TURN = 3         # fallback calls one user turn may spend
 _RETRYABLE = (UNAVAILABLE, RATE_LIMITED, QUOTA)
 _down_until: Dict[str, float] = {}
 _turn_calls: Dict[str, int] = {}
+_chain_state = searchcore.ChainState()
 _warned: set = set()          # one warning per distinct value / month, never per call
 
 
@@ -296,6 +337,7 @@ def reset_fallback() -> None:
     """Forget the negative cache, the per-turn counts, the logged-once flags and the result cache (tests)."""
     global _cache
     _cache = None
+    _chain_state.clear()
     _down_until.clear()
     _turn_calls.clear()
     _warned.clear()
@@ -360,8 +402,9 @@ def cap_for(name: str, s: Any, role: str) -> int:
     """Monthly cap of `name` in `role` ("primary" or "fallback"). The legacy
     `WEB_SEARCH_FALLBACK_MONTHLY_CAP` is the default for fallbacks only; an entry of
     `WEB_SEARCH_CAPS` applies to any role and counts the primary too."""
+    # in a chain every provider is "a fallback" as far as the default cap goes
     return searchcore.effective_cap(name, caps(s), int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0),
-                                    role == "fallback", SEARXNG)
+                                    role == "fallback" or bool(chain_names(s)), SEARXNG)
 
 
 def _cap_reached(name: str, cap: int) -> bool:
@@ -384,6 +427,8 @@ def status(s: Any = None) -> Dict[str, Any]:
         names = {n: cap_for(n, s, "primary" if n == provider_name(s) else "fallback") for n in PROVIDERS}
         snap = _tracker().snapshot({n: c for n, c in names.items() if c})
         out: Dict[str, Any] = {"month": snap["month"], "providers": snap["providers"]}
+        if chain_names(s):
+            out["chain"] = chain_names(s)
         c = _result_cache(s)
         if c.ttl_s > 0:
             out["cache"] = c.stats()
@@ -448,11 +493,18 @@ async def search(query: str, *, language: str = "", n: int = 6,
     fallback calls of one user turn."""
     from .config import settings
     s = s or settings()
+    chained = provider is None and bool(chain_names(s))
     name = provider or provider_name(s)
-    if not name or name not in _IMPL:
-        raise SearchError(NO_KEY, name or "")
-    if not _ready(name, s):
-        raise SearchError(NO_KEY, name)
+    if chained:
+        if not name:
+            err = SearchError(NO_KEY, "")
+            err.skipped = [(n, searchcore.SKIP_NO_KEY) for n in chain_names(s)]
+            raise err
+    else:
+        if not name or name not in _IMPL:
+            raise SearchError(NO_KEY, name or "")
+        if not _ready(name, s):
+            raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
     ck, cache = "", None
@@ -462,10 +514,21 @@ async def search(query: str, *, language: str = "", n: int = 6,
         hit = cache.get(ck)
         if hit is not None:
             return hit      # no provider call, no counter, no per-turn spend
-    resp = await _search_uncached(q, lang, n, s, name, turn)
+    resp = await (_search_chain(q, lang, n, s, turn) if chained else _search_uncached(q, lang, n, s, name, turn))
     if cache is not None and resp.results:
         cache.put(ck, resp)
     return resp
+
+
+async def _search_chain(q: str, lang: str, n: int, s: Any, turn: str) -> SearchResponse:
+    """`WEB_SEARCH_CHAIN` (SPEC §931): the core walks the providers in order."""
+    names = chain_names(s)
+    cfg = searchcore.ChainConfig(
+        names=names, caps={x: cap_for(x, s, "fallback") for x in names},
+        has_key=lambda x: _usable(x, s), count=lambda x: x not in (SEARXNG, GATEWAY),
+        down_s=FALLBACK_DOWN_S, per_turn=FALLBACK_PER_TURN)
+    providers = {x: (lambda q_, l_, n_, x=x: _IMPL[x](q_, l_, n_, s)) for x in names}
+    return await searchcore.run_chain(q, lang, n, providers, cfg, _tracker(), _chain_state, turn)
 
 
 async def _search_uncached(q: str, lang: str, n: int, s: Any, name: str, turn: str) -> SearchResponse:

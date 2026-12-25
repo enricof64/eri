@@ -66,6 +66,10 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
         )
     }
 
+    /** The filing notices of the account: brain-assist with the person's ERI token; in the demo, invented lines. */
+    fun noticesFor(c: MacConfig?, demo: Boolean): FilingNoticeSource =
+        if (demo || c == null) DemoNotices else HttpFilingNotices(http, c.serverUrl, c.token)
+
     /** Invented files for a first look: nothing is stored or sent, every screen can be tried. */
     fun demoEnv(): FilesEnv {
         val fake = FakeBackend(
@@ -80,5 +84,20 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
             backend, FilesRepository(backend, "demo", SqlFilesCache(db), backendId = "demo", now = now),
             SqlPinStore(db, "demo"), NoLocalFiles, now, true, null, null, null, MacNameNormalizer,
         )
+    }
+}
+
+/** What the demo shows in "Filed for you": invented, nothing is sent. */
+object DemoNotices : FilingNoticeSource {
+    private val rows = java.util.concurrent.atomic.AtomicReference(
+        listOf(
+            FilingNotice("d1", 1_800_000_000, "move", "done", listOf("rule:r1"), "inbox", "alice", nameTo = "Gas bill.pdf", folderTo = "Home / Bills"),
+            FilingNotice("d2", 1_799_990_000, "move", "undone", listOf("habit:h2"), "inbox", "alice", nameTo = "Holiday photo.jpg", folderTo = "Photos"),
+        ),
+    )
+    override suspend fun notices(limit: Int): NoticeResult = NoticeResult.Ok(rows.get())
+    override suspend fun undo(id: String): UndoResult {
+        rows.updateAndGet { l -> l.map { if (it.id == id) it.copy(state = "undone") else it } }
+        return UndoResult.Done
     }
 }
