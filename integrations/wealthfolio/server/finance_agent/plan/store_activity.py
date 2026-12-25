@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The activity ledger's records (docs/dev/eri-finance-cashflow.md 23, 14.2; CF14): memory twin and Postgres over `finance.activity`, `activity_category`, `activity_assign` and
+"""The activity ledger's records (docs/dev/eri-finance-cashflow.md 23, 14.2; CF14): memory twin and Postgres over `finance.side_activity`, `activity_category`, `activity_assign` and
 `activity_tax_rule`. Every call takes the PERSON and filters on it, so another person's activity is invisible and a write on it is «unknown». Rows hold ids, keys, basis points
 and cents only: no description, merchant text or account number. Nothing here moves money or touches a transaction."""
 from __future__ import annotations
@@ -113,21 +113,21 @@ class MemoryActivity(ActivityStore):
         return True
 
 
-SQL_ACTS = stmt("SELECT id, label, kind, state FROM finance.activity WHERE person = %(person)s ORDER BY id")
-SQL_ACT = stmt("SELECT id, label, kind, state FROM finance.activity WHERE person = %(person)s AND id = %(id)s")
-SQL_CATS = stmt("SELECT c.key, c.kind FROM finance.activity_category c JOIN finance.activity a ON a.id = c.activity_id "
+SQL_ACTS = stmt("SELECT id, label, kind, state FROM finance.side_activity WHERE person = %(person)s ORDER BY id")
+SQL_ACT = stmt("SELECT id, label, kind, state FROM finance.side_activity WHERE person = %(person)s AND id = %(id)s")
+SQL_CATS = stmt("SELECT c.key, c.kind FROM finance.side_activity_category c JOIN finance.side_activity a ON a.id = c.activity_id "
                 "WHERE a.person = %(person)s AND a.id = %(id)s ORDER BY c.key")
-SQL_ASSIGNED = stmt("SELECT tx_ref, category_key FROM finance.activity_assign WHERE person = %(person)s AND activity_id = %(id)s")
-SQL_TAX = stmt("SELECT t.method, t.rate_bp, t.amount_cents, t.note FROM finance.activity_tax_rule t JOIN finance.activity a ON a.id = t.activity_id "
+SQL_ASSIGNED = stmt("SELECT tx_ref, category_key FROM finance.side_activity_assign WHERE person = %(person)s AND activity_id = %(id)s")
+SQL_TAX = stmt("SELECT t.method, t.rate_bp, t.amount_cents, t.note FROM finance.side_activity_tax_rule t JOIN finance.side_activity a ON a.id = t.activity_id "
                "WHERE a.person = %(person)s AND a.id = %(id)s")
-SQL_NEW = stmt("INSERT INTO finance.activity (person, label, kind) VALUES (%(person)s, %(label)s, %(kind)s) RETURNING id")
-SQL_CAT_PUT = stmt("INSERT INTO finance.activity_category (activity_id, key, kind) SELECT a.id, %(key)s, %(kind)s FROM finance.activity a "
+SQL_NEW = stmt("INSERT INTO finance.side_activity (person, label, kind) VALUES (%(person)s, %(label)s, %(kind)s) RETURNING id")
+SQL_CAT_PUT = stmt("INSERT INTO finance.side_activity_category (activity_id, key, kind) SELECT a.id, %(key)s, %(kind)s FROM finance.side_activity a "
                    "WHERE a.person = %(person)s AND a.id = %(id)s ON CONFLICT (activity_id, key) DO UPDATE SET kind = EXCLUDED.kind RETURNING activity_id")
-SQL_ASSIGN_PUT = stmt("INSERT INTO finance.activity_assign (person, activity_id, tx_ref, category_key) SELECT a.person, a.id, %(ref)s, %(key)s FROM finance.activity a "
+SQL_ASSIGN_PUT = stmt("INSERT INTO finance.side_activity_assign (person, activity_id, tx_ref, category_key) SELECT a.person, a.id, %(ref)s, %(key)s FROM finance.side_activity a "
                       "WHERE a.person = %(person)s AND a.id = %(id)s ON CONFLICT (person, tx_ref) DO UPDATE SET activity_id = EXCLUDED.activity_id, "
                       "category_key = EXCLUDED.category_key RETURNING activity_id")
-SQL_TAX_PUT = stmt("INSERT INTO finance.activity_tax_rule (activity_id, method, rate_bp, amount_cents, note) SELECT a.id, %(method)s, %(rate)s, %(amount)s, %(note)s "
-                   "FROM finance.activity a WHERE a.person = %(person)s AND a.id = %(id)s ON CONFLICT (activity_id) DO UPDATE SET method = EXCLUDED.method, "
+SQL_TAX_PUT = stmt("INSERT INTO finance.side_activity_tax_rule (activity_id, method, rate_bp, amount_cents, note) SELECT a.id, %(method)s, %(rate)s, %(amount)s, %(note)s "
+                   "FROM finance.side_activity a WHERE a.person = %(person)s AND a.id = %(id)s ON CONFLICT (activity_id) DO UPDATE SET method = EXCLUDED.method, "
                    "rate_bp = EXCLUDED.rate_bp, amount_cents = EXCLUDED.amount_cents, note = EXCLUDED.note RETURNING activity_id")
 
 

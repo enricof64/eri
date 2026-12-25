@@ -85,8 +85,9 @@ def test_the_store_is_person_scoped_and_a_transaction_has_one_activity():
 def test_the_schema_is_additive_and_the_rollback_drops_only_its_own():
     code = lambda n: re.sub(r"--[^\n]*", "", (HERE / "finance_agent" / "native" / n).read_text())  # noqa: E731
     up, down = code("schema_plan_cf14.sql"), code("schema_plan_cf14_rollback.sql")
-    for t in ("activity", "activity_category", "activity_assign", "activity_tax_rule"):
+    for t in ("side_activity", "side_activity_category", "side_activity_assign", "side_activity_tax_rule"):
         assert f"CREATE TABLE IF NOT EXISTS finance.{t} " in up and f"DROP TABLE IF EXISTS finance.{t};" in down
+    assert not re.search(r"finance\.activity\b", up + down)                              # finance.activity is the portfolio journal: never touched
     assert "ALTER" not in up and "finance.account_role" not in up + down and "schema_plan_cf14.sql" in (HERE / "finance_agent" / "native" / "store.py").read_text()
 
 
