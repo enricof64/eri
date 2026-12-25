@@ -798,7 +798,7 @@ def full_env(env, tmp_path, monkeypatch):
                  "CODE_MCP_TOKEN_FILE": str(sec / "mcp"),
                  "CODE_MCP_BRAIN_URL": "http://eri-brain-mcp:8767/mcp",
                  "CODE_MCP_CODING_URL": "http://eri-coding:8768/mcp",
-                 "CODE_GITHUB_USER_NAME": "Alice", "CODE_GITHUB_USER_EMAIL": "e@x"}.items():
+                 "CODE_GITHUB_USER_NAME": "Alice", "CODE_GITHUB_USER_EMAIL": "e@x", "CODE_HOST_DEFAULT_ON": "0"}.items():
         monkeypatch.setenv(k, v)
     config.reset()
     yield env

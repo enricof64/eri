@@ -110,3 +110,36 @@ def test_the_gate_refuses_web_in_full_auto_with_host_tools():
     assert blocked["allow"] is False and "Full-auto" in blocked["reason"]
     blocked = asyncio.run(run(M(True), "full_auto", "context7_query-docs", {}))
     assert blocked["allow"] is False
+
+
+def test_outside_full_auto_every_web_call_is_a_tap_while_host_tools_are_on():
+    import asyncio
+
+    from code_runner import modes
+    from code_runner.session_decide import DecideMixin
+
+    asked = []
+
+    class M(DecideMixin):
+        policy = POL
+        s = pytypes.SimpleNamespace(project_secrets=False)
+
+        def host_allowed(self, sess):
+            return True
+
+        async def _ask_owner(self, sess, tool, reason, args, **kw):
+            asked.append((tool, kw.get("category")))
+            return False, "r", "no"
+
+        def refused_text(self, why, dflt):
+            return dflt
+
+    sess = pytypes.SimpleNamespace(id="s", meta={"approval_policy": {"overrides": {}, "admin": True}, "phase": "", "private_read": False},
+                                   session_mode="", code_mode="semi_auto", permission_mode="")
+    orig = modes.code_mode_of
+    modes.code_mode_of = lambda _s: "semi_auto"
+    try:
+        out = asyncio.run(M()._decide(sess, {"tool": "fetch_content", "args": {"url": "https://example.test"}}))
+    finally:
+        modes.code_mode_of = orig
+    assert out["allow"] is False and asked == [("fetch_content", "exfil_unknown")]
