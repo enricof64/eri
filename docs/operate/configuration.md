@@ -473,6 +473,10 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_GITHUB_USER_EMAIL` | no | (empty) | Git author e-mail for those commits |
 | `CODE_MCP_BRAIN_URL` | no | (empty) | Brain MCP upstream as seen by code-egress |
 | `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
+| `CODE_BRAIN_MCP_IN_SANDBOX` | no | `1` | `0` = only host-project sessions get the Brain MCP; project sandboxes get the Coding MCP alone ([doc](code-brain-mcp.md)) |
+| `CODE_EGRESS_BRAIN_REQUIRES_CLAIM` | no | off | code-egress: refuse Brain MCP traffic from tokens without the `brain` claim |
+| `CODE_CODING_MCP_SCOPE` | no | off | Runner: scope the Coding MCP to the session's own project ([doc](code-coding-scope.md)) |
+| `CODE_EGRESS_CODING_SCOPE` | no | `off` | code-egress: `off`, `audit` or `enforce` the Coding MCP project scope |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |
@@ -641,6 +645,7 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `ERI_SEARCH_URL` | no | (empty) | Base URL of the [ERI Search](eri-search.md) gateway (e.g. `http://eri-search:8811`). Used only when `WEB_SEARCH_PROVIDER=eri-search` (or it is named in `WEB_SEARCH_FALLBACK`); web search stays **off** otherwise, even with this set. Also the address the settings page talks to |
 | `ERI_SEARCH_TOKEN` | no | (empty) | Client token of the gateway (`ers_...`), sent in a header only. Not needed when brain-assist's network is in the gateway's `allow_cidrs` |
 | `ERI_SEARCH_ADMIN_TOKEN` | no | (empty) | Admin token of the gateway: opens Settings → Services → ERI Search for administrators. Empty = no such page. Never returned or logged |
+| `WEB_SEARCH_CHAIN` | no | (empty) | Ordered providers, `brave,tavily,exa,searxng`: the first is the primary, the next ones are asked when it has no key, is at its cap in `WEB_SEARCH_CAPS`, failed in the last minute, returns nothing or fails. `searxng` can stand anywhere (usually last, as the unlimited last resort). When set it **replaces** `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_FALLBACK` (they are ignored, with one warning); `WEB_SEARCH_FALLBACK_MONTHLY_CAP` then is the default cap of every hosted provider. Empty = the old primary + fallback behaviour, unchanged. See [Web search chain](#web-search-chain) |
 | `WEB_SEARCH_CAPS` | no | (empty) | Most calls per calendar month (UTC) **per provider**, `brave:1000,tavily:900,exa:900`. Counts the primary too; `searxng` is never capped; a provider with no entry falls back to `WEB_SEARCH_FALLBACK_MONTHLY_CAP` (fallbacks only). When a provider reaches its cap it is skipped and logged once. Counts are in `GET /health/deep` (`web_search`, names and numbers only). Check your provider dashboard for what your plan allows |
 | `WEB_SEARCH_CACHE_TTL_S` | no | `1800` | Seconds an identical search (same language, query and count, case and spacing ignored) is answered from memory instead of the provider; `0` = off. Only answers with results are kept, never errors; a hit uses no provider call and no cap budget. Stored as a hash of the query plus the public results in `WEB_SEARCH_CACHE_STORE` (default: next to the counter file, `web_search_cache.json`), at most 100 entries |
 | `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
@@ -881,6 +886,29 @@ network and privacy.
 | `FINANCE_FINNHUB_KEY` / `_FILE` | no | (empty) | Finnhub key (company news, earnings calendar) |
 | `FINANCE_SEC_USER_AGENT` / `_FILE` | no | (empty) | `Name contact@email` identifying you to the SEC (required by EDGAR) |
 | `FINANCE_MARKET_BACKOFF` | no | `0.6` | Base seconds of the retry back-off |
+
+### Web search chain
+
+An API-first chain with a budget per provider, and your own SearXNG as the last resort that never runs out:
+
+```
+WEB_SEARCH_CHAIN=brave,tavily,exa,searxng
+BRAVE_API_KEY=...    # keys from your providers' dashboards
+TAVILY_API_KEY=...
+EXA_API_KEY=...
+SEARXNG_URL=http://searxng:8080
+WEB_SEARCH_CAPS=brave:1000,tavily:900,exa:900   # calls per calendar month (UTC), counted per provider
+```
+
+Each cap is a number of calls, not credits: check your provider dashboard for what your plan allows and set the cap a little
+below it. Providers are tried in order and skipped, without a call, when they have no key, are at their cap, or failed in the last
+minute; a result ends the walk, an empty answer or a failure moves on to the next one. One user turn spends at most three calls beyond
+the first. Identical searches inside `WEB_SEARCH_CACHE_TTL_S` are answered from memory and cost nothing. If nobody answers, the
+assistant is told which providers were skipped and why (budget reached, no key, failed), by name only. Usage per provider and
+the cache hit rate are in `GET /health/deep` under `web_search`.
+
+**Privacy.** Every hosted provider in the chain can receive the clipped search query and nothing else; keep a provider out of the
+chain to keep queries away from it.
 
 ### Web search fallback
 

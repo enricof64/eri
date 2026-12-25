@@ -2,8 +2,9 @@
 """The activity ledger of one side activity (docs/dev/eri-finance-cashflow.md 23, CF14): income, costs, net, the interim tax reserve and capital items, per month and per year.
 Pure: no I/O, no clock, integer cents, deterministic, so a test pins every figure.
 
-What belongs to the activity: the movements of the accounts tagged `side_activity` and bound to it (`account_ids`), and any movement the person ASSIGNED to it (a cost of the let
-property paid from the spending account). An assigned movement takes its category's kind; a movement with no category is income when it is a credit and a cost when it is a debit.
+What belongs to the activity: the movements of the accounts tagged `side_activity` and bound to it (`account_ids`), any movement the person ASSIGNED to it (a cost of the let
+property paid from the spending account) and any movement one of its assignment rules matches. A movement assigned by hand to ANOTHER activity, or claimed by the rule of an older
+activity, is not this one's: a movement belongs to at most one activity. An assigned movement takes its category's kind; a movement with no category is income when it is a credit and a cost when it is a debit.
 A transfer between the person's own accounts (`tipo` trasferimento, or paired) is neither: a sweep to the personal pool is never income of the activity nor a cost of it.
 The tax reserve is the INTERIM default of 23.4 (`none`, `percent_of_net` of a positive month's net, half up, or `fixed_per_period` per month with any activity in it); `computed` is
 the tax module's (CF20) and is not built: it answers `null` and says so. It never enters the personal spendable amount (23.2)."""
@@ -12,7 +13,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .store_activity import Book
+from . import rules as RULES
+from .store_activity import ActRule, Book
 from .types import PlanTx
 
 INTERNAL_TIPO = ("trasferimento",)
@@ -22,13 +24,25 @@ def _month(d: date) -> str:
     return f"{d.year:04d}-{d.month:02d}"
 
 
+def _claims(rules: Sequence[ActRule], tx: PlanTx) -> Optional[str]:
+    """The category key of the first assignment rule (by priority, then id) that matches the movement, or None. The matcher is the rule engine's (plan/rules.py)."""
+    for r in sorted(rules, key=lambda x: (x.priority, x.id)):
+        if RULES.matches(RULES.Rule(r.id, "", r.category_key, r.conditions), tx):
+            return r.category_key
+    return None
+
+
 def kind_of(tx: PlanTx, book: Book, account_ids: frozenset) -> Optional[Tuple[str, str]]:
     """(kind, category key) of a movement for this activity, or None when it is not the activity's or is an own transfer."""
     if tx.pending or tx.tipo in INTERNAL_TIPO:
         return None
     key = book.assigned.get(tx.id)
-    if key is None and tx.account not in account_ids:
-        return None
+    if key is None:
+        if tx.id in book.elsewhere or _claims(book.earlier, tx) is not None:
+            return None                                                       # the person put it in another activity, by hand or by an older activity's rule
+        key = _claims(book.rules, tx)
+        if key is None and tx.account not in account_ids:
+            return None
     if key:
         k = book.categories.get(key)
         if k in ("income", "cost", "capital", "tax_reserve"):

@@ -8,7 +8,7 @@ integrations/
 ├── mealie/            ERI Chef: Mealie recipes, meal plan, shopping list
 ├── wealthfolio/       ERI Finance: Wealthfolio portfolio + the bank feed (n8n -> Postgres, read-only)
 ├── open-wearables/    ERI Health: Open Wearables (and noop-bridge data), labs, medicines
-├── hermes/            optional add-on: ERI as the memory of Hermes Agent
+├── hermes/            optional add-on: ERI as the memory layer of Hermes Agent
 ├── eri-capture/       records the sessions of any coding CLI into the Second Brain (client-side hooks)
 └── broker-example/    minimal tool server (broker contract, SPEC §32)
 ```
@@ -36,5 +36,5 @@ the build context moved. `.github/images.json` points at each Dockerfile with
 Code ERI does **not** run: another program does (Hermes, or the coding CLI whose hooks `eri-capture` installs). They are optional, no ERI
 service depends on them and the compose does not start them. Each host brings
 its own way of being distributed, so the procedure lives in the host's README
-([`hermes/`](hermes/README.md), [`eri-capture/`](eri-capture/README.md)). Hermes is not ERI's default assistant:
+([`hermes/`](hermes/README.md), end to end in [Hermes as a memory layer](../docs/install/hermes-memory-layer.md); [`eri-capture/`](eri-capture/README.md)). Hermes is not ERI's default assistant:
 brain-assist is.
