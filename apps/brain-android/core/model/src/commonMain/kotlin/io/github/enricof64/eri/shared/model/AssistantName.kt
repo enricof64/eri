@@ -10,6 +10,12 @@ package io.github.enricof64.eri.shared.model
  * render time: the server strips bidi controls from the name, so a right-to-left name next
  * to left-to-right text must be isolated by the UI.
  */
+/** The assistant's name as the server resolved it, and where it comes from ([AssistantNames.Source]). */
+data class AssistantNameInfo(val name: String, val source: String?) {
+    /** The person set it themselves (a reset to the default is then possible). */
+    val isOwn: Boolean get() = source == AssistantNames.Source.USER
+}
+
 object AssistantNames {
     const val MAX_LEN = 24
     const val FSI = '⁨'
