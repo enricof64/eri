@@ -26,6 +26,25 @@ Everything stays on your machine, you pick the model (any OpenAI-compatible endp
 each person gets an assistant that only touches *their* accounts. It is built for a person or household that
 already self-hosts a few things.
 
+**New here? [Start here](docs/START-HERE.md)**: where to begin as a user, an admin or a contributor, and which
+folders hold each part.
+
+## Repository map
+
+The folder list above is long because each service keeps its own top-level folder (folder = compose service =
+image). This is the short version:
+
+| Area | What it is | Where |
+|---|---|---|
+| **Core** (memory layer) | API, document search, ingest, MCP servers, dashboard, the core image | [`eri-brain-api`](eri-brain-api/), [`eri-rag-api`](eri-rag-api/), [`eri-brain-ingest`](eri-brain-ingest/), [`eri-mcp`](eri-mcp/), [`eri-brain-mcp`](eri-brain-mcp/), [`eri-core`](eri-core/), [`eri-brain-dashboard`](eri-brain-dashboard/), shared library [`packages/brain_core`](packages/brain_core/), [`shared`](shared/) |
+| **Assistant** | chat, voice, agents, tools, approvals | [`brain-assist`](brain-assist/) |
+| **Native add-ons** (Files, Share, Search, Mail, Contacts and calendar, Finance engine) | one Rust workspace | [`rust/`](rust/) (`crates/`, `bins/`) |
+| **Add-on services** | ERI Code, attachments, browser, messaging bridges, contact sync, specialised agents | `code-*`, [`codegraph`](codegraph/), [`docs-index`](docs-index/), [`eri-coding-mcp`](eri-coding-mcp/), `attachment-*`, [`browser-agent`](browser-agent/), [`wa-bridge`](wa-bridge/), [`matrix-login-proxy`](matrix-login-proxy/), [`vdirsyncer`](vdirsyncer/), [`noop-bridge`](noop-bridge/), [`integrations/`](integrations/), [`tax-packs`](tax-packs/) |
+| **Client apps** | Android and iOS (one Kotlin Multiplatform build), desktop, the `eri` terminal | [`apps/`](apps/README.md), [`eri-pi`](eri-pi/) |
+| **Install and run** | installer, compose files, bundled models | [`install.sh`](install.sh), [`install/`](install/), `docker-compose*.yml`, [`models/`](models/), [`.env.essential`](.env.essential) |
+| **Docs and design** | guides, operations, developer docs, numbered SPEC, ADRs, icons | [`docs/`](docs/README.md), [`design/`](design/) |
+| **Repo tooling** | CI, scripts, tests, translations | [`.github/`](.github/), [`scripts/`](scripts/README.md), [`tests/`](tests/), [`tests-realdb/`](tests-realdb/), [`i18n/`](i18n/README.md), [`weblate/`](weblate/README.md) |
+
 ## Pick your entry point
 
 | | **I use ERI** (user) | **I run ERI** (admin) |

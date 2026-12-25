@@ -178,6 +178,28 @@ impl Store {
         Ok(n > 0)
     }
 
+    /// Links one person created since `since` (any state, revoked ones included, so create-and-revoke in a loop still counts).
+    pub fn share_created_since(&self, owner: &str, since: i64) -> Result<u64> {
+        self.read(|c| {
+            let n: i64 = c.query_row(
+                "SELECT count(*) FROM share_link WHERE owner=?1 AND created>=?2",
+                params![owner, since],
+                |r| r.get(0),
+            )?;
+            Ok(u64::try_from(n).unwrap_or(0))
+        })
+    }
+
+    /// One line of the audit trail that is not a state change (a report taken, a release).
+    pub fn share_audit_add(&self, id: &str, actor: &str, op: &str, detail: &str) -> Result<()> {
+        let c = self.writer()?;
+        c.execute(
+            "INSERT INTO share_audit(ts,id,actor,op,detail) VALUES(?1,?2,?3,?4,?5)",
+            params![now_secs(), id, actor, op, detail],
+        )?;
+        Ok(())
+    }
+
     pub fn share_audit(&self, id: &str) -> Result<Vec<(i64, String, String, String)>> {
         self.read(|c| {
             let mut st = c.prepare(

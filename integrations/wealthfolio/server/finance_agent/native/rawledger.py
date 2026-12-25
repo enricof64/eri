@@ -137,6 +137,20 @@ class CommitResult:
 
 # -- the session contract -----------------------------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class BookedRecord:
+    """What the derived layer (`derive.py`) reads of a raw record: the neutral columns only, never a payload."""
+    raw_id: int
+    account_ref: str
+    booked_at: date
+    cents: int
+    currency: str
+    description: str
+    counterparty: str
+    provider: str                    # the provider of the record's first BOOKED sighting
+    provider_account_uid: str
+
+
 class RawSession(abc.ABC):
     """One transaction of one person, under that person's lock. Nothing is visible to others until it ends cleanly."""
 
@@ -145,6 +159,10 @@ class RawSession(abc.ABC):
         """`create=False` (a preview) never stores a key: a person with none gets throw-away ones, and their ledger is empty."""
     @abc.abstractmethod
     async def records(self, account_refs: Sequence[str], dal: date, al: date) -> List[Record]: ...
+    async def booked_records(self, account_refs: Sequence[str]) -> List[BookedRecord]:
+        """Records with at least one BOOKED sighting (a pending-only record is not derived), oldest first. Read only."""
+        raise NotImplementedError
+
     @abc.abstractmethod
     async def decisions(self, incoming_keys: Sequence[str]) -> Dict[Tuple[str, int], str]: ...
     @abc.abstractmethod
@@ -258,6 +276,17 @@ class MemorySession(RawSession):
             sg = tuple(Sighting(s["provider"], s["txn_id"], s["status"], s["sha"]) for s in self.st.sources if s["raw_id"] == r["id"])
             out.append(Record(r["id"], r["account_ref"], r["booked_at"], r["cents"], r["currency"], r["fp"], r["occurrence"],
                               r["description"], r["value_at"], sg))
+        return out
+
+    async def booked_records(self, account_refs):
+        out = []
+        for r in sorted(self.st.records.values(), key=lambda r: (r["booked_at"], r["id"])):
+            if r["person"] != self.person or r["account_ref"] not in account_refs:
+                continue
+            booked = [x for x in self.st.sources if x["raw_id"] == r["id"] and x["status"] == "booked"]
+            if booked:
+                out.append(BookedRecord(r["id"], r["account_ref"], r["booked_at"], r["cents"], r["currency"], r["description"],
+                                        r["counterparty"], booked[0]["provider"], booked[0]["uid"]))
         return out
 
     async def decisions(self, incoming_keys):
@@ -439,12 +468,16 @@ SQL_OVERLAP = ("SELECT account_ref, count(*) FILTER (WHERE a AND NOT b) AS only_
                "bool_or(s.provider = %(b)s) AS b FROM finance.raw_transaction t JOIN finance.raw_source s ON s.raw_id = t.id "
                "WHERE t.person = %(person)s AND t.booked_at >= %(lo)s AND t.booked_at <= %(hi)s GROUP BY t.id, t.account_ref) x "
                "WHERE a OR b GROUP BY account_ref ORDER BY account_ref")
+SQL_BOOKED = ("SELECT t.id, t.account_ref, t.booked_at, t.amount, t.currency, t.description, t.counterparty, b.provider, "
+              "b.provider_account_uid FROM finance.raw_transaction t JOIN LATERAL (SELECT s.provider, s.provider_account_uid "
+              "FROM finance.raw_source s WHERE s.raw_id = t.id AND s.status = 'booked' ORDER BY s.id LIMIT 1) b ON true "
+              "WHERE t.person = %(person)s AND t.account_ref = ANY(%(refs)s) ORDER BY t.booked_at, t.id")
 SQL_ACCOUNT_REFS = "SELECT DISTINCT account_ref FROM finance.raw_transaction WHERE person = %(person)s ORDER BY account_ref"
 SQL_AUDIT = "INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)"
 SQL_ROLE_CHECK = ("SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user")
 STATEMENTS = (SQL_LOCK, SQL_KEY_GET, SQL_KEY_PUT, SQL_RECORDS, SQL_SIGHTINGS, SQL_EXTRA_FPS, SQL_DECISIONS, SQL_BATCH_START,
               SQL_BATCH_FINISH, SQL_INSERT_RECORD, SQL_INSERT_SOURCE, SQL_PAYLOADS, SQL_HIGH_WATER, SQL_PENDING, SQL_FEED_WINDOWS, SQL_REF_FOR_UID, SQL_DECISION_PUT, SQL_AUDIT, SQL_ROLE_CHECK,
-              SQL_MAP_GET, SQL_MAP_PUT, SQL_MAP_LIST, SQL_ACCOUNT_REFS, SQL_OVERLAP)
+              SQL_MAP_GET, SQL_MAP_PUT, SQL_MAP_LIST, SQL_ACCOUNT_REFS, SQL_OVERLAP, SQL_BOOKED)
 
 
 # read-only statements other modules (the migration's parity) vet and register: SELECTs only, enforced here
@@ -553,6 +586,14 @@ class PgSession(RawSession):
         return [Record(r["id"], r["account_ref"], r["booked_at"], int((Decimal(r["amount"]) * 100).to_integral_value()),
                        str(r["currency"]).strip(), r["fp"], r["occurrence"], r["description"], r["value_at"],
                        tuple(sight.get(r["id"], ())), extra.get(r["id"], {})) for r in recs]
+
+    async def booked_records(self, account_refs):
+        if not account_refs:
+            return []
+        rows = await self.run(SQL_BOOKED, {"person": self.person, "refs": list(account_refs)})
+        return [BookedRecord(r["id"], r["account_ref"], r["booked_at"], int((Decimal(r["amount"]) * 100).to_integral_value()),
+                             str(r["currency"]).strip(), r["description"], r["counterparty"], r["provider"] or "",
+                             r["provider_account_uid"] or "") for r in rows]
 
     async def decisions(self, incoming_keys):
         if not incoming_keys:

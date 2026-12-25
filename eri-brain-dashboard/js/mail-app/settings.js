@@ -72,9 +72,14 @@ export function accountCardHtml(h, a, ctx) {
   const stateHtml = reauth ? `<p class="ma-banner" role="status">${icon('warning')}<span>${escHtml(h.t('mail.app.err.reauth.body'))}</span><a class="ma-btn" href="./">${escHtml(h.t('mail.app.set.reconnect'))}</a></p>` : '';
   const healthHtml = reauth ? '' : healthLineHtml(h, a, { hidden: ctx.hidden });          // a reauth state already has its own reconnect banner
   const usageHtml = a.usedBytes ? `<span class="ma-muted">${escHtml(h.t('mail.app.set.used', { size: bigSize(a.usedBytes) }))}</span>` : '';
+  const audKey = ['only_you', 'chat_read', 'chat_read_write'].includes(b.audience) ? b.audience : 'only_you';
+  const audHtml = a.audience ? `<span class="ma-tag" title="${escHtml(h.t('mail.app.set.aud_hint'))}">${escHtml(h.t(`mail.app.set.aud.${audKey}`) + (b.agents ? ' ' + h.t('mail.app.set.aud.plus_agents', { n: b.agents }) : ''))}</span>` : '';
+  const noteKey = String(a.mode_note || '').replace(/^mail\./, '');
+  const noteTxtHtml = ['store_unavailable', 'store_key_missing', 'store_key_invalid', 'full_later'].includes(noteKey) ? `<p class="ma-muted">${escHtml(h.t(`mail.app.set.mode_note.${noteKey}`))}</p>` : '';
+  const liveHtml = a.mode === 'live' && !reauth && a.owner_kind !== 'agent' ? `<p class="ma-muted">${escHtml(h.t('mail.app.set.live_note'))}</p>` : '';
   const chipAccHtml = chipHtml(h, a);
   return `<article class="ma-card ma-acc" data-account-card="${escHtml(a.id)}"><header>${chipAccHtml}<div><h3>${escHtml(name)}</h3><p class="ma-muted">${escHtml(addr)} · ${escHtml(h.t(`mail.app.set.kind.${a.kind === 'gmail' || a.kind === 'microsoft' || a.kind === 'shared' ? a.kind : 'imap'}`))}</p></div>` +
-    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${stateHtml}${healthHtml}` +
+    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${audHtml}${stateHtml}${healthHtml}${noteTxtHtml}${liveHtml}` +
     `<fieldset class="ma-modes"><legend>${escHtml(h.t('mail.app.set.sync_mode'))}</legend>${modesHtml}</fieldset>${downNoteHtml}${jobHtml}<div class="ma-card-btns">${btnsHtml}${usageHtml}</div>` +
     `<ul class="ma-perms" aria-label="${escHtml(h.t('mail.app.set.perms'))}">${permsHtml}</ul></article>`;
 }

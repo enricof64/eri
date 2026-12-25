@@ -67,12 +67,26 @@ export function groupsHtml(h, groups, ctx) {
   }).join('');
 }
 
-export function bulkHtml(h, count, why) {
-  const b = (act, ic, key) => `<button type="button" class="ma-btn" data-bulk="${escHtml(act)}"${why ? ' aria-disabled="true"' : ''}>${icon(ic)}<span>${escHtml(h.t(key))}</span></button>`;
+/**
+ * The selection toolbar: ONE row (count, icon buttons with names, clear). On a narrow screen the secondary actions move into a «…» menu
+ * that opens over the list (it never pushes it down). When writes are off the buttons are disabled up front and say why in their tooltip.
+ */
+export function bulkHtml(h, count, why, { snooze = false, menu = false } = {}) {
+  const tip = key => escHtml(why ? h.t(`mail.app.off.${String(why)}`) : h.t(key));
+  const off = why ? ' aria-disabled="true"' : '';
+  const ib = (act, ic, key, cls = '') => `<button type="button" class="ma-icon-btn ma-bulk-btn${String(cls)}" data-bulk="${escHtml(act)}" aria-label="${escHtml(h.t(key))}" title="${String(tip(key))}"${String(off)}>${String(icon(ic))}</button>`;
+  const mi = (act, ic, key) => `<button type="button" class="ma-btn ma-bulk-item" data-bulk="${escHtml(act)}" title="${String(tip(key))}"${String(off)}>${String(icon(ic))}<span>${escHtml(h.t(key))}</span></button>`;
+  const primary = ib('archive', 'folder', 'mail.app.act.archive') + ib('trash', 'delete', 'mail.app.act.trash');
+  const second = [['spam', 'flag', 'mail.app.act.spam'], ['read', 'mark_chat_unread', 'mail.app.act.read'], ['star', 'label', 'mail.app.act.star']];
+  const wide = second.map(([a, i, k]) => ib(a, i, k, ' ma-bulk-wide')).join('') + (snooze ? ib('snooze', 'schedule', 'mail.app.act.snooze', ' ma-bulk-wide') : '');
+  const items = second.map(([a, i, k]) => mi(a, i, k)).join('') + (snooze ? mi('snooze', 'schedule', 'mail.app.act.snooze') : '');
+  const moreLabel = escHtml(h.t('mail.app.more_actions'));
   return `<div class="ma-bulk" role="toolbar" aria-label="${escHtml(h.t('mail.app.bulk'))}"><strong>${escHtml(h.t('mail.app.selected', { n: count }))}</strong>` +
-    `${b('archive', 'folder', 'mail.app.act.archive')}${b('trash', 'delete', 'mail.app.act.trash')}${b('spam', 'flag', 'mail.app.act.spam')}${b('read', 'mark_chat_unread', 'mail.app.act.read')}${b('star', 'label', 'mail.app.act.star')}` +
-    `<button type="button" class="ma-btn ma-ghost" data-bulk="clear">${escHtml(h.t('mail.app.clear'))}</button>` +
-    (why ? `<span class="ma-why" role="note">${escHtml(h.t(`mail.app.off.${why}`))}</span>` : '') + `</div>`;
+    `${String(primary)}${String(wide)}` +
+    `<button type="button" class="ma-icon-btn ma-bulk-btn ma-bulk-morebtn" data-bulk="more" aria-haspopup="true" aria-expanded="${String(!!menu)}" aria-label="${String(moreLabel)}" title="${String(moreLabel)}">${String(icon('more_horiz'))}</button>` +
+    `<button type="button" class="ma-icon-btn ma-bulk-btn ma-bulk-clear" data-bulk="clear" aria-label="${escHtml(h.t('mail.app.clear'))}" title="${escHtml(h.t('mail.app.clear'))}">${String(icon('close'))}</button>` +
+    (menu ? `<div class="ma-bulk-menu" role="group" aria-label="${String(moreLabel)}">${String(items)}</div>` : '') +
+    (why ? `<span class="ma-sr" role="note">${escHtml(h.t(`mail.app.off.${String(why)}`))}</span>` : '') + `</div>`;
 }
 
 export { sizeLabel };

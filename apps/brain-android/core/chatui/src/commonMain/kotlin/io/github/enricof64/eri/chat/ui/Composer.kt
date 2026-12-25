@@ -316,7 +316,7 @@ fun Composer(
             val hint = if (imageOn) stringResource(Res.string.image_mode_hint_input)
                 else if (secondArmed) stringResource(Res.string.second_opinion_hint_input)
                 else if (deepSearch && offlineLabel == null) stringResource(Res.string.deep_search_hint_input)
-                else hint ?: stringResource(Res.string.input_hint, assistantName)
+                else hint ?: stringResource(Res.string.input_hint, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))
             if (input.isEmpty() && dictating.partial.isEmpty()) Text(hint, style = inputStyle, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = field,

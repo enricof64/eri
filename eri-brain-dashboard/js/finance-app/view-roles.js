@@ -13,6 +13,7 @@ import { rolesModel, pairsModel, periodModel, confidenceWord, toggleRole, ROLES 
 import { settled, missingHtml } from './cash-parts.js';
 import { amtHtml, cardHtml, partMissingHtml } from './parts.js';
 import { messageHtml } from './states.js';
+import { layerOffHtml, offReason } from './layer-off.js';
 import { planWrite } from './cash-write.js';
 
 const ROLE_ICON = { income: 'trending_up', spending: 'swap_horiz', shared_household: 'home', side_activity: 'event', savings: 'lock', other: 'info' };
@@ -125,9 +126,9 @@ export function pairsCardHtml(h, part) {
 export const roles = {
   async load(ctx) {
     if (ctx.prefs.person === 'family') return { family: true };
-    if (ctx.caps.cashflow !== true) return { off: true };
+    if (ctx.caps.cashflow !== true) return { off: true, why: await offReason(ctx) };
     const data = await loadAll(ctx);
-    if (data.roles.error === 'disabled' && data.transfers.error === 'disabled') return { off: true };
+    if (data.roles.error === 'disabled' && data.transfers.error === 'disabled') return { off: true, why: await offReason(ctx) };
     return data;
   },
 
@@ -135,7 +136,7 @@ export const roles = {
     const { h } = ctx;
     const back = `<p class="fa-back"><a class="fa-link" href="${escHtml(h.href('flows', 'month'))}">← ${escHtml(h.t('finance.roles.back'))}</a></p>`;
     if (data.family) return back + messageHtml(h, { kind: 'info', title: h.t('finance.cash.family.title'), body: h.t('finance.cash.family.body') });
-    if (data.off) return back + messageHtml(h, { kind: 'empty', title: h.t('finance.cash.off.title'), body: h.t('finance.cash.off.body'), action: { href: h.href('legacy'), label: h.t('finance.app.open_legacy') } });
+    if (data.off) return back + layerOffHtml(h, data);
     const msg = `<p class="fa-live-msg" id="fa-cash-msg" role="status" aria-live="polite"${data.msg ? ` data-kind="${escHtml(data.msg.kind)}"` : ''}>${data.msg ? escHtml(h.t(data.msg.key)) : ''}</p>`;
     return `${String(back)}<p class="fa-muted">${escHtml(h.t('finance.roles.intro'))}</p>${String(msg)}<div class="fa-grid-ov">${String(suggestionsCardHtml(h, data))}${String(periodCardHtml(h, data.period))}${String(accountsCardHtml(h, data))}${String(pairsCardHtml(h, data.transfers))}</div>`;
   },

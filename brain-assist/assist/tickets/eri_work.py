@@ -519,7 +519,7 @@ async def eri_start(space_id: str, ref: str, req: Optional[StartIn] = None,
             log.warning("eri: forced-start note on %s not written (%s)", t.get("key"), e.code)
     try:
         await _comment(space_id, who, t["id"], tt("eri_planning" if req.plan else "eri_started",
-                                                   assistant=csvc.assistant(),
+                                                   assistant=csvc.assistant(p.user_id),
                                                    title=(csvc.row(sid) or {}).get("title") or title))
     except ApiError as e:                          # the work started: a missing hello is not an error
         log.warning("eri: start comment on %s not written (%s)", t.get("key"), e.code)
