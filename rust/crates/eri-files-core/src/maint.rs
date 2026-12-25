@@ -1105,6 +1105,55 @@ mod tests {
     }
 
     #[test]
+    fn trash_pages_do_not_overlap_and_end() {
+        let (_base, s, sp) = mk();
+        for i in 0..5 {
+            let n = format!("f{i}.txt");
+            put(&s, &sp, &n, b"1", &Base::Any).unwrap();
+            s.commit_delete(&sp, &[n], &Base::Any, &Actor::new("t"))
+                .unwrap();
+        }
+        let all = s.trash_list(sp.id).unwrap();
+        assert_eq!(all.len(), 5);
+        let a = s.trash_page(sp.id, 2, 0).unwrap();
+        let b = s.trash_page(sp.id, 2, 2).unwrap();
+        let c = s.trash_page(sp.id, 2, 4).unwrap();
+        assert_eq!((a.len(), b.len(), c.len()), (2, 2, 1));
+        let ids: Vec<i64> = a.iter().chain(&b).chain(&c).map(|r| r.0).collect();
+        assert_eq!(ids, all.iter().map(|r| r.0).collect::<Vec<_>>());
+        assert!(s.trash_page(sp.id, 2, 99).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dead_properties_are_bounded_per_item() {
+        use crate::store::{DEAD_PROP_MAX_COUNT, DEAD_PROP_MAX_VALUE};
+        let (_base, s, sp) = mk();
+        let m = put(&s, &sp, "p.txt", b"1", &Base::Any).unwrap();
+        // one value over the limit is refused, one at the limit is not
+        let big = "x".repeat(DEAD_PROP_MAX_VALUE + 1);
+        assert!(s.set_dead_prop(m.id, "urn:t", "big", Some(&big)).is_err());
+        // the total of one item is capped well before count x value size
+        let v = "y".repeat(DEAD_PROP_MAX_VALUE);
+        let mut ok = 0;
+        for i in 0..DEAD_PROP_MAX_COUNT + 5 {
+            if s.set_dead_prop(m.id, "urn:t", &format!("p{i}"), Some(&v))
+                .is_ok()
+            {
+                ok += 1;
+            }
+        }
+        assert!(
+            ok < DEAD_PROP_MAX_COUNT,
+            "total size cap bites first, got {ok}"
+        );
+        assert!(ok >= 1);
+        // replacing an existing property still works when the item is full
+        assert!(s.set_dead_prop(m.id, "urn:t", "p0", Some("small")).is_ok());
+        // and removing is always allowed
+        assert!(s.set_dead_prop(m.id, "urn:t", "p0", None).is_ok());
+    }
+
+    #[test]
     fn trash_purge_and_journal_compaction() {
         let (base, s, sp) = mk();
         put(&s, &sp, "x", b"1", &Base::Any).unwrap();

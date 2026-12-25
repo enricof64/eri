@@ -13,6 +13,7 @@ class MacTexts(
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
+    val plainHttpRefused: String,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -35,6 +36,7 @@ class MacTexts(
             "Last in step", "never", "Needs you", "Not synced", "Waiting for a decision", "Upload it",
             "Keep in step when the app is closed", "A login item of yours: it starts at login and runs eri-sync for this folder. Turn it off to stop it.",
             "Show in Finder", "The login item could not be changed.",
+            "A plain http:// address is only allowed for this Mac itself. Use an https:// address, so the token does not cross the network in the clear.",
         )
 
         val ITALIAN = MacTexts(
@@ -55,6 +57,7 @@ class MacTexts(
             "Ultima volta allineata", "mai", "Serve te", "Non sincronizzati", "In attesa di una decisione", "Caricalo",
             "Tieni allineata anche ad app chiusa", "Un elemento di login tuo: parte all'accesso ed esegue eri-sync per questa cartella. Spegnilo per fermarlo.",
             "Mostra nel Finder", "Non è stato possibile cambiare l'elemento di login.",
+            "Un indirizzo http:// semplice è ammesso solo per questo Mac. Usa un indirizzo https://, così il token non viaggia in chiaro sulla rete.",
         )
     }
 }

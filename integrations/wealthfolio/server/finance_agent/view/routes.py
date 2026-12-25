@@ -491,6 +491,8 @@ def install(app: Any) -> None:
     app.include_router(cashflow_forecast_routes.router)
     from . import cashflow_appendix_routes      # CF13: the goal and debt what-ifs, hidden behind FINANCE_PLAN_CASHFLOW_APPENDIX
     app.include_router(cashflow_appendix_routes.router)
+    from . import cashflow_activity_routes      # CF14: the activity ledger, hidden behind FINANCE_PLAN_CASHFLOW_ACTIVITY
+    app.include_router(cashflow_activity_routes.router)
     from . import cashflow_year_routes          # CF7: the year view and the trend alerts, hidden behind FINANCE_PLAN_CASHFLOW_YEAR / _ALERTS
     app.include_router(cashflow_year_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup

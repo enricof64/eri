@@ -16,10 +16,10 @@ Legend: **done** (on main, on by default), **flag** (on main, off until switched
 | Request limits, persisted session denylist | owned | #454 |
 | Stage 6 removes deleted and `.nobrain` documents from the RAG | owned | #455; stays off until the cutover |
 | File names with control characters | in review | #510; a backslash stays legal (valid on Linux) |
-| Trash list has no paging | missing | the list is unbounded |
-| Dead WebDAV properties per item are unbounded; lock table has no cap | missing | |
+| Trash list paging | done | `GET .../trash?limit=&offset=` (default 200, max 1000); `next_offset` is present when more follows |
+| Dead WebDAV properties and the lock table | done | per item 64 properties, 16 KiB a value, 128 KiB in all; locks capped at 10000 (500 per person) and never longer than an hour (`423` past the cap) |
 | Thumbnail cache is keyed by the index hash, not checked on the file | missing | low |
-| `ERI_FILES_INTERNAL_LISTEN` accepts a non-loopback address silently | missing | an identity header is trusted there: warn at start |
+| `ERI_FILES_INTERNAL_LISTEN` on a non-loopback address | done | still accepted, but the server logs a warning at start: an identity header is trusted there |
 | Semantic search (`ask`) | missing | the search route matches names only; the Ask mode stays hidden |
 | Space move command | owned | |
 | Filing policy and executor (999 slices 1-2) | owned | #498, #499 |
