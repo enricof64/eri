@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
 """The remaining sources of SPEC §999.3 (`eri_mailbox`, `chat_export`), the `import_backlog` lane and the chat/voice kill switch of §999.7.
 Invented names only; the Files server, the mailbox, the gate and the model are doubles."""
-import asyncio
+
+# ruff: noqa: F811
 import hashlib
-import json
 import pathlib
 
 import pytest
 
-from assist.filing import adapters as ADP, backlog as BL, chat as CH, cards as C, decide as D, digest as DG, executor as X, jobs as J, proposer as PR, session as SS, sources as SRC, store as S, watcher as W
+from assist.filing import adapters as ADP, backlog as BL, chat as CH, digest as DG, executor as X, jobs as J, proposer as PR, session as SS, sources as SRC, store as S, watcher as W
 from test_filing_cards import BILLS, INB, NOW, WORKS, ctx_of, gas, run, world  # noqa: F401  (the fixtures of the cards tests)
 from test_filing_cards import answer as card_answer
 
