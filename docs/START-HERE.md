@@ -10,6 +10,7 @@ published image. This page tells you which ones matter for what you want to do.
 | **Use** ERI (chat, apps, voice) | [ERI Chat guide](guide/eri-chat.md) | [Using ERI](guide/using-eri.md), [Apps](../apps/README.md) |
 | **Run** ERI on your machine | [Quickstart](install/quickstart.md) | [Install by platform](install/README.md), [Modular install](operate/modular-core.md), [Configuration](operate/configuration.md), [Upgrade](operate/upgrade.md) |
 | **Use only the memory layer** from another MCP client | [Memory layer through MCP](how-it-works/memory-via-mcp.md) | [Memory profile](install/memory-profile.md), [Authentication](guide/authentication.md) |
+| **Use only the memory layer** from Hermes | [Hermes as a memory layer](install/hermes-memory-layer.md) | [Memory profile](install/memory-profile.md) |
 | **Understand** how it fits together | [Architecture](ARCHITECTURE.md) | [Architecture FAQ](ARCHITECTURE-FAQ.md), [the full stack](how-it-works/full-stack.md), [SPEC](brain-assist/SPEC.md), [ADRs](adr/) |
 | **Contribute** code or docs | [CONTRIBUTING](../CONTRIBUTING.md) | [AGENTS.md](../AGENTS.md) (repo map, checks, hard rules), [Developer guides](dev/README.md), [Good first issues](dev/good-first-issues.md) |
 
