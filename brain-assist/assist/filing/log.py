@@ -172,6 +172,50 @@ class FilingLog:
         finally:
             c.close()
 
+    def auto_filings(self, person: str, space: str, since: float) -> Dict[str, int]:
+        """The filer's own acts (not the person's taps) into one space since `since`: `{filings, bad}`. A filing is bad when the person undid it or
+        moved it themselves afterwards: the numbers of the circuit breaker (SPEC §999.7)."""
+        if not os.path.exists(self.path):
+            return {"filings": 0, "bad": 0}
+        c = self._c()
+        try:
+            rows = c.execute("SELECT state, note FROM move_log WHERE person=? AND space_to=? AND ts>=? AND undo_of IS NULL AND decided_by!='person' "
+                             "AND state IN ('done','undone')", (person, space, int(since))).fetchall()
+        finally:
+            c.close()
+        return {"filings": len(rows), "bad": sum(1 for r in rows if r["state"] == "undone" or r["note"] == "moved_by_person")}
+
+    def done_since(self, person: str, since: float, *, auto_only: bool = False) -> List[Dict[str, Any]]:
+        if not os.path.exists(self.path):
+            return []
+        c = self._c()
+        try:
+            q = "SELECT id, space_to, decided_by, kind FROM move_log WHERE person=? AND ts>=? AND undo_of IS NULL AND state='done'"
+            if auto_only:
+                q += " AND decided_by!='person'"
+            return [dict(r) for r in c.execute(q, (person, int(since)))]
+        finally:
+            c.close()
+
+    def mark_human_moved(self, rid: str) -> None:
+        c = self._c()
+        try:
+            c.execute("UPDATE move_log SET note='moved_by_person' WHERE id=? AND note=''", (rid,))
+            c.commit()
+        finally:
+            c.close()
+
+    def placed_by_person_since(self, item_uid: str, since: float) -> bool:
+        """Did a PERSON (not a filer's own decision) place this item after `since`? Then the audit leaves it where it is."""
+        if not os.path.exists(self.path):
+            return False
+        c = self._c()
+        try:
+            return c.execute("SELECT 1 FROM move_log WHERE (item_uid=? OR item_uid_new=?) AND ts>=? AND state='done' AND decided_by='person' LIMIT 1",
+                             (item_uid, item_uid, int(since))).fetchone() is not None
+        finally:
+            c.close()
+
     def count_since(self, person: str, since: float) -> int:
         if not os.path.exists(self.path):
             return 0

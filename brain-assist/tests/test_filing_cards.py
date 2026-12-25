@@ -279,11 +279,12 @@ def test_shadow_counts_only_answered_cards_the_deterministic_layers_would_have_f
     ctx = ctx_of(ff, st)
     cards = [run(PR.propose(gas(ff, f"Gas bill {i}.pdf"), ctx, st, now=NOW))[1] for i in range(3)]
     assert all(c["auto_folder"] == BILLS for c in cards), "the rule alone would have filed these"
-    assert st.shadow("alice", "houses") == {"decisions": 0, "agreed": 0}, "nothing answered yet"
+    assert {k: v for k, v in st.shadow("alice", "houses").items() if k != "first"} == {"decisions": 0, "agreed": 0}, "nothing answered yet"
     answer(ff, st, cards[0], "approve")
     answer(ff, st, cards[1], "other", space="houses", folder=WORKS)
     answer(ff, st, cards[2], "later")
-    assert st.shadow("alice", "houses") == {"decisions": 2, "agreed": 1}
+    sh = st.shadow("alice", "houses")
+    assert (sh["decisions"], sh["agreed"]) == (2, 1)
     # an item only the model liked is not a shadow decision
     async def sure(s, u):
         return json.dumps({"n": 1, "confidence": "high", "sensitive": []})

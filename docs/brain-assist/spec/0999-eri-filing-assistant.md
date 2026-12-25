@@ -633,3 +633,31 @@ Everything here is behind the existing flags (`FILING_MODE` off by default; the 
 Not in this slice: the digest, the weekly session, the audit and the gate itself (slice 4); the card screens of the apps; the `eri_mailbox` and `chat_export`
 adapters; the cross-space router of the settings; the live member list of a shared space (the owner-only members route is not available to the filer's session,
 so «shared» is inferred from the space's scope, its shared roots and the policy's `filers`, which errs towards warning).
+
+
+### 999.18 Slice 4 as built: digest, weekly session, audit, gate and breaker (2026-12-25, branch `feat/filing-digest`, stacked on `feat/filing-cards`)
+
+Operator view and flags: `docs/operate/filing-assistant.md`. New switches, both off: `FILING_DIGEST` (the only parts that ring a phone) and, for the gate,
+`FILING_SHADOW_DAYS` (14). The filer's jobs (`filing-scan`, `filing-digest`, `filing-audit`) do nothing while `FILING_MODE=off`.
+
+- **`filing/gate.py`**: a space opens `auto`/`silent` only with >= 50 answered shadow decisions at >= 95% and `FILING_SHADOW_DAYS` of shadow. `store.gate_passed` is the
+  one question (it was a constant `False` in slice 1); the PUT of the settings still answers `409 filing.gate_not_passed`; `GET /v1/filing/status` carries the numbers per
+  space. The default auto threshold stays 0.92 and the model alone never reaches it (slice 3).
+- **Breaker**: for a space on `auto`/`silent`, the filer's own acts of the last 7 days with more than 10% undone or moved back by the person (at least 10 acts) put the
+  space back to `ask` (`store.force_ask`, a settings audit line `by: breaker`), once, with a push if `FILING_DIGEST` is on. It never undoes anything.
+- **`filing/digest.py`**: the one line at `digest.time` (18:30): counts only, `channel=push`, `fallback=False` (never WhatsApp), category `job`
+  (the notification categories are a closed set shared with other jobs), `dedupe_key=filing:digest:<person>:<day>`, nothing on a quiet day, once a day. The weekly
+  invitation is the same shape, once a week, only when something waits. Texts are in `server_texts` (it/en/fr).
+- **`filing/audit.py`**: the weekly read-only audit of §999.8: misplaced file (layer 1 >= 0.8 elsewhere, its own folder <= 0.2, not placed by a person within a year), naming
+  violation (the policy's `forbid`: numeric code prefix, ALL CAPS, copy suffix; a year or a date is not a code), duplicates / empty folders / too deep / unknown folder /
+  policy drift as REPORTS, stale inbox counted. **ONE batch a week** (capped), stored sealed. Archive rotation exists only when the owner's policy has an
+  `archive_rotation` rule (none by default), moves only into an existing `Archive/<a>/<b>`, never deeper than three levels, never across spaces; a missing target is reported, never created.
+  The walk is bounded (`FILING_AUDIT_CALLS`, `FILING_AUDIT_FILES`); a partial walk never says «empty» or «gone».
+- **`filing/session.py`, `session_routes.py`**: the weekly «sistemiamo» session. Order: waiting cards, groups (one tap, every item by name and `approval_batch` fingerprint, a changed
+  fingerprint refuses that item), at most two rule candidates, at most one audit batch. **Renames only here** (`Executor.rename_item`, undoable, never over another file). A timer the
+  person sees; at the limit a sentence and a count, never a list; «stop» ends it; skipping changes nothing. A «yes» on a rule writes `origin: learned, approved_by` into the space
+  policy through the person's OWN session and only if they own the space (`403 filing.owner_only` otherwise: the candidate stays). `POST /v1/filing/stop` and
+  `is_stop_phrase` implement the kill switch phrase: the filer is turned off, nothing is undone.
+
+Not in this slice: the chat/voice layer that recognises the stop phrase and asks the one-line confirmation (the route and the matcher exist); the apps' session screens;
+the `import_backlog` group of the session; the cross-space router; the live member list; production wiring of the Files docs index for the neighbours signal.

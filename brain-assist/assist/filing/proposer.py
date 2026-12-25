@@ -31,6 +31,7 @@ class Context:
     settings: Dict[str, Any]
     spaces: List[D.SpaceCtx] = field(default_factory=list)
     inbox: Dict[str, str] = field(default_factory=dict)           # space -> uid of its `inbox` folder
+    roots: Dict[str, str] = field(default_factory=dict)           # space -> uid of its root folder (for the weekly audit's walk)
     habits: List[D.Habit] = field(default_factory=list)
     samples: Dict[str, List[str]] = field(default_factory=dict)   # folder uid -> a few file names
     used: FrozenSet[str] = frozenset()
@@ -83,6 +84,8 @@ async def load_context(port: FilesPort, person: str, log_: Optional[FilingLog] =
             ctx.skipped.append(f"{name}:invalid_policy")
             continue
         ctx.spaces.append(D.SpaceCtx(name, pol, shared_with(person, sp, pol), own=str(sp.get("scope") or person) == person))
+        if sp.get("root"):
+            ctx.roots[name] = str(sp["root"])
         inbox = P.role_uid(pol, "inbox")
         if inbox:
             ctx.inbox[name] = inbox

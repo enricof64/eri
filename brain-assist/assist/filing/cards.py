@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS card (
   answered_ts INTEGER, chosen_space TEXT, chosen_folder TEXT, log_id TEXT, payload BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS card_person_state ON card(person, state, ts);
 CREATE INDEX IF NOT EXISTS card_person_day ON card(person, day);
+CREATE TABLE IF NOT EXISTS kv (person TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY(person, k));
+CREATE TABLE IF NOT EXISTS session (
+  id TEXT PRIMARY KEY, person TEXT NOT NULL, ts INTEGER NOT NULL, deadline INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open', asked TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS audit_item (
+  id TEXT PRIMARY KEY, person TEXT NOT NULL, ts INTEGER NOT NULL, week TEXT NOT NULL, kind TEXT NOT NULL, space TEXT NOT NULL, item_uid TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'open', fp TEXT NOT NULL DEFAULT '', payload BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS audit_person_state ON audit_item(person, state, week);
 CREATE TABLE IF NOT EXISTS candidate (
   person TEXT NOT NULL, domain TEXT NOT NULL, doc_type TEXT NOT NULL, correspondent_key TEXT NOT NULL, space TEXT NOT NULL, folder TEXT NOT NULL,
   n INTEGER NOT NULL DEFAULT 0, always INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'counting', ts INTEGER NOT NULL, correspondent BLOB,
@@ -168,19 +175,87 @@ class CardStore:
             c.close()
 
     # ── shadow: the data of the evaluation gate (SPEC §999.11) ──────────────
-    def shadow(self, person: str, space: str, since: Optional[float] = None) -> Dict[str, int]:
+    def shadow(self, person: str, space: str, since: Optional[float] = None) -> Dict[str, Any]:
         """`{decisions, agreed}` for one space: cards where the deterministic layers would have filed by themselves and the person answered
         «yes» (agreed, same folder) or chose another place (disagreed). `later` and unanswered cards say nothing and are not counted."""
         if not os.path.exists(self.path):
-            return {"decisions": 0, "agreed": 0}
+            return {"decisions": 0, "agreed": 0, "first": None}
         c = self._c()
         try:
-            q = ("SELECT auto_folder, chosen_folder FROM card WHERE person=? AND auto_space=? AND state='approved' "
+            q = ("SELECT auto_folder, chosen_folder, ts FROM card WHERE person=? AND auto_space=? AND state='approved' "
                  "AND chosen_folder IS NOT NULL AND answered_ts>=?")
             rows = c.execute(q, (person, space, int(since or 0))).fetchall()
         finally:
             c.close()
-        return {"decisions": len(rows), "agreed": sum(1 for r in rows if r[0] == r[1])}
+        return {"decisions": len(rows), "agreed": sum(1 for r in rows if r[0] == r[1]), "first": min((r[2] for r in rows), default=None)}
+
+    # ── the weekly audit's batch (SPEC §999.8) ──────────────────────────────
+    def audit_add(self, person: str, week: str, items: Sequence[Dict[str, Any]], now: Optional[float] = None) -> int:
+        """At most ONE batch a week: nothing is added for a week that already has one. Names and paths are sealed."""
+        t = int(now if now is not None else time.time())
+        c = self._c()
+        try:
+            if c.execute("SELECT 1 FROM audit_item WHERE person=? AND week=? LIMIT 1", (person, week)).fetchone():
+                return 0
+            for it in items:
+                aid = secrets.token_urlsafe(10)
+                c.execute("INSERT INTO audit_item(id,person,ts,week,kind,space,item_uid,fp,payload) VALUES (?,?,?,?,?,?,?,?,?)",
+                          (aid, person, t, week, it["kind"], it["space"], it.get("item_uid", ""), it.get("fp", ""), self.log.seal(person, aid, json.dumps(it["payload"]))))
+            c.commit()
+            return len(items)
+        finally:
+            c.close()
+
+    def _audit_row(self, person: str, r: sqlite3.Row) -> Dict[str, Any]:
+        d = dict(r)
+        d["payload"] = json.loads(self.log.unseal(person, r["id"], r["payload"]) or "{}")
+        return d
+
+    def audit_open(self, person: str, limit: int = 50) -> List[Dict[str, Any]]:
+        if not os.path.exists(self.path):
+            return []
+        c = self._c()
+        try:
+            return [self._audit_row(person, r) for r in c.execute("SELECT * FROM audit_item WHERE person=? AND state='open' ORDER BY ts, id LIMIT ?", (person, int(limit)))]
+        finally:
+            c.close()
+
+    def audit_get(self, person: str, aid: str) -> Optional[Dict[str, Any]]:
+        if not os.path.exists(self.path):
+            return None
+        c = self._c()
+        try:
+            r = c.execute("SELECT * FROM audit_item WHERE id=? AND person=?", (aid, person)).fetchone()
+            return self._audit_row(person, r) if r else None
+        finally:
+            c.close()
+
+    def audit_set(self, person: str, aid: str, state: str) -> None:
+        c = self._c()
+        try:
+            c.execute("UPDATE audit_item SET state=? WHERE id=? AND person=?", (state, aid, person))
+            c.commit()
+        finally:
+            c.close()
+
+    # ── small per-person state (one digest a day, one session offer a week…) ──
+    def kv_get(self, person: str, key: str) -> Optional[str]:
+        if not os.path.exists(self.path):
+            return None
+        c = self._c()
+        try:
+            r = c.execute("SELECT v FROM kv WHERE person=? AND k=?", (person, key)).fetchone()
+            return r[0] if r else None
+        finally:
+            c.close()
+
+    def kv_set(self, person: str, key: str, value: str) -> None:
+        c = self._c()
+        try:
+            c.execute("INSERT INTO kv(person,k,v) VALUES (?,?,?) ON CONFLICT(person,k) DO UPDATE SET v=?", (person, key, value, value))
+            c.commit()
+        finally:
+            c.close()
 
     # ── corrections and rule candidates ─────────────────────────────────────
     def note_correction(self, person: str, card: Dict[str, Any], space: str, folder: str, *, always: bool = False,
