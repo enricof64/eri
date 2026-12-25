@@ -100,6 +100,16 @@ ICU MessageFormat string, or an object with a translator note:
 
 A top-level key prefix is mapped to a domain in `config.json`.
 
+## The assistant's name
+
+ERI is the fixed name of the platform and its modules; the **assistant** has a per-user
+name. A string in which the assistant speaks or acts uses the ICU argument
+`{assistantName}` (never the word `ERI`); module and platform names stay `ERI Code`,
+`ERI Mail`, `authorize ERI on GitHub`. The tags live in `assistant-name.json`
+(`speakerKeys`, `platformKeys`, `modulePatterns`) and `scripts/i18n-check.mjs` enforces
+them, ratcheted by `baseline.json`. Wording rules, the placeholder for Android / iOS and
+the full classification: [`docs/dev/i18n-assistant-name.md`](../docs/dev/i18n-assistant-name.md).
+
 ## What is not translated
 
 System prompts and tool descriptions, tool names and IDs, error codes, API field
@@ -112,7 +122,7 @@ user content (memories, journal, documents).
 |---|---|
 | `node scripts/i18n-generate.mjs --check` | the committed `eri-brain-dashboard/locales/*.json` differ from what `i18n/src` generates (run `node scripts/i18n-generate.mjs`) |
 | `node scripts/i18n-generate.mjs --roundtrip` | importing then generating the current web catalogs does not reproduce them byte for byte (in memory, so it never depends on `i18n/src` being fresh) |
-| `node scripts/i18n-check.mjs` | a NEW problem appears: invalid ICU, placeholders that differ from `en`, plural categories incomplete for the language (CLDR), duplicate keys, a safety string missing in a published language; or missing/extra/out-of-order keys rise above `baseline.json` |
+| `node scripts/i18n-check.mjs` | a NEW problem appears: invalid ICU, placeholders that differ from `en`, plural categories incomplete for the language (CLDR), duplicate keys, a safety string missing in a published language; a bare `ERI` outside a module name in a key not declared in `assistant-name.json`, or a speaker-voice key without `{assistantName}`; or missing/extra/out-of-order keys rise above `baseline.json` |
 | `node --test scripts/i18n.test.mjs` | the tooling itself breaks |
 
 Legacy problems are listed in `baseline.json` and may only disappear. Run

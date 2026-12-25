@@ -128,6 +128,12 @@ class BrainApi(
 
     suspend fun me(): Me = getJson("/v1/me", Me.serializer())
 
+    /** `PUT /v1/me/assistant-name` `{"name": str|null}`; null = follow the instance default. 422 = invalid name (stable code in the exception). */
+    suspend fun putAssistantName(name: String?) {
+        val body = buildJsonObject { put("name", name?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull) }
+        call { http.put("$baseUrl/v1/me/assistant-name") { auth(); contentType(ContentType.Application.Json); setBody(BrainJson.encodeToString(JsonObject.serializer(), body)) } }   // the body is not needed: me() is re-read
+    }
+
     /**
      * Exchanges a one-time pairing code (QR of «Collega l'app», 5 minutes,
      * single use) for the profile's token. Called WITHOUT a token: build this

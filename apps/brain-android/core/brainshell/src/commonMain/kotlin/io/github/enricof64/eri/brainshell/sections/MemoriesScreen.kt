@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -410,6 +411,7 @@ private fun sourceText(m: MemoryItem): String {
         }
         "conversation" -> stringResource(
             when (p.saidBy) { "assistant" -> Res.string.mem_src_chat_eri; "person" -> Res.string.mem_src_chat_you; else -> Res.string.mem_src_chat },
+            assistantLabel(),
         )
         "stated" -> stringResource(Res.string.mem_src_stated)
         "imported" -> stringResource(Res.string.mem_src_imported)

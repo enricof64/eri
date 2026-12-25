@@ -25,10 +25,10 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
     verb, arg = _ap.validate(verb, arg)
     text = _ap.describe(verb, arg)
     mins = max(1, round(_ap.ttl_s() / 60))
-    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name()
+    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name(p.user_id)
     tail = (f"Sul server: «{verb} {arg}». "
             f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
-            + ("Proposta da ERI dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
+            + (f"Proposta da {who} dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
                else "Se non l'hai chiesto tu, nega."))
     # SPEC §164: proactive ERI's diagnosis is the card's text (one notification)
     return await _create(p, channel, session_id, verb, arg, "ops", None, None,

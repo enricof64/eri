@@ -7,6 +7,7 @@ from brain_core.auth.deps import (
     require_admin as admin_only,
     self_or_admin as self_or_admin_dep,
 )
+from brain_core.assistant_name import check_assistant_name as _check_aname
 from brain_core.scopes import ownership as _own
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -30,6 +31,7 @@ class UserCreate(BaseModel):
     is_admin: bool = False
     memberships: List[str] = []      # shared user_ids this user belongs to
     owner_id: Optional[str] = None   # kind='agent' only: the person running it
+    assistant_name: Optional[str] = None   # the name this person gives their assistant (None/'' = follow the instance)
 
 class UserPatch(BaseModel):
     display_name: Optional[str] = None
@@ -41,6 +43,21 @@ class UserPatch(BaseModel):
     is_admin: Optional[bool] = None
     memberships: Optional[List[str]] = None
     owner_id: Optional[str] = None   # kind='agent' only ('' clears)
+    assistant_name: Optional[str] = None   # '' clears (follow the instance setting); validated like the self route
+
+class AssistantNameIn(BaseModel):
+    name: Optional[str] = None       # null clears: the person follows the instance setting again
+
+def _clean_assistant_name(raw: Optional[str]) -> Optional[str]:
+    """The validated name, or None for «follow the instance» (null or ''). 422 with a stable code otherwise:
+    `assistant_name.<reason>` in the X-Error-Code header (reasons: brain_core.assistant_name.CODES)."""
+    if raw is None or raw == "":
+        return None
+    clean, why = _check_aname(raw)
+    if clean is None:
+        raise HTTPException(422, f"not an acceptable assistant name ({why})",
+                            headers={"X-Error-Code": f"assistant_name.{why}"})
+    return clean
 
 @router.get("/v1/users/")
 def list_users(active: bool = False, act = Depends(any_actor)):
@@ -160,6 +177,7 @@ def create_user(req: UserCreate, act = Depends(admin_only)):
     if req.kind not in ("human", "agent", "shared"):
         raise HTTPException(422, "kind must be human|agent|shared")
     owner = _check_agent_owner(req.kind, req.owner_id)
+    aname = _clean_assistant_name(req.assistant_name)
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -174,6 +192,8 @@ def create_user(req: UserCreate, act = Depends(admin_only)):
                 raise HTTPException(409, f"user '{uid}' already exists")
             if owner:
                 cur.execute("UPDATE brain_users SET owner_id=%s WHERE user_id=%s", (owner, uid))
+            if aname:
+                cur.execute("UPDATE brain_users SET assistant_name=%s WHERE user_id=%s", (aname, uid))
             _set_memberships(cur, uid, req.memberships)
     finally:
         conn.close()
@@ -235,6 +255,8 @@ def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
     if req.owner_id is not None:
         kind = req.kind or (registry()["users"].get(uid) or {}).get("kind") or "human"
         sets.append("owner_id=%s"); vals.append(_check_agent_owner(kind, req.owner_id) or None)
+    if req.assistant_name is not None:
+        sets.append("assistant_name=%s"); vals.append(_clean_assistant_name(req.assistant_name))
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -328,6 +350,41 @@ def delete_user(user_id: str, act = Depends(admin_only)):
     _revoke_access_of(uid)
     _audit(act, uid, "user.deactivate")
     return {"status": "deactivated", "user_id": uid}
+
+def _store_assistant_name(user_id: str, raw: Optional[str], act) -> dict:
+    uid = norm_user(_not_a_space_scope(_lc(user_id)))
+    d = registry()["users"].get(uid)
+    if not d:
+        raise HTTPException(404, f"user '{uid}' not found", headers={"X-Error-Code": "user.not_found"})
+    if d.get("kind") != "human":
+        raise HTTPException(422, "only a person has an assistant name", headers={"X-Error-Code": "assistant_name.not_a_person"})
+    if _is_erased(uid):
+        raise HTTPException(409, f"user '{uid}' was erased and cannot be changed",
+                            headers={"X-Error-Code": "user.erased"})
+    name = _clean_assistant_name(raw)
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("UPDATE brain_users SET assistant_name=%s WHERE user_id=%s", (name, uid))
+            if cur.rowcount == 0:
+                raise HTTPException(404, f"user '{uid}' not found")
+    finally:
+        conn.close()
+    registry(force=True)
+    _audit(act, uid, "user.assistant_name", cleared=name is None)
+    return {"user_id": uid, "assistant_name": name}
+
+@router.put("/v1/users/{user_id}/assistant-name")
+def set_assistant_name(user_id: str, req: AssistantNameIn, act = Depends(self_or_admin_dep())):
+    """The name a person gives their assistant: the person themselves, or an administrator. `{"name": null}` clears it
+    (the instance setting applies again). Invalid names are refused with 422 and `X-Error-Code: assistant_name.<reason>`."""
+    return _store_assistant_name(user_id, req.name, act)
+
+@router.put("/v1/internal/users/{user_id}/assistant-name")
+def set_assistant_name_internal(user_id: str, req: AssistantNameIn, act = Depends(require_service)):
+    """Same, for brain-assist: it has already authenticated the person (PUT /v1/me/assistant-name) and forwards with the
+    service credential, which is not an administrator and cannot pass the self-or-admin check on someone's behalf."""
+    return _store_assistant_name(user_id, req.name, act)
 
 @router.get("/v1/users/{user_id}/audit")
 def user_audit(user_id: str, limit: int = 100, act = Depends(self_or_admin_dep())):

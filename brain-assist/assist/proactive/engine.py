@@ -36,6 +36,7 @@ from ..lang import localize
 from ..auth import Principal
 from ..config import settings
 from ..errors import ApiError
+from ..speaker import speaker_name
 from ..untrusted import wrap_untrusted
 from . import prefs as prefs_mod
 from . import funnel, handoff, rules, store
@@ -396,7 +397,7 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
     body = diag_text(d, int(ev.get("count") or 1))
     fix = _valid_fix(d.get("action_verb") or "", d.get("action_arg") or "")
     if fix and approvals.available():
-        r = await approvals.create(principal(uid), {"channel": "proactive", "agent": "ERI"}, None, fix[0], fix[1],
+        r = await approvals.create(principal(uid), {"channel": "proactive", "agent": speaker_name(uid)}, None, fix[0], fix[1],
                                    title=f"{ev['title']}: proposta «{fix[0]} {fix[1]}»", body=body)
         if r.get("status") in ("created", "duplicate"):
             store.finish(ev["id"], "done", body, notified=True, now=now,
@@ -755,7 +756,7 @@ async def send_digest(uid: str, p: Dict[str, Any], now: float) -> bool:
     if out is None:
         return False
     text, ids = out
-    res = await notify.notify(uid, {"title": "Cosa ha fatto ERI oggi", "body": text}, category="briefing",
+    res = await notify.notify(uid, {"title": f"Cosa ha fatto {speaker_name(uid)} oggi", "body": text}, category="briefing",
                               source="proactive:digest")
     store.mark_digested(ids, now)
     return res.delivered
