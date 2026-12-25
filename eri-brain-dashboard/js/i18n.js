@@ -24,8 +24,6 @@
  * follows for API data.
  */
 
-import { DEFAULT_ASSISTANT_NAME, cleanAssistantName, isolateName } from './assistant.js';
-
 // Languages shipped in ../locales/. Adding one = add the JSON file + one line here.
 export const AVAILABLE = {
   en: 'English',
@@ -89,8 +87,27 @@ async function loadCatalog(code) {
 // (setAssistantName, from /v1/me); until then, and for everyone who did not
 // choose one, it is the product default and the text is byte-identical to the
 // old hand-written 'ERI'. Convention: docs/dev/i18n-assistant-name.md.
-export { DEFAULT_ASSISTANT_NAME, cleanAssistantName };
+export const DEFAULT_ASSISTANT_NAME = 'ERI';
 let assistantLabel = DEFAULT_ASSISTANT_NAME;
+
+/**
+ * The single name cleaner of the web client: the same alphabet the server accepts (letters, marks,
+ * digits, space, hyphen, apostrophes), so control, format and bidi characters never survive. Returns ''
+ * when nothing usable is left (assistant.js `cleanName` adds "or the product default").
+ */
+export function cleanAssistantName(raw) {
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '\u2019-]/gu, '').trim().slice(0, 40);
+  return /\p{L}/u.test(s) ? s : '';
+}
+
+/**
+ * The name for display next to text in another direction: wrapped in first-strong isolate / pop
+ * (U+2068 ... U+2069) so an Arabic or Hebrew name cannot reorder the surrounding sentence, nor the
+ * other way round. Rendering only: search, comparisons and prompts take the plain name.
+ */
+export function isolateName(name) {
+  return `\u2068${name}\u2069`;
+}
 
 /**
  * Set the name t() puts into `{assistantName}`. Anything but the default is
