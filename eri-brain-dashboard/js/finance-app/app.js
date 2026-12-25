@@ -48,7 +48,7 @@ export async function boot(doc = document, win = window) {
   const tools = doc.getElementById('fa-tools');
 
   function chrome() {
-    const titleKey = (route.name === 'roles' || route.name === 'settings') ? route.name : navFor(route);      // «Conti e ruoli» lights up «Budget e cassa» but has its own title
+    const titleKey = (route.name === 'roles' || route.name === 'settings' || route.name === 'activity') ? route.name : navFor(route);      // «Conti e ruoli» lights up «Budget e cassa» but has its own title
     doc.getElementById('fa-title').textContent = t(`finance.app.nav.${titleKey}`);
     doc.title = `${t(`finance.app.nav.${titleKey}`)} · ${t('finance.app.brand')}`;
     const on = navFor(route);
@@ -120,6 +120,7 @@ export async function boot(doc = document, win = window) {
     emptyText: t('finance.app.palette.none'),
     getItems: () => [
       ...NAV.map(n => ({ id: `go:${n.id}`, label: t(`finance.app.nav.${n.id}`), hint: t('finance.app.palette.go'), keywords: n.id })),
+      { id: 'go:activity', label: t('finance.app.nav.activity'), hint: t('finance.app.palette.go'), keywords: 'activity attivita rental let property freelance reserves tax' },
       { id: 'go:roles', label: t('finance.app.nav.roles'), hint: t('finance.app.palette.go'), keywords: 'roles accounts conti ruoli pairs transfers trasferimenti' },
       { id: 'go:settings', label: t('finance.app.nav.settings'), hint: t('finance.app.palette.go'), keywords: 'settings impostazioni switch budget cash cassa planning pianificazione' },
       { id: 'go:holdings', label: t('finance.app.nav.holdings'), hint: t('finance.app.palette.go'), keywords: 'holdings titoli positions' },
