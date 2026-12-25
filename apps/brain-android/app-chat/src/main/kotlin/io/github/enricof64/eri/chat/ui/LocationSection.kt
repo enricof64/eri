@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import android.Manifest
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.content.Context
@@ -113,7 +114,7 @@ fun LocationPermissionHost() {
     if (pending != null) {
         AlertDialog(
             onDismissRequest = { ChatLocationGate.answer(false) },
-            title = { Text(stringResource(Res.string.location_permission_title)) },
+            title = { Text(stringResource(Res.string.location_permission_title, assistantLabel())) },
             text = { Text(stringResource(Res.string.location_permission_body)) },
             confirmButton = { TextButton(onClick = { launcher.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(Res.string.location_permission_allow)) } },
             dismissButton = { TextButton(onClick = { ChatLocationGate.answer(false) }) { Text(stringResource(Res.string.location_permission_not_now)) } },
@@ -135,7 +136,7 @@ fun LocationSection(profileId: String, modifier: Modifier = Modifier) {
         Column(Modifier.padding(Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.location_share_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(Res.string.location_share_title, assistantLabel()), style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(Res.string.location_share_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                 }
                 Switch(checked = on, onCheckedChange = { v -> on = v; prefs.setEnabled(profileId, v) })
