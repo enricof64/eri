@@ -1356,6 +1356,7 @@ class WikiService:
         if cfg is not None:
             fresh = self._wiki_from_cfg(w["space"], w["slug"], cfg[0])
             fresh["created"] = w["created"]
+            fresh["meta"] = w.get("meta") or {}            # the store record (SPEC 1001, W2) lives only in the index
             self.index.put_wiki(fresh)
             w = fresh
         files = pages_in(self.vault.listing(d), d)
