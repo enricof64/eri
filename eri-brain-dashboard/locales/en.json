@@ -374,7 +374,7 @@
         "memaccess": "Memory access",
         "gestisci": "Manage users",
         "servizi": "Services",
-        "proattivo": "Proactive ERI",
+        "proattivo": "Proactive {assistantName}",
         "telefono": "Phone & apps",
         "importai": "Import from another assistant",
         "interview": "Get to know each other",
@@ -856,9 +856,9 @@
           "news_digest": "News digest",
           "news_digest_desc": "Ranks the feeds and writes the news editions.",
           "proactive": "Proactive suggestions",
-          "proactive_desc": "Decides what ERI proposes without being asked.",
+          "proactive_desc": "Decides what {assistantName} proposes without being asked.",
           "self_review": "Weekly self-review",
-          "self_review_desc": "Summarises how ERI did over the week.",
+          "self_review_desc": "Summarises how {assistantName} did over the week.",
           "memory_end": "Memory after a chat",
           "memory_end_desc": "Extracts what to remember when a conversation ends.",
           "mail_autoreply": "Mail auto-reply",
@@ -894,7 +894,7 @@
         "thinking_label": "Show reasoning",
         "ironic_label": "Ironic tone",
         "board_label": "Split several questions into cards",
-        "board_note": "When a message holds several independent questions, ERI can answer each on its own card, then write one final answer. It takes more time and tokens than a single reply, and works only when the server has the chat board turned on.",
+        "board_note": "When a message holds several independent questions, {assistantName} can answer each on its own card, then write one final answer. It takes more time and tokens than a single reply, and works only when the server has the chat board turned on.",
         "reasoning_default_label": "Thinking on in new chats",
         "reasoning_level_label": "Default reasoning level",
         "reasoning_level_default": "Model default",
@@ -913,13 +913,13 @@
         "sampling_code_label": "Local model style in ERI Code",
         "sampling_default": "{label} (default)",
         "sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
-        "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name.",
+        "feedback_project_note": "When you tap «Not right» on an answer, {assistantName} writes its diagnosis and opens it as a ticket in this project, in your name.",
         "style_label": "Response style",
         "style_standard": "Standard",
         "style_focus": "Focus (short, action-first)",
         "style_note": "Focus answers with the action first, one small step at a time, concrete times and no blame. It applies to you only, in every ERI app.",
-        "content_language_label": "ERI's language",
-        "content_language_note": "The language ERI writes in for you: notes it adds to your contacts, the morning brief, summaries, notifications. It is not the language you type or speak: ERI understands that on its own.",
+        "content_language_label": "{assistantName}'s language",
+        "content_language_note": "The language {assistantName} writes in for you: notes it adds to your contacts, the morning brief, summaries, notifications. It is not the language you type or speak: {assistantName} understands that on its own.",
         "content_language_it": "Italiano",
         "content_language_en": "English",
         "content_language_fr": "Français",
@@ -935,8 +935,8 @@
         "pins_down": "Move {model} down"
       },
       "selfreview": {
-        "title": "ERI's weekly review",
-        "intro": "Once a week ERI groups the answers marked «Not right», the failed eval cases and its loop and timeout limits into recurring problems, and proposes a general fix for each as a ticket in your «Not right» project. «Assign to ERI» on a ticket prepares the PR; nothing is merged without you.",
+        "title": "{assistantName}'s weekly review",
+        "intro": "Once a week {assistantName} groups the answers marked «Not right», the failed eval cases and its loop and timeout limits into recurring problems, and proposes a general fix for each as a ticket in your «Not right» project. «Assign to {assistantName}» on a ticket prepares the PR; nothing is merged without you.",
         "mode_label": "Review",
         "mode": {
           "off": "Off",
@@ -1020,7 +1020,7 @@
         "token_copied": "Token copied",
         "copy_unavailable": "Copy is not available here: select the token and copy it by hand.",
         "use_for_approvals": "Use this phone for approvals",
-        "roles_note": "For each phone: «Can ask for server actions» lets ERI on that phone request a restart or a model load; «Can approve» shows Confirm/Deny (with fingerprint) for those requests and for the other actions that need your OK. Phones set in the server configuration are shown locked.",
+        "roles_note": "For each phone: «Can ask for server actions» lets {assistantName} on that phone request a restart or a model load; «Can approve» shows Confirm/Deny (with fingerprint) for those requests and for the other actions that need your OK. Phones set in the server configuration are shown locked.",
         "role_request": "Can ask for server actions",
         "role_approve": "Can approve (Confirm/Deny)",
         "from_config": "from configuration",
@@ -1395,7 +1395,7 @@
           "image_models_paid": "Billed image models",
           "weather_enabled": "Weather",
           "webpush_enabled": "Browser notifications",
-          "proactive_enabled": "Proactive ERI",
+          "proactive_enabled": "Proactive {assistantName}",
           "mail_autoreply_mode": "Assistant mail replies",
           "mail_intake_mode": "Mail intake",
           "mail_triage_mode": "Mail triage",
@@ -1405,8 +1405,8 @@
           "system_jobs_mode": "Server-side job runner",
           "mail_assistant_accounts": "Assistant mailboxes",
           "mail_accounts_enabled": "Host mailboxes in use",
-          "mail_read_page_chars": "Characters per page when ERI reads a message",
-          "mail_client_writes": "Let ERI change mail",
+          "mail_read_page_chars": "Characters per page when {assistantName} reads a message",
+          "mail_client_writes": "Let {assistantName} change mail",
           "default_language": "Server language",
           "stt_language": "Speech language",
           "model_label": "Model display name",
@@ -1436,8 +1436,8 @@
           "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default).",
           "image_model": "LiteLLM alias used when nobody picks one (for example local-image). Empty: no picture can be drawn.",
           "image_models": "Other aliases people can pick in «Generate image», comma-separated. Only these are accepted.",
-          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and ERI asks for a yes before spending.",
-          "weather_enabled": "Lets ERI answer weather questions.",
+          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and {assistantName} asks for a yes before spending.",
+          "weather_enabled": "Lets {assistantName} answer weather questions.",
           "webpush_enabled": "Web push from this server to browsers. The keys stay in the environment.",
           "proactive_enabled": "Master switch for proactive messages (each person still has their own preferences). Turning it on after it was off at start needs a restart.",
           "mail_autoreply_mode": "off, dry run (computes, sends nothing) or live (answers from its own mailbox without asking).",
@@ -1447,9 +1447,9 @@
           "memory_end_mode": "dry run only reports what would be remembered; live writes facts into the Brain.",
           "checkins_mode": "dry run records what would be sent; live sends check-ins to people.",
           "system_jobs_mode": "off, every 15 minutes, or at the exact minute. Turning it on after it was off at start needs a restart.",
-          "mail_assistant_accounts": "The mailboxes ERI may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
-          "mail_accounts_enabled": "Limit ERI to some of the host mailboxes (none picked = all).",
-          "mail_read_page_chars": "How much of a message ERI sees in one read (1000-30000). A longer message is read in pages. Default 8000.",
+          "mail_assistant_accounts": "The mailboxes {assistantName} may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
+          "mail_accounts_enabled": "Limit {assistantName} to some of the host mailboxes (none picked = all).",
+          "mail_read_page_chars": "How much of a message {assistantName} sees in one read (1000-30000). A longer message is read in pages. Default 8000.",
           "mail_client_writes": "Allows ERI Mail to move, flag and delete messages on your behalf.",
           "default_language": "The language of what the server says when it does not know the person's. Applies after a restart.",
           "stt_language": "Pin the transcription language, or detect it automatically.",
@@ -1502,13 +1502,13 @@
           "long": "At most {max} characters."
         },
         "guard": {
-          "mail_autoreply_mode": "Going live lets ERI answer incoming mail on its own, from its mailbox, without asking.",
-          "mail_intake_mode": "Going live lets ERI act on documents and orders that arrive by mail.",
+          "mail_autoreply_mode": "Going live lets {assistantName} answer incoming mail on its own, from its mailbox, without asking.",
+          "mail_intake_mode": "Going live lets {assistantName} act on documents and orders that arrive by mail.",
           "memory_end_mode": "Going live writes facts from conversations into the Brain.",
           "checkins_mode": "Going live sends check-in messages to people.",
           "system_jobs_mode": "Turning it on starts the server-side job runner.",
-          "mail_assistant_accounts": "Changing this decides which mailboxes ERI may answer from without asking.",
-          "mail_client_writes": "Lets ERI move and delete mail on your behalf.",
+          "mail_assistant_accounts": "Changing this decides which mailboxes {assistantName} may answer from without asking.",
+          "mail_client_writes": "Lets {assistantName} move and delete mail on your behalf.",
           "model_byok": "Widening this lets more people connect their own cloud keys.",
           "model_paid_users": "These people can spend money on paid models.",
           "cloud_models": "Removing a name may let private content reach that model.",
@@ -1519,7 +1519,7 @@
       },
       "spazi": {
         "title": "Your spaces",
-        "intro": "Personal is your space as it has always been. A work space keeps work apart: its own chats, projects, memory and tools; ERI never reads your personal memory there.",
+        "intro": "Personal is your space as it has always been. A work space keeps work apart: its own chats, projects, memory and tools; {assistantName} never reads your personal memory there.",
         "open": "Open",
         "name": "Name",
         "default_name": "Lavoro",
@@ -1723,13 +1723,13 @@
         "addons_note": "Switched on by the server environment: shown here, changed in the server configuration."
       },
       "proactive": {
-        "title": "Proactive ERI",
-        "intro": "ERI does the first pass on what reaches you: server alerts, mail, new documents, the calendar. Rules drop almost everything without the model; the rest is analysed in batches, with a cap on calls per hour and per day, never at night and never while ERI is answering someone. Nothing happens on its own: fixes and replies wait for your ok.",
+        "title": "Proactive {assistantName}",
+        "intro": "{assistantName} does the first pass on what reaches you: server alerts, mail, new documents, the calendar. Rules drop almost everything without the model; the rest is analysed in batches, with a cap on calls per hour and per day, never at night and never while {assistantName} is answering someone. Nothing happens on its own: fixes and replies wait for your ok.",
         "server_off": "Turned off on the server (PROACTIVE_ENABLED=0): these settings have no effect until it is turned back on.",
         "enabled": "On",
-        "enabled_label": "ERI works by itself on the chosen sources",
+        "enabled_label": "{assistantName} works by itself on the chosen sources",
         "sources": "Sources",
-        "sources_note": "Off by default, except server alerts: turn on only what you want ERI to look at.",
+        "sources_note": "Off by default, except server alerts: turn on only what you want {assistantName} to look at.",
         "infra_inactive": "Alerts still go through as before: the diagnosis needs the read-only server checks or an agent below.",
         "source": {
           "infra": "Server alerts (Healthchecks, scripts, updates)",
@@ -1767,12 +1767,12 @@
           "important_keywords": "One word per line (e.g. invoice, deadline): an automatic notice containing it is analysed.",
           "infra_benign": "One piece of text per line: the alert goes into the digest, no notification.",
           "infra_critical": "One piece of text per line: the alert gets through during quiet hours too.",
-          "infra_agent": "Name of one of your agents with read-only server tools. Empty: ERI runs the read-only checks and one call.",
+          "infra_agent": "Name of one of your agents with read-only server tools. Empty: {assistantName} runs the read-only checks and one call.",
           "sensitive_senders": "One address or @domain per line (bank, airline, clinic). A mail from them with emergency phrases (cancelled, blocked, expires today) can notify you at once instead of waiting for the digest.",
           "digest_senders": "One address or @domain per line: their mail goes to the digest, never dropped. Usually filled by accepting a suggestion.",
-          "infra_daily_dedup": "When the same failure comes back every day, ERI writes «day N» with the earlier diagnosis and does not call the model again.",
+          "infra_daily_dedup": "When the same failure comes back every day, {assistantName} writes «day N» with the earlier diagnosis and does not call the model again.",
           "funnel": "All off by default. They change what reaches you only if you turn them on.",
-          "shadow": "Trial: ERI looks at and classifies mail or documents but does nothing (no notification, no model call) and stores no text. It shows in the log; after 14 days you know what it would do."
+          "shadow": "Trial: {assistantName} looks at and classifies mail or documents but does nothing (no notification, no model call) and stores no text. It shows in the log; after 14 days you know what it would do."
         },
         "quiet": "Quiet hours",
         "digest": "Evening digest",
@@ -1806,7 +1806,7 @@
         "saved": "Saved",
         "invalid": "To fix: {fields}",
         "error": "Error: {message}",
-        "log_title": "What ERI did today",
+        "log_title": "What {assistantName} did today",
         "day": "Day",
         "stats": "{events} events · {calls} model calls (≈ {gpu} s of GPU) · budget {used}/{max} · {pushed} notifications",
         "dropped_line": "Dropped by the rules:",
@@ -1846,7 +1846,7 @@
       },
       "context": {
         "title": "Places and times",
-        "intro": "ERI knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
+        "intro": "{assistantName} knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
         "no_router": "The local router (Valhalla) is not configured on the server: leave-time alerts cannot compute the trip.",
         "no_home": "Home is not set: add it below, it is the starting point when the phone does not say where you are.",
         "leave": "When to leave",
@@ -1866,7 +1866,7 @@
           "shop_reminders": "In the shops I marked: the shopping list",
           "home_summary": "Arriving home: parcels on the way, who is coming home, things to do at home",
           "announce_return": "Leaving work: let whoever is at home know I am on my way",
-          "llm_phrasing": "Sentences written by the model (uses the proactive ERI budget)",
+          "llm_phrasing": "Sentences written by the model (uses the proactive {assistantName} budget)",
           "leave_margin_min": "Margin",
           "places": "Places"
         },
@@ -1874,7 +1874,7 @@
           "leave": "Trip computed 90 minutes before and checked again shortly before leaving: one notification, with «Take me there». All-day, online events and events where you already are are skipped. It also arrives during quiet hours: you set the appointment.",
           "places": "Needs the «Allow all the time» location permission in the ERI Brain app (Settings → Places and times). At night (quiet hours) places send no notifications.",
           "phrasing": "By default notifications are fixed sentences: no model use.",
-          "places_list": "Home, work and the shops where you want ERI to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
+          "places_list": "Home, work and the shops where you want {assistantName} to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
         },
         "mode": {
           "auto": "by car",
@@ -1906,7 +1906,7 @@
           "unavailable": "No sound pack is available for your profile.",
           "volume": "Sound volume",
           "mute_in_dnd": "Mute in Do Not Disturb",
-          "note": "Only the short cues: ERI's spoken answers do not change."
+          "note": "Only the short cues: {assistantName}'s spoken answers do not change."
         },
         "calls": {
           "title": "Calls",
@@ -1937,7 +1937,7 @@
             "places_enabled": "Places check",
             "push_enabled": "Push notifications",
             "notifications_allowed": "Notifications allowed by Android",
-            "location_share": "Location shared with ERI",
+            "location_share": "Location shared with {assistantName}",
             "car_ready": "Ready for Android Auto",
             "exact_alarms": "Reminders at the exact time"
           }
@@ -1984,7 +1984,7 @@
             "normal": "Normal",
             "large": "Large"
           },
-          "eri_reads": "ERI reads the notes (ERI's button in the editor sends the note to the server's model)",
+          "eri_reads": "{assistantName} reads the notes ({assistantName}'s button in the editor sends the note to the server's model)",
           "list_hidden": "Hide the note list on a wide screen",
           "note": "The size applies to the notes' text, not to the rest of the app."
         }
@@ -1993,7 +1993,7 @@
         "title": "Import from another assistant",
         "intro": "Move what ChatGPT, Claude, Gemini or another assistant already knows about you. You copy a prompt, paste the answer here, and mark each fact. Nothing leaves this server and no model is used to read the paste; nothing is saved until you press «Save».",
         "warning": {
-          "memory_end_dry_run": "Heads up: at the end of a conversation ERI only simulates saving memories (MEMORY_END_SESSION_MODE is dry_run), so normal chats will NOT leave memories until the server administrator sets it to live. Facts imported here are saved either way.",
+          "memory_end_dry_run": "Heads up: at the end of a conversation {assistantName} only simulates saving memories (MEMORY_END_SESSION_MODE is dry_run), so normal chats will NOT leave memories until the server administrator sets it to live. Facts imported here are saved either way.",
           "memory_end_off": "Heads up: saving memories at the end of a conversation is switched off on this server. Facts imported here are saved either way."
         },
         "step1": "1. Copy the prompt",
@@ -2106,7 +2106,7 @@
       },
       "interview": {
         "title": "Get to know each other",
-        "intro": "A few short questions so ERI is useful from day one: about 7 minutes, every question can be skipped and you can stop and resume. The answers are read by a model running on this server. ERI never asks about health, money, religion, politics, sexuality, ID numbers or your home address, and nothing is saved before you have seen it and marked it «Right».",
+        "intro": "A few short questions so {assistantName} is useful from day one: about 7 minutes, every question can be skipped and you can stop and resume. The answers are read by a model running on this server. {assistantName} never asks about health, money, religion, politics, sexuality, ID numbers or your home address, and nothing is saved before you have seen it and marked it «Right».",
         "start": "Start",
         "resume": "Resume",
         "reset": "Throw away this interview",
@@ -2550,7 +2550,7 @@
       },
       "mail": {
         "policy_title": "Sending policy",
-        "policy_note": "What happens when ERI prepares an e-mail from this mailbox. Sending on its own is not available yet: for now you always press Send.",
+        "policy_note": "What happens when {assistantName} prepares an e-mail from this mailbox. Sending on its own is not available yet: for now you always press Send.",
         "policy_confirm": "Ask me before sending",
         "policy_auto": "Send on its own (not available yet)",
         "policy_saved": "Sending policy saved",
@@ -2559,7 +2559,7 @@
         "admin_note": "Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. You can see the name, provider and last test of their mailboxes, and remove one (revoke access); you cannot add, edit or test them.",
         "admin_remove": "Remove",
         "admin_confirm_remove": "Remove the mailbox «{name}»? Its stored secret is deleted and the person is told in her own activity log. She should also revoke the app password at her provider.",
-        "intro": "Connect your own mailboxes. ERI reads and sorts your mail for you, but it never sends from a personal mailbox on its own: it prepares the e-mail and you press Send. Each person connects only their own mailboxes.",
+        "intro": "Connect your own mailboxes. {assistantName} reads and sorts your mail for you, but it never sends from a personal mailbox on its own: it prepares the e-mail and you press Send. Each person connects only their own mailboxes.",
         "empty": "No mailbox connected yet.",
         "add": "Add mailbox",
         "later": "Coming later: {names}.",
@@ -2584,7 +2584,7 @@
         "rate_limited": "Too many tests: wait a few minutes and try again.",
         "error_generic": "The test could not be run. Try again in a moment.",
         "label": "Name of the mailbox",
-        "label_note": "The name you use when talking to ERI (personal, work…).",
+        "label_note": "The name you use when talking to {assistantName} (personal, work…).",
         "done": "Done",
         "saved": "Mailbox {name} connected.",
         "save_failed": "Could not save. Try again.",
@@ -2602,7 +2602,7 @@
         "unavailable": "The mailbox list is not available right now.",
         "advanced": "Advanced",
         "adv_default": "Default sender",
-        "adv_default_note": "The mailbox ERI proposes to write from when you do not say which one.",
+        "adv_default_note": "The mailbox {assistantName} proposes to write from when you do not say which one.",
         "adv_display_name": "Sender name",
         "adv_sent_folder": "«Sent» folder",
         "adv_sent_note": "Leave empty for the provider's usual one. Gmail in Italian uses [Gmail]/Posta inviata.",
@@ -2635,7 +2635,7 @@
       },
       "retention": {
         "title": "Raw data retention",
-        "intro": "ERI keeps what it understood (summaries, facts, action items, memories, graph entities) for good. The raw words — recordings, transcripts, raw events — are deleted automatically after the number of days you choose, and only once their summary exists.",
+        "intro": "{assistantName} keeps what it understood (summaries, facts, action items, memories, graph entities) for good. The raw words — recordings, transcripts, raw events — are deleted automatically after the number of days you choose, and only once their summary exists.",
         "keep_for": "Keep {what} for",
         "days": "days",
         "zero": "0 = keep forever. Shortening a period also applies to what is already stored; lengthening it cannot bring back what was already deleted.",
@@ -9844,7 +9844,7 @@
       },
       "me-notifications": {
         "title": "Notifications & proactive",
-        "sub": "What ERI does by itself, quiet hours"
+        "sub": "What {assistantName} does by itself, quiet hours"
       },
       "me-devices": {
         "title": "App & devices",
@@ -9911,7 +9911,7 @@
         "keywords": "api key openai anthropic claude cloud byok own models"
       },
       "proactive": {
-        "title": "What ERI does by itself",
+        "title": "What {assistantName} does by itself",
         "sub": "Sources, budget, quiet hours, digest",
         "keywords": "notifications briefing digest quiet hours budget sources automatic alerts"
       },
@@ -9996,7 +9996,7 @@
       },
       "setup": {
         "title": "Setup chat",
-        "sub": "Configure ERI by talking; nothing is saved",
+        "sub": "Configure {assistantName} by talking; nothing is saved",
         "keywords": "assistant chat configure talk wizard"
       },
       "safety": {
