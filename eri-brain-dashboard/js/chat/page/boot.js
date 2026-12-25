@@ -3,7 +3,7 @@
  * Lifecycle of the Chat page: init(), opening from another page, boot, work spaces (SPEC §54.2–§54.3, §56) and project choice for new chats.
  */
 import { readStudioLink } from '../../settings-link.js';
-import { t, lang } from '../../i18n.js';
+import { t, lang, setAssistantName } from '../../i18n.js';
 import { escHtml, toast, modal } from '../../ui.js';
 import { BASE } from '../client.js';
 import { api } from '../../api.js';
@@ -139,6 +139,7 @@ export async function boot() {
   S.error = null;
   try {
     S.me = await assist('/v1/me');
+    setAssistantName(S.me && S.me.assistant_name); // `{assistantName}` in the catalog strings
   } catch (e) {
     S.error = e;
     renderAll();

@@ -358,6 +358,10 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else if (q('[data-fx-banks-find]')) dataTab.findBanks();
     else if ((n = q('[data-fx-bank-pick]'))) dataTab.pickBank(n.dataset.fxBankPick);
     else if (q('[data-fx-link-finish]')) dataTab.finishLink();
+    else if (q('[data-fx-conn-sync-all]')) dataTab.syncNow('');
+    else if ((n = q('[data-fx-conn-sync]'))) { if (!n.disabled) dataTab.syncNow(n.dataset.fxConnSync); }
+    else if ((n = q('[data-fx-conn-renew]'))) dataTab.renew(n.dataset.fxConnRenew);
+    else if ((n = q('[data-fx-conn-remove]'))) dataTab.remove(n.dataset.fxConnRemove);
     else if (q('[data-fx-data-cancel]')) dataTab.cancel();
     else if (q('[data-fx-split-add]')) split.add();
     else if ((n = q('[data-fx-split-del]'))) split.remove(n.dataset.fxSplitDel);

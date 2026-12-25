@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 from . import collect, evalcases, store
 from .. import job_models
 from ..lang import localize
+from ..speaker import speaker_name
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.selfreview")
@@ -450,7 +451,7 @@ async def run(person: str, *, mode: str, trigger: str = "schedule",
 async def _notify(person: str, line: str, props: List[Dict[str, Any]]) -> bool:
     from .. import notify
     link, app = _deep_link(props)
-    payload = {"title": "Revisione settimanale di ERI", "body": line, "type": "self_review",
+    payload = {"title": f"Revisione settimanale di {speaker_name(person)}", "body": line, "type": "self_review",
                **({"deep_link": link} if link else {})}
     try:
         res = await notify.notify(person, payload, "push", category="job", source="self_review", app=app)

@@ -13,7 +13,7 @@ case "$APP" in
   chat)    B=io.github.enricof64.eri.chat.ios;    ARGS="-eriDevFixture YES -eriDevFocus NO";;
   note)    B=io.github.enricof64.eri.notes.ios;   ARGS="-eriDevFixture YES";;
   task)    B=io.github.enricof64.eri.tasks.ios;   ARGS="-eriDevFixture YES";;
-  files)   B=io.github.enricof64.eri.files.ios;   ARGS="-eriDevDemo YES";;
+  files)   B=io.github.enricof64.eri.files.ios;   ARGS="-eriDevFixture YES";;
   finance) B=io.github.enricof64.eri.finance.ios; ARGS="-eriDevDemo YES";;
   *) echo "unknown app '$APP'" >&2; exit 2;;
 esac

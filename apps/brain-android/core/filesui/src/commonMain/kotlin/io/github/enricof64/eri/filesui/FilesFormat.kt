@@ -42,4 +42,19 @@ object FilesFormat {
         ms < 86_400_000 -> Age(Unit.HOURS, (ms / 3_600_000).toInt())
         else -> Age(Unit.DAYS, (ms / 86_400_000).toInt())
     }
+
+    /**
+     * A long name shortened in the MIDDLE, keeping the start and the end (the extension and what distinguishes two numbered files):
+     * `AVIS_PEA_3000_2026_12_contratto_definitivo_firmato.pdf` -> `AVIS_PEA_3000_2026_1…o_firmato.pdf`. Names up to [max] are unchanged.
+     */
+    fun shortName(name: String, max: Int = 56): String {
+        if (name.length <= max || max < 8) return name
+        val dot = name.lastIndexOf('.')
+        val ext = if (dot > 0 && name.length - dot <= 8) name.substring(dot) else ""
+        val stem = name.substring(0, name.length - ext.length)
+        val room = max - ext.length - 1
+        val tail = (room * 2 / 5).coerceAtLeast(3)
+        val head = (room - tail).coerceAtLeast(3)
+        return stem.take(head) + "\u2026" + stem.takeLast(tail) + ext
+    }
 }
