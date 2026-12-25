@@ -2,7 +2,7 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL, write_identity};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
@@ -45,23 +45,59 @@ impl Config {
     }
 }
 
-pub fn config_path(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("config.json")
+/// Where a folder's sync keeps its files. Without a state folder everything lives in `<folder>/.eri-sync` (the original layout:
+/// the sentinel `.eri-root` marks the folder). With one, the folder holds nothing of ours: state, status, lock, trash and uploads
+/// are in the state folder and the folder is recognised by its identity record (volume and inode, `eri-sync rebind` to accept
+/// another folder).
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub dir: PathBuf,
+    pub area: PathBuf,
+    pub external: bool,
 }
 
-pub fn load_config(dir: &Path) -> Result<Config, String> {
-    let t = std::fs::read_to_string(config_path(dir)).map_err(|e| {
+impl Place {
+    pub fn new(dir: &Path, state_dir: Option<&Path>) -> Place {
+        match state_dir {
+            Some(s) => Place {
+                dir: dir.to_owned(),
+                area: s.to_owned(),
+                external: true,
+            },
+            None => Place {
+                dir: dir.to_owned(),
+                area: dir.join(AREA),
+                external: false,
+            },
+        }
+    }
+
+    pub fn dirfs(&self) -> DirFs {
+        if self.external {
+            DirFs::with_external_area(&self.dir, &self.area)
+        } else {
+            DirFs::new(&self.dir)
+        }
+    }
+}
+
+pub fn config_path(area: &Path) -> PathBuf {
+    area.join("config.json")
+}
+
+pub fn load_config(area: &Path) -> Result<Config, String> {
+    let t = std::fs::read_to_string(config_path(area)).map_err(|e| {
         format!(
             "no sync configuration in {} ({e}); run `eri-sync init` first",
-            dir.display()
+            area.display()
         )
     })?;
-    serde_json::from_str(&t).map_err(|e| format!("unreadable {}: {e}", config_path(dir).display()))
+    serde_json::from_str(&t).map_err(|e| format!("unreadable {}: {e}", config_path(area).display()))
 }
 
-pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
-    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
-    let p = config_path(dir);
+pub fn save_config(area: &Path, c: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
+    let p = config_path(area);
     let tmp = p.with_extension("json.tmp");
     std::fs::write(
         &tmp,
@@ -76,14 +112,29 @@ pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
     std::fs::rename(tmp, p).map_err(|e| e.to_string())
 }
 
-/// Create the sentinel and the configuration of a folder. `adopt`: its present files are the user's.
-pub fn init(dir: &Path, c: &Config) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    if config_path(dir).exists() {
+/// Create the configuration of a folder, and the sentinel (state in the folder) or the identity record (state outside it).
+pub fn init(p: &Place, c: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(&p.dir).map_err(|e| e.to_string())?;
+    if config_path(&p.area).exists() {
         return Err("this folder is already set up for sync".into());
     }
-    save_config(dir, c)?;
-    std::fs::write(dir.join(SENTINEL), format!("{}\n", c.space)).map_err(|e| e.to_string())
+    save_config(&p.area, c)?;
+    if p.external {
+        write_identity(&p.dir, &p.area)
+    } else {
+        std::fs::write(p.dir.join(SENTINEL), format!("{}\n", c.space)).map_err(|e| e.to_string())
+    }
+}
+
+/// "This is the folder": record the folder as it is now as the one the state belongs to (it was recreated, or its volume
+/// came back under another identity). Only for a folder whose state lives outside it.
+pub fn rebind(p: &Place) -> Result<(), String> {
+    if !p.external {
+        return Err("rebind is for a folder with a state folder (`--state-dir`)".into());
+    }
+    load_config(&p.area)?;
+    let _pass = pass_lock(&p.area)?;
+    write_identity(&p.dir, &p.area)
 }
 
 struct RealEnv;
@@ -167,16 +218,16 @@ pub struct StatusPath {
     pub why: String,
 }
 
-pub fn status_path(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("status.json")
+pub fn status_path(area: &Path) -> PathBuf {
+    area.join("status.json")
 }
 
-pub fn read_status(dir: &Path) -> Option<StatusFile> {
-    serde_json::from_slice(&std::fs::read(status_path(dir)).ok()?).ok()
+pub fn read_status(area: &Path) -> Option<StatusFile> {
+    serde_json::from_slice(&std::fs::read(status_path(area)).ok()?).ok()
 }
 
-fn write_status(dir: &Path, s: &StatusFile) {
-    let p = status_path(dir);
+fn write_status(area: &Path, s: &StatusFile) {
+    let p = status_path(area);
     let tmp = p.with_extension("json.tmp");
     if let Ok(b) = serde_json::to_vec_pretty(s)
         && std::fs::write(&tmp, b).is_ok()
@@ -194,31 +245,31 @@ fn now() -> i64 {
 /// One pass of the engine at a time per folder, across processes: the engine assumes a single writer of `.eri-sync/state.sqlite`
 /// (two would plan from the same state and send the same operations twice). The lock is a file held for the length of a pass (or
 /// of a `release`), taken with the system's advisory lock, so a killed process never leaves it behind.
-pub fn pass_lock(dir: &Path) -> Result<std::fs::File, String> {
-    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
+pub fn pass_lock(area: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
     let f = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(dir.join(AREA).join("lock"))
+        .open(area.join("lock"))
         .map_err(|e| e.to_string())?;
     match f.try_lock() {
         Ok(()) => Ok(f),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
             "another eri-sync is already working on {}",
-            dir.display()
+            area.display()
         )),
         Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
     }
 }
 
 /// Written by `release` so that a running `watch` reads the new state before its next pass.
-fn reopen_marker(dir: &Path) -> PathBuf {
-    dir.join(AREA).join("reopen")
+fn reopen_marker(area: &Path) -> PathBuf {
+    area.join("reopen")
 }
 
 pub struct Session {
-    pub dir: PathBuf,
+    pub place: Place,
     pub fs: DirFs,
     pub store: SqliteState,
     pub tr: HttpTransport,
@@ -226,9 +277,9 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(dir: &Path, confirm_mass_delete: bool) -> Result<Session, String> {
-        let c = load_config(dir)?;
-        let mut store = SqliteState::open(&dir.join(AREA).join("state.sqlite"))?;
+    pub fn open(place: &Place, confirm_mass_delete: bool) -> Result<Session, String> {
+        let c = load_config(&place.area)?;
+        let mut store = SqliteState::open(&place.area.join("state.sqlite"))?;
         let plan = PlanCfg {
             device: c.device.clone(),
             ci_volume: c.case_insensitive,
@@ -246,9 +297,9 @@ impl Session {
             },
         )?;
         Ok(Session {
-            dir: dir.to_owned(),
+            place: place.clone(),
             fs: {
-                let mut f = DirFs::new(dir);
+                let mut f = place.dirfs();
                 f.ignore = c.ignore_rules();
                 f.settle_secs = c.settle_secs.unwrap_or(DEFAULT_SETTLE_SECS).max(0);
                 f
@@ -260,7 +311,7 @@ impl Session {
                     t = t.with_ca_pem(&std::fs::read(ca).map_err(|e| format!("{ca}: {e}"))?)?;
                 }
                 // a cut upload continues from the byte the server holds, also after a restart of this process
-                t.resume_dir = Some(dir.join(AREA).join("uploads"));
+                t.resume_dir = Some(place.area.join("uploads"));
                 t
             },
             engine,
@@ -270,7 +321,7 @@ impl Session {
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
-        let _pass = pass_lock(&self.dir)?;
+        let _pass = pass_lock(&self.place.area)?;
         self.publish("syncing", None, &Outcome::default());
         let out = self.sync_rounds(max_rounds);
         match &out {
@@ -299,8 +350,8 @@ impl Session {
     }
 
     fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
-        let prev = read_status(&self.dir);
-        let c = load_config(&self.dir).ok();
+        let prev = read_status(&self.place.area);
+        let c = load_config(&self.place.area).ok();
         let st = &self.engine.st;
         let blocked = o
             .last
@@ -313,7 +364,7 @@ impl Session {
             .collect::<Vec<_>>();
         let done = state == "idle";
         write_status(
-            &self.dir,
+            &self.place.area,
             &StatusFile {
                 version: 1,
                 state: state.to_owned(),
@@ -381,9 +432,9 @@ impl Session {
         // the first sync is done: a later lost database is no longer "the user's files"
         if out.converged && self.engine.cfg.first_sync {
             self.engine.cfg.first_sync = false;
-            if let Ok(mut c) = load_config(&self.dir) {
+            if let Ok(mut c) = load_config(&self.place.area) {
                 c.first_sync = false;
-                let _ = save_config(&self.dir, &c);
+                let _ = save_config(&self.place.area, &c);
             }
         }
         Ok(out)
@@ -392,7 +443,7 @@ impl Session {
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
-        let _pass = pass_lock(&self.dir)?; // not in the middle of a pass of another process
+        let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -405,14 +456,14 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
-        let _ = std::fs::write(reopen_marker(&self.dir), b"1"); // a running `watch` picks the decision up
+        let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` picks the decision up
         Ok(true)
     }
 
     /// True once (and the marker is gone) when another process decided something (`release`): the caller opens the folder
     /// again, so the engine plans from the state on disk.
     pub fn take_reopen(&self) -> bool {
-        std::fs::remove_file(reopen_marker(&self.dir)).is_ok()
+        std::fs::remove_file(reopen_marker(&self.place.area)).is_ok()
     }
 }
 

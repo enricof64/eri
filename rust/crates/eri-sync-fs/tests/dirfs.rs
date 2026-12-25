@@ -258,3 +258,41 @@ fn ignored_names_are_listed_but_never_read() {
     );
     assert_eq!(get("real.pdf").hash, Some(Hash::of(b"real")));
 }
+
+#[test]
+fn a_state_folder_on_another_volume_still_gets_what_the_sync_removes() {
+    use std::os::unix::fs::MetadataExt;
+    let d = dir("xdev-folder");
+    let other =
+        std::path::PathBuf::from("/dev/shm").join(format!("erisync-xdev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&other);
+    std::fs::create_dir_all(&other).unwrap();
+    if std::fs::metadata(&d).unwrap().dev() == std::fs::metadata(&other).unwrap().dev() {
+        return; // one volume here: nothing to show
+    }
+    eri_sync_fs::dirfs::write_identity(&d, &other).unwrap();
+    let mut fs = DirFs::with_external_area(&d, &other);
+    std::fs::remove_file(d.join(SENTINEL)).unwrap(); // the folder is recognised without it
+    std::fs::write(d.join("gone.txt"), "bytes").unwrap();
+    assert!(fs.scan().is_ok());
+    fs.trash("gone.txt", Some(&Hash::of(b"bytes"))).unwrap();
+    assert!(!d.join("gone.txt").exists());
+    // the copy is in the state folder's trash
+    let mut found = false;
+    let mut stack = vec![other.join("trash")];
+    while let Some(p) = stack.pop() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                stack.push(e.path());
+            } else if std::fs::read(e.path()).is_ok_and(|b| b == b"bytes") {
+                found = true;
+            }
+        }
+    }
+    assert!(found, "kept across volumes");
+    // another folder at the same path is not this folder
+    std::fs::remove_dir_all(&d).unwrap();
+    std::fs::create_dir_all(&d).unwrap();
+    assert_eq!(fs.scan().unwrap_err(), FsErr::RootMissing);
+    let _ = std::fs::remove_dir_all(&other);
+}

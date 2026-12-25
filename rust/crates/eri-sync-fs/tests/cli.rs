@@ -627,7 +627,7 @@ fn two_passes_on_one_folder_never_run_together() {
     f.write("a.txt", "alpha");
     f.until_synced();
     // somebody (another eri-sync, the app) is in the middle of a pass: the lock is theirs
-    let held = eri_sync_fs::app::pass_lock(&f.dir).expect("first lock");
+    let held = eri_sync_fs::app::pass_lock(&f.dir.join(".eri-sync")).expect("first lock");
     let (code, out) = f.once(&[]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("already working"), "{out}");
@@ -690,4 +690,103 @@ fn a_file_still_being_written_waits_and_goes_up_once_it_has_been_quiet() {
         s.tree().get("big.iso"),
         Some(&Some(b"still arriving".to_vec()))
     );
+}
+
+#[test]
+fn state_outside_the_folder_leaves_nothing_of_ours_in_it_and_a_recreated_folder_waits_for_rebind() {
+    let s = Server::start();
+    let dir = tmp("ext-folder");
+    let state = tmp("ext-state");
+    let tokf = tmp("ext-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let sync = |args: &[&str]| {
+        let o = Command::new(SYNC)
+            .args(args)
+            .args(["--dir", &dir.display().to_string()])
+            .args(["--state-dir", &state.display().to_string()])
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        )
+    };
+    let (c, out) = sync(&[
+        "init",
+        "--url",
+        &s.url(),
+        "--space",
+        "docs",
+        "--token-file",
+        &tokf.display().to_string(),
+        "--device",
+        "phone",
+        "--adopt",
+    ]);
+    assert_eq!(c, 0, "{out}");
+    std::fs::write(dir.join("a.txt"), "alpha").unwrap();
+    let _ = File_set_mtime(
+        &dir.join("a.txt"),
+        std::time::SystemTime::now() - Duration::from_secs(60),
+    );
+    let mut synced = false;
+    for _ in 0..30 {
+        if sync(&["once"]).0 == 0 {
+            synced = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(synced);
+    assert_eq!(s.tree().get("a.txt"), Some(&Some(b"alpha".to_vec())));
+    // nothing of ours among the user's files
+    let names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["a.txt"],
+        "no sentinel, no state folder in the synced folder"
+    );
+    assert!(state.join("state.sqlite").exists() && state.join("status.json").exists());
+    let (c, out) = sync(&["status", "--json"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("\"idle\""), "{out}");
+    // the folder is deleted and made again (another inode): the sync does nothing until a person says it is the folder
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    // (restored from a backup: the same file is there again)
+    std::fs::write(dir.join("a.txt"), "alpha").unwrap();
+    let _ = File_set_mtime(
+        &dir.join("a.txt"),
+        std::time::SystemTime::now() - Duration::from_secs(60),
+    );
+    let (c, out) = sync(&["once"]);
+    assert_eq!(c, 3, "root_missing: {out}");
+    assert!(
+        s.tree().contains_key("a.txt"),
+        "nothing was deleted on the server"
+    );
+    let (c, out) = sync(&["rebind"]);
+    assert_eq!(c, 0, "{out}");
+    let mut synced = false;
+    for _ in 0..30 {
+        if sync(&["once"]).0 == 0 {
+            synced = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(synced);
+    // rebound, it is the folder again, and the file is still in step on both sides
+    assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"alpha");
+    assert_eq!(s.tree().get("a.txt"), Some(&Some(b"alpha".to_vec())));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&state);
 }
