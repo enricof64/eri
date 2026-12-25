@@ -6582,7 +6582,7 @@
           },
           "learn": {
             "title": "Procedure imparate da {assistantName}",
-            "lead": "{assistantName} salva in autonomia come si fa un compito che ritorna: dopo un lavoro in più passi riuscito, quando lo correggi («no, si fa così»), quando una diagnosi «Non va» trova un modo di lavorare migliore o quando lo chiedi tu («ricordati come si fa»). Sono procedure brevi, non fatti: i fatti restano nelle memorie. {assistantName} vede solo nome e descrizione (dal giorno dopo) e legge il testo quando serve. Puoi leggerle, modificarle, spegnerle o annullare l'ultima modifica di {assistantName}.",
+            "lead": "{assistantName} salva in autonomia come si fa un compito che ritorna: dopo un lavoro in più passi riuscito, quando correggi il suo lavoro («no, si fa così»), quando una diagnosi «Non va» trova un modo di lavorare migliore o quando lo chiedi tu («ricordati come si fa»). Sono procedure brevi, non fatti: i fatti restano nelle memorie. {assistantName} vede solo nome e descrizione (dal giorno dopo) e legge il testo quando serve. Puoi leggerle, modificarle, spegnerle o annullare l'ultima modifica di {assistantName}.",
             "toggle": "{assistantName} salva le procedure in autonomia",
             "empty": "{assistantName} non ha ancora imparato procedure.",
             "why": {
