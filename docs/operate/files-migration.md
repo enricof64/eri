@@ -187,4 +187,4 @@ file ingest is the pipeline of the Files server (read, OCR, classify, deadlines,
 9. **Links and special files.** What should happen to the entries counted as `skipped_symlink_or_special`?
 10. **When.** Which night, how fast (`--rate-mbit`), which hours are quiet, and who is told to stop writing to the old server for the last run?
 11. **Retention of the old server.** How long does it stay read-only after the cutover, and who decides when it goes?
-12. **Where the bytes live.** The default volume of the archive (a large disk under parity) or another volume for some spaces (`space-add --volume`)? Quotas per space?
+12. **Where the bytes live.** The default volume of the archive (a large disk under parity) or another volume for some spaces (`space-add --volume`)? A space already created can be re-homed later, offline, with `space-move` (see [eri-files.md](../dev/eri-files.md)); `meta.sqlite` stays on the first volume. Quotas per space?
