@@ -40,8 +40,9 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_MAX_MB` | 0 (no limit) | largest snapshot of one link, in MB |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 0 (no limit) | active links per person |
 | `ERI_FILES_SHARE_QUOTA_MB` | 0 (no limit) | bytes of active snapshots per person, in MB |
-| `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the three limits above for one person, as JSON over the instance values (section 2.1) |
-| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
+| `ERI_FILES_SHARE_RATE_PER_HOUR` | 120 (0 = no limit) | links one person may create per hour, revoked ones counted. Generous: it stops a loop, not a person. Answer 429 `rate_limited` |
+| `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the limits above for one person (`max_mb`, `max_active`, `quota_mb`, `rate_per_hour`), as JSON over the instance values (section 2.1) |
+| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link): an extension by somebody else, and a report that put a link on hold |
 
 ### 2.1 Limits are policy, off by default; the scan is on
 
@@ -50,7 +51,7 @@ one host rather than one per producer are in the design page, section 6.1.
 the instance, list them (the keys are the sign-in names):
 
 ```
-ERI_FILES_SHARE_PERSON_LIMITS={"alice":{"max_mb":500,"max_active":5,"quota_mb":2048},"bob":{"max_active":0}}
+ERI_FILES_SHARE_PERSON_LIMITS={"alice":{"max_mb":500,"max_active":5,"quota_mb":2048,"rate_per_hour":30},"bob":{"max_active":0}}
 ```
 
 A field a person does not have falls back to the instance value; `0` for a person means no limit for that person, whatever the instance
@@ -316,3 +317,21 @@ If you deploy the compose file without the repository, copy that file next to it
   by the memory limit looks like "the scanner does not answer" (a link is refused with 503, an attachment is blocked).
 * **Time:** ClamAV scans plain files at tens of MB/s and archives much slower. A 2000 MiB archive can take many minutes: this is what
   `MaxScanTime` and the allowance above are for.
+
+## 10. A reported link is held
+
+`POST /<producer>/<id>/report` on the gateway (no password: whoever holds the address of a link can report it, and the person who receives
+an abuse complaint rarely has the password) puts the link **on hold** at once:
+
+* the gateway records the report in its own state (`holds/`) and logs a `report` event; the answer is the same neutral page whether or not
+  the link exists, and at most 10 reports an hour are taken from one client address;
+* until the owner acts, the link page, the unlock form, every file and the ZIP answer **403** with a neutral notice ("this link is on
+  hold", no reason, no word on who reported). A session opened before the report stops working; nothing is deleted;
+* within a minute the Files server notes the report in the link's audit trail (`reported`, actor `gateway`) and tells the owner through
+  `ERI_FILES_SHARE_NOTIFY_URL` (`{"kind":"share_reported","to","title","reported_at","held"}`; never the link or the id);
+* the list and detail API show `held` and `reported_at`. The owner (or a manager of the space, or the administrator) answers either
+  `DELETE /v1/share-links/{id}` (revoke) or `POST /v1/share-links/{id}/release` (audit `released`): release writes a `released` stamp in the
+  bundle, and the link is held only while its last report is newer than that stamp, so a later report holds it again.
+
+A hold is deliberately cheap to ask for and to undo: it costs the owner one tap, and it keeps something harmful from being served while
+nobody has looked.
