@@ -98,7 +98,7 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
         }
     }
     val chosen = preset
-    if (chosen != null && config != null) PresetDialog(chosen, QuickSetup(engine, env.backend), config, texts, onDone = { preset = null; folders = registry.load() })
+    if (chosen != null && config != null) PresetDialog(chosen, QuickSetup(engine, env.backend, deviceLabel = System.getenv("ERI_FILES_DEVICE_LABEL").orEmpty()), config, texts, onDone = { preset = null; folders = registry.load() })
     if (adding && config != null) AddFolder(env, config, texts, engine, onDone = { adding = false; folders = registry.load() })
 }
 

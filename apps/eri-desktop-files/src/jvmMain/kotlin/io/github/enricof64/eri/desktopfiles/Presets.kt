@@ -16,12 +16,16 @@ import java.nio.file.Files
  * "Use my Downloads folder" and "Use my Desktop": one step that creates the right folder in the person's space and keeps the Mac's folder in
  * step with it (docs/dev/eri-files-shared-folders.md, E11 and sections 5 and 7).
  *
- * * **Downloads** is an inbox: two-way, into `<space>/Da sistemare/Downloads`, where the filing assistant picks files up.
+ * * **Downloads**: this device UPLOADS its downloads and keeps its own copies; it does not receive the other devices (they show in the apps as
+ *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; deleting a download here never deletes the server copy.
  * * **Desktop** is not an inbox: a mirror, upload only, into `<space>/Mac/Desktop`; nothing comes back and nothing is deleted on the Mac.
  */
-enum class Preset(val key: String, val folder: String, val remote: List<String>, val direction: SyncDirection) {
-    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.TWO_WAY),
-    DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY),
+enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
+    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_ONLY, perDevice = true),
+    DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY);
+
+    /** The server folder: Downloads gets one subfolder per device ([deviceLabel]) so the apps can show where a file came from. */
+    fun remote(deviceLabel: String): List<String> = if (perDevice) base + Presets.cleanLabel(deviceLabel) else base
 }
 
 object Presets {
@@ -30,6 +34,11 @@ object Presets {
         "*.crdownload", "*.part", "*.partial", "*.tmp", "*.temp", "*.download", "*.opdownload", "~\$*", ".~lock.*#",
         ".DS_Store", ".localized", "Thumbs.db", "desktop.ini", ".pending-*", ".trashed-*",
     )
+
+    const val DEFAULT_DEVICE_LABEL = "Mac"
+
+    /** A label is one folder name: no slash, no control characters, never empty. A setting, never a person name hard-coded. */
+    fun cleanLabel(l: String): String = l.filter { it != '/' && it != '\\' && it.code >= 32 }.trim().take(60).ifEmpty { DEFAULT_DEVICE_LABEL }
 
     fun localDir(p: Preset, home: File) = File(home, p.folder)
 }
@@ -114,11 +123,13 @@ class QuickSetup(
     private val backend: FilesBackend,
     private val home: File = File(System.getProperty("user.home")),
     private val cloud: CloudFolderDetector = CloudFolderDetector.SYSTEM,
+    /** The name of the subfolder of this device under Downloads (a setting; the default is generic). */
+    private val deviceLabel: String = Presets.DEFAULT_DEVICE_LABEL,
 ) {
     /** Looks at what a preset would do, changing nothing. [space] is the person's choice when [personalSpace] could not decide. */
     suspend fun preview(p: Preset, space: String? = null): PresetPreview {
         val dir = Presets.localDir(p, home)
-        val remote = p.remote.joinToString(" / ")
+        val remote = p.remote(deviceLabel).joinToString(" / ")
         fun no(r: PresetRefusal, d: String? = null) = PresetPreview(p, dir.path, space, remote, 0, r, d)
         val need = SyncFolder(dir.path, "", "", root = "x", direction = p.direction.wire, preset = p.key)
         if (engine.features.lacking(need).isNotEmpty()) return no(PresetRefusal.ENGINE_TOO_OLD, engine.features.lacking(need).joinToString())
@@ -141,7 +152,7 @@ class QuickSetup(
         val url = io.github.enricof64.eri.files.FilesEndpoint.resolve(config.serverUrl, config.filesUrl).orEmpty()
         if (TransportPolicy.refusesAny(config.serverUrl, config.filesUrl, url)) return PresetOutcome.Refused(PresetRefusal.SERVER, "plain http://")
         val rootId = try {
-            RemoteFolders.ensure(backend, pv.space!!, p.remote)
+            RemoteFolders.ensure(backend, pv.space!!, p.remote(deviceLabel))
         } catch (e: Exception) {
             return PresetOutcome.Refused(PresetRefusal.SERVER, e.message)
         }

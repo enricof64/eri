@@ -28,31 +28,40 @@ class PresetsTest {
     private fun home(d: File) = File(d, "home").apply { File(this, "Downloads").mkdirs(); File(this, "Desktop").mkdirs() }
 
     @Test
-    fun downloadsGoesTwoWayIntoTheInboxFolderOfTheOwnSpaceAndTheFolderIsMadeOnce() = runBlocking<Unit> {
+    fun downloadsIsUploadOnlyIntoThisDevicesSubfolderAndTheFolderIsMadeOnce() = runBlocking<Unit> {
         val d = tmp(); val h = home(d)
         File(h, "Downloads/invoice-1.pdf").writeText("x")
         val backend = FakeBackend()
         val engine = FakeEngine()
-        val setup = QuickSetup(engine, backend, h, cloud = { false })
+        val setup = QuickSetup(engine, backend, h, cloud = { false }, deviceLabel = "Mac")
         // the fake server has three spaces (one owned): the owned one is the person's
         val r = setup.setUp(Preset.DOWNLOADS, config, "mac-a", space = "alice")
         val f = assertIs<PresetOutcome.Done>(r).folder
         assertEquals(File(h, "Downloads").path, f.dir)
         assertEquals("alice", f.space)
-        assertEquals("two-way", f.direction)
+        assertEquals("upload-only", f.direction)
         assertEquals("downloads", f.preset)
         assertEquals("https://eri.example.org", f.url.trimEnd('/').substringBefore("/v1"))
         val root = assertNotNull(f.root)
         // the server has Da sistemare / Downloads, and the id is that of the inner folder
         val top = backend.listFolder("alice", null).items.first { it.name == "Da sistemare" }
-        val inner = backend.listFolder("alice", top.id).items.first { it.name == "Downloads" }
-        assertEquals(inner.id, root)
+        val dl = backend.listFolder("alice", top.id).items.first { it.name == "Downloads" }
+        val inner = backend.listFolder("alice", dl.id).items.first { it.name == "Mac" }
+        assertEquals(inner.id, root, "one subfolder per device")
         // again: nothing new is made and the same folder is reported
         val again = setup.setUp(Preset.DOWNLOADS, config, "mac-a", space = "alice")
         assertTrue(assertIs<PresetOutcome.Done>(again).alreadySetUp)
         assertEquals(1, engine.added.size)
-        assertEquals(1, backend.listFolder("alice", top.id).items.count { it.name == "Downloads" })
+        assertEquals(1, backend.listFolder("alice", dl.id).items.count { it.name == "Mac" })
         d.deleteRecursively()
+    }
+
+    @Test
+    fun theDeviceLabelIsASettingAndIsCleanedIntoOneFolderName() {
+        assertEquals(listOf("Da sistemare", "Downloads", "Kitchen laptop"), Preset.DOWNLOADS.remote("Kitchen laptop"))
+        assertEquals(listOf("Da sistemare", "Downloads", "Mac"), Preset.DOWNLOADS.remote(""))
+        assertEquals(listOf("Da sistemare", "Downloads", "ab"), Preset.DOWNLOADS.remote("a/b"))
+        assertEquals(listOf("Mac", "Desktop"), Preset.DESKTOP.remote("Kitchen laptop"))
     }
 
     @Test
