@@ -495,6 +495,8 @@ def install(app: Any) -> None:
     app.include_router(cashflow_activity_routes.router)
     from . import cashflow_year_routes          # CF7: the year view and the trend alerts, hidden behind FINANCE_PLAN_CASHFLOW_YEAR / _ALERTS
     app.include_router(cashflow_year_routes.router)
+    from . import cashflow_allocation_routes     # CF8: the Allocation of the spendable month, hidden behind FINANCE_PLAN_CASHFLOW_PLAN
+    app.include_router(cashflow_allocation_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
