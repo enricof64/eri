@@ -60,7 +60,7 @@ COPY brain-assist/requirements.lock .
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock
 
 COPY brain-assist/assist /app/assist
-COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py packages/brain_core/retention.py packages/brain_core/rawpaths.py /app/brain_core/
+COPY packages/brain_core/instance.py packages/brain_core/assistant_name.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py packages/brain_core/retention.py packages/brain_core/rawpaths.py /app/brain_core/
 # Agent Studio «Preset» shelf (SPEC §17.7): the packaged agents, one JSON
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
