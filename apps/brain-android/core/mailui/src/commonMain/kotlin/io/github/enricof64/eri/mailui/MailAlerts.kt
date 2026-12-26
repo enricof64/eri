@@ -17,6 +17,15 @@ interface MailAlerts {
     val pushStatus: StateFlow<MailAlertStatus>
     fun setPush(on: Boolean)
 
+    /**
+     * The person switched the alert on but the system refused (or had already refused) the notification permission, so the switch stayed
+     * off: the screen says why and offers [openNotificationSettings]. Cleared when the switch goes off or notifications are allowed.
+     */
+    val permissionBlocked: StateFlow<Boolean>
+
+    /** Opens the system page where this app's notifications are allowed. */
+    fun openNotificationSettings()
+
     /** The periodic background check is on. */
     val syncOn: StateFlow<Boolean>
     fun setSync(on: Boolean)

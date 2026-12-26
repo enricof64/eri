@@ -11,6 +11,8 @@
     <string name="alerts_status_no_distributor">Installa un'app UnifiedPush (per esempio ntfy) per ricevere gli avvisi.</string>
     <string name="alerts_status_denied">Le notifiche di ERI Mail sono spente nelle impostazioni di sistema.</string>
     <string name="alerts_status_error">Il server non ha accettato la registrazione. Riprova più tardi.</string>
+    <string name="alerts_blocked">L'interruttore è rimasto spento perché Android non permette a ERI Mail di mostrare notifiche. Per ricevere gli avvisi di posta nuova, apri le impostazioni delle notifiche di ERI Mail e attivale, poi riaccendi questo interruttore.</string>
+    <string name="alerts_blocked_open">Apri le impostazioni delle notifiche</string>
     <string name="alerts_sync">Controlla la posta nuova in background</string>
     <string name="alerts_sync_hint">Circa ogni 30 minuti, solo con la rete e a batteria non scarica, e solo se hai aperto l'app negli ultimi 7 giorni.</string>
     <string name="use_eri_profile">Usa il profilo di ERI Brain</string>
