@@ -5,6 +5,9 @@
     <string name="first_run_subtitle">Connect to your ERI server to read your mail. Your mailboxes stay on your server: this phone never talks to Gmail, Microsoft or any mail provider.</string>
 
     <!-- demo -->
+    <string name="use_eri_profile">Use the ERI Brain profile</string>
+    <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
+    <string name="eri_profile_not_shared">The profile was not shared.</string>
     <string name="demo_try">Try the demo</string>
     <string name="demo_try_hint">No server needed: invented mailboxes you can explore.</string>
     <string name="demo_banner">Demo: invented mail. Nothing here is real and nothing leaves this phone.</string>

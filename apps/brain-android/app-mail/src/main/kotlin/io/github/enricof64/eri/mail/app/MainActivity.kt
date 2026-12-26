@@ -59,6 +59,7 @@ class MainActivity : FragmentActivity() {
             // `adb shell am start -n <id>/.MainActivity --ez demo true`: screenshots and the store review open in the demo.
             // It only picks WHAT the gate shows after the lock; it never touches the lock (the demo is behind it like everything else).
             startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
+            sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
         )
         setContent {
             BrainAppTheme {

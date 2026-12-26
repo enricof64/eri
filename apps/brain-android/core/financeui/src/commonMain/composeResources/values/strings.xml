@@ -5,6 +5,9 @@
     <string name="first_run_subtitle">Connect to your ERI server to see your accounts. Your financial data goes only from your server to this phone.</string>
 
     <!-- demo -->
+    <string name="use_eri_profile">Use the ERI Brain profile</string>
+    <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
+    <string name="eri_profile_not_shared">The profile was not shared.</string>
     <string name="demo_try">Try the demo</string>
     <string name="demo_try_hint">No server needed: invented accounts you can explore.</string>
     <string name="demo_banner">Demo: invented data. Nothing here is real and nothing leaves this phone.</string>
