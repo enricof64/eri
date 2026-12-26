@@ -1,6 +1,6 @@
 # ERI Finance tests on a real Postgres and end to end
 
-Two lanes beyond the unit suite (`integrations/wealthfolio/server/tests`, which answers every `cursor.execute` with a double):
+Two lanes beyond the unit suite (`integrations/portfolio-tracker/server/tests`, which answers every `cursor.execute` with a double):
 
 | Lane | Where | What it proves |
 |---|---|---|

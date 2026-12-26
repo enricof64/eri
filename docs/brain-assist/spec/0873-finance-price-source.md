@@ -6,7 +6,7 @@ prices. §873 binds the instrument to a Wealthfolio **custom provider** on the B
 
 ### 873.1 Contract
 
-- **Providers** (`integrations/wealthfolio/providers/`): `bf-isin` (price as quoted: bonds in % of nominal, funds in currency) and
+- **Providers** (`integrations/portfolio-tracker/providers/`): `bf-isin` (price as quoted: bonds in % of nominal, funds in currency) and
   `bf-isin-frac` (same, `factor 0.01`: a fraction of nominal). `install_providers.py --url ...` creates the missing ones through
   `POST /custom-providers`; dry run by default, `--apply` writes, an existing provider is never overwritten, the password comes from
   `WEALTHFOLIO_PASSWORD(_FILE)`. No personal data in the files.

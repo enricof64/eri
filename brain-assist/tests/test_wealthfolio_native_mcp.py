@@ -25,7 +25,7 @@ from assist.errors import ApiError
 from assist.mcp_client import netguard, openapi, protocol, registry, store, templates
 from assist.tools import ToolContext
 
-FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
+FIN = Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker"
 sys.path.insert(0, str(FIN / "server"))
 from finance_agent.app import lean_openapi  # noqa: E402
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))

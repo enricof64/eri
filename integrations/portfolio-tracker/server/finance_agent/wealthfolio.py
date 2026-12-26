@@ -22,7 +22,7 @@ Endpoints used (all under /api/v1):
   DELETE /market-data/quotes/id/{id}
 Writes (verified on a throwaway 3.13.1, 2026-12-11): the activity import, edit/delete of an activity, a manual quote, and
 binding an asset to a price source (profile PUT, pricing mode, stale-quote delete, sync). The generic `put` / `delete`
-helpers carry the last group; creating the custom providers themselves is NOT done here (integrations/wealthfolio/providers).
+helpers carry the last group; creating the custom providers themselves is NOT done here (integrations/portfolio-tracker/providers).
 Native MCP (SPEC §879): when the instance has a `WfMcp` (the operator's token is bound to THIS Wealthfolio), the WRITES below go
 through Wealthfolio's own `prepare_*` then `commit_*` tools instead of REST: `check_import`/`do_import`, `update_activity`,
 `delete_activity`, `unlink`, `put_manual_quote`, `bind_source`, `set_quote_mode`, `sync_asset`. Every method keeps its REST-shaped

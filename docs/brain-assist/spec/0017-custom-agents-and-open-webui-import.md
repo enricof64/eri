@@ -177,7 +177,7 @@ records it as «recent», and **a draft turn never feeds the end-of-conversation
 builder closes.
 
 **One preset format.** Export and import use exactly the JSON of the packaged agents
-(`integrations/mealie/agent/eri-chef.json`, `integrations/wealthfolio/…`, `integrations/open-wearables/…`,
+(`integrations/mealie/agent/eri-chef.json`, `integrations/portfolio-tracker/…`, `integrations/open-wearables/…`,
 `brain-assist/presets/eri-agenda.json`): `name, emoji, color, description,
 visibility, model, tools, starters, instructions` (+ `knowledge` when set; packaged presets also `lang` and `i18n`, §17.8). Owner, id,
 dates and per-person state are never in it. An import is always **private**; literal

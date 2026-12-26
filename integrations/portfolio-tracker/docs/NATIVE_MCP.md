@@ -39,7 +39,7 @@ token to a file with mode 0600:
 
 ```
 WF_URL=http://wealthfolio:8088 WF_PASSWORD_FILE=~/.wf-password \
-python3 integrations/wealthfolio/scripts/mcp_token.py create --preset read --name eri-finance-read \
+python3 integrations/portfolio-tracker/scripts/mcp_token.py create --preset read --name eri-finance-read \
         --out /path/to/secrets/wf_mcp_read
 ```
 
@@ -90,7 +90,7 @@ expiry (`--expires-days`). Rotate by creating the new token, updating the connec
    `cerca_operazioni`), so it behaves as before. The Agent Studio template path does not do that: use the script there.
    The preset ships every `commit_*` tool as **Ask** (the default); an owner may free the reversible ones per agent under *Tool permissions* (§891), never the preset.
 5. Check it any time (read-only, never calls a tool):
-   `WF_MCP_URL=http://wealthfolio:8088/mcp WF_MCP_TOKEN_FILE=... python3 integrations/wealthfolio/scripts/mcp_conformance.py --expect read`.
+   `WF_MCP_URL=http://wealthfolio:8088/mcp WF_MCP_TOKEN_FILE=... python3 integrations/portfolio-tracker/scripts/mcp_conformance.py --expect read`.
    It fails when a listed tool's `readOnlyHint`/`destructiveHint` differs from the catalogue (ERI's approval policy
    trusts those annotations) or when the token is stronger than `--expect`, and warns about tools it does not know
    (a Wealthfolio update): review them, then add them to `mcp/catalog.json`.

@@ -2,7 +2,7 @@
 
 What a **public integration** (a connection between ERI and a self-hosted product such as Wealthfolio, Nextcloud,
 Mealie or Home Assistant) must ship. SPEC §878, writes SPEC §879. The reference implementation is Wealthfolio:
-[`integrations/wealthfolio/`](../../integrations/wealthfolio/). Read [`tool-servers.md`](tool-servers.md) for the mechanics of
+[`integrations/portfolio-tracker/`](../../integrations/portfolio-tracker/). Read [`tool-servers.md`](tool-servers.md) for the mechanics of
 a tool server and [`connectors.md`](connectors.md) for credentials; this page is the checklist that says what "done" means.
 
 ## The principle

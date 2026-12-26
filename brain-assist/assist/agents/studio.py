@@ -3,7 +3,7 @@
 «help me write it» instructions helper and draft agents for the test chat.
 
 ONE FORMAT. A preset is the JSON of the packaged agents
-(integrations/mealie/agent/eri-chef.json, integrations/wealthfolio/…, brain-assist/presets/…):
+(integrations/mealie/agent/eri-chef.json, integrations/portfolio-tracker/…, brain-assist/presets/…):
 `name, emoji, color, description, visibility, model, tools, starters,
 instructions` (+ `knowledge` when the agent has reference documents). Export
 writes exactly that, import reads exactly that: a packaged agent and an agent

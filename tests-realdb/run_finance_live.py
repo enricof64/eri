@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER = ROOT / "integrations" / "wealthfolio" / "server"
+SERVER = ROOT / "integrations" / "portfolio-tracker" / "server"
 
 
 def main(argv: list[str]) -> int:

@@ -27,8 +27,8 @@ on:
       - eri-brain-api/brain_api/memory_sql.py
       - eri-brain-api/brain_api/store.py
       - shared/rest_auth.py
-      - integrations/wealthfolio/server/finance_agent/**
-      - integrations/wealthfolio/server/tests/**
+      - integrations/portfolio-tracker/server/finance_agent/**
+      - integrations/portfolio-tracker/server/tests/**
       - .github/workflows/realdb.yml
   workflow_dispatch:
   workflow_call:

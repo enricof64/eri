@@ -49,4 +49,4 @@ duplicate that work. Paths are under `integrations/*/server/finance_agent/` unle
 5. **CF14 activity ledger, CF16-CF19 income model**: not started; they are the largest remaining slices (about 130 hours in the plan).
 6. **Alerts are not scheduled by anything in the repository** (`alerts/run` is called by the host).
 7. **Tax packs**: IT has one year, FR two; each pack lists the rules that need a human check. Only an owner with the official sources can extend or confirm them.
-8. **Provider names in a folder name** (`integrations/wealthfolio/server/finance_agent`): a mechanical rename, tracked in `eri-finance-plan.md`.
+8. **Provider names in a folder name** (`integrations/portfolio-tracker/server/finance_agent`): a mechanical rename, tracked in `eri-finance-plan.md`.
