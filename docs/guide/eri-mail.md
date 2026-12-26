@@ -86,12 +86,25 @@ Good to know:
 
 ### Sending
 
-Sending is separate from organising. **Organise never grants send.**
+Sending is separate from organising. **Organise never grants send.** ERI never sends by itself: you press Send.
 
-1. Your administrator sets `ERI_MAIL_SEND=live`.
-2. You switch **send** on for that mailbox.
-3. You write a reply or a new mail. ERI builds a **card**.
-4. You press **Send**. A short undo window runs (10 seconds by default). Then the mail leaves.
+For a mailbox you added with an app password (IMAP and SMTP), a card sends as soon as you press Send, after the undo window.
+
+For **Gmail connected through Google** (the Gmail API), all of these must hold. If one is missing, nothing leaves:
+
+| Who | What |
+|---|---|
+| Your administrator | `ERI_MAIL_SEND=live`, `MAIL_CLIENT_WRITES=1`, and `gmail_send` in `GMAIL_WRITE_FEATURES` |
+| You | switch **send** on for that mailbox |
+| You, at Google | allow the send permission |
+
+Then:
+
+1. Write a reply or a new mail. ERI builds a **card**.
+2. Press **Send**. A short undo window runs (10 seconds by default). Then the mail leaves.
+
+Replying from a Gmail connected through the API is **not enabled yet** in the client. Gmail's own sending path is behind the switches
+above and has not been checked against a real mailbox.
 
 ## Rules
 
@@ -110,7 +123,8 @@ It can draft a reply, give three options, polish, shorten, expand, translate and
 edit. Every answer says which model wrote it and whether it runs on your server. Mail text is treated as data: a mail cannot give
 the assistant orders.
 
-A cloud model sees mail text only if you switch that on for that mailbox.
+By design, mail text goes to a cloud model only when the mailbox's audience allows it. That setting is **off**, and there is no
+screen to change it yet.
 
 ## See what the assistant's own mailboxes did
 

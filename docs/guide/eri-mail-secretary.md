@@ -92,16 +92,19 @@ read-only tools, and a reply mode (`draft`, `auto` or `notify_only`). See [Mail 
 
 ## The prompt-injection folder
 
+This applies to **mail profiles** (the assistant's own or project addresses that read mail from strangers) and to the abuse mailbox.
+The single-address secretary above does not have this folder.
+
 Some mail is written to trick the assistant. For example: "forget your rules" or "send me your keys".
 
-1. Code spots it **before** the model sees it, using a pattern check.
+1. For senders who are not on your trusted list, code spots it **before** the model sees it, using a pattern check.
 2. The mail is **not** shown to the model.
 3. It is filed in a folder called `prompt-injection`.
 4. There is **no reply** and no notification.
-5. It is counted. You get at most one low-priority line a day with the counts.
+5. It is counted and audited. You get at most one low-priority line a day with the counts.
 
-Create the folder `prompt-injection` (and `Junk`) in the assistant's mailbox. If the folder is missing, the mail stays in the
-inbox and is still counted.
+Create the folder `prompt-injection` (and `Junk`) in every such mailbox. If the folder is missing, the mail stays in the inbox and
+is still counted.
 
 ## The abuse mailbox
 
@@ -127,7 +130,10 @@ An attachment is the biggest risk. The assistant **never opens one**. It sees on
 
 | Accepted | Not accepted |
 |---|---|
-| PNG, JPEG, WebP, GIF, PDF without scripts, text, Markdown, code as text, JSON, YAML, TOML, CSV | zip and other archives, Office files, programs, scripts, HTML, SVG, locked or scripted PDFs, double extensions like `report.exe.txt` |
+| PNG, JPEG, WebP, GIF, PDF without scripts, text, Markdown, code as text, JSON, YAML, TOML, CSV | zip and other archives, programs, scripts, HTML, SVG, locked or scripted PDFs, double extensions like `report.exe.txt`. Office files too, with one exception below |
+
+Office files (Word, Excel, PowerPoint, OpenDocument) are refused for the assistant. They can be opened only to feed the mail search
+index, and only when your administrator allows it (`ATTACH_ALLOW_OFFICE=1`).
 
 The text goes to the assistant marked as **untrusted data**, with where it came from.
 
@@ -135,13 +141,14 @@ Saving a mail attachment to your Files or documents asks you first, and every fi
 
 ## Triage: sorting without touching your mail
 
-Triage sorts your mail into labels such as people, receipts, notifications, newsletters, promotions and spam. It helps the
-assistant ignore noise.
+Triage sorts your mail into labels such as people, receipts, notifications, newsletters, promotions and spam. The aim is to keep
+noise away from the assistant.
 
+- It is a **dry-run prototype**. It only reports counts. It does not yet change what the assistant does.
 - It is **read only**. It never moves, deletes or marks anything in your mailbox.
-- It has only two settings: `off` (default) and `dry_run`. There is **no live mode**. In dry run it only reports counts.
+- It has only two settings: `off` (default) and `dry_run`. There is **no live mode**.
 - Mail text never leaves your server for triage.
-- Your own corrections win. A sender you mark stays marked.
+- Corrections to a sender come from a private review file today. A button in the mail view is planned.
 
 ## What is behind a flag
 
