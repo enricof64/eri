@@ -168,3 +168,49 @@ async fn a_stranger_organizer_waits_for_confirmation_and_dry_run_sends_nothing()
     assert_eq!(n(&w, "SELECT count(*) FROM pim.sched_ledger").await, 0);
     w.db.drop().await;
 }
+
+/// The hard rule: import, restore, rebuild, replay and sync move data; an answer that changes on the way (the person's own
+/// `PARTSTAT`) is data too. No path but the person's explicit call produces a `REPLY`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_answer_moved_as_data_sends_no_reply_by_any_path() {
+    use eri_pim_core::mirror;
+    need_pg!();
+    let w = world(Mode::Live).await;
+    let api_dir = std::env::temp_dir().join(format!("eri-pim-rsvp-mirror-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&api_dir);
+    let api = start_full(w.store.clone(), true, Some(api_dir.clone()), 300.0, w.sched.clone()).await;
+    let dav = start_dav_sched(w.store.clone(), 1000, w.sched.clone()).await;
+    let (_, tok) = make_token(&w.store, "alice", "phone").await;
+    let with = |uid: &str, ps: &str| {
+        String::from_utf8(invitation(uid, "org@example.test", "alice@home.example.test"))
+            .unwrap()
+            .replace("PARTSTAT=NEEDS-ACTION", &format!("PARTSTAT={ps}"))
+            .into_bytes()
+    };
+    for i in 0..6 {
+        let uid = format!("mv-{i}");
+        // import (then the same event with the answer changed), the restore origin, and a sync apply
+        w.store.put_object(w.cal, &format!("{uid}.ics"), &with(&uid, "NEEDS-ACTION"), &Cond::default(), "import:test").await.unwrap();
+        w.store.put_object(w.cal, &format!("{uid}.ics"), &with(&uid, "ACCEPTED"), &Cond::default(), "import:test").await.unwrap();
+        w.store.put_object(w.cal, &format!("{uid}.ics"), &with(&uid, "DECLINED"), &Cond::default(), "replay:test").await.unwrap();
+    }
+    w.store.sync_apply_upsert(w.cal, "mv-sync", &with("mv-sync", "ACCEPTED"), "lnk").await.unwrap();
+    // a device that re-uploads the answered events
+    for i in 0..6 {
+        let uid = format!("mv-{i}");
+        let (s, _, _) = raw_http(dav.addr, "PUT", &format!("/dav/calendars/alice/calendar/{uid}.ics"), &[("Authorization".into(), basic_header("alice", &tok))], &with(&uid, "TENTATIVE")).await;
+        assert!([201, 204].contains(&s));
+    }
+    // export, rebuild into an empty database, and the mirror writer
+    let zip = eri_pim_server::admin::export_bytes(&w.store).await.unwrap();
+    let files = mirror::from_zip(&zip).unwrap();
+    let fresh = Db::new(true).await;
+    eri_pim_server::admin::rebuild(&fresh.store(), &files, false, false).await.unwrap();
+    eri_pim_server::mirror_writer::sync_once(&w.store, &api_dir, &api.app.mirror, true).await.unwrap();
+    assert!(w.rec.sent().is_empty(), "the data path sent something");
+    assert_eq!(n(&w, "SELECT count(*) FROM pim.sched_ledger").await, 0);
+    let rebuilt: i64 = fresh.admin.query_one("SELECT count(*) FROM pim.sched_ledger", &[]).await.unwrap().get(0);
+    assert_eq!(rebuilt, 0);
+    fresh.drop().await;
+    w.db.drop().await;
+}
