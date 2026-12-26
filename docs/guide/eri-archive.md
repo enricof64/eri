@@ -1,38 +1,47 @@
-# ERI Archive: your phone's files, and one Downloads folder everywhere
+# ERI Archive: your phone's files, and the Downloads of all your devices
 
 ERI Archive is an Android app that shows **the files on your phone** (internal storage, SD card, USB drive, Download, Pictures)
-and **ERI Files** in the same place, with the same gestures. It also keeps your Download folder, and on a Mac your Downloads and
-Desktop, in step with ERI Files. [ERI Files](eri-files.md) is the app for your server only; ERI Archive adds the phone itself.
+and **ERI Files** in the same place, with the same gestures. It also sends your Download folder (and, on a Mac, your Downloads and
+Desktop) to ERI Files. [ERI Files](eri-files.md) is the app for your server only; ERI Archive adds the phone itself.
 It is Android only and installed with Obtainium, like the other apps ([Obtainium](obtainium.md)).
 
 ## What you see
 
 - **Places**: *This phone*, each SD card or USB drive, *ERI Files* (once you are connected), and a file server or a folder you
   added. Open a place to browse it; sort by name or date; open, share, copy or move.
-- **Connect**: sign in with your ERI profile, or paste an ERI Files token (it starts with `erif_`) and the server address.
+- **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains
   why before it sends you there. If you say no, you can still add folders one by one, and your Download folder cannot be synced.
 - **Nothing leaves the phone by itself.** The only automatic traffic is a sync folder you turned on.
 
-## One Downloads folder
+## Downloads of all your devices
 
-Choose **Sync my Download folder**. The files you download are saved in a folder of your own ERI Files space (by default
-*Da sistemare / Downloads*), and the same folder appears on your Mac. Each person has their own: a couple does not share one
-Downloads folder, only separate shared folders.
+Choose **Sync my Download folder**. Each device **sends** its own downloads to your ERI Files space, into a folder with the
+name of that device (`Downloads/Android`, for example); you can change the device name, and it is a kind of device, not a
+person. Nothing comes back by itself: **this phone keeps only its own downloads**, and deleting a download on the phone never
+deletes the copy on the server. Each person has their own Downloads; a couple does not share one.
 
+- **Downloads of all my devices** shows ONE list. Each row has a **device badge** (*Android*, *Mac*...), the size and the date.
+  Files of your other devices are marked **on the server**: they are not on this phone until you tap one, and then it is fetched
+  and opened. A fetched copy is kept in the app's cache and is never sent back up.
+- **Show hidden files** is off: files whose name starts with a dot stay out of the list until you turn it on.
+- If the server does not answer, the list says so and shows only this phone.
 - It syncs on Wi-Fi by default and again by itself when the network is back. The state is one sentence: *In step*, *Waiting*,
   *Offline, nothing is lost*, *Many files would be deleted: nothing was done, check them first*, *The phone is full*.
 - **Stop syncing this folder** never deletes files, on the phone or on the server.
-- If two devices change the same file, nothing is lost: the older content is kept as a version and a conflicting copy is set
-  aside under another name.
+- For now the background sync needs an ERI Files token pasted on the connection screen: the shared sign-in is too short-lived.
+
+**Not there yet:** a local trash that keeps a deleted download for 30 days is planned and is not in the app today.
 
 ### On the Mac
 
-In the Mac app, *Folders on this Mac* has two buttons. **Use my Downloads folder** keeps `~/Downloads` in step both ways with the
-same ERI Files folder. **Use my Desktop** only **sends** your Desktop up to ERI Files (folder *Mac / Desktop*); nothing is brought back to the Desktop. Nothing deletes or moves a local file. A folder that the Mac's own cloud
-option already keeps, a folder the Mac would not let ERI read, and a folder that overlaps another synced one are refused with
-a sentence.
+In the Mac app, *Folders on this Mac* has two buttons. **Use my Downloads folder** also sends only: your `~/Downloads` is copied
+to your ERI Files space, under *Da sistemare / Downloads*, in a folder named for the Mac. Nothing comes back from other devices
+and deleting a file on the Mac never deletes the copy on the server. **Use my Desktop** sends your Desktop up to ERI Files
+(folder *Mac / Desktop*); nothing is brought back to the Desktop. Nothing deletes or moves a local file. A folder that the Mac's
+own cloud option already keeps, a folder the Mac would not let ERI read, and a folder that overlaps another synced one are
+refused with a sentence.
 
 ## Filed for you
 
