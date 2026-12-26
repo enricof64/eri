@@ -371,7 +371,7 @@ jobs:
           node-version: "22"
       - name: npm ci
         id: deps
-        run: ../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
+        run: ../../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
       - name: Build
