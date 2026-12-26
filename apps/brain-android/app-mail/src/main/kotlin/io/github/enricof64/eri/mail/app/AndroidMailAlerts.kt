@@ -2,7 +2,10 @@
 package io.github.enricof64.eri.mail.app
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.FragmentActivity
 import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.mail.app.push.MailAlertLogic
@@ -32,6 +35,8 @@ class AndroidMailAlerts(
     override val pushOn: StateFlow<Boolean> = _push.asStateFlow()
     private val _status = MutableStateFlow(MailAlertStatus.NONE)
     override val pushStatus: StateFlow<MailAlertStatus> = _status.asStateFlow()
+    private val _blocked = MutableStateFlow(false)
+    override val permissionBlocked: StateFlow<Boolean> = _blocked.asStateFlow()
     private val _sync = MutableStateFlow(prefs.syncOn)
     override val syncOn: StateFlow<Boolean> = _sync.asStateFlow()
 
@@ -46,19 +51,33 @@ class AndroidMailAlerts(
     }
 
     override fun refresh() {
+        if (AppNotifications.canNotify(context)) _blocked.value = false
         MailPushManager.refresh(context)
         recompute()
     }
 
     override fun setPush(on: Boolean) {
-        if (!on) { MailPushManager.disable(context); return }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AppNotifications.hasPermission(context)) askPermission() else enable()
+        if (!on) { _blocked.value = false; MailPushManager.disable(context); return }
+        val sdk13 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        act(MailAlertLogic.switchOn(sdk13, AppNotifications.hasPermission(context), NotificationManagerCompat.from(context).areNotificationsEnabled()))
     }
 
-    /** The answer of the permission prompt. A refusal leaves the alert off (the switch stays where it was). */
-    fun onPermissionResult(granted: Boolean) {
-        if (granted) enable()
+    private fun act(step: MailAlertLogic.SwitchOn) {
+        when (step) {
+            MailAlertLogic.SwitchOn.ASK -> askPermission()
+            MailAlertLogic.SwitchOn.BLOCKED -> _blocked.value = true
+            MailAlertLogic.SwitchOn.ENABLE -> { _blocked.value = false; enable() }
+        }
     }
+
+    override fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { (activity() ?: context).startActivity(intent) }
+    }
+
+    /** The answer of the permission prompt. A refusal leaves the alert off (the switch stays where it was) and the screen says why. */
+    fun onPermissionResult(granted: Boolean) = act(MailAlertLogic.afterAnswer(granted))
 
     private fun enable() {
         activity()?.let { MailPushManager.enable(it) { } }

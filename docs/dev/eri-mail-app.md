@@ -114,6 +114,8 @@ earlier build cannot be told apart: its first sign-out still revokes.
   `MAIL_EVENTS_ENABLED` and `MAIL_NOTIFY_NEW` are on (default off, `docs/operate/mail-client.md`). The text is **a count only**: the phone
   builds «N new mails» itself from the number, so a sender or a subject can never show, and the notification is private on the lock screen.
   Signing out first removes the registration on the server.
+  If the system refuses the notification permission (or it was refused before, or notifications are off for the app), the switch stays off and
+  Settings says why, with a button that opens the app's notification settings; coming back with notifications allowed clears the message.
 - **Periodic check** (on by default, switch in the same section): about every 30 minutes, only on a network and not on a low battery, and
   only while the app was opened in the last 7 days (it stops itself after that and starts again when the app is opened). It asks for one
   number (`GET /v1/mail/inbox/counts`, the unread count), never opens the sealed cache, and announces a rise as a count only when the push

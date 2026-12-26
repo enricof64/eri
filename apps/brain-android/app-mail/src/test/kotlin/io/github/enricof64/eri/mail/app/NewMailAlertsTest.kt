@@ -36,6 +36,20 @@ class NewMailAlertsTest {
         assertEquals(MailAlertStatus.OK, s())
     }
 
+    @Test fun aRefusedNotificationPermissionKeepsTheSwitchOffAndExplains() {
+        val on = MailAlertLogic.SwitchOn.ENABLE; val ask = MailAlertLogic.SwitchOn.ASK; val blocked = MailAlertLogic.SwitchOn.BLOCKED
+        assertEquals(ask, MailAlertLogic.switchOn(sdk13 = true, hasPermission = false, notificationsEnabled = true))
+        assertEquals(ask, MailAlertLogic.switchOn(sdk13 = true, hasPermission = false, notificationsEnabled = false))
+        assertEquals(on, MailAlertLogic.switchOn(sdk13 = true, hasPermission = true, notificationsEnabled = true))
+        // allowed by permission but switched off for the app in the system settings (also the only case before Android 13)
+        assertEquals(blocked, MailAlertLogic.switchOn(sdk13 = true, hasPermission = true, notificationsEnabled = false))
+        assertEquals(blocked, MailAlertLogic.switchOn(sdk13 = false, hasPermission = true, notificationsEnabled = false))
+        assertEquals(on, MailAlertLogic.switchOn(sdk13 = false, hasPermission = true, notificationsEnabled = true))
+        // the prompt's answer; an earlier refusal makes the system answer «denied» at once, which lands here too
+        assertEquals(blocked, MailAlertLogic.afterAnswer(false))
+        assertEquals(on, MailAlertLogic.afterAnswer(true))
+    }
+
     @Test fun theCheckRunsOnlyWhileOnSignedInAndOpenedInTheLastSevenDays() {
         val now = 100 * day
         assertEquals(MailSyncPolicy.Decision.RUN, MailSyncPolicy.decide(true, now - 6 * day, now, true))

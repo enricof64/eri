@@ -13,6 +13,8 @@
     <string name="alerts_status_no_distributor">Install a UnifiedPush app (for example ntfy) to receive alerts.</string>
     <string name="alerts_status_denied">Notifications are off for ERI Mail in the system settings.</string>
     <string name="alerts_status_error">The server did not accept the registration. Try again later.</string>
+    <string name="alerts_blocked">The switch stayed off because Android does not allow ERI Mail to show notifications. To get new-mail alerts, open the notification settings of ERI Mail and turn notifications on, then switch this on again.</string>
+    <string name="alerts_blocked_open">Open notification settings</string>
     <string name="alerts_sync">Check for new mail in the background</string>
     <string name="alerts_sync_hint">About every 30 minutes, only on a network and not on a low battery, and only if you opened the app in the last 7 days.</string>
     <string name="use_eri_profile">Use the ERI Brain profile</string>
