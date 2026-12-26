@@ -53,6 +53,22 @@ address), even when the gateway profile is off. If the default subnet (`172.29.2
   as the run). A container's proxy settings cannot be changed while it runs, so a token cannot be refreshed in place:
   keep the value at least as long as the longest run you allow; each new run already gets a fresh token.
 
+## Sandbox to sandbox
+
+Sandboxes share the `code-sandbox-gw` network, so by default each can reach the ports another one opens (a dev server,
+for example). To stop that without cutting the gateway and the egress proxy off:
+
+1. `scripts/code-sandbox-icc.sh print` shows the firewall rules (nothing is run); `apply` installs them in a chain of
+   their own that `DOCKER-USER` jumps to: the sandbox subnet may reach the gateway and the egress proxy addresses, any
+   other traffic on that bridge is dropped. `remove` takes it back.
+2. Set `CODE_GATEWAY_ICC=false` in `.env` (it sets `com.docker.network.bridge.enable_icc` on the network; the default
+   `true` is Docker's own) and recreate the network: stop the sandboxes, bring the code services down, then up again.
+3. `CODE_ICC_IMAGE=<sandbox image> scripts/code-sandbox-icc.sh check` starts two throwaway containers named
+   `tmp-eri-code-icc-*` and verifies that the gateway and the egress proxy answer and the other container does not.
+   Run it after every change.
+
+Rollback: `CODE_GATEWAY_ICC=true`, recreate the network, `scripts/code-sandbox-icc.sh remove`.
+
 ## Turn it off (rollback)
 
 Set `CODE_GATEWAY=0` (or remove it) and recreate `code-runner`. New sessions use the previous network again. The
