@@ -25,6 +25,8 @@ val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN
  * rule as [phoneApplicationId]/[secondBrainApplicationId], read from `app-messaggi`'s own
  * `build.gradle.kts` default rather than guessed. */
 val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSAGGI_APPLICATION_ID") ?: "io.github.enricof64.eri.messaggi"
+/** ERI Chat's id: the pinned «call the assistant» Favourites row hands the voice call to it. */
+val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
 val phoneAppName = setting("brain.phone.appName", "BRAIN_PHONE_APP_NAME") ?: "ERI Telefono"
 /** Server pre-filled in onboarding; empty = the user types it or scans a QR. */
 val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
@@ -44,14 +46,18 @@ android {
         getByName("debug") {
             buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
             buildConfigField("String", "MESSAGGI_PACKAGE", quoted("$messaggiApplicationId.debug"))
+            buildConfigField("String", "CHAT_PACKAGE", quoted("$chatApplicationId.debug"))
             manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
             manifestPlaceholders["messaggiPackage"] = "$messaggiApplicationId.debug"
+            manifestPlaceholders["chatPackage"] = "$chatApplicationId.debug"
         }
         getByName("release") {
             buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
             buildConfigField("String", "MESSAGGI_PACKAGE", quoted(messaggiApplicationId))
+            buildConfigField("String", "CHAT_PACKAGE", quoted(chatApplicationId))
             manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
             manifestPlaceholders["messaggiPackage"] = messaggiApplicationId
+            manifestPlaceholders["chatPackage"] = chatApplicationId
         }
     }
 
