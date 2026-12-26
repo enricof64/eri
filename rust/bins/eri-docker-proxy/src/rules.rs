@@ -185,6 +185,8 @@ fn container_op_query(method: &str, suffix: &str) -> Option<&'static [&'static s
         ("POST", "/wait") => &["condition"],
         ("POST", "/kill") => &["signal"],
         ("POST", "/resize") => &["h", "w"],
+        ("POST", "/pause") => &[], // the runner freezes a sandbox while it reads its git state
+        ("POST", "/unpause") => &[],
         ("GET", "/json") => &["size"],
         ("GET", "/logs") => &[
             "stdout",
