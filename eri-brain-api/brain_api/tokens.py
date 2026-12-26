@@ -10,6 +10,7 @@ import secrets
 import time
 import spaces as _spaces_api
 from brain_core.auth import tokens as _tokens
+from brain_core.auth import token_policy as _policy
 from brain_core.auth import admin_gate as _admin_gate
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.scopes import ownership as _own
@@ -397,6 +398,14 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor), request:
     if req.idle_days is not None and not 0 <= req.idle_days <= TOKEN_MAX_DAYS:
         raise HTTPException(422, f"idle_days must be between 0 (no idle timeout) and {TOKEN_MAX_DAYS}",
                             headers={"X-Error-Code": "token.idle_invalid"})
+    if _policy.strict() and not act.is_admin:
+        # TOKEN_POLICY_STRICT: only an administrator may mint a token that never expires or never idles out
+        if not req.expires_days or req.expires_days <= 0:
+            raise HTTPException(422, "only an administrator can create a token that never expires: choose expires_days (1 or more)",
+                                headers={"X-Error-Code": "token.never_expires_admin_only"})
+        if req.idle_days is not None and req.idle_days <= 0:
+            raise HTTPException(422, "only an administrator can create a token without an idle timeout",
+                                headers={"X-Error-Code": "token.no_idle_admin_only"})
     problem = widening_reauth_problem(act, {k.lower(): v for k, v in (request.headers.items() if request else [])}, scope) \
         if reauth_mode() != "off" else None
     if problem:
@@ -552,6 +561,36 @@ def list_mcp_tokens(act = Depends(any_actor)):
          **({"idle_days": r[11]} if len(r) > 11 and r[11] else {}),
          **({"first_used_at": r[12].isoformat()} if len(r) > 12 and r[12] else {})}
         for r in rows], "actor": _actor_dict(act)}
+
+def _policy_rows(cur) -> list:
+    """Every token row as a dict, newest schema first. No hash, no prefix: this feeds a report."""
+    cols = ["name", "user_scope", "created_by", "created_at", "last_used_at", "expires_at"]
+    for extra in (["idle_days"], []):
+        try:
+            cur.execute("SELECT " + ", ".join(cols + extra) + " FROM mcp_tokens ORDER BY created_at")
+            break
+        except Exception:
+            cur.connection.rollback()
+            if not extra:
+                raise
+    return [dict(zip(cols + extra, r)) for r in cur.fetchall()]
+
+
+@router.get("/v1/mcp-tokens/policy-report")
+def token_policy_report(act = Depends(any_actor)):
+    """Dry run of TOKEN_POLICY_STRICT: which tokens it would refuse and which carry a risky setting, by NAME with their last use.
+    Administrator (or the service credential) only; read-only; never a hash, a prefix or a value."""
+    if not (act.is_admin or act.via == "service-token"):
+        raise HTTPException(403, "administrator only", headers={"X-Error-Code": "token.not_admin"})
+    _ensure_mcp_tokens_table()
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            rows = _policy_rows(cur)
+    finally:
+        conn.close()
+    return _policy.report(rows, registry())
+
 
 @router.get("/v1/mcp-tokens/owned/{user_id}")
 def owned_mcp_tokens(user_id: str, act = Depends(any_actor)):
