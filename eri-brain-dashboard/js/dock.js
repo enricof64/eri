@@ -28,11 +28,18 @@
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { escHtml, icon, orb, setEriMode, eriMode } from './ui.js';
 import { t, lang as UI_LANG } from './i18n.js';
-import { assistantName, isolateName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
+import { assistantName, onAssistantName, isolateName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 
 // The system prompt names the assistant with the name decided by the server (assistant.js).
 let NAME = DEFAULT_ASSISTANT_NAME;
 let SYSTEM = dockSystemPrompt(NAME, UI_LANG);
+// a rename (here or on another device) changes who the dock speaks as, without a reload
+onAssistantName(name => {
+  NAME = name;
+  SYSTEM = dockSystemPrompt(name, UI_LANG);
+  const b = document.getElementById('dock-name');
+  if (b) b.textContent = isolateName(name);
+});
 
 // Three generic triggers. The spec wants them generated from context
 // (`/v1/today` + insights): insights are an endpoint that doesn't exist yet
