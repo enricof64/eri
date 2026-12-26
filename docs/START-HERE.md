@@ -14,6 +14,12 @@ published image. This page tells you which ones matter for what you want to do.
 | **Understand** how it fits together | [Architecture](ARCHITECTURE.md) | [Architecture FAQ](ARCHITECTURE-FAQ.md), [the full stack](how-it-works/full-stack.md), [SPEC](brain-assist/SPEC.md), [ADRs](adr/) |
 | **Contribute** code or docs | [CONTRIBUTING](../CONTRIBUTING.md) | [AGENTS.md](../AGENTS.md) (repo map, checks, hard rules), [Developer guides](dev/README.md), [Good first issues](dev/good-first-issues.md) |
 
+**Products, status and how to switch them on:** the table "The products" in the [README](../README.md#the-products).
+Per-product guides: [Files](guide/eri-files.md), [Share](guide/eri-share.md), [Archive](guide/eri-archive.md),
+[Search](guide/eri-search.md), [Finance: Budget and cash](guide/finance-budget.md), [Mail](operate/mail-client.md),
+[Hermes as memory](install/hermes-memory-layer.md). Each person names their own assistant (`Your name is X`);
+ERI is the platform name ([ADR 15](adr/0015-per-person-assistant-name.md)).
+
 All documentation by topic: [docs/README.md](README.md).
 
 ## 2. The three classes
@@ -33,12 +39,12 @@ ERI is built in three classes, and the install grows with them ([Modular install
 | Core memory | [`eri-brain-api`](../eri-brain-api/), [`eri-rag-api`](../eri-rag-api/), [`eri-mcp`](../eri-mcp/) + [`eri-brain-mcp`](../eri-brain-mcp/), [`eri-core`](../eri-core/), [`eri-brain-dashboard`](../eri-brain-dashboard/), library [`packages/brain_core`](../packages/brain_core/), [`shared`](../shared/) | `eri-authz`, `eri-pg`, `eri-config`, `eri-obs` | ERI Brain, the web UI | `docker-compose.yml` (+ `core`, `memory`, `core-mcp`, `mcp-split` overlays) |
 | Documents | [`eri-brain-ingest`](../eri-brain-ingest/) | | | profile `documents` |
 | Assistant | [`brain-assist`](../brain-assist/) | | ERI Chat, desktop, `eri` CLI | `docker-compose.yml` |
-| Files | `packages/brain_core/files` | `eri-files-*`, `eri-sync-*`, `bins/eri-files-server` | Files apps (Android, iOS, desktop) | image `eri-files` |
-| Share | | `eri-share-core`, `bins/eri-share` | | image `eri-share` |
-| Search | | `bins/eri-search` | | |
-| Mail | [`attachment-gate`](../attachment-gate/), [`attachment-sandbox`](../attachment-sandbox/), [`attachment-clamav`](../attachment-clamav/) | `eri-mail-core`, `eri-mail-send`, `eri-imip-bridge`, `bins/eri-mail` | ERI Mail (Android) | profiles `attachments`, `attachments-image` |
+| Files | `packages/brain_core/files` | `eri-files-*`, `eri-sync-*`, `bins/eri-files-server` | Files apps (Android, iOS), ERI Archive (Android), Mac folder sync | image `eri-files` |
+| Share | | `eri-share-core`, `bins/eri-share` | web link page, ERI Files apps | image `eri-share`; off until `ERI_FILES_PUBLIC_LINKS=1` ([operate](operate/eri-share.md)) |
+| Search | | `bins/eri-search` | | profile `search-gateway` ([operate](operate/eri-search.md)) |
+| Mail | [`attachment-gate`](../attachment-gate/), [`attachment-sandbox`](../attachment-sandbox/), [`attachment-clamav`](../attachment-clamav/) | `eri-mail-core`, `eri-mail-send`, `eri-imip-bridge`, `bins/eri-mail` | ERI Mail (Android) | profiles `attachments`, `attachments-image`, `mail-core`, `mail-worker` |
 | Contacts and calendar | [`vdirsyncer`](../vdirsyncer/), vendored DAV server in [`third-party/`](../third-party/) | `eri-pim-*`, `bins/eri-pim` | ERI Task | `docker-compose.contacts.yml` |
-| Finance | finance agent in [`integrations/`](../integrations/), [`tax-packs`](../tax-packs/) | `eri-finance-engine`, `eri-finance-match` | Finance (Android, iOS) | profile `finance` |
+| Finance | finance agent in [`integrations/`](../integrations/), [`tax-packs`](../tax-packs/) | `eri-finance-engine`, `eri-finance-match` | Finance (Android, iOS) | profiles `finance`, `finance-engine` |
 | Messages | [`wa-bridge`](../wa-bridge/) (Go), [`matrix-login-proxy`](../matrix-login-proxy/) | `eri-wa-outbound` | ERI Message (Android) | `docker-compose.matrix.yml`, profile `whatsapp` |
 | ERI Code | `code-runner`, `code-sandbox`, `code-docker-proxy`, `code-gateway`, `code-hostd`, [`codegraph`](../codegraph/), [`docs-index`](../docs-index/), [`eri-coding-mcp`](../eri-coding-mcp/), [`apps/eri-cli`](../apps/eri-cli/) | `bins/eri-docker-proxy` | `eri` CLI | `docker-compose.code.yml` |
 | Browser | [`browser-agent`](../browser-agent/) | | | `docker-compose.browser-crawler.yml`, profile `browser` |

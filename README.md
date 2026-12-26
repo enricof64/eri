@@ -23,7 +23,8 @@ ERI is a self-hosted personal agent built on a portable memory: chat, agents, vo
 on the web, Android, iOS and desktop, over a memory layer that gathers your files, scans, photos, calendar,
 notes, contacts and mail into one place any [MCP](https://modelcontextprotocol.io/) client can question.
 Everything stays on your machine, you pick the model (any OpenAI-compatible endpoint, local or cloud), and
-each person gets an assistant that only touches *their* accounts. It is built for a person or household that
+each person gets an assistant that only touches *their* accounts, and names it as they like (*ERI* is the name
+of the platform; the assistant's name is each person's choice, [ADR 15](docs/adr/0015-per-person-assistant-name.md)). It is built for a person or household that
 already self-hosts a few things.
 
 **New here? [Start here](docs/START-HERE.md)**: where to begin as a user, an admin or a contributor, and which
@@ -60,6 +61,33 @@ image). This is the short version:
 > sessions) with a token from the dashboard ([how](docs/guide/authentication.md#connecting-an-ai-client)); Hermes has a
 > native provider ([Hermes as a memory layer](docs/install/hermes-memory-layer.md)); the assistant is also an
 > OpenAI-compatible API (`/v1/chat/completions`).
+
+## The products
+
+ERI is one server with optional modules. Labels are honest: **Stable** = used daily; **Beta** = works, thin real-world
+testing; **Behind a flag** = built, off until you switch it on; **Early** = a slice exists, not a finished product.
+
+| Product | What it is | Status | Docs | Enable |
+|---|---|---|---|---|
+| **ERI Brain** | The memory: memories, journal, documents, MCP, dashboard | **Stable** | [Features](docs/guide/features.md) | core, `--profile memory` |
+| **ERI Chat** | The assistant: chat, voice, agents, approvals. Each person names their own (`Your name is X`) | **Stable** | [ERI Chat](docs/guide/eri-chat.md) | `--profile essential` (default) |
+| **ERI Note, Task** | Small notes and tasks apps on the same server (Android, iOS) | Beta | [Apps](apps/README.md) | install the app |
+| **ERI Files** | Your own drive: spaces, versions, trash, sync clients, Mac folder sync | Beta, runs next to your current file server | [Guide](docs/guide/eri-files.md), [server](docs/dev/eri-files.md) | operator, [migration](docs/operate/files-migration.md) |
+| **ERI Share** | Link for people with no account: password, expiry, lockout, virus scan, public gateway | Behind a flag | [Guide](docs/guide/eri-share.md), [operate](docs/operate/eri-share.md) | `ERI_FILES_PUBLIC_LINKS=1` + gateway |
+| **ERI Archive** | Android file manager: phone files, ERI Files, Downloads of all your devices | Early, Android only | [Guide](docs/guide/eri-archive.md) | install the app |
+| **ERI Mail** | Mail client over any mailbox; a secretary answers strangers; owner intake; abuse flow; Rust core | Beta, read-only first, all off by default, not checked on a real mailbox | [Client](docs/operate/mail-client.md), [intake](docs/operate/mail-intake.md), [Rust core](docs/dev/eri-mail.md) | per mailbox; core: profile `mail-core` |
+| **ERI Finance** | Budget and cash (envelopes, free margin, cash-flow, activity), bank Connections through a licensed aggregator, own store and ledger | Experimental. Native mode behind a flag | [Budget and cash](docs/guide/finance-budget.md), [native](docs/operate/finance-native.md), [Connections](docs/dev/eri-finance-connections.md) | profile `finance`, `FINANCE_NATIVE_ENABLED=1` |
+| **ERI Search** | Web search gateway: provider chain, daily and monthly caps, cache | Optional, off until a provider is set | [Guide](docs/guide/eri-search.md), [operate](docs/operate/eri-search.md) | profile `search-gateway` |
+| **ERI Code** | Sandboxed coding sessions, egress gateway, approval policy | Experimental | [Gateway](docs/operate/code-gateway.md), [ADR 4](docs/adr/0004-eri-code-read-only-auto-approval.md) | `docker-compose.code.yml`, profile `code-gateway` |
+| **ERI Messaggi** | Messaging on your own Matrix server, with bridges | Early, Android | [Apps](docs/guide/modules/android-apps.md), [WhatsApp](docs/guide/modules/whatsapp.md) | `docker-compose.matrix.yml` |
+| **Contacts and calendar (PIM)** | Native CardDAV/CalDAV store | Early: schema flag off, no import, no deploy | [Design](docs/dev/eri-pim.md) | not yet |
+| **Hermes as memory layer** | Use ERI as the memory of an existing Hermes agent | Beta | [Guide](docs/install/hermes-memory-layer.md) | `--profile memory` |
+| **Voice** | Speech in and out; custom wake word made from the assistant's name; per-person voice profile (Android) | Beta | [Wake word](docs/dev/wake-word-name.md), [profile](docs/dev/voice-profile.md) | profile `voice` |
+
+Security in one line each ([SECURITY.md](SECURITY.md), [Privacy and security](docs/privacy-and-security.md)): text from
+strangers in a tracker is quarantined until you approve it; mail and web text is classified for prompt injection and treated
+as data; ERI Code full access goes out only through an allow-list gateway; anything that writes or sends waits for your
+approval; a privacy guard checks what is published ([guard](docs/dev/privacy-guard.md)).
 
 <p align="center">
   <img src="docs/assets/live-brain.webp" width="720" alt="The Live Brain View: memories lighting up on the graph while the assistant answers (synthetic demo data)">
@@ -170,12 +198,13 @@ You do not need all of them. ERI is one server with a few small clients: start w
 |---|---|---|
 | **Core** | **ERI Chat**, **ERI Brain**, the web UI (and its desktop wrapper) | Chat is the assistant you talk to every day. Brain is the hub app: it holds your server profile and the other apps can reuse it ("Use the ERI Brain profile", confirmed each time) instead of pairing again; it also has the Today view and the side-key assistant. Every app can also pair and run on its own. |
 | **Light companions** (optional) | **ERI Note**, **ERI Task** | Small dedicated clients on the same server (notes in ERI's own store or in Nextcloud Notes, tasks on any CalDAV server), so the chat app stays lean. Each one works alone. |
+| **Server-side add-ons** (optional) | **ERI Files**, **ERI Mail**, **ERI Finance**, **ERI Archive** | Android apps for the add-ons above (Files and Finance also on iOS), released like the others as dev pre-releases; each needs the matching module on your server. |
 | **Personal extras** (optional) | **ERI Message**, **ERI Telefono** | Android only, and not part of the base stack. Message is a client for your own Matrix server (you need one); Telefono is a secondary dialer with a call plan and a Brain card for the contact. |
 
 | Platform | State |
 |---|---|
 | Android (every app) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
-| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing, built and signed in CI (upload only on an explicit request, [CI policy](docs/dev/ci-policy.md)); not on the App Store and not yet a daily driver |
+| iOS (Brain, Chat, Note, Task; Files and Finance projects exist) | Internal TestFlight testing, built and signed in CI (upload only on an explicit request, [CI policy](docs/dev/ci-policy.md)); not on the App Store and not yet a daily driver |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |
