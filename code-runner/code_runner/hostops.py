@@ -753,7 +753,12 @@ def _write_preview(p: str, content: str) -> Tuple[str, Optional[str]]:
         sp, rp = _write_target(p)
     except (HostPathError, OSError) as e:
         return f"{p}\n({e})", None
-    head = sp + (f"\n-> {rp}" if rp != sp else "")
+    head = f"TARGET: {rp}" + (f"\n(asked for {sp})" if rp != sp else "")
+    from . import protectedwrite
+    prot = protectedwrite.write_reason(sp, rp)
+    # the card leads with WHERE the write lands, in capitals, and says so when the place is protected
+    if prot:
+        head += f"\nPROTECTED FILE: {prot}. Approve only if you meant to change exactly this file."
     new_lines = content.splitlines()
     bad = deny_reason(sp) or deny_reason(rp)
     if bad:
@@ -798,8 +803,14 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
                     # Insert after the first line (the file path)
                     if len(lines) > 0:
                         args = "\n".join([lines[0], "(a backup .bak-<date> is made first)"] + lines[1:])
-        return {"reason": f"write a file on the server: {_clip1(p, REASON_CHARS - 30)}",
-                "args": args, "target": target}
+        prot = ""
+        if target:
+            from . import protectedwrite
+            prot = protectedwrite.write_reason(p, target)
+        title = f"write a file on the server: {_clip1(p, REASON_CHARS - 30)}"
+        if prot:
+            title = f"write a PROTECTED file on the server: {_clip1(target or p, REASON_CHARS - 40)}"
+        return {"reason": title, "args": args, "target": target, "protected": prot}
     if op == "exec":
         cmd = str(req.get("command") or "").strip()
         # Check for forbidden commands: return error without reason for fail-closed behavior

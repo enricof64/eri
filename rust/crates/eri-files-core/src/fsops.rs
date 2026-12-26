@@ -125,6 +125,100 @@ fn is_unsupported(e: Errno) -> bool {
         || e == Errno::PERM
 }
 
+/// The directory that holds `path` (every component but the last) opened under `root` without following a link, and the last
+/// component. A path that is not under `root`, or has a component that is not a plain name, is refused.
+fn parent_beneath(
+    root: &Path,
+    path: &Path,
+) -> io::Result<(std::os::fd::OwnedFd, std::ffi::OsString)> {
+    use rustix::fs::{Mode, OFlags, openat};
+    let rest = path
+        .strip_prefix(root)
+        .map_err(|_| io::Error::other("path outside the root"))?;
+    let mut names = Vec::new();
+    for c in rest.components() {
+        match c {
+            std::path::Component::Normal(n) => names.push(n.to_owned()),
+            _ => return Err(io::Error::other("bad path component")),
+        }
+    }
+    let Some(last) = names.pop() else {
+        return Err(io::Error::other("empty path"));
+    };
+    let mut cur: std::os::fd::OwnedFd = rustix::fs::open(
+        root,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    for n in &names {
+        cur = openat(
+            &cur,
+            n.as_os_str(),
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+    }
+    Ok((cur, last))
+}
+
+/// The directory that holds `path` and its name: opened one component at a time under `root` when there is one, or as it is (a path of
+/// the server's own, like its staging and trash folders).
+fn parent_of(
+    root: Option<&Path>,
+    path: &Path,
+) -> io::Result<(std::os::fd::OwnedFd, std::ffi::OsString)> {
+    use rustix::fs::{Mode, OFlags};
+    match root {
+        Some(r) => parent_beneath(r, path),
+        None => {
+            let name = path
+                .file_name()
+                .ok_or_else(|| io::Error::other("bad path"))?
+                .to_owned();
+            let dir = path.parent().ok_or_else(|| io::Error::other("bad path"))?;
+            let fd = rustix::fs::open(
+                dir,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?;
+            Ok((fd, name))
+        }
+    }
+}
+
+/// `rename` from `from` to `to`. A side that has a root (the user's tree) has its directories opened one by one with `O_NOFOLLOW`: a link
+/// planted in the tree (a directory replaced by a link to somewhere else) makes the rename fail instead of landing outside. A side
+/// without one is a path of the server's own. `noreplace`: never replace an existing target (`EEXIST`).
+pub fn rename_beneath(
+    from_root: Option<&Path>,
+    from: &Path,
+    to_root: Option<&Path>,
+    to: &Path,
+    noreplace: bool,
+) -> io::Result<()> {
+    let (fd, fname) = parent_of(from_root, from)?;
+    let (td, tname) = parent_of(to_root, to)?;
+    let flags = if noreplace {
+        RenameFlags::NOREPLACE
+    } else {
+        RenameFlags::empty()
+    };
+    renameat_with(&fd, fname.as_os_str(), &td, tname.as_os_str(), flags).map_err(io::Error::from)
+}
+
+/// `rename_noreplace` where both ends are under `root`, without following a link on the way.
+pub fn rename_noreplace_beneath(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
+    rename_beneath(Some(root), from, Some(root), to, true)
+}
+
+/// Make ONE directory `path` under `root` (its parent must exist; no link on the way is followed) and make the entry durable.
+pub fn mkdir_beneath(root: &Path, path: &Path) -> io::Result<()> {
+    use rustix::fs::{Mode, mkdirat};
+    let (fd, name) = parent_beneath(root, path)?;
+    mkdirat(&fd, name.as_os_str(), Mode::from_raw_mode(0o777)).map_err(io::Error::from)?;
+    File::from(fd).sync_all()
+}
+
 /// rename that never replaces an existing target (`EEXIST` instead).
 pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(io::Error::from)
@@ -142,23 +236,33 @@ pub fn sync_file(p: &Path) -> io::Result<()> {
 
 /// `create_dir_all` for `dir` below `root` where every directory entry it adds is made durable:
 /// each new directory is created, then its PARENT is fsynced (the parent holds the new entry).
-/// `root` itself must exist. A `dir` outside `root` is an error.
+/// `root` itself must exist. A `dir` outside `root` is an error. Every directory is made and entered with `mkdirat` /
+/// `openat(O_NOFOLLOW)` from the one before, so a link planted on the way is refused instead of followed.
 pub fn create_dir_all_durable(root: &Path, dir: &Path) -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, mkdirat, openat};
     let rel = dir
         .strip_prefix(root)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "directory outside its root"))?;
-    let mut cur = root.to_path_buf();
+    let mut cur: std::os::fd::OwnedFd = rustix::fs::open(
+        root,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
     for c in rel.components() {
-        cur.push(c);
-        match std::fs::create_dir(&cur) {
-            Ok(()) => {
-                if let Some(parent) = cur.parent() {
-                    fsync_dir(parent)?;
-                }
-            }
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
+        let std::path::Component::Normal(n) = c else {
+            return Err(io::Error::other("bad path component"));
+        };
+        match mkdirat(&cur, n, Mode::from_raw_mode(0o777)) {
+            Ok(()) => File::from(cur.try_clone()?).sync_all()?,
+            Err(Errno::EXIST) => {}
+            Err(e) => return Err(e.into()),
         }
+        cur = openat(
+            &cur,
+            n,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
     }
     Ok(())
 }
@@ -312,5 +416,65 @@ mod tests {
         assert_eq!(std::fs::read(&t).unwrap(), b"hello");
         assert!(rename_noreplace(&s, &t).is_err());
         assert!(space(&d).unwrap().0 > 0);
+    }
+
+    #[test]
+    fn the_write_side_refuses_a_link_planted_on_the_way() {
+        let d = crate::testutil::tmpdir("fsops-write");
+        let root = d.join("root");
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::create_dir_all(d.join("outside")).unwrap();
+        std::fs::write(root.join("a/b/f.txt"), b"in").unwrap();
+        // the ordinary cases still work: mkdir, nested durable mkdir, a rename without and with replacing
+        mkdir_beneath(&root, &root.join("a/new")).unwrap();
+        assert!(
+            mkdir_beneath(&root, &root.join("a/new")).is_err(),
+            "it exists"
+        );
+        create_dir_all_durable(&root, &root.join("a/x/y/z")).unwrap();
+        create_dir_all_durable(&root, &root.join("a/x/y/z")).unwrap();
+        rename_noreplace_beneath(&root, &root.join("a/b/f.txt"), &root.join("a/x/f.txt")).unwrap();
+        std::fs::write(root.join("a/g.txt"), b"g").unwrap();
+        let e = rename_noreplace_beneath(&root, &root.join("a/g.txt"), &root.join("a/x/f.txt"))
+            .unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        rename_beneath(
+            Some(&root),
+            &root.join("a/g.txt"),
+            Some(&root),
+            &root.join("a/x/f.txt"),
+            false,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(root.join("a/x/f.txt")).unwrap(), b"g");
+        // a directory of the tree replaced by a link to somewhere else: nothing is made, moved or created through it
+        std::fs::remove_dir_all(root.join("a/x")).unwrap();
+        std::os::unix::fs::symlink(d.join("outside"), root.join("a/x")).unwrap();
+        std::fs::write(root.join("a/h.txt"), b"h").unwrap();
+        assert!(
+            rename_noreplace_beneath(&root, &root.join("a/h.txt"), &root.join("a/x/h.txt"))
+                .is_err()
+        );
+        assert!(
+            rename_noreplace_beneath(&root, &root.join("a/x/h.txt"), &root.join("a/h2.txt"))
+                .is_err()
+        );
+        assert!(mkdir_beneath(&root, &root.join("a/x/sub")).is_err());
+        assert!(create_dir_all_durable(&root, &root.join("a/x/p/q")).is_err());
+        assert_eq!(
+            std::fs::read_dir(d.join("outside")).unwrap().count(),
+            0,
+            "nothing landed outside"
+        );
+        assert!(root.join("a/h.txt").exists());
+        // outside the root, and `..`
+        assert!(
+            rename_noreplace_beneath(&root, &root.join("a/h.txt"), &d.join("outside/h.txt"))
+                .is_err()
+        );
+        assert!(
+            rename_noreplace_beneath(&root, &root.join("a/h.txt"), &root.join("a/../h.txt"))
+                .is_err()
+        );
     }
 }

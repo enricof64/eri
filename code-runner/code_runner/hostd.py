@@ -45,7 +45,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from . import fullauto, hostops, readonly
+from . import fullauto, hostops, protectedwrite, readonly
 
 SOCKET = os.environ.get("CODE_HOSTD_SOCKET", "/run/code-hostd/hostd.sock")
 MAX_REQUEST = 16 * 1024 * 1024      # a host_write's content travels in the request
@@ -294,6 +294,10 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
                 cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+                pw = protectedwrite.write_reason(str(req.get("path") or ""), str(req.get("_approved_target") or ""),
+                                                 real=lambda p: hostops._resolve(p, strict=False), protected=protected)
+                if pw and cat == asklist.HOST_WRITE:
+                    cat, why = asklist.HOST_PROTECTED_WRITE, f"a protected file: {pw}"
                 if not (adm or approval.startswith("policy-admin:")):
                     root = str(req.get("_own_root") or "")
                     cat = allowlist.member_write_category(

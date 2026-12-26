@@ -150,7 +150,7 @@ async def _propose(ctx: ToolContext, a: Dict[str, Any]) -> str:
             return f"Not done: ERI Files answered {e.code}."
         if full is None or full.get("is_dir"):
             return "Not done: that file is not there (or it is a folder)."
-        item = SRC.item_from_files(full, sp, full.get("doc") or {}, source="inbox")
+        item = SRC.item_from_files(full, sp, full.get("doc") or {}, source="inbox", nobrain=full.get("nobrain") is True)
     else:
         return "Not done: say which file: a mail attachment {mail} or a file in Files {file}."
     store = C.CardStore(log=R._log())

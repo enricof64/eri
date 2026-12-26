@@ -38,8 +38,8 @@ deletes the copy on the server. Each person has their own Downloads; a couple do
 
 In the Mac app, *Folders on this Mac* has two buttons. **Use my Downloads folder** also sends only: your `~/Downloads` is copied
 to your ERI Files space, under *Da sistemare / Downloads*, in a folder named for the Mac. Nothing comes back from other devices
-and deleting a file on the Mac never deletes the copy on the server. **Use my Desktop** sends your Desktop up to ERI Files
-(folder *Mac / Desktop*); nothing is brought back to the Desktop. Nothing deletes or moves a local file. A folder that the Mac's
+and deleting a file on the Mac deletes the copy on the server too (it stays in the server's trash for 30 days). **Use my Desktop** sends your Desktop up to ERI Files
+(folder *Mac / Desktop*); nothing is brought back to the Desktop. Nothing on the Mac is deleted or moved because of the server. A folder that the Mac's
 own cloud option already keeps, a folder the Mac would not let ERI read, and a folder that overlaps another synced one are
 refused with a sentence.
 
