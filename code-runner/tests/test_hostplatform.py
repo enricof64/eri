@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Host platform profiles (ERI_HOST_PLATFORM, eri-pi/core/policy/platforms.json).
+"""Host platform profiles (ERI_HOST_PLATFORM, apps/eri-cli/core/policy/platforms.json).
 
 The `unraid` profile is the reference installation: its effective rules must
 be EXACTLY the rules that were hard-coded before the split (#378), so the
@@ -13,7 +13,7 @@ import pytest
 
 from code_runner import hostplatform, readonly
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "platforms.json"
+DATA_FILE = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "platforms.json"
 
 # The rules as they were hard-coded before #378 (hostops.DENY_TREES,
 # readonly.BROAD_ROOTS_RX, config.FORBIDDEN_ROOTS, the /mnt/*/ share views).

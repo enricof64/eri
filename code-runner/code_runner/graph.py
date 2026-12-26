@@ -2,7 +2,7 @@
 """Code graph and coding journal for the sandbox (SPEC §28.4).
 
 The sandbox has no network except the LLM egress, so its `graph_*` and
-`coding_sessions` tools (registered by `eri-pi/core/src/runner/gate.ts`) travel back to
+`coding_sessions` tools (registered by `apps/eri-cli/core/src/runner/gate.ts`) travel back to
 the runner over the RPC extension-UI sub-protocol (`ctx.ui.input("eri.graph",
 <json>)`, like the `eri.host` tools of §27) and the RUNNER calls the
 eri-coding MCP (`CODE_GRAPH_MCP_URL`, bearer from `CODE_GRAPH_MCP_TOKEN_FILE`:

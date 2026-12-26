@@ -274,14 +274,14 @@ def plan_decide(tool: str, args: Dict[str, Any], change: str) -> Tuple[bool, str
 
 def _prompts_dir() -> str:
     """The mode prompts live in the layer shared with the `eri` CLI
-    (`eri-pi/core/prompts`, ADR 0006). The image copies them next to this
+    (`apps/eri-cli/core/prompts`, ADR 0006). The image copies them next to this
     module; a checkout of the repository reads them in place."""
     here = os.path.dirname(os.path.abspath(__file__))
     for d in (os.environ.get("CODE_PROMPTS_DIR", ""), os.path.join(here, "prompts"),
-              os.path.join(os.path.dirname(os.path.dirname(here)), "eri-pi", "core", "prompts")):
+              os.path.join(os.path.dirname(os.path.dirname(here)), "apps", "eri-cli", "core", "prompts")):
         if d and os.path.isdir(d):
             return d
-    raise FileNotFoundError("ERI Code mode prompts not found (eri-pi/core/prompts)")
+    raise FileNotFoundError("ERI Code mode prompts not found (apps/eri-cli/core/prompts)")
 
 
 _PROMPTS_DIR = _prompts_dir()

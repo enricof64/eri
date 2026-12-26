@@ -2,7 +2,7 @@
 """Host platform profile (ERI_HOST_PLATFORM) for the bind-mount checks.
 
 Same data and semantics as code-runner's `code_runner/hostplatform.py`: the one
-file `eri-pi/core/policy/platforms.json`; forbidden paths = `core` + the
+file `apps/eri-cli/core/policy/platforms.json`; forbidden paths = `core` + the
 selected profile; unset → the file's default (`generic`); an unknown value →
 `strict` (core + every profile: never fewer forbidden paths); file missing or
 unreadable → RuntimeError at import, so the proxy does not start.
@@ -24,7 +24,7 @@ STRICT = "strict"
 def load_data() -> dict:
     here = Path(__file__).resolve().parent
     cands = [Path(os.environ["ERI_PLATFORMS_FILE"])] if os.environ.get("ERI_PLATFORMS_FILE") else []
-    cands += [here / "platforms.json", here.parents[1] / "eri-pi" / "core" / "policy" / "platforms.json"]
+    cands += [here / "platforms.json", here.parents[1] / "apps" / "eri-cli" / "core" / "policy" / "platforms.json"]
     for p in cands:
         if p.is_file():
             try:

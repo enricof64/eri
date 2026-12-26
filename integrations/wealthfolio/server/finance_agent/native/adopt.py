@@ -64,6 +64,9 @@ async def adopt_with_ledger(store: NativeStore, provider: BankFeedProvider, ledg
     if not sid or not who:
         raise AdoptionError("session_not_found", "a person and a session id are needed")
     clock = clock or (lambda: datetime.now(timezone.utc))
+    from .revoke import is_revoked
+    if await is_revoked(ledger, sid):                  # ended from ERI on purpose (`revoke.py`): never taken back by accident
+        raise AdoptionError("session_revoked", "this session was revoked from ERI and cannot be adopted again")
     for c in await store.connections():
         if c.id == sid:
             if c.person.lower() != who:

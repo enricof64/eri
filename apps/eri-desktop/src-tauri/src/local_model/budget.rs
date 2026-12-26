@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Spending caps shared with QuERI (SPEC §789.7): the same file `eri budget` reads and writes, `eri-budget.json` in the agent directory
-//! (`ERI_CODING_AGENT_DIR`, else `~/.eri/agent`), format in `eri-pi/cli/src/budget.ts`. The window shows and edits the same numbers.
+//! (`ERI_CODING_AGENT_DIR`, else `~/.eri/agent`), format in `apps/eri-cli/cli/src/budget.ts`. The window shows and edits the same numbers.
 //!
 //! `{ "version": 1, "per_conversation_usd": 2, "per_month_usd": 20, "providers": { "openrouter": { "per_month_usd": 50 } } }`
 //! A cap of 0 is the person turning it off. A missing or damaged file means the defaults, never «no caps».
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn the_file_is_the_one_qur_i_writes() {
-        // the exact shape of `eri budget set --provider openrouter --per-month 35` (eri-pi/cli/test/budget.test.ts)
+        // the exact shape of `eri budget set --provider openrouter --per-month 35` (apps/eri-cli/cli/test/budget.test.ts)
         let b = parse(&json!({"version":1,"per_conversation_usd":2,"per_month_usd":20,"providers":{"openrouter":{"per_month_usd":35}}}));
         assert_eq!(caps_for(&b, "openrouter"), (2.0, 35.0));
         let j = serde_json::to_value(&b).unwrap();

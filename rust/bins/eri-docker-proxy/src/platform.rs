@@ -2,7 +2,7 @@
 //! Host platform profile (ERI_HOST_PLATFORM) for the bind-mount checks.
 //!
 //! Same data and semantics as `docker_proxy/hostplatform.py` and code-runner:
-//! the one file `eri-pi/core/policy/platforms.json`; forbidden paths are
+//! the one file `apps/eri-cli/core/policy/platforms.json`; forbidden paths are
 //! `core` plus the selected profile; unset means the file's `default`
 //! (`generic`); an unknown value means `strict` (core and every profile:
 //! never fewer forbidden paths). The file is compiled into the binary (the Python image copies it
@@ -15,8 +15,8 @@ use crate::pyjson::{self, Value};
 pub const ENV: &str = "ERI_HOST_PLATFORM";
 pub const STRICT: &str = "strict";
 
-/// eri-pi/core/policy/platforms.json at build time.
-pub static BUILTIN: &str = include_str!("../../../../eri-pi/core/policy/platforms.json");
+/// apps/eri-cli/core/policy/platforms.json at build time.
+pub static BUILTIN: &str = include_str!("../../../../apps/eri-cli/core/policy/platforms.json");
 
 /// The parsed profiles file.
 pub fn load(override_file: Option<&str>) -> Result<Value, String> {

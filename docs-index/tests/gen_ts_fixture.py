@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Writes the small pack the TypeScript tests read (eri-pi/core/test/fixtures/docs-pack). Run by hand when the format changes:
+"""Writes the small pack the TypeScript tests read (apps/eri-cli/core/test/fixtures/docs-pack). Run by hand when the format changes:
 
-    python tests/gen_ts_fixture.py ../eri-pi/core/test/fixtures/docs-pack
+    python tests/gen_ts_fixture.py ../apps/eri-cli/core/test/fixtures/docs-pack
 
 Three shards: `ours` (docs, Apache-2.0), `so-hot` (Q&A, CC BY-SA 4.0 and 3.0) and `swiftui-xcode` (local_only). Vectors come
 from the trigram embedder of conftest.py, which the TypeScript test re-implements: same text, same vector, same ranking.

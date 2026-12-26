@@ -10,7 +10,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/enricof64/eri.git",
-    "directory": "eri-pi/core"
+    "directory": "apps/eri-cli/core"
   },
   "engines": {
     "node": ">=22.19.0"

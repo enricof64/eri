@@ -39,7 +39,7 @@ const stage = mkdtempSync(join(tmpdir(), "eri-pack-"));
 try {
   cpSync(join(root, "cli/dist"), join(stage, "dist"), { recursive: true });
   cpSync(join(root, "cli/README.md"), join(stage, "README.md"));
-  cpSync(join(root, "../LICENSE"), join(stage, "LICENSE"));
+  cpSync(join(root, "../../LICENSE"), join(stage, "LICENSE"));
   // the licence texts of what eri is built on (MIT asks for them to travel with the copies): `eri about --license`
   cpSync(join(root, "cli/third-party"), join(stage, "third-party"), { recursive: true });
   const bundled = join(stage, "node_modules", "@enricof64", "eri-pi");
@@ -51,7 +51,7 @@ try {
   cpSync(join(root, "core/agents"), join(bundled, "agents"), { recursive: true });
   cpSync(join(root, "core/templates"), join(bundled, "templates"), { recursive: true });
   // The advisor (SPEC §193, §480): the same vendored pi-advisor ERI Code loads, with its MIT licence
-  const advisorSrc = join(root, "../code-sandbox/pi-advisor");
+  const advisorSrc = join(root, "../../code-sandbox/pi-advisor");
   if (!existsSync(join(advisorSrc, "index.ts"))) throw new Error("code-sandbox/pi-advisor missing");
   cpSync(advisorSrc, join(bundled, "advisor"), { recursive: true, filter: (p) => !/(^|\/)tests(\/|$)/.test(p) });
   // No peerDependencies on the bundled copy: npm counts a bundled package's

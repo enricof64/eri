@@ -3,6 +3,7 @@
 - Status: **accepted** (2026-10-20; plan approved by the owner with all ten
   recommendations)
 - Contract: SPEC §93 (the `eri` CLI)
+- Note (2026-12-26): the `eri-pi/` directory is now `apps/eri-cli/`; the npm package names are unchanged. Paths below are as decided.
 
 ## Context
 

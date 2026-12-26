@@ -195,7 +195,7 @@ FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clea
 def working_note() -> str:
     """SPEC §152.2: the working principles (think first, simplest change,
     surgical edits, verify before done), shared with the `eri` CLI in
-    eri-pi/core/prompts/working.md."""
+    apps/eri-cli/core/prompts/working.md."""
     from . import modes
     return modes.prompt("working")
 
@@ -316,7 +316,7 @@ class Engine:
 
 
 # SPEC §141: Pi is given the backend's context minus a safety margin (the same
-# rule as eri-pi/core/src/context.ts `effectiveWindow`, ERI_CONTEXT_MARGIN there):
+# rule as apps/eri-cli/core/src/context.ts `effectiveWindow`, ERI_CONTEXT_MARGIN there):
 # the server counts tokens with the real tokenizer, Pi estimates what came after
 # the last answer, and with `--parallel N --kv-unified` the other slots share it.
 DEFAULT_CONTEXT_MARGIN = 0.15
@@ -397,7 +397,7 @@ def condense_reserve(window: int, condense_at: Optional[float], default: int = 1
 
 
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
-# layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
+# layer (apps/eri-cli/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
 # SPEC §193: the advisor tool (vendored pi-advisor): its TOOL only when the session has it on; the extension itself
 # is always loaded (SPEC §203: the crash offer)

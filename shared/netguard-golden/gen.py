@@ -15,7 +15,7 @@ where the decision is written down as data, and EVERY copy runs it as a test:
              shim assist.mcp_client.netguard, same module)        brain-assist/tests/test_netguard_golden.py
   browser    browser-agent/browser_agent/netpolicy.py             browser-agent/tests/test_netguard_golden.py
   mail       packages/brain_core/mail_check.py (pin, policy)      packages/brain_core/test_netguard_golden.py
-  eripi      eri-pi/core/src/netguard.ts (+ web.ts checkUrl)      eri-pi/core/test/netguard-golden.test.ts
+  eripi      apps/eri-cli/core/src/netguard.ts (+ web.ts checkUrl)      apps/eri-cli/core/test/netguard-golden.test.ts
   download   code-runner/code_runner/netguard.py (public_url)     code-runner/tests/test_netguard_golden.py
   rust       rust/crates/eri-netguard (profiles outbound,         cargo test -p eri-netguard
              browser, mail)
@@ -517,7 +517,7 @@ def ev_eripi(cases):
         "else{const res=async(h)=>{if(h in r.dns)return r.dns[h];throw new Error('no such host');};"
         "v=(await checkUrl(r.input,res))===null?'allow':'block';}out[r.i]=v;}"
         "console.log(JSON.stringify(out));"
-    ) % (json.dumps(str(ROOT / "eri-pi/core/src/netguard.ts")), json.dumps(str(ROOT / "eri-pi/core/src/web.ts")))
+    ) % (json.dumps(str(ROOT / "apps/eri-cli/core/src/netguard.ts")), json.dumps(str(ROOT / "apps/eri-cli/core/src/web.ts")))
     r = subprocess.run(["node", "--input-type=module", "-e", js, json.dumps(rows)], capture_output=True, text=True)
     if r.returncode:
         sys.exit("node failed: " + r.stderr[-2000:])

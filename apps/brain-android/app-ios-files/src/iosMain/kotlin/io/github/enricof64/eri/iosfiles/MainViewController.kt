@@ -79,7 +79,7 @@ fun MainViewController(): UIViewController {
     /** Sign out (App Review 5.1.1(v)): the server is asked to revoke THIS device's token (best effort, 5 s), the cached listing is dropped, the profile and its token leave the Keychain. The files on the server are not touched. */
     suspend fun signOut(p: Profile) {
         val token = runCatching { profiles.token(p.id) }.getOrNull()
-        if (!token.isNullOrBlank()) runCatching { withTimeoutOrNull(5_000) { repository.authApi().logout(p.serverUrl, token) } }
+        if (!token.isNullOrBlank() && !p.shared) runCatching { withTimeoutOrNull(5_000) { repository.authApi().logout(p.serverUrl, token) } }
         sessions.remove(p.id)
         runCatching { SqlFilesCache(db).clear() }
         profiles.remove(p.id)

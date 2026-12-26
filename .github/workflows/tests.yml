@@ -363,7 +363,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: eri-pi
+        working-directory: apps/eri-cli
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -371,7 +371,7 @@ jobs:
           node-version: "22"
       - name: npm ci
         id: deps
-        run: ../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
+        run: ../../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
       - name: Build
@@ -386,7 +386,7 @@ jobs:
           {
             echo "## eri-pi red"
             echo
-            echo "Locally, from \`eri-pi/\`: \`npm ci && npm run lint && npm test\`."
+            echo "Locally, from \`apps/eri-cli/\`: \`npm ci && npm run lint && npm test\`."
             echo "A snapshot changed on purpose: \`UPDATE_SNAPSHOTS=1 npm test\`"
             echo "and commit \`*/test/__snapshots__\`."
           } >> "$GITHUB_STEP_SUMMARY"

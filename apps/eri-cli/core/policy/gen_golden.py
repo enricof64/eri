@@ -4,11 +4,11 @@
 
 Each line is one tool call and the decision of code-runner's `policy.py`
 for the sandbox (workspace /work, the agent dir of the sandbox). The same
-vectors are run by `eri-pi/core/test/policy.test.ts` (the TypeScript port)
+vectors are run by `apps/eri-cli/core/test/policy.test.ts` (the TypeScript port)
 and by `code-runner/tests/test_policy_golden.py`: a rule changed on one
 side and not on the other fails both.
 
-    PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_golden.py > eri-pi/core/policy/golden.jsonl
+    PYTHONPATH=code-runner python3 apps/eri-cli/core/policy/gen_golden.py > apps/eri-cli/core/policy/golden.jsonl
 
 Run it after a deliberate change of policy.py, then make the TypeScript
 port pass again.

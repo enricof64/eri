@@ -47,7 +47,6 @@
       ],
       "paths": [
         "docs/install/*",
-        "eri-pi/core/policy/platforms.json",
         "apps/eri-cli/core/policy/platforms.json",
         "code-runner/code_runner/hostplatform.py",
         "code-docker-proxy/docker_proxy/*"

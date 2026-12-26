@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The TS port (eri-pi/core/src/toolfix.ts) and `assist.toolcall_text.extract` share the vectors in
-`eri-pi/core/policy/toolcall_golden.jsonl`: this test keeps the Python side on them."""
+"""The TS port (apps/eri-cli/core/src/toolfix.ts) and `assist.toolcall_text.extract` share the vectors in
+`apps/eri-cli/core/policy/toolcall_golden.jsonl`: this test keeps the Python side on them."""
 import json
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import pytest
 
 from assist.toolcall_text import extract
 
-GOLDEN = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "toolcall_golden.jsonl"
+GOLDEN = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "toolcall_golden.jsonl"
 VECTORS = [json.loads(line) for line in GOLDEN.read_text().splitlines() if line.strip()]
 
 

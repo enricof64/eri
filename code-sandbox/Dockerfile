@@ -48,12 +48,12 @@ COPY code-sandbox/requirements.lock /opt/eri/requirements.lock
 # pip cache in a BuildKit cache mount (kept by the builder, not in the image):
 # when the lock changes only the changed wheels are downloaded again.
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r /opt/eri/requirements.lock
-# The ERI layer on Pi shared with the eri CLI (eri-pi/core, ADR 0006), from
+# The ERI layer on Pi shared with the eri CLI (apps/eri-cli/core, ADR 0006), from
 # the same commit: Pi loads its runner entry (the policy gate, host and graph
 # tools) with `-e /opt/eri/eri-pi/src/runner/gate.ts` (jiti, no build step).
-COPY eri-pi/core/package.json /opt/eri/eri-pi/package.json
-COPY eri-pi/core/src /opt/eri/eri-pi/src
-COPY eri-pi/core/policy/platforms.json /opt/eri/eri-pi/policy/platforms.json
+COPY apps/eri-cli/core/package.json /opt/eri/eri-pi/package.json
+COPY apps/eri-cli/core/src /opt/eri/eri-pi/src
+COPY apps/eri-cli/core/policy/platforms.json /opt/eri/eri-pi/policy/platforms.json
 # The advisor tool of Pi (vendored pi-advisor, MIT): loaded with `-e` in every run; its tool is allowlisted only when the
 # session's person turned the advisor on (SPEC §193), otherwise it only offers it after repeated failures (SPEC §203); jiti, no build step.
 COPY code-sandbox/pi-advisor /opt/eri/pi-advisor

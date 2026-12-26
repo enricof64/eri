@@ -97,13 +97,13 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
     private val _state = MutableStateFlow(OnboardingUi())
     val state: StateFlow<OnboardingUi> = _state.asStateFlow()
 
-    fun connect(name: String, server: String, token: String) {
+    fun connect(name: String, server: String, token: String, shared: Boolean = false) {
         if (token.isBlank()) { _state.update { it.copy(error = resolveString(Res.string.onboarding_err_paste_token)) }; return }
         _state.value = OnboardingUi(verifying = true)
         viewModelScope.launch {
             try {
                 val me = repository.verify(server, token)
-                repository.addProfile(name, server, token, me)
+                repository.addProfile(name, server, token, me, shared)
                 _state.value = OnboardingUi(verified = me, done = true)
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage(), canSaveAnyway = !e.isAuth)
@@ -234,10 +234,10 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
         }
     }
 
-    fun saveAnyway(name: String, server: String, token: String) {
+    fun saveAnyway(name: String, server: String, token: String, shared: Boolean = false) {
         viewModelScope.launch {
             try {
-                repository.addProfile(name, server, token, null)
+                repository.addProfile(name, server, token, null, shared)
                 _state.value = OnboardingUi(done = true)
             } catch (e: IllegalArgumentException) {
                 _state.value = OnboardingUi(error = badUrl(server))
