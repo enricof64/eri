@@ -47,6 +47,8 @@ go in the issue or the pull request.
 
 ## 1. Add offline tests for the map tile proxy (`maptiles.py`)
 
+> **Done.** `brain-assist/tests/test_map_artifact.py` already covers the range check, the missing `MAP_TILES_URL`, the upstream pass-through and the 204 case through the route. Only the upstream error branches (502) are not pinned; take those if you want this one.
+
 - **Suggested labels:** `good first issue`, `brain-assist`, `easy`
 - **Ask:** brain-assist reviewers
 
@@ -64,6 +66,8 @@ go in the issue or the pull request.
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 2. Add offline tests for `doc_files.py` (document file URLs)
+
+> **Done.** `brain-assist/tests/test_pdf_pages.py` already covers `file_url` through the document route. Direct tests of `servable` and `has_pages` and of the fetch errors are still open.
 
 - **Suggested labels:** `good first issue`, `brain-assist`, `easy`
 - **Ask:** brain-assist reviewers
@@ -392,6 +396,8 @@ go in the issue or the pull request.
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 19. Settings smoke: add a fixture for the flag-gated "spaces" section
+
+> **Done.** The fixture serves `/v1/spaces` with spaces enabled and the smoke test now opens the `spazi` section in fixture mode (live mode still skips it: a real install may have spaces off). Pick another job.
 
 - **Suggested labels:** `good first issue`, `web`, `medium`
 - **Ask:** dashboard reviewers
