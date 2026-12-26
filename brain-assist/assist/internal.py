@@ -221,6 +221,16 @@ def _err(status: int, msg: str, **extra) -> JSONResponse:
     return JSONResponse({"error": msg, **extra}, status_code=status)
 
 
+# A title a script hard-coded with the bare platform name (or left blank) is no title: the notification then
+# carries the receiver's own assistant name, so a rename shows in scripts nobody edits (host cron, n8n, diun).
+_UNSET_TITLES = {"", "eri"}
+
+
+def _title_or_speaker(raw: Any, person: str) -> str:
+    t = " ".join(str(raw or "").split())
+    return t[:120] if t.casefold() not in _UNSET_TITLES else speaker_name(person)
+
+
 @router.post("/push/{route}")
 async def push_compat(route: str, request: Request):
     cfg = routes().get(route)
@@ -289,7 +299,7 @@ async def push_compat(route: str, request: Request):
     category = payload.get("category") if payload.get("category") in notify.CATEGORIES \
         and payload.get("category") != "approval" else cfg.get("category", "job")
     res = await notify.notify(cfg["user"], {
-        "title": str(payload.get("title") or title or cfg.get("title") or speaker_name(cfg["user"]))[:120],
+        "title": _title_or_speaker(payload.get("title") or title or cfg.get("title"), cfg["user"]),
         "body": message, "deep_link": payload.get("deep_link") or cfg.get("deep_link"),
         "priority_hint": payload.get("priority_hint") or payload.get("priority") or cfg.get("priority_hint")},
         channel=cfg.get("channel"), category=category, source=f"push:{route}")
@@ -328,7 +338,7 @@ async def notify_person(request: Request):
     link = str(body.get("deep_link") or "")
     if link and not link.startswith("/"):
         link = ""                                   # relative dashboard links only
-    res = await notify.notify(uid, {"title": str(body.get("title") or speaker_name(uid))[:120], "body": text[:1000],
+    res = await notify.notify(uid, {"title": _title_or_speaker(body.get("title"), uid), "body": text[:1000],
                                     "deep_link": link or None}, category="alert", source="internal:notify")
     out = {"status": "delivered" if res.delivered else "undelivered", "delivered": res.delivered_count}
     return JSONResponse(out, status_code=200 if res.delivered else 502)
