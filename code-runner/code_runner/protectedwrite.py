@@ -62,7 +62,7 @@ PROJECT_TREES = ("/mnt/cache/projects", "/mnt/user/projects", "/mnt/disk", "/hom
 _COMPOSE_RX = re.compile(r"^(docker-)?compose([.\-_][a-z0-9_.\-]+)?\.ya?ml$", re.I)
 _CODE_EXT = (".py", ".md", ".js", ".ts", ".tsx", ".jsx", ".kt", ".kts", ".java", ".rs", ".go", ".swift", ".sh", ".txt", ".rst",
              ".html", ".css", ".json", ".yaml", ".yml", ".toml", ".c", ".h", ".cpp", ".rb", ".php", ".sql", ".lock", ".tpl")
-_INVISIBLE = re.compile(r"[​-‏‪-‮⁠-⁤⁦-⁩﻿­᠎\x00-\x1f\x7f-\x9f]")
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u180e\x00-\x1f\x7f-\x9f]")
 
 
 def fold(s: str) -> str:

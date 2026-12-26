@@ -49,7 +49,7 @@ def test_ordinary_project_files_are_not_protected(p):
 
 @pytest.mark.parametrize("p", [
     "/srv/a/../../root/.ssh/authorized_keys", "/ROOT/.SSH/Authorized_Keys", "/Root/.BashRC", "/root/./.ssh//authorized_keys",
-    "/root/.ssh​/authorized_keys", "/root/.s‮sh/x", "/root/．ssh/x", "/root/.­bashrc", "/etc/CRON.D/x",
+    "/root/.ssh\u200b/authorized_keys", "/root/.s\u202esh/x", "/root/．ssh/x", "/root/.\u00adbashrc", "/etc/CRON.D/x",
     "/x/.GIT/HOOKS/pre-push", "/root/.ssh /x", "/root/.ssh./x", "/data/Approval_Policy.JSON",
 ])
 def test_path_tricks_do_not_hide_a_protected_file(p):
