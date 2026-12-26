@@ -8,6 +8,7 @@ Short pages for people who use ERI. One task per page. Start here.
 |---|---|
 | [Using ERI](using-eri.md) | first steps |
 | [ERI Chat](eri-chat.md) | talk to the assistant |
+| [The assistant and its name](assistant-name.md) | choose its name, and set a wake word |
 | [ERI Files](eri-files.md) | your own cloud drive: spaces, sync, trash, sharing |
 | [ERI Files: the filing assistant](eri-files-filing.md) | documents filed for you, with undo |
 | [ERI Share](eri-share.md) | send a file to someone outside ERI with a link, a password and an end date |
