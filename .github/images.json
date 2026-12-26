@@ -17,6 +17,7 @@
   {"name": "code-docker-proxy", "percorsi": ["code-docker-proxy/Dockerfile", "code-docker-proxy/docker_proxy", "apps/eri-cli/core/policy/platforms.json"]},
   {"name": "eri-share",         "dockerfile": "rust/bins/eri-share/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-share/tests"]},
   {"name": "eri-search",        "dockerfile": "rust/bins/eri-search/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-search/tests"]},
+  {"name": "eri-pim",           "dockerfile": "rust/bins/eri-pim/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-pim/tests", ":(exclude)rust/bins/eri-pim-sync-run/tests", ":(exclude)rust/crates/eri-pim-core/tests", ":(exclude)rust/crates/eri-pim-import/tests", ":(exclude)rust/crates/eri-pim-sync/tests", ":(exclude)rust/crates/eri-pim-sched/tests", ":(exclude)rust/crates/eri-pim-dates/tests"]},
   {"name": "eri-docker-proxy",  "dockerfile": "rust/bins/eri-docker-proxy/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-docker-proxy/tests", ":(exclude)rust/bins/eri-docker-proxy/tools", "apps/eri-cli/core/policy/platforms.json"]},
   {"name": "eri-files",         "dockerfile": "rust/bins/eri-files-server/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-files-server/tests"]},
   {"name": "eri-mail",          "dockerfile": "rust/bins/eri-mail/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-mail/tests", ":(exclude)rust/crates/eri-mail-core/tests", ":(exclude)rust/crates/eri-mail-send/tests"]},

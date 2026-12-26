@@ -132,7 +132,7 @@ sealed interface OidcCallback {
 object Oidc {
     const val REDIRECT_BASE = "eri://oauth/callback/"
     const val PENDING_TTL_MS = 10 * 60 * 1000L
-    val APPS = setOf("brain", "chat", "notes", "tasks", "finance")
+    val APPS = setOf("brain", "chat", "notes", "tasks", "finance", "mail")
 
     /** `eri://oauth/callback/<app>`: one per app, so two ERI apps never take each other's redirect. */
     fun redirectUri(app: String): String {

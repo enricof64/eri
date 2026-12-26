@@ -19,7 +19,7 @@ and [`docs/deploy/reverse-proxy.md`](../../deploy/reverse-proxy.md).
 The phone apps and `eri login` can sign in at the provider themselves (ADR 0007, `docs/deploy/oidc.md` §8).
 
 1. At the provider, create a **public** client (no secret): authorization code with PKCE S256 and the device
-   code grant. Redirect URIs: `eri://oauth/callback/brain`, `.../chat`, `.../notes`, `.../tasks`. Scopes:
+   code grant. Redirect URIs: `eri://oauth/callback/brain`, `.../chat`, `.../notes`, `.../tasks`, `.../finance`, `.../mail`. Scopes:
    `openid profile email`.
 2. On the server, set `ERI_APP_OIDC_CLIENT_ID`. The issuer is `OIDC_ISSUER_URL` in `.env` (the compose file passes
    it on as `ERI_APP_OIDC_ISSUER`). The name shown on the button is `ERI_APP_OIDC_NAME` (default «Pocket ID»).

@@ -83,3 +83,41 @@ def test_session_is_not_kept(client, fake, monkeypatch):
     before = len(locked_ask.orchestrator.SESSIONS)
     client.post("/v1/app/locked-ask", json={"question": "ciao"}, headers=_tok(fake))
     assert len(locked_ask.orchestrator.SESSIONS) == before
+
+
+def test_general_requires_auth(client):
+    assert client.post("/v1/app/locked-general", json={"question": "who won?"}).status_code == 401
+
+
+def test_general_is_closed_read_only_and_uses_the_locked_prompt(client, fake, monkeypatch):
+    seen = {}
+
+    async def fake_start_turn(p, sess, text, *a, **k):
+        seen["k"] = k
+        return _Res("Parigi.")
+    monkeypatch.setattr(locked_ask.orchestrator, "start_turn", fake_start_turn)
+    r = client.post("/v1/app/locked-general", json={"question": "capitale della Francia?", "categories": ["personal"]},
+                    headers=_tok(fake))
+    assert r.json() == {"answer": "Parigi.", "needs_unlock": False}
+    k = seen["k"]
+    # the caller cannot widen the set: the body has no categories and the server fixes low_risk
+    assert tuple(k["allowed_tools"]) == locked_ask.CATEGORY_TOOLS["low_risk"]
+    assert "ask_brain" not in k["allowed_tools"]
+    assert k["prompt_variant"] == "locked"
+    assert k["device_allowed"] == () and k["channel"] == {"eval": True}
+
+
+def test_general_marker_means_unlock(client, fake, monkeypatch):
+    async def fake_start_turn(p, sess, text, *a, **k):
+        return _Res("[[NEEDS_UNLOCK]]")
+    monkeypatch.setattr(locked_ask.orchestrator, "start_turn", fake_start_turn)
+    r = client.post("/v1/app/locked-general", json={"question": "cosa ho in agenda"}, headers=_tok(fake))
+    assert r.json() == {"answer": "", "needs_unlock": True}
+
+
+def test_locked_prompt_is_registered_and_has_no_owner_slot():
+    from assist import prompt
+    assert "locked" in prompt.VARIANTS
+    text = prompt.LOCKED.format(assistant="Nova")
+    assert "Nova" in text and locked_ask.NEEDS_UNLOCK in text
+    assert "{owner}" not in prompt.LOCKED and "user_id" not in prompt.LOCKED

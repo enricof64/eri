@@ -140,4 +140,19 @@
     <string name="agenda_reminders_title">Agenda reminders</string>
     <string name="agenda_reminders_blurb">ERI Brain notifies you %1$d minutes before an event in your calendars (this phone only). It looks again each time you open the app.</string>
     <string name="agenda_reminders_denied">Notifications are off for ERI Brain. Allow them in Settings.</string>
+    <!-- Offline pocket pack (SPEC 898): the staleness banner and the status row in Settings -->
+    <string name="offline_age_now">a moment</string>
+    <string name="offline_age_minutes">%1$d min</string>
+    <string name="offline_age_hours">%1$d h</string>
+    <string name="offline_age_days">%1$d d</string>
+    <string name="offline_banner">Offline: showing the copy saved on this phone, updated %1$s ago.</string>
+    <string name="offline_banner_old">Offline: this saved copy is old (%1$s). Calendar, tasks and memories may have changed.</string>
+    <string name="offline_status_title">Offline data</string>
+    <string name="offline_status_never">Not downloaded yet.</string>
+    <string name="offline_status_updating">Updating…</string>
+    <string name="offline_status_updated">Updated %1$s ago.</string>
+    <string name="offline_status_failed_unreachable">The server is not reachable. The saved copy stays available.</string>
+    <string name="offline_status_failed_other">The update did not work. The saved copy stays available.</string>
+    <string name="offline_status_truncated">The copy is limited: the oldest memories were left out.</string>
+    <string name="offline_status_update">Update now</string>
 </resources>
