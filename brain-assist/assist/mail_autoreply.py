@@ -268,7 +268,7 @@ def _persona(owner_name: str, assistant: str = "ERI") -> str:
     return prompt.secretary_persona(owner_name, "e-mail address", assistant, tools=False)     # no tools in mail: the CODE records the message
 
 
-def _fallback(name: str, lang: Any = "it") -> str:
+def _fallback(name: str, lang: Any) -> str:
     """The canned receipt, in the sender's language (`it`, `fr`, `en`; a bool is the old «is it French» flag)."""
     lang = "fr" if lang is True else ("it" if lang is False else lang)
     if lang == "fr":
