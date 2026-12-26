@@ -824,6 +824,15 @@ async fn offer_answer(app: Arc<App>, pr: Arc<Principal>, id: i64, accept: bool) 
     let st = app.store.clone();
     let who = pr.subject.clone();
     let not_found = || err(StatusCode::NOT_FOUND, "not_found", "no such invitation");
+    // accepting writes a grant: a read-only credential (a read-only device or session) may look at an offer, never take it
+    if accept && !pr.can_write(&who) {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "a read-only credential cannot accept a share",
+        ));
+    }
+    let auth = app.auth.clone();
     let o = blk(move || {
         let Some(o) = st.offer(id).map_err(|e| from_core(e, &st))? else {
             return Ok(None);
@@ -835,7 +844,10 @@ async fn offer_answer(app: Arc<App>, pr: Arc<Principal>, id: i64, accept: bool) 
             if o.item_uid.is_some() && !st.folder_sharing() {
                 return Ok(None);
             }
-            st.accept_offer(id, &who).map_err(|e| from_core(e, &st))
+            st.accept_offer_with(id, &who, &|o, sp| {
+                auth.may_manage_scope(&o.invited_by, &sp.scope)
+            })
+            .map_err(|e| from_core(e, &st))
         } else {
             Ok(st
                 .decline_offer(id, &who)

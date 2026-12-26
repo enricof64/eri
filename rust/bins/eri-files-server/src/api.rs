@@ -475,13 +475,21 @@ async fn devices_list(State(app): A, axum::Extension(pr): Pr) -> R {
     let out: Vec<Value> = v
         .into_iter()
         .filter(|d| pr.admin || d.owner == pr.subject)
-        .map(|d| json!({"id": d.id, "name": d.name, "scope": d.scope, "owner": d.owner, "readonly": d.readonly, "created": d.created, "last_used": d.last_used, "revoked": d.revoked}))
+        .map(|d| json!({"id": d.id, "name": d.name, "scope": d.scope, "owner": d.owner, "readonly": d.readonly, "created": d.created, "last_used": d.last_used, "expires": d.expires, "revoked": d.revoked}))
         .collect();
     Ok(Json(json!({ "devices": out })).into_response())
 }
 
 /// A device token is shown once.
 async fn devices_new(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
+    // a short-lived session must not turn itself into a credential that outlives it: minting a device needs an explicit step-up claim
+    if pr.devices_blocked {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "this session may not create a device (it needs a step-up)",
+        ));
+    }
     let Some(name) = clean_name(&b["name"]).filter(|n| !n.is_empty()) else {
         return Err(err(
             StatusCode::BAD_REQUEST,

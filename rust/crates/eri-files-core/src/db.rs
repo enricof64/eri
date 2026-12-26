@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -106,6 +106,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (7, MIGRATE_V7),
     (8, MIGRATE_V8),
     (9, MIGRATE_V9),
+    (10, MIGRATE_V10),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -245,6 +246,17 @@ CREATE TABLE share_invite(
   answered INTEGER);
 CREATE INDEX share_invite_member ON share_invite(member, status);
 CREATE UNIQUE INDEX share_invite_open ON share_invite(space, COALESCE(item_uid, x''), member) WHERE status='pending';
+";
+
+/// v10 (device expiry): a device credential stops working at `expires` (unix seconds; NULL = never, only for a row an older build wrote and
+/// this one has not seen). Additive, one-way like v6..v9. Existing devices get the default lifetime counted from their creation (1 year,
+/// 30 days for scope `all`), but never LESS than 30 days from the moment of the migration: the migration itself must not lock anybody out
+/// (an old `all` device is already past its 30 days). `Store::devices_expiring` is the report of what runs out soon.
+const MIGRATE_V10: &str = "
+ALTER TABLE device ADD COLUMN expires INTEGER;
+UPDATE device SET expires = max(
+  created + CASE WHEN ('+'||scope||'+') LIKE '%+all+%' THEN 2592000 ELSE 31536000 END,
+  CAST(strftime('%s','now') AS INTEGER) + 2592000);
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
@@ -389,7 +401,7 @@ mod tests {
             "ALTER TABLE folder_member DROP COLUMN admin;
              DROP TABLE share_audit;
              DROP TABLE share_link;
-             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly;
+             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires;
              INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
              UPDATE meta SET v='6' WHERE k='schema_version';",
         )
@@ -464,7 +476,7 @@ mod tests {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
         c.execute_batch(
-            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly;
+            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires;
              INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice+family',x'01',1),('b','bob',x'02',1),('c','all',x'03',1);
              UPDATE meta SET v='8' WHERE k='schema_version';",
         )
@@ -485,5 +497,34 @@ mod tests {
         // one open offer per (space, folder, person)
         assert!(c.execute("INSERT INTO share_invite(space,member,role,invited_by,created,expires) VALUES(1,'bob','write','alice',1,2)", []).is_err());
         assert!(c.execute("INSERT INTO share_invite(space,item_uid,member,role,invited_by,created,expires) VALUES(1,x'05','bob','write','alice',1,2)", []).is_ok());
+    }
+
+    #[test]
+    fn v10_gives_old_devices_an_expiry_without_expiring_any_of_them() {
+        let mut c = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut c).unwrap();
+        c.execute_batch(
+            "ALTER TABLE device DROP COLUMN expires;
+             INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice',x'01',1),('b','bob+all',x'02',1),('c','alice',x'03',strftime('%s','now'));
+             UPDATE meta SET v='9' WHERE k='schema_version';",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        let now: i64 = c
+            .query_row("SELECT CAST(strftime('%s','now') AS INTEGER)", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let exp: Vec<i64> = c
+            .prepare("SELECT expires FROM device ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // a device from the distant past is NOT expired by the migration: it has at least 30 days
+        assert!(exp[0] >= now + 2_592_000 - 5 && exp[1] >= now + 2_592_000 - 5);
+        // a fresh one gets the full year
+        assert!(exp[2] >= now + 31_536_000 - 5);
     }
 }
