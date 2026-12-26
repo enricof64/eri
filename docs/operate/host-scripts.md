@@ -97,3 +97,11 @@ SB_HOST_ENV=/path/to/second-brain-host.env python3 -c \
 The repository tests (`tests/test_host_env_scripts.py`,
 `tests/test_host_env_shell.py`) run the jobs against fakes with an invented
 configuration and check that each value ends up where it is used.
+
+## Checking that an older backup restores and upgrades
+
+`scripts/restore-upgrade-check.sh DUMP.sql[.gz]` loads a Postgres dump into a throwaway container
+(`tmp-eri-restore-upgrade-pg`, memory-capped, bound to 127.0.0.1, removed on exit), applies the pending
+versioned migrations, and checks that a second dry run has nothing left to apply and the core tables
+exist. It complements `restore-check.py` (the file is a complete dump) and `restore-drill.sh` (it loads);
+run it before relying on a backup taken by an older release. Needs docker and python3 with psycopg2.

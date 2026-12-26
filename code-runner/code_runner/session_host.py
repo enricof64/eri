@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import allowlist, approval_policy, asklist, autorules, classic_params
 from . import engine as engines
-from . import fullauto, hostd, hostops, modes, readonly, workspace
+from . import fullauto, hostd, hostops, modes, readonly, taint, workspace
 from . import approvalguard
 from .session_common import (
     HOST_ENABLE_MAX_DENIALS,
@@ -372,6 +372,12 @@ class HostMixin:
                     return f"{m.group(1)}/{m.group(2)}"
         return ""
 
+    def _taint_exec(self, sess: Session, req: Dict[str, Any]) -> None:
+        """A server command that fetches what strangers wrote (a forge CLI, an HTTP client) taints the session (see `taint.py`)."""
+        prog = taint.command_fetches(str(req.get("command") or ""))
+        if prog and taint.mark(sess.meta, "forge" if prog in ("gh", "glab", "tea", "hub") else "net", time.time()):
+            self.save(sess)
+
     async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
         ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
@@ -440,6 +446,7 @@ class HostMixin:
             v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
                                   untrusted=self.untrusted_roots(), strict=not admin)
             if v.readonly:
+                self._taint_exec(sess, req)
                 summary = summarize_args("host_exec", req)
                 await self._auto_approved(sess, "host_exec", summary, "read-only", read_only=True, note=v.note)
                 if admin:
@@ -515,7 +522,9 @@ class HostMixin:
                 cat = asklist.HOST_OWN          # a file of the session's own worktree (SPEC §855)
                 req["_own_root"] = self._own_root(sess, target)      # signed: the broker re-judges a member's write against it
         what = prev.get("args") or summarize_args(f"host_{op}", req)
-        v = asklist.verdict(mode, cat)
+        v = taint.verdict(asklist.verdict(mode, cat), mode, cat, sess.meta)
+        if op == "exec":
+            self._taint_exec(sess, req)       # from the NEXT call on: a read of strangers' text is what taints
         if v == "block":
             return {"ok": False, "error": f"refused in {modes.CODE_MODE_LABELS[mode]}: {why}. Do not run it: "
                                           "propose the command to the owner instead (they run it or switch "

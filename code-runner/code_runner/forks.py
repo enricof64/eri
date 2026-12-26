@@ -432,7 +432,7 @@ def inspect(path: str, kind: str, gitdir: str, main_path: str, prs: Optional[Dic
         except ValueError:
             behind, ahead = 0, 0
         row.update(ahead=ahead, behind=behind)
-    st = git(path, "status", "--porcelain=v1", "-uall", "--ignore-submodules=none", timeout=60)
+    st = git(path, "status", "--porcelain=v1", "-uall", "--ignore-submodules=all", timeout=60)
     dirty = st.returncode != 0 or bool(st.stdout.strip())
     row["dirty"] = dirty
     row["changes"] = len(st.stdout.splitlines()) if st.returncode == 0 else None

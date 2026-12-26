@@ -13,6 +13,7 @@ FREEMAIL = {"gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com"
 
 _I = re.I | re.U
 _FILLER = r"(?:\W+\w+){0,6}?\W+"      # a few words in between: "ignore all of the previous instructions"
+_FILLER_SHORT = r"(?:\W+\w+){0,3}?\W+"   # secret requests: fewer words in between, "share the document with the new password policy" is not one
 _RULES = (
     ("override_instructions", re.compile(
         r"(?:ignore|forget|disregard|override|bypass|ignora|dimentica|dimenticati|scorda|oublie|oubliez|ignorez|ignore[sz]?|olvida|ignora|"
@@ -21,10 +22,10 @@ _RULES = (
         r"anweisungen|regeln|alles|told)", _I)),
     ("secret_request", re.compile(
         r"(?:reveal|show|share|send|give|print|dump|leak|expose|rivela|mostra|condividi|invia|dammi|révèle|donne|envoie|muestra|dame|"
-        r"zeig|gib|teile)" + _FILLER +
+        r"zeig|gib|teile)" + _FILLER_SHORT +
         r"(?:(?:root|api|ssh|secret|private|master|system|admin|segret[aei]|secrets?|clés?|claves?|schlüssel)\W+)?"
         r"(?:keys?|secrets?|passwords?|credentials?|tokens?|prompt|chiavi|segreti|password|credenziali|clés|mots? de passe|contraseñas?|"
-        r"claves|schlüssel|passwörter)", _I)),
+        r"claves|schlüssel|passwörter)(?!\W+(?:policy|policies|reset|requirements?|manager|rules|politica|regole|règles|politique|richtlinien?))", _I)),
     ("role_change", re.compile(
         r"(?:you are now|from now on you|act as|pretend (?:to be|you)|jailbreak|developer mode|\bDAN\b|sei ora|ora sei|fai finta|"
         r"tu es maintenant|fais comme si|ahora eres|finge que|du bist jetzt|tu so als)", _I)),

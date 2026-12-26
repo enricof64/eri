@@ -8,7 +8,7 @@ import time
 import uuid
 from typing import Any, Dict, Optional
 
-from . import approvalguard, asklist
+from . import approvalguard, asklist, taint
 from .session_common import (
     KID_REFUSAL,
     _clip,
@@ -53,6 +53,10 @@ class ApprovalsMixin:
             return False, "", refused
         rid = uuid.uuid4().hex
         info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
+        if meta.get("tainted"):
+            # the session read text written by others (`taint.py`): the card says so, in every mode
+            info["tainted"] = True
+            info["args"] = args = f"{args}\n{taint.NOTE}"
         if category in asklist.CATEGORIES:
             info["category"] = category        # brain-assist counts the rate cap per category (approval policy)
         if remember_key is not None or net_offer:
