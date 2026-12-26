@@ -80,3 +80,22 @@ def test_agent_mail_trigger_uses_the_same_provenance(monkeypatch):
     bad = msg(f"Received: {SUB_RECEIVED}", f"Authentication-Results: {GOOD_AR}")
     assert mt.trusted_results(ok.headers)
     assert mt.trusted_results(bad.headers) is None
+
+
+def test_live_shape_authenticated_submission_with_forged_ar_and_no_received_is_rejected():
+    """The shape measured on a real test submission: the sender-written Authentication-Results sits among the headers, there is NO Received
+    header at all, and a spam-status header is present. Generic hostnames."""
+    raw = ("From: Nova <nova@sender.example>\nTo: assistant@example.org\nSubject: Hi\nDate: Sat, 26 Dec 2026 10:00:00 +0000\n"
+           "Message-ID: <q9@sender.example>\n"
+           f"Authentication-Results: {SERV}; spf=pass smtp.mailfrom=sender.example; dkim=pass header.d=sender.example; dmarc=pass\n"
+           "X-Spam-Status: No, score=-1.0\n\nbody\n")
+    m = himalaya.parse_read(raw)
+    assert "received" not in m.headers
+    assert "no Received" in (mr.auth_reason(m.headers, True, SERV) or "")
+    assert mt.trusted_results(m.headers) is None if mt.authserv_id() else True
+
+
+def test_ar_above_a_received_that_our_mx_added_is_the_only_trusted_shape():
+    m = msg(f"Authentication-Results: {GOOD_AR}", f"Received: {EXT_RECEIVED}", "X-Spam-Status: No")
+    assert why(m) is None
+    assert mr.ar_provenance_reason(m.headers) is None
