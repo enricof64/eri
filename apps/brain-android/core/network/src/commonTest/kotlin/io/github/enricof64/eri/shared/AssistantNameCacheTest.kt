@@ -45,6 +45,17 @@ class AssistantNameCacheTest {
         assertEquals("Nova", st.state.value.active?.assistantName)
     }
 
+    @Test fun aNameTheClientWouldRefuseIsNeverCached() = runTest {
+        val st = store()
+        BrainRepository(st, brainHttpClient(MockEngine { respond("""{"user_id":"alice","assistant_name":"Nova"}""", headers = json) })).refreshAssistantName(alice.id)
+        val long = "N".repeat(200)
+        val hostile = BrainRepository(st, brainHttpClient(MockEngine { respond("""{"user_id":"alice","assistant_name":"$long"}""", headers = json) }))
+        assertEquals("Nova", hostile.refreshAssistantName(alice.id))
+        assertEquals("Nova", st.state.value.active?.assistantName)
+        val odd = BrainRepository(st, brainHttpClient(MockEngine { respond("""{"user_id":"alice","assistant_name":"<b>x</b>"}""", headers = json) }))
+        assertEquals("Nova", odd.refreshAssistantName(alice.id))
+    }
+
     @Test fun setSendsThePutThenRereadsMe() = runTest {
         val st = store()
         val seen = mutableListOf<String>()

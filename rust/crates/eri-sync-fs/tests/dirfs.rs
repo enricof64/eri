@@ -299,3 +299,38 @@ fn a_state_folder_on_another_volume_still_gets_what_the_sync_removes() {
     assert_eq!(fs.scan().unwrap_err(), FsErr::RootMissing);
     let _ = std::fs::remove_dir_all(&other);
 }
+
+#[test]
+fn a_path_that_leaves_the_folder_or_has_odd_components_is_refused_by_every_operation() {
+    let d = dir("refuse");
+    let outside = d
+        .parent()
+        .unwrap()
+        .join(format!("erisync-outside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&outside);
+    let mut fs = DirFs::new(&d);
+    let name = outside.file_name().unwrap().to_str().unwrap().to_owned();
+    for bad in [
+        format!("../{name}"),
+        format!("a/../../{name}"),
+        "./a.txt".to_owned(),
+        "a//b.txt".to_owned(),
+        "/abs.txt".to_owned(),
+        "..".to_owned(),
+        ".".to_owned(),
+    ] {
+        assert!(fs.begin_write(&bad, 1).is_err(), "begin_write {bad}");
+        assert!(fs.mkdir(&bad).is_err(), "mkdir {bad}");
+        assert!(fs.stat(&bad).is_err(), "stat {bad}");
+        assert!(fs.open(&bad).is_err(), "open {bad}");
+        assert!(fs.rename("x.txt", &bad).is_err(), "rename to {bad}");
+        assert!(fs.rename(&bad, "x.txt").is_err(), "rename from {bad}");
+        assert!(fs.trash(&bad, None).is_err(), "trash {bad}");
+    }
+    assert!(!outside.exists(), "nothing was created next to the folder");
+    // plain names, nested ones and the folder itself still work
+    install(&mut fs, "ok.txt", b"x", None).unwrap();
+    fs.mkdir("sub").unwrap();
+    install(&mut fs, "sub/in.txt", b"y", None).unwrap();
+    assert!(fs.stat("sub/in.txt").unwrap().is_some());
+}
