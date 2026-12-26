@@ -62,20 +62,39 @@ def _approver_app(owner: str, app: str) -> str:
     return "brain"
 
 
+PUSH_BODY_MAX = 1000          # what a push carries (`notify._clean_payload` cuts anything longer)
+
+
+def push_body(body: str) -> tuple:
+    """(text for the push, truncated). A card longer than the push limit says so, with how much is missing; the push never ends
+    mid-sentence as if it were whole."""
+    body = body or ""
+    if len(body) <= PUSH_BODY_MAX:
+        return body, False
+    note = f"\n[truncated, {len(body)} characters in all: open the card to read it all / testo troncato: apri la scheda]"
+    keep = PUSH_BODY_MAX - len(note)
+    return body[:keep].rstrip() + note, True
+
+
 async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryResult":
-    """The push with Approva/Nega, to the request's app."""
+    """The push with Approva/Nega, to the request's app. A card whose text does not fit the push carries no nonce: the notification
+    has no Approve/Deny action (a decision needs the whole text), only «Open»."""
     aid = row["id"]
     meta = _ap._meta(row)
+    shown, truncated = push_body(row.get("body") or "")
     push = {
         "type": "approval",
         "title": row.get("title") or f"{_ap.assistant_name(_ap.target(row))} vuole {_ap._text(row)}",
-        "body": row.get("body") or "",
+        "body": shown,
         "deep_link": f"brain://approvals/{aid}",
         # Data for the Approve/Deny buttons. They do NOT end up in the notification
         # archive (the inbox records only title/body/link) nor on WhatsApp.
         "approval": {"id": aid, "nonce": row["nonce"], "verb": row["verb"], "arg": row["arg"],
                      "text": _ap._text(row), "requester": row["requester"], "expires": int(row["expires"])},
     }
+    if truncated:
+        push["approval"].pop("nonce", None)
+        push["approval"]["truncated"] = True
     if meta.get("open_link"):
         # where «Apri» leads (e.g. the ERI Code session asking): the phone adds
         # it next to Approva/Nega (SPEC §25.14)

@@ -10,6 +10,7 @@ import pytest
 
 from conftest import bearer
 from assist import erase
+from assist.voice import profile as sp
 
 KEY = "0" * 64
 
@@ -209,10 +210,14 @@ def test_erase_removes_every_voice_row_of_the_person_only(client, fake, _store):
     _fill(client, fake, "erin", "sbmcp_a")
     _fill(client, fake, "casey", "sbmcp_b")
     out = erase.erase(["erin"], dry_run=False)
-    assert out["stores"]["voice-profile.sqlite"] == {"voice_profile": 1, "wake_enrolment": 1, "voice_meta": 1}
+    assert out["stores"]["voice-profile.sqlite"] == {"voice_profile": 1, "wake_enrolment": 1}
     c = sqlite3.connect(str(_store / "voice-profile.sqlite"))
-    for t in ("voice_profile", "wake_enrolment", "voice_meta"):
+    for t in ("voice_profile", "wake_enrolment"):
         assert c.execute(f"SELECT user_id FROM {t}").fetchall() == [("casey",)]
+    # the version counter is NOT reset: it only moved forward, so the person's other devices learn it was deleted
+    assert sp.version("erin") == 2 and sp.version("casey") == 1
+    r = client.get("/v1/me/voice-profile", headers=_h(fake, "erin", "sbmcp_a"))
+    assert r.status_code == 404 and r.headers["X-Voice-Profile-Version"] == "2"
 
 
 def test_export_leaves_voice_out_unless_asked(client, fake):

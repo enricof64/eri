@@ -61,7 +61,7 @@ send two headers from the verified token, and make the edge **strip them from in
 | `X-Forwarded-Auth-Time` | the `auth_time` claim (epoch seconds) | how recent (also the token-widening step-up) |
 
 With oauth2-proxy this is its "inject request headers from claims" option of the alpha configuration; check the exact key name
-against the version you run. A header is believed only on a request the resolver took as the proxy's (an OIDC person). A missing
+against the version you run. A header is believed only on a request the resolver took as the proxy's (an OIDC person) **and** only when `ERI_TRUST_AUTH_TIME_HEADER=1` is set, which states that your edge strips any client-sent value; without it the time is treated as unknown. A missing
 claim means "unknown", never "strong". `amr` values that count: `mfa`, `otp`, `hwk`, `fido`, `pop`, `sc` (override with
 `ERI_2FA_TRUSTED_AMR`, `ERI_2FA_TRUSTED_ACR`). Ask your provider to require a passkey and to emit `amr`.
 
