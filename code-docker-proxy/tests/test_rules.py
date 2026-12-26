@@ -74,7 +74,7 @@ def test_allowed_endpoints(cfg, method, target, action):
     ("POST", "/v1.47/containers/abc/update"),
     ("POST", "/v1.47/containers/abc/rename?name=x"),
     ("POST", "/v1.47/containers/abc/restart"),
-    ("POST", "/v1.47/containers/abc/pause"),
+    ("POST", "/v1.47/containers/abc/freeze"),
     ("PUT", "/v1.47/containers/abc/archive?path=/"),
     ("GET", "/v1.47/containers/abc/archive?path=/etc"),
     ("GET", "/v1.47/containers/abc/export"),
@@ -461,6 +461,14 @@ def test_dns_only_the_configured_gateway_address(roots, cfg):
 def test_dns_config_from_env():
     assert Config.from_env({"DOCKER_PROXY_DNS": "192.0.2.53, 192.0.2.54"}).dns == ("192.0.2.53", "192.0.2.54")
     assert Config.from_env({}).dns == ()
+
+
+def test_pause_and_unpause_are_labelled_only(cfg):
+    from docker_proxy.rules import route
+    for verb in ("pause", "unpause"):
+        r = route("POST", f"/containers/eri-code-abc-1/{verb}", cfg)
+        assert r.action == "labelled" and r.suffix == "/" + verb
+    denied(route, "GET", "/containers/eri-code-abc-1/pause", cfg, match="not allowed")
 
 
 def test_bind_onto_a_git_destination_is_fine_read_only(cfg, roots):
