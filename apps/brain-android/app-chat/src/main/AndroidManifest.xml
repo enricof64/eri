@@ -31,6 +31,12 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- tablets without a SIM can still install the app -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- the assistant's urgent call (docs/operate/urgent-call.md): a self-managed Telecom call, so headsets, Bluetooth and the car
+         carry the audio. MANAGE_OWN_CALLS is a normal permission (no prompt); USE_FULL_SCREEN_INTENT lets the ring open over the lock
+         screen (on Android 14+ the person can revoke it; the settings page shows a hint). Off unless the person turns it on. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.software.connectionservice" android:required="false" />
 
     <!-- "Use the Second Brain profile": see Second Brain (package visibility, API 30+).
          The signature permission that guards the exchange comes from core:onboarding. -->
@@ -188,6 +194,32 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The assistant's urgent call: Telecom binds this service when a ring arrives (system-only: BIND_TELECOM_CONNECTION_SERVICE) -->
+        <service
+            android:name=".urgentcall.UrgentCallConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
+        <!-- The ringing call's own screen, over the lock screen (the call notification's full-screen intent) and the target of «Answer» -->
+        <activity
+            android:name=".urgentcall.UrgentCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!-- «Decline» and «Hang up» on the call's notifications -->
+        <receiver
+            android:name=".urgentcall.UrgentCallReceiver"
+            android:exported="false" />
 
         <!-- «Nega» on an approval notification: no unlock needed -->
         <receiver

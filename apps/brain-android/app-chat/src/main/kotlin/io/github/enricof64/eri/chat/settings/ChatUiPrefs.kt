@@ -44,6 +44,17 @@ object ChatUiPrefs {
         focusField(key)?.let { onUserChange?.invoke(it) }
     }
 
+    private const val URGENT = "urgent_call"
+    private const val KEY_URGENT = "enabled"
+
+    /** «Let the assistant call me for urgent things» (docs/operate/urgent-call.md): off until the person turns it on; the server keeps the same choice. */
+    fun urgentCallEnabled(c: Context): Boolean = c.applicationContext.getSharedPreferences(URGENT, Context.MODE_PRIVATE).getBoolean(KEY_URGENT, false)
+
+    fun setUrgentCallEnabled(c: Context, on: Boolean) {
+        c.applicationContext.getSharedPreferences(URGENT, Context.MODE_PRIVATE).edit { putBoolean(KEY_URGENT, on) }
+        onUserChange?.invoke(F.URGENT_CALL_ENABLED)
+    }
+
     fun galleryResume(c: Context): Boolean = gallery(c).getBoolean(KEY_RESUME, false)
 
     fun setGalleryResume(c: Context, on: Boolean) {
@@ -59,12 +70,14 @@ object ChatUiPrefs {
             chatFocusPortrait = focusPrefs(app).getBoolean(KEY_FOCUS_PORTRAIT, false),
             chatFocusLandscape = focusPrefs(app).getBoolean(KEY_FOCUS_LANDSCAPE, false),
             chatGalleryResumeLast = galleryResume(app),
+            urgentCallEnabled = urgentCallEnabled(app),
         )
 
         override fun localSet() = buildSet {
             if (focusPrefs(app).contains(KEY_FOCUS_PORTRAIT)) add(F.CHAT_FOCUS_PORTRAIT)
             if (focusPrefs(app).contains(KEY_FOCUS_LANDSCAPE)) add(F.CHAT_FOCUS_LANDSCAPE)
             if (gallery(app).contains(KEY_RESUME)) add(F.CHAT_GALLERY_RESUME_LAST)
+            if (app.getSharedPreferences(URGENT, Context.MODE_PRIVATE).contains(KEY_URGENT)) add(F.URGENT_CALL_ENABLED)
         }
 
         override fun apply(v: AppSettingsValues) {
@@ -77,6 +90,7 @@ object ChatUiPrefs {
             put(focusPrefs(app), KEY_FOCUS_PORTRAIT, v.chatFocusPortrait)
             put(focusPrefs(app), KEY_FOCUS_LANDSCAPE, v.chatFocusLandscape)
             put(gallery(app), KEY_RESUME, v.chatGalleryResumeLast)
+            put(app.getSharedPreferences(URGENT, Context.MODE_PRIVATE), KEY_URGENT, v.urgentCallEnabled)
             if (changed) _revision.value += 1
         }
     }

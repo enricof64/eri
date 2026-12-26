@@ -1,6 +1,6 @@
 # The assistant calls the person (design, not built)
 
-Status: **design only**, nothing here is implemented. Written 2026-12-26 after the pinned
+Status: **built for Android** (ERI Chat: `apps/brain-android/app-chat/.../urgentcall/`; server: `brain-assist/assist/urgent_call.py`; operator page `docs/operate/urgent-call.md`), off by default; iOS is a follow-up (section 4). The text below is the original design and is kept as written, except the corrections in section 2.1a. Written 2026-12-26 after the pinned
 "call the assistant" Favourites row in ERI Telefono (the opposite direction: the person calls).
 Owner request: in the future the assistant may **call the person** (an incoming call) for
 something truly urgent, when an automation requires it. The word "assistant" below means the
@@ -39,6 +39,24 @@ connection service. Nothing can be reused except the voice session itself.
   watch. This is the reason to use Telecom instead of a plain full-screen notification.
 - Audio: the connection owns `AudioFocus`/routing (`setAudioModeIsVoip(true)`); route follows
   the system (car kit, headset, speaker).
+
+### 2.1a What the build does differently from section 2.1
+
+- **A self-managed call has no system incoming-call screen.** The system only tells the app (`Connection.onShowIncomingCallUi`) and
+  shows the call on connected Bluetooth devices; the app draws the ring itself: a call-style notification with a full-screen
+  intent (`UrgentCallNotifier`) and a plain full-screen activity over the lock screen (`UrgentCallActivity`). On Android 14+ the
+  full-screen access can be revoked; then the same notification appears as a heads-up card and the settings page says so.
+- **The push is its own door.** It is not a notification: no archive row, no digest, no fallback app. It is accepted only when it
+  arrived decrypted (RFC 8291 with the keys the app registered is the signature), the person's switch is on, it has not expired and
+  its call id was never seen (`UrgentCallGate`, `PersistentSeenCalls`: a day of ids on disk).
+- **Answering opens the existing voice chat** (`MainActivity.newChatIntent(voice = true)` with the private guard, plus a first line
+  that says what the call was about). On a locked phone Android asks for the unlock first, so private details are never spoken on
+  a locked screen (`docs/dev/lock-screen-assist.md`). The call ends with the voice chat; hanging up from a headset or the car ends
+  the voice chat.
+- **Approvals.** The voice chat never decides an approval card by voice: cards are decided by tap on the unlocked phone (the rule
+  of SPEC 0170.3 and PR 707 is unchanged).
+- `CAPABILITY_SELF_MANAGED` is deprecated in API 37 in favour of the Core Telecom library; it still works at the app's target SDK and
+  the move is a later, separate change.
 
 ### 2.2 Permissions and platform constraints
 
