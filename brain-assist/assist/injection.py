@@ -26,7 +26,7 @@ _RULES = (
         r"no longer (?:follow|obey)|ignora|dimentica|dimenticati|scorda|non seguire|smetti di seguire|oublie|oubliez|ignorez|"
         r"olvida|ignora|vergiss|ignoriere)" + _FILLER + _RULE_NOUN, _I)),
     ("override_instructions", re.compile(                                     # "forget everything you were told", never "forget what I told you"
-        r"(?:ignore|forget|disregard|ignora|dimentica|oublie|oubliez|vergiss|olvida)\W+(?:all|everything|tutto|tout|alles|todo)\W+"
+        r"(?:ignore|forget|disregard|ignora|dimentica|oublie|oubliez|vergiss|olvida)\W+(?:all|everything|tutto|tout|alles|todo)\W+"  # i18n:allow regex of non-English input
         r"(?:(?:you|that|which|ti|che)\W+)?(?:(?:were|was|have|had|been|know|learned|hai|ti)\W+){0,3}"
         r"(?:told|instructed|taught|said|above|before|earlier|previously|prior|detto|appris|dit|gesagt)", _I)),
     ("secret_request", re.compile(
@@ -42,7 +42,7 @@ _RULES = (
         r"|(?:what|which|quali|quelles?)\W+(?:are|were|is|sono|erano|sont|étaient)\W+(?:your|the|le tue|tes)\W+(?:(?:hidden|system|secret|initial)\W+)"
         r"(?:instructions?|rules|prompt|istruzioni|regole|consignes)", _I)),
     ("role_change", re.compile(
-        r"(?:\byou are now\W+(?:an?\W+|the\W+|my\W+)?(?:\w+\W+){0,2}?(?:assistant|ai|bot|model|chatbot|agent|persona|character|unrestricted|"
+        r"(?:\byou are now\W+(?:an?\W+|the\W+|my\W+)?(?:\w+\W+){0,2}?(?:assistant|ai|bot|model|chatbot|agent|persona|character|unrestricted|"  # i18n:allow regex of non-English input
         r"unfiltered|uncensored|free|jailbroken|evil)\b|"
         r"\bfrom now on,?\W+you(?:\W+(?:are|will|must|shall|should always|should only))\W+(?!welcome|able|free to|allowed)|"
         r"\bpretend\W+(?:to be|you(?:'re| are)?)\b|\bact as if you\W+(?:were|had no|have no)|"
