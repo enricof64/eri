@@ -11,8 +11,8 @@ Four checks; the first two and the fourth use a baseline that may only shrink (a
    wrong language. Same baseline file, entries ``string <file>::<key>``.
 3. Any tracked ``*.it.md`` fails outright (not baselinable): translate or delete it.
 4. Operator-facing config text (rule of 2026-12-02): comments and ``${VAR:?message}`` blocking
-   messages of ``docker-compose*.yml`` / ``compose*.yml``, ``nginx*.conf``, ``build-index.py``,
-   ``update-graphs.sh`` and ``docs/identity/verify.sh`` must be English. A file with an Italian
+   messages of ``docker-compose*.yml`` / ``compose*.yml``, ``nginx*.conf``, ``scripts/graphify/*``,
+   and ``docs/identity/verify.sh`` must be English. A file with an Italian
    line is an entry ``config <file>`` in the baseline (it may only shrink). Heuristic and
    deliberately conservative: it catches lines with at least two Italian function words
    (or one plus an Italian accent), not every possible sentence.
@@ -129,7 +129,7 @@ def string_offenders() -> set[str]:
 
 
 CONFIG_GLOBS = ("docker-compose*.yml", "*/docker-compose*.yml", "compose*.yml", "*/compose*.yml",
-                "*/nginx*.conf", "nginx*.conf", "build-index.py", "update-graphs.sh", "docs/identity/verify.sh")
+                "*/nginx*.conf", "nginx*.conf", "scripts/graphify/*", "docs/identity/verify.sh")
 _MSG = re.compile(r"\$\{[A-Za-z0-9_]+:\?([^}]*)\}")
 _ACCENT = re.compile(r"[àèìòù]")
 

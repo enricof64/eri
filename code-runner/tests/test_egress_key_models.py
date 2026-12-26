@@ -15,13 +15,17 @@ DENIED = {"error": {"message": "The requested model 'local' is not available for
 
 
 class Up:
-    def __init__(self, allowed):
+    def __init__(self, allowed, key_info=None):
         self.allowed = allowed
+        self.key_info = key_info          # (status, json) answered on /key/info; None = 404
         self.lists = 0
 
     def __call__(self, req):
         if req.url.path.endswith("/priority"):
             return httpx.Response(200, json={"interactive": 0})
+        if req.url.path.endswith("/key/info"):
+            st, body = self.key_info or (404, {"detail": "not found"})
+            return httpx.Response(st, json=body)
         if req.url.path.endswith("/models"):
             self.lists += 1
             assert req.headers["authorization"] == "Bearer the-litellm-key"
@@ -45,6 +49,70 @@ def cl(monkeypatch):
         yield c, up
     egress.TRANSPORT = None
     egress._UPSTREAM_MODELS.update(at=0.0, ids=None)
+
+
+def _with(monkeypatch, up):
+    monkeypatch.setenv("CODE_EGRESS_KEY", EGRESS_KEY)
+    monkeypatch.setenv("CODE_LLM_KEY", "the-litellm-key")
+    monkeypatch.setenv("CODE_PRIORITY_URL", "")
+    monkeypatch.setenv("CODE_LLAMA_SWAP_URL", "")
+    egress.TRANSPORT = httpx.MockTransport(up)
+    egress._UPSTREAM_MODELS.update(at=0.0, ids=None)
+    return TestClient(egress.app)
+
+
+def _ids(c):
+    r = c.get("/upstream-models", headers=tok(()))
+    assert r.status_code == 200
+    return r.json()["models"]
+
+
+def test_key_info_adds_models_missing_from_v1_models(monkeypatch):
+    up = Up(["eri-nothink"], (200, {"info": {"models": ["eri-nothink", "bundle-a/vendor/model-x"]}}))
+    with _with(monkeypatch, up) as c:
+        assert _ids(c) == ["bundle-a/vendor/model-x", "eri-nothink"]
+
+
+def test_key_info_top_level_models_shape(monkeypatch):
+    up = Up(["eri-nothink"], (200, {"models": ["bundle-a/vendor/model-x"]}))
+    with _with(monkeypatch, up) as c:
+        assert _ids(c) == ["bundle-a/vendor/model-x", "eri-nothink"]
+
+
+@pytest.mark.parametrize("ki", [None, (404, {}), (500, {}), (200, {"info": {"models": []}}),
+                                (200, {"info": {"models": "all"}}), (200, ["x"]), (200, {"info": 3})])
+def test_key_info_missing_or_malformed_falls_back_to_v1_models(monkeypatch, ki):
+    up = Up(["eri-nothink", "eri-high"], ki)
+    with _with(monkeypatch, up) as c:
+        assert _ids(c) == ["eri-high", "eri-nothink"]
+
+
+def test_key_info_not_json_falls_back(monkeypatch):
+    class U(Up):
+        def __call__(self, req):
+            if req.url.path.endswith("/key/info"):
+                return httpx.Response(200, content=b"<html>")
+            return super().__call__(req)
+    with _with(monkeypatch, U(["eri-nothink"])) as c:
+        assert _ids(c) == ["eri-nothink"]
+
+
+def test_v1_models_down_but_key_info_ok_still_answers(monkeypatch):
+    class U(Up):
+        def __call__(self, req):
+            if req.url.path.endswith("/v1/models"):
+                return httpx.Response(500)
+            return super().__call__(req)
+    with _with(monkeypatch, U([], (200, {"info": {"models": ["m1"]}}))) as c:
+        assert _ids(c) == ["m1"]
+
+
+def test_both_down_is_502(monkeypatch):
+    class U(Up):
+        def __call__(self, req):
+            return httpx.Response(500)
+    with _with(monkeypatch, U([])) as c:
+        assert c.get("/upstream-models", headers=tok(())).status_code == 502
 
 
 def tok(models=("eri-nothink",)):

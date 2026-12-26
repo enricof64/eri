@@ -5,6 +5,9 @@ import io.github.enricof64.eri.shared.BrainRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The app id of ERI Mail in «Accedi con <provider>» (SPEC §94.6): redirect `eri://oauth/callback/mail`, `device.app = "mail"`. */
+const val MAIL_OIDC_APP = "mail"
+
 /** How long signing out waits for the server to revoke the token. The phone never waits longer: offline, it signs out locally. */
 const val REVOKE_TIMEOUT_MS = 4_000L
 

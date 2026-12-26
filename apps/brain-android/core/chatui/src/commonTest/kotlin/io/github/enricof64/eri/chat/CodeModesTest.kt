@@ -168,9 +168,9 @@ class CodeSessionModeTest {
  */
 class SemiAutoPolicyTest {
     @Test fun theAskListIsTheRunnersAndNeverOverlapsTheFreeOnes() {
-        assertEquals(15, SemiAutoPolicy.ASKS.size)
+        assertEquals(16, SemiAutoPolicy.ASKS.size)
         assertTrue(SemiAutoPolicy.ASKS.containsAll(listOf("push_default", "force_push", "merge_default", "host_destructive", "host_service",
-            "host_net_write", "host_file_write", "host_protected_read", "exfil_unknown", "mcp_write")))
+            "host_net_write", "host_file_write", "host_protected_read", "host_protected_write", "exfil_unknown", "mcp_write")))
         assertTrue(SemiAutoPolicy.ASKS.intersect(SemiAutoPolicy.NEVER).isEmpty())
     }
 

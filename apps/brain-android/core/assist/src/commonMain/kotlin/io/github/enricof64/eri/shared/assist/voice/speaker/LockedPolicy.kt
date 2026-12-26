@@ -47,16 +47,24 @@ sealed class LockedRoute {
 
 object LockedRouting {
     /**
-     * Only an open question ("personale": not time/date/weather/timer, not a phone action) from a recognised
+     * Only an open question ("personale" or "generale": not time/date/weather/timer/small talk, not a phone action) from a recognised
      * owner, with the setting on, goes to the server. Actions on the phone (`azione:*`) and everything
      * else keep today's behaviour: ask to unlock. **When in doubt, unlock.**
      */
     fun route(policy: LockedPolicy, turn: LockedTurn, ownerRecognised: Boolean, question: String = ""): LockedRoute {
         if (!ownerRecognised || policy.categories().isEmpty()) return LockedRoute.Unlock
-        if (turn !is LockedTurn.NeedsUnlock || turn.why != "personale") return LockedRoute.Unlock
+        if (turn !is LockedTurn.NeedsUnlock || !turn.isOpenQuestion) return LockedRoute.Unlock
         if (looksLikeAction(question)) return LockedRoute.Unlock
         return LockedRoute.AskServer(policy.categories())
     }
+
+    /**
+     * A GENERAL open question (no sign of personal data, not an order) may be asked on the lock screen without any voice proof:
+     * the server answers it with a fixed read-only tool set and a prompt that knows nothing about the owner
+     * (`/v1/app/locked-general`). Personal questions and orders never take this path.
+     */
+    fun canAskGeneral(turn: LockedTurn, question: String): Boolean =
+        turn is LockedTurn.NeedsUnlock && turn.isOpenQuestion && !turn.isPersonal && !looksLikeAction(question)
 
     /**
      * A second, cheap barrier on the phone (the server's toolset is read only anyway): a question that

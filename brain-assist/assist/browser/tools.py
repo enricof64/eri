@@ -261,8 +261,9 @@ async def _read(tab: state.Tab, *, find: str = "", part: int = 1, elements: int 
 
 # ── approvals ───────────────────────────────────────────────────────────────
 
-def _label(category: str, host: str, who: str = "ERI") -> str:
-    return t(f"cat_{category}", host=host or "?", who=who)
+def _label(category: str, host: str, who: Optional[str] = None) -> str:
+    from ..speaker import speaker_name
+    return t(f"cat_{category}", host=host or "?", who=who or speaker_name())
 
 
 async def _ask(ctx: ToolContext, tab: state.Tab, d: policy.Decision, step: Dict[str, Any],

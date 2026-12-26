@@ -20,7 +20,12 @@
 
 ### 170.3 Approvals during the call
 
-An `approval_requested` (§26) during the call pushes a `MessageTemplate` «Conferma» (Approva / Nega, «Indietro» = Nega) and the question is spoken by the system TTS («<title>. Approvi?»); a spoken «sì»/«no» answers it with the P6 rules (`VoiceConfirmation`: when in doubt nothing runs, two tries, then the buttons). The decision goes to `POST /v1/app/approvals/{id}` with the card's nonce; 45 s without an answer = denied. A card this token cannot approve shows «Approvazione da dare sul telefono».
+An `approval_requested` (§26) during the call is decided by voice only for a short list of read-only kinds (`graph_refresh`): the car pushes a `MessageTemplate` «Conferma» (Approva / Nega, «Indietro» = Nega), the question is spoken by the system TTS («<title>. Approvi?») and a spoken «sì»/«no» answers it with the P6 rules (`VoiceConfirmation`: when in doubt nothing runs, two tries, then the buttons). The decision goes to `POST /v1/app/approvals/{id}` with the card's nonce; 45 s without an answer = denied.
+
+Every other kind (ops, credential, finance, mail, MCP, browser, code...) is decided on the phone. A voice in a car cannot be told from a passenger or the radio, and the server cannot tell such a decision from a biometric one. So:
+
+- Server: a connection that declared `mode: car` gets the card with `can_approve: false` and **no nonce** for those kinds (`viewer_can_approve(row, p, car=True)`; the list is `CAR_VOICE_KINDS`). The request then goes to the phone as a push, as if nobody who can approve was looking.
+- App: `CarCall.spokenApprovalAllowed(kind, canApprove, nonce)` is false for those kinds: the car shows and says «Approvazione da dare sul telefono» and never listens for a yes.
 
 ### 170.4 Limits
 

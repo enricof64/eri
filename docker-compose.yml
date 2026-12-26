@@ -980,6 +980,9 @@ services:
       # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
       # the DNS rebinding guard of nginx.conf (#380).
       DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+      # Peer addresses (regex) allowed on the internal port 8770, i.e. the sign-in proxies. Empty = any
+      # container on the network (legacy); set it to the range of a dedicated network, docs/deploy/reverse-proxy.md.
+      DASHBOARD_LOGIN_PEERS: ${DASHBOARD_LOGIN_PEERS:-}
       # The publish spec of port 8769 (informational): the container logs a warning at start when it is
       # open beyond loopback, because that port has no login: whoever reaches it acts as the primary person (SPEC §788, §321).
       ERI_PUBLISHED: ${SB_DASHBOARD_PORT:-127.0.0.1:8769}
@@ -1650,6 +1653,92 @@ services:
     # healthcheck comes from the image (`/eri-search health`: no shell, no curl)
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  eri-pim — native contacts and calendars (profile `pim`), optional, OFF by default
+  # ───────────────────────────────────────────────────────────────────────────
+  # The single writer of schema `pim` in the Brain's Postgres, the /v1/crm and /v1/calendar routes, the CardDAV/CalDAV listener and
+  # the plain-file mirror (docs/dev/eri-pim.md, docs/operate/pim-migration.md). Nothing calls it until brain-api is switched with
+  # CRM_BACKEND=pim / CALENDAR_BACKEND=pim. To start it (after migration 0033 and the role `eri_pim`, docs/operate/pim-migration.md):
+  #   docker compose --profile pim up -d eri-pim
+  # Both flags stay off: without ERI_PIM_ENABLED=1 (and brain_settings pim.enabled) it serves only /health and `404 pim.disabled`.
+  # The two secrets are FILES, read through ERI_PIM_DATABASE_URL_FILE and ERI_PIM_ACTOR_SECRET_FILE, in ERI_PIM_SECRETS_HOST_DIR
+  # (default ./pim/secrets, mode 0640 owner root group 10006 or readable by uid 10006): database-url (postgres://eri_pim:...@postgres/...)
+  # and actor-secret (openssl rand -hex 32; brain-api holds the same value). The mirror and the state live in the volume eri-pim-data.
+  # No published port: the API (8800) is reached on the compose network as http://eri-pim:8800. The DAV listener (8801) is for phones
+  # and Macs: publish it only behind a reverse proxy (docs/dev/eri-pim-dav-devices.md), with ERI_PIM_DAV_ALLOW / ERI_PIM_TRUSTED_PROXIES set.
+  eri-pim:
+    logging: *default-logging
+    profiles: ["pim"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-pim:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-pim/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_PIM_MEM_LIMIT:-256m}
+    pids_limit: 128
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ERI_PIM_API_LISTEN: 0.0.0.0:8800
+      ERI_PIM_DAV_LISTEN: 0.0.0.0:8801
+      ERI_PIM_DATABASE_URL_FILE: /run/secrets/pim/database-url
+      ERI_PIM_ACTOR_SECRET_FILE: /run/secrets/pim/actor-secret
+      ERI_PIM_EXPORT_DIR: /data/export
+      ERI_PIM_ENABLED: ${ERI_PIM_ENABLED:-0}
+      ERI_PIM_SPECIAL_DATES: ${ERI_PIM_SPECIAL_DATES:-0}
+      ERI_PIM_SCHED_MODE: ${ERI_PIM_SCHED_MODE:-off}
+      ERI_PIM_TZ: ${ERI_PIM_TZ:-UTC}
+      ERI_PIM_DEFAULT_CC: ${ERI_PIM_DEFAULT_CC:-}
+      ERI_PIM_DAV_ALLOW: ${ERI_PIM_DAV_ALLOW:-}
+      ERI_PIM_TRUSTED_PROXIES: ${ERI_PIM_TRUSTED_PROXIES:-}
+      ERI_LOG_LEVEL: ${ERI_LOG_LEVEL:-info}
+    volumes:
+      - eri-pim-data:/data
+      - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
+    # healthcheck comes from the image (`/eri-pim health`: no shell, no curl)
+
+  # eri-pim-sync — the two-way sync runner for external calendars (profile `pim-sync`), optional, OFF by default
+  # The same image, another program (docs/operate/pim-calendar-sync.md). Three more switches must be on before it writes anywhere:
+  # brain_settings pim.sync, ERI_PIM_SYNC_WRITE=1 and, per link, enabled + direction. Needs eri-pim running with ERI_PIM_ENABLED=1:
+  #   docker compose --profile pim --profile pim-sync up -d eri-pim eri-pim-sync
+  eri-pim-sync:
+    logging: *default-logging
+    profiles: ["pim-sync"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-pim:${SB_TAG:-latest}
+    pull_policy: missing
+    entrypoint: ["/eri-pim-sync-run"]
+    command: []
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_PIM_SYNC_MEM_LIMIT:-128m}
+    pids_limit: 64
+    depends_on:
+      - eri-pim
+    environment:
+      ERI_PIM_URL: http://eri-pim:8800
+      ERI_PIM_ACTOR_SECRET_FILE: /run/secrets/pim/actor-secret
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
+      ERI_BRAIN_SERVICE_TOKEN_FILE: /run/secrets/pim/brain-service-token
+      ERI_PIM_SYNC_WRITE: ${ERI_PIM_SYNC_WRITE:-0}
+      ERI_PIM_SYNC_KILL: ${ERI_PIM_SYNC_KILL:-0}
+      ERI_PIM_SYNC_TICK: ${ERI_PIM_SYNC_TICK:-30}
+    volumes:
+      - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
+    # the image's HEALTHCHECK probes the eri-pim API listener, which this program does not open
+    healthcheck:
+      disable: true
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  browser-agent + browser-egress — ERI's browser (SPEC §157), optional
   # ───────────────────────────────────────────────────────────────────────────
   # A headless Chromium that ERI's agents drive with the browser_* tools: open
@@ -2068,6 +2157,7 @@ volumes:
   health-agent-data:  # ERI Health: per-person encrypted files + manual (only with --profile health)
   brain-assist-data:  # brain-assist: chats, agents, schedules, approvals, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (only with --profile chef)
+  eri-pim-data:    # ERI PIM: the plain-file mirror (only with --profile pim)
   eri-search-data: # ERI Search: its SQLite file (caps, tokens, cache) and the saved settings (only with --profile search-gateway)
   browser-agent-data: # ERI's browser: saved logins, encrypted (only with --profile browser)
   radicale-data:      # CalDAV accounts + calendars (only with --profile calendar)

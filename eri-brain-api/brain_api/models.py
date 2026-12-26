@@ -4,6 +4,8 @@
 import os
 import re
 from brain_core import compat_env
+import rest_auth
+from . import provenance as _prov
 from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
@@ -234,6 +236,9 @@ class CalendarEventUpdate(BaseModel):
 def _build_metadata(req: AddRequest) -> Dict[str, Any]:
     meta = dict(req.metadata or {})
     if req.tags:     meta["tags"] = [t.strip().lower() for t in req.tags if t.strip()]
+    if not rest_auth.first_party_writer():
+        # a client token cannot write the labels that make a memory read as «stated» or «confirmed» by the person
+        meta = _prov.strip_reserved(meta, rest_auth.current_token_name())
     if req.category: meta["category"] = req.category.strip().lower()
     if req.project:  meta["project"] = req.project.strip().lower()
     # bi-temporality: every fact carries when it became true (Graphiti-style

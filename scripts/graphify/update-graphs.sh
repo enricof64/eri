@@ -44,7 +44,14 @@ fi
 # Host-side I/O may go through another path than the one the container sees
 # (SB_IO_REMAP_*): graphs cite the BASE paths, so inside the container the
 # folder is mounted at BASE.
-BASE="${BRAIN_DIR:-$(cd "$(dirname "$0")" && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# BRAIN_DIR wins. Otherwise, when the script sits in <base>/scripts/graphify/, the base is two levels up
+# (the repository layout, also mirrored on the host); a copy placed directly in <base> uses its own folder.
+case "$SCRIPT_DIR" in
+  */scripts/graphify) DEFAULT_BASE="$(cd "$SCRIPT_DIR/../.." && pwd)" ;;
+  *) DEFAULT_BASE="$SCRIPT_DIR" ;;
+esac
+BASE="${BRAIN_DIR:-$DEFAULT_BASE}"
 HOST_BASE="${HOST_BASE:-$BASE}"
 if [ -n "${SB_IO_REMAP_FROM:-}" ] && [ -n "${SB_IO_REMAP_TO:-}" ] && [ "$HOST_BASE" = "$BASE" ] \
    && [ "${BASE#"$SB_IO_REMAP_FROM"}" != "$BASE" ]; then
@@ -53,7 +60,6 @@ fi
 REPOS_DIR="$HOST_BASE/repos"
 
 # Keep the lock for the entire container lifetime, including timeout cleanup.
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 STATE_DIR="${HOST_BASE:-$BASE}/graphify-state"
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/update.lock"
@@ -237,7 +243,7 @@ GLOBAL_PATH=$(graphify global path 2>/dev/null)
 # There used to be a verbatim copy here, with the list of repos inside
 # (customers included): two sources bound to diverge, and an information
 # leak in a versioned file.
-GRAPHS_DIR="$GRAPHS_DIR" python3 "$BASE/build-index.py"
+GRAPHS_DIR="$GRAPHS_DIR" python3 "$SCRIPT_DIR/build-index.py"
 
 # Visible failure: ntfy-run notifies if the script exits non-zero.
 [ -z "$PARZIALI" ] || echo "WARNING: partial graph (resumes tomorrow) for:$PARZIALI"

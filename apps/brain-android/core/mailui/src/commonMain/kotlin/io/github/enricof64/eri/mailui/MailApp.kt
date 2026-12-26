@@ -33,6 +33,7 @@ import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.shared.profile.InviteParse
 import io.github.enricof64.eri.shared.profile.ProfileInvite
 import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.account.rememberProfileImporter
 import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
 import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
@@ -108,6 +109,9 @@ private fun Pairing(env: MailAppEnv, onDemo: () -> Unit) {
     val vm = remember(env) { OnboardingViewModel(env.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
     val toast = rememberToaster()
+    val notShared = stringResource(Res.string.eri_profile_not_shared)
+    // the same-key share the other ERI apps use: ERI Brain asks the person before it hands the sign-in over; null when it is not installed
+    val importProfile = rememberProfileImporter(env.sharingPackage) { shared -> if (shared != null) invite = shared else toast(notShared) }
     val scan = rememberQrScanner { r ->
         when (r) {
             is QrScanResult.Read -> when (val p = r.parse) {
@@ -122,10 +126,14 @@ private fun Pairing(env: MailAppEnv, onDemo: () -> Unit) {
         OnboardingScreen(
             vm = vm, isFirstProfile = true, onDone = {}, onBack = null, onScanQr = scan, invite = invite,
             firstProfileTitle = stringResource(Res.string.app_title), firstProfileSubtitle = stringResource(Res.string.first_run_subtitle),
-            // no «Accedi con <provider>» yet: the server does not know an app id for ERI Mail, so sign-in is by token or QR
-            defaultServerUrl = "",
+            // «Accedi con <provider>» (SPEC §94.6): the redirect of this app is eri://oauth/callback/mail (docs/dev/eri-mail-app.md)
+            defaultServerUrl = "", oidcApp = MAIL_OIDC_APP,
             extraAction = {
                 Column(Modifier.fillMaxWidth().padding(top = Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (importProfile != null) {
+                        OutlinedButton(onClick = importProfile, modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) { Text(stringResource(Res.string.use_eri_profile)) }
+                        Text(stringResource(Res.string.use_eri_profile_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(bottom = Space.md))
+                    }
                     OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.demo_try)) }
                     Text(stringResource(Res.string.demo_try_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.xs))
                 }

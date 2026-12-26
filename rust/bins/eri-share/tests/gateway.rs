@@ -1423,39 +1423,54 @@ fn no_cross_origin_door_and_no_directory_listing() {
 
 // ---- the abuse page --------------------------------------------------------------------------------------------------------
 
+fn legal_for(g: &Gw, field: &str) -> Resp {
+    req(
+        g,
+        "POST",
+        "/legal",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        format!("ref={field}").as_bytes(),
+    )
+}
+
 #[test]
 fn the_abuse_page_names_the_reported_link_and_trusts_nothing_in_the_query() {
     let g = start(|_| {});
     let id = standard(&g);
     let c = session(&g, &id);
     // both link pages carry the report link, with the link's own reference
-    let want = format!("href=\"/legal?ref=files/{id}\"");
-    assert!(
-        get(&g, &format!("/files/{id}"), None, &[])
-            .text()
-            .contains(&want)
-    );
-    assert!(
-        get(&g, &format!("/files/{id}"), Some(&c), &[])
-            .text()
-            .contains(&want)
-    );
+    // (a form that POSTS it: the reference is a link's capability id and must not travel in a URL that access logs keep)
+    let want = format!("name=\"ref\" value=\"files/{id}\"");
+    for t in [
+        get(&g, &format!("/files/{id}"), None, &[]).text(),
+        get(&g, &format!("/files/{id}"), Some(&c), &[]).text(),
+    ] {
+        assert!(
+            t.contains(&want) && t.contains("method=\"post\" action=\"/legal\""),
+            "{t}"
+        );
+        assert!(!t.contains("/legal?"), "no reference in any URL");
+    }
     // the legal page turns the reference into a mail already addressed, and shows it
-    let r = get(&g, &format!("/legal?ref=files/{id}"), None, &[]);
+    let r = legal_for(&g, &format!("files%2F{id}"));
     assert_eq!(r.status, 200);
     assert!(r.text().contains(&format!(
         "mailto:abuse@example.org?subject=Report%20files/{id}"
     )));
     assert!(r.text().contains(&format!("<code>files/{id}</code>")));
-    // a reference that is not canonical is ignored, and nothing from the query is echoed
+    // a reference in the QUERY is not read at all (it would be in the access log), even a good one
+    let r = get(&g, &format!("/legal?ref=files/{id}"), None, &[]);
+    assert_eq!(r.status, 200);
+    assert!(!r.text().contains("<code>") && !r.text().contains("subject="));
+    // a reference that is not canonical is ignored, and nothing from the form is echoed
     for bad in [
-        "files/short",
-        "FILES/aaaaaaaaaaaaaaaaaaaaaA",
-        "files/%3Cscript%3E",
-        "../../etc/passwd",
-        "files/%22onmouseover%3D1",
+        "files%2Fshort",
+        "FILES%2FaaaaaaaaaaaaaaaaaaaaaA",
+        "files%2F%3Cscript%3E",
+        "..%2F..%2Fetc%2Fpasswd",
+        "files%2F%22onmouseover%3D1",
     ] {
-        let r = get(&g, &format!("/legal?ref={bad}"), None, &[]);
+        let r = legal_for(&g, bad);
         assert_eq!(r.status, 200, "{bad}");
         let t = r.text();
         assert!(!t.contains("<code>") && !t.contains("subject="), "{bad}");
@@ -1797,11 +1812,15 @@ fn the_legal_page_leads_back_and_a_failed_attempt_can_be_navigated_away_from_and
     assert_eq!(odd.status, 200);
     assert!(!odd.text().contains("<script>"));
     // the link page leads to the legal page naming the link, and that page leads back to it
-    let legal = get(
+    let legal = req(
         &g,
-        &format!("/legal?ref=files/{id}"),
-        None,
-        &[("Accept-Language", "en")],
+        "POST",
+        "/legal",
+        &[
+            ("Content-Type", "application/x-www-form-urlencoded"),
+            ("Accept-Language", "en"),
+        ],
+        format!("ref=files%2F{id}").as_bytes(),
     )
     .text();
     assert!(
@@ -1819,6 +1838,6 @@ fn the_legal_page_leads_back_and_a_failed_attempt_can_be_navigated_away_from_and
             .contains("Indietro")
     );
     // a ref that is not a canonical link does not become a link target
-    let hostile = get(&g, "/legal?ref=files/%22%3E%3Cx", None, &[]).text();
+    let hostile = legal_for(&g, "files%2F%22%3E%3Cx").text();
     assert!(!hostile.contains("<x"), "{hostile}");
 }

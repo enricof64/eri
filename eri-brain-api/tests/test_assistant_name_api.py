@@ -134,3 +134,23 @@ def test_the_audit_records_who_but_never_the_name(client, db):
     audit.clear()
     assert put(client, BOB, "bob", {"name": "Luna"}).status_code == 200        # one's own change is not audited
     assert audit == []
+
+
+def test_users_stamp_moves_with_a_name_and_is_service_only(db):
+    import hashlib
+    rows = [("alice", "Alice", "Nova", True)]
+    seen = []
+
+    base = db.handler
+
+    def h(sql, params):
+        if " ".join(sql.split()).startswith("SELECT user_id, display_name, assistant_name, active FROM brain_users"):
+            seen.append(1)
+            return rows
+        return base(sql, params)
+    FAKE_DB.handler = h
+    from brain_api import users
+    a = users.users_stamp(act=None)["stamp"]
+    rows[0] = ("alice", "Alice", "Luna", True)
+    b = users.users_stamp(act=None)["stamp"]
+    assert a != b and len(a) == 16 and len(seen) == 2

@@ -379,3 +379,60 @@ def test_non_ascii_signature_is_a_refusal_not_a_type_error(hostd_key):
     meta = hostd.sign(req, {"session": "s1", "approval": "r1"})
     for bad in ("caf\u00e9", "\ud800"):
         assert "does not match" in hostd.verify(req, {**meta, "approval_sig": bad})
+
+
+# ── the key from a 0400 file (default way) and the startup warning for an environment key ──
+
+def test_key_from_a_0400_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("CODE_HOSTD_KEY", raising=False)
+    f = tmp_path / "hostd.key"
+    f.write_text(KEY + "\n")
+    f.chmod(0o400)
+    monkeypatch.setenv("CODE_HOSTD_KEY_FILE", str(f))
+    assert hostd.load_key() == bytes.fromhex(KEY)
+    req = {"op": "exec", "command": "echo hi"}
+    meta = hostd.sign(req, {"session": "s1", "approval": "r1"})
+    assert hostd.verify(req, meta) is None
+
+
+@pytest.mark.parametrize("mode", [0o640, 0o604, 0o644, 0o666])
+def test_key_file_with_group_or_other_access_counts_as_missing(tmp_path, monkeypatch, mode):
+    monkeypatch.delenv("CODE_HOSTD_KEY", raising=False)
+    f = tmp_path / "hostd.key"
+    f.write_text(KEY)
+    f.chmod(mode)
+    monkeypatch.setenv("CODE_HOSTD_KEY_FILE", str(f))
+    assert hostd.load_key() is None
+
+
+def test_key_file_symlink_and_device_count_as_missing(tmp_path, monkeypatch):
+    monkeypatch.delenv("CODE_HOSTD_KEY", raising=False)
+    real = tmp_path / "real.key"
+    real.write_text(KEY)
+    real.chmod(0o400)
+    link = tmp_path / "link.key"
+    link.symlink_to(real)
+    monkeypatch.setenv("CODE_HOSTD_KEY_FILE", str(link))
+    assert hostd.load_key() is None
+    monkeypatch.setenv("CODE_HOSTD_KEY_FILE", "/dev/null")      # what compose mounts when CODE_HOSTD_KEY_PATH is unset
+    assert hostd.load_key() is None
+
+
+def test_runner_warns_when_the_key_comes_from_the_environment(monkeypatch, caplog):
+    import logging
+    monkeypatch.setenv("CODE_HOSTD_KEY", KEY)
+    with caplog.at_level(logging.WARNING):
+        assert hostd.warn_if_key_in_environment(logging.getLogger("t")) is True
+    assert "CODE_HOSTD_KEY_FILE" in caplog.text and KEY not in caplog.text
+    caplog.clear()
+    monkeypatch.delenv("CODE_HOSTD_KEY")
+    with caplog.at_level(logging.WARNING):
+        assert hostd.warn_if_key_in_environment(logging.getLogger("t")) is False
+    assert caplog.text == ""
+
+
+def test_the_runner_startup_calls_the_warning():
+    import inspect
+
+    from code_runner import api
+    assert "hostd.warn_if_key_in_environment(log)" in inspect.getsource(api._lifespan)

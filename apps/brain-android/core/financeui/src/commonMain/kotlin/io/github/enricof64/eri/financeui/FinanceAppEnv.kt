@@ -24,4 +24,6 @@ class FinanceAppEnv(
     val startInDemo: Boolean = false,
     /** The app version for the About dialog (the host's build; blank shows a dash). */
     val version: String = "",
+    /** ERI Brain's package on this phone, to offer "Use the ERI Brain profile" (the same-key share, Android only); null = no such button. */
+    val sharingPackage: String? = null,
 )

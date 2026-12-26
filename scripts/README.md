@@ -46,6 +46,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 ## Operating a deployment (backup, deploy, health)
 
 - `backup-db.sh`: nightly consistent dump of the databases.
+- `code-sandbox-icc.sh`: firewall rules (and a reachability check) that stop ERI Code sandboxes talking to each other while the gateway stays reachable.
 - `restore-drill.sh`: monthly proof that the dump is restorable.
 - `db-migration-rehearsal.sh`: rehearse pending migrations and a rollback on a copy of the live schema.
 - `migrate-down.sh`: undo the newest database migrations of a compose project, with a backup as a pre-condition.

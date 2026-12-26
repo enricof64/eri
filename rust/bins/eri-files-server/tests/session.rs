@@ -364,6 +364,60 @@ fn every_refusal_that_matters_is_a_401() {
 }
 
 #[test]
+fn a_session_cannot_mint_a_device_without_a_step_up() {
+    let a = kp(1);
+    let s = with_jwks(
+        Arc::new(Mutex::new(jwks_json(&[(KEY_A, &a)]))),
+        Arc::new(AtomicUsize::new(0)),
+        &[],
+    );
+    let body = json!({"name": "phone", "scope": "alice"});
+    let plain = session(
+        &a,
+        KEY_A,
+        &claims("alice", &["alice"], &["alice"], "dev-d1"),
+    );
+    assert_eq!(
+        call(&s, Some(&plain), "POST", "/v1/files/devices", &body).status,
+        403,
+        "an ordinary session never becomes a long-lived credential"
+    );
+    // `devices` must be exactly `true`: a string or a number is no step-up
+    for v in [json!("true"), json!(1), json!(false)] {
+        let mut c = claims("alice", &["alice"], &["alice"], "dev-d2");
+        c["devices"] = v;
+        let t = session(&a, KEY_A, &c);
+        assert_eq!(
+            call(&s, Some(&t), "POST", "/v1/files/devices", &body).status,
+            403
+        );
+    }
+    let mut c = claims("alice", &["alice"], &["alice"], "dev-d3");
+    c["devices"] = json!(true);
+    let stepped = session(&a, KEY_A, &c);
+    let r = call(&s, Some(&stepped), "POST", "/v1/files/devices", &body);
+    assert_eq!(r.status, 201);
+    // the new device lists with an expiry about a year out, and the owner's device (an installation `all`) with 30 days
+    let list = call(&s, Some(&stepped), "GET", "/v1/files/devices", &Value::Null)
+        .body
+        .pipe(|b| serde_json::from_slice::<Value>(&b).unwrap());
+    let exp = list["devices"][0]["expires"].as_i64().unwrap();
+    let left = exp - now();
+    assert!((364 * 86_400..=366 * 86_400).contains(&left), "{left}");
+    // the admin device is never minted by a session either way, and lists its own short expiry
+    let all = call(&s, Some(&s.admin), "GET", "/v1/files/devices", &Value::Null)
+        .body
+        .pipe(|b| serde_json::from_slice::<Value>(&b).unwrap());
+    let owner = all["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["name"] == "owner")
+        .unwrap();
+    assert!(owner["expires"].as_i64().unwrap() - now() <= 30 * 86_400);
+}
+
+#[test]
 fn a_read_only_session_reads_and_never_writes() {
     let a = kp(1);
     let s = with_jwks(

@@ -284,6 +284,10 @@ async def cashflow_route(request: Request, dal: str = Query(""), al: str = Query
     txs, stats, _ = await _txs(request, who, d, a, ambito, conto)
     meta = _bank_meta(A.oggi())
     meta.warnings.extend(_note(stats))
+    from ..plan import income_review_read as _ir
+    txs, waiting = await _ir.review_txs(request, who.user, txs)       # large unexplained credits are not income until reviewed (FINANCE_PLAN_CASHFLOW_INCOME)
+    if waiting:
+        meta.warnings.append(_ir.note(waiting))
     return bank.cashflow_view(meta, txs, d, a, A.oggi())
 
 

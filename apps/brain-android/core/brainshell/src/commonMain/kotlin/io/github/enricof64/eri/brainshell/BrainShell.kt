@@ -234,7 +234,10 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
         val profileIds = profiles.profiles.map { it.id }
         LaunchedEffect(profileIds) { env.chatOfflineRetain?.invoke(profileIds) }
         // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
-        LaunchedEffect(active?.id) { active?.id?.let { env.repository.refreshAssistantName(it) } }
+        // back from the background: the name may have been changed on another device or on the web
+        val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+        LaunchedEffect(active?.id, resumes.intValue) { active?.id?.let { env.repository.refreshAssistantName(it) } }
         val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active?.assistantName, "ERI")
         androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
             if (active == null || state.addingProfile) {
@@ -273,6 +276,8 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
             onBack = if (firstProfile) null else router::addProfileFinished,
             onScanQr = scan,
             invite = state.invite,
+            confirmInvite = state.inviteFromLink,
+            onInviteRejected = router::addProfileFinished,
             firstProfileTitle = stringResource(Res.string.shell_app_name),
             firstProfileSubtitle = stringResource(Res.string.shell_onboarding_subtitle),
             defaultServerUrl = "",

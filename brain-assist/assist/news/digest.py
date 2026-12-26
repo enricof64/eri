@@ -29,7 +29,7 @@ from .. import assistant_identity, brain, job_models, jobs, llm, notify
 from ..config import settings
 from ..errors import ApiError
 from ..lang import person_language
-from . import edition, prefs, rank, store, stream
+from . import audio, edition, prefs, rank, store, stream
 
 log = logging.getLogger("brain-assist.news")
 
@@ -159,6 +159,8 @@ async def post(uid: str, title: str, text: str, edition: str, day: str,
         meta: Dict[str, Any] = {"kind": "news_digest", "edition": edition, "date": day, "title": title}
         if spoken is not None:
             meta["spoken_script"] = spoken
+            if audio.enabled():
+                meta["spoken_audio"] = True      # the clients may fetch GET /v1/news/spoken/{message_id}
         st.add_message(conv["id"], "assistant", text, conv.get("current_leaf_id"), channel=CHANNEL,
                        meta=meta)
     except Exception:  # noqa: BLE001 - the notification still goes out

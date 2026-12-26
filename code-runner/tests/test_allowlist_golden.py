@@ -179,10 +179,10 @@ def test_the_table_is_versioned_and_pinned():
     import hashlib
     digest = hashlib.sha256(json.dumps(L.table(), sort_keys=True).encode()).hexdigest()[:16]
     # changing the table is a decision: bump VERSION, and this line with it
-    assert (L.VERSION, digest) == (2, PINNED), (L.VERSION, digest)
+    assert (L.VERSION, digest) == (3, PINNED), (L.VERSION, digest)
 
 
-PINNED = "f6e4a312f26e7c07"
+PINNED = "f98f85dcc01da823"
 
 
 # ── the broker: a member's signed ids are re-judged with the same function ──
