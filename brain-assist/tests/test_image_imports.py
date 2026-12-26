@@ -33,6 +33,7 @@ IMAGE_CORE += ("categories", "modules", "addons")   # SPEC 950: the category lis
 IMAGE_CORE += ("sqlite_migrate",)   # the versioned SQLite runner of the per-feature stores (own COPY line, stdlib only)
 IMAGE_CORE += ("files_session",)   # the short-lived ERI Files session token reference (own COPY line, stdlib only)
 IMAGE_CORE += ("assistant_name",)  # the assistant-name validator instance.py imports (stdlib only, in the instance.py COPY line)
+IMAGE_CORE_SUBFILES = {"auth": ("actorsig",)}   # single files of a sub-package (`COPY packages/brain_core/auth/actorsig.py ...`, stdlib only)
 IMAGE_CORE_PACKAGES = ("files",)     # whole directories the Dockerfile copies (`COPY packages/brain_core/files/ ...`)
 
 
@@ -54,7 +55,10 @@ def test_assist_imports_only_the_brain_core_files_of_the_image():
     bad = []
     for f in sorted(ASSIST.rglob("*.py")):
         for name in _brain_core_imports(ast.parse(f.read_text(encoding="utf-8"), str(f))):
-            top = name.split(".", 2)[1]
+            parts = name.split(".")
+            top = parts[1]
+            if top in IMAGE_CORE_SUBFILES and len(parts) > 2 and parts[2] in IMAGE_CORE_SUBFILES[top]:
+                continue
             if top not in IMAGE_CORE and top not in IMAGE_CORE_PACKAGES:
                 bad.append(f"{f.relative_to(ASSIST.parent)}: {name}")
     assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav,retention,rawpaths,sqlite_migrate}.py: copy what you need "
@@ -66,6 +70,10 @@ def test_assist_main_imports_with_the_image_layout(tmp_path):
     (app / "brain_core").mkdir(parents=True)
     for mod in IMAGE_CORE:
         shutil.copy(CORE / f"{mod}.py", app / "brain_core" / f"{mod}.py")
+    for sub, mods in IMAGE_CORE_SUBFILES.items():
+        (app / "brain_core" / sub).mkdir()
+        for mod in mods:
+            shutil.copy(CORE / sub / f"{mod}.py", app / "brain_core" / sub / f"{mod}.py")
     for pkg in IMAGE_CORE_PACKAGES:
         shutil.copytree(CORE / pkg, app / "brain_core" / pkg, ignore=shutil.ignore_patterns("test_*", "testdata", "__pycache__"))
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}

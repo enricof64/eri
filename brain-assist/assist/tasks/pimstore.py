@@ -82,7 +82,7 @@ class PimTasksBackend(CalDavBackend):
         if not secret:
             raise ApiError(503, "tasks.pim_secret_missing",
                            "TASKS_BACKEND=pim is set but ERI_PIM_ACTOR_SECRET is not")
-        from brain_core.auth import actorsig            # the file is copied into the image (Dockerfile)
+        import brain_core.auth.actorsig as actorsig     # the file is copied into the image (Dockerfile)
         raw_path = httpx.URL(url).raw_path.split(b"?", 1)[0].decode("ascii")
         return dict(actorsig.headers_for(secret, method, raw_path, uuid.uuid4().hex, _Actor(actor_for(self.person)),
                                          int(time.time())))
