@@ -213,21 +213,18 @@ def test_non_owner_keeps_the_secretary_reply(w):
     assert "AI" in str(w.sent[0].get_content()) or "assistant" in str(w.sent[0].get_content()).lower()
 
 
-def test_secretary_persona_is_the_whatsapp_one():
+def test_secretary_persona_is_the_whatsapp_one_minus_the_tool_wording():
     from assist import prompt
     sys = ma._persona("Alice")
     assert "answer people looking for Alice who are NOT Alice" in sys and "e-mail address" in sys
-    rules = prompt.SECRETARY.split("Rules, no exceptions")[1].split("{availability}")[0].format(owner="Alice", assistant="ERI")
-    assert rules in sys                                                              # the very same rules, from the same constant
+    assert "leave_message" not in sys                                              # mail has no tools: the code records the message
+    shared = prompt.SECRETARY.split("Rules, no exceptions")[1].split("{availability}")[0].format(owner="Alice", assistant="ERI")
+    for line in shared.splitlines():
+        if line.startswith("- ") and "leave_message" not in line and "Your job is taking messages" not in line:
+            assert line in sys                                                     # every other rule: the very same text
+    assert "leave_message" in prompt.secretary_persona("Alice", "WhatsApp number")
     assert prompt.secretary_persona("Alice", "WhatsApp number") == prompt.SECRETARY.format(
         owner="Alice", where="WhatsApp number", availability=prompt.AVAIL_OFF.format(owner="Alice"), assistant="ERI")
-
-
-def test_without_owner_addresses_the_legacy_path_is_untouched(w, monkeypatch):
-    monkeypatch.delenv("MAIL_OWNER_ADDRESSES")
-    w.add(1, frm="alice@alice.example")
-    go(w)
-    assert w.secretary == ["1"] and w.models == []
 
 
 # ── archive ─────────────────────────────────────────────────────────────────────────────────────────────────────────

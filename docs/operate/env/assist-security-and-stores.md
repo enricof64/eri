@@ -80,6 +80,8 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 
 | Variable | Default | What it does |
 |---|---|---|
+| `MAIL_BOT_MAX_PER_DAY` | `60` | One shared rolling-24-hour ceiling on unattended outbound mail: secretary replies, profile replies, owner-intake replies and the fixed abuse-report reply together. `0` = no ceiling. When it is reached the mail is left for the next run and one `bot_cap.hit` audit row an hour is written. |
+| `MAIL_BOT_CAP_STATE` | `/data/mail_bot_cap.json` | Where that ceiling keeps its timestamps (no addresses, no content). |
 | `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
 | `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |

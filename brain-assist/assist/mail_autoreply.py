@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, injection, job_models, llm, mail_agent_ledger as ledger, mail_intake, mail_rules, mail_text, notify, owner
+from . import himalaya, injection, job_models, llm, mail_agent_ledger as ledger, mail_bot_cap, mail_intake, mail_rules, mail_text, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -265,13 +265,18 @@ def _as_assistant(system: str, assistant: str) -> str:
 def _persona(owner_name: str, assistant: str = "ERI") -> str:
     """The SAME secretary persona and rules as the WhatsApp channel (prompt.SECRETARY): one behaviour for strangers."""
     from . import prompt
-    return prompt.secretary_persona(owner_name, "e-mail address", assistant)
+    return prompt.secretary_persona(owner_name, "e-mail address", assistant, tools=False)     # no tools in mail: the CODE records the message
 
 
-def _fallback(name: str, lang_fr: bool) -> str:
-    if lang_fr:
+def _fallback(name: str, lang: Any = "it") -> str:
+    """The canned receipt, in the sender's language (`it`, `fr`, `en`; a bool is the old «is it French» flag)."""
+    lang = "fr" if lang is True else ("it" if lang is False else lang)
+    if lang == "fr":
         return (f"Bonjour,\n\nmerci pour votre message : je l'ai bien reçu et je le transmets à "
                 f"{name}, qui reviendra vers vous si nécessaire.")
+    if lang == "en":
+        return (f"Hello,\n\nthank you for your message: I have received it and I am passing it on to "
+                f"{name}, who will get back to you if needed.")
     return (f"Buongiorno,\n\ngrazie del messaggio: l'ho ricevuto e lo riferisco a {name}, che "
             f"le risponderà se necessario.")
 
@@ -284,6 +289,13 @@ SIGNATURES = {
     "fr": "—\n{assistant}, assistante IA de {name} — réponse automatique",
     "en": "—\n{assistant}, {name}'s AI assistant — automated reply",
 }
+
+
+def _fallback_lang(text: str) -> str:
+    """Language of the canned receipt: the sender's (fr/en/it by cue words); no cue = Italian, the historical default."""
+    n = {"fr": len(_FR.findall(text)), "en": len(_EN.findall(text)), "it": len(_IT.findall(text))}
+    best = max(n, key=lambda k: n[k])
+    return best if n[best] else "it"
 
 
 def _lang(text: str) -> str:
@@ -332,12 +344,15 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
     except ApiError as e:
         log.warning("mail-autoreply: LLM non disponibile (%s): ricevuta di ripiego", e.code)
         d = None
+    except Exception as e:  # noqa: BLE001 - any model-side failure gives the canned receipt, never a stuck mailbox
+        log.warning("mail-autoreply: model call failed (%s): canned receipt", type(e).__name__)
+        d = None
+    lang = _fallback_lang(f"{env.subject}\n{body}")
     if d is None:
-        fr = bool(_FR.search(body))
-        return {"reply": _fallback(cfg["owner_name"], fr), "kind": "complex",
+        return {"reply": _fallback(cfg["owner_name"], lang), "kind": "complex",
                 "summary": ""}, False
     if d["kind"] != "spam" and not d["reply"]:
-        d["reply"] = _fallback(cfg["owner_name"], False)
+        d["reply"] = _fallback(cfg["owner_name"], lang)
     return d, True
 
 
@@ -377,6 +392,18 @@ def _merge(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     out["status"] = max((a.get("status", "ok"), b.get("status", "ok")), key=lambda x: rank.get(x, 2))
     out["detail"] = "; ".join(x for x in (a.get("detail"), b.get("detail")) if x)
     return out
+
+
+def _poison(cfg: Dict[str, Any], out: Dict[str, Any], seen: Dict[str, Any], quick: str, now: float, e: BaseException) -> None:
+    """A mail that raised: mark it seen (never retried), count it, audit only the exception CLASS (never text, subject or address)."""
+    seen[quick] = {"ts": now, "a": "error"}
+    out["skipped"]["error"] = out["skipped"].get("error", 0) + 1
+    log.warning("mail run: one message skipped after %s", type(e).__name__)
+    try:
+        from . import mail_profiles
+        mail_profiles.audit("mail-run", "message.error", error_class=type(e).__name__)
+    except Exception:  # noqa: BLE001 - the audit never decides
+        pass
 
 
 async def _single_run(cfg: Dict[str, Any], params: Dict[str, Any]) -> Dict[str, Any]:
@@ -501,147 +528,158 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             _skip(out, "già vista")
             continue
         try:
-            msg = await himalaya.read_message(acc.name, env.id)
-        except himalaya.MailError as e:
-            _skip(out, "illeggibile")
-            log.warning("mail-autoreply: messaggio %s illeggibile: %s", env.id, e)
-            continue
-        h = msg.headers
-        key = _key(h, env)
-        if key in seen:
-            seen.setdefault(quick, {"ts": now, "a": "alias"})
-            _skip(out, "già vista")
-            continue
-        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "autoreply"}
-        out["items"].append(item)
-
-        def mark(action: str) -> None:
-            seen[key] = {"ts": now, "a": action}
-            seen[quick] = {"ts": now, "a": "alias"}
-            item["action"] = action
-
-        if baseline:
-            mark("baseline")
-            _skip(out, "linea di base (primo giro)")
-            continue
-        st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
-        if st is not None:                      # an owner's mail: intake decides, the secretary reply never runs
-            if st == "handled":
-                mark("intake")
-            elif st == "discard":
-                mark("skip")
-                item["reason"] = why_i
-                _skip(out, why_i)
-                _discard(state, dry, why_i, env, now)
-            else:
-                item["action"] = "deferred"
-                item["reason"] = why_i
-                _skip(out, why_i)
-            continue
-        sender = _reply_target(h, env)
-        why = (mail_rules.automated_reason(h, own + cfg["never"])
-               or mail_rules.auth_reason(h, cfg["require_auth"], cfg["authserv"]))
-        if not why and mail_rules.addr_matches(sender, cfg["deny"]):
-            why = "mittente in lista di blocco"
-        if not why and cfg["allow"] and not mail_rules.addr_matches(sender, cfg["allow"]):
-            why = "sender not on the allow list"
-        if why:
-            mark("skip")
-            item["reason"] = why
-            _skip(out, why)
-            _discard(state, dry, why, env, now)
-            continue
-        if await _guard_stranger(cfg, acc, env, msg, h, dry, item, state, now, mark):
-            _skip(out, "prompt_injection" if item.get("kind") == "prompt_injection" else item.get("reason", "spam"))
-            continue
-        th = _thread(h, env)
-        if now - threads.get(th, 0) < cfg["cooldown_h"] * 3600:
-            mark("skip")
-            item["reason"] = "discussione già risposta di recente"
-            _skip(out, item["reason"])
-            _discard(state, dry, item["reason"], env, now)
-            continue
-        recent = [t for t in senders.get(sender, []) if now - t < 86400]
-        if len(recent) >= cfg["per_sender_day"]:
-            mark("skip")
-            item["reason"] = "troppe risposte a questo mittente oggi"
-            _skip(out, item["reason"])
-            _discard(state, dry, item["reason"], env, now)
-            continue
-        sent_ts = [t for v in senders.values() for t in v]
-        pending = sent_this_run if dry else 0          # live sends are already in `senders`
-        if len([t for t in sent_ts if now - t < 86400]) + pending >= cfg["max_per_day"]:
-            _skip(out, "limite giornaliero raggiunto")   # NOT marked: retry tomorrow
-            item["action"] = "deferred"
-            continue
-        if len([t for t in sent_ts if now - t < 3600]) + pending >= cfg["max_per_hour"]:
-            _skip(out, "limite orario raggiunto")        # NOT marked: retry next hour
-            item["action"] = "deferred"
-            continue
-        if sent_this_run >= cfg["max_per_run"]:
-            _skip(out, "limite del giro (al prossimo)")   # NOT marked: look at it on the next run
-            item["action"] = "deferred"
-            continue
-        reply, used_llm = await _compose(cfg, acc.email, msg, env)
-        item.update(kind=reply["kind"], llm=used_llm, summary=mail_rules.clean_text(reply["summary"], 300))
-        if reply["kind"] == "spam":
-            mark("skip")
-            item["reason"] = "spam (LLM)"
-            _skip(out, "spam (LLM)")
-            _discard(state, dry, "spam (LLM)", env, now)
-            continue
-        reply["reply"] = sign(reply["reply"], cfg["owner_name"], speaker_name(cfg.get("owner")))
-        subj = mail_rules.strip_ctrl(env.subject, 200) or "(senza oggetto)"      # CR/LF would be a header injection
-        subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
-        # Everything below that came from the sender is cleaned: no CR/LF, no control or bidi characters, no
-        # live URLs, capped (red-team V4). The summary is model text about attacker text: same treatment.
-        name = mail_rules.clean_text(env.from_name, 40)
-        who = f"{name} <{sender}>" if name else sender
-        notify_title = f"Mail esterna non verificata: {mail_rules.clean_text(who, 80)}"
-        notify_body = (f"Da {mail_rules.clean_text(who, 120)} — «{mail_rules.clean_text(env.subject, 100)}»\n"
-                       + (mail_rules.clean_text(reply["summary"], 300) or "Messaggio da leggere.")
-                       + f"\nHo risposto con una ricevuta. (casella {acc.email}, #{env.id})")
-        if dry:
-            item.update(would_reply_to=sender, subject=subj[:120], reply=reply["reply"],
-                        would_notify=notify_body)
-            sent_this_run += 1
-            continue
-        try:
-            m = himalaya.build_message(acc, [sender], subj, reply["reply"],
-                                       in_reply_to=h.get("message-id", "")[:300],
-                                       references=h.get("references", "")[:600], auto_reply=True)
             try:
-                await himalaya.send_raw(acc, m, autoreply_job=True)
-            except himalaya.SentButNotSaved:
-                item["warning"] = "copia in Inviati non salvata"
-                log.warning("mail-autoreply: risposta consegnata ma copia non salvata (folder.aliases.sent?)")
-            mark("replied")
-            item["replied"], item["reply_text"] = True, reply["reply"]
-            out["replied"] += 1
-        except himalaya.MailError as e:
-            # Uncertain outcome: mark it anyway (never two replies), and notify.
-            mark("send_failed")
-            item["error"] = str(e)[:120]
-            notify_body = notify_body.replace("Ho risposto con una ricevuta.",
-                                              "Risposta automatica NON confermata.")
-        sent_this_run += 1
-        threads[th] = now
-        senders.setdefault(sender, []).append(now)
-        _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
-        res = await notify.notify(cfg["owner"], {"title": notify_title, "body": notify_body}, category="message",
-                                 source="mail-autoreply")
-        try:                                  # the same archive the WhatsApp secretary writes (domain only, never the address)
-            from .channels import secretary_tools
-            await secretary_tools.record_external("email", sender.rpartition("@")[2], name,
-                                                  mail_rules.clean_text(reply["summary"], 300), reply["kind"])
-        except Exception:  # noqa: BLE001 - the archive never blocks the notification already sent
-            log.warning("mail-autoreply: secretary archive not written")
-        if res.delivered:
-            item["notified"] = True
-            out["notified"] += 1
-            out["delivered"] += 1
-        else:
-            out["status"] = "undelivered"
+                msg = await himalaya.read_message(acc.name, env.id)
+            except himalaya.MailError as e:
+                _skip(out, "illeggibile")
+                log.warning("mail-autoreply: messaggio %s illeggibile: %s", env.id, e)
+                continue
+            h = msg.headers
+            key = _key(h, env)
+            if key in seen:
+                seen.setdefault(quick, {"ts": now, "a": "alias"})
+                _skip(out, "già vista")
+                continue
+            item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "autoreply"}
+            out["items"].append(item)
+
+            def mark(action: str) -> None:
+                seen[key] = {"ts": now, "a": action}
+                seen[quick] = {"ts": now, "a": "alias"}
+                item["action"] = action
+
+            if baseline:
+                mark("baseline")
+                _skip(out, "linea di base (primo giro)")
+                continue
+            st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
+            if st is not None:                      # an owner's mail: intake decides, the secretary reply never runs
+                if st == "handled":
+                    mark("intake")
+                elif st == "discard":
+                    mark("skip")
+                    item["reason"] = why_i
+                    _skip(out, why_i)
+                    _discard(state, dry, why_i, env, now)
+                else:
+                    item["action"] = "deferred"
+                    item["reason"] = why_i
+                    _skip(out, why_i)
+                continue
+            sender = _reply_target(h, env)
+            why = (mail_rules.automated_reason(h, own + cfg["never"])
+                   or mail_rules.auth_reason(h, cfg["require_auth"], cfg["authserv"]))
+            if not why and mail_rules.addr_matches(sender, cfg["deny"]):
+                why = "mittente in lista di blocco"
+            if not why and cfg["allow"] and not mail_rules.addr_matches(sender, cfg["allow"]):
+                why = "sender not on the allow list"
+            if why:
+                mark("skip")
+                item["reason"] = why
+                _skip(out, why)
+                _discard(state, dry, why, env, now)
+                continue
+            if await _guard_stranger(cfg, acc, env, msg, h, dry, item, state, now, mark):
+                _skip(out, "prompt_injection" if item.get("kind") == "prompt_injection" else item.get("reason", "spam"))
+                continue
+            th = _thread(h, env)
+            if now - threads.get(th, 0) < cfg["cooldown_h"] * 3600:
+                mark("skip")
+                item["reason"] = "discussione già risposta di recente"
+                _skip(out, item["reason"])
+                _discard(state, dry, item["reason"], env, now)
+                continue
+            recent = [t for t in senders.get(sender, []) if now - t < 86400]
+            if len(recent) >= cfg["per_sender_day"]:
+                mark("skip")
+                item["reason"] = "troppe risposte a questo mittente oggi"
+                _skip(out, item["reason"])
+                _discard(state, dry, item["reason"], env, now)
+                continue
+            sent_ts = [t for v in senders.values() for t in v]
+            pending = sent_this_run if dry else 0          # live sends are already in `senders`
+            if len([t for t in sent_ts if now - t < 86400]) + pending >= cfg["max_per_day"]:
+                _skip(out, "limite giornaliero raggiunto")   # NOT marked: retry tomorrow
+                item["action"] = "deferred"
+                continue
+            if len([t for t in sent_ts if now - t < 3600]) + pending >= cfg["max_per_hour"]:
+                _skip(out, "limite orario raggiunto")        # NOT marked: retry next hour
+                item["action"] = "deferred"
+                continue
+            if sent_this_run >= cfg["max_per_run"]:
+                _skip(out, "limite del giro (al prossimo)")   # NOT marked: look at it on the next run
+                item["action"] = "deferred"
+                continue
+            if not mail_bot_cap.allow("secretary", now, pending=sent_this_run if dry else 0):
+                _skip(out, "daily ceiling for all unattended mail reached")        # NOT marked: retried on the next run
+                item["action"] = "deferred"
+                continue
+            reply, used_llm = await _compose(cfg, acc.email, msg, env)
+            item.update(kind=reply["kind"], llm=used_llm, summary=mail_rules.clean_text(reply["summary"], 300))
+            if reply["kind"] == "spam":
+                mark("skip")
+                item["reason"] = "spam (LLM)"
+                _skip(out, "spam (LLM)")
+                _discard(state, dry, "spam (LLM)", env, now)
+                continue
+            reply["reply"] = sign(reply["reply"], cfg["owner_name"], speaker_name(cfg.get("owner")))
+            subj = mail_rules.strip_ctrl(env.subject, 200) or "(senza oggetto)"      # CR/LF would be a header injection
+            subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
+            # Everything below that came from the sender is cleaned: no CR/LF, no control or bidi characters, no
+            # live URLs, capped (red-team V4). The summary is model text about attacker text: same treatment.
+            name = mail_rules.clean_text(env.from_name, 40)
+            who = f"{name} <{sender}>" if name else sender
+            notify_title = f"Mail esterna non verificata: {mail_rules.clean_text(who, 80)}"
+            notify_body = (f"Da {mail_rules.clean_text(who, 120)} — «{mail_rules.clean_text(env.subject, 100)}»\n"
+                           + (mail_rules.clean_text(reply["summary"], 300) or "Messaggio da leggere.")
+                           + f"\nHo risposto con una ricevuta. (casella {acc.email}, #{env.id})")
+            if dry:
+                item.update(would_reply_to=sender, subject=subj[:120], reply=reply["reply"],
+                            would_notify=notify_body)
+                sent_this_run += 1
+                continue
+            try:
+                m = himalaya.build_message(acc, [sender], subj, reply["reply"],
+                                           in_reply_to=h.get("message-id", "")[:300],
+                                           references=h.get("references", "")[:600], auto_reply=True)
+                try:
+                    await himalaya.send_raw(acc, m, autoreply_job=True)
+                except himalaya.SentButNotSaved:
+                    item["warning"] = "copia in Inviati non salvata"
+                    log.warning("mail-autoreply: risposta consegnata ma copia non salvata (folder.aliases.sent?)")
+                mark("replied")
+                item["replied"], item["reply_text"] = True, reply["reply"]
+                out["replied"] += 1
+            except Exception as e:  # noqa: BLE001 - MailError, or a ValueError from a header the sender wrote: one bad mail never blocks the mailbox
+                # Uncertain outcome: mark it anyway (never two replies), and notify.
+                mark("send_failed")
+                item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]
+                if not isinstance(e, himalaya.MailError):
+                    log.warning("mail-autoreply: reply failed with %s", type(e).__name__)
+                notify_body = notify_body.replace("Ho risposto con una ricevuta.",
+                                                  "Risposta automatica NON confermata.")
+            sent_this_run += 1
+            mail_bot_cap.record("secretary", now)
+            threads[th] = now
+            senders.setdefault(sender, []).append(now)
+            _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
+            res = await notify.notify(cfg["owner"], {"title": notify_title, "body": notify_body}, category="message",
+                                     source="mail-autoreply")
+            try:                                  # the same archive the WhatsApp secretary writes (domain only, never the address)
+                from .channels import secretary_tools
+                await secretary_tools.record_external("email", sender.rpartition("@")[2], name,
+                                                      mail_rules.clean_text(reply["summary"], 300), reply["kind"])
+            except Exception:  # noqa: BLE001 - the archive never blocks the notification already sent
+                log.warning("mail-autoreply: secretary archive not written")
+            if res.delivered:
+                item["notified"] = True
+                out["notified"] += 1
+                out["delivered"] += 1
+            else:
+                out["status"] = "undelivered"
+        except Exception as e:  # noqa: BLE001 - ONE bad mail must never block the mailbox: skip it for good, audit the class, go on
+            _poison(cfg, out, seen, quick, now, e)
+            continue
     if not dry:
         if not baseline:
             await _digest(cfg, state, now, out)
