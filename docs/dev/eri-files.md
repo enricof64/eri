@@ -166,7 +166,11 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 
 - **Delegated sessions** (SPEC §999.7): a session token with `agt`, `sp` and `ops` claims acts for a person narrowed to some spaces and operations
   (the filing assistant). Only an allowlist of routes works, content writes are create-only, the journal actor is `filing:<person>`, and it never
-  manages a space. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`.
+  manages a space. A delegated `move` is also refused when it would change where a file stands against a boundary the person owns: the
+  `.nobrain` state inherited from the folders above (either direction), or the folder-grant audience (the set of members granted on the
+  destination folder and above, against the source's); the `.nobrain` marker itself is never its to move. `GET .../items/{uid}` answers
+  `nobrain` (inherited, as it applies now) and the filing assistant passes it on, so a move out of a `.nobrain` place is always a question
+  to the person. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`, `brain-assist/tests/test_filing_cards.py`.
 
 ## Commands
 
@@ -265,7 +269,7 @@ cutover (F3). The document-manager import (originals + metadata) is described in
 
 ## F2: browsing (filename search, folder pages, thumbnails, previews)
 
-- **Stage 6 also takes documents out.** Each document it writes is recorded (a `job` row with stage `indexed`, the RAG doc id in `hash`); about once a minute an idle worker removes from the RAG the documents whose file was deleted, or now sits under a `.nobrain` (a marker beside it or above it, or the policy on the file). A removal that fails is retried. A plain move or rename is not handled yet: the old doc id stays until the file is deleted.
+- **Stage 6 also takes documents out.** Each document it writes is recorded (a `job` row with stage `indexed`, the RAG doc id in `hash`); about once a minute an idle worker removes from the RAG the documents whose file was deleted, or now sits under a `.nobrain` (a marker beside it or above it, or the policy on the file). A removal that fails is retried. A move or rename is handled by retiring the old document and indexing the file again under its new path: the doc id carries the path, so the pass finds files (or files inside a moved folder) with a `move` in the journal newer than their ledger row, removes the document under the id it was written with, and queues the `index` stage again. Anything named `.eri-*`, or below a folder with such a name (the notes provider's `.eri-trash/`, for instance), is never read, classified or indexed, and a file moved into one is taken out of the RAG.
 - **Filename search.** `item.search_key` (schema v3) is `names::search_key(name)`: NFKD, combining marks dropped,
   lower-cased, `ß` -> `ss`. It is written by every statement that writes `name_key`, in the same transaction as the
   journal row, so it cannot drift; rows from before v3 are filled at start (and `eri-files reindex-names` recomputes

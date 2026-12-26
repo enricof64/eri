@@ -15,7 +15,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from . import importer
 from .model import Connection, ConsentStart, Health, StoredAccount
-from .providers import BankFeedProvider, ProviderError
+from .budget import CallLedger
+from .providers import AdoptionError, BankFeedProvider, ProviderError
 from .store import NativeStore, StoreError, utcnow
 
 PENDING = "pending:"
@@ -26,7 +27,17 @@ def account_id(connection_id: str, uid: str) -> str:
 
 
 async def start_link(store: NativeStore, provider: BankFeedProvider, person: str, institution_id: str, country: str,
-                     redirect_url: str, valid_days: int = 90) -> ConsentStart:
+                     redirect_url: str, valid_days: int = 90, ledger: Optional[CallLedger] = None) -> ConsentStart:
+    """Starts a bank consent. A bank flagged «one session per user» is refused BEFORE the provider is asked: a new authorisation
+    would end the live one (the external feed). The check fails closed: with no call ledger, or a ledger that cannot answer,
+    no consent is started (`AdoptionError("new_consent_blocked")` / `("ledger_unavailable")`)."""
+    from .adopt import ensure_new_consent_allowed          # lazy: adopt imports this module
+    if ledger is None:
+        raise AdoptionError("ledger_unavailable", "the call guard is unavailable, so no new bank consent is started for now")
+    try:
+        await ensure_new_consent_allowed(ledger, provider.id, institution_id)
+    except StoreError as e:
+        raise AdoptionError("ledger_unavailable", "the call guard is unavailable, so no new bank consent is started for now") from e
     state = secrets.token_urlsafe(24)
     start = await provider.start_consent(institution_id, country, redirect_url, state, valid_days)
     await store.save_connection(Connection(id=PENDING + state, provider=provider.id, institution_id=institution_id,

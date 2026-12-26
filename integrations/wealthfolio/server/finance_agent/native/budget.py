@@ -74,6 +74,9 @@ class CallLedger:
     async def set_one_session(self, provider: str, institution_id: str, value: bool) -> None: ...
     async def account_ref(self, connection_id: str, account_uid: str, kind: str) -> str: ...
     async def save_account_ref(self, connection_id: str, account_uid: str, kind: str, ref: str) -> None: ...
+    async def audit(self, actor: str, scope: str, action: str) -> None:
+        """One `finance.audit` row (who, whose scope, what: ids and numbers, never a secret). A ledger without a trail ignores it."""
+        return None
 
 
 class MemoryLedger(CallLedger):
@@ -86,6 +89,7 @@ class MemoryLedger(CallLedger):
         self._policies: Dict[str, Dict[str, Any]] = {}
         self._flags: Dict[Tuple[str, str], bool] = {}
         self._refs: Dict[Tuple[str, str, str], str] = {}
+        self.audits: List[Tuple[str, str, str]] = []
         self._lock = asyncio.Lock()
 
     async def ensure_schema(self) -> None:
@@ -132,6 +136,9 @@ class MemoryLedger(CallLedger):
     async def save_policy(self, connection_id, policy):
         self._policies[connection_id] = policy.to_dict()
 
+    async def audit(self, actor, scope, action):
+        self.audits.append((actor, scope, action))
+
     async def one_session(self, provider, institution_id):
         return self._flags.get((provider, institution_id), False)
 
@@ -174,7 +181,8 @@ ON CONFLICT (provider, institution_id) DO UPDATE SET one_session = excluded.one_
 SQL_REF = "SELECT ref FROM finance.account_ref WHERE connection_id = %(c)s AND account_uid = %(a)s AND kind = %(k)s"
 SQL_SAVE_REF = """INSERT INTO finance.account_ref (connection_id, account_uid, kind, ref) VALUES (%(c)s, %(a)s, %(k)s, %(r)s)
 ON CONFLICT (connection_id, account_uid, kind) DO UPDATE SET ref = excluded.ref"""
-LEDGER_STATEMENTS = (SQL_RESERVE_LOCK, SQL_RESERVE, SQL_USED, SQL_STATUS, SQL_LAST, SQL_BLOCKED, SQL_BLOCK, SQL_RUNS, SQL_ADD_RUN,
+SQL_AUDIT = "INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)"
+LEDGER_STATEMENTS = (SQL_AUDIT, SQL_RESERVE_LOCK, SQL_RESERVE, SQL_USED, SQL_STATUS, SQL_LAST, SQL_BLOCKED, SQL_BLOCK, SQL_RUNS, SQL_ADD_RUN,
                      SQL_POLICY, SQL_SAVE_POLICY, SQL_FLAG, SQL_SET_FLAG, SQL_REF, SQL_SAVE_REF)
 
 
@@ -255,6 +263,9 @@ class PgLedger(CallLedger):
     async def save_policy(self, connection_id, policy):
         import json
         await self._run([(SQL_SAVE_POLICY, {"c": connection_id, "p": json.dumps(policy.to_dict())})])
+
+    async def audit(self, actor, scope, action):
+        await self._run([(SQL_AUDIT, {"actor": actor[:80], "scope": scope[:80], "action": action[:300]})])
 
     async def one_session(self, provider, institution_id):
         rows = await self._run([(SQL_FLAG, {"p": provider, "i": institution_id})], fetch=True)

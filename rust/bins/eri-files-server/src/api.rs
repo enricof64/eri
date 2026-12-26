@@ -679,6 +679,9 @@ async fn item_get(
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
         sc.item_ok(&s, &m, false)?;
         let mut j = sc.out(&s, &m);
+        // the place's policy as it applies NOW, inherited from the folders above (`index_policy` is only the item's own): what a caller
+        // such as the filer needs to know before it moves the file
+        j["nobrain"] = json!(s.is_nobrain(&m).unwrap_or(true));
         let (path, root) = sc.path_of(&s, &m);
         j["path"] = json!(path);
         if let Some(r) = root {
@@ -1049,6 +1052,47 @@ async fn path_put(
     Ok((StatusCode::OK, Json(m)).into_response())
 }
 
+/// A delegated `move` stays on one side of every boundary that decides who or what reads the file: the same `.nobrain` state (inherited
+/// from the folders above, either direction) and the same folder-grant audience. The marker file itself is never its to move.
+/// A path that does not resolve is left to the commit, which says why.
+fn delegated_move_ok(
+    s: &eri_files_core::Store,
+    sp: &eri_files_core::SpaceInfo,
+    from: &[String],
+    to: &[String],
+) -> Result<(), ApiErr> {
+    let no = || {
+        forbidden(
+            "a delegated move stays inside the same `.nobrain` and sharing boundary: the person decides that",
+        )
+    };
+    let Some(src) = s.lookup(sp.id, from).ok().flatten() else {
+        return Ok(());
+    };
+    if src.name.eq_ignore_ascii_case(".nobrain") {
+        return Err(no());
+    }
+    let dest_dir = match to.split_last() {
+        Some((_, head)) if !head.is_empty() => s.lookup(sp.id, head).ok().flatten(),
+        _ => s.get(sp.root_item).ok().flatten(),
+    };
+    let (Some(dest), Some(src_dir)) = (dest_dir, s.get(src.parent).ok().flatten()) else {
+        return Ok(());
+    };
+    if !dest.is_dir {
+        return Ok(());
+    }
+    let nb = |m: &eri_files_core::Meta| s.is_nobrain(m).map_err(|_| no());
+    if nb(&src_dir)? != nb(&dest)? {
+        return Err(no());
+    }
+    let aud = |m: &eri_files_core::Meta| s.audience_of(m.id).map_err(|_| no());
+    if aud(&src_dir)? != aud(&dest)? {
+        return Err(no());
+    }
+    Ok(())
+}
+
 /// What one entry of `ops` may do for a delegated session (SPEC §999.7): `mkdir` and `move` as granted, never a replacing move; a
 /// `delete` or a trash `restore` only of what the session itself created (and last wrote), or (the source of a verified cross-space copy) of an item
 /// whose identical copy, made by this session, exists in another space it may use. Anything else is a 403.
@@ -1198,6 +1242,15 @@ async fn ops(
                     continue;
                 }
             };
+            // a delegated session never moves a file across a `.nobrain` boundary or into a place with another audience: that decision is
+            // the person's, never the filer's
+            if op == "move"
+                && filer.is_some()
+                && let Err(e) = delegated_move_ok(&s, &sp, &p1, &p2)
+            {
+                results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                continue;
+            }
             // optional: the item id the caller expects at the path (a recreated name is not it)
             let expected = match o.get("expected_item").filter(|v| !v.is_null()) {
                 None => None,
