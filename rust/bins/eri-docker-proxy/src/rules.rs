@@ -185,6 +185,8 @@ fn container_op_query(method: &str, suffix: &str) -> Option<&'static [&'static s
         ("POST", "/wait") => &["condition"],
         ("POST", "/kill") => &["signal"],
         ("POST", "/resize") => &["h", "w"],
+        ("POST", "/pause") => &[], // the runner freezes a sandbox while it reads its git state
+        ("POST", "/unpause") => &[],
         ("GET", "/json") => &["size"],
         ("GET", "/logs") => &[
             "stdout",
@@ -691,6 +693,14 @@ pub fn check_bind(spec: &Value, cfg: &Config) -> Result<()> {
         return deny(
             "bind_git_rw",
             format!("a repository's .git may only be mounted read-only: {src}"),
+        );
+    }
+    // the destination counts too: a writable bind laid over a `.git` path inside the container would replace the
+    // repository's metadata there, whatever the source is called
+    if dst.split('/').any(|x| py::lower_eq(x, ".git")) && !readonly && !is_git_admin(dst) {
+        return deny(
+            "bind_git_rw",
+            format!("a writable bind may not be placed on a .git path: {dst}"),
         );
     }
     Ok(())

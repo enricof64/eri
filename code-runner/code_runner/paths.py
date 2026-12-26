@@ -14,7 +14,7 @@ import stat
 import subprocess
 from typing import Any, Dict, List, Optional
 
-from . import gitsafe
+from . import freeze, gitsafe
 from .config import Settings, settings
 
 SLUG_RX = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
@@ -115,8 +115,9 @@ def _git(path: str, *args: str, timeout: float = 3.0) -> Optional[str]:
         # Project folders are writable from the sandbox: their own git config
         # must not run anything here (#380, see gitsafe).
         argv = ["git", "-c", "safe.directory=*", "-C", path, *args]
-        r = subprocess.run(argv, env=gitsafe.for_call(os.environ, argv), capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        with freeze.frozen(path):
+            r = subprocess.run(argv, env=gitsafe.for_call(os.environ, argv), capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None

@@ -107,6 +107,7 @@ async def _lifespan(_app):
         if n:
             log.info("sessions loaded: %d", n)
         if settings().engine == "pi" and m.engine_factory == m._docker_engine:
+            await sandbox.unpause_labelled()      # left paused by a crash during a runner git call
             k = await sandbox.kill_labelled()
             if k:
                 log.warning("leftover sandboxes killed: %d", k)
