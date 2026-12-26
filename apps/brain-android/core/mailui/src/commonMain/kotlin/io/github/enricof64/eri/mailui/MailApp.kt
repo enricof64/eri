@@ -122,8 +122,8 @@ private fun Pairing(env: MailAppEnv, onDemo: () -> Unit) {
         OnboardingScreen(
             vm = vm, isFirstProfile = true, onDone = {}, onBack = null, onScanQr = scan, invite = invite,
             firstProfileTitle = stringResource(Res.string.app_title), firstProfileSubtitle = stringResource(Res.string.first_run_subtitle),
-            // no «Accedi con <provider>» yet: the server does not know an app id for ERI Mail, so sign-in is by token or QR
-            defaultServerUrl = "",
+            // «Accedi con <provider>» (SPEC §94.6): the redirect of this app is eri://oauth/callback/mail (docs/dev/eri-mail-app.md)
+            defaultServerUrl = "", oidcApp = MAIL_OIDC_APP,
             extraAction = {
                 Column(Modifier.fillMaxWidth().padding(top = Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
                     OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.demo_try)) }

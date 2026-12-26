@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mail.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Window
 import android.view.WindowManager
@@ -12,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
 import io.github.enricof64.eri.mailui.MailApp
 import io.github.enricof64.eri.mailui.MailAppEnv
+import io.github.enricof64.eri.ui.oidc.OidcRedirects
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import java.util.TimeZone
 
@@ -46,6 +48,7 @@ class MainActivity : FragmentActivity() {
         // of this single-activity app (the gate, the demo and the real mail alike).
         window.markSecure()
         enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
         val env = MailAppEnv(
             repository = container.repository,
             cacheFor = container::cacheFor,
@@ -65,6 +68,16 @@ class MainActivity : FragmentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) { MailApp(env) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** Back from «Accedi con <provider>» (SPEC §94.6): the shared onboarding finishes the sign-in. Nothing else is read from an intent. */
+    private fun handle(intent: Intent?) {
+        OidcRedirects.offer(intent?.dataString)
     }
 
     companion object {
