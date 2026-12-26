@@ -59,22 +59,27 @@ def _columns(dsn, table):
 
 
 @pytest.fixture
-def env(migrated_db, monkeypatch):
-    """The migrated database, with the services' connection helpers pointed at it directly (no pool: a pooled
-    connection to an earlier test's database must never outlive it, nor leak into another module's tests)."""
-    import brainapi_harness
-    for k, v in dsn_env(migrated_db).items():
-        monkeypatch.setenv(k, v)
-    # the service modules read their configuration when first imported: let the harness set it up first,
-    # so importing them here does not freeze a different configuration for the other modules of this leg
-    brainapi_harness.load_api()
-    from brain_api import audit, store, transformations
-    monkeypatch.setattr(audit, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
-    monkeypatch.setattr(transformations, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
-    yield migrated_db
-    # importing the service may have pooled connections to this database, which is dropped after the test:
-    # the next module of this leg must open its own pool
-    store._pool = None
+def env(migrated_db):
+    return migrated_db
+
+
+def _service(dsn, code):
+    """Run `code` in a fresh interpreter that has the service modules and a connection to `dsn`.
+
+    The service modules read their configuration and open pooled connections when first used; doing that
+    inside this process would leave state behind for the other modules of this leg (pooled connections to a
+    database that is dropped after the test)."""
+    import json
+    import os
+    import subprocess
+    prelude = (
+        "import sys, json\n"
+        f"sys.path[:0] = {[str(ROOT / 'eri-brain-api'), str(ROOT / 'shared'), str(ROOT / 'packages'), str(ROOT / 'tests-realdb')]!r}\n"
+        "import brainapi_harness\nbrainapi_harness._stub_mem0()\n")
+    env_ = {**os.environ, **dsn_env(dsn), "BRAIN_WARMUP": "0", "BRAIN_PG_POOL_MAX": "0"}
+    r = subprocess.run([sys.executable, "-c", prelude + code], capture_output=True, text=True, env=env_, timeout=120)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED))
@@ -83,23 +88,23 @@ def test_migrated_database_has_the_table_with_the_columns_the_code_reads(migrate
 
 
 def test_the_services_helpers_do_not_change_the_migrated_schema(env):
-    import project_move
-    from brain_api import audit, transformations
-    from brain_core.auth import impersonation
-    before = {t: _columns(env, t) for t in EXPECTED}
-    audit._audit_ready = False
-    audit._ensure_audit_table()
-    transformations._ensure_transformations_tables()
+    before = {t: sorted(_columns(env, t)) for t in EXPECTED}
+    _service(env, """
+import project_move
+from brain_api import audit, transformations
+from brain_api.store import get_pg_conn
+from brain_core.auth import impersonation
+audit._ensure_audit_table()
+transformations._ensure_transformations_tables()
+c = get_pg_conn()
+with c, c.cursor() as cur:
     for stmt in project_move.MOVES_DDL:
-        _run(env, stmt)
-    c = psycopg2.connect(env)
-    try:
-        with c.cursor() as cur:
-            cur.execute(impersonation.DDL)
-        c.commit()
-    finally:
-        c.close()
-    assert {t: _columns(env, t) for t in EXPECTED} == before
+        cur.execute(stmt)
+    cur.execute(impersonation.DDL)
+c.close()
+print(json.dumps(1))
+""")
+    assert {t: sorted(_columns(env, t)) for t in EXPECTED} == before
 
 
 def test_a_database_with_the_helper_made_tables_upgrades_without_losing_rows(empty_db):
@@ -127,12 +132,12 @@ def test_a_database_with_the_helper_made_tables_upgrades_without_losing_rows(emp
 
 
 def test_audit_write_and_read_use_the_real_table(env):
-    from brain_api import audit
-    audit._audit_ready = False
-    audit._audit_raw("Alice", "Bob", "impersonation.start", {"session": "s1"})
-    rows = audit._audit_rows("WHERE target=%s", ("bob",), 10)
-    assert [(r["actor"], r["via"], r["action"], r["detail"]) for r in rows] == [
-        ("alice", "impersonation", "impersonation.start", {"session": "s1"})]
+    rows = _service(env, """
+from brain_api import audit
+audit._audit_raw("Alice", "Bob", "impersonation.start", {"session": "s1"})
+print(json.dumps([[r["actor"], r["via"], r["action"], r["detail"]] for r in audit._audit_rows("WHERE target=%s", ("bob",), 10)]))
+""")
+    assert rows == [["alice", "impersonation", "impersonation.start", {"session": "s1"}]]
 
 
 def test_an_impersonation_session_expires_once_and_writes_one_end_row(env):
