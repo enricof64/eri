@@ -29,6 +29,7 @@ Native store only, nobody native. Check: wrapper views unchanged (before/after c
 History import for ONE pilot account (not the one-fetch bank), strictly before the boundary date (slice C). Check: counts equal between preview and commit, re-run adds 0, parity passes. Rollback: per-account purge of the imported rows after a dump.
 
 Raw ledger (SPEC §925): the same history also goes into the encrypted ledger with `finance-migration-from-workflow.md` (migration and parity), before phase 3. Changing provider later: `finance-provider-switch.md`.
+Ledger parity (`rawmigrate parity`) passes only when row count, sum, checksum AND the wrapper's monthly split (income, spending, transfers) agree. The ledger keeps each migrated row's activity kind (`legacy_kind`), so a transfer is a transfer on both sides.
 
 ## Phase 3: adopt, shadow
 `python -m finance_agent.native.adopt --person P --session-id S [--one-fetch-per-day] [--one-session-per-user]` (or the card of the link routes). One counted `GET /sessions/{id}`; the connection starts with
