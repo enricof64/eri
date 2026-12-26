@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from brain_core.scopes import tickets as tk
 
-VERDICTS = ("reproduced", "not_reproduced", "need_info", "not_a_bug", "duplicate_candidate", "unsafe")
+VERDICTS = ("reproduced", "not_reproduced", "need_info", "not_a_bug", "duplicate_candidate", "unsafe", "skipped")
 REPLY_MODES = ("held", "pending")
 LABEL_BY_VERDICT = {"reproduced": "triage:confirmed", "need_info": "triage:needs-info",
                     "not_reproduced": "triage:needs-info"}

@@ -104,3 +104,11 @@ def test_the_outbox_never_queues_a_triage_event():
             raise AssertionError("enqueue touched the database for a triage event")
     sync.enqueue(Cur(), {"via": "triage:eri", "kind": "comment", "ticket_id": "tk_x", "project_id": "pr_x",
                          "diff": {"comment_id": "tc_x"}})
+
+
+def test_skipped_is_a_verdict_without_label_or_reply(client):
+    c, fake = client
+    r = c.post("/v1/internal/tickets/triage/tk_a/outcome", headers=hx.SVC,
+               json={"content_hash": "h" * 16, "verdict": "skipped", "note": "sandbox unavailable"})
+    assert r.status_code == 200 and fake.outcomes[0][1]["verdict"] == "skipped"
+    assert "skipped" not in tri.LABEL_BY_VERDICT
