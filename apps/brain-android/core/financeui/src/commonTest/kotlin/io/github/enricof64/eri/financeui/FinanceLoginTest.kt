@@ -138,6 +138,19 @@ class FinanceLoginTest {
         assertTrue(stub.tokenRevoked)
     }
 
+    @Test fun signOutOfASharedProfileNeverRevokesButStillWipes() = runTest {
+        val stub = Stub()
+        val r = repo(stub)
+        val id = signIn(r)
+        r.profiles.save(r.profiles.state.value.profiles.single().copy(shared = true), null)
+        var wiped = false
+        assertFalse(real { FinanceSignOut(r, { wiped = true }).run(id) }, "nothing was revoked")
+        assertTrue(wiped)
+        assertTrue(stub.order.isEmpty(), "no /v1/auth/logout call")
+        assertTrue(r.profiles.state.value.profiles.isEmpty())
+        assertNull(r.profiles.token(id))
+    }
+
     @Test fun signOutNeverWaitsForAServerThatDoesNotAnswer() = runTest {
         val stub = Stub(hangLogout = true)
         val r = repo(stub)

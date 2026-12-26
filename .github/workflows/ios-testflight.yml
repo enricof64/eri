@@ -47,7 +47,9 @@
 #     -> attempt1 -> decide-1 -> attempt2 -> decide-2 -> ... -> attempt5 -> decide-5
 #   attemptN = ios-testflight-build.yml run as a MATRIX over the apps still to build
 #   (environment `testflight-build`: the secrets, no reviewer). decide-N runs only if
-#   attemptN failed/was cancelled and the run was not cancelled by a person; per app it
+#   attemptN failed/was cancelled (`always()`, NOT `!cancelled()`: the platform's own "not acquired"
+#   cancellations made `cancelled()` true and skipped every decide job, 26/12; a job a PERSON cancels
+#   has no "not acquired" annotation, so the script refuses to retry it); per app it
 #   retries ONLY when that app's macOS job had no runner_name, no step ever started and
 #   carries the "not acquired" annotation (.github/scripts/ios-retry-decide.py, tested in
 #   tests/test_ios_retry_decide.py). attempt(N+1) builds ONLY the apps that got no runner:
@@ -155,7 +157,7 @@ jobs:
   decide-1:
     name: decide after attempt1
     needs: [plan, attempt1]
-    if: ${{ !cancelled() && (needs.attempt1.result == 'failure' || needs.attempt1.result == 'cancelled') }}
+    if: ${{ always() && needs.plan.result == 'success' && (needs.attempt1.result == 'failure' || needs.attempt1.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -198,7 +200,7 @@ jobs:
   decide-2:
     name: decide after attempt2
     needs: [plan, attempt2]
-    if: ${{ !cancelled() && (needs.attempt2.result == 'failure' || needs.attempt2.result == 'cancelled') }}
+    if: ${{ always() && needs.plan.result == 'success' && (needs.attempt2.result == 'failure' || needs.attempt2.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -241,7 +243,7 @@ jobs:
   decide-3:
     name: decide after attempt3
     needs: [plan, attempt3]
-    if: ${{ !cancelled() && (needs.attempt3.result == 'failure' || needs.attempt3.result == 'cancelled') }}
+    if: ${{ always() && needs.plan.result == 'success' && (needs.attempt3.result == 'failure' || needs.attempt3.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -284,7 +286,7 @@ jobs:
   decide-4:
     name: decide after attempt4
     needs: [plan, attempt4]
-    if: ${{ !cancelled() && (needs.attempt4.result == 'failure' || needs.attempt4.result == 'cancelled') }}
+    if: ${{ always() && needs.plan.result == 'success' && (needs.attempt4.result == 'failure' || needs.attempt4.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -327,7 +329,7 @@ jobs:
   decide-5:
     name: decide after attempt5
     needs: [plan, attempt5]
-    if: ${{ !cancelled() && (needs.attempt5.result == 'failure' || needs.attempt5.result == 'cancelled') }}
+    if: ${{ always() && needs.plan.result == 'success' && (needs.attempt5.result == 'failure' || needs.attempt5.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

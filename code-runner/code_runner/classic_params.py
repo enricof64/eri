@@ -2,8 +2,8 @@
 """The parameters of what Classic does without asking, in ONE place (SPEC §856).
 
 ERI Chat, ERI Code and QuERI (the `eri` CLI) share these semantics. This module is the canonical definition: the
-defaults, the bounded choices, the validation and the shipped minimum that no setting can lower. `eri-pi/core/policy/classic.json`
-is generated from it (`python3 eri-pi/core/policy/gen_classic.py`) and read by the CLI's TypeScript port; a pytest fails when
+defaults, the bounded choices, the validation and the shipped minimum that no setting can lower. `apps/eri-cli/core/policy/classic.json`
+is generated from it (`python3 apps/eri-cli/core/policy/gen_classic.py`) and read by the CLI's TypeScript port; a pytest fails when
 they diverge, and `classic_golden.jsonl` (rows produced here, run on both sides) fails when the two implementations disagree.
 
 Pure: no I/O. The person's values live in brain-assist (`/v1/app/settings/safety`); the runner receives them with the session
@@ -140,7 +140,7 @@ def _rx(rx) -> Dict[str, str]:
 
 
 def shipped() -> Dict[str, Any]:
-    """The JSON of `eri-pi/core/policy/classic.json`: what the CLI's port reads (and a test keeps equal)."""
+    """The JSON of `apps/eri-cli/core/policy/classic.json`: what the CLI's port reads (and a test keeps equal)."""
     from . import asklist, autorules
     return {
         "defaults": DEFAULTS.as_dict(),

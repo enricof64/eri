@@ -45,6 +45,12 @@ data class Profile(
     /** The assistant's name the server last gave this person (`/v1/me`), cached so no screen flashes a generic one at start; not a secret. */
     @SerialName("assistant_name") val assistantName: String? = null,
     @SerialName("assistant_name_source") val assistantNameSource: String? = null,
+    /**
+     * True when the token was taken from ERI Brain on this phone («Use the ERI Brain profile»): it is ERI Brain's own, shared with the
+     * other apps, so signing out here only forgets it locally and never revokes it on the server. Absent in profiles saved by older
+     * builds = false = the token is treated as this app's own (revoked on sign-out, as before).
+     */
+    @SerialName("shared") val shared: Boolean = false,
 ) {
     val initials: String
         get() = (displayName ?: name).trim().split(' ', '-', '_')

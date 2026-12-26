@@ -51,11 +51,16 @@ async def list_approvals(status: Optional[str] = Query(None), limit: int = Query
                      (*a, status, limit))
     else:
         rows = _ap._rows(f"SELECT * FROM approvals WHERE {w} ORDER BY created DESC LIMIT ?", (*a, limit))
-    return {"results": [_public_row(r) for r in rows]}
+    return {"results": [_public_row(r, p) for r in rows]}
 
 
-def _public_row(r: Dict[str, Any]) -> Dict[str, Any]:
+def _public_row(r: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
     out = _ap.public(r, with_nonce=True)
+    if _ap.phone_only_kind(r.get("kind")) and not _ap.phone_approver(_ap._as_person(p)):
+        out.pop("nonce", None)              # ERI Finance: the web login never holds the nonce
+        out.pop("fingerprint", None)
+        if r["status"] == "pending":
+            out["approve_on_phone"] = True
     out.update(_ap._extras(r, _ap._meta(r)))
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
@@ -184,7 +189,7 @@ async def get_approval(aid: str, p: Principal = Depends(require_principal)):
     r = _ap.get(aid)
     if r is None or not _ap.mine(r, p):
         raise ApiError(404, "approvals.not_found", "approval request not found")
-    return _public_row(r)
+    return _public_row(r, p)
 
 
 @router.get("/{aid}/outcome-check")

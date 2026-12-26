@@ -140,6 +140,9 @@ def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal], car: bool = 
     if (row.get("kind") or "") == "credential":
         # SPEC §232: only the owner's phone; the web login never (the key is on the phone)
         return _ap.can_approve(pp) and not _ap.web_approver(pp)
+    if _ap.phone_only_kind(row.get("kind")):
+        # ERI Finance: the phone app only (its unlock / biometric); the web login sees the card as «approve on your phone»
+        return _ap.phone_approver(pp)
     return _ap.is_approver_token(pp) or _ap.web_approver(pp)
 
 
@@ -155,6 +158,8 @@ def card(row: Dict[str, Any], p: Optional[Principal] = None, car: bool = False) 
     if meta.get("open_link"):
         d["open_link"] = meta["open_link"]
     d.update(_ap._extras(row, meta))
+    if row["status"] == "pending" and not viewer_can_approve(row, p, car=car) and _ap.phone_only_kind(row.get("kind")):
+        d["approve_on_phone"] = True        # no nonce: the client shows «approve on your phone»
     if row["status"] == "pending" and viewer_can_approve(row, p, car=car):
         d["can_approve"] = True
         d["nonce"] = row["nonce"]

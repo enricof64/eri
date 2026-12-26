@@ -65,3 +65,15 @@ provider and `FINANCE_LINK_REDIRECT_URL`). `GET /status` of finance-agent gained
 Tests: `finance-data` (the allowed paths and nothing else, the tab only when declared, escaping, the polling to the end, refusal/expiry/failure, size and name checks, the bank flow with the address read once and only https
 opened, the return with code and state, stopping the wait, the demo), `finance-i18n`, the `/v1/` literal classification; `test_native_writes_app.py` (+1: the status capabilities), `test_finance_view.py` (+1: `app_writes`).
 **Not verified**: a real browser, a real phone card, a real bank.
+
+### 919.9 Finance cards are approved on the phone app only (2026-12-26)
+
+Every approval kind that starts with `finance_` (`finance_write`: link, adopt, remove, import, writes; `finance_source_switch`; `finance_portfolio_switch`) is decided **only** by a phone app: the person's own token that is a registered approver (`OPS_APPROVER_TOKENS` or a phone enrolled as approver), with the unlock / biometric the app asks for before it sends the decision. The web login (even a real OIDC one), the break-glass LAN identity, a dashboard session and an unrestricted token are not approvers for these kinds.
+
+- `approvals.phone_only_kind(kind)` / `approvals.phone_approver(p)`; `viewer_can_approve` uses them, so a web chat connection gets the card with `can_approve: false`, **no nonce** and `approve_on_phone: true` (the same shape the car connection gets, SPEC §170.3), and the request is pushed to the phone as if nobody who can approve were looking.
+- `GET /v1/app/approvals` and `/{id}` drop `nonce` and `fingerprint` for a caller that is not a phone approver, and add `approve_on_phone: true` on a pending row.
+- `decide` (single and batch) refuses `approve` from such a caller with 403 `approvals.phone_only`, whatever nonce it holds. A denial stays possible from anywhere that can see the card.
+- The web chat already shows a pending card without `can_approve` as «approve on your phone»; nothing changes in the page.
+- The finance routes (`/v1/finance/view/*` except the activity screen writes, which already answer `finance.personal_only`, `/source`, `/portfolio/*`) also refuse a token of scope `all` with 403 `finance.token_unrestricted`: the principal these routes receive carries no owner, and finance is one person's money. A token issued for the person and the apps are unaffected.
+
+Tests: `brain-assist/tests/test_finance_phone_only_approval.py`. Not verified: a real phone card end to end.

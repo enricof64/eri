@@ -181,7 +181,7 @@ those, keeps working.
 | `AI_AGENT` | set by the program | The `eri` executable sets it to `eri` at start-up so that tools running under the agent can detect that an AI agent is driving them. Internal: do not change. |
 | `PI_CODING_AGENT` | set by the program | The `eri` executable sets it to `true` at start-up, as Pi's own launcher does for the `pi` binary. Internal: do not change. |
 | `ERI_PROJECT_SECRETS` | unset | `1` makes the in-sandbox gate send every tool result through the runner's scrubber, which replaces project secret values with `[REDACTED]`. Set by `code-runner` (to `1`) when the session has project secrets enabled, which is controlled by `CODE_PROJECT_SECRETS`. Internal: do not set it by hand. |
-| `ERI_UPDATE_SIGNING_KEY` | required | Release-time only (`eri-pi/scripts/pack.mjs`): path of the PEM Ed25519 private key that signs `latest.json` for `eri update`. `pack` refuses to build without it, and `eri update` refuses any release not signed by a pinned key ([update-signing.md](../update-signing.md)). Keep the key outside the repository, never commit it. |
+| `ERI_UPDATE_SIGNING_KEY` | required | Release-time only (`apps/eri-cli/scripts/pack.mjs`): path of the PEM Ed25519 private key that signs `latest.json` for `eri update`. `pack` refuses to build without it, and `eri update` refuses any release not signed by a pinned key ([update-signing.md](../update-signing.md)). Keep the key outside the repository, never commit it. |
 
 ## Repository graph tooling
 

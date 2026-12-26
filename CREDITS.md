@@ -56,7 +56,7 @@ not compliance.
 - **[Pi](https://github.com/earendil-works/pi)** by Earendil Works: the coding
   agent that runs inside ERI Code's sandbox, small and scriptable enough to be
   driven by a runner. The `eri` command-line tool is Pi itself, re-bodied:
-  Pi's own `main()` with the ERI layer (`eri-pi/`) loaded as an extension, not
+  Pi's own `main()` with the ERI layer (`apps/eri-cli/`) loaded as an extension, not
   a fork.
 - **[OpenSpec](https://github.com/Fission-AI/OpenSpec)** by Fission AI: ERI
   Code's Plan and Task modes are OpenSpec's propose → apply → verify → archive

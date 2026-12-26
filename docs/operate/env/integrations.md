@@ -206,3 +206,21 @@ The isolated stack for store review ([../demo-server.md](../demo-server.md)). Al
 
 The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
 
+
+## ERI PIM (`eri-pim`, compose profiles `pim` and `pim-sync`)
+
+Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim.md), [start steps](../pim-migration.md)). Every flag is off by default.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_PIM_DATABASE_URL_FILE` | `/run/secrets/pim/database-url` (compose) | File holding the Postgres URL of the role `eri_pim`. The plain `ERI_PIM_DATABASE_URL` also works outside compose. |
+| `ERI_PIM_API_LISTEN` / `ERI_PIM_DAV_LISTEN` | `127.0.0.1:8800` / `127.0.0.1:8801` | The internal API and the CardDAV/CalDAV listener (the compose block sets `0.0.0.0`, no published port). |
+| `ERI_PIM_ENABLED` | `0` | Off: only `/health` and `404 pim.disabled`. On: needs `ERI_PIM_ACTOR_SECRET_FILE` and `brain_settings['pim.enabled']`. |
+| `ERI_PIM_SPECIAL_DATES` | `0` | The derived birthdays and special-dates calendar. |
+| `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
+| `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
+| `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
+| `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
+| `SB_PIM_MEM_LIMIT` / `SB_PIM_SYNC_MEM_LIMIT` | `256m` / `128m` | Memory limits of `eri-pim` and `eri-pim-sync`. |
+| `ERI_PIM_SECRETS_HOST_DIR` | `./pim/secrets` | Host directory with the secret files `database-url`, `actor-secret` and (sync runner) `brain-service-token`. |
+| `ERI_BRAIN_SERVICE_TOKEN_FILE` | `/run/secrets/pim/brain-service-token` (compose) | The sync runner's credential for the Brain API. |

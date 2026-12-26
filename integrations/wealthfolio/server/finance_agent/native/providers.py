@@ -78,6 +78,16 @@ class AdoptionError(ProviderError):
         self.code = code
 
 
+class RevokeError(ProviderError):
+    """A bank session could not be revoked. `code` is stable: `revoke_unsupported` (the provider has no such call),
+    `not_permitted` (the session belongs to another application), `unreachable`, `rate_limited`. A session the provider no longer
+    knows is NOT an error: revoking is idempotent (`revoke_session` returns False)."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or f"session revocation failed ({code})")
+        self.code = code
+
+
 ENDPOINTS = ("transactions", "balances", "details", "pending")      # what an unattended run may ask a bank for
 BOOKED_ONLY = ("transactions",)
 DEFAULT_MAX_CALLS = 4          # background fetches per day that many banks allow (PSD2); every request counts, pages too
@@ -188,6 +198,12 @@ class BankFeedProvider(abc.ABC):
         """Register a session that already exists at the provider (made by the same application) WITHOUT a new consent.
         Returns the connection, its accounts and {account uid: identification hash} (may be empty). Raises `AdoptionError`."""
         raise AdoptionError("adoption_unsupported", f"the provider {self.id} cannot adopt an existing session")
+
+    async def revoke_session(self, session_id: str) -> bool:
+        """End a session at the provider (the person's consent for ERI AND for any other consumer of the same session).
+        True = revoked now, False = the provider no longer knew it. Raises `RevokeError`. One request: an adapter that
+        pages its requests asks `gate_call("revoke")` before it."""
+        raise RevokeError("revoke_unsupported", f"the provider {self.id} cannot revoke a session")
 
     @abc.abstractmethod
     async def institutions(self, country: str) -> List[Institution]: ...

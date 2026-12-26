@@ -36,6 +36,7 @@ class ProfileCleanup(private val context: Context, private val app: AppContainer
         CallsCore.forgetProfile(context, profile.id)
         io.github.enricof64.eri.places.PlacesCore.forgetProfile(context, profile.id)
         app.offlineQueue.removeProfile(profile.id)
+        app.offlinePack?.forget(profile.id)   // the pocket pack and its Keystore key
         ApprovalAuth.forget(profile.id)
         app.tasks.forget(profile.id)
         Unit

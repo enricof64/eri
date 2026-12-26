@@ -313,6 +313,14 @@ class SectionsApi(
     suspend fun lockedAsk(question: String, categories: List<String>): LockedAskResult =
         send("/v1/app/locked-ask", Verb.POST, LockedAskBody(question, categories), LockedAskBody.serializer(), LockedAskResult.serializer())
 
+    /**
+     * Lock screen: a GENERAL question, no voice proof. The server answers with a fixed read-only tool set and a prompt
+     * with no persona, no owner name and no personal data (`/v1/app/locked-general`); an older server answers 404, which
+     * the caller treats as "unlock".
+     */
+    suspend fun lockedGeneral(question: String): LockedAskResult =
+        send("/v1/app/locked-general", Verb.POST, LockedGeneralBody(question), LockedGeneralBody.serializer(), LockedAskResult.serializer())
+
     // ── Voice test sessions (SPEC §850.7): while the test switch is on ───────────
     /** One recorded test file (`voce-YYYYMMDD-HHMMSS.wav` or `.log.txt`): raw bytes, the name in `X-File-Name`. */
     suspend fun voiceTestUpload(name: String, bytes: ByteArray): VoiceTestUploaded =
@@ -726,6 +734,9 @@ class SectionsApi(
         }
     }
 }
+
+@kotlinx.serialization.Serializable
+data class LockedGeneralBody(val question: String)
 
 @kotlinx.serialization.Serializable
 data class LockedAskBody(val question: String, val categories: List<String>)

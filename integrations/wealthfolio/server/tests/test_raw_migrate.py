@@ -321,3 +321,23 @@ def test_the_plan_prints_an_opaque_label_per_account_so_a_rehearsal_and_the_real
     sink, src, plan, _ = world(tmp_path)
     rep = arun(run(sink, src, plan, dry_run=True))
     assert set(rep.accounts) == {"w-1", "w-2"} and all(len(v) == 8 for v in rep.accounts.values())
+
+
+def test_parity_split_agrees_for_a_transfer_out_row_and_fails_when_the_ledger_loses_its_kind(tmp_path):
+    """A TRANSFER_OUT row is a transfer on the source side; the ledger side must classify it the same way, not as spending."""
+    rows = [lrow("w-1", date(2026, 5, 2), 12000, "Nova salary", "enable_banking", "t1", "DEPOSIT", src="bank-w-1"),
+            lrow("w-1", date(2026, 5, 9), 5000, "to Luna savings", "enable_banking", "t2", "TRANSFER_OUT", src="bank-w-1"),
+            lrow("w-1", date(2026, 5, 11), -2500, "example.org shop", "enable_banking", "t3", "", src="bank-w-1")]
+    src = MemoryMigrationSource(rows, {})
+    plan = plan_of("w-1")
+    sink = make_sink(tmp_path)
+    arun(run(sink, src, plan, dry_run=False))
+    par = arun(parity(sink, src, plan))
+    assert par.passed and not par.totals_differences, par.as_dict()
+    # the ledger keeps the kind in its source meta; without it the same row would count as spending on one side only
+    s2 = MemoryRawStore()
+    s2.__dict__.update(copy.deepcopy(sink.store.__dict__))
+    for s in s2.sources:
+        s["meta"].pop("legacy_kind", None)
+    bad = arun(parity(make_sink(tmp_path, s2), src, plan))
+    assert not bad.passed and bad.totals_differences and not bad.as_dict()["not_matching"]

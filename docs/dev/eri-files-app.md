@@ -91,6 +91,13 @@ The queue is a transition function, not a thread. A platform driver loads the jo
 The test sweep kills a fake driver at every upload call and every save (before the request and after it, with the answer
 lost, with and without a lost commit answer) and asserts that the file lands exactly once.
 
+### Sign-out and a shared token
+
+`AccountManager.logout` revokes the device token (`POST /v1/auth/logout`) only when the profile's token is the app's own. A profile taken from
+ERI Brain («Use the ERI Brain profile», `Profile.shared = true`) is only forgotten locally: the app wipes its local data and its own
+registrations, and the token stays valid for ERI Brain and the other apps; sign out of ERI Brain to revoke it. Profiles saved by earlier builds
+have no flag and are treated as the app's own (the first sign-out still revokes).
+
 ## GAPS (what the app needs and the server does not offer)
 
 Nothing below is faked in the native client.

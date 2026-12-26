@@ -27,8 +27,10 @@ class FinanceSignOut(
     suspend fun run(profileId: String): Boolean {
         onSignedOut(profileId)
         val store = repository.profiles
-        val server = store.state.value.profiles.firstOrNull { it.id == profileId }?.serverUrl
-        val token = runCatching { store.token(profileId) }.getOrNull()
+        val profile = store.state.value.profiles.firstOrNull { it.id == profileId }
+        val server = profile?.serverUrl
+        // a token taken from ERI Brain is ERI Brain's own (shared with the other apps): forgotten here, never revoked
+        val token = if (profile?.shared == true) null else runCatching { store.token(profileId) }.getOrNull()
         val revoked = if (server != null && !token.isNullOrBlank()) {
             try {
                 withTimeoutOrNull(timeoutMs) { repository.authApi().logout(server, token) } == true

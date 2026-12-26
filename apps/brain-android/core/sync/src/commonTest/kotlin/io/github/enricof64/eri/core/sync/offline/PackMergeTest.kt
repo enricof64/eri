@@ -110,3 +110,42 @@ class PackMergeTest {
         assertTrue(Staleness.of(s, 10_000 + Staleness.VERY_OLD_MS).veryOld)
     }
 }
+
+class PackViewsTest {
+    private val pack = OfflinePack(
+        version = 1, userId = "ada",
+        contacts = listOf(
+            io.github.enricof64.eri.shared.model.Contact("2", completeName = "Zed Quill"),
+            io.github.enricof64.eri.shared.model.Contact("1", completeName = "Ada Lovelace", description = "Mathematician"),
+        ),
+        memories = PackMemories(
+            pinned = listOf(PackMemory("p", "Door code is 0000", "home", listOf("pinned"))),
+            recent = listOf(PackMemory("r", "Buy tea", null, emptyList(), "2026-01-02")),
+        ),
+        calendar = listOf(
+            io.github.enricof64.eri.shared.model.CalendarEvent(uid = "e1", summary = "Dentist", start = "2026-01-05T09:00:00", end = "2026-01-05T10:00:00"),
+            io.github.enricof64.eri.shared.model.CalendarEvent(uid = "e2", summary = "Trip", start = "2026-01-03", end = "2026-01-08", allDay = true),
+            io.github.enricof64.eri.shared.model.CalendarEvent(uid = "e3", summary = "Later", start = "2026-02-01T09:00:00", end = "2026-02-01T10:00:00"),
+        ),
+    )
+
+    @Test fun memoriesPinnedFirstAndSearchable() {
+        assertEquals(listOf("p", "r"), PackViews.memories(pack, "").map { it.id })
+        assertEquals(listOf("r"), PackViews.memories(pack, " TEA ").map { it.id })
+        val m = PackViews.memories(pack, "door").single()
+        assertEquals("home", m.category)
+        assertEquals(listOf("pinned"), m.tags)
+    }
+
+    @Test fun contactsSortedByNameAndFiltered() {
+        assertEquals(listOf("1", "2"), PackViews.contacts(pack, "", 10).map { it.id })
+        assertEquals(listOf("1"), PackViews.contacts(pack, "mathem", 10).map { it.id })
+        assertEquals(1, PackViews.contacts(pack, "", 1).size)
+    }
+
+    @Test fun calendarKeepsWhatTouchesTheRange() {
+        assertEquals(listOf("e2", "e1"), PackViews.calendar(pack, "2026-01-04", "2026-01-11").map { it.uid })
+        assertEquals(listOf("e2"), PackViews.calendar(pack, "2026-01-01", "2026-01-04").map { it.uid })
+        assertEquals(listOf("e3"), PackViews.calendar(pack, "2026-01-30", "2026-02-06").map { it.uid })
+    }
+}

@@ -362,6 +362,18 @@ def test_finance_app_signs_in_and_an_unknown_app_does_not(client, idp, mint):
     assert len(mint) == 1
 
 
+def test_mail_app_signs_in_with_a_device_token_the_mail_routes_accept(client, idp, mint):
+    """ERI Mail has its own app id (redirect eri://oauth/callback/mail): the token it gets is named `app-<user>-<device>`,
+    the name the mail routes' own-session check (`mail_card.interactive`) accepts."""
+    from assist import mail_card
+    from assist.auth import Principal
+    r = exchange(client, sign(claims()), device={"kind": "app", "name": "Pixel 9", "app": "mail"})
+    assert r.status_code == 200, r.text
+    assert len(mint) == 1 and mint[0][1]["name"] == "app-erin-pixel-9"
+    p = Principal(user_id="erin", scopes=("erin",), token_name=mint[0][1]["name"], declared_scope="@me")
+    assert mail_card.interactive(p)
+
+
 def test_slug_and_names():
     assert auth_exchange.slug("Pixel 9 (Alice)") == "pixel-9-alice"
     assert auth_exchange.slug("???") == "device"

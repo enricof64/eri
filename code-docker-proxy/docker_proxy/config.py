@@ -20,7 +20,7 @@ _UNITS = {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4}
 
 # Host paths that may never be bind-mounted, nor contain a bind root. Compared
 # case-insensitively (a vfat /boot does not care about case). Core paths + the
-# host platform profile (ERI_HOST_PLATFORM, eri-pi/core/policy/platforms.json;
+# host platform profile (ERI_HOST_PLATFORM, apps/eri-cli/core/policy/platforms.json;
 # e.g. Unraid's FUSE user share).
 FORBIDDEN_PATHS: Tuple[str, ...] = hostplatform.BIND_FORBIDDEN
 

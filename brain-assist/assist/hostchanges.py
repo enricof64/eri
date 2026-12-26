@@ -40,7 +40,7 @@ ERI_SERVICES = frozenset({
     "brain-auth", "codegraph", "chef-agent", "finance-agent", "finance-engine", "health-agent", "gotenberg",
     "radicale", "caldav", "searxng", "browser-agent", "browser-egress", "wa-bridge", "radicale-config", "caldav-proxy",
     "searxng-settings", "browser", "attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "attachment-sandbox",
-    "attachments", "mail-worker", "eri-mail", "eri-search", "eri-search-config"})
+    "attachments", "mail-worker", "eri-mail", "eri-search", "eri-search-config", "eri-pim", "eri-pim-sync"})
 # Never published on a host port (databases and internal buses), never given a new mount.
 NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "eri-mcp"})
 MOUNT_SERVICES = frozenset({"eri-brain-ingest"})                    # the folder-of-notes connector reads /data/folders

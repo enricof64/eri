@@ -119,7 +119,7 @@ def npm_deps() -> set[str]:
                     continue
                 pkgs.add(re.sub(r"(?<=.)@[^@/]*$", "", tok))
     # Tools installed with `npm ci` from a committed package.json + lock
-    # (code-sandbox/tools, eri-pi/): their direct dependencies. Packages of this
+    # (code-sandbox/tools, apps/eri-cli/): their direct dependencies. Packages of this
     # repository (an npm workspace member depending on another) are not third
     # party: they are left out.
     manifests = [json.loads(f.read_text()) for f in tracked("*package.json")]

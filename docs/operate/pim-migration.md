@@ -24,6 +24,13 @@ External services stay **supported as optional connectors**: an *external addres
 
 ## Steps
 
+0. **Start the service** (once, before the steps below; it stays switched off): create the role `eri_pim` and the two secret files
+   (`database-url`, `actor-secret`) in `ERI_PIM_SECRETS_HOST_DIR` (default `./pim/secrets`, readable by uid 10006), apply migration
+   `0033_pim_schema` with the Brain's tooling, then `docker compose --profile pim up -d eri-pim`. With `ERI_PIM_ENABLED=0` (the default)
+   it serves only `/health`. The commands below run in the same image, for example
+   `docker compose --profile pim run --rm --no-deps eri-pim export --out /data/before-import.zip`. For step 6 stop the service first
+   (`docker compose stop eri-pim`), run the import with `run --rm`, then start it again. The external-calendar sync runner is a
+   separate profile (`pim-sync`) and is not needed for the migration.
 1. **Backup**: `eri-pim export --out before-import.zip` and a database dump. Keep both until the 30 days are over.
 2. **Migration**: apply `0034_pim_import` with the Brain's tooling (adds the journal tables only).
 3. **Mapping file** (`map.json`): which source collection goes where.

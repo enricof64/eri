@@ -13,6 +13,7 @@ kotlin {
         target.binaries.framework {
             baseName = "ERIBrainShared"
             isStatic = true
+            linkerOpts("-lsqlite3")   // the pocket pack's store (:core:store) uses the system SQLite
         }
     }
     sourceSets {
@@ -22,6 +23,8 @@ kotlin {
             implementation(project(":core:assist"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))
+            implementation(project(":core:sync"))
+            implementation(project(":core:store"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(compose.runtime)
             implementation(compose.foundation)

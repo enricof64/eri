@@ -203,6 +203,12 @@ class BrainShellEnv(
     val agendaReminderPlatform: io.github.enricof64.eri.brainshell.sections.AgendaReminderPlatform? = null,
     /** SPEC 681, 834: Progetti (projects and tickets of the work spaces), a section of «Altro». Null = the app has none. */
     val work: io.github.enricof64.eri.brainshell.work.WorkEnv? = null,
+    /**
+     * The pocket pack (SPEC 898): the copy of the person's own data kept on the phone, shown by Memorie, Contatti and Agenda when the
+     * server cannot be reached, with a staleness banner and one status row in Settings. Null = off (the default): nothing is
+     * downloaded, stored or shown, and the screens behave as before.
+     */
+    val offlinePack: io.github.enricof64.eri.brainshell.offline.OfflinePackHost? = null,
 )
 
 /**
@@ -301,8 +307,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val toast = rememberToaster()
     LaunchedEffect(voiceProblem) { if (voiceProblem != null) { toast(micDenied); voiceHost?.problemShown() } }
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }
-    val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
-    val backend = remember(env) { env.sections(env.repository) }
+    val account = remember(env) { AccountViewModel(env.accounts, env.offlinePack?.wrap(env.logoutHooks) ?: env.logoutHooks) }
+    val offlinePack = env.offlinePack
+    val backend = remember(env) { env.sections(env.repository).let { b -> if (offlinePack != null) io.github.enricof64.eri.brainshell.offline.OfflineSectionsBackend(b, offlinePack) else b } }
+    // the copy is pulled on start (the first resume), when the profile changes and every time the app comes back to the front; a failure only shows in the status row
+    LifecycleResumeEffect(offlinePack, profileId) {
+        if (offlinePack != null) scope.launch { offlinePack.syncFor(profileId).refresh() }
+        onPauseOrDispose { }
+    }
     val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
     val unread by sections.unread.collectAsState()
     // SPEC §472: local notifications for the Agenda's events, planned again every time the app comes to the front (off until turned on in Settings)
@@ -334,6 +346,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val tod = remember { TimeOfDay.now() }
 
     AccountDialogs(account, secondBrainPackage = null, logoutBody = stringResource(Res.string.shell_logout_body))
+    Box(Modifier.fillMaxSize()) {
     WithTokenBanner(account) {
         // the keyboard owns the bottom of the screen while the person types: the bar goes away, the content keeps the whole height
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -494,7 +507,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     { modifier ->
                         Column(modifier) {
                             ShellBackRow(onBack = router::back)
-                            Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders) }
+                            Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders, profileId) }
                         }
                     }
                 } else null,
@@ -513,10 +526,12 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
             if (voiceSession != null && voiceHost != null) VoiceOverlay(voiceSession, onEnd = voiceHost::end)
         }
     }
+        offlinePack?.let { io.github.enricof64.eri.brainshell.offline.OfflineBanner(it, Modifier.align(Alignment.TopCenter)) }
+    }
 }
 
 @Composable
-private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend, agendaReminders: AgendaReminders?) {
+private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend, agendaReminders: AgendaReminders?, profileId: String) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -529,6 +544,10 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
         Spacer(Modifier.height(Space.md))
         if (agendaReminders != null) {
             AgendaRemindersCard(agendaReminders)
+            Spacer(Modifier.height(Space.md))
+        }
+        env.offlinePack?.let { host ->
+            io.github.enricof64.eri.brainshell.offline.OfflinePackStatusCard(host, profileId)
             Spacer(Modifier.height(Space.md))
         }
         SettingsWebCard(backend)

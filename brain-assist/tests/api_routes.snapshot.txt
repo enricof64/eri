@@ -583,6 +583,7 @@ POST /v1/app/credentials/{aid}/envelope
 POST /v1/app/journal
 POST /v1/app/journal/audio
 POST /v1/app/locked-ask
+POST /v1/app/locked-general
 POST /v1/app/memories
 POST /v1/app/memories/{memory_id}/confirm
 POST /v1/app/memories/{memory_id}/use-document

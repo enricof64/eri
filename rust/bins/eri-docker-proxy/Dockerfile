@@ -12,7 +12,7 @@ WORKDIR /src
 # profiles compiled into the binary (src/platform.rs)
 COPY rust/ rust/
 COPY third-party/ third-party/
-COPY eri-pi/core/policy/platforms.json eri-pi/core/policy/platforms.json
+COPY apps/eri-cli/core/policy/platforms.json apps/eri-cli/core/policy/platforms.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/rust/target,sharing=locked \
     cd rust \

@@ -136,4 +136,19 @@
     <string name="agenda_reminders_title">Promemoria agenda</string>
     <string name="agenda_reminders_blurb">ERI Brain ti avvisa %1$d minuti prima di un evento dei tuoi calendari (solo su questo telefono). Ricontrolla a ogni apertura dell’app.</string>
     <string name="agenda_reminders_denied">Le notifiche sono disattivate per ERI Brain. Consentile nelle Impostazioni.</string>
+    <!-- Pacchetto offline (SPEC 898): il banner di copia vecchia e la riga di stato nelle Impostazioni -->
+    <string name="offline_age_now">un momento</string>
+    <string name="offline_age_minutes">%1$d min</string>
+    <string name="offline_age_hours">%1$d h</string>
+    <string name="offline_age_days">%1$d g</string>
+    <string name="offline_banner">Offline: vedi la copia salvata su questo telefono, aggiornata %1$s fa.</string>
+    <string name="offline_banner_old">Offline: questa copia salvata è vecchia (%1$s). Calendario, attività e ricordi potrebbero essere cambiati.</string>
+    <string name="offline_status_title">Dati offline</string>
+    <string name="offline_status_never">Non ancora scaricati.</string>
+    <string name="offline_status_updating">Aggiornamento…</string>
+    <string name="offline_status_updated">Aggiornati %1$s fa.</string>
+    <string name="offline_status_failed_unreachable">Il server non è raggiungibile. La copia salvata resta disponibile.</string>
+    <string name="offline_status_failed_other">L'aggiornamento non è riuscito. La copia salvata resta disponibile.</string>
+    <string name="offline_status_truncated">La copia è limitata: i ricordi più vecchi sono stati lasciati fuori.</string>
+    <string name="offline_status_update">Aggiorna ora</string>
 </resources>

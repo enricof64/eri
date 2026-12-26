@@ -91,6 +91,21 @@ en and it keys in step. `:app-mail`: the lock default, the manifest, `FLAG_SECUR
 
 `.github/android-apps.json` has the entry `eri-mail` with `release: true`: the PR builds and tests it (module `:app-mail`) and `android-release.yml` plans it. `mail-v0.1.0` exists as a **pre-release** (the dev channel: with «Include prereleases» off in Obtainium nobody receives it; the stable channel needs the promote workflow, `android-promote.yml`). `ios-compile-linux.yml` lists `mail mailui` among the modules it compiles.
 
+## Signing in
+
+Three ways, all ending in an ordinary device token named `app-<user>-<device>` (the name the `/v1/mail/*` own-session check accepts):
+a pairing QR or pasted token; «Use the ERI Brain profile» (same signing key); and
+**«Accedi con <provider>»** (SPEC §94.6). The last one has the app id `mail`, so its redirect address is `eri://oauth/callback/mail`
+(the only deep link of the app; a manifest test pins it) and the server accepts `device.app = "mail"` on `POST /v1/auth/exchange`.
+Register that redirect at the identity provider (docs/deploy/oidc.md section 8) and deploy this brain-assist **before** the app: an older
+server answers 400 `auth.bad_request` to the new app id.
+
+**Sign-out and a shared token.** `Profile.shared` (persisted with the profile list, default false = older profiles unchanged) is set when the
+profile was taken through «Use the ERI Brain profile» (`ProfileSharePolicy.parseResult` marks the invite `shared`). `MailSignOut` then deletes the
+saved mail and the profile but does **not** call `POST /v1/auth/logout`: that token is ERI Brain's own and revoking it would sign ERI Brain and the
+other apps out; sign out of ERI Brain to revoke it. Tokens from a QR, a pasted token or a provider sign-in are still revoked. A profile saved by an
+earlier build cannot be told apart: its first sign-out still revokes.
+
 ## Refresh and new mail
 
 - **Pull to refresh** on the inbox (the refresh button stays). The list also refreshes on start, foreground and when the network comes back.
@@ -109,6 +124,6 @@ en and it keys in step. `:app-mail`: the lock default, the manifest, `FLAG_SECUR
 1. **Verify on a device against a real server.** Nothing ran outside the JVM. Open points: that a device token (`sbmcp_...`) is accepted by `/v1/mail/*` («the person's own session only»), the sealed file on a
    real Keystore, BiometricPrompt, and a mailbox with writes switched on.
 2. **iOS app** (`:app-ios-mail` + SwiftUI host, TestFlight): `:core:mail` and `:core:mailui` are written for it; the Keychain cipher compiles but is not tested; on the Mac.
-3. attachments (names are listed, opening them goes through the sandbox gate, §844), the AI panel and reply, compose (M5), the section inside ERI Brain,
-   OIDC sign-in (the server has no `mail` app id yet: token or QR for now), a final launcher icon.
+3. Attachments (names are listed, opening them goes through the sandbox gate, §844), the AI panel and reply, compose (M5), the section inside ERI Brain,
+   a final launcher icon.
 4. Server-side snooze and the `snoozed=only` list, when M5 lands.

@@ -44,14 +44,18 @@ class MailAppWiringTest {
         assertEquals(LockState.Locked(LockReason.START), c.lock.state.value)
     }
 
-    @Test fun onlyTheLauncherActivityIsExportedAndItHasNoDeepLink() {
+    @Test fun onlyTheLauncherActivityIsExportedAndItHasOnlyTheSignInRedirect() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS)
         val exported = (info.activities.orEmpty().toList() + info.services.orEmpty() + info.receivers.orEmpty() + info.providers.orEmpty()).filter { it.exported && !it.name.startsWith("androidx.") }
         assertEquals(listOf("io.github.enricof64.eri.mail.app.MainActivity"), exported.map { it.name })
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertFalse(manifest.contains("android.intent.action.VIEW")); assertFalse(manifest.contains("<data "))
-        // the launcher's filter and the UnifiedPush service's (the distributor's PUSH_EVENT, nothing else); the service is not exported
-        assertEquals(2, Regex("<intent-filter>").findAll(manifest).count())
+        // MAIN/LAUNCHER, exactly ONE documented deep link: the sign-in redirect of «Accedi con <provider>» (SPEC §94.6) and the UnifiedPush service's filter (the distributor's PUSH_EVENT, nothing else; the service is not exported). The activity only
+        // hands the URI to OidcRedirects; any other VIEW/data filter must fail this test.
+        assertEquals(3, Regex("<intent-filter>").findAll(manifest).count())
+        assertEquals(1, Regex("android.intent.action.VIEW").findAll(manifest).count())
+        val dataTags = Regex("<data [^>]*>").findAll(manifest).map { it.value }.toList()
+        assertEquals(1, dataTags.size)
+        assertTrue(dataTags.single().contains("android:scheme=\"eri\"") && dataTags.single().contains("android:host=\"oauth\"") && dataTags.single().contains("android:path=\"/callback/mail\""))
         val service = manifest.substringAfter("<service").substringBefore("</service>")
         assertTrue(service.contains("android:exported=\"false\"") && service.contains("org.unifiedpush.android.connector.PUSH_EVENT"))
         assertEquals(1, Regex("<action ").findAll(service).count())

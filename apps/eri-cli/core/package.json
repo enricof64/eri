@@ -1,0 +1,54 @@
+{
+  "name": "@enricof64/eri-pi",
+  "version": "0.5.0",
+  "description": "The ERI layer on top of Pi, shared by the eri CLI and the ERI Code runner: QuERI header, the eri model provider.",
+  "license": "MPL-2.0",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enricof64/eri.git",
+    "directory": "apps/eri-cli/core"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./lite": {
+      "source": "./src/lite.ts",
+      "types": "./dist/lite.d.ts",
+      "import": "./dist/lite.js"
+    }
+  },
+  "files": [
+    "dist",
+    "policy",
+    "prompts",
+    "themes",
+    "agents",
+    "templates"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "themes": [
+      "./themes"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0"
+  }
+}

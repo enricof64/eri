@@ -10,6 +10,8 @@
 //! eri-pim token-list [person] | token-revoke <id>
 //! eri-pim import run|verify|rollback|cutover|status ...   migrate contacts and calendars from an external source (dry run by default)
 //! eri-pim profile --person P --base-url https://dav.example.test   the Apple profile (token on stdin)
+//! eri-pim health                                  the container health check: GET /health on the API listener (no shell in the image)
+//! eri-pim --version
 //! ```
 //!
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
@@ -17,6 +19,8 @@
 //! `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` (address ranges), `ERI_PIM_DAV_RATE` (requests per token per minute, 600),
 //! `ERI_PIM_DAV_LOCKOUT` (failed logins per 5 minutes before a 429, 10), `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
 //! The service never runs DDL and exits if another writer holds the lock.
+
+mod health;
 
 use eri_config::Env;
 use eri_pim_server::dav::{self, Dav, DavConfig, auth};
@@ -250,8 +254,15 @@ fn profile_command(args: &[String]) -> Result<u8, String> {
 }
 
 fn main() -> ExitCode {
-    eri_obs::init(SERVICE);
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("--version" | "version")
+    ) {
+        println!("{SERVICE} {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    eri_obs::init(SERVICE);
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -275,6 +286,7 @@ fn main() -> ExitCode {
                 Ok(out.code)
             }
             Some("profile") => profile_command(&args),
+            Some("health") => health::run(),
             _ => command(&args).await,
         }
     });

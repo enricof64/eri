@@ -209,6 +209,43 @@ class AccountTest {
         assertNull(store.token("p-alice"))
     }
 
+    @Test fun logoutOfASharedProfileForgetsTheTokenLocallyAndNeverRevokesIt() = runTest {
+        store.save(Profile("p-shared", "Alice", serverUrl = "https://brain.example", userId = "alice", shared = true), "sbmcp_alice_old")
+        val revoked = mutableListOf<Pair<String, String>>()
+        val cleaned = mutableListOf<String>()
+        val mgr = AccountManager(store, { _, _ -> Me(userId = "alice") }, watch, revokeToken = { server, token -> revoked += server to token; true })
+        mgr.logout("p-shared") { cleaned += it.id }
+        assertTrue(revoked.isEmpty(), "ERI Brain's own token must stay valid on the server")
+        assertNull(store.token("p-shared"))
+        assertNull(store.state.value.active)
+        assertEquals(listOf("p-shared"), cleaned)
+    }
+
+    @Test fun aLegacyProfileWithoutTheFieldIsRevokedAsBefore() = runTest {
+        val kv = InMemoryKeyValueStorage()
+        kv.putString("profiles.v1", """[{"id":"p-old","name":"Alice","server_url":"https://brain.example","user_id":"alice"}]""")
+        val old = PersistentProfileStore(kv, secrets)
+        old.save(old.state.value.profiles.single(), "sbmcp_alice_old")
+        assertFalse(old.state.value.profiles.single().shared)
+        val revoked = mutableListOf<String>()
+        AccountManager(old, { _, _ -> Me(userId = "alice") }, revokeToken = { _, token -> revoked += token; true }).logout("p-old")
+        assertEquals(listOf("sbmcp_alice_old"), revoked)
+    }
+
+    @Test fun theSharedFlagSurvivesARestart() = runTest {
+        val kv = InMemoryKeyValueStorage()
+        PersistentProfileStore(kv, secrets).save(Profile("p-s", "Alice", shared = true), "sbmcp_alice_old")
+        assertTrue(PersistentProfileStore(kv, secrets).state.value.profiles.single().shared)
+    }
+
+    @Test fun replacingTheTokenWithAnOwnOneClearsTheSharedFlagAndASharedOneSetsIt() = runTest {
+        store.save(Profile("p-alice", "Alice", serverUrl = "https://brain.example", userId = "alice", shared = true), "sbmcp_alice_old")
+        manager.replaceToken("p-alice", "sbmcp_alice_new")
+        assertFalse(store.state.value.profiles.single().shared)
+        manager.replaceToken("p-alice", "sbmcp_alice_old", shared = true)
+        assertTrue(store.state.value.profiles.single().shared)
+    }
+
     @Test fun logoutStillWipesWhenTheRevokeFails() = runTest {
         alice()
         val mgr = AccountManager(store, { _, _ -> Me(userId = "alice") }, watch, revokeToken = { _, _ -> throw BrainApiException(0, "network", "down") })

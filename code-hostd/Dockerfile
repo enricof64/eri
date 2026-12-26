@@ -21,7 +21,7 @@ COPY code-runner/code_runner/__init__.py code-runner/code_runner/hostd.py code-r
      code-runner/code_runner/autorules.py code-runner/code_runner/approval_policy.py code-runner/code_runner/allowlist.py \
      code-runner/code_runner/hostfacts.py code-runner/code_runner/protectedwrite.py \
      /app/code_runner/
-COPY eri-pi/core/policy/platforms.json /app/code_runner/platforms.json
+COPY apps/eri-cli/core/policy/platforms.json /app/code_runner/platforms.json
 # read-only root in production: compile now, nothing is written at start
 RUN python -m compileall -q /app/code_runner
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

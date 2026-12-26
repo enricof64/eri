@@ -19,7 +19,7 @@ You almost never need everything. Pick your row.
 | Documentation, spec sections, translations | `git`, Python 3 (for the spec scripts), Node 22 (for the i18n scripts) | Docker, a model, a GPU |
 | The Python server (brain-assist, eri-brain-api, eri-rag-api, tools servers, `brain_core`) | `git`, **Python 3.14**, pip | Docker, PostgreSQL, a model: tests are offline |
 | The web dashboard (`eri-brain-dashboard/`) | `git`, **Node 22** | `npm install`: there is no `package.json` there |
-| The `eri` CLI / QuERI (`eri-pi/`) | `git`, **Node >= 22.19** and npm | Docker, a server |
+| The `eri` CLI / QuERI (`apps/eri-cli/`) | `git`, **Node >= 22.19** and npm | Docker, a server |
 | The Android apps | `git`, **JDK 17**, Android SDK with `platforms;android-36` and `build-tools;36.0.0`, a lot of RAM and disk | Android Studio is optional |
 | The iOS apps | a Mac, **Xcode 26**, JDK 17, Ruby (project generation), plus everything for Android's shared `core` | an Apple Developer account for compile-only work |
 | The desktop shell (`apps/eri-desktop/`) | Rust >= 1.85 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) | Node project: the UI is plain HTML |
@@ -101,7 +101,7 @@ files are served as they are.
 ### `eri` CLI and QuERI
 
 ```bash
-cd eri-pi
+cd apps/eri-cli
 npm ci
 npm run lint        # tsc
 npm test            # builds, then runs node:test over the compiled tests

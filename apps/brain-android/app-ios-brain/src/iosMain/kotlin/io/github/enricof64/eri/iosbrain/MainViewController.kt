@@ -128,6 +128,8 @@ fun MainViewController(): UIViewController {
         // SPEC §472: the voice Diario entry and the Agenda's local reminders (a fixture run has neither: no microphone, no notification centre)
         journalRecorder = if (dev?.fixture == true || dev?.workFixture == true) null else IosJournalRecorder(),
         agendaReminderPlatform = if (dev?.fixture == true || dev?.workFixture == true) null else IosAgendaReminders(),
+        // SPEC 898, OFF until tried on a device (see OfflinePackIos.kt)
+        offlinePack = if (dev != null) null else offlinePackHost(repository),
     )
     return ComposeUIViewController { BrainShell(env, router) }
 }

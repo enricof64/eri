@@ -200,6 +200,13 @@ fun ProfileSheet(
             io.github.enricof64.eri.ui.prefs.AccountPagesCard(ctx.container.profiles, ctx.container.http,
                 Modifier.padding(horizontal = Space.lg), showSpaces = false)
             Spacer(Modifier.height(Space.md))
+            // SPEC 898: the status row of the pocket pack (only while the feature is on)
+            ctx.container.offlinePack?.let { host ->
+                state.active?.id?.let { pid ->
+                    io.github.enricof64.eri.brainshell.offline.OfflinePackStatusCard(host, pid)
+                    Spacer(Modifier.height(Space.md))
+                }
+            }
             // P4b: voce offline (STT/TTS sul telefono, modalità privata, parola di attivazione)
             OfflineVoiceCard()
             Spacer(Modifier.height(Space.md))

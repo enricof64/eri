@@ -334,6 +334,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // SPEC 898: the pocket pack is pulled on start, on resume and when the profile changes; the banner says when a screen shows it
+                    val offlinePack = app.offlinePack
+                    if (offlinePack != null && !showOnboarding) {
+                        val pid = profiles.active?.id
+                        androidx.lifecycle.compose.LifecycleResumeEffect(pid) {
+                            if (pid != null) scope.launch { offlinePack.syncFor(pid).refresh() }
+                            onPauseOrDispose { }
+                        }
+                        io.github.enricof64.eri.brainshell.offline.OfflineBanner(offlinePack)
+                    }
+
                     if (sheet && !showOnboarding) {
                         ProfileSheet(
                             state = profiles,

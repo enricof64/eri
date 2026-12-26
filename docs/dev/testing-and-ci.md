@@ -33,7 +33,7 @@ offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprechecksh).
 | chef / finance / health agents | `cd <x>-agent && python -m pytest tests -q` | `tests/conftest.py`: upstream fakes behind `MockTransport` |
 | noop-bridge, browser-agent, matrix-login-proxy, attachment-gate, docs-index, eri-capture (`integrations/eri-capture`) | `cd <dir> && python -m pytest tests -q` | upstream fakes behind `MockTransport`; a fake clamd for attachment-gate |
 | MCP servers and the core image | `cd eri-brain-mcp && python -m pytest tests -q` (same for `eri-coding-mcp`, `eri-mcp`, `eri-core`) | tool-name snapshots, a fake supervisor child |
-| eri-pi (TypeScript) | `cd eri-pi && npm ci && npm run lint && npm run build && npm test` | a fake OpenAI endpoint on loopback |
+| eri-pi (TypeScript) | `cd apps/eri-cli && npm ci && npm run lint && npm run build && npm test` | a fake OpenAI endpoint on loopback |
 | Settings smoke | `eri-brain-dashboard/tests/smoke/settings_smoke.py`, see [settings-smoke.md](settings-smoke.md) | fixtures, headless Chromium |
 | Dashboard | `node --test eri-brain-dashboard/tests/*.test.mjs` | pure modules, fictional data |
 | wa-bridge (Go) | `cd wa-bridge && gofmt -l . && go vet ./... && go test ./... -count=1` | a fake WhatsApp, a local ntfy |

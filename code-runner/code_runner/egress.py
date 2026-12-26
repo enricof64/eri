@@ -33,7 +33,7 @@ for full-access sessions only):
 The proxy swaps the session token for the MCP bearer, which therefore never
 enters the sandbox. Streamable HTTP is relayed as is (POST/GET/DELETE, SSE
 streamed, `mcp-session-id` passed both ways). WHICH tool may run is decided
-by the runner's policy before Pi calls it (eri-pi/core/src/runner/gate.ts); the proxy holds the
+by the runner's policy before Pi calls it (apps/eri-cli/core/src/runner/gate.ts); the proxy holds the
 credential. With CODE_MCP_GUARD=audit|enforce it ALSO parses JSON-RPC: a read allowlist, a runner-signed grant
 for every other tool, per-session usage caps and a session-bound token (mcp_guard.py, docs/operate/mcp-guard.md).
 Off (the default) it relays as before (residual risk: ADR 0005 §9).

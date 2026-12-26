@@ -35,7 +35,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import approvals, http, spaces
 from . import view as finance_view
-from ..auth import Principal, require_principal
+from ..auth import Principal
+from .guard import require_finance_principal
 from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.finance-writes")
@@ -213,7 +214,7 @@ def statement_totals(chk: Dict[str, Any]) -> str:
 
 @router.post("/statement", status_code=202)
 async def upload_statement(request: Request, account: str, format: str = "", filename: str = "",
-                           p: Principal = Depends(require_principal)):
+                           p: Principal = Depends(require_finance_principal)):
     """Body = the file (raw bytes). The finance service reads it first (nothing is written): what it finds is on the card."""
     who = _gate(p)
     if not ACCOUNT_RX.match(account or "") or not FORMAT_RX.match(format or ""):
@@ -279,7 +280,7 @@ class AccountIn(BaseModel):
 
 
 @router.post("/link/start", status_code=202)
-async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
+async def link_start(body: StartIn, p: Principal = Depends(require_finance_principal)):
     who = _gate(p)
     if body.provider is not None and not PROVIDER_RX.match(body.provider):
         raise ApiError(422, "finance.invalid", "provider: invalid")
@@ -295,7 +296,7 @@ async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
 
 
 @router.post("/link/complete", status_code=202)
-async def link_complete(body: CompleteIn, p: Principal = Depends(require_principal)):
+async def link_complete(body: CompleteIn, p: Principal = Depends(require_finance_principal)):
     who = _gate(p)
     if not (body.code or body.connection_id) or (body.connection_id and not SESSION_RX.match(body.connection_id)):
         raise ApiError(422, "finance.invalid", "the bank's answer needs a code or a connection id")
@@ -307,7 +308,7 @@ async def link_complete(body: CompleteIn, p: Principal = Depends(require_princip
 
 
 @router.post("/connections/{session_id}/adopt", status_code=202)
-async def adopt_session(session_id: str, body: AdoptIn, p: Principal = Depends(require_principal)):
+async def adopt_session(session_id: str, body: AdoptIn, p: Principal = Depends(require_finance_principal)):
     """Takes over a bank session that already exists (no new consent). A card first: it changes which accounts ERI reads."""
     who = _gate(p)
     if not SESSION_RX.match(session_id) or not PROVIDER_RX.match(body.provider):
@@ -341,7 +342,7 @@ def _deferred_words(items: Any) -> str:
 
 
 @router.post("/sync", status_code=202)
-async def sync_now(body: SyncIn, p: Principal = Depends(require_principal)):
+async def sync_now(body: SyncIn, p: Principal = Depends(require_finance_principal)):
     """Sync now (the Connections page). The dry run of the call guard comes FIRST and costs no bank call: with no call left today (or a
     bank that answered 429, a consent that is over) the answer is an honest 409 and NO card is made; otherwise a card says how many calls it will use."""
     who = _gate(p)
@@ -360,7 +361,7 @@ async def sync_now(body: SyncIn, p: Principal = Depends(require_principal)):
 
 
 @router.post("/connections/remove", status_code=202)
-async def remove_connection(body: RemoveIn, p: Principal = Depends(require_principal)):
+async def remove_connection(body: RemoveIn, p: Principal = Depends(require_finance_principal)):
     """Stop a bank feed (the Connections page). A card first; the accounts and their movements stay."""
     who = _gate(p)
     if not CONNECTION_REF_RX.match(body.ref):
@@ -378,7 +379,7 @@ async def remove_connection(body: RemoveIn, p: Principal = Depends(require_princ
 
 
 @router.post("/accounts", status_code=202)
-async def add_account(body: AccountIn, p: Principal = Depends(require_principal)):
+async def add_account(body: AccountIn, p: Principal = Depends(require_finance_principal)):
     who = _gate(p)
     name = _clean(body.name, 60)
     if not name:
@@ -396,7 +397,7 @@ class PlanIn(BaseModel):
 
 
 @router.post("/plan/prepare")
-async def plan_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+async def plan_prepare(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """The person's own screen asks what a plan change would do (validation, current revision, a safe preview). Writes nothing."""
     if body.operation not in SCREEN_PLAN_OPS and body.operation != "transfer_reject":
         raise ApiError(422, "finance.invalid", "unknown operation")
@@ -404,7 +405,7 @@ async def plan_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
 
 
 @router.post("/plan/write")
-async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
+async def plan_write(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """A DIRECT edit of the person's own plan data from their own screen (SPEC 943.11): audited and undoable by the domain, not a card.
     The agent never uses this route (it asks a card); a person who requires cards for every change is refused by the service (403)."""
     if body.operation not in SCREEN_PLAN_OPS and body.operation != "transfer_reject":
@@ -421,7 +422,7 @@ BOOKS_OPS = ("account_create", "account_update", "account_archive", "account_res
 
 
 @router.post("/books/prepare")
-async def books_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+async def books_prepare(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """The person's own screen asks what a books change would do (validation, current revision, a safe preview). Writes nothing."""
     if body.operation not in BOOKS_OPS:
         raise ApiError(422, "finance.invalid", "unknown operation")
@@ -429,7 +430,7 @@ async def books_prepare(body: PlanIn, p: Principal = Depends(require_principal))
 
 
 @router.post("/books/write")
-async def books_write(body: PlanIn, p: Principal = Depends(require_principal)):
+async def books_write(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """A DIRECT edit of the person's own books from their own screen: audited by name, undoable by the domain. The agent never uses this route."""
     if body.operation not in BOOKS_OPS:
         raise ApiError(422, "finance.invalid", "unknown operation")
@@ -438,7 +439,7 @@ async def books_write(body: PlanIn, p: Principal = Depends(require_principal)):
 
 
 @router.post("/assets/prepare")
-async def assets_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+async def assets_prepare(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """The person's own screen asks what an assets change would do (validation, current revision, a safe preview). Writes nothing."""
     if body.operation not in ASSET_OPS:
         raise ApiError(422, "finance.invalid", "unknown operation")
@@ -446,7 +447,7 @@ async def assets_prepare(body: PlanIn, p: Principal = Depends(require_principal)
 
 
 @router.post("/assets/write")
-async def assets_write(body: PlanIn, p: Principal = Depends(require_principal)):
+async def assets_write(body: PlanIn, p: Principal = Depends(require_finance_principal)):
     """A DIRECT edit of the person's own assets from their own screen (SPEC 922.8): the agent never uses this route (it asks a card)."""
     if body.operation not in ASSET_OPS:
         raise ApiError(422, "finance.invalid", "unknown operation")
@@ -455,7 +456,7 @@ async def assets_write(body: PlanIn, p: Principal = Depends(require_principal)):
 
 
 @router.put("/plan/setting")
-async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_principal)):
+async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_finance_principal)):
     """The person's own plan switches (on/off, web lookup allowed, cards required): their Finance setup screen."""
     if getattr(p, "space", None) is not None or p.unrestricted:
         raise ApiError(403, "finance.personal_only", "plan settings are changed from your own session")
@@ -463,7 +464,7 @@ async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_prin
 
 
 @router.get("/link/{approval_id}")
-async def link_address(approval_id: str, p: Principal = Depends(require_principal)):
+async def link_address(approval_id: str, p: Principal = Depends(require_finance_principal)):
     """The bank's consent address of an approved `start_link`, once. 404 when it was already read, expired, or is not yours."""
     if not enabled():
         raise ApiError(404, "finance.writes_disabled", "finance writes from the apps are not enabled on this server")

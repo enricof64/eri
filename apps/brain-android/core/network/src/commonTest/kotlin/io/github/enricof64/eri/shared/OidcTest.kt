@@ -77,6 +77,9 @@ class OidcTest {
         assertEquals("eri://oauth/callback/finance", Oidc.redirectUri("finance"))
         assertEquals("finance", Oidc.appOf("eri://oauth/callback/finance?code=x&state=y"))
         assertTrue(Oidc.isRedirect("eri://oauth/callback/finance?code=1"))
+        assertEquals("eri://oauth/callback/mail", Oidc.redirectUri("mail"))
+        assertEquals("mail", Oidc.appOf("eri://oauth/callback/mail?code=x&state=y"))
+        assertTrue(Oidc.isRedirect("eri://oauth/callback/mail?code=1"))
         assertFailsWith<IllegalArgumentException> { Oidc.redirectUri("other") }
     }
 

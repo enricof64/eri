@@ -29,7 +29,8 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 
 from .. import http
-from ..auth import Principal, require_principal
+from ..auth import Principal
+from .guard import require_finance_principal
 from ..errors import ApiError
 from ..mcp_client import broker, registry, store, userconn
 
@@ -158,7 +159,7 @@ def _params(request: Request) -> Dict[str, str]:
 
 
 @router.get("/status")
-async def status(p: Principal = Depends(require_principal)):
+async def status(p: Principal = Depends(require_finance_principal)):
     """Whether the screens apply to this person. `{available, reason, contract_version?, provider?, capabilities?}`."""
     if not enabled():
         return {"available": False, "reason": "finance.view_disabled"}
@@ -173,7 +174,7 @@ async def status(p: Principal = Depends(require_principal)):
 
 
 @router.put("/household/consent")
-async def household_consent(request: Request, p: Principal = Depends(require_principal)):
+async def household_consent(request: Request, p: Principal = Depends(require_finance_principal)):
     """The caller turns their own sharing for the household view on or off. The identity is the signed one: the body
     names nobody, and a body with anything but `include` is refused by the finance service (422)."""
     if not enabled():
@@ -198,7 +199,7 @@ HOUSEHOLD_WRITES = (
 
 
 @router.api_route("/household/{path:path}", methods=["PUT", "POST", "DELETE"])
-async def household_write(path: str, request: Request, p: Principal = Depends(require_principal)):
+async def household_write(path: str, request: Request, p: Principal = Depends(require_finance_principal)):
     if not enabled():
         raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")
     full = "household/" + path.strip("/")
@@ -219,7 +220,7 @@ async def household_write(path: str, request: Request, p: Principal = Depends(re
 
 
 @router.get("/{path:path}")
-async def view(path: str, request: Request, p: Principal = Depends(require_principal)):
+async def view(path: str, request: Request, p: Principal = Depends(require_finance_principal)):
     """One read of the contract (`/net-worth?period=1M`, `/accounts/<id>/bank?q=...`, `/sankey?...`)."""
     if not enabled():
         raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")

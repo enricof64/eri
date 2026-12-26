@@ -18,7 +18,8 @@ inside that rule; when in doubt the turn asks to unlock.
 | Timer, alarm | "metti un timer di 5 minuti", "svegliami alle 7" | allowed | on-device rule |
 | Flashlight | "accendi la torcia", "lumos" | allowed | on-device rule, low risk tool |
 | Volume, media controls | "alza il volume", "metti in pausa" | allowed | on-device rule, low risk tool |
-| General question, no sign of personal data | "quanto e alta la Torre Eiffel" | allowed only with the owner's voice recognised and "Da bloccato" on (SPEC 850.5); otherwise unlock | server, closed read-only tool set `low_risk` |
+| General question, no sign of personal data | "quanto e alta la Torre Eiffel" | allowed, no voice proof needed | server `POST /v1/app/locked-general`: fixed read-only tool set `low_risk` (web search, read url, weather), prompt variant `locked` with no persona, no owner name, no Brain data; the caller cannot widen it. No network or an older server = unlock prompt |
+| Same, owner's voice recognised and "Da bloccato" on (SPEC 850.5) | any open question, also "personal" reads if that switch is on | allowed | server `POST /v1/app/locked-ask` with the categories the person allowed |
 | Personal data question | agenda, memories, documents, mail, messages, contacts, money, files, home, photos, "my ..." | **never without unlock** (the owner's voice plus the separate "personal" switch may read calendar, tasks, contacts, memories, read only) | unlock prompt that says why, then the same question continues |
 | Phone action beyond the list above | open an app, navigate, call, text, do not disturb, anything that sends or changes | **needs unlock** | unlock prompt that says why, then the same question continues |
 | Anything that acts or sends (mail, messages, payments, calls, deleting, home or door control) | | **never from the lock screen**, no setting allows it | |

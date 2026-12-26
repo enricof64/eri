@@ -50,6 +50,8 @@ class AppContainer(context: Context) : BrainServices {
     override val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
     override val http = brainHttpClient()
     override val repository = BrainRepository(profiles, http, spaces)
+    /** The pocket pack (SPEC 898): the person's own data kept on the phone for Memorie, Contatti and Agenda; null while the feature is off. */
+    val offlinePack = io.github.enricof64.eri.offlinepack.offlinePackHost(context, repository)
     /** The sections' client, one per container. */
     override val sections = SectionsRepository(profiles, http)
     /** The tasks of Task (SPEC 605): one local copy and sync per profile, ERI Task's engine. */

@@ -33,7 +33,7 @@ only changes the wording of the host tools. The core stack ignores it.
 - **Unknown value** (a typo, an unsupported platform): the services use
   `strict`, i.e. core + every profile together, and print a warning. A
   mistake never gives fewer protections.
-- The rules live in one file, [`eri-pi/core/policy/platforms.json`](../../eri-pi/core/policy/platforms.json),
+- The rules live in one file, [`apps/eri-cli/core/policy/platforms.json`](../../apps/eri-cli/core/policy/platforms.json),
   read by `code-runner`, `code-docker-proxy` and the runner gate; the images
   copy it in. If the file is missing the services refuse to start.
 

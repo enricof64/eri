@@ -41,7 +41,7 @@ image). This is the short version:
 | **Assistant** | chat, voice, agents, tools, approvals | [`brain-assist`](brain-assist/) |
 | **Native add-ons** (Files, Share, Search, Mail, Contacts and calendar, Finance engine) | one Rust workspace | [`rust/`](rust/) (`crates/`, `bins/`) |
 | **Add-on services** | ERI Code, attachments, browser, messaging bridges, contact sync, specialised agents | `code-*`, [`codegraph`](codegraph/), [`docs-index`](docs-index/), [`eri-coding-mcp`](eri-coding-mcp/), `attachment-*`, [`browser-agent`](browser-agent/), [`wa-bridge`](wa-bridge/), [`matrix-login-proxy`](matrix-login-proxy/), [`vdirsyncer`](vdirsyncer/), [`noop-bridge`](noop-bridge/), [`integrations/`](integrations/), [`tax-packs`](tax-packs/) |
-| **Client apps** | Android and iOS (one Kotlin Multiplatform build), desktop, the `eri` terminal | [`apps/`](apps/README.md), [`eri-pi`](eri-pi/) |
+| **Client apps** | Android and iOS (one Kotlin Multiplatform build), desktop, the `eri` terminal | [`apps/`](apps/README.md), [`apps/eri-cli`](apps/eri-cli/) |
 | **Install and run** | installer, compose files, bundled models | [`install.sh`](install.sh), [`install/`](install/), `docker-compose*.yml`, [`models/`](models/), [`.env.essential`](.env.essential) |
 | **Docs and design** | guides, operations, developer docs, numbered SPEC, ADRs, icons | [`docs/`](docs/README.md), [`design/`](design/) |
 | **Repo tooling** | CI, scripts, tests, translations | [`.github/`](.github/), [`scripts/`](scripts/README.md), [`tests/`](tests/), [`tests-realdb/`](tests-realdb/), [`i18n/`](i18n/README.md), [`weblate/`](weblate/README.md) |

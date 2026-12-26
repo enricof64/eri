@@ -54,7 +54,7 @@ are absent and the client reads `{issuer}/.well-known/openid-configuration` itse
 
 ```json
 {"provider": "pocket-id", "id_token": "eyJ…", "nonce": "…optional…",
- "device": {"kind": "app" | "cli", "name": "Pixel 9", "app": "brain" | "chat" | "notes" | "tasks" | "finance" | "cli"}}
+ "device": {"kind": "app" | "cli", "name": "Pixel 9", "app": "brain" | "chat" | "notes" | "tasks" | "finance" | "mail" | "cli"}}
 ```
 
 → `200 {"token": "sbmcp_…", "name": "app-alice-pixel9", "user_id": "alice", "label": "Alice · Pixel 9",
@@ -95,14 +95,14 @@ active and `human`; the token is minted by `create_mcp_token` with `user_scope "
   `POST /v1/auth/logout` and then removes the local token (also when the server is unreachable).
 - **Apps**: onboarding shows one button per `pkce` provider above the QR/paste. Authorization code + PKCE S256
   in the browser, `state` and `nonce` checked, redirect `eri://oauth/callback/<app>` (`brain`, `chat`, `notes`,
-  `tasks`, `finance`); the code is redeemed at the provider's token endpoint by the app, the `id_token` goes to
+  `tasks`, `finance`, `mail`); the code is redeemed at the provider's token endpoint by the app, the `id_token` goes to
   `/v1/auth/exchange`. Shared in `core:network` / `core:onboarding`.
 
 ### 94.7 Provider registration
 
 One **public** client: grants authorization code (PKCE S256) and device code; redirect URIs
 `eri://oauth/callback/brain`, `eri://oauth/callback/chat`, `eri://oauth/callback/notes`,
-`eri://oauth/callback/tasks`, `eri://oauth/callback/finance` (and `http://127.0.0.1/callback` for a future loopback CLI); scopes
+`eri://oauth/callback/tasks`, `eri://oauth/callback/finance`, `eri://oauth/callback/mail` (and `http://127.0.0.1/callback` for a future loopback CLI); scopes
 `openid profile email`.
 
 ### 94.8 MCP OAuth front (`shared/brain_oauth.py`)

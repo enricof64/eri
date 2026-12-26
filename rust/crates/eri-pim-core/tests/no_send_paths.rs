@@ -81,6 +81,9 @@ fn data_only_names(path: &Path) -> &'static [&'static str] {
         || p.ends_with("/eri-pim-sync/src/graph/convert.rs")
     {
         &["partstat"]
+    } else if p.ends_with("/bins/eri-pim/src/health.rs") {
+        // the container health check: a loopback connection to the service's own listener, nothing else
+        &["tcpstream::connect"]
     } else {
         &[]
     }
