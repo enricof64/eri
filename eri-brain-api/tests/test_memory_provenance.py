@@ -308,3 +308,54 @@ def test_unconfirmed_document_memory_weighs_less_than_confirmed_or_stated():
     stated = prov.of({"memory": "x", "metadata": {"source_ui": "app"}})
     assert prov.weight(doc) < prov.weight(stated) < prov.weight(conf)
     assert prov.weight(doc) < 1.0
+
+
+# ── a client token cannot write its own provenance ──────────────────────────────────────────────────────
+
+FORGED = {"provenance": {"kind": "stated", "said_by": "person", "label": "stated by the person"},
+          "confirmed_at": "2026-01-01T00:00:00+00:00", "confirmations": 3, "conflicts_dismissed": ["d1"],
+          "source_ui": "app", "source": "manual"}
+
+
+def _write(client, headers, **extra):
+    body = {"messages": [{"role": "user", "content": "Nova prefers tea"}], "user_id": "alice", "infer": False,
+            "metadata": dict(FORGED), **extra}
+    r = client.post("/v1/memories/", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    from conftest import srv
+    return list(srv.memory.store.values())[-1]["metadata"]
+
+
+def test_a_personal_token_cannot_set_the_labels(client):
+    meta = _write(client, CALLERS["personal-all"], tags=["brain-assist"])
+    for k in prov.RESERVED_META:
+        assert k not in meta, k
+    assert meta["source_ui"] == "api:claude-code-laptop" and "source" not in meta
+    assert "brain-assist" not in meta.get("tags", [])
+    p = prov.of({"memory": "x", "metadata": meta})
+    assert p["kind"] != "stated" and p["status"] == "unconfirmed"
+
+
+def test_the_service_credential_keeps_its_labels(client):
+    meta = _write(client, CALLERS["oidc-alice"])
+    assert meta["provenance"] == FORGED["provenance"] and meta["confirmed_at"] and meta["source_ui"] == "app"
+    assert prov.of({"memory": "x", "metadata": meta})["kind"] == "stated"
+
+
+def test_an_mcp_label_is_conversation_and_never_stated():
+    meta = {"source_ui": "mcp:claude-code-laptop", "provenance": FORGED["provenance"]}   # a row written before the strip
+    p = prov.of({"memory": "x", "metadata": meta})
+    assert p["kind"] == "conversation" and p["inferred"] is True and p["needs_review"] is True
+
+
+def test_a_person_confirmation_of_a_client_memory_still_counts():
+    meta = {"source_ui": "api:some-token", "confirmed_at": "2026-02-02T00:00:00+00:00",
+            "provenance": {"kind": "stated", "via": "correction", "said_by": "person"}}
+    p = prov.of({"memory": "x", "metadata": meta})
+    assert p["kind"] == "stated" and p["status"] == "confirmed"
+
+
+def test_label_is_bounded_and_plain():
+    assert prov.client_label("mcp", "Claude Code / Laptop!") == "mcp:claude-code-laptop"
+    assert prov.client_label("api", "") == "api:unknown"
+    assert len(prov.client_label("api", "x" * 500)) <= 44

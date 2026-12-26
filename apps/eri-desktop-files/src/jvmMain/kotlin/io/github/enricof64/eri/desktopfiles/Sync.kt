@@ -189,7 +189,22 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
     fun stopAll() = synchronized(this) { running.keys.toList() }.forEach(::stop)
 
     /** Starts what should run: every registered folder. Call when the app opens and now and then. */
-    fun ensureRunning() = registry.load().forEach { moveTokenToSecrets(it.dir); start(it.dir) }
+    fun ensureRunning() {
+        refreshAgentEngine()
+        registry.load().forEach { moveTokenToSecrets(it.dir); start(it.dir) }
+    }
+
+    /**
+     * The login items run a COPY of the engine: after an app update it is the old one until it is replaced, so a fix in the engine would
+     * never reach a folder kept in step when the app is closed. Replaced only when the bytes differ, and then those agents are loaded again.
+     */
+    internal fun refreshAgentEngine() {
+        val a = agents ?: return
+        val installed = registry.load().map { it.dir }.filter(a::isInstalled)
+        if (installed.isEmpty()) return
+        val bin = binary() ?: return
+        if (a.refreshEngine(bin)) installed.forEach { a.install(it, bin) }
+    }
 
     /** Sets a folder up (the token goes to the Keychain, or through a private temporary file, never the command line) and starts watching it. */
     override fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String?): Result<Unit> = runCatching {

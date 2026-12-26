@@ -364,7 +364,7 @@ class BrainRepository(
     suspend fun applyMe(profileId: String, me: Me): String? {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return null
         // an older server sends no name: keep what is cached (a reset to the default still comes back as a name)
-        val name = me.assistantName?.trim()?.takeIf { it.isNotEmpty() } ?: return p.assistantName
+        val name = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me.assistantName) ?: return p.assistantName
         val src = me.assistantNameSource ?: p.assistantNameSource
         if (name != p.assistantName || src != p.assistantNameSource) {
             // a profile removed meanwhile must not come back
@@ -384,7 +384,7 @@ class BrainRepository(
             userId = me?.userId,
             displayName = me?.displayName,
             scope = me?.scopeUsers.orEmpty(),
-            assistantName = me?.assistantName?.trim()?.takeIf { it.isNotEmpty() },
+            assistantName = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me?.assistantName),
             assistantNameSource = me?.assistantNameSource,
         )
         profiles.save(p, token.trim())

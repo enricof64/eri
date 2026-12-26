@@ -45,6 +45,15 @@ object AssistantNames {
     fun resolve(server: String?, cached: String?, fallback: String): String =
         server.orEmpty().trim().ifEmpty { cached.orEmpty().trim() }.ifEmpty { fallback }
 
+    /**
+     * The name a server sent, as far as it may be cached and shown in system UI: trimmed, and null (= keep the cached one or the
+     * default) when it is empty or [precheck] refuses it (too long, odd characters). A server that sends such a name is not trusted with it.
+     */
+    fun acceptFromServer(raw: String?): String? {
+        val n = raw?.trim().orEmpty()
+        return if (n.isEmpty() || precheck(n) != null) null else n
+    }
+
     /** Null = looks acceptable; the server still has the last word. Surrogate pairs (letters outside the BMP) are left to it. */
     fun precheck(raw: String): Problem? {
         val s = raw.trim()

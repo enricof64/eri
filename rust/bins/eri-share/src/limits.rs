@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Brute-force limits and the download counter. Every check runs BEFORE the expensive step (the argon2 verification). The maps are
-//! bounded: when one is full, entries that have gone quiet are dropped, and as a last resort it is emptied (a flood of random ids
-//! cannot make the process grow).
+//! bounded: when one is full, entries that have gone quiet are dropped, and as a last resort the OLDEST tenth is evicted (never the whole
+//! table: a flood of random ids cannot make the process grow, and cannot wipe the state of a link under attack either). An entry that is
+//! still blocking somebody counts as the newest, so it goes last.
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -34,6 +35,21 @@ struct Inner {
     shares: HashMap<String, (Instant, u32)>,
     /// Addresses that opened this share with the password lately: they are not held back by a share-wide flood of failures.
     good: HashMap<(IpAddr, String), Instant>,
+}
+
+/// When a table is at `CAP`, drop its oldest tenth (by `stamp`) so it never grows past it and never loses everything at once.
+fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(
+    m: &mut HashMap<K, V>,
+    stamp: impl Fn(&V) -> Instant,
+) {
+    if m.len() < CAP {
+        return;
+    }
+    let mut by_age: Vec<(Instant, K)> = m.iter().map(|(k, v)| (stamp(v), k.clone())).collect();
+    by_age.sort_by_key(|e| e.0);
+    for (_, k) in by_age.into_iter().take(m.len() - CAP / 10 * 9) {
+        m.remove(&k);
+    }
 }
 
 pub struct Throttle {
@@ -187,18 +203,15 @@ impl Throttle {
             g.clients.retain(|_, c| c.since > old);
             g.shares.retain(|_, s| s.0 > old);
             g.good.retain(|_, t| *t > old);
-            if g.pairs.len() >= CAP {
-                g.pairs.clear();
-            }
-            if g.clients.len() >= CAP {
-                g.clients.clear();
-            }
-            if g.shares.len() >= CAP {
-                g.shares.clear();
-            }
-            if g.good.len() >= CAP {
-                g.good.clear();
-            }
+            evict_oldest(&mut g.pairs, |p| {
+                p.locked_until
+                    .map_or(p.last.max(p.next_ok), |u| u.max(p.last))
+            });
+            evict_oldest(&mut g.clients, |c| {
+                c.blocked_until.map_or(c.since, |b| b.max(c.since))
+            });
+            evict_oldest(&mut g.shares, |s| s.0);
+            evict_oldest(&mut g.good, |t| *t);
         }
         let sh = g.shares.entry(id.to_owned()).or_insert((now, 0));
         if now.saturating_duration_since(sh.0) > Duration::from_secs(60) {
@@ -313,6 +326,46 @@ impl Counters {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_table_evicts_its_oldest_tenth_and_never_everything() {
+        let t = Throttle::new(2, 3600, None);
+        let base = Instant::now();
+        let victim: IpAddr = "203.0.113.9".parse().unwrap();
+        // a client that has just locked itself out of one link, and a link under attack with failures from several addresses
+        t.fail(victim, "locked-link", base);
+        t.fail(victim, "locked-link", base);
+        assert!(t.locked(victim, "locked-link", base).is_some());
+        for i in 0..40_u8 {
+            let ip: IpAddr = format!("198.51.100.{i}").parse().unwrap();
+            t.fail(ip, "attacked-link", base);
+        }
+        // a flood of distinct links fills every table to its cap
+        for i in 0..(CAP as u32 + 10) {
+            let ip: IpAddr = format!("10.{}.{}.{}", (i >> 16) & 255, (i >> 8) & 255, i & 255)
+                .parse()
+                .unwrap();
+            let id = format!("flood-{i}");
+            t.fail(ip, &id, base + Duration::from_millis(u64::from(i) + 1));
+        }
+        {
+            let g = t.m.lock().unwrap();
+            for n in [g.pairs.len(), g.shares.len(), g.clients.len()] {
+                assert!(
+                    (CAP / 2..=CAP).contains(&n),
+                    "bounded, and not emptied: {n}"
+                );
+            }
+            // the OLDEST went (the attacked link's entry is among the oldest, by time), the newest stayed
+            assert!(g.shares.contains_key(&format!("flood-{}", CAP as u32 + 9)));
+            assert!(!g.shares.contains_key("attacked-link"));
+        }
+        // a block that is still running is never the one that goes
+        assert!(
+            t.locked(victim, "locked-link", base + Duration::from_secs(1))
+                .is_some()
+        );
+    }
 
     #[test]
     fn delays_grow_and_cap() {

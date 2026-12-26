@@ -37,6 +37,8 @@ pub struct Claims {
     pub exp: i64,
     /// A delegated session (SPEC §999.7): the person's own access, narrowed to some spaces and some operations, stamped in the journal.
     pub delegation: Option<Delegation>,
+    /// An explicit step-up (`devices: true`): the only session that may mint a long-lived device credential.
+    pub devices: bool,
 }
 
 /// What a delegated session may do. Absent claims (`agt`, `sp`, `ops`) = an ordinary session; present, all three must be well formed.
@@ -175,6 +177,7 @@ pub fn verify(
         wr,
         exp,
         delegation,
+        devices: claims.get("devices") == Some(&serde_json::Value::Bool(true)),
     })
 }
 

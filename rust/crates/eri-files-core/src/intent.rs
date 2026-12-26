@@ -782,7 +782,7 @@ impl Store {
             && t.exists()
             && !dst.exists()
         {
-            fsops::rename_noreplace(t, &dst)?;
+            fsops::rename_beneath(None, t, Some(&space.root), &dst, true)?;
         }
         if moved {
             let parent = Self::lookup_in(conn, space.id, to_parent_rel)?.filter(|m| m.is_dir);

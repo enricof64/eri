@@ -113,7 +113,25 @@ async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryRes
 
 # ── in-chat display (SPEC §26.3) ────────────────────────────────────────────
 
-def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
+# Kinds a spoken yes may approve on a car connection (SPEC §170.3). Everything else (ops, credential,
+# finance, mail, MCP, browser, code...) is decided on the phone: a voice in a car cannot be told from a
+# passenger or the radio, and the server cannot tell the decision from a biometric one.
+CAR_VOICE_KINDS = frozenset({"graph_refresh"})
+
+
+def conn_is_car(conn: Any) -> bool:
+    """True for a connection that declared `mode: car` (Android Auto)."""
+    ctx = getattr(conn, "context", None)
+    return isinstance(ctx, dict) and str(ctx.get("mode") or "").strip().lower() == "car"
+
+
+def conn_can_approve(row: Dict[str, Any], conn: Any) -> bool:
+    return viewer_can_approve(row, getattr(conn, "p", None), car=conn_is_car(conn))
+
+
+def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal], car: bool = False) -> bool:
+    if car and (row.get("kind") or "ops") not in CAR_VOICE_KINDS:
+        return False
     if not _ap.mine(row, p):
         return False
     pp = _ap._as_person(p)
@@ -125,7 +143,7 @@ def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
     return _ap.is_approver_token(pp) or _ap.web_approver(pp)
 
 
-def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
+def card(row: Dict[str, Any], p: Optional[Principal] = None, car: bool = False) -> Dict[str, Any]:
     """What a chat client shows: the request, texts, parameters, and — only
     for a client whose token can approve — the nonce."""
     meta = _ap._meta(row)
@@ -137,7 +155,7 @@ def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
     if meta.get("open_link"):
         d["open_link"] = meta["open_link"]
     d.update(_ap._extras(row, meta))
-    if row["status"] == "pending" and viewer_can_approve(row, p):
+    if row["status"] == "pending" and viewer_can_approve(row, p, car=car):
         d["can_approve"] = True
         d["nonce"] = row["nonce"]
         if row.get("fp"):
@@ -184,7 +202,7 @@ async def show_inline(row: Dict[str, Any]) -> bool:
     approver = False
     viewers = _viewers(row)
     for conn in viewers:
-        c = card(row, getattr(conn, "p", None))
+        c = card(row, getattr(conn, "p", None), car=conn_is_car(conn))
         try:
             await conn.send({"type": "approval_request", "conversation_id": row.get("conversation_id"),
                              "approval": c})
@@ -214,7 +232,7 @@ async def replay_pending(conn: Any, cid: Optional[str] = None) -> None:
     rows = _ap._rows("SELECT * FROM approvals WHERE owner=? AND conversation_id=? AND status='pending'",
                  (p.user_id, cid))
     for r in rows:
-        c = card(r, p)
+        c = card(r, p, car=conn_is_car(conn))
         try:
             await conn.send({"type": "approval_request", "conversation_id": cid, "approval": c,
                              "replay": True})
@@ -240,7 +258,7 @@ async def viewer_changed(conn: Any) -> None:
         if conn in _viewers(r) and turns.is_live(conn):
             continue                                   # still looking at it
         shown.discard(aid)
-        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r) if v is not conn):
+        if any(conn_can_approve(r, v) for v in _viewers(r) if v is not conn):
             continue
         if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
             continue
@@ -264,7 +282,7 @@ async def code_viewer_gone(sid: str) -> int:
             continue
         if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
             continue
-        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r)):
+        if any(conn_can_approve(r, v) for v in _viewers(r)):
             continue
         res = await _ap._push_request(r, "approval_deferred")
         n += 1 if res.delivered else 0
@@ -331,7 +349,7 @@ async def release_code_holds(now: Optional[float] = None) -> int:
         wait = min(fallback, max(15.0, (float(r.get("expires") or created) - created) / 2))
         late = fallback > 0 and now >= created + wait
         approving = [q for q in _code_viewers(r) if viewer_can_approve(r, q)]
-        approving += [getattr(v, "p", None) for v in _viewers(r) if viewer_can_approve(r, getattr(v, "p", None))]
+        approving += [getattr(v, "p", None) for v in _viewers(r) if conn_can_approve(r, v)]
         if approving:
             if any(not _ap.web_approver(_ap._as_person(q)) for q in approving):
                 continue                               # the phone app shows it: no push (SPEC §26.3)

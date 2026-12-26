@@ -130,6 +130,32 @@ class SecurityTest {
     }
 
     @Test
+    fun anAppUpdateReachesTheLoginItemsEngineCopyOnceAndOnlyWhenItChanged() {
+        val d = tmp()
+        val launched = ArrayList<List<String>>()
+        val agents = LaunchAgents(File(d, "LaunchAgents"), File(d, "app"), File(d, "logs"), { launched += it; true }, { "501" })
+        val shipped = recorder(d)
+        val engine = SyncEngine(SyncRegistry(File(d, "f.json"))) { shipped }.also { it.launchAgents = agents; it.secrets = MemSecrets() }
+        val dir = File(d, "f").apply { mkdirs() }
+        assertTrue(engine.setAgent(dir.path, true).isSuccess)
+        engine.registry.add(SyncFolder(dir.path, "docs", "https://files.example.org"))
+        val copy = File(d, "app/bin/eri-sync")
+        // same bytes: no copy, no reload
+        val before = launched.size
+        engine.refreshAgentEngine()
+        assertEquals(before, launched.size)
+        // the app was updated: the shipped engine differs from the agent's copy
+        shipped.writeText("#!/bin/sh\n# newer engine\nexit 0\n")
+        engine.refreshAgentEngine()
+        assertEquals(shipped.readText(), copy.readText(), "the agent's copy now matches the shipped engine")
+        assertTrue(launched.size > before, "the agent was loaded again to run the new copy")
+        val after = launched.size
+        engine.refreshAgentEngine()
+        assertEquals(after, launched.size, "up to date: nothing more")
+        d.deleteRecursively()
+    }
+
+    @Test
     fun aKeychainThatRefusesDoesNotBounceTheLoginItemEveryFifteenSeconds() {
         val d = tmp()
         val launched = ArrayList<List<String>>()

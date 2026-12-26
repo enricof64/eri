@@ -1240,6 +1240,22 @@ class VoiceSessionTest {
         assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty(), "the owner did speak: the turn is real, not discarded")
     }
 
+    @Test fun audioEndCarriesTheSpeakerCheckVerdict() = runTest {
+        val gate = SpeakerGate(SpeakerGateConfig(), GATE_PROFILE, FakeVerifier(), submit = { it() })
+        val r = Rig(this, { true }, frames = ::ownerThenNeighbour, speakerGate = gate)
+        r.session.start()
+        runCurrent()
+        advanceTimeBy(6_000)
+        assertEquals("user", r.transport.all<ClientMessage.AudioEnd>().single().speaker)
+    }
+
+    @Test fun audioEndSaysNothingWithoutAVoiceProfile() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        advanceTimeBy(3_000)
+        assertEquals(null, r.transport.all<ClientMessage.AudioEnd>().single().speaker)
+    }
+
     // ── SPEC §82 + voice recognition: who answers a confirmation ────────────
 
     private fun confirmFrames(answer: ShortArray): (Long) -> ShortArray = { t ->

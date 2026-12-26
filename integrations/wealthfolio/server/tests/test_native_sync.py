@@ -119,10 +119,16 @@ def test_an_expired_consent_is_recorded_without_calling_the_bank():
     assert {h.state for h in health} == {"expired"}
 
 
+def _answered(status):
+    e = ProviderError(f"Enable Banking answered {status}")
+    e.status = status
+    return e
+
+
 def test_a_bank_that_fails_is_marked_in_error_and_the_other_connections_still_sync():
     async def go():
         st = MemoryStore()
-        bad, good = FakeProvider(fail=ProviderError("Enable Banking answered 500")), FakeProvider([tx("u1", date(2026, 10, 1), -1.0, "X")])
+        bad, good = FakeProvider(fail=_answered(500)), FakeProvider([tx("u1", date(2026, 10, 1), -1.0, "X")])
         await linked(st, bad)
         # a second connection of another person, with its own provider
         c2 = Connection(id="sess-2", provider="good", institution_id="", institution_name="Other Bank", person="dave",
@@ -133,7 +139,7 @@ def test_a_bank_that_fails_is_marked_in_error_and_the_other_connections_still_sy
         rep = await sync_all(st, lambda pid: bad if pid == "fake" else good, TODAY, now=NOW)
         return rep, {c.id: c for c in await st.connections()}, await st.transactions(["acc-d"], date(2026, 1, 1), TODAY)
     rep, conns, rows = run(go())
-    assert rep.errors == ["Example Bank: Enable Banking answered 500"] and conns["sess-c1"].state == "error"
+    assert rep.errors == ["Example Bank: provider_error:500"] and conns["sess-c1"].state == "error" and conns["sess-c1"].last_error == "provider_error:500"
     assert conns["sess-2"].state == "ok" and len(rows) == 1
 
 
