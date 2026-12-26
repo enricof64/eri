@@ -94,7 +94,7 @@ def test_template_edges():
     assert templates.render("reproduced", "xx", {"name": "Eri"}) == templates.render("reproduced", "en", {"name": "Eri"})
     for bad in ("{name}", "Eri\n# x", "<script>", "", "x" * 30, "[a](b)"):
         assert templates.clean_name(bad) == "ERI"
-    assert templates.clean_name("Jarvis-2") == "Jarvis-2"
+    assert templates.clean_name("Nova-2") == "Nova-2"
 
 
 def test_language_detection():
