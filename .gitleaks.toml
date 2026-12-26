@@ -22,7 +22,7 @@ regexes = ['''^0123456789abcdef$''']
 [[rules.allowlists]]
 description = "eri-pi CLI tests: fake ecs1 bearer tokens for a loopback endpoint"
 condition = "AND"
-paths = ['''(^|/)eri-pi/cli/test/(unit|e2e)\.test\.ts$''']
+paths = ['''(^|/)(eri-pi|apps/eri-cli)/cli/test/(unit|e2e)\.test\.ts$''']
 regexes = ['''^ecs1\.eyJzaWQiOiJ[A-Za-z0-9]{1,8}In0\.c2lnbmF0dXJl$''']
 
 [[rules.allowlists]]
