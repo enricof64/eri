@@ -261,6 +261,7 @@ fn run(case: &Value, rt: &tokio::runtime::Runtime) -> Value {
                         ("log_allowed", Value::Bool(c.log_allowed)),
                         ("name_prefixes", strings(&c.name_prefixes)),
                         ("isolated", Value::Bool(c.isolated)),
+                        ("require_digest", Value::Bool(c.require_digest)),
                         ("pinned_argv", strings(&c.pinned_argv)),
                         ("head_timeout", Value::Num(Num::Float(c.head_timeout))),
                         ("body_timeout", Value::Num(Num::Float(c.body_timeout))),
