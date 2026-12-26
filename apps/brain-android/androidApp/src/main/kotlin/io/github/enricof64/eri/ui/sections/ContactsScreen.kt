@@ -21,7 +21,7 @@ import io.github.enricof64.eri.brainshell.sections.ContactsScreen as SharedConta
  * dates read here («today», «3 days ago»).
  */
 class ContactsViewModel(app: AppContainer) : SectionViewModel(app) {
-    val controller = ContactsController(ApiKnowledgeBackend { repo.api() }, viewModelScope) { LocalDate.now().toString() }
+    val controller = ContactsController(ApiKnowledgeBackend { repo.api() }.let { b -> app.offlinePack?.wrap(b) ?: b }, viewModelScope) { LocalDate.now().toString() }
 
     init { controller.start() }
     override fun onProfileChanged() = controller.reset()
