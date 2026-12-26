@@ -283,6 +283,7 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
 | `ERI_PIM_SCHED_MODE` / `ERI_PIM_SCHED_KILL` / `ERI_PIM_SCHED_DOMAINS` / `ERI_PIM_SCHED_DAILY_LIMIT` / `ERI_PIM_SCHED_BURST_LIMIT` | scheduling (phase 6): mode `off` (default), `dry_run` or `live`; the kill switch; the domains hosted here; the limits | off / unset / none / 50 / 30 |
+| `ERI_PIM_SCHED_ADDRESSES` | `person=address` pairs, comma separated: the addresses a person's calendar answers for (`calendar-user-address-set`, the organizer check of a free/busy request, the attendee line an answer is sent for) | none |
 | `ERI_PIM_ACTOR_SECRET` (or `_FILE`) | the secret the signed actor of the internal API is verified with (at least 32 bytes). Required when the service is enabled; `brain-api` holds the same value | none |
 | `ERI_PIM_TZ` | the zone in which floating times, all-day dates and bare local times of a request are read (an IANA name). **Set it to the household's zone**: the routes it replaces read the container's zone | `UTC` |
 
@@ -598,16 +599,41 @@ event is written through the data path: `METHOD` and any `X-ERI-*` property the 
 **Interoperability (reconstructed from documented behaviour, not tested on devices).**
 - *Apple (Calendar on iOS and macOS):* a client that sees `calendar-auto-schedule` stops sending iMIP itself and relies on the server.
   This phase does **not** advertise it, so Apple Calendar keeps treating invitations as the organizer's own job and sends nothing
-  through this server; the invitations ERI sends are those of events saved with attendees, as above. Advertising the capability (and
-  `schedule-inbox` / `schedule-outbox`, `schedule-tag`, `SCHEDULE-STATUS`) is the next step and must land together with the
+  through this server; the invitations ERI sends are those of events saved with attendees, as above. The collections (`schedule-inbox` / `schedule-outbox`) now exist while scheduling is on; advertising
+  `calendar-auto-schedule` (with `schedule-tag` and `SCHEDULE-STATUS`) is the next step and must land together with the
   statuses, or a refused invitation would look sent.
 - *DAVx5 / Android:* DAVx5 does no scheduling of its own; an event with attendees saved on the phone reaches the server as a plain PUT
   and is handled by the gate (a new one by a person can invite, an upload of older events cannot).
 - Both families re-upload their calendars when an account is added again: that is the case the `live_since` and "new" rules exist for.
 
-**Not done in this phase (and said so).** The CalDAV scheduling collections (`schedule-inbox`, `schedule-outbox`, `calendar-auto-schedule`,
-`schedule-tag`, the free-busy `POST`) and `SCHEDULE-STATUS` on the attendees; attendees on `/v1/calendar` writes (an event is invited
-from a device's CalDAV write today); the mail layer's call to `/v1/pim/sched/inbound` (the endpoint exists and is held by tests); the answer (RSVP) an attendee sends from ERI; the cross-process call from the PIM service to the mail host; releasing pending messages by themselves after a confirmation (a person saves again).
+**CalDAV scheduling collections, the read side (phase 6c).** Code `dav/sched.rs`; tests `tests/dav_sched_boxes.rs`. Present **only while
+scheduling is effectively on** (mode `dry_run` or `live`, the setting on, the kill switch off, read at every request): off, every URL
+below is a plain 404, the principal points nowhere, the calendar home does not list them, as in phase 3.
+- `/dav/calendars/<me>/inbox/` (`schedule-inbox`): one `.ics` resource per item of the scheduling inbox that is still new (what arrived by
+  mail), `GET` returns the message as it came (with `method=` in the content type), `DELETE` dismisses it (the same as
+  `POST /v1/pim/sched/inbox/{id}/dismiss`, `If-Match` honoured) and sends nothing. Nothing can be `PUT` there. A client that wants to
+  accept an invitation writes the event into its calendar like any event (data movement: no mark, no message).
+- `/dav/calendars/<me>/outbox/` (`schedule-outbox`): `POST` of an iTIP `REQUEST` with a `VFREEBUSY` is answered with a
+  `CAL:schedule-response`: one `<response>` per attendee, `2.0;Success` with a `VFREEBUSY` (busy periods only, no title and no guest)
+  for an address that belongs to a person (`ERI_PIM_SCHED_ADDRESSES`) **whose calendar the caller can already read** (their own, or one
+  shared with them), `3.8;No authority` for another person's, `5.3;No scheduling support for user` for an address not hosted here,
+  `3.7;Invalid calendar user` for anything that is not a mail address. The organizer must be the caller; the window is at most two
+  years; at most 50 attendees. Any other message (an invitation, a cancellation, garbage) is `403 valid-scheduling-message`: a client
+  that posts an invitation to the outbox gets a refusal, not a silent success.
+- The principal answers `schedule-inbox-URL`, `schedule-outbox-URL` and `calendar-user-address-set` (its principal URL and the configured
+  `mailto:` addresses of that person, never anybody else's) when they are asked for by name; the calendar home lists both collections at
+  `Depth: 1`. `inbox` and `outbox` can no longer be the slug of a calendar (`MKCALENDAR` refuses them).
+- The structural guarantee: `dav/sched.rs` is a reader. `no_send_paths.rs` names it as the third place where scheduling words may appear
+  and fails if it names the sender, the gate's execution, the ledger or a write of an event. The tests install a recording sender in a
+  `live` service and assert, after every call, no message, no ledger row and no event with a mark.
+- Still **not advertised**: `calendar-auto-schedule` (see below).
+
+(Attendees on `/v1/calendar` writes are done: guests and linked people, invitations only with `send_invitations`, `tests/calendar_guests.rs`.)
+
+**Not done in this phase (and said so).** `calendar-auto-schedule`, `schedule-tag` and `SCHEDULE-STATUS` on the attendees (the next
+step: they must land together, and `calendar-auto-schedule` only in `live`, because a client that sees it stops sending invitations
+itself); the answer (RSVP) an attendee sends from ERI; the mail layer's call to `/v1/pim/sched/inbound` (a contract: the endpoint exists and is held by tests); the cross-process call
+from the PIM service to the mail host; releasing pending messages by themselves after a confirmation (a person saves again).
 
 ## Phase 7: hardening
 
