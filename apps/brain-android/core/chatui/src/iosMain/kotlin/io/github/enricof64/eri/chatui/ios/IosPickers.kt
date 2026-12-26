@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chatui.ios
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import io.github.enricof64.eri.chat.data.AttachmentRules
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.chatui.composer.PickResult
 import kotlinx.cinterop.BetaInteropApi
@@ -203,7 +204,7 @@ internal class FilePicker {
     fun pick(max: Int, onResult: (PickResult) -> Unit) {
         val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
         picker.allowsMultipleSelection = max > 1
-        val d = Delegate { r -> delegate = null; onResult(r) }
+        val d = Delegate(max) { r -> delegate = null; onResult(r) }
         delegate = d
         picker.delegate = d
         val top = topViewController()
@@ -211,9 +212,12 @@ internal class FilePicker {
         top.presentViewController(picker, animated = true, completion = null)
     }
 
-    private class Delegate(private val done: (PickResult) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+    private class Delegate(private val max: Int, private val done: (PickResult) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
         override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
-            val items = didPickDocumentsAtURLs.filterIsInstance<NSURL>().mapNotNull { url ->
+            // the document picker cannot limit the selection: `asCopy` already copied every file into the app, so what does not fit is deleted at once
+            val (kept, surplus) = AttachmentRules.capPicked(didPickDocumentsAtURLs.filterIsInstance<NSURL>(), max)
+            surplus.forEach { u -> u.path?.let(AttachStore::delete) }
+            val items = kept.mapNotNull { url ->
                 val path = url.path ?: return@mapNotNull null
                 val name = url.lastPathComponent ?: "file"
                 PendingAttachment(NSUUID().UUIDString, path, name, mimeOf(name), AttachStore.size(path))

@@ -181,7 +181,7 @@ class BrainShellEnv(
     /** Drops the offline data of profiles that no longer exist. */
     val chatOfflineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
     /** Last-seen times of the chats (the «unread» dot of the list); null = kept in memory only. */
-    val chatSeen: io.github.enricof64.eri.chatui.ChatSeenStore? = null,
+    val chatSeen: ((profileId: String) -> io.github.enricof64.eri.chatui.ChatSeenStore)? = null,
     /**
      * SPEC 456: the chat tab is the whole ERI Chat screen (model, thinking and Deep Search pickers, second opinion, attachments,
      * dictation, agent picker, side panel, artifacts). Null = the light tab of SPEC 403. [chatFull] is what the platform gives the
@@ -196,7 +196,7 @@ class BrainShellEnv(
     val chatDeviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
     /** Where focus mode and the list's agent filter are remembered; null = memory only. */
     val chatFocusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
-    val chatAgentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
+    val chatAgentFilterStore: ((profileId: String) -> io.github.enricof64.eri.shared.history.AgentFilterStore)? = null,
     /** The microphone of the voice Diario entry (SPEC §472); null = no voice entry. */
     val journalRecorder: io.github.enricof64.eri.brainshell.sections.JournalRecorder? = null,
     /** The phone's notification centre for the Agenda reminders (SPEC §472); null = no such card in Settings. */
@@ -289,11 +289,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     DisposableEffect(voiceHost) { onDispose { voiceHost?.end() } }
     val offlineStores = remember(profileId) { env.chatOffline?.invoke(profileId) }
     val full = env.chatFull
+    // one set per profile: the unread dots and the agent filter of one account never show on another
+    val chatSeen = remember(profileId, env.chatSeen) { env.chatSeen?.invoke(profileId) }
+    val chatAgentFilterStore = remember(profileId, env.chatAgentFilterStore) { env.chatAgentFilterStore?.invoke(profileId) }
     val chat = rememberChatHost(
-        chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = env.chatSeen,
+        chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = chatSeen,
         // SPEC 456: with the full screen, the composer has ERI Chat's controls (a null prefs would switch them all off)
         composerPrefs = env.chatComposerPrefs ?: if (full != null) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs() else null,
-        tools = env.chatTools, deviceTools = env.chatDeviceTools, focusStore = env.chatFocusStore, agentFilterStore = env.chatAgentFilterStore,
+        tools = env.chatTools, deviceTools = env.chatDeviceTools, focusStore = env.chatFocusStore, agentFilterStore = chatAgentFilterStore,
     )
     val voiceSession = voiceHost?.session?.collectAsState()?.value
     val voiceProblem = voiceHost?.problem?.collectAsState()?.value

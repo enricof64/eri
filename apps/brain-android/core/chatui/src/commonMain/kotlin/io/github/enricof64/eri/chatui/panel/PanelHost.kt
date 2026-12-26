@@ -66,6 +66,8 @@ class PanelContext(
     val devStep: String? = null,
     /** Where the agents' autonomy flags are kept between launches (the host's storage); none by default. */
     val autonomyCache: io.github.enricof64.eri.chat.data.AutonomyCache = io.github.enricof64.eri.chat.data.NoAutonomyCache,
+    /** The gallery's «Resume the last chat» choice, kept between visits. */
+    val galleryResume: GalleryResumePrefs = MemoryGalleryResumePrefs(),
 )
 
 /**
@@ -121,6 +123,7 @@ class ChatPanel(
     private val backend: PanelBackend,
     val registry: PanelRegistry = PanelRegistry.standard(),
     private val autonomyCache: io.github.enricof64.eri.chat.data.AutonomyCache = io.github.enricof64.eri.chat.data.NoAutonomyCache,
+    private val galleryResume: GalleryResumePrefs = MemoryGalleryResumePrefs(),
 ) : ChatPanelHost {
     private var openId by mutableStateOf<String?>(null)
     private var devStep by mutableStateOf<String?>(null)
@@ -147,7 +150,7 @@ class ChatPanel(
     @Composable
     override fun Page() {
         val area = registry.find(openId) ?: return
-        area.Page(PanelContext(controller, backend, close = { openId = null; devStep = null }, devStep = devStep, autonomyCache = autonomyCache))
+        area.Page(PanelContext(controller, backend, close = { openId = null; devStep = null }, devStep = devStep, autonomyCache = autonomyCache, galleryResume = galleryResume))
     }
 }
 

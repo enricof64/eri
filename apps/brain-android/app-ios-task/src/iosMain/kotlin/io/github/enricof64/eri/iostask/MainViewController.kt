@@ -186,7 +186,7 @@ private fun openSession(
             ),
             linkRequests = taskLinks.receiveAsFlow(),
             // SPEC §470: tasks shared from other apps (the share extension's inbox in the App Group; empty without one)
-            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.drainTexts(io.github.enricof64.eri.shared.share.ShareInbox.APP_TASK, io.github.enricof64.eri.shared.share.ShareInbox::taskTitle) },
+            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.texts(io.github.enricof64.eri.shared.share.ShareInbox.APP_TASK, io.github.enricof64.eri.shared.share.ShareInbox::taskTitle) },
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
             api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },

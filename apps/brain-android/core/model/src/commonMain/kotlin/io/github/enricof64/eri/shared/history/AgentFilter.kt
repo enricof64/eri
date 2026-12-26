@@ -84,3 +84,20 @@ class KeyValueAgentFilterStore(private val storage: KeyValueStorage, private val
         runCatching { storage.putString(key, AgentFilter.encode(selected).takeIf { it.isNotEmpty() }) }
     }
 }
+
+/**
+ * The agent filter of one profile: `eri.chat.agent_filter.<profile>` (the key Android uses). The first profile that asks takes over the old,
+ * unscoped selection (it was the only profile's) and the old key is emptied, so another profile never sees agent ids that are not its own.
+ */
+fun profileAgentFilterStore(storage: KeyValueStorage, profileId: String): AgentFilterStore {
+    val key = "$LEGACY_AGENT_FILTER_KEY.$profileId"
+    if (storage.getString(key) == null) {
+        storage.getString(LEGACY_AGENT_FILTER_KEY)?.let { old ->
+            storage.putString(key, old)
+            storage.putString(LEGACY_AGENT_FILTER_KEY, null)
+        }
+    }
+    return KeyValueAgentFilterStore(storage, key)
+}
+
+private const val LEGACY_AGENT_FILTER_KEY = "eri.chat.agent_filter"
