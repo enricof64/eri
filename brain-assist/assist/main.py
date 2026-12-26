@@ -90,6 +90,7 @@ from .agents.triggers_routes import router as agent_hooks_router, hooks_router a
 from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
+from . import urgent_call
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs, features
 from .proactive import engine as proactive_engine
@@ -176,6 +177,7 @@ async def _lifespan(_app):
     notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti» (check again in 10 minutes)
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
+    urgent_call.start_worker()            # the assistant rings the person (URGENT_CALL_ENABLED, off by default): expiry, retry
     proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
     from .tasks import shared as task_shared
     task_shared.start_worker()            # §36.9: shared lists' batched notifications, pending shares
@@ -288,6 +290,7 @@ async def _lifespan(_app):
             await notes_push.stop_worker()
             await followups.stop_worker()
             await checkins.stop_worker()
+            await urgent_call.stop_worker()
             await proactive_engine.stop_worker()
             await task_shared.stop_worker()
             await ticket_notifier.stop_worker()
@@ -445,6 +448,9 @@ app.include_router(map_basemap_router)  # basemap of the dashboard Map tab: self
 app.include_router(timers.router)       # in-chat timers (SPEC §33)
 app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)
+if urgent_call.enabled():               # URGENT_CALL_ENABLED, off by default: the tool exists only when on
+    urgent_call.register_tools()
+app.include_router(urgent_call.router)  # the assistant rings the person: every route answers 404 while the flag is off
 app.include_router(agenda_router)       # ERI Agenda: brief prefs, phone calendar (SPEC §35)
 app.include_router(booking_router)      # ERI Booking: the owner's management API (SPEC 952)
 app.include_router(booking_public.router)  # ERI Booking: the PUBLIC pages under /b/ (SPEC 952; answers only on the booking host)

@@ -65,7 +65,8 @@ CHOICES: Dict[str, tuple] = {
     "notes_text_size": NOTES_TEXT_SIZES,
 }
 BOOLS = ("earcon_mute_in_dnd", "calls_wifi_only", "voice_offline_wifi_only", "chat_focus_portrait",
-         "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden", "phone_spam_lookup")
+         "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden", "phone_spam_lookup",
+         "urgent_call_enabled")
 
 DEFAULTS: Dict[str, Any] = {
     "wake_phrase": WAKE_PHRASES[0],
@@ -86,6 +87,9 @@ DEFAULTS: Dict[str, Any] = {
     "phone_contact_channels": {},
     # ERI Telefono: look unknown numbers up online (SPEC §189.12), opt-in
     "phone_spam_lookup": False,
+    # ERI Chat: «Let {assistantName} call me for urgent things» (docs/operate/urgent-call.md), opt-in; the server
+    # refuses every call while it is false, and the whole feature is off unless URGENT_CALL_ENABLED
+    "urgent_call_enabled": False,
     # ERI Telefono: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
     "phone_reply_templates": [],
 }

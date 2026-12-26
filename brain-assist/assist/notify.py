@@ -725,3 +725,15 @@ async def get_prefs(p: Principal = Depends(require_principal)):
 async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
     await set_user_prefs(p.user_id, req.categories, req.briefing_time, req.briefing_enabled)
     return await _prefs_view(p.user_id)
+
+
+async def send_urgent_call(user_id: str, payload: Dict[str, Any], *, ttl_s: int) -> Dict[str, Any]:
+    """The ring of an assistant-initiated call (`urgent_call.py`): a high-priority data push to the person's ERI Chat
+    registrations that hold encryption keys, living `ttl_s` seconds. The third exit besides `notify()` and `send_data()`:
+    no archive row, no digest, no dedupe, no WhatsApp and no Second Brain fallback (a call that arrives late or on the
+    wrong app is worse than none). Does not raise: `{"sent": 0, "error": ...}`."""
+    try:
+        return await push.send_push(user_id, payload, app="chat", fallback=False, urgent_ttl=ttl_s)
+    except Exception as e:  # noqa: BLE001 — a failed ring is "not delivered"
+        log.exception("urgent call push to %s failed", user_id)
+        return {"sent": 0, "failed": 0, "results": [], "error": type(e).__name__}

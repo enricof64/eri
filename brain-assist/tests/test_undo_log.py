@@ -96,6 +96,8 @@ def full_registry():
     ops_azione.register_all()
     finance_entity_tools.register_all()               # SPEC 926.4: registered only with FINANCE_ENTITIES_ENABLED
     filing_custodian.register_tools()                 # SPEC §999.9b: registered only with FILING_CUSTODIAN
+    from assist import urgent_call
+    urgent_call.register_tools()                      # registered only with URGENT_CALL_ENABLED
     finance_cashflow_tools.register_all()             # CF12: registered only with FINANCE_CASHFLOW_AGENT_ENABLED
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
         REGISTRY.setdefault(t.name, t)

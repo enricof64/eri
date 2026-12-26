@@ -16,6 +16,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mailbox-connect.md](mailbox-connect.md) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. |
 | [mail-profiles.md](mail-profiles.md) | Several assistant addresses, each with a profile: prompt, read-only tools, reply mode, trusted/blocked lists, triage actions, project scope. |
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
+| [urgent-call.md](urgent-call.md) | The assistant rings a person for something urgent: turning it on, who may trigger it, quiet hours and limits, Do Not Disturb, the audit rows, the kill switch. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
 | [mail-secretary-switch-on.md](mail-secretary-switch-on.md) | Checklist to hand an assistant mailbox to the stranger-facing secretary: server header check, aliases, per-call dry run, ceilings, baseline, 14-day watch, rollback. |
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
