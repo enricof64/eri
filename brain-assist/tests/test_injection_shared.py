@@ -5,7 +5,10 @@ import asyncio
 import pytest
 
 from assist import himalaya, injection, mail_autoreply as ma, mail_report_intake as ri, notify
-from tests.test_mail_autoreply_hardening import box, run  # noqa: F401 - the fixture and the helper of the sibling test file
+from tests import test_mail_autoreply_hardening as _h
+
+box = _h.box          # the fixture of the sibling test file, re-exposed (an import would trip F811 on every test)
+run = _h.run
 
 
 def test_old_import_path_is_the_same_function():
