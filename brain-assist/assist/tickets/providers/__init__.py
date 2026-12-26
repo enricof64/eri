@@ -77,6 +77,8 @@ class RemoteIssue:
     #: kind of account (``User`` / ``Bot``): the sync's trust gate reads them (SECURITY.md)
     author_association: Optional[str] = None
     author_type: Optional[str] = None
+    #: a locked conversation: triage never answers it (SPEC §1002.2)
+    locked: bool = False
 
     def as_payload(self) -> Dict[str, Any]:
         """The body of eri-brain-api's ``/v1/internal/tickets/sync/apply`` `issue`."""
