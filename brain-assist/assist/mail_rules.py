@@ -38,7 +38,7 @@ def addr_of(v: str) -> str:
 def auth_fail(headers: Dict[str, str]) -> bool:
     """SPF and DKIM both failed, or DMARC failed, according to the server that
     received the mail (Authentication-Results)."""
-    ar = _h(headers, "Authentication-Results").lower()
+    ar = _h(headers, "Authentication-Results").split("\n", 1)[0].lower()      # the topmost header only (see `ar_provenance_reason`)
     if not ar:
         return False
     if re.search(r"\bdmarc=fail\b", ar):
@@ -59,19 +59,27 @@ _SUBMISSION = re.compile(r"\besmtpsa\b|\bauthenticated\b|\bsmtp-auth\b|\bsubmiss
 def ar_provenance_reason(headers: Dict[str, str]) -> Optional[str]:
     """Why an Authentication-Results header must be treated as ABSENT, or None when it may be read (fail closed).
 
-    A receiving server PREPENDS its own `Received:` and `Authentication-Results:`. So an Authentication-Results line is the receiver's
-    only when (a) there is a `Received:` header at all, (b) it is ABOVE our first `Received:` (anything lower came with the message),
-    and (c) the topmost `Received:` is not an authenticated submission: a message handed in with a mailbox login can carry any header
-    the sender wrote, and the server does not stamp or strip Authentication-Results there. The authserv-id check is separate."""
+    Our server writes ONE trace block at the top of mail it receives: its `Received:` and, right after it, its own
+    `Authentication-Results:` (then Received-SPF, spam headers). Anything the sender wrote sits further down. So the header may be read
+    only when (a) at least one `Received:` exists, (b) the topmost `Received:` comes first and the topmost Authentication-Results follows
+    it with NO other `Received:` between them (same block, added by our MX), (c) the topmost `Received:` shows no submission marker
+    (ESMTPSA, authenticated, submission: a message handed in with a mailbox login carries whatever the sender wrote), and (d) no
+    Authentication-Results sits ABOVE that `Received:`. The authserv-id check is separate (`auth_reason`). Limit, by design: if our own
+    header is missing and a sender-written one sits directly after our `Received:` block with our id, it cannot be told apart; the server
+    must strip sender-supplied Authentication-Results, this check is the second lock. Without header order (a hand-built dict) only
+    (a) and (c) apply."""
     rec = (headers.get("received") or "").strip()
     if not rec:
         return "no Received header: cannot tell where the message entered"
     if _SUBMISSION.search(rec.split("\n", 1)[0]):
         return "authenticated submission (a local mailbox login), not mail received from outside"
     order = (headers.get(ORDER_KEY) or "").split()
-    if order and "authentication-results" in order and "received" in order and \
-            order.index("authentication-results") > order.index("received"):
-        return "Authentication-Results below our first Received header (supplied by the sender)"
+    if order and "authentication-results" in order and "received" in order:
+        r0, a0 = order.index("received"), order.index("authentication-results")
+        if a0 < r0:
+            return "Authentication-Results above our first Received header (not written by our server)"
+        if "received" in order[r0 + 1:a0]:
+            return "another Received header sits between our Received and the Authentication-Results (not one trace block)"
     return None
 
 

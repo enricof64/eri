@@ -61,7 +61,7 @@ MOVE_TARGETS = ("prompt-injection", "Junk")
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Precedence", "Auto-Submitted",
-           "X-Auto-Response-Suppress", "Return-Path", "Authentication-Results", "Received",
+           "X-Auto-Response-Suppress", "Return-Path", "Received", "Authentication-Results",
            "X-Spam-Flag", "X-Spam-Status", "Content-Type"]
 
 

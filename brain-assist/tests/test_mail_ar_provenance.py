@@ -23,9 +23,21 @@ def why(m):
     return mr.auth_reason(m.headers, True, SERV)
 
 
-def test_legit_external_message_passes():
-    m = msg(f"Authentication-Results: {GOOD_AR}", f"Received: {EXT_RECEIVED}", "Received: from far.example by relay.sender.example with ESMTP")
-    assert why(m) is None
+SPF = "Received-SPF: pass (mx.example.net: domain of nova@sender.example designates 192.0.2.10 as permitted sender)"
+
+
+def test_real_port_25_shape_is_accepted():
+    """Measured shape: our Received, then our Authentication-Results, then Received-SPF and spam headers; a sender-written copy lies below."""
+    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {GOOD_AR}", SPF, "X-Spam-Status: No",
+            "Received: from far.example by relay.sender.example with ESMTP",
+            f"Authentication-Results: {SERV}; dkim=fail header.d=other.example; dmarc=fail")
+    assert why(m) is None                                   # the TOPMOST one is read; the forged lower one never contributes
+
+
+def test_forged_pass_below_a_real_fail_does_not_help():
+    real_fail = f"{SERV}; spf=fail smtp.mailfrom=sender.example; dkim=none; dmarc=fail"
+    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {real_fail}", SPF, f"Authentication-Results: {FORGED_AR}")
+    assert why(m)                                           # still rejected: only the topmost is read
 
 
 def test_forged_ar_on_an_authenticated_submission_is_rejected_whatever_the_order():
@@ -35,20 +47,27 @@ def test_forged_ar_on_an_authenticated_submission_is_rejected_whatever_the_order
         assert why(m) and "not trusted" in why(m)
 
 
-def test_ar_below_our_first_received_is_rejected():
-    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {FORGED_AR}")
-    assert "below our first Received" in (why(m) or "")
+def test_ar_above_our_received_is_rejected():
+    m = msg(f"Authentication-Results: {FORGED_AR}", f"Received: {EXT_RECEIVED}")
+    assert "above our first Received" in (why(m) or "")
 
 
-def test_only_a_forged_ar_below_and_nothing_above():
+def test_another_received_between_ours_and_the_ar_is_rejected():
     m = msg(f"Received: {EXT_RECEIVED}", "Received: from far.example by relay.sender.example with ESMTP",
             f"Authentication-Results: {FORGED_AR}")
-    assert why(m)
+    assert "between" in (why(m) or "")
 
 
-def test_duplicate_ar_topmost_ours_counts_the_forged_one_below_does_not():
+def test_known_limit_a_sender_ar_right_after_our_received_when_ours_is_missing_is_not_distinguishable():
+    """Documented, not hidden: with our own header missing, a sender-written one with OUR id directly below our Received looks the same.
+    The server strips sender-supplied Authentication-Results; this check is the second lock."""
+    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {FORGED_AR}")
+    assert why(m) is None
+
+
+def test_duplicate_ar_topmost_not_ours_is_rejected():
     forged = f"{SERV}; spf=pass smtp.mailfrom=sender.example; dkim=pass header.d=sender.example"
-    m = msg("Authentication-Results: other.example; dkim=none; spf=fail", f"Authentication-Results: {forged}", f"Received: {EXT_RECEIVED}")
+    m = msg(f"Received: {EXT_RECEIVED}", "Authentication-Results: other.example; dkim=none; spf=fail", f"Authentication-Results: {forged}")
     assert "not from our server" in (why(m) or "")          # the topmost is not ours: the lower copy never contributes a pass
 
 
@@ -57,16 +76,16 @@ def test_a_message_without_any_received_is_rejected():
 
 
 def test_header_name_case_whitespace_and_folding():
-    m = himalaya.parse_read(FROM + f"authentication-RESULTS : {SERV};\n  spf=pass smtp.mailfrom=sender.example;\n  dkim=pass header.d=sender.example\n"
-                            f"RECEIVED: {EXT_RECEIVED}\n\nbody\n")
-    assert m.headers["x-eri-order"].split()[-2:] == ["authentication-results", "received"] or "received" in m.headers["x-eri-order"]
+    m = himalaya.parse_read(FROM + f"RECEIVED: {EXT_RECEIVED}\nauthentication-RESULTS : {SERV};\n  spf=pass smtp.mailfrom=sender.example;\n  dkim=pass header.d=sender.example\n"
+                            "\nbody\n")
+    assert m.headers["x-eri-order"].split()[-2:] == ["received", "authentication-results"]
     assert why(m) is None
-    low = himalaya.parse_read(FROM + f"RECEIVED: {EXT_RECEIVED}\nAuthentication-Results\t: {FORGED_AR}\n\nbody\n")
-    assert why(low)
+    above = himalaya.parse_read(FROM + f"Authentication-Results\t: {FORGED_AR}\nRECEIVED: {EXT_RECEIVED}\n\nbody\n")
+    assert why(above)
 
 
 def test_a_sender_written_order_header_cannot_help():
-    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {FORGED_AR}", "X-Eri-Order: authentication-results received")
+    m = msg(f"Authentication-Results: {FORGED_AR}", f"Received: {EXT_RECEIVED}", "X-Eri-Order: received authentication-results")
     assert why(m)                                           # parse_read overwrites it with the real order
 
 
@@ -76,7 +95,7 @@ def test_received_and_ar_are_requested_from_himalaya():
 
 def test_agent_mail_trigger_uses_the_same_provenance(monkeypatch):
     monkeypatch.setenv("AGENT_MAIL_AUTHSERV_ID", SERV)
-    ok = msg(f"Authentication-Results: {GOOD_AR}", f"Received: {EXT_RECEIVED}")
+    ok = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {GOOD_AR}")
     bad = msg(f"Received: {SUB_RECEIVED}", f"Authentication-Results: {GOOD_AR}")
     assert mt.trusted_results(ok.headers)
     assert mt.trusted_results(bad.headers) is None
@@ -95,7 +114,7 @@ def test_live_shape_authenticated_submission_with_forged_ar_and_no_received_is_r
     assert mt.trusted_results(m.headers) is None if mt.authserv_id() else True
 
 
-def test_ar_above_a_received_that_our_mx_added_is_the_only_trusted_shape():
-    m = msg(f"Authentication-Results: {GOOD_AR}", f"Received: {EXT_RECEIVED}", "X-Spam-Status: No")
+def test_received_then_our_ar_is_the_trusted_shape():
+    m = msg(f"Received: {EXT_RECEIVED}", f"Authentication-Results: {GOOD_AR}", "X-Spam-Status: No")
     assert why(m) is None
     assert mr.ar_provenance_reason(m.headers) is None
