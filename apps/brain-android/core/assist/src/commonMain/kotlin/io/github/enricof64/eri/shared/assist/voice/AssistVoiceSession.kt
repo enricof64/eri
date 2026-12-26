@@ -15,6 +15,7 @@ import io.github.enricof64.eri.shared.device.ConfirmationPrompt
 import io.github.enricof64.eri.shared.device.ConfirmEdits
 import io.github.enricof64.eri.shared.assist.car.CarDisplay
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGate
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerVerdict
 import io.github.enricof64.eri.shared.device.DeviceAgent
 import io.github.enricof64.eri.shared.device.DeviceToolResult
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -428,6 +429,8 @@ class AssistVoiceSession(
     // SPEC §82: the spoken answer to a confirmation, heard here (never sent as a turn)
     private var confirmAnswer: CompletableDeferred<ShortArray?>? = null
     private var confirmPcm: MutableList<ShortArray>? = null
+    /** Who the gate says spoke the last confirmation answer (UNKNOWN without voice recognition). */
+    private var confirmVerdict: SpeakerVerdict = SpeakerVerdict.UNKNOWN
 
     private class Turn(val id: String, val voice: Boolean) {
         var userText = ""
@@ -1615,8 +1618,14 @@ class AssistVoiceSession(
             if (d.isCompleted) return
             val heard = runCatching { port.transcribe(Pcm.toWav(pcm)) }.getOrDefault(emptyList())
             val action = _state.value.pendingAction ?: return
-            val reply = ConfirmReplies.parse(heard, editable = ConfirmEdits.editableArg(action.name) != null)
-            log("conferma a voce: $heard → $reply")
+            val gate = speakerGate
+            // with voice recognition on, a voice that is not the owner's never answers (see onConfirmFrame); a
+            // spoken edit of the text needs the gate to say USER, not just "not someone else"
+            val editable = ConfirmEdits.editableArg(action.name) != null &&
+                (gate == null || confirmVerdict == SpeakerVerdict.USER)
+            val reply = ConfirmReplies.parse(heard, editable = editable)
+            // never the words heard: they can be the text of a message
+            log("conferma a voce: ${reply::class.simpleName}")
             when (reply) {
                 ConfirmReply.Yes -> { d.complete(true); return }
                 ConfirmReply.No -> { d.complete(false); return }
@@ -1636,6 +1645,8 @@ class AssistVoiceSession(
         val d = CompletableDeferred<ShortArray?>()
         confirmAnswer = d
         confirmPcm = null
+        confirmVerdict = SpeakerVerdict.UNKNOWN
+        speakerGate?.beginTurn()
         endpointer.arm(timeoutMs, null)
         // the phone's own voice has just stopped: its tail is not the answer
         deafFrames = config.echoTailMs / config.endpointer.frameMs
@@ -1666,11 +1677,20 @@ class AssistVoiceSession(
     private fun onConfirmFrame(frame: ShortArray, speech: Boolean, cue: Boolean) {
         val d = confirmAnswer ?: return
         val voiced = if (deafFrames > 0) { deafFrames--; false } else speech && !cue
+        if (voiced) speakerGate?.frameIsUser(true, true)     // counts owner / other frames of this answer
         confirmPcm?.add(frame)
         when (endpointer.onFrame(voiced)) {
             // the pre-roll (this frame included) is where the answer began
             EndpointEvent.SPEECH_START -> confirmPcm = preRoll.toMutableList()
             EndpointEvent.SPEECH_END, EndpointEvent.MAX_LENGTH -> {
+                val verdict = speakerGate?.turnVerdict() ?: SpeakerVerdict.UNKNOWN
+                confirmVerdict = verdict
+                if (verdict == SpeakerVerdict.OTHER) {
+                    // somebody else's voice (a TV, a passenger) does not confirm anything: the buttons decide
+                    log("conferma a voce: voce di altri, ignorata")
+                    d.complete(null)
+                    return
+                }
                 val parts = confirmPcm.orEmpty()
                 val joined = ShortArray(parts.sumOf { it.size })
                 var o = 0
