@@ -231,11 +231,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     // The assistant's name as cached from /v1/me (never stored by this app): re-read when the profile state changes.
     val profileState by app.profiles.state.collectAsStateWithLifecycle()
     val assistantName = remember(profileState) { app.profiles.assistantName() }
+    val chatMissing = androidx.compose.ui.res.stringResource(R.string.assistant_chat_missing, AssistantNames.isolate(assistantName))
     fun callAssistant() {
         val i = EriChatCall.intent(ctx, BuildConfig.CHAT_PACKAGE)
         when (AssistantFavourite.tap(chatInstalled = i != null)) {
             AssistantFavourite.Tap.START_CALL -> runCatching { ctx.startActivity(i) }
-            AssistantFavourite.Tap.CHAT_MISSING -> Toast.makeText(ctx, ctx.getString(R.string.assistant_chat_missing, AssistantNames.isolate(assistantName)), Toast.LENGTH_LONG).show()
+            AssistantFavourite.Tap.CHAT_MISSING -> Toast.makeText(ctx, chatMissing, Toast.LENGTH_LONG).show()
         }
     }
     fun withWrite(run: () -> Unit) {
