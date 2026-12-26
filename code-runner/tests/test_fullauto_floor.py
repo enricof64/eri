@@ -36,8 +36,8 @@ def test_full_auto_admin_corpus(cmd, cat, level):
     assert P.effective_level("full_auto", cat, {}, False) != "allow" or cat == A.HOST_OWN
 
 
-def test_the_exemption_is_data_and_only_these_three():
-    assert P.FULL_AUTO_ADMIN_FLOOR == {A.HOST_PROTECTED_READ, A.HOST_NET_WRITE, A.HOST_DESTRUCTIVE}
+def test_the_exemption_is_data_and_only_these_five():
+    assert P.FULL_AUTO_ADMIN_FLOOR == {A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.HOST_BOOT, A.HOST_NET_WRITE, A.HOST_DESTRUCTIVE}
     assert set(P.shipped()["full_auto_admin_floor"]) == set(P.FULL_AUTO_ADMIN_FLOOR)
     for cat in P.FULL_AUTO_ADMIN_FLOOR:
         assert P.floor_of("full_auto", cat, True) == "ask"
@@ -49,7 +49,7 @@ def test_an_override_cannot_lower_it(cat):
 
 
 def test_the_other_server_categories_keep_the_full_auto_opt_in():
-    for cat in (A.HOST_EXEC, A.HOST_WRITE, A.HOST_SERVICE, A.HOST_DATA, A.HOST_BOOT, A.HOST_MOVE, A.HOST_FILE_WRITE):
+    for cat in (A.HOST_EXEC, A.HOST_WRITE, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.HOST_FILE_WRITE):
         assert P.effective_level("full_auto", cat, {}, True) == "allow", cat
 
 

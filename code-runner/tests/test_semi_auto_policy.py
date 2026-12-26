@@ -285,7 +285,7 @@ def test_hostd_accepts_a_cleanup_id_only_for_a_cleanup_in_the_cwd(monkeypatch, t
 # ── 6. what Semi-auto asks, in one place (the app shows the same list) ────────────────────────────────
 
 SEMI_AUTO_ASKS = {"push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_exec", "host_boot",
-                  "host_protected_read", "exfil_unknown", "dependency", "host_service", "host_data", "host_move",
+                  "host_protected_read", "host_protected_write", "exfil_unknown", "dependency", "host_service", "host_data", "host_move",
                   "host_net_write", "host_file_write", "mcp_write"}
 
 
