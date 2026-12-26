@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filing_title">Da sistemare</string>
+    <string name="filing_blurb">%1$s suggerisce dove vanno i file nuovi. Non sposta nulla finché non dici di sì.</string>
+    <string name="filing_session">Sistemiamo (settimanale)</string>
+    <string name="filing_close">Chiudi</string>
+    <string name="filing_no_cards">Non c'è niente che aspetta te.</string>
+    <string name="filing_yes">Sì, mettilo lì</string>
+    <string name="filing_yes_anyway">Spostalo lì comunque</string>
+    <string name="filing_anyway">So che altri vedono quello spazio: sposta comunque</string>
+    <string name="filing_keep_here">Lascialo dov'è</string>
+    <string name="filing_elsewhere">Altro posto</string>
+    <string name="filing_never">Non spostarlo mai</string>
+    <string name="filing_later">Dopo</string>
+    <string name="filing_more">Dopo questo ne restano %1$d.</string>
+    <string name="filing_search">Cerca una cartella</string>
+    <string name="filing_no_folder">Nessuna cartella così.</string>
+    <string name="filing_session_intro">%1$d minuti per sistemare quello che aspetta. Puoi fermarti quando vuoi; non si perde niente.</string>
+    <string name="filing_start">Comincia</string>
+    <string name="filing_no">No</string>
+    <string name="filing_skip">Non ora</string>
+    <string name="filing_stop">Basta</string>
+    <string name="filing_step_card">Metto questo file qui?</string>
+    <string name="filing_step_group">Metto questi %1$d file qui?</string>
+    <string name="filing_step_backlog">Sposto tutta questa cartella qui?</string>
+    <string name="filing_step_rule">Da ora metto sempre qui %1$s da %2$s?</string>
+    <string name="filing_step_audit">%1$s ha trovato qualche cosa fuori posto. Sistemo?</string>
+    <string name="filing_step_unknown">Questo passo richiede una versione più nuova dell'app. Per ora saltalo.</string>
+    <string name="filing_note_moved">Archiviato. Puoi annullare dal registro.</string>
+    <string name="filing_note_done">Fatto.</string>
+    <string name="filing_note_reload">Questa scheda è cambiata. La ricarico: rispondi di nuovo.</string>
+    <string name="filing_note_sensitive">Sembra un documento delicato e qualcun altro vede quello spazio. Non sposto nulla se non lo dici tu.</string>
+    <string name="filing_note_folder_gone">Quella cartella non c'è più, o non è in uno spazio che hai permesso.</string>
+    <string name="filing_note_already">A questa avevi già risposto.</string>
+    <string name="filing_note_blocked">Il file non ha superato i controlli di sicurezza, quindi non è stato salvato.</string>
+    <string name="filing_note_refused">Non ho spostato nulla: qualcosa è cambiato da quando hai guardato.</string>
+    <string name="filing_note_offline">Sei offline.</string>
+    <string name="filing_note_error">Non ha funzionato. Non è cambiato nulla.</string>
+</resources>

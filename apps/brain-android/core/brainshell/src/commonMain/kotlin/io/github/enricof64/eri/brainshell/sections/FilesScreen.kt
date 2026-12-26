@@ -132,10 +132,10 @@ internal fun rememberLinkOpener(slot: ((String) -> Unit)?): (String) -> Unit {
 
 /**
  * Documenti. [me] = the active profile's user: the documents of another person of the household name their owner.
- * [onOpenLink] = how a link opens (null = the system's handler).
+ * [onOpenLink] = how a link opens (null = the system's handler). [extra] = a row under the header (the «To tidy» panel of the filing assistant).
  */
 @Composable
-fun FilesScreen(controller: FilesController, me: String? = null, onOpenLink: ((String) -> Unit)? = null) {
+fun FilesScreen(controller: FilesController, me: String? = null, onOpenLink: ((String) -> Unit)? = null, extra: (@Composable () -> Unit)? = null) {
     val ui by controller.state.collectAsStateWithLifecycle()
     val open = rememberLinkOpener(onOpenLink)
     ListDetail(
@@ -144,6 +144,7 @@ fun FilesScreen(controller: FilesController, me: String? = null, onOpenLink: ((S
         list = { _ ->
             Column(Modifier.fillMaxSize()) {
                 SectionHeader(stringResource(Res.string.sec_files_title), stringResource(Res.string.kn_files_sub))
+                extra?.invoke()
                 var text by rememberSaveable { mutableStateOf(ui.query) }
                 SearchField(text, { text = it; controller.setQuery(it, 450) }, stringResource(Res.string.sec_files_search), onSearch = { controller.setQuery(text) })
                 val labels = FileSource.entries.drop(1).associateWith { stringResource(sourceLabel(it)) }

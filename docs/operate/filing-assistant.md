@@ -29,6 +29,10 @@ All three return `ok` and do nothing while `FILING_MODE=off`, or for a person wh
 * **On the web** (Files > *To tidy*, shown only where the filer is on): the cards one at a time (*Yes, put it there*, *Another place* with the folders of the policy only, *Never move it* = the server's `keep`, *Later*) and the weekly session with its timer. A warned document needs the explicit *anyway* tick before anything moves.
 * **Stop**: `POST /v1/filing/stop` (the phrase «smetti di archiviare» in chat or voice, after a one-line confirmation) turns the filer off. It never undoes.
 
+## On the phone
+
+ERI Brain, section **Documenti**: while the filer is on and something waits, a *To tidy* row appears under the header (nothing is drawn otherwise). It opens one card at a time (*Yes, put it there*, *Another place* from the policy's folders only, *Never move it* = the server's `keep`, *Later*) or, when something waits for the weekly session, the session with its timer. A warned document needs the explicit *anyway* tick. Strings are in the app's IT and EN resources. The iOS shell shares the same code (`core/brainshell`, `core/network`, `core/model`); it is compiled for the common metadata only on Linux.
+
 ## When a space may file by itself
 
 `auto` and `silent` are refused (`409 filing.gate_not_passed`) for a space until it has been in shadow for `FILING_SHADOW_DAYS` and at least **50** answers of the
