@@ -950,9 +950,7 @@ pub(crate) async fn proppatch(
                 Err(_) => refused.push((409, i)),
             },
             // the right property with a value this server cannot take
-            (DAV_NS, "displayname", false) | (A, "calendar-color", false) => {
-                refused.push((409, i))
-            }
+            (DAV_NS, "displayname", false) | (A, "calendar-color", false) => refused.push((409, i)),
             // everything else (a removal, a protected property such as `resourcetype`, a property the server does not store)
             _ => refused.push((403, i)),
         }
@@ -1011,7 +1009,6 @@ pub(crate) async fn proppatch(
 
 /// `#RGB`, `#RRGGBB` or `#RRGGBBAA`: what the calendar apps send.
 fn valid_color(v: &str) -> bool {
-    v.strip_prefix('#').is_some_and(|h| {
-        matches!(h.len(), 3 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit())
-    })
+    v.strip_prefix('#')
+        .is_some_and(|h| matches!(h.len(), 3 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
