@@ -277,6 +277,24 @@ def _idle_check() -> bool:
     return (os.getenv("ERI_TOKEN_IDLE_CHECK") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _strict_fragment() -> str:
+    """TOKEN_POLICY_STRICT (default off): the same extra WHERE terms as brain_core.auth.token_policy.sql_fragment (a test keeps the
+    two equal; this file stands alone so the REST services need no package). Empty when the policy is off."""
+    if (os.getenv("TOKEN_POLICY_STRICT") or "").strip().lower() not in ("1", "true", "yes", "on"):
+        return ""
+    ok = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+    raw = (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
+    names = ", ".join("'%s'" % n for n in sorted({n.strip().lower() for n in raw + ["internal-services-ro"] if ok.fullmatch(n.strip().lower())}))
+    try:
+        days = min(max(int((os.getenv("ERI_TOKEN_IDLE_DAYS") or "").strip() or 90), 0), 36500)
+    except ValueError:
+        days = 90
+    idle = (f"COALESCE(last_used_at, created_at) + make_interval(days => COALESCE(idle_days, {days})) > now()" if days > 0 else
+            "(idle_days IS NULL OR COALESCE(last_used_at, created_at) + make_interval(days => idle_days) > now())")
+    return (f" AND (name IN ({names}) OR created_by = 'system' "
+            f"OR ({idle} AND (user_scope <> 'all' OR COALESCE(created_by, '') <> '')))")
+
+
 def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
     conn = conn_factory()
     try:
@@ -285,7 +303,7 @@ def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
             # original columns. Only a missing column falls back; ANY other failure denies (fail closed).
             live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
             idle = (live + " AND (idle_days IS NULL OR COALESCE(last_used_at, created_at) "
-                    "+ make_interval(days => idle_days) > now())") if _idle_check() else None
+                    "+ make_interval(days => idle_days) > now())" + _strict_fragment()) if _idle_check() else None
             stmts = ([("UPDATE mcp_tokens SET last_used_at=now() " + idle + " RETURNING user_scope, capabilities, name")]
                      if idle else []) + [
                 "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope, capabilities, name",

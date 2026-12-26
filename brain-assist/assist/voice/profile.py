@@ -27,10 +27,11 @@ import logging
 import math
 import os
 import sqlite3
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import datadir
@@ -123,6 +124,9 @@ class PutBody(BaseModel):
 
 
 def _check(p: Profile) -> None:
+    # opt-in is recorded with every write (a stored row of an older version may still hold 0: reading never fails on it)
+    if p.consentAt <= 0:
+        raise ApiError(422, "voice_profile.consent", "a voice profile needs the person's consent (consentAt)")
     dims = {len(c.vector) for c in p.centroids}
     if len(dims) > 1:
         raise ApiError(422, "voice_profile.dim", "all vectors of a profile have the same length")
@@ -224,13 +228,29 @@ def _owner(p: Principal) -> str:
     return p.user_id
 
 
+def device_owner(p: Principal) -> str:
+    """Like `_owner`, and only for a DEVICE token: the person's app token (`app-...`) or a phone registered as an
+    approver. The profile carries the voiceprint and the raw wake-word recordings, so a CLI, desktop-agent or
+    automation token of the same person (or a web login, which has no device) does not get them."""
+    uid = _owner(p)
+    from .. import ops_devices
+    name = (p.token_name or "").strip().lower()
+    if p.unrestricted or not name or not (name.startswith("app-") or ops_devices.has(p, "approve")):
+        raise ApiError(403, "voice_profile.device_only", "the voice profile is only available to the person's own app")
+    return uid
+
+
+#: One writer at a time per process for the check-version / merge / save / bump sequence of a profile write.
+WRITE_LOCK = threading.RLock()
+
+
 def _out(user_id: str, prof: Profile) -> Dict[str, Any]:
     return {"profile": json.loads(prof.model_dump_json()), "updatedAt": _updated(user_id)}
 
 
 @router.get("/voice-profile")
 def get_profile(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
-    uid = _owner(p)
+    uid = device_owner(p)
     prof = load(uid)
     if prof is None:
         raise ApiError(404, "voice_profile.none", "no voice profile")
@@ -238,11 +258,17 @@ def get_profile(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
 
 
 @router.put("/voice-profile")
-def put_profile(body: PutBody, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
-    uid = _owner(p)
+def put_profile(body: PutBody, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    uid = device_owner(p)
     _check(body.profile)
-    merged = body.profile if body.replace else merge(load(uid), body.profile)
-    save(uid, merged)
+    with WRITE_LOCK:
+        # `If-Match` is honoured when sent (412 on a stale version); without it the per-language merge below is what
+        # keeps two devices from overwriting each other, and the read-merge-write is one step under the lock
+        im = request.headers.get("if-match", "").strip()
+        if im and im != "*" and im != f'"v{version(uid)}"':
+            raise ApiError(412, "voice_profile.version", "the profile changed on another device: fetch it and retry")
+        merged = body.profile if body.replace else merge(load(uid), body.profile)
+        save(uid, merged)
     return _out(uid, merged)
 
 

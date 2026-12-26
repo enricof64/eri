@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, attachments, http, llm, orchestrator, prompt, ratelimit, secure_defaults, vision
+from . import __version__, attachments, bodylimit, http, llm, orchestrator, prompt, ratelimit, secure_defaults, vision
 from .auth import Principal, require_principal
 from .errors import ApiError, body
 from .gateway import router as app_router
@@ -319,6 +319,7 @@ async def _lifespan(_app):
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **secure_defaults.docs_kwargs())
 app.add_middleware(secure_defaults.SecurityHeaders)
+app.add_middleware(bodylimit.AudioBodyLimit)  # audio uploads: refused by size before the form is spooled
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
 app.add_middleware(booking_public.HostGuard)  # SPEC 952: on the public booking host ONLY /b/ exists; /b/ exists nowhere else
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
