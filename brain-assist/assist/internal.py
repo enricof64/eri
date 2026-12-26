@@ -317,6 +317,81 @@ async def push_compat(route: str, request: Request):
     return JSONResponse(out)
 
 
+# ── POST /v1/internal/share-events ──────────────────────────────────────────
+# ERI Files tells the owner of a public link that somebody reported it (it is then on hold) or extended it
+# (`ERI_FILES_SHARE_NOTIFY_URL`). Same signing as the push routes: `X-Hub-Signature-256` over the raw body, keyed by the
+# route secret `PUSH_ROUTE_SECRET_SHARE_EVENTS` (or `share-events` in PUSH_ROUTE_SECRETS_FILE). Files signs with its
+# `ERI_FILES_SHARE_NOTIFY_TOKEN` (the same value) and also sends it as a bearer, which this route accepts too. The push is
+# low priority and carries no link, id or password: the title of the link and one sentence.
+SHARE_EVENT_ROUTE = "share-events"
+_SHARE_KINDS = ("share_reported", "share_extended")
+_PERSON_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _plain(raw: Any, n: int) -> str:
+    """Text from another service, made safe for a notification: no control or bidi characters, one line, bounded."""
+    t = "".join(c for c in str(raw or "") if c.isprintable() and c not in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+    return " ".join(t.split())[:n]
+
+
+def _share_event_text(ev: Dict[str, Any]) -> Optional[str]:
+    title = _plain(ev.get("title"), 80) or "a link"
+    if ev.get("kind") == "share_reported":
+        return (f"Your public link «{title}» was reported by somebody who has it, so it is on hold: nobody can open it. "  # speaker-name:allow
+                "Open ERI Files to release it or revoke it.")
+    if ev.get("kind") == "share_extended":
+        by = _plain(ev.get("by"), 40) or "somebody"
+        try:
+            until = time.strftime("%Y-%m-%d", time.gmtime(int(ev.get("expires"))))
+        except (TypeError, ValueError, OverflowError, OSError):
+            until = ""
+        return f"{by} extended your public link «{title}»" + (f" until {until}." if until else ".")
+    return None
+
+
+@router.post("/share-events")
+async def share_events(request: Request):
+    secret = route_secret(SHARE_EVENT_ROUTE)
+    if not secret:
+        log.error("share-events route has no secret: request refused")
+        return _err(403, "Route is missing a secret")
+    if (request.headers.get("content-length") or "0").isdigit() and int(request.headers.get("content-length") or 0) > MAX_BODY:
+        return _err(413, "Payload too large")
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        return _err(413, "Payload too large")
+    bearer = (request.headers.get("authorization") or "")
+    bearer = bearer[7:].strip() if bearer[:7].lower() == "bearer " else ""
+    if not (valid_signature(secret, raw, request.headers.get("x-hub-signature-256", ""))
+            or (bearer and hmac.compare_digest(bearer.encode(), secret.encode()))):
+        log.warning("invalid credentials for the share-events route")
+        return _err(401, "Invalid signature")
+    if not _rate_ok(SHARE_EVENT_ROUTE, time.time()):
+        return _err(429, "Rate limit exceeded")
+    try:
+        ev = json.loads(raw)
+    except ValueError:
+        return _err(400, "Cannot parse body")
+    if not isinstance(ev, dict) or ev.get("kind") not in _SHARE_KINDS:
+        return _err(422, "Unknown event")
+    person = str(ev.get("to") or "").strip().lower()
+    if not _PERSON_RE.match(person):
+        return _err(422, "Missing or invalid 'to'")
+    message = _share_event_text(ev)
+    if not message:
+        return _err(422, "Unknown event")
+    # the same event twice within an hour (a retry) arrives once
+    key = f"{SHARE_EVENT_ROUTE}:" + hashlib.sha256(raw).hexdigest()[:24]
+    if _dup(key, time.time()):
+        return JSONResponse({"status": "duplicate"})
+    res = await notify.notify(person, {"title": "ERI Files", "body": message, "priority_hint": "low"},  # speaker-name:allow
+                              category="job", source=f"push:{SHARE_EVENT_ROUTE}")
+    if not res.delivered:
+        _SEEN.pop(key, None)                    # a retry must be able to go through
+        return JSONResponse({"status": "error", "delivered": 0}, status_code=502)
+    return JSONResponse({"status": "delivered", "delivered": res.delivered_count})
+
+
 # ── POST /v1/internal/notify ────────────────────────────────────────────────
 
 @router.post("/notify")
