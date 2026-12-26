@@ -1005,6 +1005,8 @@ pub struct Device {
     pub created: i64,
     pub last_used: Option<i64>,
     pub revoked: bool,
+    /// Unix seconds after which the credential is refused (`None`: never; only a row this build has not migrated).
+    pub expires: Option<i64>,
 }
 
 impl Store {
@@ -1012,6 +1014,15 @@ impl Store {
     pub fn add_device(&self, name: &str, scope: &str, token: &str) -> Result<i64> {
         let owner = scope.split('+').next().unwrap_or(scope).to_owned();
         self.add_device_for(name, scope, token, &owner, false)
+    }
+
+    /// Lifetime of a new device credential: a year, and 30 days for the installation owner's (`all`) one.
+    pub fn device_lifetime_secs(scope: &str) -> i64 {
+        if scope.split('+').any(|s| s == "all") {
+            30 * 86_400
+        } else {
+            365 * 86_400
+        }
     }
 
     /// A device that belongs to `owner` (the person: what `list` and `revoke` of a person are keyed on). `readonly`: it never writes.
@@ -1023,16 +1034,18 @@ impl Store {
         owner: &str,
         readonly: bool,
     ) -> Result<i64> {
+        let now = crate::time::now_secs();
         let c = self.writer()?;
         c.execute(
-            "INSERT INTO device(name,scope,token_hash,created,owner,readonly) VALUES(?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO device(name,scope,token_hash,created,owner,readonly,expires) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
                 name,
                 scope,
                 blake3::hash(token.as_bytes()).as_bytes().as_slice(),
-                crate::time::now_secs(),
+                now,
                 owner,
-                i64::from(readonly)
+                i64::from(readonly),
+                now + Self::device_lifetime_secs(scope)
             ],
         )?;
         Ok(c.last_insert_rowid())
@@ -1051,7 +1064,7 @@ impl Store {
     pub fn device_list(&self) -> Result<Vec<Device>> {
         self.read(|c| {
             let mut st = c.prepare(
-                "SELECT id,name,scope,created,last_used,revoked,COALESCE(owner,''),readonly FROM device ORDER BY id",
+                "SELECT id,name,scope,created,last_used,revoked,COALESCE(owner,''),readonly,expires FROM device ORDER BY id",
             )?;
             let v = st
                 .query_map([], |r| {
@@ -1064,11 +1077,49 @@ impl Store {
                         revoked: r.get::<_, i64>(5)? != 0,
                         owner: r.get(6)?,
                         readonly: r.get::<_, i64>(7)? != 0,
+                        expires: r.get(8)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })
+    }
+
+    /// Live devices that stop working within `within_secs` (including any already past, not yet revoked): (id, name, scope, expires).
+    /// The report an owner reads before a credential quietly runs out.
+    pub fn devices_expiring(&self, within_secs: i64) -> Result<Vec<(i64, String, String, i64)>> {
+        let horizon = crate::time::now_secs() + within_secs;
+        Ok(self
+            .device_list()?
+            .into_iter()
+            .filter(|d| !d.revoked)
+            .filter_map(|d| {
+                d.expires
+                    .filter(|e| *e <= horizon)
+                    .map(|e| (d.id, d.name, d.scope, e))
+            })
+            .collect())
+    }
+
+    /// Does `person` own a live, writable device that reaches `scope` (directly or as `all`)?
+    pub fn person_has_writable_device(&self, person: &str, scope: &str) -> bool {
+        let now = crate::time::now_secs();
+        self.device_list().unwrap_or_default().into_iter().any(|d| {
+            !d.revoked
+                && !d.readonly
+                && d.owner == person
+                && d.expires.is_none_or(|e| e > now)
+                && d.scope.split('+').any(|s| s == scope || s == "all")
+        })
+    }
+
+    /// Move a device's expiry (renewing it, or ending it now).
+    pub fn set_device_expires(&self, id: i64, expires: i64) -> Result<bool> {
+        let c = self.writer()?;
+        Ok(c.execute(
+            "UPDATE device SET expires=?2 WHERE id=?1",
+            params![id, expires],
+        )? > 0)
     }
 
     pub fn revoke_device(&self, id: i64) -> Result<bool> {

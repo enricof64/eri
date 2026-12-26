@@ -772,6 +772,8 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
                 let _ = remove_bundle(&shares, &work, &made.id);
                 return Err(from_core(e, store));
             }
+            // which items it was made from: a later delete tells the owner the file is also on a link (best effort, never blocks it)
+            let _ = store.share_items_set(&made.id, &req.items);
             Ok(made)
         }
     })

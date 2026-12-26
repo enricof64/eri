@@ -135,32 +135,32 @@ def test_an_account_without_a_feed_is_the_callers_own_and_personal(w):
 
 def test_statement_check_writes_nothing_and_import_needs_the_approved_file(w):
     c, st = w
-    before = len(run(st.transactions(["acc-main"], TODAY - timedelta(days=400), TODAY + timedelta(days=1))))
-    chk = post(c, "/statement/check?account=acc-main", content=CSV.encode())
+    before = len(run(st.transactions(["acc-sav"], TODAY - timedelta(days=400), TODAY + timedelta(days=1))))
+    chk = post(c, "/statement/check?account=acc-sav", content=CSV.encode())
     assert chk.status_code == 200, chk.text
     d = chk.json()
-    assert (d["rows"], d["first"], d["last"], d["account_name"]) == (2, "2026-10-01", "2026-10-02", "Main account")
+    assert (d["rows"], d["first"], d["last"], d["account_name"]) == (2, "2026-10-01", "2026-10-02", "Rainy day")
     assert d["sha256"] == hashlib.sha256(CSV.encode()).hexdigest()
-    assert len(run(st.transactions(["acc-main"], TODAY - timedelta(days=400), TODAY + timedelta(days=1)))) == before
+    assert len(run(st.transactions(["acc-sav"], TODAY - timedelta(days=400), TODAY + timedelta(days=1)))) == before
     other = (CSV + "2026-10-03;EXTRA;-1,00\n").encode()
-    r = post(c, f"/statement?account=acc-main&sha256={d['sha256']}", content=other)
+    r = post(c, f"/statement?account=acc-sav&sha256={d['sha256']}", content=other)
     assert r.status_code == 409                                                       # not the file the person approved
-    r = post(c, f"/statement?account=acc-main&sha256={d['sha256']}", content=CSV.encode())
+    r = post(c, f"/statement?account=acc-sav&sha256={d['sha256']}", content=CSV.encode())
     assert r.status_code == 200 and r.json()["inserted"] == 2
-    again = post(c, f"/statement?account=acc-main&sha256={d['sha256']}", content=CSV.encode()).json()
+    again = post(c, f"/statement?account=acc-sav&sha256={d['sha256']}", content=CSV.encode()).json()
     assert again["inserted"] == 0 and again["already_there"] == 2
 
 
 def test_statement_for_somebody_elses_account_or_a_bad_file(w):
     c, _ = w
     sha = hashlib.sha256(CSV.encode()).hexdigest()
-    assert post(c, "/statement/check?account=acc-main", who=DAVE, content=CSV.encode()).status_code == 404
-    assert post(c, f"/statement?account=acc-main&sha256={sha}", who=DAVE, content=CSV.encode()).status_code == 404
-    assert post(c, "/statement/check?account=acc-main", content=b"").status_code == 422
-    assert post(c, "/statement/check?account=acc-main", content=b"nothing;useful\n1;2\n").status_code == 422
-    assert post(c, "/statement?account=acc-main&sha256=zz", content=CSV.encode()).status_code == 422
+    assert post(c, "/statement/check?account=acc-sav", who=DAVE, content=CSV.encode()).status_code == 404
+    assert post(c, f"/statement?account=acc-sav&sha256={sha}", who=DAVE, content=CSV.encode()).status_code == 404
+    assert post(c, "/statement/check?account=acc-sav", content=b"").status_code == 422
+    assert post(c, "/statement/check?account=acc-sav", content=b"nothing;useful\n1;2\n").status_code == 422
+    assert post(c, "/statement?account=acc-sav&sha256=zz", content=CSV.encode()).status_code == 422
     big = b"x" * (5 * 1024 * 1024 + 1)
-    assert post(c, "/statement/check?account=acc-main", content=big).status_code == 413
+    assert post(c, "/statement/check?account=acc-sav", content=big).status_code == 413
 
 
 def test_status_tells_the_apps_what_the_data_tab_may_offer(w, monkeypatch):
@@ -172,3 +172,30 @@ def test_status_tells_the_apps_what_the_data_tab_may_offer(w, monkeypatch):
     monkeypatch.delenv("FINANCE_NATIVE_ENABLED")
     caps = c.get("/app/view/v1/status", headers=CAROL).json()["capabilities"]
     assert caps["statement_import"] is False and caps["bank_link"] is False
+
+
+def test_a_statement_into_an_account_with_a_bank_feed_is_refused_unless_the_overlap_check_is_asked_for(w):
+    c, st = w
+    sha = hashlib.sha256(CSV.encode()).hexdigest()
+    chk = post(c, "/statement/check?account=acc-main", content=CSV.encode())
+    assert chk.status_code == 409 and chk.json()["detail"].startswith("account_has_feed")
+    assert post(c, f"/statement?account=acc-main&sha256={sha}", content=CSV.encode()).status_code == 409
+    ok = post(c, "/statement/check?account=acc-main&allow_feed_overlap=true", content=CSV.encode())
+    assert ok.status_code == 200 and ok.json()["feed_overlap_check"] is True
+
+
+def test_with_the_overlap_check_the_movements_the_feed_already_holds_are_left_out(w):
+    c, st = w
+    from datetime import date
+    feed = "Date;Description;Amount\n2026-10-08;GROCERY MARKET PARIS;-82,30\n2026-10-08;GROCERY MARKET PARIS;-82,30\n2026-10-09;BRAND NEW SHOP;-10,00\n"
+    sha = hashlib.sha256(feed.encode()).hexdigest()
+    r = post(c, f"/statement?account=acc-main&allow_feed_overlap=true&sha256={sha}", content=feed.encode())
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["already_in_feed"] == 2 and d["inserted"] == 1 and d["rows"] == 3          # the two groceries are the feed's own, the shop is new
+
+
+def test_the_statement_check_reports_totals_in_and_out_and_the_largest_movement(w):
+    c, _ = w
+    d = post(c, "/statement/check?account=acc-sav", content=CSV.encode()).json()
+    assert (d["rows"], d["total_in"], d["total_out"], d["largest"]) == (2, 2000.0, 3.5, 2000.0)

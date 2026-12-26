@@ -61,7 +61,7 @@ MOVE_TARGETS = ("prompt-injection", "Junk")
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Precedence", "Auto-Submitted",
-           "X-Auto-Response-Suppress", "Return-Path", "Authentication-Results",
+           "X-Auto-Response-Suppress", "Return-Path", "Authentication-Results", "Received",
            "X-Spam-Flag", "X-Spam-Status", "Content-Type"]
 
 
@@ -389,6 +389,7 @@ def parse_read(text: str) -> Message:
     head, _, body = text.partition("\n\n")
     headers: Dict[str, str] = {}
     last = None
+    order: List[str] = []
     for ln in head.split("\n"):
         if ln[:1] in (" ", "\t") and last:
             headers[last] += " " + ln.strip()
@@ -401,9 +402,12 @@ def parse_read(text: str) -> Message:
                 break
             continue
         last = k.strip().lower()
-        # a repeated Authentication-Results keeps its boundary (newline): only the topmost, ours, may be trusted
-        sep = "\n" if last == "authentication-results" and headers.get(last) else " "
+        order.append(last)
+        # a repeated Authentication-Results / Received keeps its boundary (newline): only the topmost, ours, may be trusted
+        sep = "\n" if last in ("authentication-results", "received") and headers.get(last) else " "
         headers[last] = (headers.get(last, "") + sep + v.strip()).strip()
+    if headers:
+        headers["x-eri-order"] = " ".join(order)       # the receiver of the message is the only author of this key (never a mail header)
     atts = []
     for m in _PART.finditer(body):
         fn = _FNAME.search(m.group(1))
