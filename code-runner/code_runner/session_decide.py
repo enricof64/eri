@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from . import allowlist, approval_policy, asklist, autorules, classic_params, netguard
 from . import engine as engines
-from . import mcp_ctl, modes, readonly, workspace
+from . import mcp_ctl, modes, readonly, taint, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
 from .session_common import (
     ModeError,
@@ -35,7 +35,10 @@ class DecideMixin:
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
         ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
         try:
-            return await self._decide_inner(sess, q)
+            out = await self._decide_inner(sess, q)
+            if out.get("allow"):
+                self._note_taint(sess, str(q.get("tool") or ""), q.get("args") or {})
+            return out
         finally:
             approval_policy.restore(ptok)
             classic_params.restore(tok)
@@ -130,7 +133,7 @@ class DecideMixin:
         # SPEC §25.22: one capability set, a per-mode ask list
         mode = modes.code_mode_of(sess)
         cat, target = self._category(sess, tool, args, d, cmd)
-        v = asklist.verdict(mode, cat)
+        v = taint.verdict(asklist.verdict(mode, cat), mode, cat, sess.meta)
         if v == "block":
             return {"allow": False, "reason": f"Refused in {modes.CODE_MODE_LABELS[mode]} ({d.reason}). "
                                               "Propose it to the owner instead; do not retry it."}
@@ -343,6 +346,13 @@ class DecideMixin:
             run.append(row)
             del run[:-100]
         log.info("session %s: risky action %s (%s, %s): %s", sess.id, cat, tool, how, _clip(what, 160))
+
+    def _note_taint(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
+        """A call that read text written by strangers has just been let through: the session is tainted for good (see `taint.py`)."""
+        cls = taint.tool_class(self.policy, tool, args)
+        if cls and taint.mark(sess.meta, cls, time.time()):
+            self.save(sess)
+            log.info("session %s: tainted by a read of untrusted content (%s)", sess.id, cls)
 
     def _note_private(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
         """Full access: the session read the owner's private data — from now

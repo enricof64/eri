@@ -30,7 +30,8 @@ from playwright.sync_api import sync_playwright
 BAD_TEXT = ("Errore nel caricamento", "Error loading", "is not defined", "Cannot read prop", "undefined is not", "[object Object]")
 IGNORED_CONSOLE = ("favicon", "Failed to load resource", "ERR_BLOCKED", "manifest")
 AUDIT_READS = {"gestisci", "utenti"}
-FLAG_GATED = {"spazi"}  # SECTIONS entries with `spaces: true`; TODO(roadmap: smoke-spazi): fixture for /v1/spaces + the flag
+FLAG_GATED = {"spazi"}  # SECTIONS entries with `spaces: true`: shown only when GET /v1/spaces says `enabled`
+WORK_SPACE = "ws_" + "0" * 26  # a well-formed work space id (js/space-state.js WORK_ID)
 
 
 def section_ids(dashboard: Path):
@@ -47,6 +48,14 @@ def fixtures(persona):
     other = {"user_id": "member", "display_name": "Member", "kind": "human", "is_admin": False}
     return {
         "/v1/me": me,
+        # spaces switched on, one personal and one work space the person owns: the flag-gated «spazi» section draws
+        "/v1/spaces": {"enabled": True, "default_space": "personal:" + me["user_id"], "spaces": [
+            {"id": "personal:" + me["user_id"], "kind": "personal", "name": "Personal"},
+            {"id": WORK_SPACE, "kind": "work", "name": "Team", "role": "owner" if admin else "member"}]},
+        f"/v1/spaces/{WORK_SPACE}/members": {"members": [{"user_id": me["user_id"], "role": "owner" if admin else "member"}]},
+        f"/v1/spaces/{WORK_SPACE}/projects": {"projects": []},
+        f"/v1/spaces/{WORK_SPACE}/candidates": {"people": []},
+        "/v1/admin/settings/spaces": {"admin_read_all": False},
         "/v1/connectors": {"connectors": {}, "actor": me},
         "/v1/users/": {"results": [me, other]},
         "/v1/integrations": {"items": [], "web_base": ""},
@@ -185,6 +194,11 @@ def check_v2(browser, base, old, page_id, card, persona, mode):
     return problems
 
 
+def gated(sid, mode):
+    """Skip a flag-gated section only in live mode: the fixture serves `enabled: true`, a real install may not."""
+    return sid in FLAG_GATED and mode == "live"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["fixture", "live"], default="fixture")
@@ -210,8 +224,8 @@ def main():
                 print(f"SKIP {sid:14} (reads another person's data; audit-logged)"); continue
             if admin_only and a.persona == "member":
                 continue  # covered by the nav assertion below
-            if sid in FLAG_GATED:
-                print(f"SKIP {sid:14} (only shown with spaces enabled: add a fixture/flag to cover it)"); continue
+            if gated(sid, a.mode):
+                print(f"SKIP {sid:14} (only shown with spaces enabled on that install)"); continue
             init = f"try{{localStorage.setItem('sb-tab','sistema');localStorage.setItem('sb-set-section','{sid}')}}catch(e){{}}"
             wait = "#set-body:not(:has(.spinner))"
             probs = check_page(b, base, sid, init, wait, a.persona, a.mode, expect_active=sid)
@@ -220,7 +234,7 @@ def main():
         for old, legacy in deep_link_cases(dash):
             if a.mode == "live" and legacy in AUDIT_READS and not a.allow_audit_reads:
                 continue
-            if legacy in FLAG_GATED:
+            if gated(legacy, a.mode):
                 continue
             admin_only = dict(sections).get(legacy, False)
             if a.persona == "member" and admin_only:
@@ -234,7 +248,7 @@ def main():
             for old, page_id, card in v2_cases(dash, a.persona):
                 if a.mode == "live" and old in AUDIT_READS and not a.allow_audit_reads:
                     continue
-                if old in FLAG_GATED:
+                if gated(old, a.mode):
                     continue
                 probs = check_v2(b, base, old, page_id, card, a.persona, a.mode)
                 failed += bool(probs)

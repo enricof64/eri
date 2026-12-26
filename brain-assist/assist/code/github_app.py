@@ -298,6 +298,30 @@ async def repo_token(owner: str, repo: str, allowed: Optional[set] = None) -> Tu
     return token, _expiry(d, t)
 
 
+REPLY_PERMISSIONS = {"issues": "write"}
+
+
+async def reply_credential(installation_id: int, repo: str):
+    """Issue triage (SPEC §1002.6): an installation token for ONE repository with ``issues: write`` and nothing else
+    (GitHub adds the read-only metadata itself). Minted per reply, never cached, never logged; the sync's own token
+    (broader) is not used to write. Raises ApiError when the App refuses."""
+    from ..tickets.providers import Credential
+    if not enabled():
+        raise ApiError(409, "github_app.disabled", "GitHub App support is off (GITHUB_APP_ENABLED)")
+    row = app_row()
+    if row is None:
+        raise ApiError(409, "github_app.not_configured", "no GitHub App on this install")
+    if not forges.NAME_RX.match(repo or ""):
+        raise ApiError(422, "github_app.bad_repo", "a GitHub repository name")
+    iid = int(installation_id)
+    d = await _call("POST", f"/app/installations/{iid}/access_tokens",
+                    body={"repositories": [repo], "permissions": dict(REPLY_PERMISSIONS)})
+    token = str((d or {}).get("token") or "")
+    if not token:
+        raise ApiError(502, "github_app.upstream", "no token in the answer")
+    return Credential("app", token, _api(), f"{row.get('slug') or 'app'}[bot]")
+
+
 def permissions_ok(perms: Any) -> bool:
     """`perms` (GitHub's {name: level}) grant at least what ERI Code needs."""
     perms = perms if isinstance(perms, dict) else {}

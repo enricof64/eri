@@ -391,11 +391,18 @@ class ForgeMixin:
         cat = asklist.push_category((ws.branch, force), base)
         card = (f"{'force ' if force else ''}push {f.owner}/{f.repo}: {local[:7]} → {ws.branch}"
                 + (f"\n{_clip(message, 200)}" if message else ""))
-        if asklist.verdict(mode, cat) == "block":
+        verdict = asklist.verdict(mode, cat)
+        if verdict == "block":
             return {"ok": False, "error": "\n".join(lines + [f"Push refused in {modes.CODE_MODE_LABELS[mode]} "
                                                              "(a rewrite of the session branch). Propose it to "
                                                              "the owner instead; do not retry it."])}
-        if asklist.verdict(mode, cat) == "auto":
+        ci_files = await asyncio.to_thread(workspace.ci_files_in_push, ws)
+        if ci_files:
+            # CI/workflow files can start jobs with the repository's secrets: never without a tap, in any mode
+            card += "\nTouches CI / automation files: " + ", ".join(ci_files[:12]) + (" …" if len(ci_files) > 12 else "")
+            if verdict == "auto":
+                verdict = "ask"
+        if verdict == "auto":
             used = sess.auto.setdefault("used", {})
             used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
             await self._auto_approved(sess, "git_publish", card, "push of the session branch")
@@ -671,7 +678,13 @@ class ForgeMixin:
         # SPEC §25.22: the session branch + its PR = `push_branch` of the ask list
         # (the privacy guard checks every pushed commit and the PR text)
         cat = asklist.push_category((ws.branch or "", False), base)
-        if asklist.verdict(mode, cat) == "auto":
+        verdict = asklist.verdict(mode, cat)
+        ci_files = await asyncio.to_thread(workspace.ci_files_in_push, ws)
+        if ci_files:
+            card += "\nTouches CI / automation files: " + ", ".join(ci_files[:12]) + (" …" if len(ci_files) > 12 else "")
+            if verdict == "auto":
+                verdict = "ask"
+        if verdict == "auto":
             used = sess.auto.setdefault("used", {})
             used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
             await self._auto_approved(sess, "open_pr", card, "pull request of the session branch")

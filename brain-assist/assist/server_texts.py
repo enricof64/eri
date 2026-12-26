@@ -15,6 +15,14 @@ TEXTS = {
     "wa_limit": {"it": "Per ora ho raggiunto il limite di messaggi: riprova più tardi.",
                  "en": "I have reached my message limit for now: try again later.",
                  "fr": "J'ai atteint ma limite de messages pour le moment : réessayez plus tard."},
+    "wa_inj_digest_title": {"it": "WhatsApp: messaggi bloccati", "en": "WhatsApp: blocked messages",
+                            "fr": "WhatsApp : messages bloqués"},
+    "wa_inj_digest_body": {"it": "{n} messaggi di sconosciuti bloccati in 24 ore perché sembrano diretti all'assistente "
+                                 "(nessuna risposta, testo non conservato). Privati: {dm}, gruppi: {grp}.",
+                           "en": "{n} messages from unknown senders blocked in the last 24 h because they look aimed at the assistant "
+                                 "(no reply, text not kept). Direct: {dm}, groups: {grp}.",
+                           "fr": "{n} messages d'inconnus bloqués en 24 h car ils visent l'assistant "
+                                 "(pas de réponse, texte non conservé). Privés : {dm}, groupes : {grp}."},
     "wa_limit_title": {"it": "WhatsApp: limite raggiunto", "en": "WhatsApp: limit reached",
                        "fr": "WhatsApp : limite atteinte"},
     "wa_limit_trusted": {"it": "{who} ha superato il limite di messaggi dei contatti fidati: per ora non rispondo più.",

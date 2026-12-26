@@ -28,6 +28,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import asdict, dataclass, field
@@ -119,6 +120,11 @@ def locate(ws: "Workspace") -> Tuple[List[str], Dict[str, str]]:
             raise GitError("git refused: the worktree's git admin dir or .git file no longer points at its "
                            "repository")
         return gitsafe.worktree_location(ws.admin_dir, ws.repo, ws.path)
+    if ws.mode == "new":
+        try:
+            return gitsafe.new_location(ws.path)
+        except gitsafe.UnsafeGitLayout as e:
+            raise GitError(f"git refused: {e}") from None
     return ["-C", ws.path], {}
 
 
@@ -133,7 +139,7 @@ def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly
         argv = ["git", f"--git-dir={ws_or_path.shadow}", f"--work-tree={ws_or_path.path}"]
         cwd = ws_or_path.path
         uid = gid = None                      # shadow is runner-private
-    elif isinstance(ws_or_path, Workspace) and ws_or_path.mode == "worktree":
+    elif isinstance(ws_or_path, Workspace) and ws_or_path.mode in ("worktree", "new"):
         loc, extra = locate(ws_or_path)
         argv = ["git", *loc]
         e.update(extra)
@@ -849,8 +855,16 @@ def _gitleaks_verdict(ws: Workspace, loc: List[str], uid: Any, gid: Any, env: Di
     if not exe:
         return "gitleaks: not installed here / non installato (privacy-guard still scans the push)"
     try:
+        # gitleaks starts its own `git`: hand it the same pinned location and disarmed drivers as the runner's calls
+        loc, extra = locate(ws)
+        genv = gitsafe.for_call(_env({**env, **extra}), ["git", *loc], ws.path)
+        for a in loc:
+            if a.startswith("--git-dir="):
+                genv["GIT_DIR"] = a[len("--git-dir="):]
+            elif a.startswith("--work-tree="):
+                genv["GIT_WORK_TREE"] = a[len("--work-tree="):]
         r = run([exe, "git", "--no-banner", "--redact", "--exit-code", "7", "--log-opts", "HEAD --not --remotes", ws.path],
-                cwd=ws.path, uid=uid, gid=gid, env=env, timeout=120, check=False)
+                cwd=ws.path, uid=uid, gid=gid, env=genv, timeout=120, check=False)
     except Exception as e:  # noqa: BLE001
         return f"gitleaks: could not run ({type(e).__name__})"
     if r.returncode == 0:
@@ -1018,6 +1032,12 @@ def fetch_remote(repo: str, forge: Any = None, s: Optional[Settings] = None) -> 
     from .forges import git_auth_env, redact
     s = s or settings()
     gitdir = os.path.join(repo, ".git")
+    try:
+        bad = gitsafe.push_config_problems(repo, _env(), ("worktree",))
+    except (OSError, subprocess.SubprocessError):
+        bad = ["unreadable"]
+    if bad:
+        return {"ok": False, "error": "fetch refused: the repository config sets " + ", ".join(sorted(set(bad))[:5])}
     if forge is not None:
         argv = ["fetch", "--prune", "--no-tags", forge.repo_git_url(), "+refs/heads/*:refs/remotes/origin/*"]
         env = git_auth_env(forge) if forge.token else {}
@@ -1166,29 +1186,49 @@ def exclude_uploads(ws: Workspace, s: Optional[Settings] = None) -> bool:
         excl = os.path.join(info, "exclude")
         if os.path.islink(info) or os.path.islink(excl):
             return False                        # never written through a symlink
-        have: set = set()
-        tail_nl = True
-        try:
-            with open(excl, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            have = {x.strip() for x in text.splitlines()}
-            tail_nl = not text or text.endswith("\n")
-        except FileNotFoundError:
-            pass                                # no info/exclude yet: created below
-        missing = [x for x in wanted if x not in have]
-        if not missing:
-            return True
+        # The git dir of a `new` workspace lies inside the sandbox-writable tree: walk it
+        # with O_NOFOLLOW from the workspace root. Another git dir (a worktree's
+        # repository) is outside it and is opened from its own path.
+        inside = os.path.realpath(gitdir).startswith(os.path.realpath(ws.path).rstrip("/") + "/")
+        root = ws.path if inside else gitdir
         new_dir = not os.path.isdir(info)
-        os.makedirs(info, exist_ok=True)
-        with open(excl, "a", encoding="utf-8") as f:
-            f.write(("" if tail_nl else "\n") + "".join(x + "\n" for x in missing))
-        if os.geteuid() == 0:
-            uid, gid = _owner(gitdir)
-            for p in ((info, excl) if new_dir else (excl,)):
-                try:
-                    os.chown(p, uid, gid)
-                except OSError:
-                    pass
+        if new_dir:
+            os.makedirs(info, exist_ok=True)
+        dfd = paths.open_inside(root, info, os.O_RDONLY, directory=True)
+        try:
+            have: set = set()
+            tail_nl = True
+            try:
+                rfd = os.open("exclude", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            except FileNotFoundError:
+                rfd = -1                        # no info/exclude yet: created below
+            if rfd >= 0:
+                with open(rfd, encoding="utf-8", errors="replace") as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        return False
+                    text = f.read()
+                have = {x.strip() for x in text.splitlines()}
+                tail_nl = not text or text.endswith("\n")
+            missing = [x for x in wanted if x not in have]
+            if not missing:
+                return True
+            wfd = os.open("exclude", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                          0o664, dir_fd=dfd)
+            with open(wfd, "a", encoding="utf-8") as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    return False
+                f.write(("" if tail_nl else "\n") + "".join(x + "\n" for x in missing))
+                f.flush()
+                if os.geteuid() == 0:
+                    uid, gid = _owner(gitdir)
+                    try:
+                        os.fchown(f.fileno(), uid, gid)
+                        if new_dir:
+                            os.fchown(dfd, uid, gid)
+                    except OSError:
+                        pass
+        finally:
+            os.close(dfd)
         return True
     except (OSError, subprocess.SubprocessError, GitError):
         # a workspace without a git repo (a plain folder) has nothing to exclude
@@ -1232,6 +1272,7 @@ def remote_tip(ws: Workspace, forge: Any, branch: str) -> Optional[str]:
     from .forges import git_auth_env
     if not branch or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", branch) or ".." in branch:
         raise GitError("invalid branch name")
+    _push_guard(ws)                       # transport settings of the repo config: before every network verb
     try:
         r = git(ws, "ls-remote", forge.repo_git_url(), f"refs/heads/{branch}",
                 as_owner_of=os.path.join(_repo_dir(ws), ".git"), env=git_auth_env(forge), readonly=True,
@@ -1301,6 +1342,39 @@ def has_ci_config(ws: Workspace) -> bool:
             ".gitea/workflows", ".woodpecker", ".woodpecker.yml", ".woodpecker.yaml", ".drone.yml",
             ".gitlab-ci.yml", as_owner_of=own, readonly=True, check=False)
     return bool(r.stdout.strip()) if r.returncode == 0 else True     # unreadable: assume there is one
+
+
+_CI_PATH_PREFIXES = (".github/", ".forgejo/", ".gitea/", ".woodpecker/", ".circleci/", ".buildkite/",
+                     ".gitlab/", ".drone/")
+_CI_PATH_FILES = (".woodpecker.yml", ".woodpecker.yaml", ".drone.yml", ".gitlab-ci.yml", ".travis.yml",
+                  "azure-pipelines.yml", "bitbucket-pipelines.yml", "jenkinsfile")
+
+
+def is_ci_path(rel: str) -> bool:
+    """A path that configures CI / automation on the forge (a push of it can
+    start a job with the repository's secrets)."""
+    r = (rel or "")
+    while r.startswith("./"):
+        r = r[2:]
+    r = r.lstrip("/")
+    low = r.lower()
+    return low.startswith(_CI_PATH_PREFIXES) or low in _CI_PATH_FILES or low.rsplit("/", 1)[-1] == "jenkinsfile"
+
+
+def ci_files_in_push(ws: Workspace) -> List[str]:
+    """CI/workflow/config files that the commits about to be pushed (the
+    session base..HEAD) add, change or delete. An unreadable history counts as
+    "touches CI" (the caller then asks). Read-only."""
+    base = ws.base or ""
+    rng = [f"{base}..HEAD"] if base else ["HEAD"]
+    try:
+        r = git(ws, "log", "--format=", "--name-only", "--no-renames", "-z", *rng, as_owner_of=_owner_dir(ws),
+                readonly=True, check=False, timeout=60)
+    except Exception:  # noqa: BLE001
+        return ["(history unreadable)"]
+    if r is None or r.returncode != 0:
+        return ["(history unreadable)"]
+    return sorted({x for x in r.stdout.split("\0") if x.strip() and is_ci_path(x.strip())})
 
 
 # ── reset of the session branch, performed by the runner (SPEC §136) ───────

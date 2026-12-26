@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, job_models, llm, mail_agent_ledger as ledger, mail_intake, mail_rules, mail_text, notify, owner
+from . import himalaya, injection, job_models, llm, mail_agent_ledger as ledger, mail_intake, mail_rules, mail_text, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -406,6 +406,49 @@ def _discard(state: Dict[str, Any], dry: bool, why: str, env: himalaya.Envelope,
         state.setdefault("discards", []).append({"ts": now, "why": why, "dom": dom})
 
 
+INJECTION_WHY = "prompt injection suspected"
+
+
+def _spam_cfg() -> Dict[str, Any]:
+    try:
+        from . import mail_profiles
+        return mail_profiles.load()["spam"]
+    except Exception:  # noqa: BLE001 - thresholds are a convenience: the shipped defaults apply
+        return {"header_score_max": 5.0, "max_links": 5}
+
+
+async def _guard_stranger(cfg, acc, env, msg, h, dry, item, state, now, mark) -> bool:
+    """Secretary run: a stranger's mail that is plainly aimed at the assistant is filed in `prompt-injection` (never answered, never
+    shown to the model, counted, audited with codes only); header spam score and link count are checked like in the profile run.
+    True when the mail was dealt with."""
+    from . import mail_profiles as mp
+    why = injection.spam_reason(_spam_cfg(), h, msg.body)
+    if why:
+        mark("skip")
+        item["reason"] = why
+        _discard(state, dry, why, env, now)
+        return True
+    text = f"{env.subject}\n{mail_text.body_text(msg.body)}"
+    heur = injection.injection_reason(text)
+    if not heur or injection.has_report_cue(text):
+        return False
+    mp.audit("mail-run", "injection.verdict", profile="secretary", verdict="prompt_injection", reason=heur,
+             dom_class=injection.domain_class(env.from_addr), dry=dry)
+    item.update(kind="prompt_injection", injection_suspected=True, reason_code=heur, would_reply_to="",
+                summary="Text aimed at the assistant (filed).")
+    mark("filed")
+    item["filed_to"] = "prompt-injection"
+    if not dry:
+        try:
+            await himalaya.move_message(acc, env.id, "prompt-injection")
+            item["file_ok"] = True
+        except himalaya.MailError as e:
+            item["file_ok"] = False                 # a missing folder leaves it in the inbox: still counted, never answered
+            mp.audit("mail-run", "injection.file_failed", profile="secretary", error=str(e)[:80])
+        state.setdefault("discards", []).append({"ts": now, "why": INJECTION_WHY, "dom": "-"})   # class only: no domain, no text
+    return True
+
+
 async def _digest(cfg: Dict[str, Any], state: Dict[str, Any], now: float, out: Dict[str, Any]) -> None:
     """ONE notice per day to the owner: how many mails were discarded and why (counts and sender
     domains, no content). Sent by the first live run of a new day, only if something was discarded."""
@@ -421,7 +464,7 @@ async def _digest(cfg: Dict[str, Any], state: Dict[str, Any], now: float, out: D
     for x in items:
         d = by.setdefault(x.get("why", "?"), {})
         d[x.get("dom", "?")] = d.get(x.get("dom", "?"), 0) + 1
-    lines = [f"- {why}: {sum(d.values())} ({', '.join(sorted(d, key=lambda k: -d[k])[:4])})"
+    lines = [f"- {why}: {sum(d.values())}" + ("" if why == INJECTION_WHY else f" ({', '.join(sorted(d, key=lambda k: -d[k])[:4])})")
              for why, d in sorted(by.items(), key=lambda kv: -sum(kv[1].values()))]
     body = (f"{len(items)} unanswered emails in the last 24 h (no content stored):\n"
             + "\n".join(lines[:8]) + "\nIf a legitimate email is missing, check the mailbox.")
@@ -507,6 +550,9 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             item["reason"] = why
             _skip(out, why)
             _discard(state, dry, why, env, now)
+            continue
+        if await _guard_stranger(cfg, acc, env, msg, h, dry, item, state, now, mark):
+            _skip(out, "prompt_injection" if item.get("kind") == "prompt_injection" else item.get("reason", "spam"))
             continue
         th = _thread(h, env)
         if now - threads.get(th, 0) < cfg["cooldown_h"] * 3600:

@@ -49,7 +49,7 @@ async def answer_card(cid: str, action: str, body: Dict[str, Any] = Body(default
     card = st.get(who, cid)
     if card is None:
         raise ApiError(404, "filing.no_such_card", "no such card")
-    if not hmac.compare_digest(str(card["nonce"]), str(body.get("nonce") or "")):
+    if not hmac.compare_digest(str(card["nonce"]).encode(), str(body.get("nonce") or "").encode()):
         raise ApiError(403, "filing.bad_nonce", "this card was refreshed: reload it")
     if action in ("other",) and (not isinstance(body.get("space"), str) or not isinstance(body.get("folder"), str)):
         raise ApiError(422, "filing.folder", "choose a folder: {space, folder}")

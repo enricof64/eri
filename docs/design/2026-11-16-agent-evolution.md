@@ -1,6 +1,6 @@
 # Evolving agents in place: MyGPT, callable, proactive
 
-Status: design, 2026-11-16. **Updated 2026-11-19: see section 14 (what is already built, research merged, corrected phases). Work contracts: `2026-11-19-agents-proactive-contracts.md`.** Sections 1-13 are the original text and are partly stale (P2, the autonomy levels, proposals and the Studio selector shipped in #380).
+Status: design, 2026-11-16. **Updated 2026-11-19: see section 14 (what is already built, research merged, corrected phases). Work contracts: `2026-11-19-agents-proactive-contracts.md`.** Sections 1-13 are the original text and are partly stale (P2, the autonomy levels, proposals and the Studio selector shipped in old PR 380).
 
 ## Riepilogo in italiano
 
@@ -277,10 +277,10 @@ are in [`2026-11-19-agents-proactive-contracts.md`](2026-11-19-agents-proactive-
 
 | Claim in sections 1-13 | Reality today | Evidence |
 |---|---|---|
-| «Nothing is implemented except P1» | P2 and the core of P3 shipped in #380 (SPEC §264): autonomy levels `off/read/propose/act`, per-run caps, `agent_proposals`, `@alias`, consult opt-in, memory-feed opt-in, monthly budget stop, proposals in the morning brief, Studio selector and Approve/Reject | `agents/autonomy.py`, `agents/store.py:122`, `agents/routes.py:373-430`, `jobs.py:362`, `mem0-dashboard/js/chat/studio-ui.js:929-962,1562` |
+| «Nothing is implemented except P1» | P2 and the core of P3 shipped in old PR 380 (SPEC §264): autonomy levels `off/read/propose/act`, per-run caps, `agent_proposals`, `@alias`, consult opt-in, memory-feed opt-in, monthly budget stop, proposals in the morning brief, Studio selector and Approve/Reject | `agents/autonomy.py`, `agents/store.py:122`, `agents/routes.py:373-430`, `jobs.py:362`, `mem0-dashboard/js/chat/studio-ui.js:929-962,1562` |
 | `agent_proposals` is migration 8 and the scratchpad migration 7 | `agent_proposals` is migration **7**. The next free migration in `agents.sqlite` is 8 (planned for `agent_hooks`). The scratchpad no longer needs a table (W2 uses the memory layer) | `agents/store.py:122` |
 | §13: «not verified that scheduled runs post into the agent's own conversation» | They do: channel key `agent:<id>:auto`, created on first use and bound to the agent. This is the agent's **home channel**; what is missing is pinning it, a roster and a status line | `schedules/runner.py:234-251` |
-| F1 (approval policy `never` list gap) is a prerequisite still open | **Closed** by #375 (`157f4435`): `auto` needs the server's `readOnlyHint`, the missing verbs are in `NEVER_VERB_RX`. Residual notes in 14.4 | `approval_policy.py:72-82,209-210`, `tests/test_approval_policy.py:267-306` |
+| F1 (approval policy `never` list gap) is a prerequisite still open | **Closed** by old PR 375 (`157f4435`): `auto` needs the server's `readOnlyHint`, the missing verbs are in `NEVER_VERB_RX`. Residual notes in 14.4 | `approval_policy.py:72-82,209-210`, `tests/test_approval_policy.py:267-306` |
 | The Studio autonomy toggle is future work (P3) | The selector exists in the web Studio. The Android and iOS clients have **no** autonomy, alias or proposals fields | `studio-ui.js:929`; no hit under `apps/brain-android/**` |
 | «Autonomous agents: write becomes proposal, the person decides» is the only close path | Tickets: an agent token can already move a ticket; closing (`close`) defaults to an approval card via the space agent policy, but an owner can set it to `allow` | `tickets/agent_gateway.py:57-61`, `eri-coding-mcp/server.py` `transition_ticket` |
 | A late schedule slot is caught up | A slot later than the grace period is recorded `missed` and skipped; nothing merges missed ticks | `schedules/runner.py:489`, `schedules/store.py:21` |
@@ -311,7 +311,7 @@ The original P1-P5 labels stay as history. What is left to build is the followin
 |---|---|---|---|---|
 | 1 | **W0** Outcome check (+ F4 hardening) | new | none | M |
 | 1 | **W1** Needs you | new | none | L |
-| 2 | **W3** Proposals queue + human-only close | P5 (part) | none (reuses #380) | M |
+| 2 | **W3** Proposals queue + human-only close | P5 (part) | none (reuses old PR 380) | M |
 | 2 | **W2** Per-agent scratchpad memory | P5 (part) | none | M |
 | 2 | **W4** Checks before model | new, extends §164 | none | L |
 | 3 | **W5** Autonomy UI + home channel + roster + caps | P3 | W4 (runner.py), W3 (Studio hook) | L |

@@ -206,7 +206,7 @@ async def _prop(uid: str, mailbox: str, pid: str, nonce: str):
     doc = await asyncio.to_thread(F.Proposals(st).get, _check_ref(pid)) if st is not None else None
     if doc is None:
         raise ApiError(404, "mail.not_found", "not found")
-    if not hmac.compare_digest(str(doc.get("nonce") or ""), nonce):
+    if not hmac.compare_digest(str(doc.get("nonce") or "").encode(), nonce.encode()):
         raise ApiError(403, "mail.filing_bad_nonce", "this proposal was refreshed: reload it")
     return box, st, doc
 

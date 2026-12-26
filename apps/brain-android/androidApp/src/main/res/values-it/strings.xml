@@ -123,7 +123,7 @@
     <string name="wakename_need_mic">Serve il permesso del microfono (concedilo parlando una volta con l’assistente).</string>
     <string name="wakename_intro">Dirai «Hey %1$s». Finché non la configuri, «%1$s» non viene ascoltato e resta attiva la parola predefinita.</string>
     <string name="wakename_active">Attiva: «%1$s».</string>
-    <string name="wakename_stale">Il nome dell’assistente è cambiato: configura di nuovo la parola. Intanto resta attiva «%1$s».</string>
+    <string name="wakename_rerecord">Registra di nuovo la parola di attivazione per «%1$s». Finché non lo fai resta attiva «%2$s».</string>
     <string name="wakename_setup">Configura la mia parola</string>
     <string name="wakename_redo">Configura di nuovo</string>
     <string name="wakename_delete">Elimina la mia parola</string>
