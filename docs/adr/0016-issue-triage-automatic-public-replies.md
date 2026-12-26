@@ -53,6 +53,15 @@ is not a defence. The defence has to be a property of the code path.
 - The public text is a closed set (templates in it/en/fr) plus at most 300 characters that passed the filter. The worst case
   of a fully compromised model is a wrong verdict, an unhelpful summary rejected by the filter, or no reply.
 - Because replies are not model-written, they read plainly. That is accepted.
-- The slice that connects triage to a real sandbox needs a runner entry point with no Brain MCP; until it exists the default
-  runner reports `unavailable` and triage replies only when the issue text itself is missing the basic information.
+- The slice that connects triage to a real sandbox is NOT built. An ERI Code session mints an MCP token for the egress proxy
+  when remote MCP is configured (`code_runner/session_run.py`); no per-session switch that turns that off was verified. Until an
+  adapter is written and shown to carry no MCP token, the default runner reports `unavailable`: no run happens, and the
+  only public reply possible is a `precheck` request that says nothing was run and lists the basics the report lacks.
+- Everything the triage writes into a ticket (the internal note and the reply copy) is model output built from a stranger's
+  text, so it is stored with `trust=external` and stays wrapped as data for every reader, even after the owner approves the ticket.
+- Triage starts only on: a new external ticket, an edit of its title or body, a new external comment. A maintainer's label or
+  assignee change starts nothing. Bot-authored issues are never triaged.
+- Deviations from the first request, on purpose: triage reads the forge payload instead of a quarantine read path (stronger:
+  no new reader of quarantined text); the confirmed / needs-info state is the labels `triage:confirmed` and `triage:needs-info`,
+  not a workflow status (workflows are per project).
 - Counting from events instead of a new table avoids a migration.
