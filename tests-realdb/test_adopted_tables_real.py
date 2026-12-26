@@ -60,9 +60,12 @@ def _columns(dsn, table):
 
 @pytest.fixture
 def env(migrated_db, monkeypatch):
+    from brain_api import store
     for k, v in dsn_env(migrated_db).items():
         monkeypatch.setenv(k, v)
-    return migrated_db
+    monkeypatch.setattr(store, "_pool", None)       # idle connections of an earlier test's database must not be reused
+    yield migrated_db
+    store._pool = None
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED))
@@ -128,7 +131,7 @@ def test_an_impersonation_session_expires_once_and_writes_one_end_row(env):
     tok = imp.new_token()
     now = time.time()
     _run(env, "INSERT INTO brain_impersonation(id, token_hash, admin, target, started_at, last_seen, hard_expires_at) "
-              "VALUES ('s1',%s,'alice','bob',%s,%s,%s)", (imp.hash_token(tok), now, now, now + 3600))
+              "VALUES ('s1',%s,'alice','bob',%s,%s,%s)", (imp.hash_token(tok), now, now, now + 10 * imp.IDLE_TTL_S))
     c = psycopg2.connect(env)
     try:
         assert imp.verify_session(c, tok, "alice", now=now + 1)["target"] == "bob"
