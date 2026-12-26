@@ -204,6 +204,8 @@ object PushApp {
     const val NOTES = "notes"
     /** ERI Task: shared-list notifications (SPEC §36.9). */
     const val TASKS = "tasks"
+    /** ERI Mail: the count-only «new mail» alert. */
+    const val MAIL = "mail"
 }
 
 /**

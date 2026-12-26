@@ -3,6 +3,16 @@
     <string name="app_title">ERI Mail</string>
     <string name="first_run_subtitle">Collegati al tuo server ERI per leggere la posta. Le caselle restano sul tuo server: questo telefono non parla mai con Gmail, Microsoft o altri provider di posta.</string>
 
+    <string name="alerts_title">Posta nuova</string>
+    <string name="alerts_push">Avvisami quando arriva posta</string>
+    <string name="alerts_push_hint">Un avviso breve con il solo numero. Mittente e oggetto non ci sono mai.</string>
+    <string name="alerts_status_ok">Gli avvisi sono attivi su questo telefono.</string>
+    <string name="alerts_status_pending">Sto registrando questo telefono sul server...</string>
+    <string name="alerts_status_no_distributor">Installa un'app UnifiedPush (per esempio ntfy) per ricevere gli avvisi.</string>
+    <string name="alerts_status_denied">Le notifiche di ERI Mail sono spente nelle impostazioni di sistema.</string>
+    <string name="alerts_status_error">Il server non ha accettato la registrazione. Riprova più tardi.</string>
+    <string name="alerts_sync">Controlla la posta nuova in background</string>
+    <string name="alerts_sync_hint">Circa ogni 30 minuti, solo con la rete e a batteria non scarica, e solo se hai aperto l'app negli ultimi 7 giorni.</string>
     <string name="use_eri_profile">Usa il profilo di ERI Brain</string>
     <string name="use_eri_profile_hint">Riusa l'accesso di ERI Brain su questo telefono.</string>
     <string name="eri_profile_not_shared">Il profilo non è stato condiviso.</string>

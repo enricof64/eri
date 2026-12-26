@@ -112,7 +112,7 @@ def test_only_an_incremental_pass_announces_and_only_fresh_unread_mail_counts(st
     assert ("changed", int(st.get_state("version"))) in kinds(st)
     assert len(on) == 1
     user, payload, kw = on[0]
-    assert user == "erin" and payload["body"] == "2 new messages in Home" and kw["category"] == "message" and kw["immediate"] is True
+    assert user == "erin" and payload["body"] == "2 new mails" and kw["app"] == "mail" and kw["category"] == "message" and kw["immediate"] is True
     blob = json.dumps(payload) + json.dumps(kinds(st))
     assert "Invented subject" not in blob and "anna@example.test" not in blob          # counts only, no sender or subject
 
@@ -148,7 +148,7 @@ def test_quiet_hours_hold_the_push_and_one_summary_follows(st, monkeypatch, on):
     assert on == []
     monkeypatch.setattr(events, "in_quiet", lambda user, now=None: False)
     run(V.sync(box(), force=True))                                       # nothing new, but something is held: one summary
-    assert len(on) == 1 and on[0][1]["body"] == "3 new messages in Home"
+    assert len(on) == 1 and on[0][1]["body"] == "3 new mails"
     run(V.sync(box(), force=True))
     assert len(on) == 1
 

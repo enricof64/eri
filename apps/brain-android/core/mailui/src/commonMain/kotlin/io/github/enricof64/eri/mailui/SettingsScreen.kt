@@ -66,6 +66,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
             Text(stringResource(Res.string.cache_stats, inbox.stats.conversations, inbox.stats.messages), style = BrainType.meta, color = colors.t2, modifier = Modifier.padding(top = Space.xs))
             OutlinedButton(onClick = c::clearCopy, modifier = Modifier.padding(top = Space.sm)) { Text(stringResource(Res.string.cache_clear)) }
             Text(stringResource(Res.string.cache_clear_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
+            if (!session.demo) env.alerts?.let { NewMailSettings(it) }
             PrivacySettings(env.appLock)
             TextButton(onClick = onLeave, modifier = Modifier.padding(top = Space.lg)) {
                 Text(stringResource(if (session.demo) Res.string.demo_exit else Res.string.sign_out), style = BrainType.label, color = colors.t2)
@@ -97,5 +98,37 @@ internal fun PrivacySettings(lock: AppLockController) {
             BrainSegmented(labels, choices.indexOf(config.idleTimeoutMs).coerceAtLeast(0), { lock.setIdleTimeoutMs(choices[it]) }, Modifier.fillMaxWidth().padding(top = Space.sm))
             Text(stringResource(Res.string.privacy_idle_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.xs))
         }
+    }
+}
+
+/** «New mail»: the push alert and the periodic check, both opt-out-able here. What they do is the host's (see [MailAlerts]). */
+@Composable
+internal fun NewMailSettings(alerts: MailAlerts) {
+    val colors = BrainTheme.colors
+    val pushOn by alerts.pushOn.collectAsState()
+    val status by alerts.pushStatus.collectAsState()
+    val syncOn by alerts.syncOn.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(alerts) { alerts.refresh() }
+    Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
+        Section(stringResource(Res.string.alerts_title))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.alerts_push), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
+            Switch(checked = pushOn, onCheckedChange = alerts::setPush)
+        }
+        Text(stringResource(Res.string.alerts_push_hint), style = BrainType.meta, color = colors.t3)
+        val line = when (status) {
+            MailAlertStatus.OK -> Res.string.alerts_status_ok
+            MailAlertStatus.PENDING -> Res.string.alerts_status_pending
+            MailAlertStatus.NO_DISTRIBUTOR -> Res.string.alerts_status_no_distributor
+            MailAlertStatus.DENIED -> Res.string.alerts_status_denied
+            MailAlertStatus.ERROR -> Res.string.alerts_status_error
+            MailAlertStatus.NONE -> null
+        }
+        if (pushOn && line != null) Text(stringResource(line), style = BrainType.meta, color = colors.t2, modifier = Modifier.padding(top = Space.xs))
+        Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.alerts_sync), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
+            Switch(checked = syncOn, onCheckedChange = alerts::setSync)
+        }
+        Text(stringResource(Res.string.alerts_sync_hint), style = BrainType.meta, color = colors.t3)
     }
 }

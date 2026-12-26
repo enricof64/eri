@@ -21,11 +21,31 @@ import io.github.enricof64.eri.store.openAndroidSqlDb
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import io.github.enricof64.eri.mail.app.push.MailNotifier
+import io.github.enricof64.eri.mail.app.push.MailPushManager
+import io.github.enricof64.eri.mail.app.sync.MailAlertPrefs
+import io.github.enricof64.eri.mail.app.sync.MailSyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.util.UUID
 
 class MailApplication : Application() {
     val container: MailContainer by lazy { MailContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // the «New mail» channel exists from the first start (visible in Android's settings), and the connector wants a re-registration
+        // at every start; the periodic check is queued (unique) while it is on and the app has been opened lately
+        runCatching { MailNotifier.createChannels(this) }
+        runCatching { MailPushManager.registerAll(this) }
+        runCatching { if (MailAlertPrefs(this).syncOn) MailSyncScheduler.ensure(this) }
+    }
 }
+
+/** The container of the running app (the push service and the worker have no activity to ask). */
+val Context.mailContainer: MailContainer get() = (applicationContext as MailApplication).container
 
 /** Hand-written dependencies (no DI framework for a few objects), as in ERI Finance and ERI Task. */
 class MailContainer(
@@ -39,8 +59,21 @@ class MailContainer(
     val http = brainHttpClient(observer = watch::observe)
     val repository = BrainRepository(profiles, http)
 
+    /** Outlives screens: the push registration and the alerts' state keep running while no activity is on screen. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Stable per-install id of this phone for the push registration (`device_id`). */
+    val deviceId: String = PrefsKeyValueStorage(context).let { kv ->
+        kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
+    }
+
+    val alertPrefs = MailAlertPrefs(context)
+
     /** The activity the biometric prompt attaches to. */
     val foreground = ForegroundActivity()
+
+    /** Settings > «New mail»: the push alert and the periodic check (the activity answers the permission prompt through [AndroidMailAlerts.onPermissionResult]). */
+    val alerts = AndroidMailAlerts(context, scope, alertPrefs, foreground::get) { (foreground.get() as? MainActivity)?.askNotificationPermission() }
 
     /**
      * The app lock. It lives here (memory of the process), not in the activity: a rotation does not lock, and a new process always
@@ -80,11 +113,26 @@ class MailContainer(
         caches.getOrPut(profileId) { SqlMailCache(openAndroidSqlDb(context, file(profileId).also { it.parentFile?.mkdirs() }.path, MailSchema), cipher(profileId)) }
     }
 
+    /**
+     * Signing out, FIRST: the server forgets this phone's push endpoint (it needs the token, which is still stored at this point) and the
+     * periodic check goes. Bounded by the caller, so an unreachable server never holds the sign-out back.
+     */
+    suspend fun beforeSignOut(profileId: String) {
+        val profile = profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return
+        runCatching { MailPushManager.forgetProfile(context, profile) }
+        MailSyncScheduler.cancel(context)
+        alertPrefs.lastUnread = null
+    }
+
     /** Signing out: the profile's mail does not stay on the phone, and neither does the key that sealed it. */
     fun forget(profileId: String) {
         synchronized(caches) { caches.remove(profileId)?.close() }
         val f = file(profileId)
         listOf("", "-wal", "-shm", "-journal").forEach { File(f.path + it).delete() }
         cipher(profileId).destroyKey()
+    }
+
+    private companion object {
+        const val KEY_DEVICE_ID = "mail_device_id"
     }
 }

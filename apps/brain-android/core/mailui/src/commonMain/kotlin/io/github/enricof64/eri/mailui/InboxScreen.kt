@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,6 +37,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +65,7 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 /** The unified inbox: every mailbox in one list, newest conversation first. Swipe right to archive, left to snooze; the star is on the row. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InboxScreen(env: MailAppEnv, state: InboxState, c: MailController, onSearch: () -> Unit, onSettings: () -> Unit) {
     val colors = BrainTheme.colors
@@ -82,9 +86,11 @@ internal fun InboxScreen(env: MailAppEnv, state: InboxState, c: MailController, 
         FilterRow(state, c)
         StateBanners(state.offline, state.error, state.pending, state.failures, c::dismissFailures)
         if (state.snoozed > 0) Banner(stringResource(Res.string.snoozed_here, state.snoozed), colors.lilac, actionLabel = stringResource(Res.string.snoozed_show), onAction = { showSnoozed = true })
+        // pull down anywhere in the list to refresh (the button above stays); an empty inbox scrolls too, or the pull would never start
+        PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = c::refresh, modifier = Modifier.fillMaxSize()) {
         when {
             state.loading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
-            state.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(Space.xl), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            state.items.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = 96.dp), verticalArrangement = Arrangement.Top, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(Res.string.inbox_empty_title), style = BrainType.cardTitle, color = colors.t1)
                 Text(stringResource(Res.string.inbox_empty_body), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
             }
@@ -100,6 +106,7 @@ internal fun InboxScreen(env: MailAppEnv, state: InboxState, c: MailController, 
                     TextButton(onClick = c::loadMore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.action_load_more), color = colors.t2) }
                 }
             }
+        }
         }
     }
     snoozeFor?.let { item -> SnoozeDialog(onPick = { c.snooze(item, it); snoozeFor = null }, onDismiss = { snoozeFor = null }) }

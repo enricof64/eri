@@ -28,6 +28,10 @@ class MailAppEnv(
     val devPrepare: suspend () -> Unit = {},
     /** Start in the demo (a launch argument for screenshots and the store review); the person can leave it. */
     val startInDemo: Boolean = false,
+    /** Alerts for new mail and the periodic check (Android only): drawn in Settings when not null. */
+    val alerts: MailAlerts? = null,
+    /** Signing out: runs first, while the token is still there (the host drops its push registration on the server). */
+    val beforeSignOut: suspend (profileId: String) -> Unit = {},
     /** ERI Brain's package on this phone, to offer "Use the ERI Brain profile" (the same-key share, Android only); null = no such button. */
     val sharingPackage: String? = null,
 )

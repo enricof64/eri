@@ -140,8 +140,10 @@ class MailLoginTest {
         val p = r.profiles.state.value.profiles.single()
         r.profiles.save(p.copy(shared = true), null)
         var wiped = false
-        assertFalse(real { MailSignOut(r, { wiped = true }).run(id) }, "nothing was revoked")
+        var pushForgotten = false
+        assertFalse(real { MailSignOut(r, { wiped = true }, beforeSignOut = { pushForgotten = true }).run(id) }, "nothing was revoked")
         assertTrue(wiped)
+        assertTrue(pushForgotten, "the push registration is still removed first")
         assertTrue(stub.order.isEmpty(), "no /v1/auth/logout call")
         assertTrue(r.profiles.state.value.profiles.isEmpty())
         assertNull(r.profiles.token(id))

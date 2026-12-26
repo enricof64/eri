@@ -121,9 +121,11 @@ async def announce(box: Any, st: Any, added_ids: Sequence[str], now: Optional[fl
         return {"state": "held", "n": total}
     st.set_state(new_mail_held="0")
     from .. import notify
-    word = "message" if total == 1 else "messages"
-    await notify.notify(box.user, {"title": "New mail", "body": f"{total} new {word} in {box.label}", "deep_link": "brain://mail"},
-                        category="message", source="mail:new_mail", app="brain", fallback=False, immediate=True,
+    word = "mail" if total == 1 else "mails"
+    # a count and nothing else: no sender, no subject, no mailbox name (a lock screen or a notification log may show it). It goes to
+    # ERI Mail; with no ERI Mail registered `push.send_push` falls back to Second Brain, as for every app.
+    await notify.notify(box.user, {"title": "New mail", "body": f"{total} new {word}", "deep_link": "brain://mail"},
+                        category="message", source="mail:new_mail", app="mail", fallback=False, immediate=True,
                         dedupe_key=f"mail:new:{box.id}:{seq or int(now or time.time())}")
     return {"state": "sent", "n": total}
 

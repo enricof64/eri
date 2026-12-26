@@ -83,20 +83,20 @@ PUSH_TYPES = ("assist", "reminder", "system", "briefing", "confirm", "test",
 # `refresh` (SPEC §177) is data-only: the phone redraws its widgets and shows
 # nothing. Sent only to devices whose app asked for it (agenda/widget.py).
 # Apps that receive pushes. `brain` = Second Brain (the default and the
-# fallback), `chat` = ERI Chat, `notes` = ERI Note, `tasks` = ERI Task.
-APPS = ("brain", "chat", "notes", "tasks")
+# fallback), `chat` = ERI Chat, `notes` = ERI Note, `tasks` = ERI Task, `mail` = ERI Mail.
+APPS = ("brain", "chat", "notes", "tasks", "mail")
 DEFAULT_APP = "brain"
 _APP_ALIASES = {"second_brain": "brain", "secondbrain": "brain", "second-brain": "brain",
                 "eri_chat": "chat", "eri-chat": "chat", "eri_note": "notes", "eri-note": "notes",
                 "note": "notes", "eri_task": "tasks", "eri-task": "tasks", "eri_tasks": "tasks",
-                "eri-tasks": "tasks", "task": "tasks"}
+                "eri-tasks": "tasks", "task": "tasks", "eri_mail": "mail", "eri-mail": "mail"}
 _DEVICE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _TOPIC_RE = re.compile(r"^/[A-Za-z0-9_-]{1,64}$")
 _B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
 
 
 def norm_app(value: Optional[str], *, strict: bool = False) -> str:
-    """`brain` | `chat` | `notes` | `tasks`. Empty = `brain`; unknown = 422 when
+    """`brain` | `chat` | `notes` | `tasks` | `mail`. Empty = `brain`; unknown = 422 when
     `strict` (registration), else `brain`."""
     v = (value or "").strip().lower()
     v = _APP_ALIASES.get(v, v)
