@@ -31,7 +31,7 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
+from . import approvals, himalaya, job_models, mail_bot_cap, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
 from .speaker import speaker_name
@@ -710,6 +710,8 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     item["reply"] = text
     if not live:
         return "deferred", "dry run"
+    if not mail_bot_cap.allow("intake"):
+        return "deferred", "daily ceiling for all unattended mail reached"
     # one reply, only to the verified From address, signed; the uncertain outcome is never retried (the caller marks it)
     subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
     subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
@@ -719,11 +721,13 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
         await (sinks.get("send") or himalaya.send_raw)(acc, m, autoreply_job=True)
         item["replied"], item["reply_text"] = True, text
         out["replied"] = out.get("replied", 0) + 1
+        mail_bot_cap.record("intake")
     except himalaya.SentButNotSaved:
         item["warning"] = "copy not saved in Sent"
         out["replied"] = out.get("replied", 0) + 1
-    except himalaya.MailError as e:
-        item["error"] = str(e)[:120]
+        mail_bot_cap.record("intake")
+    except Exception as e:  # noqa: BLE001 - MailError or a ValueError from a sender-written header: the owner's other mail goes on
+        item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]
     sent.setdefault("sent", {}).setdefault(person, []).append(now)
     hh = sent.setdefault("health", {})
     hh["handled"], hh["last_handled_ts"] = int(hh.get("handled", 0)) + 1, int(now)
