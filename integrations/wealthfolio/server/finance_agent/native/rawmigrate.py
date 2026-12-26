@@ -80,7 +80,8 @@ SQL_LEDGER_AGG = (
     "AND s.provider LIKE 'migration:%%' AND s.status = 'booked' GROUP BY 1, 2 ORDER BY 1, 2"
 )
 SQL_LEDGER_ROWS = (
-    "SELECT t.account_ref, t.booked_at, t.amount, t.currency, t.description, s.provider, s.provider_account_uid "
+    "SELECT t.account_ref, t.booked_at, t.amount, t.currency, t.description, s.provider, s.provider_account_uid, "
+    "coalesce(s.source_meta->>'legacy_kind', '') AS kind "
     "FROM finance.raw_source s JOIN finance.raw_transaction t ON t.id = s.raw_id WHERE s.person = %(person)s "
     "AND s.provider LIKE 'migration:%%' AND s.status = 'booked' ORDER BY t.booked_at, s.id"
 )
@@ -484,7 +485,8 @@ async def ledger_rows(sink: RawSink, person: str) -> List[Dict[str, Any]]:
     if isinstance(st, MemoryRawStore):
         return [{"account_ref": st.records[s["raw_id"]]["account_ref"], "booked_at": st.records[s["raw_id"]]["booked_at"],
                  "amount": Decimal(st.records[s["raw_id"]]["cents"]) / 100, "currency": st.records[s["raw_id"]]["currency"],
-                 "description": st.records[s["raw_id"]]["description"], "provider": s["provider"], "provider_account_uid": s["uid"]}
+                 "description": st.records[s["raw_id"]]["description"], "provider": s["provider"], "provider_account_uid": s["uid"],
+                 "kind": str((s.get("meta") or {}).get("legacy_kind") or "")}
                 for s in st.sources if s["person"] == person and s["provider"].startswith(PREFIX) and s["status"] == "booked"]
     async with st.session(person) as s:
         return list(await s.run(SQL_LEDGER_ROWS, {"person": person}))
@@ -493,7 +495,9 @@ async def ledger_rows(sink: RawSink, person: str) -> List[Dict[str, Any]]:
 def wrapper_months(rows: List[Dict[str, Any]], rules: Sequence[Any]) -> Dict[str, Dict[str, float]]:
     """The wrapper's own pipeline (`cashflow.normalize`: signs, currency, the cross-source dedupe, transfer pairing) over rows shaped like
     the workflow table, then its monthly totals. Descriptions are blanked on BOTH sides: the ledger keeps the bank's own wording
-    (`bank_text`) and the table the workflow's, so the income / spending / row-count figures are compared, not the category split."""
+    (`bank_text`) and the table the workflow's, so the income / spending / row-count figures are compared, not the category split.
+    Both sides carry the activity kind (the ledger keeps the source row's kind as `legacy_kind` in its source meta), so a transfer is a
+    transfer on both."""
     txs, _stats = cashflow.normalize(rows, {}, rules)
     by: Dict[str, list] = defaultdict(list)
     for t in txs:
@@ -546,7 +550,7 @@ async def parity(sink: RawSink, source, plan: Plan, *, rules: Sequence[Any] = ()
     src_rows = [r for r in await source.all_rows() if r.account in refs]
     s_rows = [{"wealthfolio_account_id": r.account, "date": r.day, "amount": r.cents / 100, "kind": r.kind, "currency": r.currency,
                "provider": r.provider, "src_uid": r.src_uid, "description": ""} for r in src_rows]
-    l_rows = [{"wealthfolio_account_id": by_ref[r["account_ref"]], "date": r["booked_at"], "amount": float(r["amount"]), "kind": "",
+    l_rows = [{"wealthfolio_account_id": by_ref[r["account_ref"]], "date": r["booked_at"], "amount": float(r["amount"]), "kind": str(r.get("kind") or ""),
                "currency": str(r["currency"]).strip(), "provider": str(r["provider"])[len(PREFIX):], "src_uid": r["provider_account_uid"],
                "description": ""} for r in await ledger_rows(sink, plan.person) if r["account_ref"] in by_ref]
     a, b = wrapper_months(s_rows, rules), wrapper_months(l_rows, rules)
