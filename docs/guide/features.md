@@ -31,7 +31,7 @@ a side service).
 | WhatsApp | `whatsapp` profile (`wa-bridge`) | — |
 | Home (lights, climate, cameras) | Home Assistant | — |
 | Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
-| Finance *(experimental)* | `finance` profile + Wealthfolio | — |
+| Finance *(experimental)* | `finance` profile + Wealthfolio; the monthly plan is explained in [Budget and cash](finance-budget.md) | — |
 | Health *(experimental)* | `health` profile + Open Wearables | — |
 | Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL`; how it picks a provider and reads a page: [ERI Search](eri-search.md) | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
