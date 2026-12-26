@@ -1,6 +1,6 @@
 # ADR 0011: MPL-2.0, no DCO and no CLA
 
-- Status: **accepted** (2026-12-13). Supersedes ADR 0010 and the AGPL-3.0-only + DCO decision of 2026-11-16 (#341).
+- Status: **accepted** (2026-12-13). Supersedes ADR 0010 and the AGPL-3.0-only + DCO decision of 2026-11-16 (old PR 341).
 
 ## Context
 

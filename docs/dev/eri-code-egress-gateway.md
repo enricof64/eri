@@ -50,7 +50,11 @@ second, independent layer); changing what the egress proxy does for model and MC
   1. *CONNECT-only HTTP proxy.* Plain-HTTP forwarding is refused. For `CONNECT host:port`: the name must be a DNS
      name (IP literals in any spelling are refused), in the allowlist, on an allowed port (443 by default); it is
      resolved by the gateway; **every** returned address must be public unicast, otherwise the whole name is
-     refused; the tunnel is opened to the address that was checked (no second lookup).
+     refused; the tunnel is opened to the address that was checked (no second lookup). After the `200` the gateway reads the
+     TLS ClientHello (the first record(s), replayed upstream unchanged) and requires its SNI to equal the CONNECT host:
+     a missing SNI, a second name, an Encrypted Client Hello or anything that is not a TLS handshake closes the tunnel
+     (deny codes `sni_mismatch`, `sni_missing`, `ech`, `not_tls`). This closes the shared-CDN case, where an allowlisted
+     host's address also serves other tenants. `CODE_GATEWAY_REQUIRE_SNI=0` turns the check off (only for a non-TLS port).
   2. *DNS forwarder (UDP).* Answers A/AAAA for allowlisted names only, from addresses it has checked. Every other
      type, class or name is REFUSED; malformed packets get FORMERR; per-source rate limit. Names cannot carry data.
   3. *Ledger.* Per session: connects, denials, bytes up/down, open tunnels. JSON-lines events on stdout. Alerts

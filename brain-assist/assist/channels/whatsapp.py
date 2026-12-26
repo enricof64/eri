@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 
-from .. import http, llm, orchestrator, vision, wa_archive, workers
+from .. import http, injection, llm, orchestrator, vision, wa_archive, workers
 from ..errors import ApiError
 from ..lang import default_lang
 from ..router import think_command
@@ -76,6 +76,31 @@ def _save_alerted(d: Dict[str, float]) -> None:
         os.replace(tmp, _alert_state_path())
     except OSError:
         log.warning("whatsapp: alarm state not saved")
+
+
+def _inj_path() -> str:
+    return os.environ.get("WA_INJECTION_STATE") or os.path.join(os.path.dirname(_alert_state_path()) or ".", "wa_injection.json")
+
+
+def _load_inj() -> Dict[str, Any]:
+    """Blocked-message counters (counts only, never text or senders) and the start of the current 24 h period."""
+    try:
+        with open(_inj_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        c = d.get("counts") or {}
+        return {"since": float(d.get("since") or 0), "counts": {"dm": int(c.get("dm", 0)), "group": int(c.get("group", 0))}}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"since": 0.0, "counts": {"dm": 0, "group": 0}}
+
+
+def _save_inj(d: Dict[str, Any]) -> None:
+    tmp = _inj_path() + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, _inj_path())
+    except OSError:
+        log.warning("whatsapp: injection counters not saved")
 
 
 def _cursor_path() -> str:
@@ -274,10 +299,11 @@ class WhatsAppChannel:
         self.locks: Dict[str, List[Any]] = {}   # session_key -> [lock, users]; removed when idle
         self.stats: Dict[str, Any] = {"handled": 0, "replied": 0, "errors": 0, "send_failed": 0,
                                       "ignored": {}, "rate_limited": 0, "config_error": 0,
-                                      "voice_in": 0, "voice_out": 0, "notify_failed": 0,
+                                      "voice_in": 0, "voice_out": 0, "notify_failed": 0, "injection_blocked": 0,
                                       "last_inbound_at": None, "last_reply_ok_at": None}
         self.bridge_state: Dict[str, Any] = {"state": "unknown", "checked_at": None, "unreachable": 0}
         self.alerted: Dict[str, float] = _load_alerted()
+        self.inj = _load_inj()
         self.tasks: List[asyncio.Task] = []
         # chat -> (sent at, [choices], card ref) of the last card (#354);
         # a choice is {"kind": "followup", "text"} or {"kind": "action", "id", "label"}
@@ -339,6 +365,8 @@ class WhatsAppChannel:
                     self.stats["handled"] += 1
                     await self._send(chat, ack)
                     return ack
+        if dec.role == "secretary" and not dec.trusted and await self._block_injection(msg):
+            return None
         if dec.role == "secretary":
             key = identity.norm_id(msg.get("sender", "")) or chat
             verdict = (self.limiter_trusted if dec.trusted else self.limiter).check(key)
@@ -366,6 +394,45 @@ class WhatsAppChannel:
             entry[1] -= 1
             if entry[1] <= 0 and self.locks.get(dec.session_key) is entry:
                 del self.locks[dec.session_key]
+
+    async def _block_injection(self, msg: Dict[str, Any]) -> bool:
+        """An unknown sender's text plainly aimed at the assistant: no reply, no model, stored only as a fixed summary with the sender
+        CLASS, counted for the daily digest. Nothing the sender wrote is logged, stored or forwarded. Report-like text goes to the model."""
+        if (msg.get("kind") or "text") != "text":
+            return False
+        text = str(msg.get("text") or "")
+        reason = injection.injection_reason(text)
+        if not reason or injection.has_report_cue(text):
+            return False
+        cls = "group" if msg.get("is_group") else "dm"
+        self.stats["injection_blocked"] += 1
+        if not self.inj["since"] or not any(self.inj["counts"].values()):
+            self.inj["since"] = time.time()
+        self.inj["counts"][cls] += 1
+        _save_inj(self.inj)
+        log.info("whatsapp: injection.verdict reason=%s sender_class=unknown_%s", reason, cls)
+        try:
+            from . import secretary_tools
+            await secretary_tools.record_external("whatsapp", "", "", "blocked: injection suspected", "injection_blocked")
+        except Exception:  # noqa: BLE001 - the archive never decides the outcome
+            log.warning("whatsapp: blocked-message note not written")
+        return True
+
+    async def _injection_digest(self) -> None:
+        """ONE low-priority line per 24 h with counts only; never any text from the sender."""
+        c = self.inj["counts"]
+        if not any(c.values()) or time.time() - self.inj["since"] < 24 * 3600:
+            return
+        from .. import notify as notify_mod
+        n = c["dm"] + c["group"]
+        try:
+            await notify_mod.notify(self.conf.owner_user_id,
+                                    {"title": tx("wa_inj_digest_title"), "body": tx("wa_inj_digest_body", n=n, dm=c["dm"], grp=c["group"])},
+                                    category="message", source="secretary", immediate=False)
+        except Exception:  # noqa: BLE001 - retried on the next tick, counts are kept
+            return
+        self.inj = {"since": time.time(), "counts": {"dm": 0, "group": 0}}
+        _save_inj(self.inj)
 
     async def _notify_limited(self, msg: Dict[str, Any], dec: identity.Decision) -> None:
         """The owner learns that someone was left without a reply."""
@@ -835,6 +902,12 @@ class WhatsAppChannel:
                 raise
             except Exception:  # noqa: BLE001
                 log.exception("whatsapp: controllo di salute fallito")
+            try:
+                await self._injection_digest()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("whatsapp: riepilogo bloccati non inviato")
             await asyncio.sleep(self.conf.whatsapp.health_interval_s)
 
     def sender(self) -> "WhatsAppSender":

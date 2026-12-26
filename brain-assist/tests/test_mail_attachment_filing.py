@@ -181,6 +181,7 @@ def test_refusals_unknown_folder_unwritable_space_bad_nonce_gate_off_blocked_fil
     base = f"/mailboxes/{IM.name}/filing/{item['id']}/approve"
     ok_folder = item["suggestions"][0]["uid"]
     assert post(client, base, {"nonce": "wrong", "folder": ok_folder}).json()["error"]["code"] == "mail.filing_bad_nonce"
+    assert post(client, base, {"nonce": "n\u00f6nce-\u2713", "folder": ok_folder}).json()["error"]["code"] == "mail.filing_bad_nonce"    # non-ASCII: a refusal, not a 500
     assert post(client, base, {"nonce": item["nonce"], "folder": "x-ins"}).json()["error"]["code"] == "mail.filing_folder_gone"    # frank's, unwritable
     assert post(client, base, {"nonce": item["nonce"]}).status_code == 422
     world.gate.reply = Verdict("blocked", reason="malware")

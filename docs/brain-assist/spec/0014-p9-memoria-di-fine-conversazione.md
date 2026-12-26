@@ -62,7 +62,7 @@ una via di scrittura**. Codice: `assist/memory_end.py`.
 - **Passaggio a `live`** nello stesso momento in cui si spengono, in Hermes,
   `memory.provider: second-brain` e i due cron di sincronizzazione
   (`hermes-brain-sync.py`, `hermes-conversations.py`). I due script sono stati
-  rimossi dal repository il 2026-10-13 (#182): erano legati a un'installazione
+  rimossi dal repository il 2026-10-13 (old PR 182): erano legati a un'installazione
   precisa e il plugin ne copre la funzione. Il **plugin** invece resta, come
   add-on facoltativo per chi usa Hermes: `integrations/hermes/` (README lì).
   Non duplica questo canale: è un'alternativa per un host diverso, e

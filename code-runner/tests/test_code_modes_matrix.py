@@ -110,6 +110,7 @@ def test_mode_rule_matrix(full_env, monkeypatch):  # noqa: F811
                     v = "auto"
                 got[(mode, tool, json.dumps(args))] = v
                 sess.loop = type(sess.loop)()      # the loop guard is not under test
+                sess.meta.pop("tainted", None)    # every case on its own: the sticky taint (taint.py) has its own tests
         return got
 
     got = asyncio.run(go())
@@ -161,6 +162,7 @@ def test_after_a_private_read_only_unknown_hosts_ask(full_env, monkeypatch):  # 
             before = len(calls)
             out.append(_verdict(await m._decide(sess, {"tool": "bash", "args": {"command": cmd}}), calls, before))
             sess.loop = type(sess.loop)()
+            sess.meta.pop("tainted", None)
         return out
 
     assert asyncio.run(go("classic")) == ["phone"] * 6 + ["allow"]

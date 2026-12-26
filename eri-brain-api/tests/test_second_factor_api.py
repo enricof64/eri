@@ -54,8 +54,8 @@ def _enrol(client, who):
     return secret
 
 
-def _confirm(client, who, secret):
-    r = client.post("/v1/auth/2fa/enrol/confirm", headers=who, json={"code": core.totp(secret, time.time())})
+def _confirm(client, who, secret, now=None):
+    r = client.post("/v1/auth/2fa/enrol/confirm", headers=who, json={"code": core.totp(secret, time.time() if now is None else now)})
     assert r.status_code == 200, r.text
     return r.json()["recovery_codes"]
 
@@ -89,11 +89,15 @@ def test_enrolment_needs_a_key(client, monkeypatch):
     assert r.status_code == 503 and r.headers["X-Error-Code"] == "2fa.no_key"
 
 
-def test_verify_replay_recovery_and_lockout(client, mem):
+def test_verify_replay_recovery_and_lockout(client, mem, monkeypatch):
+    # A fixed clock, in the middle of a 30 s step: with the wall clock, a step boundary between the confirmation and the "replay"
+    # made the second code a NEW counter (accepted, 200 instead of 403) - a flake of about one run in a few hundred.
+    now = float(1_790_000_000 - 1_790_000_000 % core.STEP + core.STEP // 2)
+    monkeypatch.setattr(S, "_now", lambda: now)
     secret = _enrol(client, BOB)
-    codes = _confirm(client, BOB, secret)
+    codes = _confirm(client, BOB, secret, now)
     # the confirming code was used: the same code again is a replay
-    r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": core.totp(secret, time.time())})
+    r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": core.totp(secret, now)})
     assert r.status_code == 403
     r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": codes[0]})
     assert r.status_code == 200 and r.json()["valid_for_s"] == 300

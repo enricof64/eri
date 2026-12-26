@@ -2,7 +2,7 @@
 
 The local model (`qwen38-27b`, llama-swap / beellama.cpp, Qwen3.8 template) sometimes
 reasons far too long (audit of 2026-11-27, items 1 and 5: steps of 4000-8400 tokens, 75-200 s).
-The fix in PR #751 repeats the step with thinking off, which changes byte 0 of the prompt for the
+The fix in old PR 751 repeats the step with thinking off, which changes byte 0 of the prompt for the
 `high`/`low` levels and forces a full prefill. This section adds a **thinking budget**: the reasoning
 is closed after N tokens and the model goes on to the answer **in the same request**.
 
@@ -28,8 +28,8 @@ API (paid) model, for a non-streamed channel, or for a turn without reasoning.
   and in `timings.thinking_budget` (the first step that was cut), and `meta.trace.limits.thinking_budget`
   shows it (`feedback/trace.py`).
 - Untouched: non-streamed `chat()`, API models (`_is_cloud`), turns with thinking off, the length
-  guard of B1/B1 bis and of PR #751 (a step that still ends by `length` goes through it as before).
-  This branch does not touch the code of #751 and does not need a rebase on it (different regions
+  guard of B1/B1 bis and of old PR 751 (a step that still ends by `length` goes through it as before).
+  This branch does not touch the code of old PR 751 and does not need a rebase on it (different regions
   of `loop.py`).
 - The server already runs `--reasoning-budget 8192` (llama-swap command line of `qwen38-27b`), which
   is above the `max_tokens` of every step: it never fires in practice. The per-request field overrides it.

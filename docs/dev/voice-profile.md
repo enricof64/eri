@@ -119,6 +119,12 @@ The person's whole profile, one document for all devices.
 }
 ```
 
+* `wakeName` (added later, clients that do not know it ignore it): `{"current": "Luna", "enrolled": "Nova",
+  "stale": true}`. `current` is the assistant name now, `enrolled` the name the stored `wakeWord` was recorded for
+  (`null` without one), `stale` is true when they differ: the person renamed the assistant and must record the
+  wake word again (until then the client keeps `Hey ERI`). It is computed on every response, not stored; the
+  `version` and the ETag do not move with a rename, so a device that holds a cached copy compares its
+  `wakeWord.name` with the name from `/v1/me`, or asks `GET /v1/me/wake-word` (`enrolled`).
 * `speaker` is the existing profile of `/v1/app/voice-profile` (same fields and merge rule); `null` when none.
   `wakeWord` is `null` when none. Either one may be missing: `404 voice_profile.none` only when both are.
 * `version` is a counter of the person's profile: it goes up by one on every change of either half, by this API or
