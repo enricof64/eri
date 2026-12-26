@@ -15,6 +15,9 @@
     <string name="alerts_status_error">The server did not accept the registration. Try again later.</string>
     <string name="alerts_sync">Check for new mail in the background</string>
     <string name="alerts_sync_hint">About every 30 minutes, only on a network and not on a low battery, and only if you opened the app in the last 7 days.</string>
+    <string name="use_eri_profile">Use the ERI Brain profile</string>
+    <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
+    <string name="eri_profile_not_shared">The profile was not shared.</string>
     <string name="demo_try">Try the demo</string>
     <string name="demo_try_hint">No server needed: invented mailboxes you can explore.</string>
     <string name="demo_banner">Demo: invented mail. Nothing here is real and nothing leaves this phone.</string>

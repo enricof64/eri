@@ -47,13 +47,13 @@ sealed class LockedRoute {
 
 object LockedRouting {
     /**
-     * Only an open question ("personale": not time/date/weather/timer, not a phone action) from a recognised
+     * Only an open question ("personale" or "generale": not time/date/weather/timer/small talk, not a phone action) from a recognised
      * owner, with the setting on, goes to the server. Actions on the phone (`azione:*`) and everything
      * else keep today's behaviour: ask to unlock. **When in doubt, unlock.**
      */
     fun route(policy: LockedPolicy, turn: LockedTurn, ownerRecognised: Boolean, question: String = ""): LockedRoute {
         if (!ownerRecognised || policy.categories().isEmpty()) return LockedRoute.Unlock
-        if (turn !is LockedTurn.NeedsUnlock || turn.why != "personale") return LockedRoute.Unlock
+        if (turn !is LockedTurn.NeedsUnlock || !turn.isOpenQuestion) return LockedRoute.Unlock
         if (looksLikeAction(question)) return LockedRoute.Unlock
         return LockedRoute.AskServer(policy.categories())
     }

@@ -5,6 +5,11 @@
     <!-- offline / online: the offline banner (normal permission, no prompt) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- "Use the ERI Brain profile": the same-key share the other apps use to get the ERI sign-in without pasting it again -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+    </queries>
+
     <!-- allowBackup=false and every domain excluded in data_extraction_rules: the app holds tokens (bound to this phone's Keystore
          key) and a cache of balances; neither may reach a cloud backup or another phone. No analytics, no crash reporter. -->
     <application

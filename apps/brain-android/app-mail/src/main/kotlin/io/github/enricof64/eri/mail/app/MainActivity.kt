@@ -76,6 +76,7 @@ class MainActivity : FragmentActivity() {
             startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
             alerts = container.alerts,
             beforeSignOut = container::beforeSignOut,
+            sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
         )
         setContent {
             BrainAppTheme {
