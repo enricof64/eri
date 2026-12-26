@@ -60,8 +60,10 @@ not copied; the internal copies are kept (archived) after a move to Nextcloud, n
 ## Tasks: choosing and moving
 
 Set **Archivio** to `internal` for ERI's own store (a SQLite file, `tasks.sqlite` next to the chat history, moved with `TASKS_STORE`; no other service). It
-keeps everything ERI Task knows (subtasks, repeats, reminders, labels) and has no shared lists. Moving between stores is not automatic: Vikunja → CalDAV has
-`tasks/migrate.py` (`docs/operate/vikunja-migration.md`); internal ↔ CalDAV is a copy by `uid` that nobody has needed yet.
+keeps everything ERI Task knows (subtasks, repeats, reminders, labels) and has no shared lists. An install that never chose it has no such file.
+Moving between stores is not automatic. CalDAV → CalDAV (for example the old server to ERI's own PIM) is a byte-for-byte copy:
+`python -m assist.tasks.migrate_caldav`, dry run first, see [task-store-move.md](task-store-move.md). Vikunja → CalDAV has
+`tasks/migrate.py` (`docs/operate/vikunja-migration.md`). Internal ↔ CalDAV is a copy by `uid` that nobody has needed yet.
 
 ## Installing without Nextcloud (an 8 GB machine)
 
