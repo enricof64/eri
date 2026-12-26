@@ -28,4 +28,6 @@ class MailAppEnv(
     val devPrepare: suspend () -> Unit = {},
     /** Start in the demo (a launch argument for screenshots and the store review); the person can leave it. */
     val startInDemo: Boolean = false,
+    /** ERI Brain's package on this phone, to offer "Use the ERI Brain profile" (the same-key share, Android only); null = no such button. */
+    val sharingPackage: String? = null,
 )
