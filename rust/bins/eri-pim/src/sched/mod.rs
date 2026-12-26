@@ -56,6 +56,17 @@ impl Writer {
         }
     }
 
+    /// The Brain's task client: never a person's own send (the gate only lets `oidc` and `device` send), and tasks imply no message.
+    pub fn brain(person: &str) -> Writer {
+        Writer {
+            person: person.to_string(),
+            via: "brain-tasks".into(),
+            impersonator: String::new(),
+            service: true,
+            source: format!("brain:{person}"),
+        }
+    }
+
     fn who(&self) -> Who {
         gate::who(&self.via, &self.impersonator, self.service)
     }

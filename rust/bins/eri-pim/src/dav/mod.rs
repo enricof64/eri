@@ -7,6 +7,12 @@
 //! headers of the internal API and never accepts the Brain's own token. The signed actor of `eri-authz` is not needed here:
 //! the token IS the credential, bound to one person.
 //!
+//! **The Brain's tasks (signed actor, off by default).** `ERI_PIM_DAV_ACTOR_ALLOW` (empty = off) names the address ranges, matched on the
+//! connecting peer itself (never a forwarded address), from which the Brain may use this listener with the signed actor of the
+//! internal API instead of a device token, for TASK LISTS only: person = the actor's person, nothing wider (an administrator
+//! or `all` grant, a service flag or an impersonation do not widen it), no CardDAV, no calendar that is not a task list, no
+//! scheduling. See `docs/dev/eri-pim-tasks.md`.
+//!
 //! **What it never does.** No scheduling, no `calendar-*`, no `schedule-outbox`: nothing in this crate can send anything.
 
 pub mod auth;
@@ -39,7 +45,14 @@ pub struct DavConfig {
     pub max_photo: usize,
     /// the zone in which floating times and all-day dates are read (`ERI_PIM_TZ`)
     pub local_tz: chrono_tz::Tz,
+    /// ranges (matched on the direct peer) from which the Brain's signed actor is accepted for task lists; empty = off
+    pub actor_allow: Vec<Cidr>,
+    /// the verifier of that signed actor (its own replay memory); `None` = off
+    pub actor: Option<Arc<crate::actorauth::ActorAuth>>,
 }
+
+/// What the Brain's signed actor must say to be accepted here: nothing else is a task client.
+pub const TASKS_VIA: &str = "brain-tasks";
 
 impl Default for DavConfig {
     fn default() -> Self {
@@ -50,6 +63,8 @@ impl Default for DavConfig {
             max_card: 1 << 20,
             max_photo: 256 << 10,
             local_tz: chrono_tz::UTC,
+            actor_allow: vec![],
+            actor: None,
         }
     }
 }
@@ -161,7 +176,29 @@ fn too_many(secs: u64) -> Response {
 
 pub(crate) struct Who {
     pub(crate) person: String,
+    /// the device token's id; 0 for the Brain's signed actor
     pub(crate) token: i64,
+    /// the Brain's signed actor: task lists only, never invitations
+    pub(crate) brain: bool,
+}
+
+impl Who {
+    pub(crate) fn writer(&self) -> crate::sched::Writer {
+        if self.brain {
+            crate::sched::Writer::brain(&self.person)
+        } else {
+            crate::sched::Writer::device(&self.person, &self.token.to_string())
+        }
+    }
+
+    /// Who wrote it, for the change log.
+    pub(crate) fn origin(&self) -> String {
+        if self.brain {
+            format!("brain:{}", self.person)
+        } else {
+            format!("device:{}", self.token)
+        }
+    }
 }
 
 /// Check the credentials. The failure window is per SOURCE ADDRESS only: tokens are 256 random bits, so counting failures per user
@@ -169,9 +206,11 @@ pub(crate) struct Who {
 /// audit line (never a name).
 async fn authenticate(
     d: &Dav,
-    headers: &HeaderMap,
+    parts: &axum::http::request::Parts,
+    peer: std::net::IpAddr,
     ip: &str,
 ) -> Result<Who, (&'static str, Response)> {
+    let headers = &parts.headers;
     let ipk = format!("ip:{ip}");
     if d.limits.failures.blocked(&ipk) {
         return Err(("locked_out", too_many(d.limits.failures.span_secs())));
@@ -180,6 +219,9 @@ async fn authenticate(
         d.limits.failures.hit(&ipk);
         (reason, unauthorized())
     };
+    if headers.contains_key(eri_actorsig::H_ACTOR) || headers.contains_key(eri_actorsig::H_SIG) {
+        return brain_actor(d, parts, peer, &fail);
+    }
     let Some((user, pass)) = basic(headers) else {
         return Err(("no_credentials", unauthorized()));
     };
@@ -195,6 +237,7 @@ async fn authenticate(
             Ok(Who {
                 person: person.to_lowercase(),
                 token: id,
+                brain: false,
             })
         }
         Ok(_) => Err(fail("bad_token")),
@@ -203,6 +246,51 @@ async fn authenticate(
             resp(503, &[("content-length", "0")], Body::empty()),
         )),
     }
+}
+
+/// The Brain's signed actor. Accepted only from `actor_allow` (the direct peer, so a forwarded header cannot claim it), with a
+/// valid unreplayed signature over the method and the path as sent, `via` = [`TASKS_VIA`], and nothing that could widen the
+/// person: the actor acts as its own person and nobody else. A person with no PIM scope is refused here (a distinct 403, not an
+/// empty home that would read as "no tasks").
+fn brain_actor(
+    d: &Dav,
+    parts: &axum::http::request::Parts,
+    peer: std::net::IpAddr,
+    fail: &dyn Fn(&'static str) -> (&'static str, Response),
+) -> Result<Who, (&'static str, Response)> {
+    let (Some(a), false) = (d.cfg.actor.as_ref(), d.cfg.actor_allow.is_empty()) else {
+        return Err(("actor_off", unauthorized()));
+    };
+    if !d.cfg.actor_allow.iter().any(|c| c.contains(peer)) {
+        return Err(fail("actor_peer_not_allowed"));
+    }
+    let v = a.verify(parts.method.as_str(), parts.uri.path(), &parts.headers);
+    let who = match v.0 {
+        Ok(actor) => actor,
+        Err(why) => {
+            return Err(fail(if why == "replay" {
+                "actor_replay"
+            } else {
+                "actor_refused"
+            }));
+        }
+    };
+    if who.via != TASKS_VIA
+        || who.admin
+        || !who.impersonator.is_empty()
+        || who.scopes.iter().any(|s| s == "all")
+        || !who.can_use(&who.person)
+    {
+        return Err(fail("actor_not_tasks"));
+    }
+    if !d.limits.requests.hit(&format!("a:{}", who.person)) {
+        return Err(("rate_limited", too_many(60)));
+    }
+    Ok(Who {
+        person: who.person,
+        token: 0,
+        brain: true,
+    })
 }
 
 /// The audit line of a request that was refused before it reached a resource: a reason code and the status, nothing else.
@@ -295,7 +383,7 @@ async fn handle(
             Body::empty(),
         );
     }
-    let who = match authenticate(&d, &parts.headers, &ip.to_string()).await {
+    let who = match authenticate(&d, &parts, peer.ip(), &ip.to_string()).await {
         Ok(w) => w,
         Err((reason, r)) => return refused(reason, r),
     };
@@ -304,6 +392,44 @@ async fn handle(
         Ok(b) => b,
         Err(_) => return dav_error(413, "<C:max-resource-size/>"),
     };
+    if who.brain {
+        // the Brain's actor is a task client: no address books, no principals, no calendar that is not a task list
+        let ok = match &r {
+            Route::CalHome(_) => {
+                // a person who is not provisioned has no lists at all: say so, an empty home would read as "no tasks"
+                match d.store.calendars_for(&who.person).await {
+                    Ok(c) if c.iter().any(|c| c.owner == who.person) => true,
+                    Ok(_) => {
+                        return refused(
+                            "actor_person_not_provisioned",
+                            resp(
+                                403,
+                                &[
+                                    ("x-error-code", "pim.person_not_provisioned"),
+                                    ("content-length", "0"),
+                                ],
+                                Body::empty(),
+                            ),
+                        );
+                    }
+                    Err(_) => return db_error(),
+                }
+            }
+            Route::Cal(o, s) | Route::Obj(o, s, _) => {
+                parts.method.as_str() == "MKCALENDAR" || {
+                    matches!(d.store.calendar_at(&who.person, o, s).await,
+                        Ok(Some(c)) if c.is_tasks())
+                }
+            }
+            _ => false,
+        };
+        if !ok {
+            return refused(
+                "actor_not_a_task_list",
+                resp(403, &[("content-length", "0")], Body::empty()),
+            );
+        }
+    }
     let (label, out) = dispatch(&d, &who, &parts.method, &parts.headers, r, &bytes).await;
     eri_obs::tracing::info!(
         token = who.token,
@@ -1114,14 +1240,7 @@ async fn put_card(
     };
     match d
         .store
-        .put_card_dav(
-            b.id,
-            &b.owner,
-            href,
-            body,
-            &cond,
-            &format!("device:{}", who.token),
-        )
+        .put_card_dav(b.id, &b.owner, href, body, &cond, &who.origin())
         .await
     {
         Ok(PutOutcome::Created(e)) => {
@@ -1152,12 +1271,7 @@ async fn delete_card(d: &Dav, who: &Who, h: &HeaderMap, o: &str, s: &str, href: 
     };
     match d
         .store
-        .delete_card_dav(
-            b.id,
-            href,
-            hv(h, "if-match"),
-            &format!("device:{}", who.token),
-        )
+        .delete_card_dav(b.id, href, hv(h, "if-match"), &who.origin())
         .await
     {
         Ok(DeleteOutcome::Deleted) => {

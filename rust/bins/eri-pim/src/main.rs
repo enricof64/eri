@@ -56,6 +56,21 @@ async fn serve() -> Result<(), String> {
         .map_err(|_| "ERI_PIM_TZ is not a time zone name".to_string())?;
     let sched = eri_pim_server::sched::Sched::from_env(store.clone())?;
     let sched = std::sync::Arc::new(sched);
+    // the internal API has no unsigned path: with the flag on, no valid secret means no service. (Off, nothing is served but
+    // /health, so a throwaway secret stands in.)
+    let secret = eri_config::secret(&Env, "ERI_PIM_ACTOR_SECRET")
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    // the Brain's task client on the DAV listener: off unless ranges are named (and then the secret must be valid)
+    let actor_allow = auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_DAV_ACTOR_ALLOW"))?;
+    let dav_actor = if actor_allow.is_empty() {
+        None
+    } else {
+        Some(std::sync::Arc::new(actorauth::ActorAuth::new(
+            &secret,
+            actorauth::system_now(),
+        )?))
+    };
     let dav_state = Dav {
         sched: sched.clone(),
         store: store.clone(),
@@ -64,6 +79,8 @@ async fn serve() -> Result<(), String> {
             allow: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_DAV_ALLOW"))?,
             trusted_proxies: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_TRUSTED_PROXIES"))?,
             local_tz,
+            actor_allow,
+            actor: dav_actor,
             ..DavConfig::default()
         }),
         limits: std::sync::Arc::new(auth::Limits::new(
@@ -72,11 +89,6 @@ async fn serve() -> Result<(), String> {
         )),
         mirror: std::sync::Arc::new(MirrorShared::default()),
     };
-    // the internal API has no unsigned path: with the flag on, no valid secret means no service. (Off, nothing is served but
-    // /health, so a throwaway secret stands in.)
-    let secret = eri_config::secret(&Env, "ERI_PIM_ACTOR_SECRET")
-        .map_err(|e| e.to_string())?
-        .unwrap_or_default();
     let auth = match actorauth::ActorAuth::new(&secret, actorauth::system_now()) {
         Ok(a) => a,
         Err(e) if enabled => return Err(e),
