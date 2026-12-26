@@ -69,12 +69,17 @@ class RunnerOutput:
 
 
 class SandboxRunner(Protocol):
+    #: True only for the dedicated isolated profile (SPEC §1002.5). Without it triage never calls the runner.
+    isolated: bool
+
     async def reproduce(self, target: RepoTarget, wrapped_issue: str, *, timeout_s: int) -> RunnerOutput: ...
 
     async def plan_fix(self, target: RepoTarget, wrapped_issue: str, analysis: str, *, timeout_s: int) -> RunnerOutput: ...
 
 
 class UnavailableRunner:
+    isolated = False
+
     async def reproduce(self, target: RepoTarget, wrapped_issue: str, *, timeout_s: int) -> RunnerOutput:
         return RunnerOutput("unavailable")
 

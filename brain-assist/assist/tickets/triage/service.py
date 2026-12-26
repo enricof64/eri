@@ -193,13 +193,18 @@ async def process(job: Job, *, runner: Optional[runner_mod.SandboxRunner] = None
     wrapped = gate.wrap(issue.number, issue, ext)
     run = runner or runner_mod.get_runner()
     target = runner_mod.RepoTarget(job.owner, job.name, "", f"https://{job.host}/{job.owner}/{job.name}.git")
-    out = await _run(run, target, wrapped)
+    if config.repro_on() and getattr(run, "isolated", False) is True:
+        out = await _run(run, target, wrapped)
+    else:                                   # reproduction stage off, or no isolated profile: nothing is executed
+        out = runner_mod.RunnerOutput("unavailable")
     res: Optional[schema.Result] = None
     pre = False                                    # nothing ran: the reply is a request, not a claim about a run
     read_texts: List[str] = []
     plan = ""
     if out.status == "ok":
         res = schema.parse(out.raw)
+        if res is not None and res.verdict == "reproduced" and not (config.repro_on() and getattr(run, "isolated", False) is True):
+            res = None                      # a 'reproduced' verdict is impossible without the isolated profile
         read_texts = list(out.read_texts or [])
         if res is None:
             await _record(job, h, "skipped", "Automatic triage: the sandbox answered, but not in the expected shape. Nothing was sent.")

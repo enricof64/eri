@@ -45,3 +45,9 @@ def run_timeout_s() -> int:
 
 def queue_max() -> int:
     return min(_int("TICKETS_TRIAGE_QUEUE_MAX", 50), 500)
+
+
+def repro_on() -> bool:
+    """``TICKETS_TRIAGE_REPRO=on`` enables the reproduction stage; default OFF. Even on, it needs a runner that declares
+    the `isolated` profile (ADR 0016): the ordinary ERI Code sandbox must never execute a stranger's issue."""
+    return (os.getenv("TICKETS_TRIAGE_REPRO") or "").strip().lower() in ("on", "1", "true", "yes")

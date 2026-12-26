@@ -38,6 +38,8 @@ class Cm:
 
 
 class FakeRunner:
+    isolated = True
+
     def __init__(self, status="ok", raw=None, read=(), plan="a plan"):
         self.status, self.raw, self.read, self.plan, self.calls = status, raw, list(read), plan, []
 
@@ -71,6 +73,7 @@ class Server:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.delenv("TICKETS_TRIAGE", raising=False)
+    monkeypatch.setenv("TICKETS_TRIAGE_REPRO", "on")
     service.reset()
     yield
     service.reset()
@@ -98,6 +101,21 @@ def test_reproduced_in_auto_queues_one_pending_reply(monkeypatch):
     assert "fix will be worked on" in o["reply"]["body"] and "Saving a large file" in o["reply"]["body"]
     assert "a plan" in o["note"] and not o["suspicious"]
     assert [c[0] for c in rn.calls] == ["reproduce", "plan"]
+
+
+def test_reproduction_is_off_by_default_and_needs_an_isolated_runner(monkeypatch):
+    raw = {"verdict": "reproduced", "summary": "It fails."}
+    monkeypatch.delenv("TICKETS_TRIAGE_REPRO")
+    rn = FakeRunner(raw=raw)
+    srv = Server()
+    go(job("auto", issue=Issue(body="It crashes.")), rn, srv, monkeypatch)
+    assert rn.calls == [] and srv.outcomes[0]["reply"]["template"] == "precheck"      # classification only
+    monkeypatch.setenv("TICKETS_TRIAGE_REPRO", "on")
+    rn2 = FakeRunner(raw=raw)
+    rn2.isolated = False                                                               # the ordinary sandbox
+    srv2 = Server()
+    go(job("auto"), rn2, srv2, monkeypatch)
+    assert rn2.calls == [] and all(o["verdict"] != "reproduced" for o in srv2.outcomes)
 
 
 def test_draft_holds_the_reply(monkeypatch):

@@ -102,13 +102,21 @@ manipulated model cannot publish private material:
   routes, so no agent gains access to quarantined text.
 - **A cheap gate first.** An issue or comment that looks aimed at the assistant (the same heuristics as the abuse mailbox, plus
   a forged data delimiter) gets no sandbox run and no public reply: an internal note and a count for the owner.
-- **Sandbox only.** A reproduction must run in the ERI Code sandbox (internal network, egress through the gateway allowlist,
-  read-only root, no secrets, no write token) on a fresh clone of the default branch; never on the host, never with
-  `host_exec` or `host_write`, never in Full-auto, and with no Brain MCP token (a sandbox adapter has to prove that before it
-  is installed). The shipped runner reports `unavailable`: **no run happens today**, and the only public reply possible is a
-  `precheck` request that says nothing was run and lists the basics the report lacks. Only the repository's own test and
-  build commands are allowed (`pytest`, `cargo test`, `npm test`, `make` targets that exist, as plain invocations without
-  shell syntax). A tool that needs approval ends the run; the owner's phone is never asked for triage.
+- **Reproduction is off, and needs its own isolated profile.** `TICKETS_TRIAGE_REPRO` defaults to `off`, and a `reproduced`
+  verdict is impossible unless the installed runner declares the dedicated `isolated` profile. The ordinary ERI Code sandbox
+  must never execute a stranger's issue text. That profile does not exist yet; it must have: its own internal network per
+  run (or inter-container traffic off) with the host's input rules in place; no gateway tunnels (packages only through
+  read-only reverse routes with fixed upstreams, or an offline cache with no network for the run step); no MCP token at
+  all and no gateway token; one local model with a hard per-run call and token budget enforced at the egress; the repository
+  mounted read-only from a fresh clone at a pinned commit made by the runner, writes only in a throwaway tmpfs; no host-side
+  git or file reads of that tree afterwards (results only over the RPC pipe or a size-capped artefact directory read without
+  following links; the tree is deleted, never committed or pushed); an ephemeral `--rm` container with a new agent directory
+  per run, no session resume and no shared toolchain cache; caps (about 2 CPUs, 2-4 GB, 256 processes, 15-30 minutes, output
+  size, one run at a time); no host tools, no forge push, no board or secrets tools, mode fixed by the runner; the output
+  treated as untrusted and wrapped, with only the sanitised template fields ever posted; one kill switch, one audit record
+  per run, an alert on any denied connection; the image pinned by digest. Only the repository's own test and build commands
+  are allowed (`pytest`, `cargo test`, `npm test`, `make` targets that exist, plain invocations without shell syntax). With
+  reproduction off, triage only classifies: the injection check and `precheck` replies that say nothing was run.
 - **Model output is data.** The internal note and the reply copy are stored with `trust=external`, so they stay wrapped for
   every reader even after the owner approves the ticket.
 - **Only the named triggers.** A new external ticket, an edit of its title or body, a new external comment. Not a label or an
