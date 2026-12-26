@@ -77,7 +77,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, gateway, browse, forkgraph, forks, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
+from . import __version__, gateway, browse, forkgraph, forks, hostd, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .board import BoardError
 from .forges import ForgeError
@@ -101,11 +101,13 @@ def manager() -> Manager:
 @asynccontextmanager
 async def _lifespan(_app):
     m = manager()
+    hostd.warn_if_key_in_environment(log)
     try:
         n = m.load_all()
         if n:
             log.info("sessions loaded: %d", n)
         if settings().engine == "pi" and m.engine_factory == m._docker_engine:
+            await sandbox.unpause_labelled()      # left paused by a crash during a runner git call
             k = await sandbox.kill_labelled()
             if k:
                 log.warning("leftover sandboxes killed: %d", k)

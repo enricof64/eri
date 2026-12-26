@@ -86,7 +86,7 @@ pub fn router(app: Arc<App>) -> axum::Router {
                 )
             }),
         )
-        .route("/legal", get(legal))
+        .route("/legal", get(legal).post(legal_post))
         .route(
             "/assets/app.css",
             get(|| async { asset("text/css; charset=utf-8", CSS) }),
@@ -299,19 +299,36 @@ async fn home(headers: HeaderMap) -> Response {
     html(StatusCode::OK, page::home(lang(&headers)))
 }
 
-async fn legal(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+/// The legal page without a reference. A `?ref=` in the query is NOT read: the reference of the link being reported is the link's own
+/// capability id, and a query string is what access logs keep. The "Report" button on a link page posts it (`legal_post`).
+async fn legal(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
     html(
         StatusCode::OK,
-        page::legal(
-            lang(&headers),
-            &app.cfg.contact,
-            q.get("ref").map(String::as_str),
-        ),
+        page::legal(lang(&headers), &app.cfg.contact, None),
     )
+}
+
+/// The same page, named for one link: the reference arrives as the form field `ref` of a POST, so it never lands in a URL, a log line or
+/// a referrer. Read with a deadline and the same 4 KiB cap as the unlock form; anything that is not a canonical `producer/id` is ignored.
+async fn legal_post(State(app): State<Arc<App>>, headers: HeaderMap, body: Body) -> Response {
+    let body = match tokio::time::timeout(
+        std::time::Duration::from_secs(app.cfg.body_timeout_secs),
+        axum::body::to_bytes(body, 4096),
+    )
+    .await
+    {
+        Ok(Ok(b)) => b,
+        Ok(Err(_)) => return (StatusCode::PAYLOAD_TOO_LARGE, "too large").into_response(),
+        Err(_) => return (StatusCode::REQUEST_TIMEOUT, "timeout").into_response(),
+    };
+    let r = form_field(&body, "ref");
+    let mut resp = html(
+        StatusCode::OK,
+        page::legal(lang(&headers), &app.cfg.contact, r.as_deref()),
+    );
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
 }
 
 async fn share_page(
@@ -369,9 +386,14 @@ async fn share_page(
 }
 
 fn form_password(body: &[u8]) -> Option<String> {
+    form_field(body, "password")
+}
+
+/// One field of an `application/x-www-form-urlencoded` body, decoded.
+fn form_field(body: &[u8], name: &str) -> Option<String> {
     for kv in body.split(|b| *b == b'&') {
         let mut p = kv.splitn(2, |b| *b == b'=');
-        if p.next()? == b"password" {
+        if p.next()? == name.as_bytes() {
             let raw: Vec<u8> = p
                 .next()
                 .unwrap_or_default()

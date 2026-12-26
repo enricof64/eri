@@ -30,6 +30,7 @@ import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import datadir
+from ..speaker import speaker_name
 from ..tool_core import ServerTool, ToolContext, register, report
 from . import client
 from .client import TicketError
@@ -255,7 +256,7 @@ async def _handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
     area = _label(str(args.get("area") or ""))
     if area:
         labels.append("area:" + area)
-    body = (mask_personal(desc)[:BODY_MAX] + f"\n\n— Opened by the agent «{who}» through ERI "
+    body = (mask_personal(desc)[:BODY_MAX] + f"\n\n— Opened by the agent «{who}» through {speaker_name()} "
             f"({_channel(ctx)}), severity {sev}. Nothing was started on it.")
     payload = {"title": mask_personal(title), "body": body, "type": "bug", "priority": SEVERITY[sev],
                "labels": labels}

@@ -41,8 +41,60 @@ class RepositoryAndFakeTest {
 
     @Test fun signInProblemsAreNeverMaskedByOldData() = runTest {
         val r = repo(); r.spaces()
-        fake.failures.add(FilesError.Unauthorized())
+        fake.failures.add(FilesError.Unauthorized()); fake.failures.add(FilesError.Unauthorized()) // still refused after the silent retry
         assertIs<FilesError.Unauthorized>(assertIs<FilesLoad.Failed>(r.spaces()).error)
+    }
+
+    @Test fun aSingle401IsRetriedOnceSilently() = runTest {
+        val r = repo()
+        fake.failures.add(FilesError.Unauthorized())
+        val l = assertIs<FilesLoad.Ready<List<Space>>>(r.spaces())
+        assertEquals(3, l.data.size); assertNull(l.offline)
+        assertEquals(2, fake.callLog.count { it == "spaces" }, "one failed call, one retry")
+    }
+
+    @Test fun aSingle401ByTheFolderReadIsRetriedToo() = runTest {
+        val r = repo()
+        fake.failures.add(FilesError.Unauthorized())
+        assertIs<FilesLoad.Ready<Folder>>(r.folder("alice", null, ""))
+    }
+
+    @Test fun networkAndServerErrorsAreNotSignInErrorsAndAreNotRetried() = runTest {
+        for (e in listOf(FilesError.Unreachable(), FilesError.Timeout(), FilesError.Server(502), FilesError.Busy())) {
+            val r = FilesRepository(fake, "o-" + e.code, MemoryFilesCache(), now = { now })
+            fake.callLog.clear()
+            fake.failures.add(e)
+            val f = assertIs<FilesLoad.Failed>(r.spaces()).error
+            assertTrue(f !is FilesError.Unauthorized && f !is FilesError.Forbidden, e.code)
+            assertEquals(1, fake.callLog.count { it == "spaces" }, e.code)
+            assertTrue(f.i18nKey != "error.files.unauthorized")
+        }
+    }
+
+    @Test fun aRealForbiddenIsNotRetried() = runTest {
+        val r = repo(); fake.callLog.clear()
+        fake.failures.add(FilesError.Forbidden())
+        assertIs<FilesError.Forbidden>(assertIs<FilesLoad.Failed>(r.spaces()).error)
+        assertEquals(1, fake.callLog.count { it == "spaces" })
+    }
+
+    @Test fun cachedSpacesAreAvailableAtOnceWithoutTheNetwork() = runTest {
+        val r = repo()
+        assertNull(r.cachedSpaces())
+        r.spaces()
+        fake.callLog.clear()
+        assertEquals(3, r.cachedSpaces()?.size)
+        assertTrue(fake.callLog.isEmpty())
+        r.forget(); assertNull(r.cachedSpaces())
+        assertNull(repo("bob").cachedSpaces())
+    }
+
+    @Test fun httpStatusMappingKeepsSignInForTheRealCodesOnly() {
+        assertIs<FilesError.Unauthorized>(FilesError.fromHttp(401, null))
+        assertIs<FilesError.Forbidden>(FilesError.fromHttp(403, null))
+        assertIs<FilesError.Busy>(FilesError.fromHttp(503, null))
+        assertIs<FilesError.Server>(FilesError.fromHttp(502, null))
+        assertIs<FilesError.Timeout>(FilesError.fromHttp(504, null))
     }
 
     @Test fun oneProfilesCacheIsNotReadForAnother() = runTest {

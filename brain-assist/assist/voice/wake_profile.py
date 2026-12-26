@@ -211,10 +211,21 @@ def _etag(version: int) -> str:
     return f'"v{version}"'
 
 
+def _wake_name_marker(uid: str, wake: Optional[WakeWord]) -> Dict[str, Any]:
+    """`wakeName`: the name the assistant has NOW, the one the stored enrolment was recorded for, and whether they
+    differ (a rename leaves the enrolment behind: the person must record the new name again). Computed per response,
+    not stored, so it is right after a rename made anywhere; the version/ETag does not move with it."""
+    current = assistant_name_of(uid)
+    enrolled = wake.name if wake else None
+    return {"current": current, "enrolled": enrolled,
+            "stale": bool(enrolled) and enrolled.casefold() != current.casefold()}
+
+
 def _document(uid: str, speaker: Optional[sp.Profile], wake: Optional[WakeWord]) -> Dict[str, Any]:
     return {"version": sp.version(uid), "updatedAt": max(sp._updated(uid), _wake_updated(uid)),
             "speaker": json.loads(speaker.model_dump_json()) if speaker else None,
-            "wakeWord": json.loads(wake.model_dump_json()) if wake else None}
+            "wakeWord": json.loads(wake.model_dump_json()) if wake else None,
+            "wakeName": _wake_name_marker(uid, wake)}
 
 
 def _wake_updated(uid: str) -> int:
@@ -239,7 +250,7 @@ def _not_modified(request: Request, tag: str) -> bool:
 @router.get("/voice-profile")
 def get_voice_profile(request: Request, since: Optional[int] = Query(None, ge=0),
                       p: Principal = Depends(require_principal)):
-    uid = _owner(p)
+    uid = sp.device_owner(p)          # the document carries the voiceprint and the raw wake-word recordings
     ver = sp.version(uid)
     tag = _etag(ver)
     speaker, wake = sp.load(uid), load_wake(uid)
@@ -253,39 +264,54 @@ def get_voice_profile(request: Request, since: Optional[int] = Query(None, ge=0)
 
 @router.put("/voice-profile")
 async def put_voice_profile(request: Request, p: Principal = Depends(require_principal)):
-    uid = _owner(p)
-    raw = await request.body()
-    if len(raw) > MAX_BODY:
+    uid = sp.device_owner(p)
+    # the size is judged BEFORE the body is read: by the declared length, then while streaming
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BODY:
         raise ApiError(413, "voice_profile.too_large", "the profile is over 2 MiB")
+    chunks: List[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_BODY:
+            raise ApiError(413, "voice_profile.too_large", "the profile is over 2 MiB")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     try:
         body = PutBody.model_validate_json(raw or b"{}")
     except ValidationError as e:
         # field names only: never echo values (they are biometric)
         where = ",".join(sorted({".".join(str(x) for x in err["loc"][:2]) for err in e.errors()}))[:200]
         raise ApiError(422, "voice_profile.invalid", f"invalid body at {where}")
-    im = request.headers.get("if-match", "").strip()
-    if im and im != "*" and im != _etag(sp.version(uid)):
-        raise ApiError(412, "voice_profile.version", "the profile changed on another device: fetch it and retry")
     fields = body.model_fields_set
-    changed = False
-    if "speaker" in fields:
-        if body.speaker is None:
-            changed |= sp.remove(uid, count=False)
-        else:
-            sp._check(body.speaker)
-            merged = body.speaker if body.replaceSpeaker else sp.merge(sp.load(uid), body.speaker)
-            sp.save(uid, merged, count=False)
-            changed = True
-    if "wakeWord" in fields:
-        if body.wakeWord is None:
-            changed |= _remove_wake(uid)
-        else:
-            _save_wake(uid, _check_wake(body.wakeWord))
-            changed = True
-    if changed:
-        sp.bump(uid)
-    speaker, wake = sp.load(uid), load_wake(uid)
-    doc = _document(uid, speaker, wake)
+    with sp.WRITE_LOCK:        # check the version, write both halves and bump: one step, no other writer in between
+        ver = sp.version(uid)
+        im = request.headers.get("if-match", "").strip()
+        if not im and ver > 0:
+            # a profile already exists: a write must say which version it was made from (428), or a device
+            # that has not fetched yet would overwrite another's. `*` is an explicit «whatever is there».
+            raise ApiError(428, "voice_profile.if_match_required", "send If-Match with the version you fetched")
+        if im and im != "*" and im != _etag(ver):
+            raise ApiError(412, "voice_profile.version", "the profile changed on another device: fetch it and retry")
+        changed = False
+        if "speaker" in fields:
+            if body.speaker is None:
+                changed |= sp.remove(uid, count=False)
+            else:
+                sp._check(body.speaker)
+                merged = body.speaker if body.replaceSpeaker else sp.merge(sp.load(uid), body.speaker)
+                sp.save(uid, merged, count=False)
+                changed = True
+        if "wakeWord" in fields:
+            if body.wakeWord is None:
+                changed |= _remove_wake(uid)
+            else:
+                _save_wake(uid, _check_wake(body.wakeWord))
+                changed = True
+        if changed:
+            sp.bump(uid)
+        speaker, wake = sp.load(uid), load_wake(uid)
+        doc = _document(uid, speaker, wake)
     return JSONResponse(doc, headers={"ETag": _etag(doc["version"]), "Cache-Control": "no-store"})
 
 

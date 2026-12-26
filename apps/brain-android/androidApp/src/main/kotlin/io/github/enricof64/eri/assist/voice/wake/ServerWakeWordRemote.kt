@@ -30,7 +30,7 @@ class ServerWakeWordRemote(
     private suspend fun write(w: io.github.enricof64.eri.shared.net.WakeWordWire?, ifMatch: Long?): Long = try {
         a().putWakeWordHalf(w, ifMatch).version
     } catch (e: BrainApiException) {
-        if (e.status == 412) throw VersionConflict() else throw e
+        if (e.status == 412 || e.status == 428) throw VersionConflict() else throw e
     }
 
     override suspend fun spec(): WakeWordSpecWire? = a().wakeWordSpec()

@@ -89,7 +89,7 @@ class OfflinePackSyncTest {
         s.refresh()
         clock += PackMerge.FULL_EVERY_MS
         s.refresh()
-        assertEquals(listOf(null, null), fake.asked)
+        assertEquals(listOf<String?>(null, null), fake.asked)
     }
 
     @Test fun anotherPersonsPackIsNeverStored() = runTest {

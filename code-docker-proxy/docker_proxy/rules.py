@@ -12,6 +12,7 @@ checked against a real CLI through the proxy:
     GET|HEAD /_ping, GET /version                     handshake
     POST   /containers/create                         body validated (check_create)
     POST   /containers/{id}/start|attach|wait|kill    labelled containers only
+    POST   /containers/{id}/pause|unpause             labelled containers only
     POST   /containers/{id}/resize                    labelled only (CLI sends it with a TTY)
     GET    /containers/{id}/json|logs                 labelled only
     DELETE /containers/{id}                           labelled only
@@ -107,6 +108,8 @@ _CONTAINER_OPS = {
     ("POST", "/wait"): ("condition",),
     ("POST", "/kill"): ("signal",),
     ("POST", "/resize"): ("h", "w"),
+    ("POST", "/pause"): (),            # the runner freezes a sandbox while it reads its git state
+    ("POST", "/unpause"): (),
     ("GET", "/json"): ("size",),
     ("GET", "/logs"): ("stdout", "stderr", "follow", "tail", "timestamps", "since", "until"),
     ("DELETE", ""): ("force", "v"),
@@ -324,6 +327,10 @@ def check_bind(spec: Any, cfg: Config) -> None:
         raise Denied("bind destination cannot be /")
     if ".git" in [x.lower() for x in src.split("/")] and not readonly and not _is_git_admin(src):
         raise Denied(f"a repository's .git may only be mounted read-only: {src}")
+    # the destination counts too: a writable bind laid over a `.git` path inside the container would replace the
+    # repository's metadata there, whatever the source is called
+    if ".git" in [x.lower() for x in dst.split("/")] and not readonly and not _is_git_admin(dst):
+        raise Denied(f"a writable bind may not be placed on a .git path: {dst}")
 
 
 def check_security_opts(opts: Any) -> None:

@@ -187,7 +187,7 @@ def render_full(f: Dict[str, Any], title: str) -> str:
     if "agenda_lavoro" in f:
         if f["agenda_lavoro"] is None:
             block("💼 **Lavoro** (dal telefono)", [],
-                  "Non ricevuto dal telefono stamattina: apri l'app ERI o controlla "
+                  "Non ricevuto dal telefono stamattina: apri l'app ERI o controlla "  # speaker-name:allow (the app)
                   "Impostazioni → ERI Agenda.")
         else:
             block("💼 **Lavoro** (dal telefono)", f["agenda_lavoro"], "Nessun impegno.")

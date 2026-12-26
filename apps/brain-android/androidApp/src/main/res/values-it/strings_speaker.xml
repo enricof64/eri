@@ -2,7 +2,7 @@
 <resources>
     <!-- Voice recognition (docs/design/2026-12-08-voice-in-noise.md): settings card and enrollment. -->
     <string name="speaker_title">Riconoscimento della mia voce</string>
-    <string name="speaker_intro">Sperimentale. In un posto rumoroso ERI distingue la tua voce dalle altre: non resta in ascolto delle voci intorno e non si ferma quando parlano altri. L\'impronta (solo numeri, mai audio) è solo tua: è tenuta sul tuo server ERI e condivisa con i tuoi dispositivi.</string>
+    <string name="speaker_intro">Sperimentale. In un posto rumoroso %1$s distingue la tua voce dalle altre: non resta in ascolto delle voci intorno e non si ferma quando parlano altri. L\'impronta (solo numeri, mai audio) è solo tua: è tenuta sul tuo server e condivisa con i tuoi dispositivi.</string>
     <string name="speaker_use">Usa il riconoscimento della voce</string>
     <string name="speaker_use_on">Acceso quando parli con %1$s (pillola e conversazione continua).</string>
     <string name="speaker_use_off">Prima scarica il modello e registra la tua voce.</string>
@@ -27,13 +27,13 @@
     <string name="speaker_strict_note">Rigorosa ignora più voci altrui, ma può non riconoscerti quando parli molto piano o lontano.</string>
     <string name="speaker_delete_all">Cancella la mia impronta vocale ovunque</string>
     <string name="speaker_test_title">Registra sessione di test</string>
-    <string name="speaker_test_note">Per misurare: mentre è acceso, ogni conversazione con ERI viene registrata (audio del microfono e registro dei tempi), salvata in Download/%1$s e inviata anche al tuo server ERI quando smetti (la vedi solo tu, non entra mai nella tua memoria né nella ricerca, viene cancellata dopo 30 giorni). L\'audio contiene anche le voci di chi ti sta intorno. Spegnilo quando hai finito.</string>
+    <string name="speaker_test_note">Per misurare: mentre è acceso, ogni conversazione con %1$s viene registrata (audio del microfono e registro dei tempi), salvata in Download/%2$s e inviata anche al tuo server quando smetti (la vedi solo tu, non entra mai nella tua memoria né nella ricerca, viene cancellata dopo 30 giorni). L\'audio contiene anche le voci di chi ti sta intorno. Spegnilo quando hai finito.</string>
     <string name="speaker_consent_title">La tua impronta vocale</string>
-    <string name="speaker_consent_body">ERI calcolerà un\'impronta della tua voce: una serie di numeri, non una registrazione (l\'audio non viene salvato). È un dato biometrico: è conservata cifrata sul tuo server ERI e condivisa con i tuoi dispositivi, così la registri una volta sola. Non va a nessun altro e nessun altro utente (nemmeno un amministratore) può leggerla o cancellarla. La usa solo per capire se a parlare sei tu. Puoi cancellarla ovunque in qualsiasi momento da qui. Acconsenti?</string>
+    <string name="speaker_consent_body">%1$s calcolerà un\'impronta della tua voce: una serie di numeri, non una registrazione (l\'audio non viene salvato). È un dato biometrico: è conservata cifrata sul tuo server e condivisa con i tuoi dispositivi, così la registri una volta sola. Non va a nessun altro e nessun altro utente (nemmeno un amministratore) può leggerla o cancellarla. La usa solo per capire se a parlare sei tu. Puoi cancellarla ovunque in qualsiasi momento da qui. Acconsenti?</string>
     <string name="speaker_consent_ok">Acconsento</string>
     <string name="speaker_cancel">Annulla</string>
     <string name="speaker_delete_title">Cancellare la tua impronta vocale?</string>
-    <string name="speaker_delete_body">Si cancellano tutte le registrazioni (tutte le lingue) su questo telefono, sul tuo server ERI e sugli altri dispositivi, e il riconoscimento si spegne.</string>
+    <string name="speaker_delete_body">Si cancellano tutte le registrazioni (tutte le lingue) su questo telefono, sul tuo server e sugli altri dispositivi, e il riconoscimento si spegne.</string>
     <string name="speaker_delete_ok">Cancella</string>
     <string name="speaker_which_language">In che lingua?</string>
     <string name="speaker_which_language_body">Scegli la lingua in cui parli con %1$s. Puoi aggiungerne altre dopo.</string>

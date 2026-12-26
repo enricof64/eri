@@ -54,8 +54,8 @@ def _enrol(client, who):
     return secret
 
 
-def _confirm(client, who, secret):
-    r = client.post("/v1/auth/2fa/enrol/confirm", headers=who, json={"code": core.totp(secret, time.time())})
+def _confirm(client, who, secret, now=None):
+    r = client.post("/v1/auth/2fa/enrol/confirm", headers=who, json={"code": core.totp(secret, time.time() if now is None else now)})
     assert r.status_code == 200, r.text
     return r.json()["recovery_codes"]
 
@@ -89,11 +89,15 @@ def test_enrolment_needs_a_key(client, monkeypatch):
     assert r.status_code == 503 and r.headers["X-Error-Code"] == "2fa.no_key"
 
 
-def test_verify_replay_recovery_and_lockout(client, mem):
+def test_verify_replay_recovery_and_lockout(client, mem, monkeypatch):
+    # A fixed clock, in the middle of a 30 s step: with the wall clock, a step boundary between the confirmation and the "replay"
+    # made the second code a NEW counter (accepted, 200 instead of 403) - a flake of about one run in a few hundred.
+    now = float(1_790_000_000 - 1_790_000_000 % core.STEP + core.STEP // 2)
+    monkeypatch.setattr(S, "_now", lambda: now)
     secret = _enrol(client, BOB)
-    codes = _confirm(client, BOB, secret)
+    codes = _confirm(client, BOB, secret, now)
     # the confirming code was used: the same code again is a replay
-    r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": core.totp(secret, time.time())})
+    r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": core.totp(secret, now)})
     assert r.status_code == 403
     r = client.post("/v1/auth/2fa/verify", headers=BOB, json={"code": codes[0]})
     assert r.status_code == 200 and r.json()["valid_for_s"] == 300
@@ -144,7 +148,8 @@ def test_grace_period_allows_but_does_not_lock(client):
     assert client.post("/v1/mcp-tokens/", headers=BOB, json={"name": "in-grace"}).status_code == 200
 
 
-def test_idp_strong_amr_header_satisfies_without_asking(client):
+def test_idp_strong_amr_header_satisfies_without_asking(client, monkeypatch):
+    monkeypatch.setenv("ERI_TRUST_AUTH_TIME_HEADER", "1")
     _policy_on(client)
     h = {**BOB, "X-Forwarded-Amr": "pwd,hwk", "X-Forwarded-Auth-Time": str(int(time.time()))}
     assert client.post("/v1/mcp-tokens/", headers=h, json={"name": "idp-ok"}).status_code == 200
@@ -238,3 +243,10 @@ def test_host_breakglass_disables_and_audits(client, mem, capsys):
     assert admin_cli._run(["2fa-disable", "bob"]) == 0                      # idempotent
     assert admin_cli._run(["nope"]) == 2
     assert any("brain_admin_audit" in " ".join(s.split()) for s, _p in FAKE_DB.executed)
+
+
+def test_idp_headers_are_not_believed_by_default(client, monkeypatch):
+    monkeypatch.delenv("ERI_TRUST_AUTH_TIME_HEADER", raising=False)
+    _policy_on(client)
+    h = {**BOB, "X-Forwarded-Amr": "pwd,hwk", "X-Forwarded-Auth-Time": str(int(time.time()))}
+    assert client.post("/v1/mcp-tokens/", headers=h, json={"name": "idp-forged"}).status_code == 403

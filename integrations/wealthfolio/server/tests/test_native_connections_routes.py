@@ -151,3 +151,23 @@ def test_the_routes_are_off_with_the_view_flag_and_hidden_from_the_agent_documen
     monkeypatch.delenv("FINANCE_VIEW_ENABLED")
     assert c.get(P, headers=CAROL).status_code == 404
     assert c.post(P + "/remove", headers=CAROL, json={"ref": "0" * 12}).status_code == 404
+
+
+def test_renew_is_not_offered_for_a_one_session_bank_or_a_connection_another_feed_reads(w):
+    c, st, state = w
+    d = c.get(P, headers=CAROL).json()
+    ex = by_bank(d)["Example Bank"]
+    assert ex["renew"]["can"] in (True, False)
+    run(state.call_ledger.save_policy("sess-1", ConnectionPolicy(external_consumer=True)))
+    ex = by_bank(c.get(P, headers=CAROL).json())["Example Bank"]
+    assert ex["renew"]["can"] is False and ex["renew"]["code"] == "external_consumer"
+    run(state.call_ledger.save_policy("sess-1", ConnectionPolicy()))
+    ex = by_bank(c.get(P, headers=CAROL).json())["Example Bank"]
+    assert ex["renew"] == {"can": True, "code": "", "message": ""}
+    conn = next(x for x in run(st.connections("carol")) if x.id == "sess-1")
+    run(state.call_ledger.set_one_session(conn.provider, conn.institution_id, True))
+    ex = by_bank(c.get(P, headers=CAROL).json())["Example Bank"]
+    assert ex["renew"]["can"] is False and ex["renew"]["code"] == "new_consent_blocked"
+    state.call_ledger = None
+    ex = by_bank(c.get(P, headers=CAROL).json())["Example Bank"]
+    assert ex["renew"]["can"] is False and ex["renew"]["code"] == "ledger_unavailable"

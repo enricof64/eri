@@ -211,3 +211,42 @@ def test_assist_without_partials_sends_only_the_final(client, fake, fast):
     with ws:
         tr = _voice_turn(ws, hello, fake)
     assert [t["final"] for t in tr] == [True]
+
+
+# ── dictation socket: caps, rate limit, idle timeout ───────────────────────
+def test_dictation_ws_caps_open_sockets_per_person(client, fake, fast, monkeypatch):
+    monkeypatch.setenv("DICTATION_MAX_PER_USER", "1")
+    h = _tok(fake)
+    with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as first:
+        first.send_text(json.dumps({"type": "hello"}))
+        assert json.loads(first.receive_text())["type"] == "ready"
+        with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as second:
+            second.send_text(json.dumps({"type": "hello"}))
+            assert json.loads(second.receive_text())["code"] == "ws.too_many_connections"
+    # the slot is free again once the first one is gone
+    with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as again:
+        again.send_text(json.dumps({"type": "hello"}))
+        assert json.loads(again.receive_text())["type"] == "ready"
+
+
+def test_dictation_ws_is_rate_limited_per_person(client, fake, fast, monkeypatch):
+    from assist import ratelimit
+    monkeypatch.setenv("ASSIST_RATE_VOICE", "1")
+    ratelimit.reset()
+    h = _tok(fake)
+    with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as ws:
+        ws.send_text(json.dumps({"type": "hello"}))
+        assert json.loads(ws.receive_text())["type"] == "ready"
+    with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as ws:
+        ws.send_text(json.dumps({"type": "hello"}))
+        assert json.loads(ws.receive_text())["code"] == "rate.limited"
+    ratelimit.reset()
+
+
+def test_dictation_ws_closes_when_nothing_arrives(client, fake, fast, monkeypatch):
+    monkeypatch.setenv("DICTATION_IDLE_S", "0.2")
+    h = _tok(fake)
+    with client.websocket_connect("/v1/app/transcribe/ws", headers=h) as ws:
+        ws.send_text(json.dumps({"type": "hello"}))
+        assert json.loads(ws.receive_text())["type"] == "ready"
+        assert json.loads(ws.receive_text())["code"] == "ws.idle"

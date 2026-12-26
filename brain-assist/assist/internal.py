@@ -221,6 +221,16 @@ def _err(status: int, msg: str, **extra) -> JSONResponse:
     return JSONResponse({"error": msg, **extra}, status_code=status)
 
 
+# A title a script hard-coded with the bare platform name (or left blank) is no title: the notification then
+# carries the receiver's own assistant name, so a rename shows in scripts nobody edits (host cron, n8n, diun).
+_UNSET_TITLES = {"", "eri"}
+
+
+def _title_or_speaker(raw: Any, person: str) -> str:
+    t = " ".join(str(raw or "").split())
+    return t[:120] if t.casefold() not in _UNSET_TITLES else speaker_name(person)
+
+
 @router.post("/push/{route}")
 async def push_compat(route: str, request: Request):
     cfg = routes().get(route)
@@ -289,7 +299,7 @@ async def push_compat(route: str, request: Request):
     category = payload.get("category") if payload.get("category") in notify.CATEGORIES \
         and payload.get("category") != "approval" else cfg.get("category", "job")
     res = await notify.notify(cfg["user"], {
-        "title": str(payload.get("title") or title or cfg.get("title") or speaker_name(cfg["user"]))[:120],
+        "title": _title_or_speaker(payload.get("title") or title or cfg.get("title"), cfg["user"]),
         "body": message, "deep_link": payload.get("deep_link") or cfg.get("deep_link"),
         "priority_hint": payload.get("priority_hint") or payload.get("priority") or cfg.get("priority_hint")},
         channel=cfg.get("channel"), category=category, source=f"push:{route}")
@@ -305,6 +315,81 @@ async def push_compat(route: str, request: Request):
             _SEEN.pop(ckey, None)
         return JSONResponse(out, status_code=502)
     return JSONResponse(out)
+
+
+# ── POST /v1/internal/share-events ──────────────────────────────────────────
+# ERI Files tells the owner of a public link that somebody reported it (it is then on hold) or extended it
+# (`ERI_FILES_SHARE_NOTIFY_URL`). Same signing as the push routes: `X-Hub-Signature-256` over the raw body, keyed by the
+# route secret `PUSH_ROUTE_SECRET_SHARE_EVENTS` (or `share-events` in PUSH_ROUTE_SECRETS_FILE). Files signs with its
+# `ERI_FILES_SHARE_NOTIFY_TOKEN` (the same value) and also sends it as a bearer, which this route accepts too. The push is
+# low priority and carries no link, id or password: the title of the link and one sentence.
+SHARE_EVENT_ROUTE = "share-events"
+_SHARE_KINDS = ("share_reported", "share_extended")
+_PERSON_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _plain(raw: Any, n: int) -> str:
+    """Text from another service, made safe for a notification: no control or bidi characters, one line, bounded."""
+    t = "".join(c for c in str(raw or "") if c.isprintable() and c not in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+    return " ".join(t.split())[:n]
+
+
+def _share_event_text(ev: Dict[str, Any]) -> Optional[str]:
+    title = _plain(ev.get("title"), 80) or "a link"
+    if ev.get("kind") == "share_reported":
+        return (f"Your public link «{title}» was reported by somebody who has it, so it is on hold: nobody can open it. "  # speaker-name:allow
+                "Open ERI Files to release it or revoke it.")
+    if ev.get("kind") == "share_extended":
+        by = _plain(ev.get("by"), 40) or "somebody"
+        try:
+            until = time.strftime("%Y-%m-%d", time.gmtime(int(ev.get("expires"))))
+        except (TypeError, ValueError, OverflowError, OSError):
+            until = ""
+        return f"{by} extended your public link «{title}»" + (f" until {until}." if until else ".")
+    return None
+
+
+@router.post("/share-events")
+async def share_events(request: Request):
+    secret = route_secret(SHARE_EVENT_ROUTE)
+    if not secret:
+        log.error("share-events route has no secret: request refused")
+        return _err(403, "Route is missing a secret")
+    if (request.headers.get("content-length") or "0").isdigit() and int(request.headers.get("content-length") or 0) > MAX_BODY:
+        return _err(413, "Payload too large")
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        return _err(413, "Payload too large")
+    bearer = (request.headers.get("authorization") or "")
+    bearer = bearer[7:].strip() if bearer[:7].lower() == "bearer " else ""
+    if not (valid_signature(secret, raw, request.headers.get("x-hub-signature-256", ""))
+            or (bearer and hmac.compare_digest(bearer.encode(), secret.encode()))):
+        log.warning("invalid credentials for the share-events route")
+        return _err(401, "Invalid signature")
+    if not _rate_ok(SHARE_EVENT_ROUTE, time.time()):
+        return _err(429, "Rate limit exceeded")
+    try:
+        ev = json.loads(raw)
+    except ValueError:
+        return _err(400, "Cannot parse body")
+    if not isinstance(ev, dict) or ev.get("kind") not in _SHARE_KINDS:
+        return _err(422, "Unknown event")
+    person = str(ev.get("to") or "").strip().lower()
+    if not _PERSON_RE.match(person):
+        return _err(422, "Missing or invalid 'to'")
+    message = _share_event_text(ev)
+    if not message:
+        return _err(422, "Unknown event")
+    # the same event twice within an hour (a retry) arrives once
+    key = f"{SHARE_EVENT_ROUTE}:" + hashlib.sha256(raw).hexdigest()[:24]
+    if _dup(key, time.time()):
+        return JSONResponse({"status": "duplicate"})
+    res = await notify.notify(person, {"title": "ERI Files", "body": message, "priority_hint": "low"},  # speaker-name:allow
+                              category="job", source=f"push:{SHARE_EVENT_ROUTE}")
+    if not res.delivered:
+        _SEEN.pop(key, None)                    # a retry must be able to go through
+        return JSONResponse({"status": "error", "delivered": 0}, status_code=502)
+    return JSONResponse({"status": "delivered", "delivered": res.delivered_count})
 
 
 # ── POST /v1/internal/notify ────────────────────────────────────────────────
@@ -328,7 +413,7 @@ async def notify_person(request: Request):
     link = str(body.get("deep_link") or "")
     if link and not link.startswith("/"):
         link = ""                                   # relative dashboard links only
-    res = await notify.notify(uid, {"title": str(body.get("title") or speaker_name(uid))[:120], "body": text[:1000],
+    res = await notify.notify(uid, {"title": _title_or_speaker(body.get("title"), uid), "body": text[:1000],
                                     "deep_link": link or None}, category="alert", source="internal:notify")
     out = {"status": "delivered" if res.delivered else "undelivered", "delivered": res.delivered_count}
     return JSONResponse(out, status_code=200 if res.delivered else 502)

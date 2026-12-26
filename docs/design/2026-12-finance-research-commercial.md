@@ -1,7 +1,7 @@
 # Finance research: what commercial wealth and budget apps do (2026-12-12)
 
 Status: research only, no code, no service changed. Companion of `2026-12-finance-evolution.md` (the
-household cockpit design, PR #1183). Scope: patterns, charts and functions of commercial web and mobile
+household cockpit design, old PR 1183). Scope: patterns, charts and functions of commercial web and mobile
 finance services, with a lean on France and Italy, to feed the two ERI Finance modes (the **wrapper** on top
 of Wealthfolio and the **native** mode). Patterns and functions only: no brand, text, logo or asset is copied.
 

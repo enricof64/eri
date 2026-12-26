@@ -68,7 +68,7 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
     for conn in _ap._viewers(r):
         try:
             await conn.send({"type": "approval_update", "conversation_id": r.get("conversation_id"),
-                             "approval": {**_ap.card(r, getattr(conn, "p", None)), "outcome_title": title,
+                             "approval": {**_ap.card(r, getattr(conn, "p", None), car=_ap.conn_is_car(conn)), "outcome_title": title,
                                           "summary": summary}})
             shown = True
         except Exception:  # noqa: BLE001
@@ -205,7 +205,7 @@ async def sweep(now: Optional[float] = None) -> int:
                 for conn in _ap._viewers(r):
                     try:
                         await conn.send({"type": "approval_update", "conversation_id": r.get("conversation_id"),
-                                         "approval": _ap.card(r, getattr(conn, "p", None))})
+                                         "approval": _ap.card(r, getattr(conn, "p", None), car=_ap.conn_is_car(conn))})
                     except Exception:  # noqa: BLE001
                         continue
             continue

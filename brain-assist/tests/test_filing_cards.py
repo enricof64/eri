@@ -312,6 +312,25 @@ def test_the_watcher_files_only_settled_documents_from_the_inbox(world):
     assert [c["payload"]["name"] for c in st.list("alice", ("open",))] == ["Gas bill January.pdf"]
 
 
+def test_a_file_that_sits_in_a_nobrain_place_carries_the_flag_into_the_decision(world):
+    ff, st = world
+    out = gas(ff, "Gas bill March.pdf")
+    inside = gas(ff, "Gas bill April.pdf")
+    ff.items["houses"][inside.uid]["nobrain"] = True           # what ERI Files says about a file under a `.nobrain` folder
+    for it in (out, inside):
+        ff.items["houses"][it.uid]["mtime"] = NOW - 3600
+    # the item as Files describes it, through the same helper every caller uses
+    full = run(ff.item("houses", inside.uid))
+    assert SRC.item_from_files(full, "houses", full.get("doc") or {}).nobrain_from is True
+    assert SRC.item_from_files({"name": "x"}, "houses").nobrain_from is False, "an older server says nothing: not marked"
+    assert SRC.item_from_files({"nobrain": True}, "houses", nobrain=False).nobrain_from is False, "an explicit answer wins"
+    res = run(W.scan(ff, ctx_of(ff, st), st, now=NOW))
+    assert res.cards == 2
+    by = {c["payload"]["name"]: c for c in st.list("alice", ("open",))}
+    assert "nobrain_exit" in by["Gas bill April.pdf"]["must_ask"], "leaving a `.nobrain` place is always the person's decision"
+    assert "nobrain_exit" not in by["Gas bill March.pdf"]["must_ask"]
+
+
 def test_more_than_the_burst_is_an_import_not_a_flow_of_documents(world, monkeypatch):
     ff, st = world
     monkeypatch.setattr(W, "BURST", 5)
@@ -350,6 +369,7 @@ def test_the_routes_need_the_cards_own_nonce_and_the_persons_own_client(client, 
     assert client.get("/v1/filing/cards", headers=AG).status_code == 403
     url = f"/v1/filing/cards/{card['id']}/approve"
     assert client.post(url, json={"nonce": "wrong"}, headers=A).status_code == 403
+    assert client.post(url, json={"nonce": "n\u00f6nce-\u2713"}, headers=A).status_code == 403    # non-ASCII is a refusal, not a 500
     assert client.post(url, json={"nonce": card["nonce"]}, headers=B).status_code == 404
     assert client.post(url, json={"nonce": card["nonce"]}, headers=AG).status_code == 403
     assert client.post(f"/v1/filing/cards/{card['id']}/delete", json={"nonce": card["nonce"]}, headers=A).status_code == 422

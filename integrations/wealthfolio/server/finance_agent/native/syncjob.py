@@ -357,6 +357,7 @@ def classify(rep, conn_after: Optional[Connection], blocked: bool = False) -> Tu
     if rep.errors:
         text = " ".join(rep.errors).lower()
         for needle, code in (("call ledger unavailable", "ledger_unavailable"), ("not configured", "provider_unconfigured"),
+                             ("provider_unconfigured", "provider_unconfigured"),
                              ("raw ledger", "raw_ledger")):
             if needle in text:
                 return code, code

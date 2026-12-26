@@ -22,6 +22,7 @@ import hashlib
 from datetime import datetime
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from brain_core.auth import token_policy as _policy
 from brain_core.scopes import ownership as _own
 from brain_core.scopes import spaces as _sp
 
@@ -51,7 +52,7 @@ def _ladder(touch: bool, idle: bool) -> Sequence[str]:
     columns. `touch=True` also stamps last_used_at (eri-brain-api, the table's owner); the readers that are not the owner
     (eri-rag-api) only SELECT. The 0037 touch rung also stamps `first_used_at` and returns, as a 7th column, whether this
     was the first use (the service sends the owner one notification); the verdict ignores columns it does not know."""
-    live = _LIVE_IDLE if idle else _LIVE
+    live = (_LIVE_IDLE + _policy.sql_fragment()) if idle else _LIVE      # strict policy (default off) adds nothing
     if touch:
         # one atomic statement: first_used_at and last_used_at both get this statement's now() on the first use only
         top = (
@@ -163,6 +164,8 @@ def verdict(row: Optional[Sequence[Any]], reg: Mapping[str, Any], *, spaces_enab
         return {"valid": True, "name": name, "user_scope": one[0], "allowed_scopes": one,
                 "writable_scopes": one, "primary": one[0], "person": one[0], **ub_caps}
     if scope == SCOPE_ALL:
+        if _policy.strict() and _policy.owner_problem(str(name or ""), scope, str(_col(row, 3) or ""), reg):
+            return invalid()        # TOKEN_POLICY_STRICT: an `all` token needs an active owner (docs/operate/token-policy.md)
         # the installation's service / owner credential: its person is the registry primary
         return {"valid": True, "name": name, "user_scope": scope, "allowed_scopes": ["all"],
                 "primary": str(reg.get("primary") or "") or default_primary, **ub_caps}

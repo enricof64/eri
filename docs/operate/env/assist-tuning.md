@@ -85,6 +85,7 @@ The camera tool can take a short burst of frames to see what is happening. The v
 | Variable | Default | What it does |
 |---|---|---|
 | `STT_MIN_SPEECH_MS` | `250` | Milliseconds of detected voice below which a voice turn is treated as empty (stops the speech model inventing a "thank you" from a bump or noise). `0` turns the voice check off. |
+| `NEWS_SPOKEN_AUDIO` | unset: off | `1`, `true`, `yes` or `on`: an ERI News edition with a spoken script (setting `edition.spoken_script`) can be played as audio, rendered on request by the instance's TTS voice at `GET /v1/news/spoken/{message_id}`. Nothing is stored. |
 | `LOG_STT_TEXT` | unset: off | `1`, `true`, `yes` or `on` writes what people said into the log, for tuning the hallucination filter. Off by default because it is personal text: the log then only shows the length. Never in a temporary chat. |
 | `STT_MODEL_OVERRIDE` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Test only: read by `brain-assist/scripts/stt-noise-bench/evalstt.py` to choose the Whisper model it benchmarks. The service itself uses `STT_DIRECT_MODEL`. |
 
@@ -123,8 +124,9 @@ The renderer is only given the card's sandboxed page, which cannot load anything
 | `MAIL_READ_PAGE_CHARS` | `8000` | Characters of a message body one `mail_read` call returns, clamped to 1000-30000 (anything unreadable gives 8000). A longer message is read in pages with `offset`. Also editable in Settings, Mail. |
 | `OPS_SSH_BIN` | unset: `ssh` from the `PATH` | Path of the ssh client used by the operations tool. The tool counts as configured only if this binary exists and the key and target are set. Mostly for tests. |
 | `NEVER_REPLY` | unset: none | Read as `MAIL_AUTOREPLY_NEVER_REPLY` (the prefix of the former product name is still read as a fallback). Comma-separated full addresses the mail auto-reply never answers; entries without an `@` are ignored. Addresses are matched lowercased. See [mail profiles](../mail-profiles.md). |
+| `ALIASES` | unset: none | Read as `MAIL_AUTOREPLY_ALIASES`. Comma-separated extra addresses of the assistant mailbox (server-side aliases of the same inbox). A reply is sent FROM the address the person wrote to when it is the primary or a listed alias (matched on Delivered-To, X-Original-To, To, Cc), otherwise from the primary; mail from these addresses is treated as our own (never answered). Invalid entries are ignored. |
 
-The real environment name of `NEVER_REPLY` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
+The real environment name of `NEVER_REPLY` and `ALIASES` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
 
 ## Evaluation scripts
 
@@ -155,3 +157,9 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_REPLIES` | unset (off) | `1` switches on smart replies (2-3 one-line suggestions per message; suggestions with an invented figure are dropped). |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
 | `MAIL_AI_BENCH_LIVE` | unset | Test only: `1` lets `brain-assist/scripts/mail_ai_bench/bench.py --live` run against the live model (a deliberate act, only when inference is idle). |
+| `CALLS_MAX_BYTES` | `157286400` (150 MB) | Largest call recording accepted; the upload is also refused by size before the form is read. |
+| `CALLS_MAX_DURATION_S` | `10800` (3 h) | Longest call recording that is decoded: checked on the declared duration and while decoding (a small file of low-bitrate audio can last for days). |
+| `DICTATION_IDLE_S` | `60` | Seconds the dictation socket waits for the next audio frame or message before it closes with `ws.idle`. |
+| `DICTATION_MAX_PER_USER` | `6` | Open dictation sockets per person. |
+| `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
+| `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |

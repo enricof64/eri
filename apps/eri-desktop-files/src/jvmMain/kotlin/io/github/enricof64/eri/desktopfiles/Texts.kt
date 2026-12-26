@@ -46,8 +46,8 @@ class MacTexts(
             "A plain http:// address is only allowed for this Mac itself. Use an https:// address, so the token does not cross the network in the clear.",
             PresetTexts(
                 "Use my Downloads folder", "Use my Desktop",
-                "Your downloads are copied to ERI Files, one way: this Mac keeps its own files, nothing comes back from other devices, and deleting one here never deletes the copy on the server.",
-                "Your Desktop is copied to ERI Files, one way: nothing comes back and nothing is ever deleted on this Mac.",
+                "Your downloads are copied to ERI Files, one way: this Mac keeps its own files and nothing comes back from other devices. Deleting a download here deletes its copy on the server too (it stays in the server's trash for 30 days).",
+                "Your Desktop is copied to ERI Files, one way: nothing comes back, and nothing on this Mac is ever deleted because of the server. Deleting a file here deletes its copy on the server too (it stays in the server's trash for 30 days).",
                 "Set up", "Files already in the folder",
                 "They are uploaded the first time. A folder with many files takes a while, and the assistant sorts them slowly on purpose.",
                 "Goes to", "Setting up", "Done: the folder is kept in step now.", "This folder is already set up.",
@@ -95,8 +95,8 @@ class MacTexts(
             "Un indirizzo http:// semplice è ammesso solo per questo Mac. Usa un indirizzo https://, così il token non viaggia in chiaro sulla rete.",
             PresetTexts(
                 "Usa la mia cartella Download", "Usa la mia Scrivania",
-                "I tuoi download vengono copiati su ERI Files, in un solo senso: questo Mac tiene i suoi file, nulla arriva dagli altri dispositivi, e cancellarne uno qui non cancella la copia sul server.",
-                "La Scrivania viene copiata su ERI Files, in un solo senso: niente torna indietro e su questo Mac non si cancella mai nulla.",
+                "I tuoi download vengono copiati su ERI Files, in un solo senso: questo Mac tiene i suoi file e nulla arriva dagli altri dispositivi. Cancellare un download qui cancella anche la copia sul server (resta nel cestino del server per 30 giorni).",
+                "La Scrivania viene copiata su ERI Files, in un solo senso: niente torna indietro, e su questo Mac non si cancella mai nulla a causa del server. Cancellare un file qui cancella anche la copia sul server (resta nel cestino del server per 30 giorni).",
                 "Attiva", "File già nella cartella",
                 "Vengono caricati la prima volta. Una cartella con molti file richiede tempo, e l'assistente li smista piano apposta.",
                 "Va in", "Configurazione in corso", "Fatto: la cartella ora resta allineata.", "Questa cartella è già configurata.",

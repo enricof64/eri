@@ -17,7 +17,8 @@ person and fetched by every device of that person.
 
 * Biometric data. Belongs to ONE authenticated person (`user_id` of the token); there is no id in any URL,
   no admin route, no listing. A work-space or shared-folder principal gets `403 voice_profile.personal_only`.
-* Opt-in: a write that carries samples needs `consentAt > 0` (epoch ms of the person's consent on the device).
+* Opt-in: a write that carries samples, and a speaker profile, needs `consentAt > 0` (epoch ms of the person's consent on the device).
+* Device tokens only: reading or writing the profile (voiceprint and raw wake-word recordings) needs the person's own app token (`app-...` or a registered approver phone). Other tokens of the same person and web logins get `403 voice_profile.device_only`.
   Nothing is stored without it.
 * Encrypted at rest (AES-256-GCM, the key ring of the MCP and vault secrets, `MCP_SECRET_KEY[_FILE]`), bound to
   the user id as AAD. No key means `503 voice_profile.no_key`: fail closed.
@@ -119,6 +120,12 @@ The person's whole profile, one document for all devices.
 }
 ```
 
+* `wakeName` (added later, clients that do not know it ignore it): `{"current": "Luna", "enrolled": "Nova",
+  "stale": true}`. `current` is the assistant name now, `enrolled` the name the stored `wakeWord` was recorded for
+  (`null` without one), `stale` is true when they differ: the person renamed the assistant and must record the
+  wake word again (until then the client keeps `Hey ERI`). It is computed on every response, not stored; the
+  `version` and the ETag do not move with a rename, so a device that holds a cached copy compares its
+  `wakeWord.name` with the name from `/v1/me`, or asks `GET /v1/me/wake-word` (`enrolled`).
 * `speaker` is the existing profile of `/v1/app/voice-profile` (same fields and merge rule); `null` when none.
   `wakeWord` is `null` when none. Either one may be missing: `404 voice_profile.none` only when both are.
 * `version` is a counter of the person's profile: it goes up by one on every change of either half, by this API or
@@ -140,7 +147,7 @@ Body (every key optional, only those present are touched):
 * `speaker`: merged with the stored one by the rule of §850.6; `replaceSpeaker: true` replaces it whole;
   `null` removes it.
 * `wakeWord`: replaces the stored enrolment whole; `null` removes it.
-* `If-Match: "v7"` is optional but recommended: `412 voice_profile.version` when the stored version moved on
+* `If-Match: "v7"` is required once a profile exists (`428 voice_profile.if_match_required`; `*` means «whatever is there»); `412 voice_profile.version` when the stored version moved on
   (the client fetches, merges and retries).
 * Answers with the new document and `ETag`.
 

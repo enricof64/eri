@@ -59,6 +59,37 @@ def current_scope() -> str:
     return _current_scope.get()
 
 
+# Which bearer made this request: (sha-256 of the token, its registered name). Set next to the scope, after a valid token.
+# It lets a route tell the container-to-container service credential (a first-party writer: brain-assist, the dashboard
+# acting for a signed-in person, ingest) from any other token, which is a client that merely holds a key.
+_current_writer: ContextVar[tuple] = ContextVar("rest_auth_writer", default=("", ""))
+_names: "OrderedDict[str, str]" = OrderedDict()      # token hash -> row name; filled by _verify_hash
+
+
+def current_token_name() -> str:
+    """The registered name of this request's bearer token ('' = unknown or no token)."""
+    return _current_writer.get()[1]
+
+
+def _service_names() -> set:
+    return {n.strip().lower() for n in (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",") if n.strip()}
+
+
+def first_party_writer() -> bool:
+    """True when the bearer is the service credential: the token named in BRAIN_SERVICE_TOKEN_NAMES (default
+    `internal-services`) or the value of this process's BRAIN_REST_TOKEN. Anything else (a personal token, an MCP preset,
+    an agent's key) is a client, whatever its scope. Unknown = not first-party (fail closed)."""
+    h, name = _current_writer.get()
+    if MODE == "off":
+        return True                      # authentication is switched off: there is nobody to tell apart
+    if not h:
+        return False
+    rest = os.getenv("BRAIN_REST_TOKEN") or ""
+    if rest and secrets.compare_digest(h, hashlib.sha256(rest.encode()).hexdigest()):
+        return True
+    return name.strip().lower() in _service_names()
+
+
 # SPEC §810: a token narrowed to `code.capture` (mcp_tokens.capabilities) may
 # reach ONLY these paths. Checked here, at the front door, because the actor
 # resolver only runs on routes that ask who is calling: a route that never
@@ -246,6 +277,24 @@ def _idle_check() -> bool:
     return (os.getenv("ERI_TOKEN_IDLE_CHECK") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _strict_fragment() -> str:
+    """TOKEN_POLICY_STRICT (default off): the same extra WHERE terms as brain_core.auth.token_policy.sql_fragment (a test keeps the
+    two equal; this file stands alone so the REST services need no package). Empty when the policy is off."""
+    if (os.getenv("TOKEN_POLICY_STRICT") or "").strip().lower() not in ("1", "true", "yes", "on"):
+        return ""
+    ok = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+    raw = (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
+    names = ", ".join("'%s'" % n for n in sorted({n.strip().lower() for n in raw + ["internal-services-ro"] if ok.fullmatch(n.strip().lower())}))
+    try:
+        days = min(max(int((os.getenv("ERI_TOKEN_IDLE_DAYS") or "").strip() or 90), 0), 36500)
+    except ValueError:
+        days = 90
+    idle = (f"COALESCE(last_used_at, created_at) + make_interval(days => COALESCE(idle_days, {days})) > now()" if days > 0 else
+            "(idle_days IS NULL OR COALESCE(last_used_at, created_at) + make_interval(days => idle_days) > now())")
+    return (f" AND (name IN ({names}) OR created_by = 'system' "
+            f"OR ({idle} AND (user_scope <> 'all' OR COALESCE(created_by, '') <> '')))")
+
+
 def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
     conn = conn_factory()
     try:
@@ -254,7 +303,7 @@ def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
             # original columns. Only a missing column falls back; ANY other failure denies (fail closed).
             live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
             idle = (live + " AND (idle_days IS NULL OR COALESCE(last_used_at, created_at) "
-                    "+ make_interval(days => idle_days) > now())") if _idle_check() else None
+                    "+ make_interval(days => idle_days) > now())" + _strict_fragment()) if _idle_check() else None
             stmts = ([("UPDATE mcp_tokens SET last_used_at=now() " + idle + " RETURNING user_scope, capabilities, name")]
                      if idle else []) + [
                 "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope, capabilities, name",
@@ -274,6 +323,8 @@ def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
                 _presets.pop(token_hash, None)
                 return None
             caps = row[1] if len(row) > 1 else None
+            if len(row) > 2 and isinstance(row[2], str):
+                _bounded_put(_names, token_hash, row[2], CAPS_MAX)
             preset = preset_of(row[2]) if len(row) > 2 and isinstance(row[2], str) else ""
             if preset:
                 _bounded_put(_presets, token_hash, preset, CAPS_MAX)
@@ -435,9 +486,11 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
             return JSONResponse({"detail": "token could not be verified"}, status_code=401)
         if scope:
             scope_token = _current_scope.set(scope)
+            writer_token = _current_writer.set((h, _names.get(h, "")))
             try:
                 return await call_next(request)
             finally:
+                _current_writer.reset(writer_token)
                 _current_scope.reset(scope_token)
         client = request.client.host if request.client else "?"
         if MODE == "enforce":

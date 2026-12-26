@@ -383,6 +383,22 @@ class PgSyncStore:
             return cur.rowcount
         return bool(self._tx(run))
 
+    # issue triage (SPEC §1002): see ticket_triage.py
+    def triage_state(self, tid: str) -> Optional[Dict[str, Any]]:
+        import ticket_triage
+        conn = self._conn()
+        try:
+            with conn.cursor() as cur:
+                out = ticket_triage.state(cur, tid)
+            conn.rollback()
+            return out
+        finally:
+            conn.close()
+
+    def triage_outcome(self, tid: str, body: Mapping[str, Any], lim: Mapping[str, int]) -> Dict[str, Any]:
+        import ticket_triage
+        return self._tx(lambda cur: ticket_triage.outcome(cur, tid, body, lim))
+
     def outbox_counts(self, project_id: str) -> Dict[str, int]:
         rows = self._q("SELECT o.state, count(*) FROM brain_sync_outbox o JOIN brain_tickets t ON t.id = o.ticket_id "
                        "WHERE t.project_id=%s GROUP BY o.state", (project_id,))
@@ -665,8 +681,8 @@ def enqueue(cur, ev: Mapping[str, Any]) -> None:
     """The outbox row a local change needs, if any (never for the sync's own
     writes). Same transaction as the change: at-least-once delivery."""
     via = str(ev.get("via") or "")
-    if via.startswith("sync:"):
-        return
+    if via.startswith("sync:") or via.startswith("triage:"):
+        return                                           # the triage's internal notes never leave (SPEC §1002)
     kind, tid, pid = ev.get("kind"), ev.get("ticket_id"), ev.get("project_id")
     diff = ev.get("diff") or {}
     cur.execute("SELECT 1 FROM brain_ticket_remote WHERE ticket_id=%s", (tid,))
@@ -860,6 +876,10 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
                                 [c.model_dump(mode="json") for c in req.comments], wf, people,
                                 external_policy(os.environ if env is None else env))
         return res
+
+    import ticket_triage
+    ticket_triage.add_routes(router, get_store=get_store, require_service=require_service,
+                             need_enabled=need_enabled, env=env)
 
     # the outbox (PR 10): brain-assist claims, sends, then reports
     @router.post("/v1/internal/tickets/sync/outbox/claim")

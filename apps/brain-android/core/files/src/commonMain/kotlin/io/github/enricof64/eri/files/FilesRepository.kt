@@ -113,9 +113,27 @@ class FilesRepository(
 
     fun forget() = cache.clear()
 
+    /**
+     * The last cached list of spaces, with no network call: the root screen shows it at once while [spaces] refreshes, so there is no
+     * blank screen when the app opens. Null when nothing is cached (a first run, or after [forget]).
+     */
+    fun cachedSpaces(): List<Space>? =
+        cache.get(key("spaces"))?.let { c -> runCatching { FilesJson.decodeFromString(ListSerializer(Space.serializer()), c.json) }.getOrNull() }
+
+    /**
+     * One read. A 401 is often a transient (the server restarted, a signing key rotated, the session aged out while the app was idle):
+     * the backend has already dropped its session by then, so ONE silent retry mints a new one. Only a 401 that survives the retry is
+     * a sign-in problem for the person; network and 5xx errors are never turned into one (they fall back to the cache or say "cannot reach").
+     */
+    private suspend fun <T> fetchOnce(fetch: suspend () -> T): T = try {
+        fetch()
+    } catch (e: FilesError.Unauthorized) {
+        fetch()
+    }
+
     private suspend fun <T> read(k: String, ser: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T): FilesLoad<T> {
         return try {
-            val v = fetch()
+            val v = fetchOnce(fetch)
             cache.put(k, CachedEntry(FilesJson.encodeToString(ser, v), now()))
             FilesLoad.Ready(v)
         } catch (e: CancellationException) {
