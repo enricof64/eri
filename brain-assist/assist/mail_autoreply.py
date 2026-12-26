@@ -520,7 +520,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
     except himalaya.MailError as e:
         out.update(status="error", detail=f"lettura della casella non riuscita: {e}")
         return out
-    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),)
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + himalaya.autoreply_aliases()
     now = time.time()
     sent_this_run = 0
     for env in reversed(envs):                         # from the oldest
@@ -642,7 +642,8 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             try:
                 m = himalaya.build_message(acc, [sender], subj, reply["reply"],
                                            in_reply_to=h.get("message-id", "")[:300],
-                                           references=h.get("references", "")[:600], auto_reply=True)
+                                           references=h.get("references", "")[:600], auto_reply=True,
+                                           from_addr=himalaya.pick_from(acc, h))
                 try:
                     await himalaya.send_raw(acc, m, autoreply_job=True)
                 except himalaya.SentButNotSaved:

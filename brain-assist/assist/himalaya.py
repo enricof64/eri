@@ -170,6 +170,35 @@ def autoreply_accounts() -> tuple:
     return tuple(names)
 
 
+def autoreply_aliases() -> tuple:
+    """Extra addresses of the assistant's mailbox: `MAIL_AUTOREPLY_ALIASES` (comma separated, default none). Server-side aliases
+    of the same inbox (not himalaya accounts). Operator-set in the environment only. Invalid entries are ignored."""
+    raw = _inst.getenv("MAIL_AUTOREPLY_ALIASES", "") or ""
+    out: List[str] = []
+    for a in re.split(r"[,\s]+", raw):
+        a = a.strip().lower()
+        if a and valid_address(a) and a not in out:
+            out.append(a)
+    return tuple(out)
+
+
+def pick_from(acc: "Account", headers: Dict[str, str]) -> str:
+    """The address a reply goes out FROM: the one the person wrote to (Delivered-To, X-Original-To, To, Cc) when it is the
+    mailbox's primary address or one of the configured aliases; otherwise the primary. Only configured addresses can ever
+    be returned, whatever the headers say."""
+    primary = (acc.email or "").strip().lower()
+    allowed = {primary, *autoreply_aliases()}
+    for name in ("x-original-to", "delivered-to"):         # stamped by our MX: only the TOPMOST (first) address counts
+        first = getaddresses([headers.get(name) or ""])[:1]
+        if first and first[0][1].strip().lower() in allowed:
+            return first[0][1].strip().lower()
+    for name in ("to", "cc"):                               # sender-written: still only configured addresses can win
+        for _n, a in getaddresses([headers.get(name) or ""]):
+            if a.strip().lower() in allowed:
+                return a.strip().lower()
+    return primary
+
+
 def autoreply_direct_send() -> bool:
     """Opt-in (default OFF): `mail_send` from the assistant's own mailbox sends
     on the user's explicit order without the draft + confirmation step. Off,
@@ -234,7 +263,7 @@ def own_addresses() -> List[str]:
         return []
     accs = data.get("accounts") if isinstance(data.get("accounts"), dict) else {}
     return sorted({str(a.get("email") or "").lower() for a in accs.values()
-                   if isinstance(a, dict) and a.get("email")})
+                   if isinstance(a, dict) and a.get("email")} | set(autoreply_aliases()))
 
 
 # ── esecuzione ──────────────────────────────────────────────────────────────
@@ -560,7 +589,11 @@ def _attachment_type(name: str, data: bytes) -> Tuple[str, str]:
 def build_message(acc: Account, to: List[str], subject: str, body: str, *,
                   in_reply_to: str = "", references: str = "",
                   auto_reply: bool = False, cc: Optional[List[str]] = None,
-                  files: Optional[Sequence[Tuple[str, bytes]]] = None) -> EmailMessage:
+                  files: Optional[Sequence[Tuple[str, bytes]]] = None,
+                  from_addr: str = "") -> EmailMessage:
+    sender = (from_addr or "").strip().lower()
+    if sender and sender != (acc.email or "").strip().lower() and sender not in autoreply_aliases():
+        raise MailError("indirizzo mittente non consentito")
     for a in list(to) + list(cc or []):
         if not valid_address(a):
             raise MailError(f"indirizzo non valido: {a[:60]}")
@@ -569,7 +602,7 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
     if any(c in subject for c in "\r\n"):
         raise MailError("oggetto non valido")
     m = EmailMessage()
-    m["From"] = acc.email
+    m["From"] = sender or acc.email
     m["To"] = ", ".join(to)
     if cc:
         m["Cc"] = ", ".join(cc)

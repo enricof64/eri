@@ -316,3 +316,72 @@ def test_corpus(box, cid, kw, expect):
     assert "Bcc" not in raw and "X-Evil" not in raw and len(raw["Subject"]) < 400
     assert "\n" not in raw["Subject"] and "\r" not in raw["Subject"]
     assert raw["Auto-Submitted"] == "auto-replied" and "AI" in raw.get_payload(decode=True).decode()
+
+
+# ── aliases of the assistant mailbox (MAIL_AUTOREPLY_ALIASES) ───────────────
+
+ALIAS = "assistant-two@example.com"
+
+
+def _from_of(msg):
+    return str(msg["From"])
+
+
+def test_alias_default_empty_and_invalid_entries_ignored(monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_ALIASES", raising=False)
+    assert himalaya.autoreply_aliases() == ()
+    monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", f"{ALIAS.upper()}, not-an-address ,{ALIAS}")
+    assert himalaya.autoreply_aliases() == (ALIAS,)
+
+
+def test_mail_to_alias_is_answered_from_alias_and_primary_stays_primary(box, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", ALIAS)
+    box.baseline()
+    box.add(1, frm="u1@sender.example", to=f"Nova <{ALIAS}>")
+    box.add(2, frm="u2@sender.example", to="assistant@example.com")
+    box.add(3, frm="u3@sender.example", to="list@elsewhere.example", delivered_to=ALIAS)
+    box.add(4, frm="u4@sender.example", to="list@elsewhere.example")
+    r = go()
+    assert r["replied"] == 4
+    got = {str(m["To"]): _from_of(m) for m in box.sent}      # the job walks the inbox oldest-last: compare by recipient
+    assert got == {"u1@sender.example": ALIAS, "u2@sender.example": "assistant@example.com",
+                   "u3@sender.example": ALIAS, "u4@sender.example": "assistant@example.com"}
+
+
+def test_alias_ignored_when_not_configured(box, monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_ALIASES", raising=False)
+    box.baseline()
+    box.add(1, frm="u1@sender.example", to=ALIAS)
+    assert go()["replied"] == 1
+    assert _from_of(box.sent[0]) == "assistant@example.com"
+
+
+def test_mail_from_the_alias_is_a_loop_and_discarded(box, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", ALIAS)
+    box.baseline()
+    box.add(1, frm=ALIAS, to="assistant@example.com")
+    box.add(2, frm="u2@sender.example", to="x@elsewhere.example", reply_to=ALIAS)
+    r = go()
+    assert r["replied"] == 0 and not box.sent
+    assert all(i.get("reason") == "mandata da una nostra casella" for i in r["items"])
+
+
+def test_spoofed_headers_cannot_choose_an_unconfigured_from(box, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", ALIAS)
+    box.baseline()
+    box.add(1, frm="u1@sender.example", to="ceo@example.com", delivered_to="ceo@example.com",
+            x_original_to="boss@example.com")
+    assert go()["replied"] == 1
+    assert _from_of(box.sent[0]) == "assistant@example.com"
+    with pytest.raises(himalaya.MailError):
+        himalaya.build_message(ACC, ["u@sender.example"], "s", "b", from_addr="ceo@example.com")
+
+
+def test_caps_count_per_sender_not_per_address(box, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", ALIAS)
+    monkeypatch.setenv("MAIL_AUTOREPLY_SENDER_PER_DAY", "1")
+    box.baseline()
+    box.add(1, frm="u1@sender.example", to=ALIAS)
+    box.add(2, frm="u1@sender.example", to="assistant@example.com", subject="other", **{"message_id": "<z@sender.example>"})
+    r = go()
+    assert r["replied"] == 1 and len(box.sent) == 1

@@ -499,7 +499,7 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # executor and the agent tools keep their list). The finance service validates each one again and gates it on the cash-flow flags and the person's switch.
 CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
                 "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce", "activity_create", "activity_category_set",
-                "activity_assign", "activity_unassign", "activity_rule_set", "activity_rule_clear", "activity_tax_set")
+                "activity_assign", "activity_unassign", "activity_rule_set", "activity_rule_clear", "activity_tax_set", "credit_mark")
 SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # docs/dev/eri-finance-cashflow.md CF12: the cash-flow ops the AGENT may propose as a card (`finance_cashflow_write`, registered only while
 # `FINANCE_CASHFLOW_AGENT_ENABLED` is on). Left to the screens on purpose: `role_set`/`role_clear` (they decide which accounts are the personal pool),
