@@ -48,7 +48,7 @@ class LockedPolicyTest {
 
     @Test fun phoneActionsAlwaysUnlockEvenForTheOwner() {
         assertTrue(action is LockedTurn.NeedsUnlock)
-        for (q in listOf("manda un messaggio a Carol", "accendi la torcia", "ehi ERI, paga la bolletta", "please delete my photos",
+        for (q in listOf("manda un messaggio a Carol", "non disturbare", "ehi ERI, paga la bolletta", "please delete my photos",
             "call Marco", "envoie un message à Carol", "ricordami di comprare il latte")) {
             assertEquals(LockedRoute.Unlock, LockedRouting.route(on.copy(personal = true), KeyguardAssist.classify(q), ownerRecognised = true, question = q), q)
         }
