@@ -11,8 +11,11 @@ network has this service as its ONLY peer; it reaches the outside world only thr
   have) and a ledger of connections, denials and bytes per session, with alerts and a hard volume cap;
 - `/health` (and `/stats`, which needs the key) for the operator.
 
-What it does NOT do: look inside a tunnel. A CONNECT to an allowed host can carry any bytes, so the allowlist
-holds only hosts that cannot be written to anonymously, and the byte counters are the backstop.
+What it does NOT do: look inside a tunnel beyond its first bytes. The TLS ClientHello is read once, right after the
+CONNECT, and its SNI must equal the CONNECT host (a missing SNI, an Encrypted Client Hello or anything that is not a
+TLS handshake closes the tunnel): without that, an allowlisted host on a shared CDN would open every other tenant of
+that CDN. After the handshake a tunnel can still carry any bytes, so the allowlist holds only hosts that cannot be
+written to anonymously, and the byte counters are the backstop.
 The DNS side is `gateway_dns.py`, the vetted page fetch `gateway_fetch.py`.
 """
 from __future__ import annotations
@@ -247,6 +250,108 @@ async def vet_destination(host_raw: str, port: int, allow: Allowlist, ports: fro
     return host, addrs
 
 
+# ── TLS ClientHello: the SNI must name the host that was allowed ─────────────────────────────────────────────
+
+MAX_HELLO = 20000                      # a ClientHello is one handshake message (< 2^24) but real ones are a few KB
+_EXT_SNI = 0
+_EXT_ECH = (0xFE0D, 0xFFCE)            # encrypted_client_hello (RFC 9849 draft codepoints in use)
+
+
+def _u(b: bytes, i: int, n: int) -> int:
+    if i + n > len(b):
+        raise Denied("not_tls", "truncated ClientHello")
+    return int.from_bytes(b[i:i + n], "big")
+
+
+def parse_client_hello(msg: bytes) -> Tuple[str, bool]:
+    """(sni, has_ech) from the handshake message bytes (type 1 + length + body). Raises Denied("not_tls")."""
+    if len(msg) < 4 or msg[0] != 1 or _u(msg, 1, 3) != len(msg) - 4:
+        raise Denied("not_tls", "not a ClientHello")
+    i = 4 + 2 + 32                                              # legacy_version, random
+    i += 1 + _u(msg, i, 1)                                      # session id
+    i += 2 + _u(msg, i, 2)                                      # cipher suites
+    i += 1 + _u(msg, i, 1)                                      # compression methods
+    if i == len(msg):                                           # TLS without extensions: no SNI at all
+        return "", False
+    end = i + 2 + _u(msg, i, 2)
+    i += 2
+    if end != len(msg):
+        raise Denied("not_tls", "bad extensions length")
+    names: List[str] = []
+    ech = False
+    seen_sni = False
+    while i < end:
+        etype, elen = _u(msg, i, 2), _u(msg, i + 2, 2)
+        body = msg[i + 4:i + 4 + elen]
+        if len(body) != elen:
+            raise Denied("not_tls", "truncated extension")
+        i += 4 + elen
+        if etype in _EXT_ECH:
+            ech = True
+        elif etype == _EXT_SNI:
+            if seen_sni:
+                raise Denied("sni_mismatch", "more than one server_name extension")
+            seen_sni = True
+            if elen < 2 or _u(body, 0, 2) != elen - 2:
+                raise Denied("not_tls", "bad server_name list")
+            j = 2
+            while j < elen:
+                ntype, nlen = _u(body, j, 1), _u(body, j + 1, 2)
+                raw = body[j + 3:j + 3 + nlen]
+                if len(raw) != nlen:
+                    raise Denied("not_tls", "bad server_name entry")
+                j += 3 + nlen
+                if ntype == 0:
+                    try:
+                        names.append(raw.decode("ascii").lower())
+                    except UnicodeDecodeError:
+                        raise Denied("sni_mismatch", "server_name is not ASCII") from None
+                else:
+                    raise Denied("sni_mismatch", "unknown server_name type")
+    if len(names) > 1:
+        raise Denied("sni_mismatch", "more than one server name")
+    return (names[0] if names else ""), ech
+
+
+def check_sni(sni: str, ech: bool, host: str) -> None:
+    if ech:
+        raise Denied("ech", "Encrypted Client Hello is not accepted")
+    if not sni:
+        raise Denied("sni_missing", "the ClientHello has no server name")
+    if sni != host:
+        raise Denied("sni_mismatch", "the server name differs from the CONNECT host")
+
+
+async def read_client_hello(r: asyncio.StreamReader, timeout: float = 10.0) -> Tuple[bytes, bytes]:
+    """(raw bytes read, handshake message). Reads exactly the TLS record(s) that carry the ClientHello, no more,
+    so the bytes can be replayed upstream unchanged. Raises Denied("not_tls") on anything else."""
+    raw = b""
+    msg = b""
+
+    async def rd(n: int) -> bytes:
+        try:
+            return await asyncio.wait_for(r.readexactly(n), timeout)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, OSError):
+            raise Denied("not_tls", "no ClientHello") from None
+
+    while True:
+        hdr = await rd(5)
+        if hdr[0] != 0x16 or hdr[1] != 3:
+            raise Denied("not_tls", "not a TLS handshake")
+        n = int.from_bytes(hdr[3:5], "big")
+        if n == 0 or n > 16384 + 256 or len(raw) + 5 + n > MAX_HELLO:
+            raise Denied("not_tls", "bad TLS record length")
+        body = await rd(n)
+        raw += hdr + body
+        msg += body
+        if len(msg) >= 4:
+            need = 4 + int.from_bytes(msg[1:4], "big")
+            if need > MAX_HELLO:
+                raise Denied("not_tls", "ClientHello too large")
+            if len(msg) >= need:
+                return raw, msg[:need]
+
+
 # ── ledger: per-session counters, alerts, the volume cap ─────────────────────────────────────────────────
 
 class Ledger:
@@ -344,6 +449,7 @@ def gcfg(env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
             "max_up": int(num("CODE_GATEWAY_MAX_UP_MB", 200) * 1024 * 1024),
             "deny_burst": int(num("CODE_GATEWAY_DENY_BURST", 20)),
             "max_per_session": int(num("CODE_GATEWAY_MAX_CONNS", 64)),
+            "require_sni": e.get("CODE_GATEWAY_REQUIRE_SNI", "1") not in ("0", "false"),
             "idle_s": num("CODE_GATEWAY_IDLE_S", 120), "max_tunnel_s": num("CODE_GATEWAY_MAX_TUNNEL_S", 3600)}
 
 
@@ -446,12 +552,23 @@ class Gateway:
             self.ledger.deny(sid, "unreachable", host)
             return await self._reply(writer, 502, "upstream unreachable")
         ur, uw = up
-        self.ledger.allow(sid, host, port)
         led = self.ledger._s(sid)
         led["open"] += 1
         writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
         try:
             await writer.drain()
+            if self.c.get("require_sni", True):
+                try:
+                    raw, msg = await read_client_hello(reader)
+                    sni, ech = parse_client_hello(msg)
+                    check_sni(sni, ech, host)
+                except Denied as d:                           # the 200 is out already: the only answer left is to close
+                    self.ledger.deny(sid, d.code, host)
+                    return
+                self.ledger.add(sid, up=len(raw))
+                uw.write(raw)
+                await uw.drain()
+            self.ledger.allow(sid, host, port)
             await asyncio.wait_for(asyncio.gather(
                 self._pump(reader, uw, sid, True), self._pump(ur, writer, sid, False)), self.c["max_tunnel_s"])
         except (asyncio.TimeoutError, ConnectionError, OSError):
