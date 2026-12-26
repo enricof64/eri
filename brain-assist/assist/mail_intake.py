@@ -176,10 +176,15 @@ def owner_addresses() -> Tuple[Dict[str, str], Optional[str]]:
             if out.get(a, person) != person:
                 return {}, "an address is listed for two persons"
             out[a] = person
-    own = set(himalaya.own_addresses())
-    if any(a in own for a in out):
-        return {}, "an owner address is one of the assistant's own mailboxes"
+    # An owner address that is ALSO a mailbox account of the assistant (the owner's personal mailbox) is allowed: owner addresses are left out
+    # of the own-address set (`own_without_owners`), as the rest of this module does. The authentication still has to pass.
     return out, None
+
+
+def own_without_owners() -> Tuple[str, ...]:
+    """The assistant's own mailbox addresses minus the owners' addresses: the set `automated_reason` must treat as «sent by us»."""
+    owners = owner_addresses()[0]
+    return tuple(a for a in himalaya.own_addresses() if a not in owners)
 
 
 def enabled() -> bool:
@@ -195,7 +200,73 @@ def match_owner(headers: Dict[str, str], env_from: str) -> Optional[str]:
     addr = mail_rules.addr_of(headers.get("from") or env_from)
     if not addr or (env_from and addr != env_from.strip().lower()):
         return None
-    return owner_addresses()[0].get(addr)
+    owners, err = owner_addresses()
+    if err:
+        report_config_error(err)          # fail closed (no owner), but never silently
+        return None
+    return owners.get(addr)
+
+
+# ── health: a dead intake must be visible (audit 26/12: it was silently dead for two weeks) ─────────────────────────
+_ERR_AUDIT_AT = 0.0
+
+
+def _health_update(fn) -> Dict[str, Any]:
+    path = cfg()["state"]
+    st = _load(path)
+    h = st.setdefault("health", {})
+    fn(h)
+    try:
+        _save(path, st)
+    except OSError:
+        log.warning("mail-intake: health state not writable")
+    return h
+
+
+def report_config_error(err: str) -> None:
+    """Count it (state file, shown by `health()`), log it, and write an audit row at most once an hour."""
+    global _ERR_AUDIT_AT
+    now = time.time()
+
+    def bump(h: Dict[str, Any]) -> None:
+        h["config_errors"] = int(h.get("config_errors", 0)) + 1
+        h["last_config_error"], h["last_config_error_ts"] = err[:120], int(now)
+    _health_update(bump)
+    if now - _ERR_AUDIT_AT >= 3600:
+        _ERR_AUDIT_AT = now
+        log.warning("mail-intake: configuration error, intake is disabled: %s", err)
+        mail_profiles.audit("mail-intake", "config.error", error=err)
+
+
+def idle_days() -> int:
+    try:
+        return max(1, int(_env("IDLE_WARN_DAYS", "7")))
+    except ValueError:
+        return 7
+
+
+def health(now: Optional[float] = None) -> Dict[str, Any]:
+    """Counters and warnings for `/health/deep`: no addresses, no content. `warnings` is empty when all is well or intake is not live."""
+    now = time.time() if now is None else now
+    out: Dict[str, Any] = {"mode": mode(), "enabled": enabled(), "warnings": []}
+    if not enabled():
+        return out
+    err = owner_addresses()[1]
+    h: Dict[str, Any] = {}
+    if mode() == "live":
+        h = _health_update(lambda x: x.setdefault("live_since", int(now)))
+    else:
+        h = _load(cfg()["state"]).get("health") or {}
+    out.update(handled=int(h.get("handled", 0)), config_errors=int(h.get("config_errors", 0)), last_handled_ts=h.get("last_handled_ts"))
+    if err:
+        out["warnings"].append(f"config:{err}")
+    if mode() == "live" and not out["handled"] and now - float(h.get("live_since", now)) > idle_days() * 86400:
+        out["warnings"].append(f"idle:live for more than {idle_days()} days and no owner mail was ever handled")
+    if out["warnings"] and now - float(h.get("warned_ts", 0)) > 86400 and mode() == "live":
+        _health_update(lambda x: x.__setitem__("warned_ts", int(now)))
+        log.warning("mail-intake health: %s", "; ".join(out["warnings"]))
+        mail_profiles.audit("mail-intake", "health.warning", warnings=";".join(out["warnings"])[:150])
+    return out
 
 
 # ── state ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -506,8 +577,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     # the same fail-closed authentication as the autoreply; it can NEVER be switched off for intake
     if not authserv or os.environ.get("MAIL_AUTOREPLY_REQUIRE_AUTH", "1").strip().lower() in ("0", "false", "no", "off"):
         return "deferred", "intake needs MAIL_AUTOREPLY_AUTHSERV_ID and MAIL_AUTOREPLY_REQUIRE_AUTH on"
-    why = mail_rules.automated_reason(h, tuple(a for a in himalaya.own_addresses() if a not in owner_addresses()[0])
-                                      + (acc.email.lower(),)) or mail_rules.auth_reason(h, True, authserv)
+    why = mail_rules.automated_reason(h, own_without_owners() + tuple(a for a in (acc.email.lower(),) if a not in owner_addresses()[0])) or mail_rules.auth_reason(h, True, authserv)
     if why:
         return "discard", f"owner address, {why}"
     live = not dry and c["mode"] == "live"
@@ -655,6 +725,8 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     except himalaya.MailError as e:
         item["error"] = str(e)[:120]
     sent.setdefault("sent", {}).setdefault(person, []).append(now)
+    hh = sent.setdefault("health", {})
+    hh["handled"], hh["last_handled_ts"] = int(hh.get("handled", 0)) + 1, int(now)
     _save(c["state"], sent)
     mail_profiles.audit("mail-intake", "handled", person=person, kind=kind, dom=sender.rpartition("@")[2], rejected=len(bad))
     try:
