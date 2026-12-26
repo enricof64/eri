@@ -219,3 +219,4 @@ switches are off by default and are read at every call, so setting one back to `
 | `ERI_PIM_URL` | `http://eri-pim:8800` | Address of the service's internal API (never publish it). Used only when a backend is `pim`. |
 | `ERI_PIM_ACTOR_SECRET` | none | The secret the Brain signs the caller with (at least 32 bytes), the same value as the service's `ERI_PIM_ACTOR_SECRET`. With a backend on `pim` and no secret, calls answer 503. |
 | `PROJECT_STORAGE_REFS` | `0` | `1` lets a project link where its files, notes and wiki live in ERI Files (link kinds `files_ref`, `notes_ref`, `wiki_ref`, SPEC 1001). Off, adding such a link answers 422 `project.storage_refs_off`; existing links and everything else are untouched. |
+| `JOURNAL_AUDIO_MAX_BYTES` | `26214400` (25 MB) | Largest diary audio (decoded) the journal route accepts; judged on the base64 text before decoding. |
