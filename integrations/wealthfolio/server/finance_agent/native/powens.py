@@ -31,6 +31,11 @@ import httpx
 from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
 from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, RawFeedRow, register, secret
 
+
+def _status(e: ProviderError, status: int) -> ProviderError:
+    e.status = status
+    return e
+
 WEBVIEW_URL = "https://webview.powens.com/en/connect"
 LINK_PREFIX = "link:"           # vault key of the user a link request is bound to (the value is a Powens user id, not a secret)
 MAX_PAGES = 60
@@ -153,17 +158,11 @@ class PowensProvider(BankFeedProvider):
         except httpx.HTTPError as e:
             raise ProviderError(f"Powens unreachable ({type(e).__name__})") from None
         if r.status_code >= 400:
-            text = ""
-            try:
-                d = r.json()
-                text = str(d.get("description") or d.get("message") or d.get("code") or "")[:120]
-            except ValueError:
-                pass
             if r.status_code in (401, 403) and not auth_call:
                 raise ConsentExpired("the consent is over: link the bank again")
             if r.status_code == 429:
-                raise ProviderError("Powens rate limit: try again later")
-            raise ProviderError(f"Powens answered {r.status_code} {text}".strip())
+                raise _status(ProviderError("Powens rate limit: try again later"), 429)
+            raise _status(ProviderError(f"Powens answered {r.status_code}"), r.status_code)       # never the provider's own text
         try:
             d = r.json()
         except ValueError:

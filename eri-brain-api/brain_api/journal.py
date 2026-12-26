@@ -145,7 +145,10 @@ def _diary_analyze(transcript: str) -> dict:
 def store_diary_facts(user: str, day: str, entry_id, facts) -> int:
     """Distil durable facts of a diary entry into memories (verbatim, tagged, linked back to the entry).
     Also used by the retention job when it retries an analysis that never happened (SPEC §822)."""
-    fact_meta = {"source": "audio-diary", "distilled": True, "date": day}
+    # Spoken audio can hold other voices (a TV, a guest): the facts are not «said by the person» until the
+    # person confirms them, so they wait in «Da rivedere» (`conversation` + `said_by` null, SPEC §166).
+    fact_meta = {"source": "audio-diary", "distilled": True, "date": day,
+                 "provenance": {"kind": "conversation", "channel": "voice", "via": "audio-diary", "said_by": None}}
     if entry_id:
         fact_meta["source_ref"] = {"type": "journal", "id": entry_id}
     stored = 0

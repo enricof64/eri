@@ -17,8 +17,8 @@ import java.nio.file.Files
  * step with it (docs/dev/eri-files-shared-folders.md, E11 and sections 5 and 7).
  *
  * * **Downloads**: this device UPLOADS its downloads and keeps its own copies; it does not receive the other devices (they show in the apps as
- *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; deleting a download here never deletes the server copy.
- * * **Desktop** is not an inbox: a mirror, upload only, into `<space>/Mac/Desktop`; nothing comes back and nothing is deleted on the Mac.
+ *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; deleting a download here deletes its copy on the server too (server trash, 30 days).
+ * * **Desktop** is not an inbox: a mirror, upload only, into `<space>/Mac/Desktop`; nothing comes back and nothing is deleted on the Mac because of the server (a file deleted on the Mac is deleted on the server too).
  */
 enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
     DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_ONLY, perDevice = true),

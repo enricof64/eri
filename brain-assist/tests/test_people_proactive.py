@@ -162,7 +162,7 @@ def test_a_proposal_is_a_draft_nothing_is_sent_and_it_waits_for_the_morning(clie
     # the only requests that left: the signals, the card, the model, the push, the user registry. Nobody was written to.
     allowed = {"POST mem0/v1/people/signals", "GET mem0/v1/crm/contacts/5", "POST llm/v1/chat/completions",
                "POST ntfy.example.com/upErin1", "GET mem0/v1/users/",
-               "POST mem0/v1/mcp-tokens/verify", "GET mem0/v1/internal/settings/context"}
+               "POST mem0/v1/mcp-tokens/verify", "GET mem0/v1/internal/settings/context", "GET mem0/v1/internal/users/stamp"}
     assert set(fake.paths()) <= allowed, set(fake.paths()) - allowed
     assert not any(r.method in ("DELETE", "PATCH", "PUT") for r in fake.calls)
     assert world.signal_calls[-1]["user_id"] == "erin" and world.signal_calls[-1]["people"] == [5]

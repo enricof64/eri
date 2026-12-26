@@ -18,6 +18,15 @@ class AssistantNamesTest {
         assertEquals("⁨Nova⁩", AssistantNames.isolate("⁨Nova⁩"))
     }
 
+    @Test fun aServerNameIsCachedOnlyWhenTheClientWouldAcceptIt() {
+        assertEquals("Nova", AssistantNames.acceptFromServer("  Nova "))
+        assertNull(AssistantNames.acceptFromServer(null))
+        assertNull(AssistantNames.acceptFromServer("   "))
+        assertNull(AssistantNames.acceptFromServer("N".repeat(AssistantNames.MAX_LEN + 1)))
+        assertEquals("N".repeat(AssistantNames.MAX_LEN), AssistantNames.acceptFromServer("N".repeat(AssistantNames.MAX_LEN)))
+        assertNull(AssistantNames.acceptFromServer("a<b>"))
+    }
+
     @Test fun resolveOrder() {
         assertEquals("Nova", AssistantNames.resolve(" Nova ", "Luna", "ERI"))
         assertEquals("Luna", AssistantNames.resolve(null, "Luna", "ERI"))

@@ -22,6 +22,9 @@ def run(c):
     return asyncio.run(c)
 
 
+EXT_RECEIVED = "from relay.sender.example (relay.sender.example [192.0.2.10]) by mx.example.net with ESMTPS id abc123 for <assistant@example.org>; Sat, 26 Dec 2026 10:00:00 +0000"
+
+
 class FakeFinance:
     def __init__(self):
         self.calls = []
@@ -82,7 +85,7 @@ class World:
         self.fin, self.pl, self.ap = FakeFinance(), FakePaperless(), FakeApprovals()
 
     def add(self, i, frm="alice@alice.example", body="see attached", ar=AUTH, atts=(), **hdr):
-        h = {"from": f"A <{frm}>", "subject": f"s{i}", "message-id": f"<m{i}@x.example>"}
+        h = {"from": f"A <{frm}>", "subject": f"s{i}", "message-id": f"<m{i}@x.example>", "received": EXT_RECEIVED}
         if ar is not None:
             h["authentication-results"] = ar
         h.update({k.replace("_", "-"): v for k, v in hdr.items()})
@@ -485,3 +488,46 @@ def test_no_asset_sentence_without_a_match_or_when_nothing_was_filed(w, monkeypa
     w.add(1, atts=["inv.pdf"])
     go(w)
     assert "assets" not in w.sent[0].get_content()
+
+
+# ── an owner address that is also one of the assistant's own mailbox accounts (audit 26/12, H2) ─────────────────────
+def test_owner_address_equal_to_a_mailbox_account_is_still_an_owner(w, monkeypatch):
+    monkeypatch.setattr(himalaya, "own_addresses", lambda: ["assistant@example.com", "alice@alice.example"])
+    assert mi.owner_addresses()[1] is None
+    assert "alice@alice.example" not in mi.own_without_owners() and "assistant@example.com" in mi.own_without_owners()
+    with_pdf(w, monkeypatch)
+    w.add(1, atts=["inv.pdf"])
+    r = go(w)
+    assert [u[:3] for u in w.pl.uploads] == [("alice", "inv.pdf", PDF)] and r["replied"] == 1 and w.secretary == []
+    assert mi.health()["handled"] == 1
+
+
+def test_a_configuration_error_is_reported_not_silent(w, monkeypatch, tmp_path):
+    monkeypatch.setenv("MAIL_OWNER_ADDRESSES", "alice=same@x.example;bob=same@x.example")
+    monkeypatch.setattr(mi, "_ERR_AUDIT_AT", 0.0)
+    assert mi.match_owner({"from": "same@x.example"}, "same@x.example") is None
+    h = mi.health()
+    assert h["config_errors"] == 1 and any(x.startswith("config:") for x in h["warnings"])
+    rows = [json.loads(x) for x in (tmp_path / "audit.jsonl").read_text().splitlines()]
+    assert [r["event"] for r in rows if r["actor"] == "mail-intake"] == ["config.error", "health.warning"]
+    mi.match_owner({"from": "same@x.example"}, "same@x.example")
+    assert mi.health()["config_errors"] == 2                               # counted every time, audited once an hour
+
+
+def test_live_without_any_handled_mail_for_n_days_warns(w, monkeypatch, tmp_path):
+    import time
+    now = time.time()
+    assert mi.health(now)["warnings"] == []                                # day 0: starts the clock
+    assert mi.health(now + 3 * 86400)["warnings"] == []
+    late = mi.health(now + 8 * 86400)
+    assert late["warnings"] and late["warnings"][0].startswith("idle:")
+    rows = [json.loads(x) for x in (tmp_path / "audit.jsonl").read_text().splitlines()]
+    assert [r["event"] for r in rows] == ["health.warning"]
+    monkeypatch.setenv("MAIL_INTAKE_MODE", "dry_run")                       # not live: nothing to warn about
+    assert mi.health(now + 30 * 86400)["warnings"] == []
+
+
+def test_health_deep_shows_the_intake_counters(w):
+    from assist import health
+    st, body = run(health.deep())
+    assert body["mail_intake"]["enabled"] is True and "warnings" in body["mail_intake"]

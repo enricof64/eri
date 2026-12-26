@@ -48,6 +48,9 @@ TEXTS = {
                                     "contexte de la conversation (messages, sorties d'outils, extraits de "
                                     "fichiers) QUITTE le serveur vers {model}, payant, dès le prochain message. "
                                     "Expire dans {mins} min. Sinon, refusez."},
+    "approval_len": {"it": "(Comando completo: {n} caratteri.)",
+                     "en": "(Full command: {n} characters.)",
+                     "fr": "(Commande complète : {n} caractères.)"},
     "approval_net_hint": {"it": "È una richiesta verso internet dopo che la sessione ha letto dati privati: "
                                 "dalla schermata Code puoi consentire solo questa o internet per tutta la sessione.",
                           "en": "It reaches the internet after the session read private data: from the Code "

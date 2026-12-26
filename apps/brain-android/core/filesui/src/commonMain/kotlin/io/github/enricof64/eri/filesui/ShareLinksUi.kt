@@ -93,10 +93,11 @@ internal fun ErrorLine(text: String) {
 
 /** The "copy" buttons say what they copy; the answer is a polite live region so a screen reader announces it. */
 @Composable
-private fun CopyButton(label: String, text: String, onCopied: (String) -> Unit) {
+private fun CopyButton(label: String, text: String, secret: Boolean = false, onCopied: (String) -> Unit) {
     val clip = LocalClipboardManager.current
+    val copySecret = rememberSecretCopier()
     val done = stringResource(Res.string.link_copied)
-    OutlinedButton({ clip.setText(AnnotatedString(text)); onCopied(done) }) { Text(label) }
+    OutlinedButton({ if (secret) copySecret(text) else clip.setText(AnnotatedString(text)); onCopied(done) }) { Text(label) }
 }
 
 // ---------------------------------------------------------------------------------------------- create
@@ -208,7 +209,7 @@ private fun ShareReady(env: FilesEnv, share: CreatedShare, onClose: () -> Unit) 
         share.password?.let { pw ->
             Text(stringResource(Res.string.link_password_once), style = MaterialTheme.typography.bodySmall)
             SelectionContainer { Text(pw, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace) }
-            CopyButton(stringResource(Res.string.link_copy_password), pw) { copied = it }
+            CopyButton(stringResource(Res.string.link_copy_password), pw, secret = true) { copied = it }
         }
         Text(stringResource(Res.string.link_valid_until, FilesFormat.date(share.expires)), style = MaterialTheme.typography.bodySmall)
         ScanLabel(share.unscanned, withExplanation = true)
@@ -340,7 +341,7 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(Res.string.link_password_once), style = MaterialTheme.typography.bodySmall)
                 SelectionContainer { Text(pw, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace) }
-                CopyButton(stringResource(Res.string.link_copy_password), pw) { copied = it }
+                CopyButton(stringResource(Res.string.link_copy_password), pw, secret = true) { copied = it }
             } },
             confirmButton = { TextButton({ newPassword = null }) { Text(stringResource(Res.string.close)) } },
         )
