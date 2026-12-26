@@ -23,6 +23,9 @@ val financeAppName = setting("brain.finance.appName", "BRAIN_FINANCE_APP_NAME") 
 /** Server pre-filled in onboarding; empty = the user types it or scans a QR. */
 val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
 
+/** ERI Brain's id, to ask it for its profile (the signing-key share the other apps use); `.debug` is appended for debug builds. */
+val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
+
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -32,6 +35,18 @@ android {
         applicationId = financeApplicationId
         resValue("string", "app_name", financeAppName)
         buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
+    }
+
+    buildTypes {
+        // a debug app asks a debug ERI Brain, a release one a release one
+        getByName("debug") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
+            manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
+        }
+        getByName("release") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
+            manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
+        }
     }
 
     buildFeatures {

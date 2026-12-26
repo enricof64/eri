@@ -306,6 +306,7 @@ class AssistLockActivity : ComponentActivity() {
         lifecycleScope.launch {
             when (turn) {
                 LockedTurn.Empty -> status = getString(io.github.enricof64.eri.R.string.lock_not_understood)
+                is LockedTurn.Chat -> reply(KeyguardAssist.chatAnswer(turn.kind, turn.lang), turn.lang)
                 is LockedTurn.Time -> LocalDateTime.now().let { reply(KeyguardAssist.timeAnswer(it.hour, it.minute, turn.lang), turn.lang) }
                 is LockedTurn.Date -> LocalDateTime.now().let {
                     reply(KeyguardAssist.dateAnswer(it.dayOfWeek.value, it.dayOfMonth, it.monthValue, turn.lang), turn.lang)
@@ -336,7 +337,7 @@ class AssistLockActivity : ComponentActivity() {
                     // Anything else (and any doubt, failure or timeout) is the usual unlock prompt.
                     val route = LockedRouting.route(container.speakerVoice.lockedPolicy(), turn, ownerVoice, text)
                     if (route is LockedRoute.AskServer && askFromLockScreen(text, route.categories, turn.lang)) return@launch
-                    reply(KeyguardAssist.unlockPrompt(turn.lang), turn.lang)
+                    reply(KeyguardAssist.unlockPrompt(turn.lang, turn.why), turn.lang)
                     askUnlock(text)
                 }
             }

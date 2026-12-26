@@ -57,6 +57,7 @@ class MainActivity : FragmentActivity() {
             // It only picks WHAT the gate shows after the lock; it never touches the lock (the demo is behind it like everything else).
             startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
             version = BuildConfig.VERSION_NAME,
+            sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
         )
         setContent {
             BrainAppTheme {

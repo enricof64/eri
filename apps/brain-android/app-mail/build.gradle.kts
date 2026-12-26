@@ -20,6 +20,10 @@ fun setting(property: String, env: String): String? =
 val mailApplicationId = setting("brain.mail.applicationId", "BRAIN_MAIL_APPLICATION_ID") ?: "io.github.enricof64.eri.mail"
 /** Launcher name. */
 val mailAppName = setting("brain.mail.appName", "BRAIN_MAIL_APP_NAME") ?: "ERI Mail"
+/** ERI Brain's id, to ask it for its profile (the signing-key share the other apps use); `.debug` is appended for debug builds. */
+val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
+
+fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "io.github.enricof64.eri.mail.app"
@@ -27,6 +31,18 @@ android {
     defaultConfig {
         applicationId = mailApplicationId
         resValue("string", "app_name", mailAppName)
+    }
+
+    buildTypes {
+        // a debug app asks a debug ERI Brain, a release one a release one
+        getByName("debug") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
+            manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
+        }
+        getByName("release") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
+            manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
+        }
     }
 
     buildFeatures {
