@@ -49,8 +49,7 @@
     <string name="approval_no_nonce">This profile does not receive the data to approve: retry or open from the notification.</string>
     <string name="approval_missing_data">Request data missing: reopen from the notification.</string>
     <string name="approval_need_lock">Approving requires a screen lock (PIN, pattern or password). Set one in Android settings.</string>
-    <string name="approval_the_action">the requested action</string>
-    <string name="approval_prompt_title">Approve: %1$s</string>
+    <string name="approval_prompt_title">Approve this action</string>
     <string name="approval_prompt_sub">%1$s asks to act on the server</string>
     <string name="approval_prompt_sub_pin">The phone PIN is needed: first approval for this profile, or fingerprints/faces changed</string>
     <string name="approval_not_approved">Not approved: %1$s</string>
