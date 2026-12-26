@@ -1,7 +1,7 @@
 # Bounded nightly code-graph updates
 
-`update-graphs.sh` runs extraction in the coding MCP image. Install
-`graphify_guard.py` beside that script on the host; the script mounts the adapter
+`scripts/graphify/update-graphs.sh` runs extraction in the coding MCP image. Install
+the whole `scripts/graphify/` folder on the host (`graphify_guard.py` and `build-index.py` must sit beside the script); the script mounts the adapter
 read-only into the temporary container. No service-image rebuild is required.
 The adapter supports the pinned `graphifyy==0.9.92` API and refuses other versions
 until its integration is reviewed.
@@ -82,7 +82,7 @@ Run the regression tests without a model:
 
 ```bash
 python3 -m unittest discover -s tests -p 'test_graphify*.py'
-bash -n update-graphs.sh
+bash -n scripts/graphify/update-graphs.sh
 ```
 
 Tests cover persistent cache hits, per-section invalidation, suspended failures,
