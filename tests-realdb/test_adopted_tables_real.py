@@ -68,10 +68,13 @@ def env(migrated_db, monkeypatch):
     # the service modules read their configuration when first imported: let the harness set it up first,
     # so importing them here does not freeze a different configuration for the other modules of this leg
     brainapi_harness.load_api()
-    from brain_api import audit, transformations
+    from brain_api import audit, store, transformations
     monkeypatch.setattr(audit, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
     monkeypatch.setattr(transformations, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
-    return migrated_db
+    yield migrated_db
+    # importing the service may have pooled connections to this database, which is dropped after the test:
+    # the next module of this leg must open its own pool
+    store._pool = None
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED))
