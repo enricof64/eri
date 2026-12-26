@@ -116,6 +116,10 @@ The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the
   tables; a client that sends too many bad credentials gets 429 without any lookup. Fail closed: no answer, no access. A
   token with a `capabilities` list needs `files` (or `files.read` for read-only).
 - `erif_...` device tokens: `eri-files device-add --name N --scope S`, stored hashed (BLAKE3), shown once, revocable.
+  A device expires (schema 10): one year after it is made, 30 days for the owner scope `all`; devices that predate it get the same lifetime
+  counted from their creation but never less than 30 days from the migration, so the upgrade locks nobody out. `eri-files devices-expiring
+  [--days 30]` lists the live devices that run out soon (id, scope, expiry; never a token). A short-lived app session cannot mint a device
+  unless it carries the explicit step-up claim `devices: true` (a boolean; the issuer decides who gets it).
   WebDAV clients send them as the Basic password (any user name).
 - The identity header, **only** on the internal listener. The dashboard proxies `/files-api/` there on the identity
   port and answers 403 on the LAN port.
