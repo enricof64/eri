@@ -285,3 +285,19 @@ def test_notify_person_delivers_to_that_person_only(client, fake, tmp_path):
     assert client.post("/v1/internal/notify", headers=h, json={"user_id": "erin", "body": ""}).status_code == 422
     r = client.post("/v1/internal/notify", headers=h, json={"user_id": "mallory", "body": "b"})
     assert r.status_code == 502 and len(seen) == 1
+
+
+def test_an_empty_or_old_name_title_becomes_the_receivers_assistant_name(client, fake, tmp_path, monkeypatch):
+    from assist import config
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    monkeypatch.setenv("ASSISTANT_NAME", "Nova")
+    config.reset()
+    for given in ("", "   ", "ERI", "jarvis", None):
+        extra = {} if given is None else {"title": given}
+        body, h = _signed("Backup finito", **extra)
+        assert client.post("/v1/internal/push/push-erin", content=body, headers=h).status_code == 200
+        assert json.loads(seen[-1].content)["title"] == "Nova", given
+    body, h = _signed("Snapshot", title="Patrimonio")
+    client.post("/v1/internal/push/push-erin", content=body, headers=h)
+    assert json.loads(seen[-1].content)["title"] == "Patrimonio"
