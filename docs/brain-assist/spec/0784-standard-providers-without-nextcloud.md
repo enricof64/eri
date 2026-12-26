@@ -425,7 +425,7 @@ the `FileStore` (no write, no project folders) and does not replace block B.
   only). No `.odt`: there is no dependency-free path in the repo.
 - **Markdown.** Front matter (a small reader, not PyYAML: `title`, `tags`/`tag`, `date`/`created`, `nobrain`), `[[wikilinks]]`
   (`[[a|b]]` → `b`, `[[a#h]]` → `a > h`; targets kept in `metadata.links`), `![[embeds]]` and `%%comments%%` dropped, inline
-  `#tags` (not in code, not `#123`), Logseq `tags::`. The title is the front matter, else the first `# H1`, else the file name.
+  `#tags` (not in code, not `old PR 123`), Logseq `tags::`. The title is the front matter, else the first `# H1`, else the file name.
 - **Exclusions.** Names starting with `.` (`.obsidian`, `.git`, `.trash`, `.stfolder`), `node_modules`, Synology/Windows
   recycle bins, Logseq `bak`, Office lock files `~$*`, secret-looking file names (list copied from `brain-assist/assist/project_local.py`, which a library cannot import, plus `*password*`), the operator's `INGEST_EXCLUDED_PATHS` (applied in the ingest source), extra names from `ignore`. A **`.nobrain`** file excludes the folder and
   its subtree (same name as §246.5 and the Nextcloud tag); `nobrain: true` or the tag `#nobrain` in a note excludes that note

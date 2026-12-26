@@ -786,7 +786,7 @@ async def stage2(uid: str, p: Dict[str, Any], now: float) -> Dict[str, int]:
             out["deferred"] += 1
             continue
         if busy:
-            store.note(ev["id"], "rinviato: ERI sta rispondendo a una persona", now + 60)
+            store.note(ev["id"], f"rinviato: {speaker_name(uid)} sta rispondendo a una persona", now + 60)
             out["deferred"] += 1
             continue
         try:

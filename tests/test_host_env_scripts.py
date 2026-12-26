@@ -263,7 +263,7 @@ def test_wealth_snapshot_default_push_is_brain_assist(host, monkeypatch):
 
 # ── nothing personal left in the scripts ──────────────────────────────────────
 
-SHELL = [SCRIPTS / "backup-db.sh", SCRIPTS / "restore-drill.sh", ROOT / "update-graphs.sh"]
+SHELL = [SCRIPTS / "backup-db.sh", SCRIPTS / "restore-drill.sh", ROOT / "scripts" / "graphify" / "update-graphs.sh"]
 PY = [SCRIPTS / f for f in ("consolidate.py", "hierarchy.py", "memory-hygiene.py", "full-consolidation.py",
                             "weekly-digest.py", "health_insights.py", "wealth-snapshot.py", "_secrets.py")]
 

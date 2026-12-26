@@ -256,6 +256,8 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     label = t("label_tool", reason=reason)
     body = t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins)
     card_title = t("approval_tool_title", assistant=assistant(r["owner"]), reason=reason)
+    if args:
+        body += " " + t("approval_len", n=len(args))       # the owner sees how long the thing is, whatever the card shows
     payload: Dict[str, Any] = {"session_id": r["id"], "request_id": rid, "action": "tool"}
     if re.fullmatch(r"[a-z_]{3,40}", str(ev.get("category") or "")):
         payload["cat"] = str(ev["category"])          # the rate cap is per category of action (approval policy)

@@ -6,7 +6,7 @@ Status: design / work order, 2026-11-19. Docs only. Nothing here is implemented.
 
 - Otto pacchetti di lavoro (W0-W7), ognuno con un **contratto**: scopo, file che possiede (così agenti in parallelo non si pestano i piedi), modello dati (solo aggiunte), endpoint con JSON di esempio, flag (**tutti spenti di default**), cosa mostrano web/Android/iOS, test, criteri di accettazione, stima e rischi.
 - Ordine: **W0** (controllo dell'esito dopo un'azione confermata) e **W1** («Serve a te», una scheda per persona) partono subito e sono indipendenti; poi **W3**, **W2**, **W4** in parallelo; poi **W5**; infine **W6** e **W7**. Gli intrecci veri sono su `schedules/runner.py` (W4, W5, W6: in serie), su `tickets/agent_gateway.py` (W3, W7: in serie) e su `studio-ui.js` (W2, W3, W5: un solo aggancio, aggiunto da W3).
-- **F1 è chiusa** (`approval_policy.py`, #375): l'autonomia P3 può partire. Restano due note per W0: il gate è in `evaluate()` e non in `apply()`, e F4 (`""` tra i canali interattivi).
+- **F1 è chiusa** (`approval_policy.py`, old PR 375): l'autonomia P3 può partire. Restano due note per W0: il gate è in `evaluate()` e non in `apply()`, e F4 (`""` tra i canali interattivi).
 - **Regola di rilascio:** tutto si fonde con i flag spenti; **nessun cambio di comportamento degli agenti in produzione prima dell'onboarding della compagna del titolare (21-22/11)**; W0 e W1 sono i primi ad accendersi dopo.
 
 ## 0. Shared rules for every package

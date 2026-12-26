@@ -82,7 +82,7 @@ def run_consumer(world, update_body):
     upd.write_text("#!/bin/bash\n" + update_body)
     upd.chmod(0o755)
     env = {**os.environ, "GRAPH_REFRESH_QUEUE": str(world / "queue"), "GRAPH_REFRESH_INDEX": str(world / "index.json"), "GRAPHIFY_UPDATE": str(upd)}
-    return subprocess.run(["bash", os.path.join(ROOT, "graphify-refresh-queue.sh")], env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run(["bash", os.path.join(ROOT, "scripts", "graphify", "graphify-refresh-queue.sh")], env=env, capture_output=True, text=True, timeout=60)
 
 
 def test_the_host_consumer_runs_one_repo_per_request_and_rejects_the_rest(world):
@@ -124,7 +124,7 @@ def test_a_failing_request_waits_between_tries_and_is_set_aside_and_a_newer_requ
         upd.write_text("#!/bin/bash\n" + body)
         upd.chmod(0o755)
         e = {**os.environ, "GRAPH_REFRESH_QUEUE": str(q), "GRAPH_REFRESH_INDEX": str(world / "index.json"), "GRAPHIFY_UPDATE": str(upd), **env, **extra}
-        return subprocess.run(["bash", os.path.join(ROOT, "graphify-refresh-queue.sh")], env=e, capture_output=True, text=True, timeout=60)
+        return subprocess.run(["bash", os.path.join(ROOT, "scripts", "graphify", "graphify-refresh-queue.sh")], env=e, capture_output=True, text=True, timeout=60)
     r = run('echo run >> "$(dirname "$0")/ran"\nexit 1\n')
     assert (world / "ran").read_text().split() == ["run"] and (q / "eri.req").exists() and "try 1 of 2" in r.stderr
     run('echo run >> "$(dirname "$0")/ran"\nexit 1\n')                  # inside the cooldown: not tried again

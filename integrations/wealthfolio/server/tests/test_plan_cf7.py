@@ -217,7 +217,7 @@ def test_quiet_hours_hold_everything_even_the_three_day_notice_and_the_digest_go
     assert held["send"] is None and held["deferred"]["reason"] == "quiet_hours" and held["deferred"]["until"] == "2027-01-11T07:00:00+00:00" and len(held["cards"]) == 3     # still shown on screen
     morning = datetime(2027, 1, 11, 8, 0, tzinfo=timezone(timedelta(hours=1)))
     out = AL.decide(items, [], k, morning, TODAY)
-    assert out["send"] is not None and len(out["updates"]) == 3 and out["send"]["body"].count("\n") == 2           # ONE digest, three lines
+    assert out["send"] is not None and len(out["updates"]) == 3 and out["send"]["body"] == "3 planned expenses may need attention. Details are in your year view."   # ONE digest, counts only
     assert not AL.in_quiet(at("2027-01-10", "12:00"), AL.Knobs()) and AL.in_quiet(at("2027-01-10", "03:00"), AL.Knobs()) and AL.in_quiet(at("2027-01-10", "21:00"), AL.Knobs())
     assert not AL.in_quiet(at("2027-01-10", "08:00"), AL.Knobs()) and not AL.in_quiet(at("2027-01-10", "03:00"), AL.Knobs(quiet_from="08:00", quiet_to="08:00"))
     assert AL.in_quiet(at("2027-01-10", "12:30"), AL.Knobs(quiet_from="12:00", quiet_to="13:00"))
@@ -251,7 +251,7 @@ def test_delivery_keeps_the_rows_only_when_it_was_delivered_and_never_repeats():
     res = run(AL.deliver(store, "alice", [it(days=100)], ON, now, TODAY, down))
     assert res["delivered"] is False and run(store.states("alice")) == []                                             # undelivered: tried again at the next pass
     res = run(AL.deliver(store, "alice", [it(days=100)], ON, now, TODAY, good))
-    assert res["delivered"] is True and res["items"] == 1 and len(sent) == 1 and sent[0][0] == "alice" and "Car insurance" in sent[0][2]
+    assert res["delivered"] is True and res["items"] == 1 and len(sent) == 1 and sent[0][0] == "alice" and "Car insurance" not in sent[0][2]
     again = run(AL.deliver(store, "alice", [it(days=99)], ON, at("2027-01-11"), TODAY, good))
     assert again["delivered"] is False and len(sent) == 1                                                             # the same facts, nothing twice
     assert run(AL.deliver(store, "alice", [it(days=100)], AL.Knobs(), now, TODAY, good))["enabled"] is False
@@ -378,7 +378,7 @@ def test_the_run_sends_one_digest_through_notify_only_when_turned_on_and_never_t
     assert held["delivered"] is False and held["deferred"]["reason"] == "quiet_hours" and sent == [] and run(st.plan_alert.states("alice")) == []
     st.cf_now = lambda: at("2027-01-11", "09:00")
     done = c.post(P + "/cashflow/alerts/run").json()
-    assert done["delivered"] is True and done["items"] == 1 and len(sent) == 1 and sent[0][0] == "alice" and "Car insurance" in sent[0][2] and "estimate" in sent[0][2]
+    assert done["delivered"] is True and done["items"] == 1 and len(sent) == 1 and sent[0][0] == "alice" and "Car insurance" not in sent[0][2] and "year view" in sent[0][2]
     assert "Current" not in sent[0][2] and "cur" not in sent[0][2].split()                                                  # the item and the numbers, never the account
     assert c.post(P + "/cashflow/alerts/run").json()["delivered"] is False and len(sent) == 1
     state = c.get(P + "/cashflow/alerts").json()["state"]
@@ -409,3 +409,14 @@ def test_another_person_never_sees_the_marker_of_this_one(c7, monkeypatch):
     c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True}, headers={"X-Brain-User": "bob"})
     bob = c.get(P + "/cashflow/year", headers={"X-Brain-User": "bob"})
     assert "Car insurance" not in bob.text and "aaaaaaaaaaaa" not in bob.text
+
+
+def test_the_pushed_digest_never_carries_an_amount_or_a_label():
+    import re
+    items = [it(days=20, status="watch"), it(ref="trend:b", status="short", days=10)]
+    send = AL.decide(items, [], ON, at("2027-01-11", "10:00"), TODAY)["send"]
+    assert send is not None and not re.search(r"\d[\d,.]*\d{2}|\d{3}", send["body"] + send["title"])
+    assert all(i["label"] not in send["body"] for i in items) and send["body"].startswith("2 planned expenses")
+    assert AL.notice_body(1, 0) == "1 planned expense may need attention. Details are in your year view."
+    assert AL.notice_body(0, 2) == "2 are back on track. Details are in your year view."
+    assert AL.card(items[0], 2)["text"].count("estimate")          # the on-screen card keeps its figures

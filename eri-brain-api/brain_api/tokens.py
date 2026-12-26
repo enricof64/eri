@@ -224,10 +224,9 @@ def widening_reauth_problem(act, headers, scope: str, now: float = None):
         return "admin_secret_not_fresh"
     if via != "oidc":
         return "person_only"
-    raw = str((headers or {}).get(H_AUTH_TIME) or "").strip()
-    try:
-        at = float(raw)
-    except ValueError:
+    from .second_factor import auth_time_from_headers      # believed only with ERI_TRUST_AUTH_TIME_HEADER=1
+    at = auth_time_from_headers(headers)
+    if at is None:
         return "no_auth_time"
     now = time.time() if now is None else now
     if at > now + 60 or now - at > reauth_window_s():

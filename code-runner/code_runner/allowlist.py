@@ -36,7 +36,7 @@ from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 from . import asklist as A
 from . import readonly
 
-VERSION = 2
+VERSION = 3
 
 # ── which categories may run without a tap for a member (Semi-auto, Full-auto) ─────────────────────────────────────────
 # Only categories that a POSITIVE predicate above assigns, or that are not the outcome of classifying a shell string.
@@ -55,7 +55,7 @@ OUT_OF_SCOPE: FrozenSet[str] = frozenset({
 # floors already ask or refuse these; listed so the table below is complete (a test checks every category is in exactly one set)
 ALREADY_FLOORED: FrozenSet[str] = frozenset({
     A.DELETE_OUTSIDE, A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE, A.HOST_UNCHECKED, A.HOST_BOOT,
-    A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN, A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_NET_WRITE,
+    A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.EXFIL_UNKNOWN, A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_NET_WRITE,
 })
 # everything else asks for a member: sandbox_risky, sandbox_local (installs, inline interpreters, one-shot runners), host_write,
 # host_exec, host_move, host_file_write, exfil_known

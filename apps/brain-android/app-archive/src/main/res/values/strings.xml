@@ -45,6 +45,7 @@
     <string name="folder_not_found">This folder is not there any more.</string>
     <string name="folder_not_folder">This is a file, not a folder.</string>
     <string name="folder_denied">The phone does not let this app read this folder.</string>
+    <string name="folder_unreachable">The server did not answer. Check that you are on the same network.</string>
     <string name="explain_title">Allow access to all files</string>
     <string name="explain_for">To show every folder on this phone, Android asks you to turn on access to all files for this app, on a page of the system settings.</string>
     <string name="explain_never">The app only looks at what you open. It does not send anything anywhere, and it changes nothing unless you ask. You can turn it off again on the same page.</string>

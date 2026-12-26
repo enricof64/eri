@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -262,6 +263,12 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
         else:
             ready.append(m)
     by = {m.id: m for m in ready}
+    # The recency factor of the relevance score reads the clock. A cursor keeps the `now` of the FIRST page, so every page scores the
+    # rows the same way: with a moving clock a row could be re-scored across the cursor and land on two pages (CI flake `96 == 95`).
+    try:
+        now = int(state["now"]) if "now" in state else int(time.time())
+    except (TypeError, ValueError):
+        now = int(time.time())
     mode = "text" if (terms or files or att) else "filter"
     rel = sort == "relevance" and mode == "text"
     more = False
@@ -297,7 +304,7 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
         async def one(m: Mbx) -> List[Dict[str, Any]]:
             if rel:
                 hits = await asyncio.to_thread(lambda: m.st.search_threads(words, sender=senders, subject=subjects, to=to_terms, filename=files,
-                                                                           sort="relevance", pool=300, att_words=att, **flt))
+                                                                           sort="relevance", pool=300, att_words=att, now=now, **flt))
             else:
                 pos = _pos(state.get(m.id)) if m.id in state else None
                 hits = await asyncio.to_thread(lambda: m.st.search_threads(words, sender=senders, subject=subjects, to=to_terms, filename=files,
@@ -311,7 +318,7 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
                 got = [h for h in got if (-h["score"], h["_box"], -h["row"]) > (-last[0], last[1], -last[2])]
             page, more = got[:limit], len(got) > limit
             if more and page:
-                nxt = {"k": [page[-1]["score"], page[-1]["_box"], page[-1]["row"]]}
+                nxt = {"k": [page[-1]["score"], page[-1]["_box"], page[-1]["row"]], "now": now}
         else:
             got.sort(key=lambda h: (-h["date"], h["_box"], -h["row"]))
             page, more = got[:limit], len(got) > limit

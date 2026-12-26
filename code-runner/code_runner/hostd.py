@@ -45,7 +45,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from . import fullauto, hostops, readonly
+from . import fullauto, hostops, protectedwrite, readonly
 
 SOCKET = os.environ.get("CODE_HOSTD_SOCKET", "/run/code-hostd/hostd.sock")
 MAX_REQUEST = 16 * 1024 * 1024      # a host_write's content travels in the request
@@ -69,6 +69,22 @@ _STRUCTURAL = ("auto:",)      # the broker re-classifies a read-only command its
 _seen_nonces: Dict[str, float] = {}
 _nonce_lock = threading.Lock()
 MAX_NONCES = 4096
+
+
+def key_from_environment() -> bool:
+    """True when the signing key sits in the CODE_HOSTD_KEY environment variable (visible in `docker inspect` and
+    /proc/<pid>/environ) instead of a mode-0400 file named by CODE_HOSTD_KEY_FILE."""
+    return bool(os.environ.get("CODE_HOSTD_KEY", "").strip())
+
+
+def warn_if_key_in_environment(logger: Any) -> bool:
+    """One warning line at startup when the key comes from the environment (never the value)."""
+    if not key_from_environment():
+        return False
+    logger.warning("CODE_HOSTD_KEY is set in the environment: it is readable with `docker inspect` and in "
+                   "/proc/<pid>/environ. Put the key in a file with mode 0400 and set CODE_HOSTD_KEY_FILE "
+                   "(docs/operate/env/code-sandbox.md), then unset CODE_HOSTD_KEY.")
+    return True
 
 
 def load_key() -> Optional[bytes]:
@@ -278,6 +294,10 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
                 cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+                pw = protectedwrite.write_reason(str(req.get("path") or ""), str(req.get("_approved_target") or ""),
+                                                 real=lambda p: hostops._resolve(p, strict=False), protected=protected)
+                if pw and cat == asklist.HOST_WRITE:
+                    cat, why = asklist.HOST_PROTECTED_WRITE, f"a protected file: {pw}"
                 if not (adm or approval.startswith("policy-admin:")):
                     root = str(req.get("_own_root") or "")
                     cat = allowlist.member_write_category(

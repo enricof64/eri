@@ -221,7 +221,8 @@ def turn_record(user_text: str, answer: str, calls: List[Tuple[str, Dict[str, An
 
 
 def _record_of(user_text: str, answer: str, names: List[str], device: List[str],
-               remembered: List[str], skills_used: Optional[List[str]] = None) -> Dict[str, Any]:
+               remembered: List[str], skills_used: Optional[List[str]] = None,
+               voice: bool = False, speaker: str = "") -> Dict[str, Any]:
     private = any(PRIVATE_TOOLS.match(n) for n in names)
     out = {"user": _clip(user_text),
            "answer": "(ha consultato la posta: contenuto non conservato)" if private
@@ -229,6 +230,11 @@ def _record_of(user_text: str, answer: str, names: List[str], device: List[str],
            "tools": names, "device": device, "remembered": [_clip(r, 300) for r in remembered]}
     if skills_used:
         out["skills"] = list(skills_used)       # SPEC §159: the skills the turn loaded
+    if voice:
+        # a spoken turn: the "user" is whoever the microphone heard, unless the phone's speaker check
+        # said it was the person (`meta.speaker`, sent with `audio_end`)
+        out["voice"] = True
+        out["speaker"] = speaker
     return out
 
 
@@ -312,9 +318,11 @@ def episode_turns(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     for uid in order:
         um, am = users[uid], answers.get(uid)
         meta = (am or {}).get("meta") or {}
+        umeta = um.get("meta") or {}
         turns.append(_record_of(um.get("content") or "", (am or {}).get("content") or "",
                                 list(meta.get("tools") or []), list(meta.get("device_tools") or []),
-                                list(meta.get("remembered") or []), list(meta.get("skills") or [])))
+                                list(meta.get("remembered") or []), list(meta.get("skills") or []),
+                                voice=umeta.get("input") == "voice", speaker=str(umeta.get("speaker") or "")))
     return turns[-MAX_TURNS:]
 
 
@@ -674,6 +682,18 @@ def user_evidence(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> str:
     return ""
 
 
+def _voice_unverified(ev: str, turns: List[Dict[str, Any]]) -> bool:
+    """True when the quoted words were heard by a microphone and the phone's speaker check did not say it was
+    the person (a TV, a guest, a call on speaker). Such a fact is not «said by the person»: it waits in
+    «Da rivedere». Typed turns are never affected."""
+    def ok(t: Dict[str, Any]) -> bool:
+        return not t.get("voice") or t.get("speaker") == "user"
+    holders = [t for t in turns if ev in _norm(t.get("user") or "")]
+    if holders:
+        return not any(ok(t) for t in holders)
+    return not all(ok(t) for t in turns)
+
+
 def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str]:
     """None = can be written (and sets `said_by` = 'person' when the user's own
     words back it); otherwise the reason it is discarded (SPEC §728)."""
@@ -685,7 +705,7 @@ def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str
             return "preference_without_user_statement"
         if not _PREF_SAY.search(ev):
             return "preference_not_first_person"
-    fact["said_by"] = "person" if ev else None
+    fact["said_by"] = "person" if ev and not _voice_unverified(ev, turns) else None
     return None
 
 

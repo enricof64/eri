@@ -17,6 +17,7 @@ def _git(repo, *a):
 
 def _repo(tmp_path, monkeypatch):
     monkeypatch.setattr(prc, "ROOT", tmp_path)
+    monkeypatch.setattr(prc, "RENUMBER_TS", 4102444800)      # year 2100: the commits below are «old», not live
     _git(tmp_path, "init", "-q")
     (tmp_path / "old.md").write_text("carried from the old repo (#450) and also #460\n")
     _git(tmp_path, "add", "-A")
@@ -53,3 +54,19 @@ def test_fix_rewrites_only_resolvable(tmp_path, monkeypatch):
     assert f"PR `{h}` and (`{h}`)" in new
     assert "#777" in new and "#120" in new and "#222" in new
     assert "(#450)" in (tmp_path / "old.md").read_text()
+
+
+def test_a_reference_written_after_the_restart_is_live(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(prc, "RENUMBER_TS", 0)               # the commits below now count as written after the restart
+    found = {(f, n) for f, _i, n, _s, _h, _l in prc.scan(prc.commit_map())}
+    assert not any(f == "new.md" for f, _n in found)          # current numbering: not dead, not rewritten
+    assert ("old.md", 450) in found                           # the initial squash is never live
+
+
+def test_unlink_writes_old_pr_without_a_hash_sign(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    prc.unlink(list(prc.scan(prc.commit_map())))
+    new = (tmp_path / "new.md").read_text()
+    assert "old PR 777" in new and "old old" not in new and "#777" not in new
+    assert "colour: #222" in new

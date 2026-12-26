@@ -131,6 +131,7 @@ private fun problemText(p: BrowseProblem): Int = when (p) {
     BrowseProblem.NOT_A_FOLDER -> R.string.folder_not_folder
     BrowseProblem.DENIED -> R.string.folder_denied
     BrowseProblem.OUTSIDE -> R.string.folder_not_found
+    BrowseProblem.UNREACHABLE -> R.string.folder_unreachable
 }
 
 /** Before the system page for all-files access: what it is for, what the app will not do, one button (spec 1000.2, screen 10). */

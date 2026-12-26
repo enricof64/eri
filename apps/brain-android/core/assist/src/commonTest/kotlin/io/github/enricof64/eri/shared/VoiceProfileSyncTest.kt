@@ -112,4 +112,32 @@ class VoiceProfileSyncTest {
         assertNull(remote.stored)
         assertTrue(VoiceProfileSync.deleteEverywhere(Fake(down = true)) is SyncOutcome.Failed)
     }
+
+    @Test fun serverWithoutAProfileAfterHavingSyncedMeansDeleted() = runTest {
+        val local = p(c("it", "normal", 100))
+        assertEquals(SyncOutcome.Deleted, VoiceProfileSync.pull(Fake(null), local, "alice", "m1", shared = true, hadSynced = true))
+    }
+
+    @Test fun serverWithoutAProfileBeforeAnySyncLeavesTheLocalOneAlone() = runTest {
+        val local = p(c("it", "normal", 100))
+        assertEquals(SyncOutcome.Unchanged, VoiceProfileSync.pull(Fake(null), local, "alice", "m1", shared = true, hadSynced = false))
+        assertEquals(SyncOutcome.Unchanged, VoiceProfileSync.pull(Fake(null), null, "alice", "m1", shared = true, hadSynced = true))
+    }
+
+    @Test fun anOfflineServerNeverCountsAsDeleted() = runTest {
+        val out = VoiceProfileSync.pull(Fake(down = true), p(c("it", "normal", 1)), "alice", "m1", shared = true, hadSynced = true)
+        assertIs<SyncOutcome.Failed>(out)
+    }
+
+    @Test fun identicalProfilesAreInSync() = runTest {
+        val local = p(c("it", "normal", 100))
+        assertEquals(SyncOutcome.InSync, VoiceProfileSync.pull(Fake(local.toWire()), local, "alice", "m1", shared = true))
+    }
+
+    @Test fun deleteThenPullOnAnotherDeviceDropsItsCopy() = runTest {
+        val remote = Fake(p(c("it", "normal", 100)).toWire())
+        val deviceB = p(c("it", "normal", 100))
+        VoiceProfileSync.deleteEverywhere(remote)                                   // device A: «delete everywhere»
+        assertEquals(SyncOutcome.Deleted, VoiceProfileSync.pull(remote, deviceB, "alice", "m1", shared = true, hadSynced = true))
+    }
 }

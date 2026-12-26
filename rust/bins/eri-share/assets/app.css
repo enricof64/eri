@@ -59,6 +59,8 @@ ul.files li:first-child { border-top: 0; }
 .thumb img { max-width: 100%; max-height: 14rem; border-radius: 10px; border: 1px solid var(--line); display: block; }
 footer { padding: 1.4rem 0 2rem; color: var(--mute); font-size: .8rem; text-align: center; }
 footer a { color: inherit; }
+footer form.inline { display: inline; margin: 0; }
+footer button.linkish { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 p.fine { color: var(--mute); font-size: .88rem; margin: 1rem 0 0; text-align: center; }
 a { color: var(--acc); }
 @media (min-width: 40rem) { main { padding-top: 6rem; } .card { padding: 1.8rem; } }

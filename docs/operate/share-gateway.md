@@ -44,7 +44,7 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_PERSON_LIMITS` | unset | the limits above for one person (`max_mb`, `max_active`, `quota_mb`, `rate_per_hour`), as JSON over the instance values (section 2.1) |
 | `ERI_FILES_SHARE_SHOW_SHARER_NAME` | 1 (on) | the link page says "<first name> shared files with you" (EN/IT/FR) instead of the neutral title. Off: always neutral. A link can also ask for no name (`"show_name": false` when creating) |
 | `ERI_FILES_SHARE_SHARER_NAMES` | unset | `{"alice":"Alice"}`: the name shown for a sign-in name. The Files identity has no display name of its own; without an entry the sign-in name is used when it is a plain first name (letters only), capitalised, otherwise the title stays neutral |
-| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link): an extension by somebody else, and a report that put a link on hold |
+| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link): an extension by somebody else, and a report that put a link on hold. With a token the body is also signed (`X-Hub-Signature-256: sha256=<HMAC-SHA256 of the raw body, keyed by the token>`) and sent as a bearer. The assistant's receiver is `POST <assistant>/v1/internal/share-events` (see below) |
 
 ### 2.1 Limits are policy, off by default; the scan is on
 
@@ -332,6 +332,13 @@ an abuse complaint rarely has the password) puts the link **on hold** at once:
   hold", no reason, no word on who reported). A session opened before the report stops working; nothing is deleted;
 * within a minute the Files server notes the report in the link's audit trail (`reported`, actor `gateway`) and tells the owner through
   `ERI_FILES_SHARE_NOTIFY_URL` (`{"kind":"share_reported","to","title","reported_at","held"}`; never the link or the id);
+* **Receiver.** The assistant (`brain-assist`) takes these events at `POST /v1/internal/share-events` and turns each into one low-priority
+  push to the link's owner (the title and one sentence; no link, no id, no password). Set `ERI_FILES_SHARE_NOTIFY_URL` to that URL
+  (`http://<assistant>:8790/v1/internal/share-events`) and `ERI_FILES_SHARE_NOTIFY_TOKEN` to a long random value, and give the assistant the
+  same value as `PUSH_ROUTE_SECRET_SHARE_EVENTS` (or `share-events` in `PUSH_ROUTE_SECRETS_FILE`). Without that secret the route answers 403.
+  Test it: make a link, report it from a second browser, and the owner's phone gets the push within a minute.
+* **Held links count.** `/metrics` of the Files server has `eri_files_share_links_held`: the active links whose last audit row is a
+  `reported` (not followed by a `released`). A monitor can alert on a value above zero that stays so for a day.
 * the list and detail API show `held` and `reported_at`. The owner (or a manager of the space, or the administrator) answers either
   `DELETE /v1/share-links/{id}` (revoke) or `POST /v1/share-links/{id}/release` (audit `released`): release writes a `released` stamp in the
   bundle, and the link is held only while its last report is newer than that stamp, so a later report holds it again.
@@ -349,4 +356,10 @@ nobody has looked.
   neutral. A gateway older than this field refuses such a manifest: update the gateway before the Files server.
 * **Wrong passwords** are answered with a redirect back to the form (`/<producer>/<id>?e=wrong`), never with a page that is the answer of a
   POST: the Back button of a phone cannot show such a page again without sending the password a second time, and says it cannot.
-* **Legal page** carries a "Back" link to the link it was opened from (or to the start page).
+* **Legal page** carries a "Back" link to the link it was opened from (or to the start page). The "Report" button in a link page's footer is a
+  small form that POSTS the link's reference (`ref=<producer>/<id>`) to `/legal`; the gateway no longer reads `?ref=`. So the reference of a
+  link, which is its capability id, never appears in a URL: no access log, no referrer and no log filter needs to know about it. (A log
+  filter that redacts `/<producer>/<id>` paths stays as it was.)
+* **Throttle tables are bounded by eviction.** When a table of failed attempts reaches its cap, the quiet entries go first and then the
+  oldest tenth; the table is never emptied, so a flood of random ids cannot reset the lockout of a link under attack. A client or a
+  link that is blocked right now is the last to be evicted.

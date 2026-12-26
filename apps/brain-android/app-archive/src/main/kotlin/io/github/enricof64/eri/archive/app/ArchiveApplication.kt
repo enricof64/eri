@@ -8,12 +8,17 @@ import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.archive.sync.ArchiveSignOut
+import io.github.enricof64.eri.archive.sync.SyncWorker
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.ProfileDefaults
 
 /** Hand-written dependencies, as in the other apps: this app's own profiles and tokens (its own Keystore key) and one HTTP client. */
-class ArchiveContainer(context: Context) {
+class ArchiveContainer(private val context: Context) {
     val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     val http = brainHttpClient()
     val repository = BrainRepository(profiles, http)
@@ -29,8 +34,17 @@ class ArchiveContainer(context: Context) {
         profiles.setActive(p.id)
     }
 
-    /** Forgets the profile on this phone (its token goes with it); nothing on the server is touched. */
-    suspend fun signOut(id: String) = profiles.remove(id)
+    val accounts = AccountManager(profiles, repository::verify, revokeToken = { server, token -> repository.authApi().logout(server, token) })
+
+    /**
+     * Signs the profile out: the device token is revoked on the server (best effort), then the profile and its token go, and so do the
+     * copies fetched from the server and the profile's sync pairing; its background pass is cancelled. Files in the sync folder stay.
+     */
+    suspend fun signOut(id: String) {
+        accounts.logout(id) { p ->
+            withContext(Dispatchers.IO) { ArchiveSignOut(context.cacheDir, sync) { SyncWorker.cancel(context) }.wipe(p.id) }
+        }
+    }
 }
 
 class ArchiveApplication : Application() {

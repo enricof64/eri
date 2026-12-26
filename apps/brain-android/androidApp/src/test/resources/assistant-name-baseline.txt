@@ -1,10 +1,6 @@
 # path:key of the English catalogs that still say a bare «ERI» (ratchet: only shrinks). See AssistantNameStringsTest.
 androidApp/src/main/res/values/strings.xml:voice_volume_risk
 androidApp/src/main/res/values/strings_screens.xml:prof_assistant_off
-androidApp/src/main/res/values/strings_speaker.xml:speaker_consent_body
-androidApp/src/main/res/values/strings_speaker.xml:speaker_delete_body
-androidApp/src/main/res/values/strings_speaker.xml:speaker_intro
-androidApp/src/main/res/values/strings_speaker.xml:speaker_test_note
 app-auto/src/main/res/values/strings.xml:perm_phone_why
 core/brainshell/src/commonMain/composeResources/values/brain_strings_screens.xml:nav_eri
 core/brainshell/src/commonMain/composeResources/values/brain_strings_screens.xml:section_eri

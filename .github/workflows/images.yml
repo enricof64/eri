@@ -24,6 +24,10 @@
 #      (`docker buildx imagetools create`: seconds, not minutes) with
 #      `sha-<short main>` and `dev`. Otherwise (PR not up to date with
 #      main, direct push, missing image, any error) it builds.
+#      Services NOT touched by the push also get `sha-<short main>`: the newest
+#      earlier image whose paths are identical is re-tagged (same digest, no build,
+#      scripts/image-for-commit.sh --retag); if there is none, it is built. So
+#      every main commit has a sha tag for every service.
 #   4. v* tags and workflow_dispatch: build EVERYTHING.
 #
 # WARNING, TAG CHANNELS (since 2026-12-18; `latest` no longer follows main):
@@ -87,6 +91,9 @@ jobs:
       pubblica: ${{ steps.piano.outputs.pubblica }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # History for scripts/image-for-commit.sh (carrying an unchanged image to this commit's sha tag).
+          fetch-depth: ${{ github.event_name == 'push' && 1000 || 1 }}
       # Only where retagging is possible (push/tag/dispatch). On PRs the plan
       # writes nothing: the `build` job does.
       - name: Log in to GHCR
@@ -182,8 +189,22 @@ jobs:
 
             cambiato=$("$SCRIPT" cambiato "${P[@]}") || cambiato=true
             if [ "$cambiato" = false ]; then
-              echo "- **$nome**: unchanged, nothing to do" >> "$GITHUB_STEP_SUMMARY"
-              continue
+              # Push to main, source unchanged by THIS push: the service still
+              # needs a `sha-<main>` tag so that every main commit can be deployed
+              # by its own sha. Re-tag the newest identical earlier image (no rebuild).
+              # If none exists (an earlier run that touched it was cancelled or
+              # failed), the service is NOT really up to date: build it below.
+              if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$pubblica" = true ]; then
+                if r=$(PREFIX="$PREFISSO" scripts/image-for-commit.sh "$nome" "$GITHUB_SHA" --retag 2>>"$RUNNER_TEMP/carry.log"); then
+                  echo "- **$nome**: unchanged, \`sha-${MAIN_BREVE}\` carried from \`${r%% *}\` (same digest, no build)" >> "$GITHUB_STEP_SUMMARY"
+                  continue
+                fi
+                echo "- **$nome**: unchanged in this push but no earlier image to carry → building" >> "$GITHUB_STEP_SUMMARY"
+                tail -3 "$RUNNER_TEMP/carry.log" 2>/dev/null | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+              else
+                echo "- **$nome**: unchanged, nothing to do" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
             fi
             toccati+=("$nome")
 
