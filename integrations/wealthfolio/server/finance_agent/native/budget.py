@@ -34,6 +34,9 @@ from .store import StoreError
 SCHEMA_FILE = Path(__file__).with_name("schema_budget.sql")
 ACCOUNTLESS = "-"                    # ledger account key of a call that belongs to no account (session adoption)
 SESSION_CALLS_PER_DAY = 3            # adoption: `GET /sessions/{id}` per session and day, whatever the policy
+ACCOUNT_REVOKE = "-revoke"           # ledger account key of a session revocation: its own bucket, so no data or adoption use can starve it
+REVOKE_CALLS_PER_DAY = 3             # revocation: `DELETE /sessions/{id}` per session and day (a retry after a failure still fits)
+KIND_TOMBSTONE = "revoked_session"   # a revoked session: `ref` = the day, keyed by a digest of the session id (never the id itself)
 KIND_RAW_REF = "raw_ref"             # persisted `account_ref` of the raw ledger
 KIND_IDENT = "identification_hash"   # the bank's identification hash of an account, kept at adoption
 KIND_CURSOR = "fetch_cursor"         # where a paged first fetch stopped: `{"since", "until", "key"}` as JSON (the bank's continuation key, no row, no number)
@@ -414,10 +417,12 @@ class CallGate:
         """Reserve one call or raise `BudgetExceeded` (nothing is sent in that case)."""
         now = _utc(self.clock())
         try:
-            until = await self.ledger.blocked_until(self.connection_id, now)
+            until = None if endpoint == "revoke" else await self.ledger.blocked_until(self.connection_id, now)
             if until is not None:
                 raise BudgetExceeded("blocked", "no calls until the rate-limit block ends", until)
-            if endpoint == "session":                      # adoption: its own tiny allowance, whatever the policy
+            if endpoint == "revoke":                       # the owner's act: counted, capped on its own, never starved by the data allowance, a 429 block or the policy
+                account, limit = ACCOUNT_REVOKE, REVOKE_CALLS_PER_DAY
+            elif endpoint == "session":                      # adoption: its own tiny allowance, whatever the policy
                 account, limit = ACCOUNTLESS, SESSION_CALLS_PER_DAY
             else:
                 if not self.policy.allows(endpoint):
@@ -434,10 +439,10 @@ class CallGate:
     async def after(self, endpoint: str, status: int, retry_after: Optional[int] = None) -> None:
         """Record the answer's status; a 429 persists the block of the whole connection (at least `block_hours`)."""
         now = _utc(self.clock())
-        account = ACCOUNTLESS if endpoint == "session" else self.account_uid
+        account = ACCOUNTLESS if endpoint == "session" else ACCOUNT_REVOKE if endpoint == "revoke" else self.account_uid
         try:
             await self.ledger.note_status(self.connection_id, account, day_of(now), endpoint, str(status))
-            if status == 429:
+            if status == 429 and endpoint != "revoke":
                 secs = max(int(retry_after or 0), self.policy.block_hours * 3600)
                 await self.ledger.block(self.connection_id, now + timedelta(seconds=secs), "http_429")
         except StoreError:
@@ -534,6 +539,10 @@ class BudgetedProvider(BankFeedProvider):
     async def account_number(self, connection: Connection, account_uid: str) -> str:
         return await self._guarded(account_uid, ("details",), lambda: self.inner.account_number(connection, account_uid))
 
+    async def revoke_session(self, session_id: str) -> bool:
+        """One counted request in its own ledger bucket (`ACCOUNT_REVOKE`): obeys the cap of `REVOKE_CALLS_PER_DAY`, never the data allowance."""
+        return await self._guarded(ACCOUNT_REVOKE, ("revoke",), lambda: self.inner.revoke_session(session_id))
+
 
 async def budget_status(ledger: CallLedger, policy: ConnectionPolicy, connection_id: str, account_uid: str,
                         now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -548,4 +557,4 @@ async def budget_status(ledger: CallLedger, policy: ConnectionPolicy, connection
 
 __all__ = ["ConnectionPolicy", "CallLedger", "MemoryLedger", "PgLedger", "Verdict", "assess", "plan_calls", "worst_case_calls",
            "CallGate", "BudgetedProvider", "budget_status", "BudgetExceeded", "DEFAULT_MAX_CALLS", "ACCOUNTLESS", "KIND_RAW_REF",
-           "KIND_IDENT", "SESSION_CALLS_PER_DAY"]
+           "KIND_IDENT", "SESSION_CALLS_PER_DAY", "ACCOUNT_REVOKE", "REVOKE_CALLS_PER_DAY", "KIND_TOMBSTONE"]

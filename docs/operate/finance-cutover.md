@@ -62,6 +62,30 @@ Check two days: new movements arrive once, no 429. Rollback: re-activate the wor
 ## Phase 6: per-person switch, then retire
 Per person switch with a card (SPEC §924), the one-fetch bank last and only after one consent renewal proven natively. Retire the workflow (archive its table as a dump, never drop in the same step) only after at least 60 days, one renewal and one month end.
 
+## Revoking a bank session from ERI (opt-in, operator only)
+
+Ending a session at the bank is the person's right and sometimes the only clean exit (a bank that allows one authorisation per user, a
+person leaving, a doubt about a key). ERI can do it, but only on purpose:
+
+```
+python -m finance_agent.native.connections revoke --person P --connection ID                    # dry run: nothing is sent or written
+python -m finance_agent.native.connections revoke --person P --connection ID --allow-revoke --apply
+```
+
+- **Dry run is the default.** It prints the short reference of the connection, the number of accounts, whether `external_consumer` is on and the effect.
+  `--apply` without `--allow-revoke` is refused: the opt-in is explicit, per connection and per run.
+- **The external workflow shares the session.** Revoking ends its access too: its next download fails until the person authorises again, and a
+  bank that allows one authorisation per user will then need the person at the bank. So a connection with `external_consumer` on is refused with a clear
+  message. Switch the workflow off first (phase 5), or an operator who accepts that passes `--ignore-external-consumer`.
+- **The call goes through the call ledger.** One `DELETE` of the session, counted in its own bucket (3 a day, so a retry after a failure fits).
+  The daily data allowance, a persisted 429 block and the endpoint list do not stop it, and it does not use them up. A session the bank no longer
+  knows counts as revoked and the clean-up continues; a refusal (another application owns the session) or a 429 changes nothing and says a code.
+- **Afterwards.** A tombstone (a digest of the session id, never the id) makes ERI refuse to adopt that session again (`session_revoked`); the
+  connection row, which holds the session reference, is deleted; the accounts and their movements stay as accounts fed by statement files (the same as removing a
+  connection from the app). One audit row says who, for whom, the short reference and the number of accounts. Messages, logs and the audit row never carry the
+  session id or the application's key. A new authorisation is a new session, made by the person.
+- A provider without a revoke call answers `revoke_unsupported`.
+
 ## When a consent is renewed
 The new session has new account uids: match accounts by the identification hash (kept in the call ledger at adoption), and make sure the workflow is already off, because a new authorisation expires the old session on one-session banks. `ensure_new_consent_allowed` refuses a new authorisation for a bank flagged one-session.
 

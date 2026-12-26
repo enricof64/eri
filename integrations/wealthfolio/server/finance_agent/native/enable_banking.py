@@ -26,7 +26,7 @@ from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTrans
 from urllib.parse import quote
 
 from .providers import (AdoptionError, BankFeedProvider, BudgetExceeded, ConsentExpired, NotConfigured, ProviderError, RateLimited,
-                        RawFeedRow, register, secret)
+                        RawFeedRow, RevokeError, register, secret)
 
 BASE_URL = "https://api.enablebanking.com"
 MAX_PAGES = 60
@@ -141,6 +141,8 @@ class EnableBankingProvider(BankFeedProvider):
             if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
                 raise _with_status(ConsentExpired("the consent is over: link the bank again"), r.status_code)
             raise _with_status(ProviderError(f"Enable Banking answered {r.status_code}"), r.status_code)
+        if not r.content:                             # a successful DELETE answers 204 with no body
+            return {}
         try:
             d = r.json()
         except ValueError:
@@ -249,6 +251,29 @@ class EnableBankingProvider(BankFeedProvider):
                           institution_name=str(asp.get("name") or ""), person=person,
                           consent_expires_at=_parse_dt((d.get("access") or {}).get("valid_until")))
         return conn, accs, hashes
+
+    async def revoke_session(self, session_id: str) -> bool:
+        """`DELETE /sessions/{id}`: ends the session at the provider, for every consumer of it. 404 = already gone (False).
+        The application's key signs the request and appears in no message and no log."""
+        sid = (session_id or "").strip()
+        if not sid or len(sid) > 200 or any(c.isspace() or c in "/?#" for c in sid):
+            raise RevokeError("session_not_found", "that is not a session id")
+        try:
+            await self._call("DELETE", "/sessions/" + quote(sid, safe=""), endpoint="revoke")
+        except BudgetExceeded:
+            raise
+        except RateLimited as e:
+            raise RevokeError("rate_limited", "the provider rate limit was reached: try again later") from e
+        except ProviderError as e:
+            st = getattr(e, "status", None)
+            if st in (400, 404, 422):
+                return False
+            if st in (401, 403):
+                raise RevokeError("not_permitted", "the provider refused: the session belongs to another application") from e
+            if st is None:
+                raise RevokeError("unreachable", "the provider could not be reached") from e
+            raise RevokeError("provider_error", f"the provider answered {int(st)}") from e
+        return True
 
     async def balances(self, connection: Connection, account_uid: str) -> List[FeedBalance]:
         d = await self._call("GET", f"/accounts/{account_uid}/balances", endpoint="balances")
