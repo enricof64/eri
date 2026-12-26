@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -107,6 +107,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (8, MIGRATE_V8),
     (9, MIGRATE_V9),
     (10, MIGRATE_V10),
+    (11, MIGRATE_V11),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -259,6 +260,15 @@ UPDATE device SET expires = max(
   CAST(strftime('%s','now') AS INTEGER) + 2592000);
 ";
 
+/// v11 (public links): which items a link was made from, by the item's uid (so a rename or a move keeps it). A link is a COPY, so the
+/// index never needed this; it is what lets a delete say "this file is also on N active public links". Links made before this version
+/// have no rows and are not listed. Additive; one-way like v6..v10.
+const MIGRATE_V11: &str = "
+CREATE TABLE share_link_item(
+  id TEXT NOT NULL, item_uid BLOB NOT NULL, PRIMARY KEY(id, item_uid)) WITHOUT ROWID;
+CREATE INDEX share_link_item_uid ON share_link_item(item_uid);
+";
+
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
 /// one. Idempotent: a second call does nothing.
 pub fn migrate(conn: &mut rusqlite::Connection) -> crate::model::Result<i64> {
@@ -401,7 +411,7 @@ mod tests {
             "ALTER TABLE folder_member DROP COLUMN admin;
              DROP TABLE share_audit;
              DROP TABLE share_link;
-             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires;
+             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
              INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
              UPDATE meta SET v='6' WHERE k='schema_version';",
         )
@@ -476,7 +486,7 @@ mod tests {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
         c.execute_batch(
-            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires;
+            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
              INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice+family',x'01',1),('b','bob',x'02',1),('c','all',x'03',1);
              UPDATE meta SET v='8' WHERE k='schema_version';",
         )
@@ -504,7 +514,7 @@ mod tests {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
         c.execute_batch(
-            "ALTER TABLE device DROP COLUMN expires;
+            "ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
              INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice',x'01',1),('b','bob+all',x'02',1),('c','alice',x'03',strftime('%s','now'));
              UPDATE meta SET v='9' WHERE k='schema_version';",
         )

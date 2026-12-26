@@ -74,6 +74,12 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **Names** are unique per folder by `casefold(NFC(name))` and are never rewritten. `A.txt` over `a.txt` is a 409.
 - **Delete** is a move to the trash. **Modification beats deletion** in the sync model. A write without a base
   revision (a file manager, `rclone`) is last-writer-wins, and the replaced content stays as a version.
+- **Deleting for good** (emptying the trash, one entry, or the nightly age purge) takes the old versions of those items with it, and the
+  cached text (`.eri/text/<hash>.txt` and its `text_cache` row) of every content hash that no remaining item (live or in the trash) uses.
+  The nightly pass also sweeps what an older purge left behind. Versions of an item that is still in the trash are kept only for the trash's
+  own 30 days. A public link made from the file is a copy and stays until it expires or is revoked: a delete tells a manager of the space which
+  active links (made since schema 11 recorded their items) hold the file (`public_links` in the answer of the `delete` operation). Deleted files
+  stay in the backups for as long as the backup retention keeps them.
 - **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
   reserve (`ERI_FILES_RESERVE_MB`, default 10 GiB free).
 - The **scanner** finds what changed outside the server (periodic, `ERI_FILES_SCAN_INTERVAL`), detects moves by inode

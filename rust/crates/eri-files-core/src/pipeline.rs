@@ -145,7 +145,7 @@ pub fn kind_of(name: &str) -> Kind {
 }
 
 impl Store {
-    fn text_path(&self, volume: &str, hash: &[u8]) -> Option<PathBuf> {
+    pub(crate) fn text_path(&self, volume: &str, hash: &[u8]) -> Option<PathBuf> {
         self.meta_dir(volume)
             .map(|m| m.join("text").join(format!("{}.txt", hex(hash))))
     }
@@ -156,7 +156,7 @@ impl Store {
         fs::read_to_string(p).ok()
     }
 
-    fn put_text(
+    pub(crate) fn put_text(
         &self,
         volume: &str,
         hash: &[u8],

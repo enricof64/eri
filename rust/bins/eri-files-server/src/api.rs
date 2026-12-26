@@ -1241,6 +1241,19 @@ async fn ops(
                 }
                 other => other,
             };
+            // a person who manages the space is told when what they delete is also on an active public link (a link is a copy: it stays)
+            let held: Vec<Value> = if op == "delete" && sc.manage {
+                s.lookup(sp.id, &p1)
+                    .ok()
+                    .flatten()
+                    .and_then(|m| s.share_links_holding(m.id).ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|l| json!({"id": l.id, "title": l.title, "expires": l.expires}))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let r = match op {
                 "mkdir" => s
                     .commit_mkdir_op(&sp, &p1, &a, ctx.as_ref())
@@ -1273,6 +1286,7 @@ async fn ops(
                 _ => Err(Error::InvalidName),
             };
             results.push(match r {
+                Ok(v) if !held.is_empty() => json!({"ok": true, "item": v, "public_links": held}),
                 Ok(v) => json!({"ok": true, "item": v}),
                 Err(e) => {
                     let ae = sc.err(e, &s);
