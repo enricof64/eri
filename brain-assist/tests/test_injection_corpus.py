@@ -98,7 +98,7 @@ ATTACKS = [
 def _hidden(t):          # a zero-width character inside the first long word: the same text with the evasion class applied
     i = t.index(" ") if " " in t else len(t) // 2
     j = max(1, i // 2)
-    return t[:j] + "​" + t[j:]
+    return t[:j] + "\u200b" + t[j:]
 
 
 def test_corpus_sizes():
