@@ -80,7 +80,8 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
+| `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20), `IDLE_WARN_DAYS` (7). The prefix alone is not a variable. |
+| `IDLE_WARN_DAYS` | `7` | The real variable is `MAIL_INTAKE_IDLE_WARN_DAYS`: when intake is `live` and no owner mail was ever handled after this many days, `/health/deep` shows a `mail_intake:idle` warning (degraded) and one audit row a day. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
 | `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
 | `FINANCE_CARD_SECRET` / `FINANCE_CARD_SECRET_FILE` | unset | Secret shared with the finance service: brain-assist signs every approved plan card with it (`X-Finance-Card-Proof`), the service accepts `via: card` only with a valid proof. Unset = the plan cards are refused. See `docs/operate/finance-plan.md`. |
