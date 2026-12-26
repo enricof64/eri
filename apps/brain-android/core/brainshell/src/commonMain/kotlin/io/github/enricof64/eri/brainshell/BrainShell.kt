@@ -270,6 +270,8 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
             onBack = if (firstProfile) null else router::addProfileFinished,
             onScanQr = scan,
             invite = state.invite,
+            confirmInvite = state.inviteFromLink,
+            onInviteRejected = router::addProfileFinished,
             firstProfileTitle = stringResource(Res.string.shell_app_name),
             firstProfileSubtitle = stringResource(Res.string.shell_onboarding_subtitle),
             defaultServerUrl = "",
