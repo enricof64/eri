@@ -111,7 +111,14 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                     if have_ref:
                         await ledger.save_account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF, have_ref)
                 wants_raw = raw_planned if dry_run else (raw is not None and raw.capable(provider))
-                plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used)
+                pages = 1
+                if getattr(provider, "supports_resume", False):
+                    cur = await budget.load_cursor(ledger, conn.id, a.source_uid)
+                    if cur is not None:                              # resuming: more pages are known to be left, so everything the allowance has goes to them
+                        pages = budget.MAX_PLANNED_PAGES
+                    elif policy.page_days and not (await store.freshness([a.id])):     # the first fetch of this account: a long window, several pages
+                        pages = budget.estimate_pages(today - timedelta(days=policy.first_days), today, policy.page_days)
+                plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used, pages=pages)
                 if not plan:
                     rep.deferred.append(f"{label} / {a.name}: endpoint_not_allowed")
                     deferred += 1
@@ -177,6 +184,16 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                         rep.raw_doubtful += res.counts["doubtful"]
                     except Exception as e:  # noqa: BLE001
                         rep.errors.append(_raw_error(e))
+                if guarded and getattr(provider, "partial", False):
+                    # the calls ran out after some pages: what arrived is stored, the continuation key is kept, and tomorrow's run resumes there. Not a
+                    # complete run: no freshness mark, no run count, no balance call.
+                    rep.inserted += new
+                    rep.skipped += dup
+                    rep.deferred.append(f"{label} / {a.name}: partial_first_sync")
+                    deferred += 1
+                    if provider.partial_code in ("blocked", "ledger_unavailable", "rate_limited"):
+                        break                                          # the whole connection is stopped, not only this account
+                    continue
                 rep.accounts += 1
                 rep.inserted += new
                 rep.skipped += dup

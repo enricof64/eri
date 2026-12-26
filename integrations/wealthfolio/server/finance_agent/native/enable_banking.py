@@ -93,6 +93,7 @@ class EnableBankingProvider(BankFeedProvider):
     id_stability = "session"
     raw_version = "eb-1"
     caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
+    supports_resume = True       # `transactions` / `raw_transactions` take a `progress` dict (the continuation key), see BankFeedProvider
     paged_gate = True            # `_call` asks the call guard before EVERY request (pages, pending pass), SPEC §932
 
     def __init__(self, app_id: str, private_pem: str, base_url: str = BASE_URL,
@@ -266,9 +267,10 @@ class EnableBankingProvider(BankFeedProvider):
         return out
 
     async def transactions(self, connection: Connection, account_uid: str, since: date,
-                           until: date) -> List[FeedTransaction]:
-        out: List[FeedTransaction] = []
-        key = ""
+                           until: date, progress: Optional[Dict[str, Any]] = None) -> List[FeedTransaction]:
+        prog = progress if progress is not None else {}
+        out: List[FeedTransaction] = prog.setdefault("rows", [])
+        key = str(prog.get("key") or "")
         for _ in range(MAX_PAGES):
             params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": "BOOK"}
             if key:
@@ -279,17 +281,19 @@ class EnableBankingProvider(BankFeedProvider):
                 if x is not None:
                     out.append(x)
             key = str(d.get("continuation_key") or "")
+            prog["key"] = key                         # the page is in: a stop from here on resumes AFTER it
             if not key:
                 break
         return out
 
     async def raw_transactions(self, connection: Connection, account_uid: str, since: date,
-                               until: date) -> Optional[List[RawFeedRow]]:
+                               until: date, progress: Optional[Dict[str, Any]] = None) -> Optional[List[RawFeedRow]]:
         """Booked movements, then pending ones (a bank that cannot list pending ones does not stop the booked pass).
         Sign: `credit_debit_indicator` DBIT is negative, CRDT positive; the payload is the object as the bank sent it."""
-        out: List[RawFeedRow] = []
+        prog = progress if progress is not None else {}
+        out: List[RawFeedRow] = prog.setdefault("rows", [])
         for status, label in (("BOOK", "booked"), ("PDNG", "pending")):
-            key = ""
+            key = str(prog.get("key") or "") if status == "BOOK" else ""
             try:
                 for _ in range(MAX_PAGES):
                     params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": status}
@@ -304,6 +308,8 @@ class EnableBankingProvider(BankFeedProvider):
                         if x is not None:
                             out.append(RawFeedRow(x, t, label))
                     key = str(d.get("continuation_key") or "")
+                    if status == "BOOK":
+                        prog["key"] = key
                     if not key:
                         break
             except (ConsentExpired, RateLimited):

@@ -75,6 +75,7 @@ class ConnectionPolicy:
     max_calls_per_day: int = DEFAULT_MAX_CALLS     # per account, all endpoints
     endpoints: Tuple[str, ...] = ENDPOINTS         # allow-list: transactions | balances | details | pending
     first_days: int = 90                           # window of the first run (also the cap of one run)
+    page_days: int = 0                             # days of movements one page of this bank holds, once measured: the first fetch is planned at that many pages. 0 = unknown (one page is planned; a stop mid-way resumes anyway)
     boundary_date: Optional[date] = None           # never read movements before this day (the history import owns what is older)
     min_interval_minutes: int = 0                  # minimum gap between two calls to the same connection
     runs_per_day: int = 1                          # complete sync runs per account and day (a second run the same day is a no-op)
@@ -89,6 +90,7 @@ class ConnectionPolicy:
         self.max_calls_per_day = max(0, int(self.max_calls_per_day))
         self.external_reserved_per_day = max(0, int(self.external_reserved_per_day))
         self.runs_per_day = max(0, int(self.runs_per_day))
+        self.page_days = max(0, int(self.page_days))
         if self.one_fetch_per_day:                 # the restrictive-bank policy cannot be widened by another field
             self.max_calls_per_day = min(self.max_calls_per_day or 1, 1)
             self.endpoints = tuple(e for e in self.endpoints if e in BOOKED_ONLY) or BOOKED_ONLY
@@ -109,7 +111,7 @@ class ConnectionPolicy:
         return endpoint in self.endpoints
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"max_calls_per_day": self.max_calls_per_day, "endpoints": list(self.endpoints), "first_days": self.first_days,
+        return {"max_calls_per_day": self.max_calls_per_day, "endpoints": list(self.endpoints), "first_days": self.first_days, "page_days": self.page_days,
                 "boundary_date": self.boundary_date.isoformat() if self.boundary_date else None,
                 "min_interval_minutes": self.min_interval_minutes, "runs_per_day": self.runs_per_day,
                 "block_hours": self.block_hours, "external_consumer": self.external_consumer,
@@ -120,7 +122,7 @@ class ConnectionPolicy:
     def from_dict(cls, d: Optional[Dict[str, Any]]) -> "ConnectionPolicy":
         d = dict(d or {})
         b = d.get("boundary_date")
-        known = {k: d[k] for k in ("max_calls_per_day", "first_days", "min_interval_minutes", "runs_per_day", "block_hours",
+        known = {k: d[k] for k in ("max_calls_per_day", "first_days", "page_days", "min_interval_minutes", "runs_per_day", "block_hours",
                                    "external_consumer", "external_reserved_per_day", "one_fetch_per_day", "n8n_reference") if k in d}
         if "endpoints" in d:
             known["endpoints"] = tuple(d["endpoints"] or ())
@@ -152,6 +154,10 @@ class BankFeedProvider(abc.ABC):
     # otherwise the wrapper books one call per method.
     gate = None
     paged_gate = False
+    # An adapter that pages its transaction list and can pick a fetch up where it stopped sets `supports_resume` and accepts a `progress` dict on
+    # `transactions` / `raw_transactions`: `{"key": the bank's continuation key to start from, "rows": what arrived so far}`, updated after every page
+    # (`key` is "" once the last page is in). A guarded run that runs out of calls mid-way keeps the key (`budget.BudgetedProvider`) and resumes next time.
+    supports_resume = False
 
     async def gate_call(self, endpoint: str) -> None:
         if self.gate is not None:
