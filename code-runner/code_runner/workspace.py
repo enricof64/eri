@@ -1303,6 +1303,39 @@ def has_ci_config(ws: Workspace) -> bool:
     return bool(r.stdout.strip()) if r.returncode == 0 else True     # unreadable: assume there is one
 
 
+_CI_PATH_PREFIXES = (".github/", ".forgejo/", ".gitea/", ".woodpecker/", ".circleci/", ".buildkite/",
+                     ".gitlab/", ".drone/")
+_CI_PATH_FILES = (".woodpecker.yml", ".woodpecker.yaml", ".drone.yml", ".gitlab-ci.yml", ".travis.yml",
+                  "azure-pipelines.yml", "bitbucket-pipelines.yml", "jenkinsfile")
+
+
+def is_ci_path(rel: str) -> bool:
+    """A path that configures CI / automation on the forge (a push of it can
+    start a job with the repository's secrets)."""
+    r = (rel or "")
+    while r.startswith("./"):
+        r = r[2:]
+    r = r.lstrip("/")
+    low = r.lower()
+    return low.startswith(_CI_PATH_PREFIXES) or low in _CI_PATH_FILES or low.rsplit("/", 1)[-1] == "jenkinsfile"
+
+
+def ci_files_in_push(ws: Workspace) -> List[str]:
+    """CI/workflow/config files that the commits about to be pushed (the
+    session base..HEAD) add, change or delete. An unreadable history counts as
+    "touches CI" (the caller then asks). Read-only."""
+    base = ws.base or ""
+    rng = [f"{base}..HEAD"] if base else ["HEAD"]
+    try:
+        r = git(ws, "log", "--format=", "--name-only", "--no-renames", "-z", *rng, as_owner_of=_owner_dir(ws),
+                readonly=True, check=False, timeout=60)
+    except Exception:  # noqa: BLE001
+        return ["(history unreadable)"]
+    if r is None or r.returncode != 0:
+        return ["(history unreadable)"]
+    return sorted({x for x in r.stdout.split("\0") if x.strip() and is_ci_path(x.strip())})
+
+
 # ── reset of the session branch, performed by the runner (SPEC §136) ───────
 
 SHA_RX = re.compile(r"^[0-9a-fA-F]{4,64}$")
