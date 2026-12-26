@@ -10,6 +10,7 @@ Short pages for people who use ERI. One task per page. Start here.
 | [ERI Chat](eri-chat.md) | talk to the assistant |
 | [ERI Files](eri-files.md) | your own cloud drive: spaces, sync, trash, sharing |
 | [ERI Files: the filing assistant](eri-files-filing.md) | documents filed for you, with undo |
+| [ERI Share](eri-share.md) | send a file to someone outside ERI with a link, a password and an end date |
 | [ERI Archive](eri-archive.md) | the files on your phone and the Downloads of all your devices |
 | [ERI Finance: Budget and cash](finance-budget.md) | your month and your cash |
 | [Spaces and projects](spaces-and-projects.md) | share projects with other people |
