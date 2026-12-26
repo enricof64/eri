@@ -3,7 +3,7 @@
 > Before building a server of your own, read [`integration-contract.md`](integration-contract.md): when the product has a native interface (MCP, OpenAPI) the generic part is a connector to it, and your server only adds what it lacks.
 
 A **tool server** is a small HTTP service that gives a specialised agent its
-abilities. ERI Chef (`integrations/mealie/`), ERI Finance (`integrations/wealthfolio/`) and ERI
+abilities. ERI Chef (`integrations/mealie/`), ERI Finance (`integrations/portfolio-tracker/`) and ERI
 Health (`integrations/open-wearables/`) are tool servers. brain-assist reads the server's
 OpenAPI document, turns each operation into a tool named
 `oapi__<slug>__<operation_id>`, and calls it **on behalf of the person who is
@@ -59,7 +59,7 @@ There are two layers, and both live in `identity.py`:
    it lives about 2 minutes. `verify()` also checks that `X-Brain-User` and
    `X-Brain-Connectors` match the signed claims.
 
-Adapted from `integrations/wealthfolio/server/finance_agent/identity.py`:
+Adapted from `integrations/portfolio-tracker/server/finance_agent/identity.py`:
 
 ```python
 import hmac, json, os
@@ -140,7 +140,7 @@ Some operations work **without** the connector, such as knowledge lookups or
 arithmetic. Mark each of these `{"x-second-brain": {"connector": "optional"}}`
 so brain-assist still offers them to people who have not linked the service
 (§32.7). Derive the marker from the dependency tree, and never list the
-operations by hand (`integrations/wealthfolio/server/finance_agent/app.py`, `lean_openapi`):
+operations by hand (`integrations/portfolio-tracker/server/finance_agent/app.py`, `lean_openapi`):
 
 ```python
 from fastapi.openapi.utils import get_openapi
@@ -271,7 +271,7 @@ the method). API: `GET/PUT /v1/agents/{id}/tool-modes`. A secret may also be a f
 
 `scripts/register.py` uses only the standard library. It is a dry run unless
 you pass `--commit`, and it is idempotent: it matches by slug and by agent
-name. Copy `integrations/wealthfolio/scripts/register.py`. It talks to brain-assist's own
+name. Copy `integrations/portfolio-tracker/scripts/register.py`. It talks to brain-assist's own
 API with the `sbmcp_` token of an owner listed in `MCP_OWNERS`:
 
 - `GET /v1/mcp/servers`, then either `PATCH /v1/mcp/servers/{id}` or
@@ -318,7 +318,7 @@ tool servers run on the internal Docker network.
 
 ## 6. Docker, Compose, CI
 
-- **Dockerfile** (copy `integrations/wealthfolio/server/Dockerfile`):
+- **Dockerfile** (copy `integrations/portfolio-tracker/server/Dockerfile`):
   - start `FROM` the same pinned base as finance-agent
     (`python:3.14.8-slim-bookworm@sha256:…`), and install
     `requirements.lock` with `pip install --require-hashes -r` (add the
@@ -363,7 +363,7 @@ tool servers run on the internal Docker network.
 3. Injects the fake through `app.state.client_factory`.
 4. Builds headers for **fictional** people.
 
-From `integrations/wealthfolio/server/tests/conftest.py`, adapted:
+From `integrations/portfolio-tracker/server/tests/conftest.py`, adapted:
 
 ```python
 def bundle(d):

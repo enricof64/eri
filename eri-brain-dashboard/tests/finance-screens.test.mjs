@@ -139,7 +139,7 @@ test('Portfolio: the allocation by every dimension, with a donut, a legend and a
 
 test('golden vectors: the allocation ratios of the contract are printed as the shares in the legend', async () => {
   const { readFileSync } = await import('node:fs');
-  const g = JSON.parse(readFileSync(new URL('../../integrations/wealthfolio/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8'));
+  const g = JSON.parse(readFileSync(new URL('../../integrations/portfolio-tracker/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8'));
   const v = g.vectors.allocation[0];
   const d = portfolioData();
   d.allocation.slices = v.expected; d.allocation.total = v.expected.reduce((s, x) => s + x.value, 0);

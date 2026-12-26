@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FA = HERE.parent.parent / "integrations" / "wealthfolio" / "server" / "finance_agent"
+FA = HERE.parent.parent / "integrations" / "portfolio-tracker" / "server" / "finance_agent"
 
 
 def load(name, path):

@@ -82,7 +82,7 @@ class _Server:
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "finance_realdb: ERI Finance (integrations/wealthfolio/server) on a real Postgres, "
+    config.addinivalue_line("markers", "finance_realdb: ERI Finance (integrations/portfolio-tracker/server) on a real Postgres, "
                                        "see finance_harness.py; select with -m finance_realdb")
 
 
