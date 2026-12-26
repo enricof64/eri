@@ -9,6 +9,7 @@ import pytest
 from native_fixtures import CAROL, NOW, TODAY, seed
 
 from finance_agent import scopes
+from finance_agent.native.budget import MemoryLedger
 from finance_agent.native.model import Connection, ConsentStart, FeedAccount, Institution
 from finance_agent.native.providers import BankFeedProvider, ProviderError
 from finance_agent.native.store import MemoryStore
@@ -60,8 +61,10 @@ def w(client, monkeypatch):
     monkeypatch.setenv("FINANCE_LINK_REDIRECT_URL", "https://eri.example/finance/return")
     monkeypatch.setenv("FINANCE_SCOPES", json.dumps({}))
     appmod.app.state.native_store = store
+    appmod.app.state.call_ledger = MemoryLedger()
     appmod.app.state.bank_provider = Fake
     yield client, store
+    appmod.app.state.call_ledger = None
     appmod.app.state.native_store = None
     appmod.app.state.bank_provider = None
     scopes.bind({})
@@ -172,3 +175,35 @@ def test_status_tells_the_apps_what_the_data_tab_may_offer(w, monkeypatch):
     monkeypatch.delenv("FINANCE_NATIVE_ENABLED")
     caps = c.get("/app/view/v1/status", headers=CAROL).json()["capabilities"]
     assert caps["statement_import"] is False and caps["bank_link"] is False
+
+
+def test_a_one_session_bank_is_refused_before_the_provider_is_asked(w):
+    from finance_agent import app as appmod
+    c, st = w
+    Fake.asked_consent = 0
+    orig = Fake.start_consent
+
+    async def counting(self, *a, **k):
+        Fake.asked_consent += 1
+        return await orig(self, *a, **k)
+
+    Fake.start_consent = counting
+    try:
+        run(appmod.app.state.call_ledger.set_one_session("fake", "XX:Example Bank", True))
+        r = post(c, "/link/start", json={"institution_id": "XX:Example Bank", "country": "FR"})
+        assert r.status_code == 409 and r.json()["detail"].startswith("new_consent_blocked")
+        assert Fake.asked_consent == 0 and not [x for x in run(st.connections("carol")) if x.id.startswith("pending:")]
+        assert post(c, "/link/start", json={"institution_id": "XX:Other Bank", "country": "FR"}).status_code == 200   # another bank
+        assert Fake.asked_consent == 1
+        run(appmod.app.state.call_ledger.set_one_session("fake", "XX:Example Bank", False))
+        assert post(c, "/link/start", json={"institution_id": "XX:Example Bank", "country": "FR"}).status_code == 200
+    finally:
+        Fake.start_consent = orig
+
+
+def test_with_no_call_ledger_no_consent_is_started(w):
+    from finance_agent import app as appmod
+    c, _ = w
+    appmod.app.state.call_ledger = None
+    r = post(c, "/link/start", json={"institution_id": "XX:Example Bank", "country": "FR"})
+    assert r.status_code == 503 and r.json()["detail"].startswith("ledger_unavailable")

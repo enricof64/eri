@@ -14,6 +14,8 @@ through brain-assist (`GET /v1/finance/view/native/connections`, and a card for 
 
 Renewing a consent is NOT a new route: the page starts `link/start` again with the connection's own provider and bank
 (`institution_id`, `country`) and finishes with `link/complete` (SPEC §919, §933), so the existing card and return page apply.
+Each connection carries `renew: {can, code, message}`: it is false for a bank flagged «one session per user» and for a connection
+another feed still reads, because a new consent would end that live session; `link/start` refuses the first case too (409).
 """
 from __future__ import annotations
 
@@ -51,6 +53,12 @@ ERRORS = {
     "unexpected": "something unexpected stopped the last sync",
 }
 
+# Why «Renew» is not offered. The page translates by CODE; this is the English fallback.
+RENEW_WORDS = {
+    "new_consent_blocked": "this bank allows one authorisation per person: a new one would end the live one. ERI does not start it",
+    "external_consumer": "another feed still reads this connection: renewing here could end its session, so ERI waits",
+}
+
 
 async def _caller(request: Request) -> Caller:
     return R._A().identity.identify(request)
@@ -84,6 +92,23 @@ def country_of(institution_id: str) -> str:
     """The two-letter country a provider puts before the bank's name or id (`FR:Name`); '' when it did not."""
     cc, sep, _ = str(institution_id or "").partition(":")
     return cc.upper() if sep and len(cc) == 2 and cc.isalpha() else ""
+
+
+async def renew_state(ledger, pol, c: Connection) -> Dict[str, Any]:
+    """Whether «Renew» may start a NEW consent for this connection. A bank flagged «one session per user», or a connection another
+    feed still reads (`external_consumer`), must not be renewed this way: the new authorisation would end the live session and
+    both feeds would stop. The page shows `message` in place of the button; with no answer from the ledger it fails closed."""
+    if ledger is None:
+        return {"can": False, "code": "ledger_unavailable", "message": explain("ledger_unavailable")}
+    try:
+        one = await ledger.one_session(c.provider, c.institution_id)
+    except StoreError:
+        return {"can": False, "code": "ledger_unavailable", "message": explain("ledger_unavailable")}
+    if one:
+        return {"can": False, "code": "new_consent_blocked", "message": RENEW_WORDS["new_consent_blocked"]}
+    if pol is not None and pol.external_consumer:
+        return {"can": False, "code": "external_consumer", "message": RENEW_WORDS["external_consumer"]}
+    return {"can": True, "code": "", "message": ""}
 
 
 async def _account_rows(st, ledger, conn: Connection, accts: List[StoredAccount], pol, now: datetime, today, stale: int) -> Dict[str, Any]:
@@ -169,7 +194,7 @@ async def connections(request: Request, who: Caller = Depends(_caller)) -> Dict[
             "paused": paused, "consent": consent,
             "stale": last_ok is None or (now - last_ok).days > stale,
             "budget": {"used_today": b["used"], "allowed_today": b["allowed"], "remaining": remaining} if b["known"] else None,
-            "sync": sync, "accounts": b["accounts"],
+            "sync": sync, "renew": await renew_state(ledger, pol, c), "accounts": b["accounts"],
         })
     manual = [a for a in await st.accounts(person) if a.active and not a.connection_id]
     return {"stale_days": stale, "warn_days": WARN_DAYS, "connections": out, "without_feed": len(manual)}

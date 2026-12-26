@@ -139,7 +139,8 @@ async def _link_start(ctx: ToolContext, a: Dict[str, Any]) -> str:
         pl["provider"] = prov
     out = await _ask(ctx, who, "start_link", f"Link a bank: {bank}", iid, pl, f"Link «{bank}» to ERI Finance?",
                      "You will be sent to your bank's own page to give consent: ERI never sees your bank credentials. "
-                     "The link ends when the bank's consent ends, and you can renew it from here."
+                     "The link ends when the bank's consent ends. Some banks allow only one authorisation per person: for those ERI "
+                     "refuses a new consent (it would end the live one) and tells you why instead."
                      + (f" Provider: {prov}." if prov else ""))
     if "needs the person's approval" in out:
         out += (" CAUTION: the chat cannot open the bank's page yet. After the approval the address is held for the person's own client "

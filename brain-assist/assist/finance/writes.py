@@ -277,7 +277,8 @@ async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
     return await _card(p, who, "start_link", f"Link a bank: {bank}", body.institution_id[:120], pl,
                        f"Link «{bank}» to ERI Finance?",
                        "You will be sent to your bank's own page to give consent: ERI never sees your bank credentials. "
-                       "The link ends when the bank's consent ends, and you can renew it from here.")
+                       "The link ends when the bank's consent ends. Some banks allow only one authorisation per person: for those ERI "
+                       "refuses a new consent (it would end the live one) and tells you why instead.")
 
 
 @router.post("/link/complete", status_code=202)
