@@ -58,6 +58,11 @@ The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gate
 | `CODE_GATEWAY_MAX_UP_MB` | `200` | Hard cap of upload per session: the tunnels are cut and new ones refused. |
 | `CODE_GATEWAY_DENY_BURST` | `20` | Denied requests within a minute that raise a `deny_burst` alert. |
 | `CODE_GATEWAY_MAX_CONNS` | `64` | Open tunnels per session. |
+| `CODE_GATEWAY_MAX_TOTAL_CONNS` | `512` | Open client connections to the gateway in all, counted before authentication; extra ones are closed at once. |
+| `CODE_GATEWAY_MAX_PEER_CONNS` | `96` | Open client connections per source address (one sandbox). |
+| `CODE_GATEWAY_REQUIRE_SNI` | `1` | The TLS server name of every tunnel must equal the CONNECT host. `0` turns it off (non-TLS port only). |
+| `CODE_GATEWAY_BIND_PEER` | `0` | On `code-runner`: tie each run's gateway token to the first address that uses it. |
+| `CODE_GATEWAY_TOKEN_TTL_S` | `0` | On `code-runner`: lifetime of a run's gateway token; `0` = as long as the run. Not refreshable inside a running container. |
 | `CODE_GATEWAY_IDLE_S` | `120` | Seconds without data after which a tunnel is closed. |
 | `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
 | `CODE_GATEWAY_SUBNET` | `172.29.240.0/24` | Subnet of the internal `code-sandbox-gw` network (read by compose). Change together with `CODE_GATEWAY_IP`. |

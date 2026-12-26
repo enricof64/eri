@@ -167,10 +167,16 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def mint_token(key: str, sid: str, ttl_s: float, now: Optional[float] = None) -> str:
+def mint_token(key: str, sid: str, ttl_s: float, now: Optional[float] = None, bind: bool = False) -> str:
+    """`bind`: the token works from one network peer only, the first one that uses it (the sandbox's address).
+    Every token carries its own random `n`, so a new run of the same session (a new container, another address)
+    is bound on its own."""
     if len(key) < 32:
         raise ValueError("gateway key must be at least 32 characters")
-    claims = {"sid": str(sid), "gw": 1, "exp": int((now or time.time()) + ttl_s)}
+    claims: Dict[str, Any] = {"sid": str(sid), "gw": 1, "exp": int((now or time.time()) + ttl_s),
+                              "n": _b64(os.urandom(9))}
+    if bind:
+        claims["bind"] = 1
     body = _b64(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode())
     sig = hmac.new(key.encode(), f"{TOKEN_PREFIX}.{body}".encode(), hashlib.sha256).digest()
     return f"{TOKEN_PREFIX}.{body}.{_b64(sig)}"
@@ -449,6 +455,8 @@ def gcfg(env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
             "max_up": int(num("CODE_GATEWAY_MAX_UP_MB", 200) * 1024 * 1024),
             "deny_burst": int(num("CODE_GATEWAY_DENY_BURST", 20)),
             "max_per_session": int(num("CODE_GATEWAY_MAX_CONNS", 64)),
+            "max_total": int(num("CODE_GATEWAY_MAX_TOTAL_CONNS", 512)),
+            "max_per_peer": int(num("CODE_GATEWAY_MAX_PEER_CONNS", 96)),
             "require_sni": e.get("CODE_GATEWAY_REQUIRE_SNI", "1") not in ("0", "false"),
             "idle_s": num("CODE_GATEWAY_IDLE_S", 120), "max_tunnel_s": num("CODE_GATEWAY_MAX_TUNNEL_S", 3600)}
 
@@ -460,9 +468,52 @@ class Gateway:
         self.resolver = resolver
         self.opener = opener or asyncio.open_connection          # tests inject a fake upstream
         self.ledger = ledger or Ledger(conf["alert_up"], conf["max_up"], conf["deny_burst"])
+        self.conns = 0                                    # every open client connection, before and after auth
+        self.peers: Dict[str, int] = {}                   # open client connections per source address
+        self.bound: Dict[str, str] = {}                   # token id (sid.n) -> the peer it is bound to
+        self.refused = 0
 
     # -- HTTP front -----------------------------------------------------------------------------------
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = self._peer(writer)
+        # connection caps BEFORE anything is read: a peer that opens connections and sends nothing costs one
+        # slot each until the 10 s head timeout, and cannot take the slots of the others
+        if self.conns >= self.c.get("max_total", 512) or self.peers.get(peer, 0) >= self.c.get("max_per_peer", 96):
+            self.refused += 1
+            if self.refused in (1, 100) or self.refused % 1000 == 0:
+                self.ledger.event(event="conn_refused", peer=peer, total=self.conns, count=self.refused)
+            try:
+                writer.close()
+            except Exception:                                       # noqa: BLE001
+                pass
+            return
+        self.conns += 1
+        self.peers[peer] = self.peers.get(peer, 0) + 1
+        try:
+            await self._handle(reader, writer, peer)
+        finally:
+            self.conns -= 1
+            left = self.peers.get(peer, 1) - 1
+            if left > 0:
+                self.peers[peer] = left
+            else:
+                self.peers.pop(peer, None)
+
+    @staticmethod
+    def _peer(writer: asyncio.StreamWriter) -> str:
+        pn = writer.get_extra_info("peername")
+        return str(pn[0]) if pn else ""
+
+    def _bind_ok(self, claims: Dict[str, Any], peer: str) -> bool:
+        """A `bind` token is tied to the first peer that presents it; any other peer is refused afterwards."""
+        if not claims.get("bind"):
+            return True
+        key = f"{claims.get('sid')}.{claims.get('n', '')}"
+        if len(self.bound) > 4000 and key not in self.bound:         # bounded: drop the oldest
+            self.bound.pop(next(iter(self.bound)))
+        return self.bound.setdefault(key, peer) == peer
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, peer: str) -> None:
         try:
             try:
                 head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10.0)
@@ -484,7 +535,7 @@ class Gateway:
                 return await self._operator(writer, target, hdrs)
             if method != "CONNECT":
                 return await self._reply(writer, 405, "only CONNECT is supported (use https)")
-            await self._connect(reader, writer, target, hdrs)
+            await self._connect(reader, writer, target, hdrs, peer)
         except Exception:                                           # noqa: BLE001 - a bad client never kills the server
             log.exception("gateway handler failed")
         finally:
@@ -519,13 +570,16 @@ class Gateway:
 
     # -- CONNECT --------------------------------------------------------------------------------------
     async def _connect(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, target: str,
-                       hdrs: Dict[str, str]) -> None:
+                       hdrs: Dict[str, str], peer: str = "") -> None:
         claims = verify_token(self.c["key"], token_from_proxy_auth(hdrs.get("proxy-authorization", "")))
         if claims is None:
             self.ledger.event(event="deny", sid="", code="auth")
             return await self._reply(writer, 407, "proxy authentication required",
                                      'Proxy-Authenticate: Basic realm="code-gateway"\r\n')
         sid = str(claims["sid"])
+        if not self._bind_ok(claims, peer):
+            self.ledger.deny(sid, "peer_mismatch")
+            return await self._reply(writer, 403, "this token belongs to another peer", "X-Gateway-Deny: peer_mismatch\r\n")
         host_raw, _, port_s = target.rpartition(":")
         try:
             port = int(port_s)
