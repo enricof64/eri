@@ -322,7 +322,8 @@ async def _upload_files(space_id: str, sid: str, t: Dict[str, Any]) -> Tuple[Lis
 def _author(c: Dict[str, Any], names: Dict[str, str]) -> str:
     a = c.get("author") or ""
     if a == ERI:
-        return "ERI"
+        from ..speaker import speaker_name
+        return speaker_name()
     return c.get("author_external") or names.get(a) or a or "?"
 
 
