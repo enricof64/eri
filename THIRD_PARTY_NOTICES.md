@@ -32,10 +32,10 @@ Python licence fails the check until someone decides about it.
 | Where | Upstream | Licence | What was taken | Notice |
 |---|---|---|---|---|
 | `brain-assist/assist/skills/builtin/adhd-focus.md` | [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayoub Ghriss | MIT | The behaviour rules of the skill, translated into Italian and adapted to ERI's tools (timers, tasks, agenda) | `brain-assist/assist/skills/builtin/NOTICE` (full MIT text) |
-| `eri-pi/core/prompts/*.md` (also copied into the `code-runner` image) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 1.14.1, OpenSpec Contributors | MIT | A compact translation of the `opsx-{propose,apply,verify,archive}` workflow prompts, rewritten for a runner-driven flow | `eri-pi/core/prompts/NOTICE` (full MIT text) |
-| `eri-pi/core/src/checkpoints.ts` | [Pi](https://github.com/earendil-works/pi) example `git-checkpoint.ts` | MIT | The idea of a git snapshot per turn to restore code state; the implementation is rewritten on a temporary index and private refs | the Pi licence text already shipped (`eri-pi/cli/third-party/pi-LICENSE`) |
-| `eri-pi/core/src/worktools.ts` | Pi (`@earendil-works/pi-coding-agent`) examples `todo.ts` and `question.ts`, earendil-works | MIT | The shape of a todo tool whose state lives in tool-result details (restored on resume) and of a question tool with options, rewritten for ERI (JSON-schema parameters, widget, no-terminal behaviour, ERI texts) | Pi's MIT text in `eri-pi/cli/third-party/pi-LICENSE`, shown by `eri about --license` |
-| `eri-pi/core/src/subagents.ts`, `eri-pi/core/agents/*.md` | [Pi](https://github.com/earendil-works/pi) (`examples/extensions/subagent`) by Mario Zechner, Earendil Works | MIT | The design of the `subagent` extension (child process in JSON mode, agents as markdown with frontmatter) and the role texts of scout/planner/reviewer, rewritten around ERI's permissions | `eri-pi/cli/third-party/pi-LICENSE` (also `eri about --license`) |
+| `apps/eri-cli/core/prompts/*.md` (also copied into the `code-runner` image) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 1.14.1, OpenSpec Contributors | MIT | A compact translation of the `opsx-{propose,apply,verify,archive}` workflow prompts, rewritten for a runner-driven flow | `apps/eri-cli/core/prompts/NOTICE` (full MIT text) |
+| `apps/eri-cli/core/src/checkpoints.ts` | [Pi](https://github.com/earendil-works/pi) example `git-checkpoint.ts` | MIT | The idea of a git snapshot per turn to restore code state; the implementation is rewritten on a temporary index and private refs | the Pi licence text already shipped (`apps/eri-cli/cli/third-party/pi-LICENSE`) |
+| `apps/eri-cli/core/src/worktools.ts` | Pi (`@earendil-works/pi-coding-agent`) examples `todo.ts` and `question.ts`, earendil-works | MIT | The shape of a todo tool whose state lives in tool-result details (restored on resume) and of a question tool with options, rewritten for ERI (JSON-schema parameters, widget, no-terminal behaviour, ERI texts) | Pi's MIT text in `apps/eri-cli/cli/third-party/pi-LICENSE`, shown by `eri about --license` |
+| `apps/eri-cli/core/src/subagents.ts`, `apps/eri-cli/core/agents/*.md` | [Pi](https://github.com/earendil-works/pi) (`examples/extensions/subagent`) by Mario Zechner, Earendil Works | MIT | The design of the `subagent` extension (child process in JSON mode, agents as markdown with frontmatter) and the role texts of scout/planner/reviewer, rewritten around ERI's permissions | `apps/eri-cli/cli/third-party/pi-LICENSE` (also `eri about --license`) |
 
 Checked and **not** derived from upstream code (so no notice is required; the
 projects are credited in [CREDITS.md](CREDITS.md)):
@@ -123,7 +123,7 @@ themselves stay under the OFL and may not be sold on their own.
   artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
-- **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
+- **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `apps/eri-cli/core/src/queri-pixels.ts`,
   `eri-brain-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
   same pixel rows, approved by the owner. The owner's artwork, MPL-2.0 like the rest
   of the repository.
@@ -201,7 +201,7 @@ with ERI code in a way that conflicts):
 
 **Transitive scan (2026-10-22).** Every requirements file was installed in a
 clean container and read with `pip-licenses`; `code-sandbox/tools` and
-`eri-pi` were installed with `npm ci --omit=dev` and read with
+`apps/eri-cli` were installed with `npm ci --omit=dev` and read with
 `license-checker`; for `wa-bridge`, `go list -deps` gives the modules that are
 actually linked (all in §2.3; the other `go.sum` entries are test and build
 tools). 474 Python rows (180 distinct packages), 347 npm packages in
@@ -393,13 +393,13 @@ yet: see *Follow-ups* in the PR that introduced this file.
 
 ### 2.5 npm packages installed in images and by the `eri` CLI
 
-`eri-pi/` also builds with `typescript` (Apache-2.0) and `@types/node` (MIT):
+`apps/eri-cli/` also builds with `typescript` (Apache-2.0) and `@types/node` (MIT):
 build tools only, not shipped.
 
 | Package | Image | Licence |
 |---|---|---|
 | `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
-| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
+| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`apps/eri-cli/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
 | `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
 | `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |

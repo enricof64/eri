@@ -37,7 +37,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
 | `attachment-gate/`, `attachment-sandbox/` | Inbound e-mail attachments (SPEC §844, profile `attachments`): the gate (quarantine, clamd, audit, launches the sandbox) and the throw-away worker image; the pure logic is `packages/brain_core/attachments/`. The agent never opens an attachment |
 | `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
-| `eri-pi/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
+| `apps/eri-cli/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |
 | `integrations/eri-capture/` | Records coding sessions of any CLI into the Second Brain (SPEC §810) |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
@@ -101,7 +101,7 @@ done
 (cd brain-assist && ASSIST_TEST_LANG=it python -m pytest tests/test_lang_it_sanity.py -q)
 
 # eri-pi (Node 22): the CLI and the shared layer
-(cd eri-pi && npm ci && npm run lint && npm test)
+(cd apps/eri-cli && npm ci && npm run lint && npm test)
 
 # Go (wa-bridge)
 (cd wa-bridge && test -z "$(gofmt -l .)" && go vet ./... && go test ./... -count=1)

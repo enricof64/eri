@@ -92,7 +92,7 @@ def test_hostd_needs_only_the_standard_library():
 
 def test_the_platform_profiles_are_copied_next_to_hostplatform():
     _, other = copied()
-    assert "eri-pi/core/policy/platforms.json -> /app/code_runner/platforms.json" in other
+    assert "apps/eri-cli/core/policy/platforms.json -> /app/code_runner/platforms.json" in other
 
 
 def test_the_closure_follows_function_level_imports():

@@ -420,9 +420,9 @@ def c_node_tests(ctx: Ctx) -> Result:
 
 
 def c_eri_pi(ctx: Ctx) -> Result:
-    d = ctx.root / "eri-pi"
+    d = ctx.root / "apps" / "eri-cli"
     if not (d / "node_modules").is_dir():
-        return Result("skip", ["eri-pi/node_modules missing (npm ci there to enable; CI runs tsc + node --test)"])
+        return Result("skip", ["apps/eri-cli/node_modules missing (npm ci there to enable; CI runs tsc + node --test)"])
     npm = shutil.which("npm")
     if not npm:
         return Result("skip", ["npm not installed"])
@@ -477,7 +477,7 @@ CHECKS: list[Check] = [
     Check("dashboard-tests", 5, True, lambda c: _any(c, "eri-brain-dashboard", "brain-assist", "scripts/i18n", "docs/brain-assist"), c_dashboard_tests, "node --test (assist-allowlist, time-dependent tests, TZ=UTC)"),
     Check("node-tests", 5, True, lambda c: any(f.endswith(".test.mjs") for f in c.files), c_node_tests, "touched node tests"),
     Check("pytest", 60, False, lambda c: _any(c, "", suffix=".py"), c_pytest, "touched test files + test_<module>.py of touched sources (TZ=UTC)"),
-    Check("eri-pi", 90, False, lambda c: _any(c, "eri-pi"), c_eri_pi, "tsc (--all: build + node tests)"),
+    Check("eri-pi", 90, False, lambda c: _any(c, "apps/eri-cli"), c_eri_pi, "tsc (--all: build + node tests)"),
 ]
 
 

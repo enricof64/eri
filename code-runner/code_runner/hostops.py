@@ -136,7 +136,7 @@ def forbidden_reason(cmd: str) -> str:
 # applied to the requested path AND to its symlink-resolved form.
 # Whole trees (the path itself or anything below).
 # Core (/proc, /sys, /dev) + the host platform profile (ERI_HOST_PLATFORM,
-# eri-pi/core/policy/platforms.json): e.g. the host's SSH and TLS keys.
+# apps/eri-cli/core/policy/platforms.json): e.g. the host's SSH and TLS keys.
 DENY_TREES = hostplatform.PROFILE.read_deny_trees
 # Path components (exact match) anywhere in the path.
 DENY_COMPONENTS = (".ssh", "secrets", ".aws", ".docker", ".gnupg", ".password-store",

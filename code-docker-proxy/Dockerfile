@@ -8,6 +8,6 @@ FROM python:3.14.8-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf657
 WORKDIR /app
 COPY code-docker-proxy/docker_proxy /app/docker_proxy
 # host platform profiles (ERI_HOST_PLATFORM), shared with code-runner and eri-pi
-COPY eri-pi/core/policy/platforms.json /app/docker_proxy/platforms.json
+COPY apps/eri-cli/core/policy/platforms.json /app/docker_proxy/platforms.json
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 CMD ["python", "-m", "docker_proxy.server"]

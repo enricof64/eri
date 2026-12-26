@@ -33,8 +33,8 @@ export function advisorDir(env: NodeJS.ProcessEnv = process.env): string | null 
   const candidates = [
     env.ERI_ADVISOR_DIR,
     join(here, "..", "advisor"), // the packed layer: node_modules/@enricof64/eri-pi/advisor
-    join(here, "..", "..", "..", "code-sandbox", "pi-advisor"), // the repository
-    join(here, "..", "..", "..", "..", "code-sandbox", "pi-advisor"), // compiled tests (.test-dist/core/…)
+    join(here, "..", "..", "..", "..", "code-sandbox", "pi-advisor"), // the repository
+    join(here, "..", "..", "..", "..", "..", "code-sandbox", "pi-advisor"), // compiled tests (.test-dist/core/…)
   ];
   for (const c of candidates) if (c && existsSync(join(c, "index.ts"))) return c;
   return null;

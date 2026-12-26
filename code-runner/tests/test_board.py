@@ -15,7 +15,7 @@ from code_runner.sessions import Manager
 from conftest import requires_git
 from test_sessions import MODELS, SETTLED, ScriptPipe, llm_end, manager_with, text, until
 
-GOLDEN = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "board_golden.jsonl"
+GOLDEN = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "board_golden.jsonl"
 
 
 def _scenarios():
@@ -24,7 +24,7 @@ def _scenarios():
 
 @pytest.mark.parametrize("sc", _scenarios(), ids=lambda s: s["name"])
 def test_golden(sc):
-    """The same file as eri-pi/core/test/board.test.ts: a rule changed on one side only fails on both."""
+    """The same file as apps/eri-cli/core/test/board.test.ts: a rule changed on one side only fails on both."""
     b = B.new_board("golden")
     for i, st in enumerate(sc["steps"]):
         try:

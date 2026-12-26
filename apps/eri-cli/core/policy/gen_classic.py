@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Regenerate classic.json and classic_golden.jsonl (SPEC §856): the shared parameters of what Classic does without asking.
 
-    PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_classic.py
+    PYTHONPATH=code-runner python3 apps/eri-cli/core/policy/gen_classic.py
 
 `classic.json` is `code_runner.classic_params.shipped()`: the defaults, the bounded catalogue, the minimum guard list and the
 patterns of the plain-GET and forge-read rules. The CLI's TypeScript port (`core/src/classic.ts`) reads it. `classic_golden.jsonl`

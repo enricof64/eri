@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The rule matcher of ERI Code and the CLI's answer the same scenarios (SPEC §804).
 
-`eri-pi/core/policy/permission_rules_golden.jsonl` is produced from `eri-pi/core/src/permissions.ts`; `code_runner/permrules.py` must
+`apps/eri-cli/core/policy/permission_rules_golden.jsonl` is produced from `apps/eri-cli/core/src/permissions.ts`; `code_runner/permrules.py` must
 agree on every line: how a rule is read (`parsed`) and whether it covers the call (`match`).
 """
 import json
@@ -11,7 +11,7 @@ import pytest
 
 from code_runner.permrules import format_rule, parse_rule, rule_matches
 
-GOLDEN = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "permission_rules_golden.jsonl"
+GOLDEN = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "permission_rules_golden.jsonl"
 VECTORS = [json.loads(line) for line in GOLDEN.read_text().splitlines() if line.strip()]
 
 

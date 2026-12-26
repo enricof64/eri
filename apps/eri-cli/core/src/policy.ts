@@ -35,7 +35,7 @@ interface Rule {
   reason: string;
   scope?: string;
 }
-/** The shared rules: `eri-pi/core/policy/rules.json` (also read by code-runner's tests). */
+/** The shared rules: `apps/eri-cli/core/policy/rules.json` (also read by code-runner's tests). */
 export const RULES = createRequire(import.meta.url)("../policy/rules.json") as { deny: Rule[]; ask: Rule[]; ask_full_access: Rule[] };
 
 export type Scope = "workspace" | "external" | "destructive";

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
 """Regenerate `board_golden.jsonl`: the session board's rules (SPEC §779.3), replayed by Python
-(`code-runner/tests/test_board.py`) and by TypeScript (`eri-pi/core/test/board.test.ts`).
+(`code-runner/tests/test_board.py`) and by TypeScript (`apps/eri-cli/core/test/board.test.ts`).
 
-    python3 eri-pi/core/policy/gen_board_golden.py
+    python3 apps/eri-cli/core/policy/gen_board_golden.py
 
 The expected values come from `code_runner/board.py`; a rule changed there and not in
-`eri-pi/core/src/board/model.ts` fails the TypeScript test, and the other way round."""
+`apps/eri-cli/core/src/board/model.ts` fails the TypeScript test, and the other way round."""
 import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "code-runner"))
 from code_runner import board as B  # noqa: E402
 

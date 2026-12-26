@@ -231,13 +231,13 @@ go in the issue or the pull request.
 
 **Issue body (paste as is)**
 
-> The `docs/dev/` folder has guides for Android, the dashboard, tool servers and connectors, but none for `eri-pi`. Do not duplicate `eri-pi/cli/README.md`, which is the *user* guide; this is the *contributor* one.
+> The `docs/dev/` folder has guides for Android, the dashboard, tool servers and connectors, but none for `eri-pi`. Do not duplicate `apps/eri-cli/cli/README.md`, which is the *user* guide; this is the *contributor* one.
 >
 > **Files**
 >
-> - `eri-pi/cli/README.md`
-> - `eri-pi/core/src/index.ts`
-> - `eri-pi/package.json`
+> - `apps/eri-cli/cli/README.md`
+> - `apps/eri-cli/core/src/index.ts`
+> - `apps/eri-cli/package.json`
 > - `docs/adr/0006-eri-pi-shared-layer-and-cli.md`
 > - `docs/dev/README.md` (add a row)
 >

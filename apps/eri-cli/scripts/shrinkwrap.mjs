@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The npm-shrinkwrap.json of the eri CLI tarball (see pack.mjs), cut from the workspace lock
-// (eri-pi/package-lock.json, the one `npm ci` and the tests use), never resolved again. pack.mjs feeds it to
+// (apps/eri-cli/package-lock.json, the one `npm ci` and the tests use), never resolved again. pack.mjs feeds it to
 // `npm ci`, which checks every entry's `integrity` hash, and ships it in the tarball as the record of what is
 // bundled. It keeps only what the packaged CLI can reach from its own dependencies (no typescript, no workspace
 // links); the eri-pi layer is declared as bundled, with nothing to fetch.
@@ -45,7 +45,7 @@ export function buildShrinkwrap(lock, manifest, bundled) {
       if (name === own) continue;
       const key = lookup(lock.packages, from, name);
       if (!key) {
-        if (from === "") throw new Error(`${name}@${range} is in package.json but not in package-lock.json: run npm install in eri-pi`);
+        if (from === "") throw new Error(`${name}@${range} is in package.json but not in package-lock.json: run npm install in apps/eri-cli`);
         continue; // an optional or peer dependency the lock leaves out
       }
       const entry = lock.packages[key];
