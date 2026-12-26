@@ -19,7 +19,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .. import approvals
 from . import view as finance_view, writes as finance_writes
-from ..auth import Principal, require_principal
+from ..auth import Principal
+from .guard import require_finance_principal
 from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.finance-source")
@@ -36,7 +37,7 @@ class SourceIn(BaseModel):
 
 
 @router.get("")
-async def source_state(p: Principal = Depends(require_principal)):
+async def source_state(p: Principal = Depends(require_finance_principal)):
     """Which source answers the caller, and whether each switch is possible (counts and reasons only)."""
     if not finance_writes.enabled():
         raise ApiError(404, "finance.writes_disabled", "finance writes from the apps are not enabled on this server")
@@ -44,7 +45,7 @@ async def source_state(p: Principal = Depends(require_principal)):
 
 
 @router.post("", status_code=202)
-async def switch_source(body: SourceIn, p: Principal = Depends(require_principal)):
+async def switch_source(body: SourceIn, p: Principal = Depends(require_finance_principal)):
     who = finance_writes._gate(p)
     if body.source not in SOURCES:
         raise ApiError(422, "finance.invalid", "source: wrapper or native")

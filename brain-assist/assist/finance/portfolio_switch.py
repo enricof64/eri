@@ -29,7 +29,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import approvals
 from . import view as finance_view, writes as finance_writes
-from ..auth import Principal, require_principal
+from ..auth import Principal
+from .guard import require_finance_principal
 from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.finance-portfolio-switch")
@@ -53,7 +54,7 @@ def _reason(v: str) -> str:
 
 
 @router.post("/source", status_code=202)
-async def switch_source(body: SourceIn, p: Principal = Depends(require_principal)):
+async def switch_source(body: SourceIn, p: Principal = Depends(require_finance_principal)):
     who = finance_writes._gate(p)
     if body.source not in SOURCES:
         raise ApiError(422, "finance.invalid", "source: wrapper or native")
@@ -97,7 +98,7 @@ async def switch_source(body: SourceIn, p: Principal = Depends(require_principal
 
 
 @router.post("/export")
-async def export_portfolio(include_provider_prices: bool = False, p: Principal = Depends(require_principal)):
+async def export_portfolio(include_provider_prices: bool = False, p: Principal = Depends(require_finance_principal)):
     """The person's whole native portfolio in the documented format `eri.finance.portfolio.export/v1` (one zip, base64). The finance
     service audits the export before answering; the content is never logged here."""
     who = finance_writes._gate(p)
