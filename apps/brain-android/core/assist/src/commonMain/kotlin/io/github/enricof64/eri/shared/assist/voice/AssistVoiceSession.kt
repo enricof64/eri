@@ -1237,7 +1237,8 @@ class AssistVoiceSession(
         // P3: il fotogramma (videochiamata) o lo screenshot («Guarda») parte PRIMA di audio_end.
         attachImage(t, ImageStage.VOICE_END, null)
         val o = turnOptions?.invoke()
-        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel, parentId = o?.parentId))
+        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel, parentId = o?.parentId,
+            speaker = speakerGate?.turnVerdict()?.name?.lowercase()))
     }
 
     // ── P3 «Occhi»: contesto per turno e immagini ───────────────────────────
