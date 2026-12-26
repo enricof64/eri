@@ -41,7 +41,7 @@ class BrowseControllerTest {
     @Test fun aSignInFailureIsNotMaskedByOldData() = runTest {
         val space = fake.spaces().first { it.name == "alice" }
         ctl.openSpace(space)
-        fake.failures.add(FilesError.Unauthorized())
+        fake.failures.add(FilesError.Unauthorized()); fake.failures.add(FilesError.Unauthorized()) // refused twice: the retry does not help
         ctl.refresh()
         assertIs<FilesError.Unauthorized>(ctl.state.value.error)
         assertTrue(ctl.state.value.entries.isEmpty())

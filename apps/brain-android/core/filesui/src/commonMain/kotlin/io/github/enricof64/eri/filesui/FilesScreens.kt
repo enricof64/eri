@@ -223,7 +223,8 @@ internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
 private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Unit, openSettings: () -> Unit, openAbout: () -> Unit, open: (PreviewRequest) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by ctl.state.collectAsState()
-    var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
+    // the last cached list is shown at once while the server is asked again: no blank screen when the app opens
+    var spaces by remember(env) { mutableStateOf<FilesLoad<List<Space>>?>(env.repo.cachedSpaces()?.let { FilesLoad.Ready(it) }) }
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
