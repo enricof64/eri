@@ -146,9 +146,15 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_HOST_PROJECTS: ${CODE_HOST_PROJECTS:-}
       # Signs the phone approval of every host_write / host_exec for code-hostd (HMAC, shared ONLY with
-      # code-hostd; openssl rand -hex 32). Empty = code-hostd refuses mutating ops (fail closed).
+      # code-hostd; openssl rand -hex 32). The key is read from a FILE (mode 0400, owned by root), not from the
+      # environment: an environment variable shows in `docker inspect` and in /proc/<pid>/environ. Create it once:
+      #   umask 077; openssl rand -hex 32 > /path/to/code-hostd.key; chmod 0400 /path/to/code-hostd.key
+      # and set CODE_HOSTD_KEY_PATH to that path in .env. Without a file code-hostd refuses mutating ops (fail closed).
+      # CODE_HOSTD_KEY (a value in the environment) still works and takes precedence, but the runner warns about it.
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
       - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}
       - ${ERI_CODE_STATE}:${ERI_CODE_STATE}
       - code-docker-proxy-sock:/run/docker-proxy
@@ -257,9 +263,11 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_PROTECTED_CONTAINERS: ${CODE_PROTECTED_CONTAINERS:-}
       # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without code-host
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key      # same file as the runner's (see there); /dev/null = no key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
       - code-hostd-sock:/run/code-hostd
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
 
   # Never started: only here so `--profile code-image pull code-sandbox` (or
   # `build code-sandbox`) puts the sandbox image on the host.
