@@ -101,10 +101,10 @@ Good to know:
   and no voice print.**
 - **Use it on my other devices** is optional and off by default. It sends the name and the two numbers to your server, for your
   account only. Never audio. It is never added to your memory.
-- If you rename the assistant, the wake word goes stale. The old one keeps working until you set it up again.
+- If you rename the assistant, your wake word goes stale. "Hey ERI" is used again until you set the new one up.
 - **Delete my wake word** removes it from the phone and, if you sent it, from the server.
 - Short names fire by mistake, so a name under 3 letters is refused. Longer names work better.
-- It is **not proven** that the word fires on every voice. It was tested on the phone's model, not on every speaker. If it does
-  not answer, repeat it.
+- It is **not yet measured** on real voices. The settings for medium and long names are starting points still to confirm in
+  the field. If it does not answer, repeat it.
 
 The custom wake word is built for the Android app.
