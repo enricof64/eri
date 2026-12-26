@@ -194,7 +194,7 @@ pub(crate) async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[
                 let Ok(cals) = d.store.calendars_for(me).await else {
                     return db_error();
                 };
-                for c in &cals {
+                for c in cals.iter().filter(|c| !who.brain || c.is_tasks()) {
                     out.push(response_for(cal_href(c), &Res::Cal(c), &rq, me));
                 }
             }
@@ -766,10 +766,10 @@ pub(crate) async fn put_object(
             d.sched.pre(c.id, href).await,
         )
     };
-    let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
+    let sw = who.writer();
     match d
         .store
-        .put_object(c.id, href, body, &cond, &format!("device:{}", who.token))
+        .put_object(c.id, href, body, &cond, &who.origin())
         .await
     {
         Ok(ObjPut::Created(e)) => {
@@ -827,17 +827,12 @@ pub(crate) async fn delete_object(
     };
     match d
         .store
-        .delete_object(
-            c.id,
-            href,
-            hv(h, "if-match"),
-            &format!("device:{}", who.token),
-        )
+        .delete_object(c.id, href, hv(h, "if-match"), &who.origin())
         .await
     {
         Ok(DeleteOutcome::Deleted) => {
             d.mirror.touch();
-            let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
+            let sw = who.writer();
             d.sched
                 .after_write(&sw, c.id, href, old_cal.as_ref(), None, pre)
                 .await;
@@ -882,7 +877,10 @@ pub(crate) async fn mkcalendar(
             .cloned()
             .collect()
     };
-    if comps.is_empty() {
+    if comps.is_empty()
+        || (who.brain && comps.iter().any(|k| k != "VTODO"))
+        || (who.brain && rq.comps.is_empty())
+    {
         return dav_error(403, "<CAL:supported-calendar-component/>");
     }
     let val = |k: &str| {

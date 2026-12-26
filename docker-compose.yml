@@ -1696,6 +1696,8 @@ services:
       ERI_PIM_TZ: ${ERI_PIM_TZ:-UTC}
       ERI_PIM_DEFAULT_CC: ${ERI_PIM_DEFAULT_CC:-}
       ERI_PIM_DAV_ALLOW: ${ERI_PIM_DAV_ALLOW:-}
+      # The Brain's task client (TASKS_BACKEND=pim on brain-assist): ranges the signed actor is accepted from on the DAV listener; empty = off.
+      ERI_PIM_DAV_ACTOR_ALLOW: ${ERI_PIM_DAV_ACTOR_ALLOW:-}
       ERI_PIM_TRUSTED_PROXIES: ${ERI_PIM_TRUSTED_PROXIES:-}
       ERI_LOG_LEVEL: ${ERI_LOG_LEVEL:-info}
     volumes:

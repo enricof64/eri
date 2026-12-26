@@ -189,6 +189,7 @@ Two listeners, so the DAV edge can be public while the API never is:
 | `ERI_PIM_DAV_LISTEN` | the DAV listener: **only** `/dav/*` and `/.well-known/{carddav,caldav}` | `127.0.0.1:8801` (a placeholder until P1a; the public variant sets `0.0.0.0:8801`) |
 | `ERI_PIM_DAV_ALLOW` | allow-list of source ranges (CIDR, comma separated), checked by the service on the connecting peer or, behind a trusted proxy, on the forwarded address | `0.0.0.0/0,::/0` (public) |
 | `ERI_PIM_TRUSTED_PROXIES` | peers whose forwarded-address header is believed. **The public variant behind a reverse proxy MUST set it**: with it empty every client looks like the proxy, and one device with a wrong password would lock out the whole household | empty (direct clients only) |
+| `ERI_PIM_DAV_ACTOR_ALLOW` | ranges, matched on the connecting peer itself, from which the Brain's signed actor may use the DAV listener for task lists (`TASKS_BACKEND=pim`, [eri-pim-tasks.md](eri-pim-tasks.md)) | empty (off) |
 | `ERI_PIM_DAV_RATE`, `ERI_PIM_DAV_LOCKOUT` | per-source rate and failure lock-out | on |
 
 - **Public (default).** The installation publishes the DAV host through its reverse proxy; only `/dav` and `/.well-known` are

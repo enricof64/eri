@@ -44,6 +44,29 @@ the new one at the same time, or they keep showing the old copies.
 person's calendar or Nextcloud connector). The old server was only read, so its lists are as they were;
 anything created on the target in between has to be copied back with the same command the other way.
 
+## The native backend: `TASKS_BACKEND=pim`
+
+Switching person by person (above) needs each person's own identity, because the Tasks connector is a private
+service. When ERI's own PIM is the store for everyone, there is a simpler switch for the operator:
+
+1. `eri-pim` accepts the Brain's signed actor on its DAV listener: set `ERI_PIM_DAV_ACTOR_ALLOW` to the range brain-assist
+   connects from (it must also be inside `ERI_PIM_DAV_ALLOW`), and restart `eri-pim`. Empty means off.
+2. brain-assist holds the same actor secret as `eri-pim` (`ERI_PIM_ACTOR_SECRET` or `_FILE`), may call it (the host
+   name is in `OUTBOUND_ALLOWED_HOSTS` or `MCP_ALLOWED_HOSTS`) and has `TASKS_PIM_DAV_URL` if the address is not
+   `http://eri-pim:8801`.
+3. Copy each person's tasks first (`migrate_caldav`, above) if they have any on another server.
+4. Set `TASKS_BACKEND=pim` on brain-assist and recreate it.
+
+From then on **every** person (a shared scope such as `family` included) resolves to their own task lists in the PIM,
+whatever connectors they hold: the Tasks connector, and a Nextcloud one under it, are ignored (not deleted, not read).
+`GET /v1/tasks/status` reports `backend: caldav` (the public value does not change; the apps read capabilities, not a name).
+A person who is not provisioned in the PIM gets `409 tasks.pim_not_provisioned`, never an empty list and never a fallback
+to the old server. `503 tasks.pim_refused` means the signature was refused (secret, clocks or `ERI_PIM_DAV_ACTOR_ALLOW`).
+
+**Rollback**: unset `TASKS_BACKEND` and recreate brain-assist. Each person is back on their connector's store, which
+was never touched; anything created in the PIM in between has to be copied back with `migrate_caldav` the other way.
+Design and security model: [eri-pim-tasks.md](../dev/eri-pim-tasks.md#the-brains-task-client-signed-actor).
+
 ## Planned, not built: a derived `Scadenze` calendar
 
 A task app shows VTODO; a phone's system calendar app shows events only. A read-only calendar `Scadenze`

@@ -221,6 +221,7 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
+| `ERI_PIM_DAV_ACTOR_ALLOW` | empty (off) | Address ranges (matched on the connecting peer itself, never a forwarded address; keep them inside `ERI_PIM_DAV_ALLOW`) from which the Brain's signed actor may use the DAV listener, for task lists only. Empty: the listener accepts device tokens only. Needed by `TASKS_BACKEND=pim`. |
 | `SB_PIM_MEM_LIMIT` / `SB_PIM_SYNC_MEM_LIMIT` | `256m` / `128m` | Memory limits of `eri-pim` and `eri-pim-sync`. |
 | `ERI_PIM_SECRETS_HOST_DIR` | `./pim/secrets` | Host directory with the secret files `database-url`, `actor-secret` and (sync runner) `brain-service-token`. |
 | `ERI_BRAIN_SERVICE_TOKEN_FILE` | `/run/secrets/pim/brain-service-token` (compose) | The sync runner's credential for the Brain API. |

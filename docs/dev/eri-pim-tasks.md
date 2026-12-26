@@ -19,8 +19,49 @@ State: tasks are served natively by `eri-pim`. This page says what is guaranteed
 
 - A time-range **inside a `prop-filter`** (the `COMPLETED` range some clients send) is ignored: the answer is a superset, never fewer tasks.
 - Shared task lists use the ACL of the calendar (read / write per person); the sharing and attribution extensions of other servers do not exist here (`DEVIATIONS.md`).
-- There is no `/v1` route for tasks: the Brain's task backend is a CalDAV client (`brain-assist/assist/tasks/caldav.py`), replayed by `shared/pim-golden/dav/brain-task-backend.json`.
+- There is no `/v1` route for tasks: the Brain's task backend is a CalDAV client (`brain-assist/assist/tasks/caldav.py`), replayed by `shared/pim-golden/dav/brain-task-backend.json`. With `TASKS_BACKEND=pim` it reaches the DAV listener with its signed actor instead of a device token (next section).
 - `sync-collection` is paged at the service page size (1000): a client that treats a `507` as "start over" restarts on a longer list.
+
+## The Brain's task client (signed actor)
+
+`TASKS_BACKEND=pim` (brain-assist) makes eri-pim the task store of **every** person without any per-person connector. The
+Brain is not a device, so it does not hold a password or a device token: it signs an actor, per request, as it does for
+`/v1/crm` and `/v1/calendar`.
+
+**Choice, and why.** (a) A task surface on the internal API (8800) would have rebuilt in JSON what the CalDAV client already
+does (lists, ETags, `If-Match`, `sync-collection`, `multiget`, `MKCALENDAR`), and every task app feature would have had two
+implementations. (b) Letting the DAV listener accept the signed actor reuses the store's own rules unchanged: the DAV code
+already keys everything on one person (`calendar_at(person, owner, slug)`, `calendars_for(person)`, the ACL roles, the
+`owner != me` checks), so isolation and shared lists come from the code phones already rely on. (b) was chosen. The price is
+that the DAV code assumed its caller was a device; the points below are where that assumption was removed.
+
+**What the listener accepts.** `Authorization: Basic` with a device token is untouched. A request carrying `X-ERI-Actor*` is
+the Brain's task client, and only if all of this holds:
+
+| Rule | Why |
+|---|---|
+| `ERI_PIM_DAV_ACTOR_ALLOW` is set (empty = off) and the **direct peer** is inside it | a forwarded address cannot claim it; the tailnet range of `ERI_PIM_DAV_ALLOW` does not qualify unless named |
+| the signature over method, path as sent, time, request id and actor verifies, inside +-30 s, and is **not seen before** | the verifier of the API (`eri-actorsig`), with its own replay memory; a path or method change breaks it |
+| `via` is `brain-tasks`, not an administrator, no impersonator, no `all` scope, and the person may use their own scope | the actor is **only** the person it names: nothing in it widens the reach |
+| the person is provisioned | otherwise `403` with `X-Error-Code: pim.person_not_provisioned` on the calendar home: the Brain says so instead of showing "no tasks" |
+
+**Scope of what it can do.** Task lists only: the principal, the address books and every calendar that is not a `VTODO` list
+answer `403`; the home listing leaves event calendars out; `MKCALENDAR` is accepted with a `VTODO`-only component set
+(plain `MKCALENDAR` would make an event calendar and is refused). Writes are recorded as `brain:<person>` in the change log and use the
+scheduling writer `brain-tasks`, which the gate never lets send: tasks imply no message. A person reaches their own lists
+and the shared ones their ACL names (a family list shared with write is writable, with read is not); acting as `family`
+reaches the family's own lists. Which scopes the Brain may sign for is the Brain's own decision (brain-assist resolves the
+caller before it asks for a store), the same trust the adapters of `/v1/crm` place in brain-api.
+
+**On the Brain's side.** `brain-assist/assist/tasks/pimstore.py`: the CalDAV client with `flavor=generic` (no sharing or
+activity extensions), the home fixed at `<TASKS_PIM_DAV_URL>/dav/calendars/<person>/`, no discovery, a fresh signature per
+request. `resolve.py` consults it first when the flag is on; the cache is keyed by the flag.
+
+Tests: `bins/eri-pim/tests/dav_actor.rs` (Postgres: own lists and nothing else, family ACL write and read-only, no event calendar,
+card route or principal, VTODO-only `MKCALENDAR`, replay, stale and future time, path and method binding, tampered actor, a service
+or other-purpose actor refused, off unless a range and a secret say so, an unprovisioned person) and
+`brain-assist/tests/test_tasks_pim.py` (flag off unchanged, flag on resolves everyone, the external connector ignored and untouched, per-person
+isolation, family, a signature per request, the listener's replay and window rules, the `/v1/tasks` routes).
 
 ## Tests
 
