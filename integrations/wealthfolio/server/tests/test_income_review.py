@@ -193,3 +193,43 @@ def test_the_route_counts_the_loan_nowhere_and_lists_the_unknown_large_credit(rp
     run(marks.set("alice", tid, "own_money"))
     d2 = get(c).json()
     assert d2["review"]["count"] == 0 and d2["months"][0]["in_cents"] == 200000
+
+
+# ── the older paths (cashflow.monthly / totals, the cash-flow screen) ───────────────────────────────────────────
+
+from finance_agent import cashflow  # noqa: E402
+from finance_agent.plan import income_review_read as IRR  # noqa: E402
+
+
+def _txs():
+    return [tx("2026-12-25", 2000.0, "SALARY"), tx("2026-12-10", 250000.0, "MORTGAGE DISBURSEMENT REF 9"), tx("2026-12-11", 9000.0, "UNKNOWN SENDER"),
+            tx("2026-12-12", -300.0, "SHOP", tipo="uscita"), tx("2026-12-13", 40.0, "SHOP", "Rimborsi carta"), tx("2026-12-14", 4000.0, "MOVE", tipo="trasferimento")]
+
+
+class _Req:
+    class app:
+        class state:
+            pass
+
+
+def test_the_older_totals_do_not_count_review_loan_or_refund_credits_as_income(monkeypatch):
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("FINANCE_PLAN_CASHFLOW_INCOME", "1")
+    st = _Req.app.state
+    st.plan_credit_mark, st.plan_credit_mark_ready = MemoryCreditMarks(), True
+    st.plan_roles, st.plan_roles_ready = MemoryRoles(), True
+    plain = cashflow.totals(_txs())
+    assert plain["entrate"] == 2000.0 + 250000.0 + 9000.0 + 40.0                     # before: everything counted
+    out, waiting = run(IRR.review_txs(_Req, "alice", _txs()))
+    t = cashflow.totals(out)
+    assert waiting == 1 and t["entrate"] == 2000.0 and t["uscite"] == 260.0 and t["trasferimenti"] == 4000.0
+    assert IRR.note(1) == "1 large credit not counted as income until you review it." and IRR.note(0) == ""
+    m = cashflow.monthly(out, "2026-12", "2026-12")[0]
+    assert m["entrate"] == 2000.0 and abs(m["tasso_risparmio"] - 0.87) < 1e-9
+    # the person's mark counts the unknown one
+    tid = __import__("finance_agent.plan.types", fromlist=["x"]).tx_ids(_txs())[2]
+    run(st.plan_credit_mark.set("alice", tid, "income"))
+    assert cashflow.totals(run(IRR.review_txs(_Req, "alice", _txs()))[0])["entrate"] == 11000.0
+    monkeypatch.setenv("FINANCE_PLAN_CASHFLOW_INCOME", "")
+    assert run(IRR.review_txs(_Req, "alice", _txs())) == (_txs(), 0)                  # flag off: untouched
