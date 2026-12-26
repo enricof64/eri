@@ -139,6 +139,37 @@ def test_the_listing_shows_the_idle_timeout_and_first_use(client):
     assert t["idle_days"] == 90 and t["first_used_at"].startswith("2026-12-24")
 
 
+# ── TOKEN_POLICY_STRICT (default off) ───────────────────────────────────────────────────────────────
+
+def test_strict_refuses_never_expires_and_no_idle_for_a_non_admin(client, monkeypatch):
+    monkeypatch.setenv("TOKEN_POLICY_STRICT", "1")
+    r = client.post("/v1/mcp-tokens/", headers=CALLERS["oidc-bob"], json={"name": "forever", "expires_days": 0})
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "token.never_expires_admin_only"
+    r = client.post("/v1/mcp-tokens/", headers=CALLERS["oidc-bob"], json={"name": "no-idle", "idle_days": 0})
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "token.no_idle_admin_only"
+    assert client.post("/v1/mcp-tokens/", headers=CALLERS["oidc-bob"], json={"name": "ok-one", "expires_days": 30}).status_code == 200
+    # an administrator keeps the choice
+    assert client.post("/v1/mcp-tokens/", headers=ADMIN, json={"name": "admin-forever", "expires_days": 0}).status_code == 200
+
+
+def test_policy_off_keeps_the_old_behaviour(client, monkeypatch):
+    monkeypatch.delenv("TOKEN_POLICY_STRICT", raising=False)
+    r = client.post("/v1/mcp-tokens/", headers=CALLERS["oidc-bob"], json={"name": "forever-ok", "expires_days": 0})
+    assert r.status_code == 200
+
+
+def test_policy_report_is_admin_only_and_carries_no_secret(client):
+    assert client.get("/v1/mcp-tokens/policy-report", headers=CALLERS["oidc-bob"]).status_code == 403
+    FAKE_DB.handler = lambda sql, params: (
+        [("old-agent", "all", "", None, None, None, None)]
+        if sql.strip().upper().startswith("SELECT NAME, USER_SCOPE") else None)
+    r = client.get("/v1/mcp-tokens/policy-report", headers=ADMIN)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["strict"] is False and "old-agent" in [t["name"] for t in body["tokens"]]
+    assert "token_hash" not in r.text and "token_prefix" not in r.text
+
+
 def test_the_auth_time_header_is_ignored_unless_the_edge_is_trusted(monkeypatch):
     from brain_api.second_factor import auth_time_from_headers
     h = {T.H_AUTH_TIME: str(NOW)}
