@@ -158,6 +158,8 @@ go in the issue or the pull request.
 
 ## 7. Write a README for `eri-rag-api`
 
+> **Done.** `eri-rag-api/README.md` exists. Pick the next folder without one.
+
 - **Suggested labels:** `good first issue`, `docs`, `easy`
 - **Ask:** docs reviewers
 
@@ -176,6 +178,8 @@ go in the issue or the pull request.
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 8. Write a README for `eri-brain-ingest`
+
+> **Done.** `eri-brain-ingest/README.md` exists. Pick the next folder without one.
 
 - **Suggested labels:** `good first issue`, `docs`, `easy`
 - **Ask:** ingest reviewers
