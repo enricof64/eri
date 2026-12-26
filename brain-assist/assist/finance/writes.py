@@ -198,6 +198,19 @@ async def _card(p: Principal, who: str, op: str, label: str, arg: str, payload: 
 
 # ── routes ─────────────────────────────────────────────────────────────────
 
+def statement_totals(chk: Dict[str, Any]) -> str:
+    """One sentence for the approval card: how many movements, what comes in, what goes out, the largest one. Numbers from the finance service only."""
+    def num(k: str) -> Optional[float]:
+        v = chk.get(k)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    tin, tout, big = num("total_in"), num("total_out"), num("largest")
+    if tin is None or tout is None:
+        return ""
+    cur = _clean(chk.get("currency"), 3)
+    unit = f" {cur}" if cur else ""
+    return f" It holds {int(chk.get('rows') or 0)} movement(s): {tin:,.2f}{unit} in, {tout:,.2f}{unit} out" + (f", the largest {big:,.2f}{unit}" if big else "") + "."
+
+
 @router.post("/statement", status_code=202)
 async def upload_statement(request: Request, account: str, format: str = "", filename: str = "",
                            p: Principal = Depends(require_principal)):
@@ -225,7 +238,7 @@ async def upload_statement(request: Request, account: str, format: str = "", fil
         {"account": account, "format": _clean(chk.get("format"), 4), "sha256": sha, "size": len(data), "staged": name,
          "filename": fname, "rows": rows},
         f"Import {rows} movement{'s' if rows != 1 else ''} into «{acct_name}»?",
-        f"File «{fname}» ({len(data) // 1024 + 1} KB){span}. Movements already in the account are skipped, so importing the "
+        f"File «{fname}» ({len(data) // 1024 + 1} KB){span}.{statement_totals(chk)} Movements already in the account are skipped, so importing the "
         "same file twice never counts one twice. Nothing else is read or changed.")
     out["preview"] = {"account_name": acct_name, "format": chk.get("format"), "rows": rows, "first": first, "last": last,
                       "errors": chk.get("errors"), "balance_in_file": chk.get("balance_in_file")}
@@ -277,7 +290,8 @@ async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
     return await _card(p, who, "start_link", f"Link a bank: {bank}", body.institution_id[:120], pl,
                        f"Link «{bank}» to ERI Finance?",
                        "You will be sent to your bank's own page to give consent: ERI never sees your bank credentials. "
-                       "The link ends when the bank's consent ends, and you can renew it from here.")
+                       "The link ends when the bank's consent ends. Some banks allow only one authorisation per person: for those ERI "
+                       "refuses a new consent (it would end the live one) and tells you why instead.")
 
 
 @router.post("/link/complete", status_code=202)
@@ -485,7 +499,7 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # executor and the agent tools keep their list). The finance service validates each one again and gates it on the cash-flow flags and the person's switch.
 CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
                 "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce", "activity_create", "activity_category_set",
-                "activity_assign", "activity_unassign", "activity_rule_set", "activity_rule_clear", "activity_tax_set")
+                "activity_assign", "activity_unassign", "activity_rule_set", "activity_rule_clear", "activity_tax_set", "credit_mark")
 SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # docs/dev/eri-finance-cashflow.md CF12: the cash-flow ops the AGENT may propose as a card (`finance_cashflow_write`, registered only while
 # `FINANCE_CASHFLOW_AGENT_ENABLED` is on). Left to the screens on purpose: `role_set`/`role_clear` (they decide which accounts are the personal pool),

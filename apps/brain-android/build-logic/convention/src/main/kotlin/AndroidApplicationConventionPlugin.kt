@@ -114,7 +114,12 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 signingConfig = releaseSigning
                 isMinifyEnabled = true
                 isShrinkResources = true
-                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+                    // v/d/i logging is removed from release builds (shared rule file at the project root)
+                    target.rootProject.file("gradle/release-log-strip.pro").path,
+                )
             }
 
             buildFeatures.buildConfig = true

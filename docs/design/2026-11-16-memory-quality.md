@@ -13,7 +13,7 @@ ranking and no remediation has been run.
 - **Il 25/10** (1.492 righe) NON è la `full-consolidation`: è la scrittura da `mem0-ingest` con `fact_key` →
   `_supersede_by_fact_key` (traccia in giornale con `source_ui=system`, una riga per chiamata). Era il primo grosso ingest della
   seconda persona (circa 2.250 documenti distillati in 6 ore); chiavi di tipo anagrafico o di contatto, ripetute in molti
-  documenti diversi, hanno ritirato i valori precedenti. Stesso percorso del 13/09 (2.465) e del 20/09 (922). Il tetto del PR #363
+  documenti diversi, hanno ritirato i valori precedenti. Stesso percorso del 13/09 (2.465) e del 20/09 (922). Il tetto del old PR 363
   (`FULL_MAX_SUPERSEDED`) copre solo lo script settimanale, non questo.
 - **Solo il 10% delle supersessioni sono lo stesso testo** (667 su 6.370): il resto sono valori o formulazioni diverse. La
   storia di un fatto non può quindi essere «una riga per cambio» senza guardare i testi.

@@ -45,8 +45,7 @@
     <string name="approval_no_nonce">Questo profilo non riceve i dati per approvare: riprova o apri dalla notifica.</string>
     <string name="approval_missing_data">Dati della richiesta mancanti: riapri dalla notifica.</string>
     <string name="approval_need_lock">Per approvare serve un blocco schermo (PIN, sequenza o password). Impostalo nelle impostazioni di Android.</string>
-    <string name="approval_the_action">l\'azione richiesta</string>
-    <string name="approval_prompt_title">Approva: %1$s</string>
+    <string name="approval_prompt_title">Approva questa azione</string>
     <string name="approval_prompt_sub">%1$s chiede di agire sul server</string>
     <string name="approval_prompt_sub_pin">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
     <string name="approval_not_approved">Non approvata: %1$s</string>
@@ -123,7 +122,7 @@
     <string name="wakename_need_mic">Serve il permesso del microfono (concedilo parlando una volta con l’assistente).</string>
     <string name="wakename_intro">Dirai «Hey %1$s». Finché non la configuri, «%1$s» non viene ascoltato e resta attiva la parola predefinita.</string>
     <string name="wakename_active">Attiva: «%1$s».</string>
-    <string name="wakename_stale">Il nome dell’assistente è cambiato: configura di nuovo la parola. Intanto resta attiva «%1$s».</string>
+    <string name="wakename_rerecord">Registra di nuovo la parola di attivazione per «%1$s». Finché non lo fai resta attiva «%2$s».</string>
     <string name="wakename_setup">Configura la mia parola</string>
     <string name="wakename_redo">Configura di nuovo</string>
     <string name="wakename_delete">Elimina la mia parola</string>

@@ -35,7 +35,7 @@ from .workspace import GitError, Workspace, _env, _git_identity, git
 
 def _status(repo: str, own: str) -> List[Tuple[str, str]]:
     """(XY, path) of every change of the work tree (renames: both paths)."""
-    r = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none",
+    r = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all",
             as_owner_of=own, readonly=True)
     out: List[Tuple[str, str]] = []
     parts = r.stdout.split("\0")

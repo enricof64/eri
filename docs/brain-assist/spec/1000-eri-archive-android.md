@@ -214,11 +214,12 @@ Decided by the owner on 2026-12-25. They replace the recommendations that stood 
 4. **Hidden files are not shown by default** (a switch on the folder screen).
 5. **Local trash in the app: yes, 30 days.**
 
-Still open:
+Decided after the spike:
 
-6. The SMB library for A5 is delegated to the build: a short spike first (smbj, Apache-2.0, SMB2/3; jcifs-ng, LGPL-2.1, as the
-   fallback; never an SMB1-only library), checking maintenance, licence fit inside an MPL-2.0 APK, transitive crypto dependencies
-   for the Gradle verification metadata, SMB3 signing and encryption, and minSdk. The lean is recorded here when the spike is done.
+6. **SMB library (spike done 2026-12-26): smbj** (Apache-2.0, SMB 2.0.2 to 3.1.1, no SMB1 code, signing and AES-GCM/CCM
+   encryption), jcifs-ng (LGPL-2.1, SMB1 present) as the fallback. SMB1 is refused by the app itself too. The dependency and its
+   verification metadata come with A5; the spike delivers the read-only source over a narrow interface, behind a flag, tested
+   against a fake. Reasons, table and what is left open: `docs/adr/0017-archive-smb-library.md`.
 
 ### 1000.11 Tests and what is verified
 

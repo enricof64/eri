@@ -40,7 +40,7 @@ Exit code 0 only if every step passed.
 ## Not covered, on purpose
 
 Real providers, real antivirus, TLS, the public edge, mobile clients, and anything that needs a database. It is not a required
-check: it is a command to run before and after a risky merge, and a candidate for a path-scoped workflow later.
+check: it is a command to run before and after a risky merge. Since 2026-12-26 `.github/workflows/smoke-files.yml` also runs it after a push to `main` that touches `rust/`, `third-party/` or the smoke stack, weekly (Monday 04:20 UTC) and by hand; never on a pull request, never required.
 
 ## When it fails
 

@@ -114,7 +114,7 @@ private fun ArtifactShareSheet(model: ArtifactShareModel, viewer: ArtifactViewer
                 TextButton({ host.copyText(viewer.title, made.share.url) }) { Text(stringResource(Res.string.artifact_share_copy_link)) }
                 Text(stringResource(Res.string.artifact_share_password_once), style = MaterialTheme.typography.bodySmall)
                 Text(made.password, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
-                TextButton({ host.copyText(viewer.title, made.password) }) { Text(stringResource(Res.string.artifact_share_copy_password)) }
+                TextButton({ host.copySecret(viewer.title, made.password) }) { Text(stringResource(Res.string.artifact_share_copy_password)) }
                 made.saved.firstOrNull()?.let { Text(stringResource(Res.string.artifact_share_saved_as, it.path), style = MaterialTheme.typography.bodySmall) }
                 if ("pdf_unavailable" in made.extras) Text(stringResource(Res.string.artifact_share_no_pdf), style = MaterialTheme.typography.bodySmall)
             }

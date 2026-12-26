@@ -65,9 +65,22 @@ def operator_rows(rows: Iterable[Dict[str, Any]], wrapper_account_id: str) -> Li
     return out
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+_NUMBER = re.compile(r"^[+-]?\d+(?:[.,]\d+)?$")
+_TEXT_COLUMNS = ("provider", "enable_banking_acct_id", "wealthfolio_account_id", "transaction_id", "description")
+
+
+def neutralise_cell(v: Any) -> Any:
+    """A text cell a spreadsheet would read as a formula (it starts with `=`, `+`, `-`, `@`, a tab or a return) gets a leading apostrophe, so it is shown
+    as text. A plain number (`-12.50`) is left alone: the amount columns stay machine-readable. Payer-controlled text (the description) is the case that matters."""
+    if isinstance(v, str) and v.startswith(_FORMULA_START) and not _NUMBER.match(v):
+        return "'" + v
+    return v
+
+
 def to_csv(rows: List[Dict[str, Any]]) -> str:
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=EXPORT_COLUMNS, lineterminator="\n")
     w.writeheader()
-    w.writerows(rows)
+    w.writerows({**r, **{c: neutralise_cell(r.get(c)) for c in _TEXT_COLUMNS if c in r}} for r in rows)
     return buf.getvalue()

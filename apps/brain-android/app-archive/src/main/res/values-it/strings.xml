@@ -43,6 +43,7 @@
     <string name="folder_not_found">Questa cartella non c\'è più.</string>
     <string name="folder_not_folder">Questo è un file, non una cartella.</string>
     <string name="folder_denied">Il telefono non permette a questa app di leggere questa cartella.</string>
+    <string name="folder_unreachable">Il server non ha risposto. Controlla di essere sulla stessa rete.</string>
     <string name="explain_title">Consenti l\'accesso a tutti i file</string>
     <string name="explain_for">Per mostrare ogni cartella di questo telefono, Android chiede di attivare per questa app l\'accesso a tutti i file, in una pagina delle impostazioni di sistema.</string>
     <string name="explain_never">L\'app guarda solo ciò che apri. Non manda nulla da nessuna parte e non cambia nulla se non lo chiedi tu. Puoi spegnerlo di nuovo nella stessa pagina.</string>
@@ -108,4 +109,21 @@
     <string name="dl_fetch_failed">Non sono riuscito a prendere questo file. Riprova più tardi.</string>
     <string name="dl_label">Nome di questo dispositivo nell\'elenco</string>
     <string name="dl_label_note">Appare come etichetta accanto ai file di questo telefono (per esempio Android). Usa il tipo di dispositivo, non una persona.</string>
+    <string name="trash_title">Cestino</string>
+    <string name="trash_card">I file che togli restano qui per 30 giorni</string>
+    <string name="trash_intro">Le cose che togli da questo telefono restano qui per 30 giorni. Sul server non cambia nulla.</string>
+    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_restore">Rimetti a posto</string>
+    <string name="trash_restore_failed">Non sono riuscito a rimetterlo a posto. Riprova più tardi.</string>
+    <string name="trash_delete_forever">Elimina definitivamente</string>
+    <string name="trash_empty_all">Svuota il cestino</string>
+    <string name="trash_empty_confirm">Eliminare definitivamente tutto il contenuto del cestino? Non si può annullare.</string>
+    <string name="trash_cancel">Annulla</string>
+    <string name="trash_move">Sposta nel cestino</string>
+    <string name="trash_move_confirm">Spostare \"%1$s\" nel cestino? Per 30 giorni puoi rimetterlo a posto.</string>
+    <string name="trash_move_failed">Non sono riuscito a spostarlo nel cestino.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">manca %d giorno</item>
+        <item quantity="other">mancano %d giorni</item>
+    </plurals>
 </resources>

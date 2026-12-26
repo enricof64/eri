@@ -211,6 +211,9 @@ by more than 15%, and never quote a result from a single round. Reports are resu
 - **Advisories.** `cargo deny check advisories` runs in the same job but does
   **not** block, like `pip-audit` and `npm audit`: a new advisory must not
   turn red a PR that did not touch the dependency. Read it in the job summary.
+  Accepted advisories live in `deny.toml` (`[advisories] ignore`), each with its id, the reason, the date and a review date. Today:
+  `RUSTSEC-2026-0543` (`chrono` unmaintained, informational): ten workspace crates plus `rrule` and `dav-server` use it; the way out
+  (`jiff` or `time`) is a migration of the PIM date code, to be planned, not a drive-by bump. Review on 2027-03-26.
 - **Notices.** Every direct dependency has a row in `THIRD_PARTY_NOTICES.md`
   (§2.3c). `.github/scripts/licence-check.py` fails when one is missing, and
   when a member's `Cargo.toml` does not say `license = "MPL-2.0"` literally (do

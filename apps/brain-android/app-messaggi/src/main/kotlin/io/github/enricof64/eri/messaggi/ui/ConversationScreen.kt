@@ -324,17 +324,18 @@ fun ConversationScreen(
      * screen stays a dumb display layer. `null` hides the line entirely. */
     headerSubtitle: String? = null,
     /** DESIGN.md §3: a call button next to the header orb. ERI Messaggi has no calling feature of
-     * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
-     * family) — stays a no-op (roadmap: messaggi-call-buttons; unlike the orb right next to it, which this round wires for
-     * real — see [chatAssist]'s own doc). */
+     * its own (it is a messaging bridge, not a dialer; `app-phone` is the calling app in this
+     * family), so the button is NOT a no-op: [MessaggiApp] passes a handler only when the chat has
+     * a phone number, and it opens ERI Phone on it (see `dialInEriPhone`). `null` (groups, chats
+     * without a number, the default) hides the button: nothing on screen does nothing. */
     onCallClick: (() -> Unit)? = null,
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the second outlined button
-     * ("video" — same no-calling-feature honesty as [onCallClick], same no-op treatment). Unused
-     * on the phone header ([ChatHeader], which has no video button at all per DESIGN.md §3). */
+     * ("video"). Messaggi has no video calls and no caller passes it, so it stays `null` and the
+     * button is hidden (not drawn as a dead control). Unused on the phone header ([ChatHeader]). */
     onVideoClick: (() -> Unit)? = null,
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the third outlined button (an
-     * overflow menu) — no-op, same reasoning as [onCallClick]/[onVideoClick]. Unused on the phone
-     * header. */
+     * overflow menu). No caller passes it, so like [onVideoClick] it is hidden while `null`.
+     * Unused on the phone header. */
     onMenuClick: (() -> Unit)? = null,
     /** DESIGN.md §3's header orb — "ERI on this chat" — now a real action sheet ("Riassumi" /
      * "Chiedi a ERI" / "Bozza di risposta", DESIGN.md's own "Call button, then orb 32" line) over

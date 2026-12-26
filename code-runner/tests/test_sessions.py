@@ -2,6 +2,7 @@
 """The session run loop with a fake engine pipe speaking Pi's RPC protocol
 (the real PiEngine adapter is exercised; no Docker)."""
 import asyncio
+import re
 import base64
 import pathlib
 import json
@@ -849,6 +850,53 @@ def test_full_access_credentials_never_in_sandbox(full_env, monkeypatch):
     with open(os.path.join(agent, "gitconfig")) as f:
         gc = f.read()
     assert "credential" not in gc and "name = Alice" in gc
+
+
+@pytest.mark.parametrize("guarded", [False, True])
+@pytest.mark.parametrize("untrusted", [False, True])
+def test_untrusted_session_gets_no_mcp_claim_and_no_mcp_config(full_env, monkeypatch, guarded, untrusted):
+    """An `untrusted` session (meta flag) is minted NO mcp/brain/scope claim, has no MCP token of its own and no MCP
+    server in its agent dir, even with full access and both MCP URLs configured; an ordinary session still has them."""
+    from code_runner import mcp_ctl, sandbox, tokens
+
+    class FakePipe:
+        def __init__(self, argv, name):
+            pass
+
+        async def start(self):
+            return None
+
+    monkeypatch.setattr(sandbox, "Pipe", FakePipe)
+    monkeypatch.setattr(mcp_ctl, "active", lambda s: guarded)
+    m = manager_with([ScriptPipe([[SETTLED]])])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug=f"unt-{int(guarded)}{int(untrusted)}",
+                              meta={"untrusted": True} if untrusted else {})
+        await finished_run(sess)
+        await m._docker_engine(sess, 2, "eri-nothink")
+        return sess
+
+    sess = asyncio.run(go())
+    agent = os.path.join(m._dir(sess.id), "agent")
+    key = config.settings().egress_key
+    claims = []
+    for root, _dirs, files in os.walk(agent):
+        for n in files:
+            with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
+                for tok in set(re.findall(r"ecs1\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+", f.read())):
+                    c = tokens.verify(key, tok)
+                    if c:
+                        claims.append(c)
+    assert claims
+    has_mcp = any(c.get("mcp") for c in claims)
+    assert has_mcp is (not untrusted)
+    if untrusted:
+        assert not any(c.get(k) for c in claims for k in ("mcp", "brain", "scope"))
+        assert sess.mcp_sid == ""
+        assert not os.path.exists(os.path.join(agent, "mcp-adapter.json"))
+    else:
+        assert os.path.exists(os.path.join(agent, "mcp-adapter.json"))
 
 
 def _fa_run(segments, task="research"):

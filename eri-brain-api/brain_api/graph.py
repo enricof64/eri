@@ -19,7 +19,7 @@ from .safelog import safe_trace
 from .config import DEFAULT_USER, SIYUAN_OWNER, SIYUAN_TOKEN, SIYUAN_URL, _siyuan_headers
 from .store import get_pg_conn, memory
 from . import agent_notes as _agent_notes
-from .identity import _lc, default_user, merge_scopes, norm_user, registry
+from .identity import _lc, default_user, clamp_in_request, merge_scopes, norm_user, registry
 from . import graph_extract as _ge
 from .llm import _extract_json, assert_private_ok, job_choice, llm_conf
 from .models import extract_entities
@@ -531,18 +531,18 @@ def _build_graph(user_id: str) -> dict:
     conn = get_pg_conn(); cur = conn.cursor()
     # include the user's own + shared-scope memories in one graph
     cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = ANY(%s)"
-                + _NOT_RETIRED + _NOT_BELIEF + _agent_notes.sql_not_note(), (merge_scopes(user),))
+                + _NOT_RETIRED + _NOT_BELIEF + _agent_notes.sql_not_note(), (clamp_in_request(merge_scopes(user)),))
     rows = cur.fetchall()
     # drop the extraction cache of the retired ones: no orphan entities, and the
     # Brain View resolver stops naming them (a restored memory is simply re-extracted)
     cur.execute("DELETE FROM mem_graph_cache WHERE memory_id IN (SELECT id::text FROM mem0_memories "
                 "WHERE payload->>'user_id' = ANY(%s) AND COALESCE(payload->'tags' ?| "
                 "array['superseded','archived'], false)" + _agent_notes.sql_not_note() + ")",
-                (merge_scopes(user),))
+                (clamp_in_request(merge_scopes(user)),))
     # ...and the rows whose memory no longer exists at all (a hard delete that missed the cache, a retention purge,
     # an erasure): names and relations extracted from a deleted memory must not outlive it (audit P-3).
     cur.execute("DELETE FROM mem_graph_cache c WHERE c.user_id = ANY(%s) AND NOT EXISTS "
-                "(SELECT 1 FROM mem0_memories m WHERE m.id::text = c.memory_id)", (merge_scopes(user),))
+                "(SELECT 1 FROM mem0_memories m WHERE m.id::text = c.memory_id)", (clamp_in_request(merge_scopes(user)),))
     conn.commit()
     cur.execute("SELECT memory_id, content_hash, entities, relations FROM mem_graph_cache")
     cache = {str(r[0]): (r[1], r[2], r[3]) for r in cur.fetchall()}
@@ -629,7 +629,7 @@ def _build_graph(user_id: str) -> dict:
             from . import knowledge_wiki as _kw
             _svc, _act = _kw.ctx()
             _skipped = []
-            siy_docs = _gw.docs_for_graph(_svc, _act, merge_scopes(user), excluded_out=_skipped)
+            siy_docs = _gw.docs_for_graph(_svc, _act, clamp_in_request(merge_scopes(user)), excluded_out=_skipped)
             ref_excluded = _skipped
         except Exception as e:
             print(f"wiki doc listing skipped: {type(e).__name__}: {e}")
@@ -637,7 +637,7 @@ def _build_graph(user_id: str) -> dict:
     else:
         try:
             _nb_map = _siyuan_notebook_owner_map()
-            _readable = merge_scopes(user)
+            _readable = clamp_in_request(merge_scopes(user))
             siy_docs = []
             _skipped: list = []
             for _d in _siyuan_docs_for_graph(excluded_out=_skipped):
@@ -871,7 +871,7 @@ def graph_reference(user_id: str = "", act=Depends(require_scope_dep())):
     if _gw.source_on():
         from . import knowledge_wiki as _kw
         svc, act0 = _kw.ctx()
-        _gw.docs_for_graph(svc, act0, merge_scopes(user), limit=0, excluded_out=skipped)
+        _gw.docs_for_graph(svc, act0, clamp_in_request(merge_scopes(user)), limit=0, excluded_out=skipped)
         return {"items": [{"id": x["title"][:120], "label": x["title"][:120], "doc_id": x["doc_id"], "box": x["box"],
                            "hpath": x["hpath"], "reason": x["reason"], "kind": "document", "reference": True,
                            "wiki_link": _gw.link_for(x["doc_id"])} for x in skipped][:500], "count": len(skipped)}
@@ -880,7 +880,7 @@ def graph_reference(user_id: str = "", act=Depends(require_scope_dep())):
         nb_map = _siyuan_notebook_owner_map()
     except Exception:
         return {"items": [], "count": 0}
-    readable = merge_scopes(user)
+    readable = clamp_in_request(merge_scopes(user))
     items = []
     for x in skipped:
         o = _labels.visible_notebook(x.get("box") or "", readable, nb_map, SIYUAN_OWNER)
@@ -936,7 +936,7 @@ def graph_memory_entities(req: MemoryEntitiesReq, user_id: str = "",
         _ensure_graph_cache()
         conn = get_pg_conn(); cur = conn.cursor()
         cur.execute("SELECT memory_id, entities FROM mem_graph_cache "
-                    "WHERE memory_id = ANY(%s) AND user_id = ANY(%s)", (ids, merge_scopes(user)))
+                    "WHERE memory_id = ANY(%s) AND user_id = ANY(%s)", (ids, clamp_in_request(merge_scopes(user))))
         rows = cur.fetchall()
         cur.close(); conn.close()
     except Exception:

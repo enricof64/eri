@@ -506,9 +506,10 @@ def _notify_request(m: Dict[str, Any], rid: str) -> None:
         return
     try:
         from .. import notify
+        from ..speaker import speaker_name
 
         async def _go() -> None:
-            await notify.notify(m["owner"], {"title": "ERI", "body": f"{m['name'] or 'A machine'} asks for your approval",
+            await notify.notify(m["owner"], {"title": speaker_name(m["owner"]), "body": f"{m['name'] or 'A machine'} asks for your approval",
                                              "deep_link": f"brain://code/cli/{m['live_session']}"},
                                 channel="push", category="approval", source="code", fallback=False)
         asyncio.get_running_loop().create_task(_go())

@@ -7,6 +7,7 @@ import os
 
 import httpx
 import pytest
+import sys
 
 from conftest import bearer
 from assist import calls
@@ -423,3 +424,60 @@ def test_internal_status_counts_calls(client, fake, monkeypatch):
     _upload(client, h)
     d = client.get("/v1/internal/status", headers={"Authorization": "Bearer itok"}).json()
     assert d["calls"]["by_status"] == {"queued": 1} and d["calls"]["last_created"]
+
+
+# ── a decompression bomb never gets decoded (duration cap) ───────────────────
+
+class _FakeAv:
+    """A stand-in for PyAV: a container that declares `declared_s` and decodes `frames` frames of 1 s."""
+
+    def __init__(self, declared_s, frames):
+        self.declared_s, self.frames, self.decoded = declared_s, frames, 0
+        outer = self
+
+        class _Plane:
+            def __init__(self, n): self.n = n
+            def __bytes__(self): return b"\0" * (self.n * 2)
+
+        class _Out:
+            def __init__(self): self.samples = 16000; self.planes = [bytes(16000 * 2)]
+
+        class _Res:
+            def __init__(self, **kw): pass
+            def resample(self, frame): return [] if frame is None else [_Out()]
+
+        class _Cont:
+            duration = int(outer.declared_s * 1_000_000)
+            streams = [type("S", (), {"type": "audio"})()]
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def decode(self, stream):
+                for _ in range(outer.frames):
+                    outer.decoded += 1
+                    yield object()
+
+        self.AudioResampler = _Res
+        self.open = lambda path: _Cont()
+
+
+def test_a_recording_that_declares_too_long_is_refused_before_decoding(monkeypatch):
+    fav = _FakeAv(declared_s=10 * 3600, frames=5)
+    monkeypatch.setitem(sys.modules, "av", fav)
+    with pytest.raises(calls.CallTooLong):
+        calls._split_audio("x.m4a", 300)
+    assert fav.decoded == 0
+
+
+def test_a_recording_that_lies_about_its_length_stops_decoding_at_the_cap(monkeypatch):
+    monkeypatch.setenv("CALLS_MAX_DURATION_S", "10")
+    fav = _FakeAv(declared_s=0, frames=1000)
+    monkeypatch.setitem(sys.modules, "av", fav)
+    with pytest.raises(calls.CallTooLong):
+        calls._split_audio("x.m4a", 300)
+    assert fav.decoded <= 12
+
+
+def test_a_normal_recording_still_decodes(monkeypatch):
+    monkeypatch.setitem(sys.modules, "av", _FakeAv(declared_s=5, frames=5))
+    duration, chunks = calls._split_audio("x.m4a", 300)
+    assert duration == 5.0 and chunks is None
