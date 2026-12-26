@@ -143,12 +143,21 @@ impl DirFs {
         }
     }
 
-    fn abs(&self, rel: &str) -> PathBuf {
+    /// The path of `rel` under the folder. `""` is the folder itself; any other path must be made of
+    /// plain names: an empty, `.` or `..` component is refused here, so that no caller can reach
+    /// outside the folder even if it forgot to check the name (the planner does check, see `local_name_ok`).
+    fn abs(&self, rel: &str) -> FResult<PathBuf> {
         let mut p = self.root.clone();
-        for c in rel.split('/').filter(|c| !c.is_empty()) {
+        if rel.is_empty() {
+            return Ok(p);
+        }
+        for c in rel.split('/') {
+            if c.is_empty() || c == "." || c == ".." {
+                return Err(FsErr::Io(format!("refused path component in {rel:?}")));
+            }
             p.push(c);
         }
-        p
+        Ok(p)
     }
 
     fn entry(&mut self, rel: &str, md: &fs::Metadata, now: i64) -> FResult<LocalEntry> {
@@ -178,7 +187,7 @@ impl DirFs {
             let h = match hit {
                 Some(h) => h,
                 None => {
-                    let h = hash_file(&self.abs(rel)).map_err(|e| map_io(&e))?;
+                    let h = hash_file(&self.abs(rel)?).map_err(|e| map_io(&e))?;
                     self.cache.insert(rel.to_owned(), (key.0, key.1, key.2, h));
                     h
                 }
@@ -273,11 +282,11 @@ impl DirFs {
 
     /// Hard-link (or, across devices, copy) `from` into the trash under its relative path.
     fn keep(&mut self, rel: &str) -> FResult<()> {
+        let src = self.abs(rel)?;
         let slot = self.trash_slot().join(rel);
         if let Some(p) = slot.parent() {
             fs::create_dir_all(p).map_err(|e| map_io(&e))?;
         }
-        let src = self.abs(rel);
         if fs::hard_link(&src, &slot).is_err() {
             fs::copy(&src, &slot).map_err(|e| map_io(&e))?;
         }
@@ -327,7 +336,7 @@ impl Staged for DirStaged<'_> {
             if got != *expect {
                 return Err(FsErr::Changed);
             }
-            let dest = self.fs.abs(&self.rel);
+            let dest = self.fs.abs(&self.rel)?;
             match (fs::symlink_metadata(&dest), replace) {
                 (Err(_), None) => {}
                 (Ok(md), Some(h)) if md.is_file() => {
@@ -348,7 +357,7 @@ impl Staged for DirStaged<'_> {
             let _ = fs::remove_file(&self.part);
             return Err(e);
         }
-        let md = fs::symlink_metadata(self.fs.abs(&self.rel)).map_err(|e| map_io(&e))?;
+        let md = fs::symlink_metadata(self.fs.abs(&self.rel)?).map_err(|e| map_io(&e))?;
         let (rel, now) = (self.rel.clone(), now_ns());
         let k = (
             md.len(),
@@ -382,7 +391,10 @@ impl LocalFs for DirFs {
         let mut seen = std::collections::BTreeSet::new();
         let mut observed: BTreeMap<String, Seen> = BTreeMap::new();
         while let Some(dir) = stack.pop() {
-            let rd = match fs::read_dir(self.abs(&dir)) {
+            let Ok(dir_path) = self.abs(&dir) else {
+                continue;
+            };
+            let rd = match fs::read_dir(dir_path) {
                 Ok(r) => r,
                 Err(e) if dir.is_empty() => return Err(map_io(&e)),
                 Err(_) => continue,
@@ -432,7 +444,7 @@ impl LocalFs for DirFs {
     }
 
     fn stat(&mut self, path: &str) -> FResult<Option<LocalEntry>> {
-        match fs::symlink_metadata(self.abs(path)) {
+        match fs::symlink_metadata(self.abs(path)?) {
             Ok(md) if md.is_dir() || md.is_file() => {
                 let now = now_ns();
                 Ok(Some(self.entry(path, &md, now)?))
@@ -445,12 +457,12 @@ impl LocalFs for DirFs {
 
     fn open(&mut self, path: &str) -> FResult<Box<dyn Read>> {
         Ok(Box::new(
-            File::open(self.abs(path)).map_err(|e| map_io(&e))?,
+            File::open(self.abs(path)?).map_err(|e| map_io(&e))?,
         ))
     }
 
     fn begin_write(&mut self, path: &str, _size_hint: u64) -> FResult<Box<dyn Staged + '_>> {
-        let dest = self.abs(path);
+        let dest = self.abs(path)?;
         let part = PathBuf::from(format!("{}.eri-part", dest.display()));
         let f = fs::OpenOptions::new()
             .write(true)
@@ -470,7 +482,7 @@ impl LocalFs for DirFs {
     }
 
     fn mkdir(&mut self, path: &str) -> FResult<()> {
-        let p = self.abs(path);
+        let p = self.abs(path)?;
         match fs::create_dir(&p) {
             Ok(()) => {
                 if let Some(d) = p.parent() {
@@ -484,7 +496,7 @@ impl LocalFs for DirFs {
     }
 
     fn rename(&mut self, from: &str, to: &str) -> FResult<()> {
-        let (a, b) = (self.abs(from), self.abs(to));
+        let (a, b) = (self.abs(from)?, self.abs(to)?);
         // a case-only (or normalization-only) rename of the SAME entry is allowed where the volume folds names
         if let (Ok(x), Ok(y)) = (fs::symlink_metadata(&a), fs::symlink_metadata(&b)) {
             if !(x.dev() == y.dev() && x.ino() == y.ino()) {
@@ -501,7 +513,7 @@ impl LocalFs for DirFs {
     }
 
     fn trash(&mut self, path: &str, expect: Option<&Hash>) -> FResult<()> {
-        let p = self.abs(path);
+        let p = self.abs(path)?;
         let md = fs::symlink_metadata(&p).map_err(|e| map_io(&e))?;
         if md.is_dir() {
             if fs::read_dir(&p)
