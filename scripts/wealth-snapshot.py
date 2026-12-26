@@ -367,15 +367,15 @@ def run_weekly(wf):
                       "as_of": as_of}
     # push al massimo una volta per settimana (rilanci idempotenti)
     if state.get("last_push_week") != week_id:
-        msg = f"💰 Patrimonio: €{eur(total)}"
-        if pct is not None:
-            msg += f" ({pct:+.1f}% sett.)".replace(".", ",")
+        # niente cifre nel messaggio: finisce su un telefono bloccato e in un messenger di terzi
+        msg = "💰 Snapshot patrimonio settimanale pronto: i numeri sono nell'app."
         if push_whatsapp(msg):
             state["last_push_week"] = week_id
     else:
         log(f"push già inviato per {week_id}, salto")
     save_state(state)
-    log(f"weekly OK — totale €{eur(total)}")
+    # solo conteggi: l'output dei job finisce nello storico di Healthchecks (ntfy-run), che non e' un archivio finanziario
+    log(f"weekly OK — {week_id}, {len(vals)} conti valorizzati")
 
 
 # ── Modo monthly ───────────────────────────────────────────────────────────
@@ -476,7 +476,7 @@ def run_monthly(wf, month_arg=None):
         *(top_rows or ["- nessun movimento"]),
     ])
     publish(text, title, doc_id)
-    log(f"monthly OK — {ym}: spese €{eur(tot)} in {len(spese)} movimenti")
+    log(f"monthly OK — {ym}: {len(spese)} uscite su {len(acts)} attività")
 
 
 def main():
