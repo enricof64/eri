@@ -219,7 +219,7 @@ def writer_for(box: Box) -> Any:
     """The provider's write half, or None (a live agent mailbox, an unsupported source). Reached only by `write/actions.py`."""
     if writer_factory is not None:
         return writer_factory(box.user, box.acc, box.row)
-    if not box.supported or box.jmap or box.acc.source == "microsoft":   # JMAP is read only until `Email/set` is built; Microsoft too, for now
+    if not box.supported or box.acc.source == "microsoft":              # Microsoft is read only for now
         return None
     key = (box.user, box.id)
     w = _WRITERS.get(key)
@@ -227,6 +227,9 @@ def writer_for(box: Box) -> Any:
         if box.acc.source == "google":
             from .write.gmail import GmailWriter
             w = GmailWriter(box.user, box.acc.ref)
+        elif box.jmap:
+            from .write.jmap import JmapWriter
+            w = JmapWriter(backend_for(box))
         else:
             from .write.imap import ImapWriter
             w = ImapWriter(backend_for(box))

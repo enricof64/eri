@@ -31,7 +31,7 @@ Boolean switches accept `1`, `true`, `yes`, `on`, case-insensitive; anything els
 | `MAIL_WATCH_ENABLED` | off | Keeps every synced Inbox current: IMAP IDLE where the server offers it, polling otherwise. |
 | `MAIL_WATCH_POLL_S` | `120` | Seconds between polls of a mailbox without IDLE (30 to 3600). |
 | `MAIL_WATCH_GMAIL_S` | `45` | Seconds between history polls of a Gmail mailbox (30 to 3600). |
-| `MAIL_JMAP_ENABLED` | off | A connector mailbox whose row says `protocol: jmap` and has a `jmap_url` is read through JMAP (read only) instead of IMAP. The server host is checked like an IMAP host at every session. |
+| `MAIL_JMAP_ENABLED` | off | A connector mailbox whose row says `protocol: jmap` and has a `jmap_url` is read and organised (flags, moves, labels) through JMAP instead of IMAP. The server host is checked like an IMAP host at every session. |
 
 ## The agents' mailboxes page
 
