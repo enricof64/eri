@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             // The assistant's name is per person (`/v1/me`), cached in the profile and refreshed at session bootstrap.
             val profilesForName by app.profiles.state.collectAsStateWithLifecycle()
             val nameProfile = profilesForName.active
-            LaunchedEffect(nameProfile?.id) { nameProfile?.id?.let { app.repository.refreshAssistantName(it) } }
+            LaunchedEffect(nameProfile?.id, io.github.enricof64.eri.ui.theme.rememberResumeCount()) { nameProfile?.id?.let { app.repository.refreshAssistantName(it) } }
             val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameProfile?.assistantName, "ERI")
             androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
             BrainAppTheme {

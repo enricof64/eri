@@ -49,7 +49,7 @@ fun TaskApp(env: TaskAppEnv) {
     // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
     val nameProfiles by env.repository.profiles.state.collectAsState()
     val nameActive = nameProfiles.active
-    LaunchedEffect(nameActive?.id) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
+    LaunchedEffect(nameActive?.id, io.github.enricof64.eri.ui.theme.rememberResumeCount()) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
     val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameActive?.assistantName, "ERI")
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
     BrainTheme(ThemeMode.SYSTEM) {

@@ -228,7 +228,7 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
         val profileIds = profiles.profiles.map { it.id }
         LaunchedEffect(profileIds) { env.chatOfflineRetain?.invoke(profileIds) }
         // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
-        LaunchedEffect(active?.id) { active?.id?.let { env.repository.refreshAssistantName(it) } }
+        LaunchedEffect(active?.id, io.github.enricof64.eri.ui.theme.rememberResumeCount()) { active?.id?.let { env.repository.refreshAssistantName(it) } }
         val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active?.assistantName, "ERI")
         androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
             if (active == null || state.addingProfile) {
