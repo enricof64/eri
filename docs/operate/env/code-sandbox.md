@@ -62,6 +62,8 @@ The optional egress gateway ([guide](../code-gateway.md)). Set on the `code-gate
 | `CODE_GATEWAY_MAX_PEER_CONNS` | `96` | Open client connections per source address (one sandbox). |
 | `CODE_GATEWAY_REQUIRE_SNI` | `1` | The TLS server name of every tunnel must equal the CONNECT host. `0` turns it off (non-TLS port only). |
 | `CODE_GATEWAY_BIND_PEER` | `0` | On `code-runner`: tie each run's gateway token to the first address that uses it. |
+| `CODE_GATEWAY_ICC` | `true` | Compose: `com.docker.network.bridge.enable_icc` of `code-sandbox-gw`. `false` only after `scripts/code-sandbox-icc.sh apply`, see [code-gateway](../code-gateway.md). |
+| `CODE_ICC_IMAGE` / `CODE_ICC_BRIDGE` | unset | For `scripts/code-sandbox-icc.sh`: an image with python3 for `check`; the bridge device if it cannot be looked up. |
 | `CODE_GATEWAY_TOKEN_TTL_S` | `0` | On `code-runner`: lifetime of a run's gateway token; `0` = as long as the run. Not refreshable inside a running container. |
 | `CODE_GATEWAY_IDLE_S` | `120` | Seconds without data after which a tunnel is closed. |
 | `CODE_GATEWAY_MAX_TUNNEL_S` | `3600` | Maximum lifetime of one tunnel. |
