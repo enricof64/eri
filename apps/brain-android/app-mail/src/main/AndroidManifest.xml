@@ -12,7 +12,7 @@
 
     <!-- allowBackup=false and every domain excluded in data_extraction_rules: the app holds tokens (bound to this phone's Keystore
          key) and an encrypted copy of mail; neither may reach a cloud backup or another phone. No analytics, no crash reporter.
-         One exported component (the launcher) and NO deep link: nothing outside the app can start it on a screen. -->
+         One exported component (the launcher) and ONE deep link, the sign-in redirect: nothing else outside the app can start it on a screen. -->
     <application
         android:localeConfig="@xml/locales_config"
         android:name=".MailApplication"
@@ -33,6 +33,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the provider sends the browser back to eri://oauth/callback/mail. One path per app, so
+                 two ERI apps never take each other's redirect. The activity only hands the URI to OidcRedirects. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/mail" />
             </intent-filter>
         </activity>
     </application>

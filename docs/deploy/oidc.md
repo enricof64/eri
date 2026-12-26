@@ -592,7 +592,7 @@ ADR 0007.
    with PKCE S256 and the device code grant; redirect URIs
    `eri://oauth/callback/brain`, `eri://oauth/callback/chat`,
    `eri://oauth/callback/notes`, `eri://oauth/callback/tasks`,
-   `eri://oauth/callback/finance`; scopes
+   `eri://oauth/callback/finance`, `eri://oauth/callback/mail`; scopes
    `openid profile email`.
 2. brain-assist: `ERI_APP_OIDC_CLIENT_ID=<that client>`. The issuer is
    `OIDC_ISSUER_URL`, people are mapped by `sub` with the same `OIDC_SUB_MAP`
