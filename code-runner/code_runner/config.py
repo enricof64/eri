@@ -154,6 +154,9 @@ class Settings:
     gateway_egress_url: str = ""
     gateway_health_url: str = "http://code-gateway:3128/health"
     gateway_key: str = ""
+    # a gateway token is tied to the first peer (the sandbox address) that uses it; and may be shorter-lived than the run
+    gateway_bind_peer: bool = False
+    gateway_token_ttl_s: float = 0.0           # 0 = as long as the run (a running container cannot be handed a new token)
     gateway_probe: str = "github.com:443"      # self-test: a host that must be tunnelable
     # remote MCP servers wired in a full-access session: set = wired. The
     # sandbox reaches them ONLY through the egress proxy, which holds their
@@ -376,6 +379,8 @@ class Settings:
             gateway_health_url=e.get("CODE_GATEWAY_HEALTH_URL", "http://code-gateway:3128/health").strip(),
             gateway_probe=e.get("CODE_GATEWAY_PROBE", "github.com:443").strip() or "github.com:443",
             gateway_key=read_secret(e.get("CODE_GATEWAY_KEY_FILE", "")) or e.get("CODE_GATEWAY_KEY", ""),
+            gateway_bind_peer=e.get("CODE_GATEWAY_BIND_PEER", "") in ("1", "true", "yes"),
+            gateway_token_ttl_s=max(0.0, float(_num("CODE_GATEWAY_TOKEN_TTL_S", 0))),
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
             coding_scope=e.get("CODE_CODING_MCP_SCOPE", "") in ("1", "true", "yes"),

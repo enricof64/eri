@@ -37,6 +37,22 @@ The overlay now also defines the internal `code-sandbox-gw` network and attaches
 address), even when the gateway profile is off. If the default subnet (`172.29.240.0/24`) is already used on your host, set `CODE_GATEWAY_SUBNET`, <!-- privacy-guard: allow (example default) -->
 `CODE_GATEWAY_IP` and `CODE_GATEWAY_EGRESS_IP` in `.env` first, or compose will fail to create the network.
 
+## Limits and tokens
+
+- **TLS server name.** After `CONNECT` the gateway reads the TLS ClientHello and requires its server name to equal the
+  host that was allowed (no server name, a second one or Encrypted Client Hello closes the tunnel). A host on a shared
+  CDN therefore no longer opens the other sites of that CDN. `CODE_GATEWAY_REQUIRE_SNI=0` turns it off (only for a
+  non-TLS port).
+- **Connection caps.** `CODE_GATEWAY_MAX_TOTAL_CONNS` (default 512) open client connections in all and
+  `CODE_GATEWAY_MAX_PEER_CONNS` (default 96) per source address, counted before any authentication; the extra ones are
+  closed at once. `CODE_GATEWAY_MAX_CONNS` (64) limits the open tunnels of one session, and `CODE_GATEWAY_IDLE_S` (120)
+  cuts a tunnel that carries no data.
+- **Bound tokens.** With `CODE_GATEWAY_BIND_PEER=1` on the runner, each run's token is tied to the first address that
+  uses it (the sandbox's) and is refused from any other (`peer_mismatch` in the gateway log). A new run of the same
+  session gets a new token and is bound on its own. `CODE_GATEWAY_TOKEN_TTL_S` shortens the token (default 0: as long
+  as the run). A container's proxy settings cannot be changed while it runs, so a token cannot be refreshed in place:
+  keep the value at least as long as the longest run you allow; each new run already gets a fresh token.
+
 ## Turn it off (rollback)
 
 Set `CODE_GATEWAY=0` (or remove it) and recreate `code-runner`. New sessions use the previous network again. The

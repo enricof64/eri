@@ -132,6 +132,16 @@ class RunMixin:
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
+    def _gateway_token(self, sid: str, ttl: float, kid: bool) -> str:
+        """The run's token for the egress gateway ('' when the regime is off, for a board child, or without a key).
+        `CODE_GATEWAY_TOKEN_TTL_S` shortens it (a token cannot be replaced in a running container: keep it at least
+        as long as the longest run you allow); `CODE_GATEWAY_BIND_PEER` ties it to the first address that uses it."""
+        if kid or not sandbox.gateway_on(self.s) or len(self.s.gateway_key) < 32:
+            return ""
+        short = self.s.gateway_token_ttl_s
+        return gateway.mint_token(self.s.gateway_key, sid, min(ttl, short) if short > 0 else ttl,
+                                  bind=self.s.gateway_bind_peer)
+
     @staticmethod
     def is_untrusted(sess: Session) -> bool:
         """An `untrusted` session (meta flag set by whoever creates it, e.g. a run that reproduces an issue written
@@ -197,8 +207,7 @@ class RunMixin:
                                   brain=brain, scope=cscope)
         # egress gateway regime: the session's token for the gateway (its own key; none for children, which get no
         # internet at all on that network)
-        gw_tok = (gateway.mint_token(self.s.gateway_key, sess.id, ttl)
-                  if sandbox.gateway_on(self.s) and not kid and len(self.s.gateway_key) >= 32 else "")
+        gw_tok = self._gateway_token(sess.id, ttl, bool(kid))
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
