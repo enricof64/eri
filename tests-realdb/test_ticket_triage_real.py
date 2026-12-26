@@ -8,8 +8,13 @@ from __future__ import annotations
 
 import pytest
 
-from test_ticket_quarantine_real import apply, issue, world  # noqa: F401  (the fixtures of the quarantine test)
+from test_ticket_quarantine_real import apply, issue, world as quarantine_world  # the quarantine test's fixture
 import tickets_harness as hx
+
+
+@pytest.fixture
+def world(quarantine_world):
+    return quarantine_world
 
 
 def body(verdict="need_info", mode="held", h="a" * 16, reply=True, **kw):
