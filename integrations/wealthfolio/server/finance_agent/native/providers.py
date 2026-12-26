@@ -22,6 +22,23 @@ from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTrans
 class ProviderError(Exception):
     """The provider failed (network, refused, bad answer). The message never carries a secret."""
     status = None            # the HTTP status when the failure was an answer (set by the adapter), else None
+    code = "provider_error"  # a stable class; subclasses and `error_code` refine it. Never the provider's own words
+
+
+def error_code(e: BaseException) -> str:
+    """The CODE of a provider failure, for what is stored (connection, account health), shown or put in a model's context:
+    a stable class, plus the HTTP status when the failure was an answer (`provider_error:502`). The provider's own free text is
+    never kept: it may echo identifiers, and the screens promise «never the bank's own text»."""
+    if isinstance(e, ConsentExpired):
+        return "consent_expired"
+    if isinstance(e, RateLimited):
+        return "rate_limited"
+    if isinstance(e, NotConfigured):
+        return "provider_unconfigured"
+    code = str(getattr(e, "code", "") or "provider_error")
+    if code == "provider_error" and getattr(e, "status", None):
+        return f"provider_error:{int(e.status)}"
+    return code if code.replace("_", "").isalnum() else "provider_error"
 
 
 class ConsentExpired(ProviderError):
@@ -29,7 +46,7 @@ class ConsentExpired(ProviderError):
 
 
 class NotConfigured(ProviderError):
-    pass
+    code = "provider_unconfigured"
 
 
 class RateLimited(ProviderError):
