@@ -20,6 +20,8 @@
 //! `ERI_PIM_DAV_LOCKOUT` (failed logins per 5 minutes before a 429, 10), `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
 //! The service never runs DDL and exits if another writer holds the lock.
 
+mod health;
+
 use eri_config::Env;
 use eri_pim_server::dav::{self, Dav, DavConfig, auth};
 use eri_pim_server::{App, MirrorShared, actorauth, admin, mirror_writer, router, system_clock};
@@ -251,26 +253,6 @@ fn profile_command(args: &[String]) -> Result<u8, String> {
     Ok(0)
 }
 
-/// `eri-pim health`: the image has no shell and no curl, so the binary asks its own API listener for `/health` (loopback, the port of
-/// `ERI_PIM_API_LISTEN`). Exit 0 only on a `200`; the mirror lag and the database make `/health` answer `503` when they are bad.
-fn health_command() -> Result<u8, String> {
-    use std::io::{Read, Write};
-    let listen = eri_config::get_or(&Env, "ERI_PIM_API_LISTEN", "127.0.0.1:8800");
-    let port = listen.rsplit(':').next().unwrap_or("8800");
-    let mut s =
-        std::net::TcpStream::connect(format!("127.0.0.1:{port}")).map_err(|e| e.to_string())?;
-    s.set_read_timeout(Some(Duration::from_secs(2))).ok();
-    s.write_all(b"GET /health HTTP/1.0\r\n\r\n")
-        .map_err(|e| e.to_string())?;
-    let mut out = String::new();
-    s.read_to_string(&mut out).map_err(|e| e.to_string())?;
-    if out.starts_with("HTTP/1.0 200") || out.starts_with("HTTP/1.1 200") {
-        Ok(0)
-    } else {
-        Err("unhealthy".into())
-    }
-}
-
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if matches!(
@@ -304,7 +286,7 @@ fn main() -> ExitCode {
                 Ok(out.code)
             }
             Some("profile") => profile_command(&args),
-            Some("health") => health_command(),
+            Some("health") => health::run(),
             _ => command(&args).await,
         }
     });
