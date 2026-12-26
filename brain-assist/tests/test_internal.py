@@ -293,7 +293,7 @@ def test_an_empty_or_old_name_title_becomes_the_receivers_assistant_name(client,
     seen = _ntfy(fake)
     monkeypatch.setenv("ASSISTANT_NAME", "Nova")
     config.reset()
-    for given in ("", "   ", "ERI", "jarvis", None):
+    for given in ("", "   ", "ERI", "eri", None):
         extra = {} if given is None else {"title": given}
         body, h = _signed("Backup finito", **extra)
         assert client.post("/v1/internal/push/push-erin", content=body, headers=h).status_code == 200

@@ -221,9 +221,9 @@ def _err(status: int, msg: str, **extra) -> JSONResponse:
     return JSONResponse({"error": msg, **extra}, status_code=status)
 
 
-# A title a script hard-coded with the old name of the assistant (or left blank) is no title: the notification then
+# A title a script hard-coded with the bare platform name (or left blank) is no title: the notification then
 # carries the receiver's own assistant name, so a rename shows in scripts nobody edits (host cron, n8n, diun).
-_UNSET_TITLES = {"", "eri", "jarvis"}
+_UNSET_TITLES = {"", "eri"}
 
 
 def _title_or_speaker(raw: Any, person: str) -> str:
