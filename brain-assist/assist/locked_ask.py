@@ -51,6 +51,13 @@ NOTE = (
 )
 
 
+NOTE_GENERAL = (
+    "The phone is LOCKED and nobody proved who is holding it. Answer in at most two short spoken sentences, "
+    "in the language of the question. Use only the tools you have; they are read-only. If the question needs "
+    "anything else (personal data, sending or changing anything), answer with exactly " + NEEDS_UNLOCK + " and nothing else."
+)
+
+
 def tools_for(categories: List[str]) -> Tuple[str, ...]:
     """The closed tool set for the categories the phone allows (unknown ones ignored)."""
     out: List[str] = []
@@ -67,15 +74,21 @@ class LockedAskBody(BaseModel):
     categories: List[str] = Field(default_factory=lambda: ["low_risk"], max_length=8)
 
 
-async def _turn(p: Principal, question: str, tools: Tuple[str, ...]) -> str:
+class LockedGeneralBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    question: str = Field(min_length=1, max_length=1_000)
+
+
+async def _turn(p: Principal, question: str, tools: Tuple[str, ...], *, note: str = NOTE, variant: str = "assistant") -> str:
     """Same shape as messaging's ask panel: throwaway session, read-only, local model."""
     sess = orchestrator.get_session(p, None)
     try:
         async with sess.lock:
             res = await orchestrator.start_turn(
                 p, sess, question,
-                context={"channel_note": NOTE},
+                context={"channel_note": note},
                 allowed_tools=tools,
+                prompt_variant=variant,
                 device_allowed=(),
                 channel={"eval": True},
                 client="api")
@@ -91,6 +104,20 @@ async def locked_ask(body: LockedAskBody, p: Principal = Depends(require_princip
     if not tools:
         return {"answer": "", "needs_unlock": True}
     text = await _turn(p, body.question.strip(), tools)
+    if NEEDS_UNLOCK in text or not text:
+        return {"answer": "", "needs_unlock": True}
+    return {"answer": text[:1_000], "needs_unlock": False}
+
+
+@router.post("/locked-general")
+async def locked_general(body: LockedGeneralBody, p: Principal = Depends(require_principal)) -> Dict[str, object]:
+    """A GENERAL question on a locked phone, no voice proof needed (the owner's voice is not asked here).
+
+    What makes that safe is on the server, not on the phone: the tool set is the fixed `low_risk` one (no
+    data tool), the turn is read-only, and the system prompt is the `locked` variant, which carries no
+    persona, no owner name and no Brain data. The body has no `categories`: the caller cannot widen it.
+    `{"answer": str, "needs_unlock": bool}` like `/locked-ask`."""
+    text = await _turn(p, body.question.strip(), CATEGORY_TOOLS["low_risk"], note=NOTE_GENERAL, variant="locked")
     if NEEDS_UNLOCK in text or not text:
         return {"answer": "", "needs_unlock": True}
     return {"answer": text[:1_000], "needs_unlock": False}
