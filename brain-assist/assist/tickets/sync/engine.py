@@ -616,6 +616,10 @@ async def _send_triage(row: Dict[str, Any], tr: Dict[str, Any], prov: Any, repo:
         narrow = await github_app.reply_credential(inst, repo.name)
     except _ApiError as e:
         return await _fail(row, ("triage_" + e.code.replace(".", "_"))[:60], 300)
+    if int(row.get("attempts") or 1) > 1:        # a previous try may have landed before `done` was recorded
+        for old in await prov.issue_comments(cred, repo, int(remote["number"])):
+            if old.body == c["body"] and old.author.lower() == (narrow.account or "").lower():
+                return await _done(row, prov, repo, comment=old.as_payload())
     rc = await prov.create_comment(narrow, repo, int(remote["number"]), c["body"])
     return await _done(row, prov, repo, comment=rc.as_payload())
 

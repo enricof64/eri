@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional
 
-TEMPLATES = ("reproduced", "need_info")
+TEMPLATES = ("reproduced", "need_info", "precheck")
 LANGS = ("en", "it", "fr")
 
 _SIGN = {
@@ -21,6 +21,12 @@ _HEAD = {
         "en": "Thanks for the report. I was able to reproduce this, so a fix will be worked on.",
         "it": "Grazie per la segnalazione. Sono riuscito a riprodurre il problema, quindi si lavorerà a una correzione.",
         "fr": "Merci pour le signalement. J'ai pu reproduire le problème, une correction va donc être étudiée.",
+    },
+    # nothing was run: the report itself lacks the basics, so this is a request, never a claim about a reproduction
+    "precheck": {
+        "en": "Thanks for the report. Before anyone tries to reproduce this, some basic information is missing.",
+        "it": "Grazie per la segnalazione. Prima di provare a riprodurre il problema mancano alcune informazioni di base.",
+        "fr": "Merci pour le signalement. Avant de tenter de reproduire le problème, il manque quelques informations de base.",
     },
     "need_info": {
         "en": "Thanks for the report. I could not reproduce this yet.",
@@ -72,7 +78,7 @@ def clean_name(name: Any) -> str:
 
 
 def questions_for(template: str, ids: List[str]) -> List[str]:
-    return [q for q in dict.fromkeys(ids) if q in _Q][:5] if template == "need_info" else []
+    return [q for q in dict.fromkeys(ids) if q in _Q][:5] if template in ("need_info", "precheck") else []
 
 
 def render(template: str, lang: str, params: Mapping[str, Any]) -> Optional[str]:
@@ -85,7 +91,7 @@ def render(template: str, lang: str, params: Mapping[str, Any]) -> Optional[str]
     summary = str(params.get("summary") or "").strip()
     if summary:
         parts.append(summary)
-    if template == "need_info":
+    if template in ("need_info", "precheck"):
         qs = questions_for(template, list(params.get("questions") or []))
         if not qs:
             return None

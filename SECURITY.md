@@ -102,11 +102,17 @@ manipulated model cannot publish private material:
   routes, so no agent gains access to quarantined text.
 - **A cheap gate first.** An issue or comment that looks aimed at the assistant (the same heuristics as the abuse mailbox, plus
   a forged data delimiter) gets no sandbox run and no public reply: an internal note and a count for the owner.
-- **Sandbox only.** Reproduction runs in the ERI Code sandbox (internal network, egress through the gateway allowlist, no Brain
-  MCP, no secrets, read-only root) on a fresh clone of the default branch; never on the host, never with `host_exec` or
-  `host_write`, never in Full-auto. Only the repository's own test and build commands run (documented allowlist: `pytest`,
-  `cargo test`, `npm test`, `make` targets that exist, as plain invocations without shell syntax). A tool that needs approval
-  ends the run; the owner's phone is never asked for triage.
+- **Sandbox only.** A reproduction must run in the ERI Code sandbox (internal network, egress through the gateway allowlist,
+  read-only root, no secrets, no write token) on a fresh clone of the default branch; never on the host, never with
+  `host_exec` or `host_write`, never in Full-auto, and with no Brain MCP token (a sandbox adapter has to prove that before it
+  is installed). The shipped runner reports `unavailable`: **no run happens today**, and the only public reply possible is a
+  `precheck` request that says nothing was run and lists the basics the report lacks. Only the repository's own test and
+  build commands are allowed (`pytest`, `cargo test`, `npm test`, `make` targets that exist, as plain invocations without
+  shell syntax). A tool that needs approval ends the run; the owner's phone is never asked for triage.
+- **Model output is data.** The internal note and the reply copy are stored with `trust=external`, so they stay wrapped for
+  every reader even after the owner approves the ticket.
+- **Only the named triggers.** A new external ticket, an edit of its title or body, a new external comment. Not a label or an
+  assignee change, not a bot-authored issue.
 - **Limits that survive a restart.** At most 3 replies per issue (never two for the same verdict), a cooldown, 20 per hour and 100
   per day overall, counted from the ticket events in the transaction that queues the reply. No reply to bots or to ourselves,
   none on a locked or closed issue, none once a maintainer has answered in the thread, none for an unchanged thread, and the

@@ -59,9 +59,16 @@ def consider(tr: Dict[str, Any], repo: Any, cred: Any, issue: Any, comments: Seq
             return _count("closed")
         if getattr(issue, "locked", False):
             return _count("locked")
-        tid = str((applied or {}).get("ticket_id") or "")
-        if not tid or (applied or {}).get("dropped"):
+        if gate.is_bot(issue.author_type, issue.author):
+            return _count("bot")
+        ap = applied or {}
+        tid = str(ap.get("ticket_id") or "")
+        if not tid or ap.get("dropped"):
             return _count("no_ticket")
+        # only what the owner named starts a triage: a new ticket, an edit of its title or body, a new comment. A
+        # maintainer's label or assignee change on an old issue is none of these.
+        if not (ap.get("created") or ({"title", "body"} & set(ap.get("changed") or ())) or ap.get("comments")):
+            return _count("no_trigger")
         from ...code import github_app
         job = Job(tr, repo.host, repo.owner, repo.name, issue, list(comments or []), tid,
                   own_login=str(getattr(cred, "account", "") or ""),
@@ -188,6 +195,7 @@ async def process(job: Job, *, runner: Optional[runner_mod.SandboxRunner] = None
     target = runner_mod.RepoTarget(job.owner, job.name, "", f"https://{job.host}/{job.owner}/{job.name}.git")
     out = await _run(run, target, wrapped)
     res: Optional[schema.Result] = None
+    pre = False                                    # nothing ran: the reply is a request, not a claim about a run
     read_texts: List[str] = []
     plan = ""
     if out.status == "ok":
@@ -203,6 +211,7 @@ async def process(job: Job, *, runner: Optional[runner_mod.SandboxRunner] = None
                           "Nothing was run and nothing was sent.")
             return _count("unavailable")
         res = schema.Result("need_info", "", missing)
+        pre = True
         STATS["unavailable"] += 1
     else:
         await _record(job, h, "skipped", f"Automatic triage: the sandbox run ended with '{out.status}'. Nothing was sent.")
@@ -213,7 +222,7 @@ async def process(job: Job, *, runner: Optional[runner_mod.SandboxRunner] = None
             plan = p.plan if p.status == "ok" else ""
         except Exception:  # noqa: BLE001
             plan = ""
-    reply, why = _build_reply(job, res, h, mode, text, read_texts, gate.maintainer_engaged(job.comments, job.own_login))
+    reply, why = _build_reply(job, res, h, mode, text, read_texts, gate.maintainer_engaged(job.comments, job.own_login), pre)
     note = _note(job, res, "reply " + ("prepared" if reply else f"withheld ({why})"), plan)
     got = await _record(job, h, res.verdict, note, reply)
     STATS["triaged"] += 1
@@ -241,10 +250,10 @@ async def _run(run: runner_mod.SandboxRunner, target: runner_mod.RepoTarget, wra
 
 
 def _build_reply(job: Job, res: schema.Result, h: str, mode: str, issue_text: str, read_texts: List[str],
-                 engaged: bool):
+                 engaged: bool, pre: bool = False):
     """(reply dict or None, reason). Fails closed: any doubt is no reply."""
     from ... import speaker
-    tpl = _template_for(res)
+    tpl = "precheck" if pre else _template_for(res)
     if tpl is None:
         return None, "no_public_template"
     if engaged:
@@ -259,7 +268,7 @@ def _build_reply(job: Job, res: schema.Result, h: str, mode: str, issue_text: st
                                                                  if res.verdict == "not_reproduced" else []))
     params: Dict[str, Any] = {"name": templates.clean_name(speaker.speaker_name(job.tracker.get("meta", {}).get("triage_person"))),
                               "summary": summary}
-    if tpl == "need_info":
+    if tpl in ("need_info", "precheck"):
         if not qs:
             return None, "no_questions"
         params["questions"] = qs
