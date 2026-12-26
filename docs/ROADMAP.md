@@ -1,6 +1,6 @@
 # Roadmap
 
-**State on 2026-11-30, with the later changes marked.** Some «in flight» items below have since merged: `git log` is the authority. What is in `main`, what is in flight, what is parked, what is decided. Every line points to the SPEC section (`docs/brain-assist/SPEC.md`), the design record (`docs/design/`) or the pull request it comes from, so you can check it. «In main» means merged; it does not mean «rolled out on every install»: many features are behind a flag that is **off by default** and say so. The design record is the long form; this page is the short one.
+**Refreshed on 2026-12-26 from `git log` (the previous snapshot was 2026-11-30).** `git log` is the authority; PR numbers restarted on 2026-12-15, so older work is cited by its SPEC section, its design record or a commit hash, not by a `#NNN`. What is in `main`, what is in flight, what is parked, what is decided. Every line points to the SPEC section (`docs/brain-assist/SPEC.md`), the design record (`docs/design/`) or the pull request it comes from, so you can check it. «In main» means merged; it does not mean «rolled out on every install»: many features are behind a flag that is **off by default** and say so. The design record is the long form; this page is the short one.
 
 ## In main
 
@@ -33,17 +33,21 @@
 - English by default for the server, the web catalog and the prompts (`5f37d9c87`); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
 - A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is public (MPL-2.0).
 
-## In flight (open pull requests on 2026-11-30)
+## Merged in December (the 2026-11-30 «in flight» list, and what came after)
 
-- **QuERI remote, the last clients**: drive a session from the web (`6a689dec4`) and from ERI Chat (`c9a084df4`), SPEC 771 phases 1c and 1d.
-- **Session board**, the agent's own Kanban, off by default (#910, SPEC 779).
-- **Standard providers, ERI without Nextcloud**: CardDAV and DAV discovery, per-person contact sync (#911, SPEC 784).
-- **Secure defaults when the install is exposed** (#912, SPEC 788).
-- **ERI Writing Tools**, block 1: a text-transform endpoint and Mac Quick Actions (`24c91e8b5`).
-- **Desktop apps with a model of this computer and own API keys** (SPEC 789): implemented in the desktop app (`apps/eri-desktop/README.md`, `local_model/`); remaining work is tracked in the spec.
-- **Offline docs search for the local coding model** (#900, SPEC 781); **hands-free voice in the temporary chat** (#901, SPEC 713.17).
-- **English docs**: English twins of the Italian docs and a language ratchet (`331f63c78`).
-- **Model-level A/B eval**: a fixed synthetic set to compare two models or two prompts (#915, SPEC 790).
+Everything that was open on 2026-11-30 has merged: QuERI remote control from the web and the phone (`39e481533`), the session board (SPEC 779, 793, 799-801), standard providers with CardDAV (SPEC 784, `17b062440`), secure defaults when exposed (SPEC 788), ERI Writing Tools blocks 1 and 2 (`24c91e8b5`, `c7c8b3a59`), offline docs search (SPEC 781), hands-free voice in the temporary chat (SPEC 713.17), the model-level A/B eval (SPEC 790, `docs/dev/eval-ab.md`) and the English twins with the language ratchet. Since then, in `main` (each behind its own flag or admin switch; read the SPEC section before turning one on):
+
+- **ERI Mail**: the Rust core deployable behind flags (M3: worker, realtime events), smart inbox and smart replies with a per-feature cloud opt-in (M6), Microsoft mailboxes over IMAP and SMTP with OAuth (M7), calendar invitations, sender card, unsubscribe, reply templates and safety signals (M9), an agent-mailboxes page, and fixed auto-replies for the abuse mailbox (SPEC 941).
+- **ERI PIM** (contacts and calendar): the CRM relations API, interactions and commitments, proposals about people, photos together, merge of two people, guests, free/busy and repeat rules, two-way calendar sync (CalDAV, Google, Microsoft Graph) and the outbound-message contract (C1 to C5; C5 is a contract only, off and unreachable). See `docs/dev/eri-pim.md` and `docs/dev/eri-contacts-c5-outbound.md`.
+- **ERI Code**: Semi-auto with the Quiet and Strict presets, an approval floor that stays in admin Full-auto, full-command approval cards, the egress gateway for sandboxes (`CODE_GATEWAY`, `docs/dev/eri-code-egress-gateway.md`), no Brain MCP in project sandboxes, host facts and a wider read denylist.
+- **ERI Finance**: Budget and cash, CF0 to CF9 and CF12 to CF16 (spendable by account role, forecast bands, the Allocation editor, the monthly report, the activity ledger, the income model) and the screens CF10 and CF11 on the web and in the apps, the raw ledger, bank connections in Settings, and **ERI Fiscale** (tax packs per country as data, agents that only propose; `docs/dev/eri-finance-cashflow.md`).
+- **ERI Files** and its neighbours: sync engine, shared folders, share links with abuse controls (**ERI Share**), notes and wiki on Files, the filing assistant («To tidy»), **ERI Search** and **ERI Archive** (the Android file manager). See `docs/guide/eri-files.md`, `docs/guide/eri-share.md`, `docs/guide/eri-archive.md`.
+- **Assistant name**: each person chooses the assistant's name (web, Android, iOS, prompts, notifications, wake word; ADR 0015).
+- **Android Auto**: the ERI Auto companion app (SPEC 901) and the assistant name on its surfaces.
+- **Crews**: a token and step budget for scheduled Crew runs (`c6971acb4`, `brain-assist/assist/crews/budget.py`).
+- **Safety**: external tracker text is quarantined by default in ticket sync (`8e5a5f894`), forged closing tags are neutralised in every external-content block, injection attempts on stranger-mail profiles are observed.
+
+Open work is the list of open pull requests on GitHub; this page does not repeat it.
 
 ## Parked (decided, not started)
 
@@ -53,7 +57,7 @@
 ## Next, when there is room
 
 - **Crews: Experimental to Beta** only after a proof on the real ERI Code runner (`docs/operate/crews-real-runner-check.md`).
-- **A cost cap for scheduled Crews.** Today a scheduled Crew run records no tokens or steps and is not bound by the per-run caps of agent autonomy (8 steps, 600 s, 60 000 tokens).
+- **Scheduled Crews and the per-run caps of agent autonomy.** A scheduled Crew run now has its own token and step budget (`crews/budget.py`); whether it should also follow the caps of agent autonomy (8 steps, 600 s, 60 000 tokens) is not decided.
 - **Quiet hours for cron jobs and Crews.** The 22:30 to 07:30 default applies to event triggers only.
 - **Event funnel**: turn on the mail shadow mode for 14 days, then decide on the promotion path (`docs/design/2026-11-15-event-funnel-triage.md`).
 - **Undo log**: `UNDO_LOG` is off by default; turn it on for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
@@ -68,13 +72,6 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 
 **Release and CI**
 - `go-public-release-env`: `android-release.yml` and `desktop-release.yml` use the `release` environment; still open: delete the repository-level `APPLE_*`/`TAURI_SIGNING_*` copies after merge (`docs/dev/go-public-checklist.md`).
-- `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`eri-brain-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
-
-**Apps**
-- `messaggi-call-buttons`: the call, video and menu buttons of the chat header are no-ops; ERI Message is a bridge, not a dialer (`apps/brain-android/app-messaggi/.../ui/ConversationScreen.kt`).
-
-**Assistant**
-- `news-spoken-audio`: the spoken news script is generated, but nothing turns it into audio (`docs/brain-assist/spec/0096-eri-news-the-filtered-stream-and-the-morning-evening.md`).
 
 ## Decided
 
