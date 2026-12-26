@@ -414,7 +414,7 @@ async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) ->
     """The fixed automatic reply of the report mailbox (see mail_abuse_autoreply). Off unless MAIL_ABUSE_AUTOREPLY is on."""
     if not aar.enabled():
         return
-    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),)
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + himalaya.autoreply_aliases()
     domains = tuple({a.rpartition("@")[2].lower() for a in own if "@" in a})
     ok, code = aar.decide(verdict, h, env.subject, sender, own, domains)
     if ok and send_switch.mode(acc) != send_switch.LIVE:
@@ -475,7 +475,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
     except himalaya.MailError as e:
         out.update(status="error", detail=f"could not read the mailbox: {e}")
         return
-    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + tuple(p["address"] for p in doc["profiles"].values() if p["address"]) + g["never"]
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + himalaya.autoreply_aliases() + tuple(p["address"] for p in doc["profiles"].values() if p["address"]) + g["never"]
     now = time.time()
     this_run = 0
     for env in reversed(envs):
@@ -591,7 +591,8 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             if send_it and profile["reply_mode"] == "auto":
                 try:
                     m = himalaya.build_message(acc, [sender], subj, reply, in_reply_to=h.get("message-id", "")[:300],
-                                               references=h.get("references", "")[:600], auto_reply=True)
+                                               references=h.get("references", "")[:600], auto_reply=True,
+                                               from_addr=himalaya.pick_from(acc, h))
                     try:
                         await himalaya.send_raw(acc, m, autoreply_job=True)
                     except himalaya.SentButNotSaved:

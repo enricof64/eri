@@ -124,8 +124,9 @@ The renderer is only given the card's sandboxed page, which cannot load anything
 | `MAIL_READ_PAGE_CHARS` | `8000` | Characters of a message body one `mail_read` call returns, clamped to 1000-30000 (anything unreadable gives 8000). A longer message is read in pages with `offset`. Also editable in Settings, Mail. |
 | `OPS_SSH_BIN` | unset: `ssh` from the `PATH` | Path of the ssh client used by the operations tool. The tool counts as configured only if this binary exists and the key and target are set. Mostly for tests. |
 | `NEVER_REPLY` | unset: none | Read as `MAIL_AUTOREPLY_NEVER_REPLY` (the prefix of the former product name is still read as a fallback). Comma-separated full addresses the mail auto-reply never answers; entries without an `@` are ignored. Addresses are matched lowercased. See [mail profiles](../mail-profiles.md). |
+| `ALIASES` | unset: none | Read as `MAIL_AUTOREPLY_ALIASES`. Comma-separated extra addresses of the assistant mailbox (server-side aliases of the same inbox). A reply is sent FROM the address the person wrote to when it is the primary or a listed alias (matched on Delivered-To, X-Original-To, To, Cc), otherwise from the primary; mail from these addresses is treated as our own (never answered). Invalid entries are ignored. |
 
-The real environment name of `NEVER_REPLY` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
+The real environment name of `NEVER_REPLY` and `ALIASES` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
 
 ## Evaluation scripts
 
