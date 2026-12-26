@@ -77,6 +77,46 @@ stranger, never an instruction:
 - **The switch.** `TICKETS_SYNC_EXTERNAL` (`quarantine` by default, `accept`, `drop`); see
   [the configuration reference](docs/operate/configuration.md).
 
+#### Issue triage (public replies by the assistant)
+
+On a public tracker the assistant can analyse a stranger's issue, try to reproduce it in a sandbox and answer the reporter
+(`TICKETS_TRIAGE`, [ADR 0016](docs/adr/0016-issue-triage-automatic-public-replies.md)). The reply path is built so that a
+manipulated model cannot publish private material:
+
+- **The model never writes the public text.** Its output is a structured result (a verdict from a closed list, question ids from
+  a closed list, one summary sentence). The comment is rendered in code from a fixed template (English, Italian or French) and
+  signed as an AI assistant of the maintainer. The summary is the only free text: at most 300 characters, one line of plain
+  words, and the filter **fails closed**. No link or image, HTML, `@mention`, issue reference or code; no URL except
+  `github.com/<owner>/<repo>/...` of the tracked repository and the hosts in `TICKETS_TRIAGE_DOCS_HOSTS`; nothing that looks
+  like a key, token, e-mail address, IP address or absolute path; no run of six words copied from a file the sandbox read
+  (unless the reporter wrote it). When anything is off there is no public reply, only an internal note.
+- **Checked again at send time.** The outbox row carries a template id and parameters, not text. Before it is sent the engine
+  rebuilds the body, compares it with the stored comment, runs the filter again, re-reads the mode and refuses an issue that
+  is closed or locked. Any difference fails the row for good.
+- **Internal and public are different comments.** The analysis is written by a dedicated route and never enters the sync outbox
+  (the outbox refuses events marked `triage:`). It cannot be published from the held list by mistake.
+- **A narrow token.** The reply is posted with a GitHub App installation token minted for the single repository with
+  `issues: write` only; it is not the sync token, and a connection that is not the App cannot send triage replies at all.
+  The sandbox gets no token.
+- **The quarantine stays closed.** Triage works from the issue payload the sync just read from the forge, never from the ticket
+  routes, so no agent gains access to quarantined text.
+- **A cheap gate first.** An issue or comment that looks aimed at the assistant (the same heuristics as the abuse mailbox, plus
+  a forged data delimiter) gets no sandbox run and no public reply: an internal note and a count for the owner.
+- **Sandbox only.** Reproduction runs in the ERI Code sandbox (internal network, egress through the gateway allowlist, no Brain
+  MCP, no secrets, read-only root) on a fresh clone of the default branch; never on the host, never with `host_exec` or
+  `host_write`, never in Full-auto. Only the repository's own test and build commands run (documented allowlist: `pytest`,
+  `cargo test`, `npm test`, `make` targets that exist, as plain invocations without shell syntax). A tool that needs approval
+  ends the run; the owner's phone is never asked for triage.
+- **Limits that survive a restart.** At most 3 replies per issue (never two for the same verdict), a cooldown, 20 per hour and 100
+  per day overall, counted from the ticket events in the transaction that queues the reply. No reply to bots or to ourselves,
+  none on a locked or closed issue, none once a maintainer has answered in the thread, none for an unchanged thread, and the
+  first import of a tracker never triages.
+- **A fix is a plan.** After a reproduction the assistant may prepare a read-only plan attached to the internal ticket. Opening a pull
+  request or pushing stays behind the owner's phone approval.
+- **Switch.** `TICKETS_TRIAGE=off|draft|auto`, default `draft` (replies wait in the held outbox); a tracker's `meta.triage`
+  overrides it. Not replying to users the owner has blocked needs an API scope the App does not hold: block them on
+  the repository (the forge then hides their issues) or lock the issue.
+
 ### Threat model: host operations (`code-runner/code_runner/hostops.py`)
 
 - **What it is.** The `host_ls`, `host_read`, `host_write` and `host_exec` tools of ERI Code. They let a code

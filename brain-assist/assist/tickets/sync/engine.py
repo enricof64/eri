@@ -209,11 +209,15 @@ def _later(a: Optional[str], b: Optional[str]) -> Optional[str]:
 
 
 async def apply_issue(tr: Dict[str, Any], prov: Any, repo: Any, cred: Credential,
-                      issue: RemoteIssue) -> Dict[str, Any]:
+                      issue: RemoteIssue, *, importing: bool = False) -> Dict[str, Any]:
     comments = await prov.issue_comments(cred, repo, issue.number) if issue.comments else []
-    return await mem0("POST", SYNC + "/apply", json={
+    out = await mem0("POST", SYNC + "/apply", json={
         "project_id": tr["project_id"], "provider": prov.key, "repo_key": repo.key,
         "issue": issue.as_payload(), "comments": [c.as_payload() for c in comments]})
+    # SPEC §1002: issue triage works from this very payload (never from the ticket routes); it queues and returns
+    from ..triage import service as triage
+    triage.consider(tr, repo, cred, issue, comments, out, importing=importing)
+    return out
 
 
 async def run_import(tr: Dict[str, Any], prov: Any, repo: Any, cred: Credential,
@@ -236,7 +240,7 @@ async def run_import(tr: Dict[str, Any], prov: Any, repo: Any, cred: Credential,
             if seen >= IMPORT_MAX:
                 break
             seen += 1
-            out = await apply_issue(tr, prov, repo, cred, iss)
+            out = await apply_issue(tr, prov, repo, cred, iss, importing=True)
             stats["issues"] += 1
             stats["created"] += int(bool(out.get("created")))
     # changes made during the import are read again by the next run (idempotent)
@@ -511,7 +515,12 @@ async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optio
     tr = _tracker_for_row(row, trs)
     if tr is None:
         return await _fail(row, "no_tracker", final=True)
-    if (tr.get("meta") or {}).get("direction") == "inbound_only":
+    from ..triage import config as tri_config, send as tri_send
+    tri = tri_send.is_triage_row(row)
+    # `inbound_only` stops every outbound write; a triage reply passes only when the tracker itself names a triage
+    # mode (draft/auto), so the public repository's other writes stay blocked (SPEC §1002.2)
+    if (tr.get("meta") or {}).get("direction") == "inbound_only" and not (
+            tri and tri_config.tracker_opted_in(tr.get("meta"))):
         return await _fail(row, "inbound_only", final=True)
     # defence in depth (eri-brain-api never queues these): nothing edits a stranger's issue or
     # comment on the forge; only a comment a person published goes out
@@ -533,9 +542,16 @@ async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optio
         return await _fail(row, "waiting_issue", 60, count=False)
     if op in ("create_comment", "update_comment") and row.get("comment") is None:
         return await _done(row, prov, repo)                   # deleted meanwhile: nothing to send
+    if tri:
+        bad = tri_send.check(row, tr, f"{repo.owner}/{repo.name}")
+        if bad:
+            fin = tri_send.is_final(bad)
+            return await _fail(row, bad, 900, final=fin, count=fin)
     if not await _pace(cid):
         return await _fail(row, "write_budget", 600, count=False)
     try:
+        if tri:
+            return await _send_triage(row, tr, prov, repo, cred)
         if op == "create_issue":
             if remote is not None:
                 return await _done(row, prov, repo)
@@ -581,6 +597,27 @@ async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optio
             return await _fail(row, e.code, final=True)
         n = int(row.get("attempts") or 1)
         return await _fail(row, e.code, min(MAX_BACKOFF_S, 30.0 * (2 ** min(n, 6))))
+
+
+async def _send_triage(row: Dict[str, Any], tr: Dict[str, Any], prov: Any, repo: Any, cred: Credential
+                       ) -> Dict[str, Any]:
+    """The one public write triage makes (SPEC §1002.6): the body as stored (it was rebuilt and checked in
+    `triage.send.check`), the issue still open and not locked, and a token for THIS repository with `issues: write`."""
+    from ...code import github_app
+    from ...errors import ApiError as _ApiError
+    c, remote = row["comment"], row["remote"]
+    inst = github_app.parse_connection(str((tr.get("meta") or {}).get("connection_id") or ""))
+    if inst is None:
+        return await _fail(row, "triage_needs_app", final=True)
+    iss = await prov.get_issue(cred, repo, int(remote["number"]))
+    if iss.state != "open" or iss.locked:
+        return await _fail(row, "triage_closed", final=True)
+    try:
+        narrow = await github_app.reply_credential(inst, repo.name)
+    except _ApiError as e:
+        return await _fail(row, ("triage_" + e.code.replace(".", "_"))[:60], 300)
+    rc = await prov.create_comment(narrow, repo, int(remote["number"]), c["body"])
+    return await _done(row, prov, repo, comment=rc.as_payload())
 
 
 async def run_outbox(trs: Optional[List[Dict[str, Any]]] = None, *, now: Optional[float] = None

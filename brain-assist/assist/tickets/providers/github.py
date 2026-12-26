@@ -89,7 +89,7 @@ def _issue(d: Dict[str, Any]) -> RemoteIssue:
             created_at=d.get("created_at"), updated_at=d.get("updated_at"),
             closed_at=d.get("closed_at"), comments=int(d.get("comments") or 0),
             is_pull_request="pull_request" in d,
-            author_association=_assoc(d), author_type=_utype(d))
+            author_association=_assoc(d), author_type=_utype(d), locked=bool(d.get("locked")))
     except (KeyError, TypeError, ValueError):
         raise ProviderError("bad_answer")
 
