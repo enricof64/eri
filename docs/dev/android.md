@@ -60,7 +60,7 @@ Rules:
   The assistant's name also comes from the server (`/v1/me` →
   `assistant_name`). A fork sets these values; it does not edit the code.
 - **Package names** are `io.github.enricof64.eri.shared.*` (the name predates the
-  module split). Moving code between modules did not rename packages. Since #384
+  module split). Moving code between modules did not rename packages. Since old PR 384
   application ids and packages are `io.github.enricof64.eri[.chat|.notes|.tasks]`; do not change them again, installed apps only
   upgrade while the id stays the same.
 - **Read server responses tolerantly.** Use `ignoreUnknownKeys`, accept ids as
