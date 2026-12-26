@@ -100,6 +100,12 @@ a pairing QR or pasted token; «Use the ERI Brain profile» (same signing key); 
 Register that redirect at the identity provider (docs/deploy/oidc.md section 8) and deploy this brain-assist **before** the app: an older
 server answers 400 `auth.bad_request` to the new app id.
 
+**Sign-out and a shared token.** `Profile.shared` (persisted with the profile list, default false = older profiles unchanged) is set when the
+profile was taken through «Use the ERI Brain profile» (`ProfileSharePolicy.parseResult` marks the invite `shared`). `MailSignOut` then deletes the
+saved mail and the profile but does **not** call `POST /v1/auth/logout`: that token is ERI Brain's own and revoking it would sign ERI Brain and the
+other apps out; sign out of ERI Brain to revoke it. Tokens from a QR, a pasted token or a provider sign-in are still revoked. A profile saved by an
+earlier build cannot be told apart: its first sign-out still revokes.
+
 ## Not done (next, in order)
 
 1. **Verify on a device against a real server.** Nothing ran outside the JVM. Open points: that a device token (`sbmcp_...`) is accepted by `/v1/mail/*` («the person's own session only»), the sealed file on a

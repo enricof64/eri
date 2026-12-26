@@ -161,6 +161,8 @@ fun OnboardingScreen(
 
     LaunchedEffect(ui.done) { if (ui.done) { vm.consumeDone(); onDone() } }
     var legacyNotice by rememberSaveable { mutableStateOf(false) }
+    // The token in the field was handed over by ERI Brain (never revoked on sign-out); any other way of filling the field clears it.
+    var tokenShared by rememberSaveable { mutableStateOf(false) }
 
     // New QR: one-time code → token (the token never was in the QR). Old QR: token inside, still accepted.
     fun accept(i: ProfileInvite) {
@@ -168,12 +170,13 @@ fun OnboardingScreen(
         server = i.server
         val code = i.pairingCode
         if (code != null) {
-            legacyNotice = false; token = ""
+            legacyNotice = false; token = ""; tokenShared = false
             vm.pair(name, server, code) { token = it }
         } else {
             token = i.token
             legacyNotice = i.legacyQr
-            vm.connect(name, server, token)
+            tokenShared = i.shared
+            vm.connect(name, server, token, i.shared)
         }
     }
 
@@ -214,7 +217,7 @@ fun OnboardingScreen(
     LaunchedEffect(redirect) {
         val r = redirect ?: return@LaunchedEffect
         OidcRedirects.consume(r)
-        legacyNotice = false
+        legacyNotice = false; tokenShared = false
         vm.finishSignIn(r, oidc.pendingStore, oidc.deviceName, ::nowMillis,
             onServer = { server = it }, onToken = { token = it })
     }
@@ -227,13 +230,13 @@ fun OnboardingScreen(
             val p = ProfileInvites.parse(t)
             if (p is InviteParse.Ok) {
                 if (p.invite.pairingCode != null) { accept(p.invite); return }
-                token = p.invite.token; server = p.invite.server
+                token = p.invite.token; server = p.invite.server; tokenShared = false
                 if (name.isBlank()) name = p.invite.name.orEmpty()
                 legacyNotice = p.invite.legacyQr
                 return
             }
         }
-        token = t
+        token = t; tokenShared = false
     }
 
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -395,7 +398,7 @@ fun OnboardingScreen(
                             Text(ui.error.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                         if (ui.canSaveAnyway) {
-                            TextButton(onClick = { vm.saveAnyway(name, server, token) }, modifier = Modifier.align(Alignment.End)) {
+                            TextButton(onClick = { vm.saveAnyway(name, server, token, tokenShared) }, modifier = Modifier.align(Alignment.End)) {
                                 Text(stringResource(Res.string.onboarding_save_anyway))
                             }
                         }
@@ -405,7 +408,7 @@ fun OnboardingScreen(
 
             Spacer(Modifier.height(Space.xl))
             Button(
-                onClick = { vm.connect(name, server, token) },
+                onClick = { vm.connect(name, server, token, tokenShared) },
                 enabled = !ui.verifying && token.isNotBlank(),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
