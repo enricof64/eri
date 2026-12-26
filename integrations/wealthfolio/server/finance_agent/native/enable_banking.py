@@ -129,7 +129,7 @@ class EnableBankingProvider(BankFeedProvider):
         if endpoint and self.gate is not None:
             await self.gate.after(endpoint, r.status_code, _retry_after(r))
         if r.status_code >= 400:
-            text = ""
+            text = ""                                 # read only to classify; it never reaches an exception message
             try:
                 d = r.json()
                 text = str(d.get("error") or d.get("message") or "")[:120]
@@ -139,7 +139,7 @@ class EnableBankingProvider(BankFeedProvider):
                 raise _with_status(RateLimited("Enable Banking rate limit: try again later", _retry_after(r)), 429)
             if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
                 raise _with_status(ConsentExpired("the consent is over: link the bank again"), r.status_code)
-            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code} {text}".strip()), r.status_code)
+            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code}"), r.status_code)
         try:
             d = r.json()
         except ValueError:

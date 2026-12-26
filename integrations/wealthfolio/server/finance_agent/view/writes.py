@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..identity import Caller
 from ..native import importer, providers, service, wiring as native
-from ..native.providers import ProviderError
+from ..native.providers import ProviderError, error_code
 from ..native.store import StoreError
 from . import routes as R
 
@@ -171,7 +171,7 @@ async def institutions(request: Request, country: str = Query(..., min_length=2,
     try:
         rows = await p.institutions(country.upper())
     except ProviderError as e:
-        raise HTTPException(502, str(e)[:200])
+        raise HTTPException(502, error_code(e))
     finally:
         await p.aclose()
     return {"provider": p.id, "country": country.upper(), "institutions": [
@@ -206,7 +206,7 @@ async def link_start(body: _Start, request: Request, who: Caller = Depends(_call
     try:
         s = await service.start_link(st, p, who.user.lower(), body.institution_id, body.country.upper(), redirect)
     except ProviderError as e:
-        raise HTTPException(502, str(e)[:200])
+        raise HTTPException(502, error_code(e))
     finally:
         await p.aclose()
     return {"url": s.url, "state": s.state, "provider": p.id, "valid_until": s.valid_until.isoformat() if s.valid_until else None}
