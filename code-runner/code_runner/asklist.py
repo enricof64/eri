@@ -46,6 +46,7 @@ HOST_DESTRUCTIVE = "host_destructive"  # rm, docker rm/volume rm/compose down, d
 HOST_UNCHECKED = "host_unchecked"      # a server command the check cannot see through
 HOST_BOOT = "host_boot"                # a write / command under /boot
 HOST_PROTECTED_READ = "host_protected_read"   # the secrets denylist of host_read/ls/exec
+HOST_PROTECTED_WRITE = "host_protected_write"  # a write to a protected file: keys, CLI settings, shell/cron/boot/unit files, ERI control files, git hooks (`protectedwrite.py`)
 EXFIL_KNOWN = "exfil_known"            # after a private read: to a host of the owner / a registry
 EXFIL_UNKNOWN = "exfil_unknown"        # after a private read: anywhere else
 DEPENDENCY = "dependency"              # stop/recreate/delete a container ERI Code depends on
@@ -65,6 +66,7 @@ HOST_OWN = "host_own"                  # a server command or write confined to t
 CATEGORIES = (LOCAL, SANDBOX, CHILD_AGENT, MCP_WRITE, DELETE_OUTSIDE, GIT_REWRITE, PUSH_BRANCH, PUSH_DEFAULT,
               FORCE_PUSH, MERGE_DEFAULT, MERGE_OTHER, HOST_WRITE, HOST_EXEC, HOST_DESTRUCTIVE, HOST_UNCHECKED,
               HOST_BOOT, HOST_PROTECTED_READ, EXFIL_KNOWN, EXFIL_UNKNOWN, DEPENDENCY,
+              HOST_PROTECTED_WRITE,
               HOST_SERVICE, HOST_DATA, HOST_MOVE, HOST_NET_WRITE, HOST_FILE_WRITE, MCP_CODE_WRITE, HOST_OWN_REWRITE, SANDBOX_LOCAL, NET_READ, FORGE_READ,
               HOST_OWN)
 # SPEC §855: what Classic does without asking. Reads, work inside the session's own sandbox/worktree, and a git history
@@ -80,7 +82,7 @@ ASK = {
     "classic": frozenset(CATEGORIES) - CLASSIC_FREE,
     # the high-impact subset
     "semi_auto": frozenset({PUSH_DEFAULT, FORCE_PUSH, MERGE_DEFAULT, HOST_DESTRUCTIVE, HOST_UNCHECKED, HOST_BOOT,
-                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_EXEC, HOST_DATA, HOST_MOVE,
+                            HOST_PROTECTED_READ, HOST_PROTECTED_WRITE, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_EXEC, HOST_DATA, HOST_MOVE,
                             HOST_NET_WRITE, HOST_FILE_WRITE, MCP_WRITE}),
     # nothing but data leaving towards an unknown host
     "full_auto": frozenset({EXFIL_UNKNOWN}),

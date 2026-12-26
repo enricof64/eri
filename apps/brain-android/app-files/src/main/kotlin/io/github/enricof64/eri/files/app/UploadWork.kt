@@ -55,6 +55,13 @@ object UploadWork {
         WorkManager.getInstance(context).enqueueUniqueWork(unique(owner) + "-later", ExistingWorkPolicy.REPLACE, request(owner, delayMs))
     }
 
+    /** The profile signed out: its queued runs must not start again. */
+    fun cancel(context: Context, owner: String) {
+        val wm = WorkManager.getInstance(context)
+        wm.cancelUniqueWork(unique(owner))
+        wm.cancelUniqueWork(unique(owner) + "-later")
+    }
+
     internal fun owner(d: Data): String? = d.getString(OWNER)
 }
 

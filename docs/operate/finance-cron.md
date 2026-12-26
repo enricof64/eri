@@ -16,6 +16,7 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 | 4 | Portfolio prices and FX | `finance_agent.native.portfolio.cli sync --person P [--dry-run] [--max-requests N]` | `FINANCE_PORTFOLIO_ENABLED` | the opt-in price providers, within their daily caps |
 | 5 | Portfolio parity against Wealthfolio | `finance_agent.native.portfolio.parity` | `FINANCE_PORTFOLIO_ENABLED` | the person's Wealthfolio (read only) |
 | 6 | Session adoption (one-off) | `finance_agent.native.adopt --person P --session-id S [--one-fetch-per-day] [--one-session-per-user]` | the provider's credential files | one counted `GET /sessions/{id}` |
+| 6b | Call policy of a connection | `finance_agent.native.policy list\|set\|reset --person P [--connection ID] [--apply]` | the local store | none (dry run unless `--apply`) |
 
 ## Suggested order and timing
 

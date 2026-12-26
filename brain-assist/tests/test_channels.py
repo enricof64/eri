@@ -109,7 +109,7 @@ def wa(fake, monkeypatch, tmp_path):
     bridge = Bridge(fake)
     notified = []
 
-    async def fake_notify(user_id, payload, channel=None, *, category=None, source=None, app=None):
+    async def fake_notify(user_id, payload, channel=None, *, category=None, source=None, app=None, immediate=False):
         notified.append((user_id, payload, channel, category))
         return notify.DeliveryResult(user_id, category or "job", channel or "push", delivered=True,
                                      channels={"push": {"ok": True}})

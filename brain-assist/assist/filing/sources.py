@@ -65,9 +65,13 @@ def settled(entry: Mapping[str, Any], now: float) -> bool:
 
 
 def item_from_files(entry: Mapping[str, Any], space: str, doc: Optional[Mapping[str, Any]] = None, *, source: str = "inbox",
-                    nobrain: bool = False) -> D.Item:
-    """An item already in Files: its entry (id, name, parent, hash, size) and the pipeline's own result for it (never re-read, never re-OCRed)."""
+                    nobrain: Optional[bool] = None) -> D.Item:
+    """An item already in Files: its entry (id, name, parent, hash, size) and the pipeline's own result for it (never re-read, never re-OCRed).
+    `nobrain`: the file sits in a `.nobrain` subtree NOW. Files says so on the item (`nobrain`, inherited from the folders above); an entry
+    without the field (an older server, a list row) counts as not known, i.e. not marked, as before."""
     doc = doc or {}
+    if nobrain is None:
+        nobrain = entry.get("nobrain") is True
     return D.Item(source=source, name=str(entry.get("name") or ""), space_from=space, folder_from=str(entry.get("parent") or "") or None,
                   doc_type=str(doc.get("doc_type") or ""), correspondent=str(doc.get("correspondent") or ""), mime=str(entry.get("mime") or ""),
                   text=str(doc.get("text") or "")[:D_TEXT], nobrain_from=nobrain, uid=str(entry.get("id") or ""), content_hash=str(entry.get("hash") or ""))

@@ -157,6 +157,20 @@ def in_grace(p: Dict[str, Any], now: float) -> bool:
     return p["grace_days"] > 0 and p["since"] > 0 and now < p["since"] + p["grace_days"] * 86400
 
 
+def auth_time_from_headers(headers) -> Optional[float]:
+    """The person's last authentication time (epoch seconds) from `X-Forwarded-Auth-Time`, or None.
+
+    The header is NOT believed by default: nginx forwards client headers it does not name, and an identity proxy only
+    overwrites it when the claim exists, so a client could send a fresh time and pass every step-up. It is read only when the
+    operator states that the edge sets it from the verified token and strips the client's own: ERI_TRUST_AUTH_TIME_HEADER=1."""
+    if (os.getenv("ERI_TRUST_AUTH_TIME_HEADER") or "").strip().lower() not in ("1", "true", "yes", "on"):
+        return None
+    try:
+        return float(str((headers or {}).get(H_AUTH_TIME) or "").strip())
+    except ValueError:
+        return None
+
+
 def _amr_from_headers(headers) -> List[str]:
     raw = str((headers or {}).get(H_AMR) or "")
     return [x.strip().strip('"\'') for x in raw.replace("[", "").replace("]", "").split(",") if x.strip()]
@@ -167,10 +181,9 @@ def idp_strong(act, headers, p: Dict[str, Any], now: float) -> bool:
     if getattr(act, "via", "") != "oidc":
         return False
     claims: Dict[str, Any] = {"amr": _amr_from_headers(headers)}
-    try:
-        claims["auth_time"] = float(str((headers or {}).get(H_AUTH_TIME) or ""))
-    except ValueError:
-        pass
+    at = auth_time_from_headers(headers)
+    if at is not None:
+        claims["auth_time"] = at
     return sf.idp_factor(claims, now, p["trusted_amr"], max_age_s=stepup_s() * 6) == "strong"
 
 

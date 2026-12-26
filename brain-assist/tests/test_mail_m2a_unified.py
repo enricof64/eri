@@ -419,3 +419,23 @@ def test_a_listed_send_as_alias_makes_the_message_belong_to_its_mailbox(w, monke
     w.st("erin", "home").upsert(env_("i:a1", minutes=5, subject="To the shop alias", to=("sales@shop.example.test",)))
     r = run(U.list_inbox("erin", container=None, by_recipient=True))
     assert r["items"][0]["account"] == "work"
+
+
+def test_relevance_paging_does_not_drift_when_the_clock_moves_between_pages(w, monkeypatch):
+    """The recency factor of the relevance score uses `now`; a cursor must keep the `now` of the first page, or a second tick between two
+    pages re-scores the rows and one lands on two pages (seen on CI as `96 == 95`)."""
+    import time as _time
+    st = w.st("erin", "home")
+    for i in range(95):
+        st.upsert(env_(f"i:{i}", minutes=i, subject=f"common token {i}", thread=""))
+    real = _time.time
+    ticks = iter(range(10_000))
+    monkeypatch.setattr(S.time, "time", lambda: real() + next(ticks) * 40 * 86400.0)   # each read of the clock jumps 40 days
+    seen, cur = [], None
+    while True:
+        r = run(U.search("erin", "common token", sort="relevance", cursor=cur, limit=20))
+        seen += [i["cid"] for i in r["items"]]
+        cur = r["next_cursor"]
+        if not cur:
+            break
+    assert len(seen) == len(set(seen)) == 95

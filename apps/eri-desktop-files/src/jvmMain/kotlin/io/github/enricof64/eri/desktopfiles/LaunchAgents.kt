@@ -29,18 +29,29 @@ class LaunchAgents(
     fun install(dir: String, engine: File, intervalSecs: Int = 20): Result<Unit> = runCatching {
         require(engine.canExecute()) { "eri-sync was not found" }
         val bin = File(appDir, "bin/eri-sync")
-        bin.parentFile.mkdirs()
-        if (!sameFile(engine, bin)) {
-            val tmp = File(bin.parentFile, "eri-sync.tmp")
-            Files.copy(engine.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            tmp.setExecutable(true, true)
-            Files.move(tmp.toPath(), bin.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }
+        copyEngine(engine)
         agentsDir.mkdirs(); logsDir.mkdirs()
         val plist = plistFile(dir)
         if (plist.isFile) launchctl(listOf("bootout", "gui/${uid()}/${label(dir)}"))
         plist.writeText(plist(label(dir), bin.path, dir, intervalSecs, File(logsDir, label(dir) + ".log").path))
         check(launchctl(listOf("bootstrap", "gui/${uid()}", plist.path))) { "launchctl could not load the agent" }
+    }
+
+    /**
+     * Brings the agents' copy of the engine up to date with [engine] (the one the app ships). True when the copy changed: agents that are
+     * already running still hold the old one and must be loaded again ([install] does that). Nothing happens when the bytes are the same.
+     */
+    fun refreshEngine(engine: File): Boolean = engine.canExecute() && copyEngine(engine)
+
+    private fun copyEngine(engine: File): Boolean {
+        val bin = File(appDir, "bin/eri-sync")
+        bin.parentFile.mkdirs()
+        if (sameFile(engine, bin)) return false
+        val tmp = File(bin.parentFile, "eri-sync.tmp")
+        Files.copy(engine.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        tmp.setExecutable(true, true)
+        Files.move(tmp.toPath(), bin.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        return true
     }
 
     /** Unloads and deletes it. The folder, its files and its engine state are not touched. */

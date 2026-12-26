@@ -91,6 +91,21 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
         Delta::PendMove(r, a, b) => put(tx, "pend", &r.0, &js(&(a, b))),
         Delta::PendDone(r) => del(tx, "pend", &r.0),
         Delta::Left(r) => put(tx, "left", &r.0, "1"),
+        Delta::DelLog(ts, n) => {
+            tx.execute(
+                "INSERT INTO kv(kind,key,val) VALUES('dellog',?1,?2)
+                 ON CONFLICT(kind,key) DO UPDATE SET val=CAST(CAST(val AS INTEGER)+CAST(excluded.val AS INTEGER) AS TEXT)",
+                params![ts.to_string(), n.to_string()],
+            )?;
+            Ok(())
+        }
+        Delta::DelLogPrune(before) => {
+            tx.execute(
+                "DELETE FROM kv WHERE kind='dellog' AND CAST(key AS INTEGER)<?1",
+                params![before],
+            )?;
+            Ok(())
+        }
     }
 }
 
@@ -137,6 +152,11 @@ impl StateStore for SqliteState {
                 }
                 "left" => {
                     st.left.insert(Rid(key));
+                }
+                "dellog" => {
+                    if let (Ok(t), Ok(n)) = (key.parse::<i64>(), val.parse::<u32>()) {
+                        st.deleted_log.push((t, n));
+                    }
                 }
                 "opid" => {
                     st.opids.insert(key, val);

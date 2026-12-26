@@ -137,6 +137,8 @@ open class PushController(private val config: (Context) -> PushConfig) {
 
     suspend fun ackReceived(ctx: Context, instance: String, ids: List<String>) = registrar(ctx).ackReceived(instance, ids)
 
+    fun hasKeys(ctx: Context, instance: String): Boolean = registrar(ctx).hasKeys(instance)
+
     fun profileName(ctx: Context, instance: String): String? = registrar(ctx).profileName(instance)
 
     /** The app's scope (network work that outlives a service or receiver). */

@@ -1735,6 +1735,8 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="YYY
     from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
     txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, conto)
+    from .plan import income_review_read as _ir
+    txs, waiting = await _ir.review_txs(request, who.user, txs)       # large unexplained credits are not income until reviewed (FINANCE_PLAN_CASHFLOW_INCOME)
     ms = cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m"))
     rows, prev = [], None
     for m in ms:
@@ -1755,7 +1757,8 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="YYY
                  f"risparmio {fmt.pct((inc - out) / inc if inc else 0, 0)}.")
     return _text(fmt.lines(head, "", fmt.table(["Mese", "Entrate", "Uscite", "Netto", "Investito", "Risparmio",
                                                 "Δ uscite", "Mov."], rows), "", _note(stats, txs),
-                           "Il mese corrente è parziale." if a >= oggi().replace(day=1) else ""))
+                           "Il mese corrente è parziale." if a >= oggi().replace(day=1) else "",
+                           _ir.note(waiting)))
 
 
 @app.get("/flussi/categorie", operation_id="spese_per_categoria", **P,
@@ -1991,6 +1994,8 @@ async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1,
     from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
     txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
+    from .plan import income_review_read as _ir
+    txs, _w = await _ir.review_txs(request, who.user, txs)
     ms = [m for m in cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m")) if m["n"]]
     if not ms:
         return _text("Nessun movimento negli ultimi 12 mesi completi: impossibile stimare la spesa.")

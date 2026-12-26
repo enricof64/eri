@@ -10,6 +10,9 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ..identity import Caller
+from ..cashflow import fold
+from ..native.store import StoreError
+from ..plan import income_review as IR
 from ..plan import cashflow_report as REP, cashflow_spendable_read as CSR, flags, registry, runtime
 from ..plan import ops_cashflow, ops_plan, store_subs  # noqa: F401  register the stores
 from . import cashflow_routes as CF, routes as R
@@ -59,11 +62,22 @@ async def report_for(request: Request, who: Caller, s, months: int) -> Dict[str,
             set_aside = int(round(sum(r["per_month"] for r in got["reserves"]) * 100)) + int(round(got["totals"]["irregular_per_month"] * 100))
         except Exception:  # noqa: BLE001 - the report never breaks because of the reserves
             set_aside = None
+    marks: Dict[str, str] = {}
+    try:                                                    # a store that is down leaves every large credit in review: the safe side
+        marks = await (await runtime.store(request, "credit_mark", registry.FACTORIES["credit_mark"])).marks(who.user)
+    except StoreError:
+        marks = {}
+    try:
+        schedules = await (await runtime.store(request, "roles", registry.FACTORIES["roles"])).schedules(who.user) if flags.cashflow_part("ROLES") else []
+    except StoreError:
+        schedules = []
+    review = IR.as_config(IR.threshold_cents(), marks, [s.stream_id for s in schedules])
     params = {"today": today.isoformat(), "months": months, "personal": sorted(a for a, p in pools.items() if p["pool"] == "personal"),
               "fixed": [{"key": i.key, "account": i.account} for i in items if i.state == "active" and i.direction == "out" and i.key], "envelopes": envs, "set_aside_cents": set_aside,
               "history_from": min(t.day for t in txs).isoformat() if txs else None,
               "rows": [{"day": t.day.isoformat(), "cents": t.cents, "account": t.account, "key": normalise(t.desc or t.merchant).key, "category": t.category, "tipo": t.tipo,
-                        "pending": t.pending} for t in txs]}
+                        "pending": t.pending, "id": t.id, "hint": IR.hint(fold(t.desc)) if t.cents > 0 else ""} for t in txs],
+              "review": review}
     return REP.report(params)
 
 
@@ -77,4 +91,5 @@ async def report(request: Request, months: int = Query(12, ge=1, le=REP.MAX_MONT
         raise HTTPException(404, "the cash-flow layer is not turned on for this person")
     return {"capability": "cashflow", "unit": "cents", "estimate": False, **await report_for(request, who, s, months),
             "basis": "Your own movements on your personal-pool accounts, after the pairing of transfers between your own accounts. «Bills» are the payments of your active recurring items; "
-                     "«kept» is in minus bills minus spending. The current month is not finished, so it never wins."}
+                     "«kept» is in minus bills minus spending. A large credit (default 5,000 in the account currency) that matches no confirmed income schedule waits in `review` and is not counted "
+                     "as income until you mark it; loans paid out and the proceeds of a sale are never income, and a refund nets against spending. The current month is not finished, so it never wins."}

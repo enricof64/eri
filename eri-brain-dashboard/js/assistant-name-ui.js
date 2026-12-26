@@ -70,9 +70,10 @@ export async function mountAssistantName(host, { mode = 'settings', me, onChange
     busy = true; error = ''; draw();
     try {
       const out = await assist('/v1/me/assistant-name', { method: 'PUT', body: M.putBody(value), space: false });
-      resetAssistantName();
+      resetAssistantName();   // forget the cached name; the confirmed one is applied below
       const next = out && typeof out === 'object' && out.assistant_name ? out : await assist('/v1/me', { space: false }).catch(() => null);
       name = next ? M.currentName(next) : (value || M.DEFAULT_NAME);
+      resetAssistantName(name);   // catalog strings + whoever drew the old name redraw now, no reload
       source = next && next.assistant_name_source ? M.sourceOf(next) : (value ? 'user' : 'default');
       // the assistant presents itself under the new name at once
       intro = value ? `${hello(name)} ${t('assistantname.saved', { assistantName: isolateName(name) })}` : t('assistantname.reset_done', { assistantName: isolateName(name) });

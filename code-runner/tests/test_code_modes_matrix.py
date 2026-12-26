@@ -110,6 +110,7 @@ def test_mode_rule_matrix(full_env, monkeypatch):  # noqa: F811
                     v = "auto"
                 got[(mode, tool, json.dumps(args))] = v
                 sess.loop = type(sess.loop)()      # the loop guard is not under test
+                sess.meta.pop("tainted", None)    # every case on its own: the sticky taint (taint.py) has its own tests
         return got
 
     got = asyncio.run(go())
@@ -161,6 +162,7 @@ def test_after_a_private_read_only_unknown_hosts_ask(full_env, monkeypatch):  # 
             before = len(calls)
             out.append(_verdict(await m._decide(sess, {"tool": "bash", "args": {"command": cmd}}), calls, before))
             sess.loop = type(sess.loop)()
+            sess.meta.pop("tainted", None)
         return out
 
     assert asyncio.run(go("classic")) == ["phone"] * 6 + ["allow"]
@@ -199,7 +201,7 @@ def test_ask_lists():
     from code_runner import asklist as A
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
-                                        A.HOST_UNCHECKED, A.HOST_EXEC, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
+                                        A.HOST_UNCHECKED, A.HOST_EXEC, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.EXFIL_UNKNOWN,
                                         A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_WRITE}
     # SPEC §855: Classic asks for what leaves the session's own sandbox/worktree or is hard to reverse, nothing else
     free = {A.LOCAL, A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE}
@@ -327,12 +329,12 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
                              "docker restart litellm"]
     assert by["semi_auto"] == ["docker restart app", "docker volume rm data", "/boot/config/go",
                                "docker restart litellm"]           # a plain restart is HOST_SERVICE (SPEC §744)
-    assert by["full_auto"] == ["docker volume rm data"]                # the floor on destruction holds in the admin's Full-auto
+    assert by["full_auto"] == ["docker volume rm data", "/boot/config/go"]   # the floors on destruction and on /boot hold in the admin's Full-auto
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
         ("semi_auto", "/srv/app.conf", "semiauto-admin"),
         ("full_auto", "docker restart app", "fullauto-admin"),
-        ("full_auto", "/srv/app.conf", "fullauto-admin"), ("full_auto", "/boot/config/go", "fullauto-admin")]
+        ("full_auto", "/srv/app.conf", "fullauto-admin")]
 
 
 def test_hostd_rechecks_the_mode_ids():
