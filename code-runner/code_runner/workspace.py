@@ -28,6 +28,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import asdict, dataclass, field
@@ -1166,29 +1167,49 @@ def exclude_uploads(ws: Workspace, s: Optional[Settings] = None) -> bool:
         excl = os.path.join(info, "exclude")
         if os.path.islink(info) or os.path.islink(excl):
             return False                        # never written through a symlink
-        have: set = set()
-        tail_nl = True
-        try:
-            with open(excl, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            have = {x.strip() for x in text.splitlines()}
-            tail_nl = not text or text.endswith("\n")
-        except FileNotFoundError:
-            pass                                # no info/exclude yet: created below
-        missing = [x for x in wanted if x not in have]
-        if not missing:
-            return True
+        # The git dir of a `new` workspace lies inside the sandbox-writable tree: walk it
+        # with O_NOFOLLOW from the workspace root. Another git dir (a worktree's
+        # repository) is outside it and is opened from its own path.
+        inside = os.path.realpath(gitdir).startswith(os.path.realpath(ws.path).rstrip("/") + "/")
+        root = ws.path if inside else gitdir
         new_dir = not os.path.isdir(info)
-        os.makedirs(info, exist_ok=True)
-        with open(excl, "a", encoding="utf-8") as f:
-            f.write(("" if tail_nl else "\n") + "".join(x + "\n" for x in missing))
-        if os.geteuid() == 0:
-            uid, gid = _owner(gitdir)
-            for p in ((info, excl) if new_dir else (excl,)):
-                try:
-                    os.chown(p, uid, gid)
-                except OSError:
-                    pass
+        if new_dir:
+            os.makedirs(info, exist_ok=True)
+        dfd = paths.open_inside(root, info, os.O_RDONLY, directory=True)
+        try:
+            have: set = set()
+            tail_nl = True
+            try:
+                rfd = os.open("exclude", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            except FileNotFoundError:
+                rfd = -1                        # no info/exclude yet: created below
+            if rfd >= 0:
+                with open(rfd, encoding="utf-8", errors="replace") as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        return False
+                    text = f.read()
+                have = {x.strip() for x in text.splitlines()}
+                tail_nl = not text or text.endswith("\n")
+            missing = [x for x in wanted if x not in have]
+            if not missing:
+                return True
+            wfd = os.open("exclude", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                          0o664, dir_fd=dfd)
+            with open(wfd, "a", encoding="utf-8") as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    return False
+                f.write(("" if tail_nl else "\n") + "".join(x + "\n" for x in missing))
+                f.flush()
+                if os.geteuid() == 0:
+                    uid, gid = _owner(gitdir)
+                    try:
+                        os.fchown(f.fileno(), uid, gid)
+                        if new_dir:
+                            os.fchown(dfd, uid, gid)
+                    except OSError:
+                        pass
+        finally:
+            os.close(dfd)
         return True
     except (OSError, subprocess.SubprocessError, GitError):
         # a workspace without a git repo (a plain folder) has nothing to exclude
