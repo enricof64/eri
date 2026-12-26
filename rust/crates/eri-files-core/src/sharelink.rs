@@ -86,6 +86,50 @@ impl Store {
         Ok(())
     }
 
+    /// Remember which items a link was made from (their uids), so a later delete can say the file is on a public link.
+    pub fn share_items_set(&self, id: &str, uids: &[[u8; 16]]) -> Result<()> {
+        let mut c = self.writer()?;
+        let tx = c.transaction()?;
+        for u in uids {
+            tx.execute(
+                "INSERT OR IGNORE INTO share_link_item(id,item_uid) VALUES(?1,?2)",
+                params![id, u.as_slice()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The ACTIVE public links (not past their time) made from this item or from a folder above it, newest first.
+    pub fn share_links_holding(&self, item: i64) -> Result<Vec<ShareRow>> {
+        let now = now_secs();
+        self.read(|c| {
+            let mut uids: Vec<Vec<u8>> = Vec::new();
+            {
+                let mut st = c.prepare_cached("SELECT uid FROM item WHERE id=?1")?;
+                for id in crate::folder::chain_in(c, item)? {
+                    if let Some(u) = st.query_row([id], |r| r.get::<_, Vec<u8>>(0)).optional()? {
+                        uids.push(u);
+                    }
+                }
+            }
+            let mut out: Vec<ShareRow> = Vec::new();
+            let mut st = c.prepare_cached(&format!(
+                "SELECT {COLS} FROM share_link WHERE state='active' AND expires>?2 AND id IN (SELECT id FROM share_link_item WHERE item_uid=?1)"
+            ))?;
+            for u in uids {
+                for r in st.query_map(params![u, now], row)? {
+                    let r = r?;
+                    if !out.iter().any(|o| o.id == r.id) {
+                        out.push(r);
+                    }
+                }
+            }
+            out.sort_by_key(|r| std::cmp::Reverse(r.created));
+            Ok(out)
+        })
+    }
+
     pub fn share_get(&self, id: &str) -> Result<Option<ShareRow>> {
         self.read(|c| {
             Ok(c.query_row(

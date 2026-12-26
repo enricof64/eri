@@ -1856,3 +1856,48 @@ fn the_manifest_carries_the_sharers_first_name_unless_it_is_switched_off() {
     );
     assert!(Config::from_source(&[("ERI_FILES_SHARE_SHOW_SHARER_NAME", "maybe")][..]).is_err());
 }
+
+#[test]
+fn a_delete_says_the_file_is_also_on_an_active_public_link() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, solo) = world(&s);
+    let (st, j) = create(
+        &s,
+        &s.alice,
+        &[docs],
+        json!({"days": 3, "title": "Nova docs"}),
+    );
+    assert_eq!(st, 201, "{j}");
+    let id = j["id"].as_str().unwrap().to_owned();
+    let del = |path: &str| {
+        let (_, r) = call(
+            &s,
+            &s.alice,
+            "POST",
+            &format!("/v1/files/{A}/ops"),
+            &json!({"ops": [{"op": "delete", "path": path}]}),
+        );
+        r["results"][0].clone()
+    };
+    // a file inside the shared folder: the link is named; the file that is on no link: nothing is added
+    let r = del("Docs/b.txt");
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["public_links"][0]["id"], id);
+    assert_eq!(r["public_links"][0]["title"], "Nova docs");
+    let r = del("solo.txt");
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r.get("public_links").is_none());
+    // the link is a copy: it stays, and a revoked link is no longer mentioned
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{id}"),
+        &Value::Null,
+    );
+    assert_eq!(st, 200);
+    let r = del("Docs/a.png");
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r.get("public_links").is_none(), "{r}");
+    let _ = solo;
+}
