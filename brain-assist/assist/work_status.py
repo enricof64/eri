@@ -55,6 +55,11 @@ router = APIRouter(prefix="/v1/app")
 # ── configuration ────────────────────────────────────────────────────────────
 
 
+def _speaker() -> str:
+    from .speaker import speaker_name
+    return speaker_name()
+
+
 def _ttl_s() -> float:
     try:
         return max(300.0, float(os.getenv("WORK_STATUS_TTL_S", "86400")))
@@ -556,7 +561,7 @@ async def get_activity(
                     continue
                 ok = run.get("status") == "ok" and run.get("result")
                 items.append({
-                    "kind": "routine_run", "at": _iso_utc(at), "actor": "ERI", "actor_kind": "agent",
+                    "kind": "routine_run", "at": _iso_utc(at), "actor": _speaker(), "actor_kind": "agent",
                     "for": routine.get("run_as"),
                     "title": f"{routine['name']} · " + (run["result"] if ok else
                                                          f"{run.get('status')}: {run.get('error') or ''}".strip(": ")),

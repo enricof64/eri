@@ -144,7 +144,10 @@ private fun TasksApp(app: TasksContainer, openTask: MutableStateFlow<String?>, q
     val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
     val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active.assistantName, fallbackName)
     // cached in the profile, so the name is there at the next start; per person, decided by the server
-    LaunchedEffect(active.id) { app.repository.refreshAssistantName(active.id) }
+    // back from the background: the name may have been changed on another device or on the web
+    val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+    LaunchedEffect(active.id, resumes.intValue) { app.repository.refreshAssistantName(active.id) }
     val tasks = remember(active.id) { app.tasksFor(active.id) }
     val vm = viewModel(key = "tasks-${active.id}") {
         TasksViewModel(tasks.store, tasks.actions, serverParse = { text, lists, labels ->
