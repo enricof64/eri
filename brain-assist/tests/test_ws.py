@@ -369,3 +369,25 @@ def test_pill_cancel_during_prefetch_keeps_the_request(client, fake, monkeypatch
     rows = _hist_texts()
     assert "riordinami il giorno" in rows, rows
     assert any("Turno interrotto" in t for t in rows), rows
+
+
+def test_ws_turns_are_rate_limited_per_person(client, fake, monkeypatch):
+    """SPEC §909: the socket never passes `require_principal`; a looping client is stopped after the budget."""
+    monkeypatch.setenv("ASSIST_RATE_VOICE", "2")
+    with _open(client, fake, header=True) as ws:
+        _hello(ws, tts=False, header=True)
+        for i in range(2):
+            fake.llm_reply("ok")
+            ws.send_text(json.dumps({"type": "text", "turn_id": f"t{i}", "text": "ciao"}))
+            _until_done(ws)
+        ws.send_text(json.dumps({"type": "text", "turn_id": "t9", "text": "ciao"}))
+        err = json.loads(ws.receive_text())
+        assert err["type"] == "error" and err["code"] == "rate.limited" and err["turn_id"] == "t9"
+        # a refused spoken turn drops its audio and costs no transcription
+        n = len([c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"])
+        ws.send_text(json.dumps({"type": "audio_start", "turn_id": "v9"}))
+        ws.send_bytes(b"\0\0" * 1600)
+        ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v9"}))
+        err = json.loads(ws.receive_text())
+        assert err["code"] == "rate.limited"
+        assert len([c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]) == n

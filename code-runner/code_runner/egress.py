@@ -53,7 +53,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import FastAPI, Request
@@ -262,29 +262,65 @@ UPSTREAM_MODELS_TTL_S = 60.0
 _UPSTREAM_MODELS: Dict[str, Any] = {"at": 0.0, "ids": None}
 
 
+def _key_info_models(body: Any) -> List[str]:
+    """The model names of a `/key/info` answer (`info.models`, or `models`); [] when absent or malformed.
+    An empty list means «no restriction» on the router, which tells us nothing: callers treat it as unknown."""
+    if not isinstance(body, dict):
+        return []
+    info = body.get("info")
+    raw = info.get("models") if isinstance(info, dict) else None
+    if raw is None:
+        raw = body.get("models")
+    if not isinstance(raw, list):
+        return []
+    return [x for x in raw if isinstance(x, str) and x]
+
+
 @app.get("/upstream-models")
 async def upstream_models(request: Request):
-    """The models the LiteLLM key of this proxy may call (`GET {upstream}/models` with that key: LiteLLM
-    lists only the models the key allows). The runner asks it, so ERI Code's model catalog can be compared
-    with the key (a model offered but not allowed answers a bare 403 `key_model_access_denied` otherwise).
-    Ids only, never the key. Any valid session token is the credential (the runner mints one)."""
+    """The models the router key of this proxy may call. `GET {upstream}/models` with that key lists only the
+    models registered in the config, NOT the ones registered at runtime (API models, provider bundles such as
+    `<bundle>/vendor/model`) and does not filter by key, so the key's own allow-list (`GET /key/info`, the
+    effective `models` of the calling key) is asked too and the two are merged. `/key/info` missing, 404, empty
+    or malformed → `/v1/models` alone (the old behaviour). The runner asks it, so ERI Code's model catalog can
+    be compared with the key (a model offered but not allowed answers a bare 403 `key_model_access_denied`
+    otherwise). Ids only, never the key. Any valid session token is the credential (the runner mints one)."""
     conf = cfg()
     if tokens.verify(conf["egress_key"], _token_of(request)) is None:
         return _err(401, "egress.token", "invalid or expired session token")
     now = time.monotonic()
     if _UPSTREAM_MODELS["ids"] is not None and now - _UPSTREAM_MODELS["at"] < UPSTREAM_MODELS_TTL_S:
         return {"models": _UPSTREAM_MODELS["ids"], "cached": True}
+    hdr = {"Authorization": f"Bearer {conf['key']}"}
+    up = conf["upstream"]
+    root = up[:-3] if up.endswith("/v1") else up
+    listed: set = set()
+    err = ""
     try:
         async with httpx.AsyncClient(transport=TRANSPORT, timeout=10) as c:
-            r = await c.get(f"{conf['upstream']}/models", headers={"Authorization": f"Bearer {conf['key']}"})
+            r = await c.get(f"{up}/models", headers=hdr)
+            try:
+                k = await c.get(f"{root}/key/info", headers=hdr)
+            except httpx.HTTPError:
+                k = None
     except httpx.HTTPError as e:
         return _err(502, "egress.upstream", type(e).__name__)
     if r.status_code != 200:
-        return _err(502, "egress.upstream", f"upstream answered {r.status_code}")
-    try:
-        ids = sorted({str(m.get("id")) for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")})
-    except ValueError:
-        return _err(502, "egress.upstream", "upstream sent no JSON")
+        err = f"upstream answered {r.status_code}"
+    else:
+        try:
+            listed = {str(m.get("id")) for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")}
+        except (ValueError, AttributeError):
+            err = "upstream sent no JSON"
+    keyed: set = set()
+    if k is not None and k.status_code == 200:
+        try:
+            keyed = set(_key_info_models(k.json()))
+        except ValueError:
+            keyed = set()
+    ids = sorted(listed | keyed)
+    if err and not keyed:
+        return _err(502, "egress.upstream", err)
     _UPSTREAM_MODELS.update(at=now, ids=ids)
     return {"models": ids, "cached": False}
 

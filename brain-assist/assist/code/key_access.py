@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""ERI Code's model catalog against the LiteLLM key of the runner (19/12).
+"""ERI Code's model catalog against the router key of the runner (19/12).
 
 ERI Code and ERI Chat read ONE catalog (`model_registry`: the base models, `ASSIST_CHAT_MODELS`,
 `ASSIST_CODE_MODELS`, the owner's local-model switches, the API models), with a flag per surface
@@ -13,7 +13,11 @@ reasoning goes by request parameters (`ASSIST_REASONING_PARAMS`, `thinking.kwarg
 `<id>@<option>` with its `upstream` (e.g. `local`); an alias-form model runs as its level alias. So the
 check resolves every reasoning option of every Code row with `model_choice.entry` — exactly what a session
 would send — and compares THOSE ids with what the key allows (`GET /egress/upstream-models` on the runner,
-which asks LiteLLM `/v1/models` with the key; LiteLLM lists only the models the key may call).
+which asks the router with the key).
+
+Note: the router's `/v1/models` does NOT list the models registered at runtime (API models, provider-bundle
+ids such as `<bundle>/vendor/model`) and does not filter by key, so the runner's egress proxy also reads the
+key's effective allow-list from `GET /key/info` and merges the two; `/v1/models` alone is the fallback.
 
 Fail-open on purpose: when the runner or LiteLLM cannot be asked, nothing is hidden or refused here (the
 egress proxy still answers a named `egress.model_not_allowed_by_key`)."""
@@ -37,19 +41,22 @@ def reset() -> None:
 
 
 async def allowed(fresh: bool = False) -> Optional[frozenset]:
-    """The LiteLLM ids the runner's key may call, or None when unknown (never a false refusal)."""
+    """The router model ids the runner's key may call, or None when unknown (never a false refusal)."""
     now = time.monotonic()
     if not fresh and _state["ids"] is not None and now - _state["at"] < TTL_S:
         return _state["ids"]
     from .runner_client import runner
     try:
         d = await runner("GET", "/egress/upstream-models", timeout=10)
-        ids = frozenset(str(x) for x in (d or {}).get("models") or [])
-    except Exception as e:  # noqa: BLE001 - an older runner (404), runner or LiteLLM down: unknown
+        raw = (d or {}).get("models") if isinstance(d, dict) else None
+        if not isinstance(raw, list):
+            return None          # malformed answer: unknown, never a false refusal
+        ids = frozenset(str(x) for x in raw)
+    except Exception as e:  # noqa: BLE001 - an older runner (404), runner or router down: unknown
         log.debug("code key check unavailable (%s)", type(e).__name__)
         return _state["ids"] if _state["ids"] is not None and now - _state["at"] < 10 * TTL_S else None
     if not ids:
-        return None          # a key that lists nothing is a LiteLLM quirk, not "everything is refused"
+        return None          # a key that lists nothing is a router quirk, not "everything is refused"
     changed = _state["ids"] is not None and ids != _state["ids"]
     _state.update(at=now, ids=ids)
     if changed and _state["checked"]:
@@ -87,7 +94,7 @@ def missing(m: mr.Model, ids: Optional[Iterable[str]], reg: Optional[mr.Registry
 
 def _reason(miss: Dict[Optional[str], str]) -> str:
     names = ", ".join(sorted(set(miss.values())))
-    return f"not allowed by the ERI Code LiteLLM key (needs: {names})"
+    return f"not allowed by the ERI Code router key (needs: {names})"
 
 
 def _trim(row: Dict[str, Any], denied: List[str]) -> None:
@@ -138,7 +145,7 @@ def annotate(rows: List[Dict[str, Any]], ids: Optional[Iterable[str]], reg: Opti
 
 
 async def ensure(entries: List[Dict[str, Any]]) -> None:
-    """Before a session starts or changes model: 422 `code.model_key` naming the LiteLLM model the runner's
+    """Before a session starts or changes model: 422 `code.model_key` naming the router model the runner's
     key does not allow, instead of a bare 403 halfway through the run. Unknown key → nothing."""
     ids = await allowed()
     if ids is None:
@@ -146,13 +153,13 @@ async def ensure(entries: List[Dict[str, Any]]) -> None:
     bad = [w for e in entries for w in wire_ids(e) if w and w not in ids]
     if bad:
         raise ApiError(422, "code.model_key",
-                       f"this model needs the LiteLLM model {', '.join(sorted(set(bad)))!s}, which the ERI Code key "
-                       "does not allow: add it to that key's models (LiteLLM) or pick another model")
+                       f"this model needs the router model {', '.join(sorted(set(bad)))!s}, which the ERI Code key "
+                       "does not allow: add it to that key's models (router) or pick another model")
 
 
 async def check() -> List[str]:
     """The doctor: every Code model (base, ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS, local switches) whose
-    LiteLLM model the runner's key does not allow, one ERROR line each. [] when fine or unknown."""
+    router model the runner's key does not allow, one ERROR line each. [] when fine or unknown."""
     from . import access
     try:
         c = access.cfg()
@@ -182,7 +189,7 @@ def problems_for(ids: Iterable[str], log_them: bool = False) -> List[str]:
         for o, w in sorted(miss.items(), key=lambda x: str(x[0])):
             problems.append(f"{m.id}{'@' + o if o else ''} -> {w}")
             if log_them:
-                log.error("ERI Code offers %r%s but the runner's LiteLLM key does not allow %r: sessions with it "
+                log.error("ERI Code offers %r%s but the runner's router key does not allow %r: sessions with it "
                           "fail with 403 (add it to the key, or set `uses` without code)", m.id,
                           f" (reasoning {o})" if o else "", w)
     return problems

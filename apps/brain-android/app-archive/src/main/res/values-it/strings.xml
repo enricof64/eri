@@ -109,4 +109,21 @@
     <string name="dl_fetch_failed">Non sono riuscito a prendere questo file. Riprova più tardi.</string>
     <string name="dl_label">Nome di questo dispositivo nell\'elenco</string>
     <string name="dl_label_note">Appare come etichetta accanto ai file di questo telefono (per esempio Android). Usa il tipo di dispositivo, non una persona.</string>
+    <string name="trash_title">Cestino</string>
+    <string name="trash_card">I file che togli restano qui per 30 giorni</string>
+    <string name="trash_intro">Le cose che togli da questo telefono restano qui per 30 giorni. Sul server non cambia nulla.</string>
+    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_restore">Rimetti a posto</string>
+    <string name="trash_restore_failed">Non sono riuscito a rimetterlo a posto. Riprova più tardi.</string>
+    <string name="trash_delete_forever">Elimina definitivamente</string>
+    <string name="trash_empty_all">Svuota il cestino</string>
+    <string name="trash_empty_confirm">Eliminare definitivamente tutto il contenuto del cestino? Non si può annullare.</string>
+    <string name="trash_cancel">Annulla</string>
+    <string name="trash_move">Sposta nel cestino</string>
+    <string name="trash_move_confirm">Spostare \"%1$s\" nel cestino? Per 30 giorni puoi rimetterlo a posto.</string>
+    <string name="trash_move_failed">Non sono riuscito a spostarlo nel cestino.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">manca %d giorno</item>
+        <item quantity="other">mancano %d giorni</item>
+    </plurals>
 </resources>

@@ -25,7 +25,7 @@ def _store(tmp_path, monkeypatch):
 
 
 def _h(fake, uid="erin", tok="sbmcp_v"):
-    fake.add_token(tok, uid, [uid, "family"])
+    fake.add_token(tok, uid, [uid, "family"], name=f"app-{uid}")
     return bearer(tok)
 
 
@@ -64,7 +64,7 @@ def test_roundtrip_etag_versions_and_encrypted_at_rest(client, fake, _store):
     raw = sqlite3.connect(str(_store / "voice-profile.sqlite")).execute("SELECT enc FROM wake_enrolment").fetchone()[0]
     assert raw.startswith("eri.v2.") and "Nova" not in raw and "RIFF" not in raw
     # both halves, one counter
-    r2 = client.put("/v1/me/voice-profile", json={"speaker": _speaker()}, headers=h)
+    r2 = client.put("/v1/me/voice-profile", json={"speaker": _speaker()}, headers={**h, "If-Match": "*"})
     assert r2.json()["version"] == 2 and r2.json()["wakeWord"]["name"] == "Nova" and r2.json()["speaker"]
     # the legacy route moves the same counter
     client.put("/v1/app/voice-profile", json={"profile": _speaker(200, 0.9)}, headers=h)
@@ -77,7 +77,7 @@ def test_devices_fetch_only_when_changed(client, fake):
     assert client.get("/v1/me/voice-profile", headers={**h, "If-None-Match": '"v1"'}).status_code == 304
     assert client.get("/v1/me/voice-profile?since=1", headers=h).status_code == 304
     assert client.get("/v1/me/voice-profile?since=0", headers=h).status_code == 200
-    client.put("/v1/me/voice-profile", json={"wakeWord": _wake(name="Luna")}, headers=h)
+    client.put("/v1/me/voice-profile", json={"wakeWord": _wake(name="Luna")}, headers={**h, "If-Match": "*"})
     g = client.get("/v1/me/voice-profile", headers={**h, "If-None-Match": '"v1"'})
     assert g.status_code == 200 and g.json()["version"] == 2
 
@@ -105,7 +105,7 @@ def test_delete_is_final_idempotent_and_tells_other_devices(client, fake, _store
 def test_wake_word_null_removes_only_that_half(client, fake):
     h = _h(fake)
     client.put("/v1/me/voice-profile", json={"speaker": _speaker(), "wakeWord": _wake()}, headers=h)
-    r = client.put("/v1/me/voice-profile", json={"wakeWord": None}, headers=h).json()
+    r = client.put("/v1/me/voice-profile", json={"wakeWord": None}, headers={**h, "If-Match": "*"}).json()
     assert r["wakeWord"] is None and r["speaker"] is not None
 
 
@@ -186,7 +186,7 @@ def test_wake_word_from_the_instance_name_then_enrolment(client, fake, monkeypat
     assert k["enrolled"] is True and ":3.5 #0.07 @NOVA" in k["keywords"] and "▁NO V E" in k["keywords"]
     assert k["profileVersion"] == 1
     # an enrolment made for another name does not apply to the current one
-    client.put("/v1/me/voice-profile", json={"wakeWord": _wake("Luna")}, headers=h)
+    client.put("/v1/me/voice-profile", json={"wakeWord": _wake("Luna")}, headers={**h, "If-Match": "*"})
     assert client.get("/v1/me/wake-word", headers=h).json()["enrolled"] is False
 
 
@@ -244,10 +244,63 @@ def test_a_rename_marks_the_enrolment_stale_without_moving_the_version(client, f
     monkeypatch.setenv("ASSISTANT_NAME", "Nova")
     config.reset()
     h = _h(fake)
-    d = client.put("/v1/me/voice-profile", json={"wakeWord": _wake("Nova")}, headers=h).json()
+    d = client.put("/v1/me/voice-profile", json={"wakeWord": _wake("Nova")}, headers={**h, "If-Match": "*"}).json()
     assert d["wakeName"] == {"current": "Nova", "enrolled": "Nova", "stale": False}
     monkeypatch.setenv("ASSISTANT_NAME", "Luna")
     config.reset()
     g = client.get("/v1/me/voice-profile", headers=h)
     assert g.json()["wakeName"] == {"current": "Luna", "enrolled": "Nova", "stale": True}
     assert g.json()["version"] == d["version"]
+
+
+# ── hardening: device-only downloads, consent, If-Match, body size ───────────
+
+def _other_token(fake, uid="erin", tok="sbmcp_cli", name="cli-erin"):
+    fake.add_token(tok, uid, [uid, "family"], name=name)
+    return bearer(tok)
+
+
+@pytest.mark.parametrize("name", ["cli-erin", "agent-erin", "web:erin"])
+def test_a_non_device_token_cannot_download_or_write_the_voice_profile(client, fake, name):
+    app = _h(fake)
+    client.put("/v1/me/voice-profile", json={"speaker": _speaker(), "wakeWord": _wake()}, headers=app)
+    other = _other_token(fake, name=name)
+    for url in ("/v1/me/voice-profile", "/v1/app/voice-profile"):
+        r = client.get(url, headers=other)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "voice_profile.device_only", url
+    r = client.put("/v1/me/voice-profile", json={"wakeWord": _wake()}, headers={**other, "If-Match": "*"})
+    assert r.status_code == 403
+    assert client.get("/v1/me/voice-profile", headers=app).status_code == 200      # the app still can
+
+
+def test_speaker_consent_is_required_on_write(client, fake):
+    h = _h(fake)
+    bad = _speaker()
+    bad["consentAt"] = 0
+    for url, body in (("/v1/me/voice-profile", {"speaker": bad}), ("/v1/app/voice-profile", {"profile": bad})):
+        r = client.put(url, json=body, headers=h)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "voice_profile.consent", url
+
+
+def test_a_write_over_an_existing_profile_must_send_if_match(client, fake):
+    h = _h(fake)
+    assert client.put("/v1/me/voice-profile", json={"speaker": _speaker()}, headers=h).status_code == 200   # first write: nothing to match
+    r = client.put("/v1/me/voice-profile", json={"wakeWord": _wake()}, headers=h)
+    assert r.status_code == 428 and r.json()["error"]["code"] == "voice_profile.if_match_required"
+    ver = client.get("/v1/me/voice-profile", headers=h).headers["ETag"]
+    assert client.put("/v1/me/voice-profile", json={"wakeWord": _wake()}, headers={**h, "If-Match": ver}).status_code == 200
+    stale = client.put("/v1/me/voice-profile", json={"wakeWord": _wake()}, headers={**h, "If-Match": ver})
+    assert stale.status_code == 412                       # the version moved on with the write above
+
+
+def test_app_profile_put_honours_if_match_when_sent(client, fake):
+    h = _h(fake)
+    client.put("/v1/app/voice-profile", json={"profile": _speaker()}, headers=h)
+    r = client.put("/v1/app/voice-profile", json={"profile": _speaker()}, headers={**h, "If-Match": '"v99"'})
+    assert r.status_code == 412
+
+
+def test_oversized_declared_body_is_refused_before_reading(client, fake):
+    h = _h(fake)
+    r = client.put("/v1/me/voice-profile", content=b"x" * (2 * 1024 * 1024 + 10), headers=h)
+    assert r.status_code == 413 and r.json()["error"]["code"] == "voice_profile.too_large"
