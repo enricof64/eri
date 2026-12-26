@@ -22,6 +22,9 @@ def run(c):
     return asyncio.run(c)
 
 
+EXT_RECEIVED = "from relay.sender.example (relay.sender.example [192.0.2.10]) by mx.example.net with ESMTPS id abc123 for <assistant@example.org>; Sat, 26 Dec 2026 10:00:00 +0000"
+
+
 class FakeFinance:
     def __init__(self):
         self.calls = []
@@ -82,7 +85,7 @@ class World:
         self.fin, self.pl, self.ap = FakeFinance(), FakePaperless(), FakeApprovals()
 
     def add(self, i, frm="alice@alice.example", body="see attached", ar=AUTH, atts=(), **hdr):
-        h = {"from": f"A <{frm}>", "subject": f"s{i}", "message-id": f"<m{i}@x.example>"}
+        h = {"from": f"A <{frm}>", "subject": f"s{i}", "message-id": f"<m{i}@x.example>", "received": EXT_RECEIVED}
         if ar is not None:
             h["authentication-results"] = ar
         h.update({k.replace("_", "-"): v for k, v in hdr.items()})

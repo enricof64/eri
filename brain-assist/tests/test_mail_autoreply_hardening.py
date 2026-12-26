@@ -19,6 +19,9 @@ def run(c):
     return asyncio.run(c)
 
 
+EXT_RECEIVED = "from relay.sender.example (relay.sender.example [192.0.2.10]) by mx.example.net with ESMTPS id abc123 for <assistant@example.org>; Sat, 26 Dec 2026 10:00:00 +0000"
+
+
 class Box:
     def __init__(self):
         self.mails = []          # list of (Envelope, Message)
@@ -28,7 +31,7 @@ class Box:
 
     def add(self, i, frm="a@sender.example", name="A", subject=None, body="Hello", ar=AUTH, **hdr):
         subject = f"s{i}" if subject is None else subject
-        h = {"from": f"{name} <{frm}>", "subject": subject, "message-id": f"<m{i}@sender.example>"}
+        h = {"from": f"{name} <{frm}>", "subject": subject, "message-id": f"<m{i}@sender.example>", "received": EXT_RECEIVED}
         if ar is not None:
             h["authentication-results"] = ar
         h.update({k.replace("_", "-"): v for k, v in hdr.items()})
