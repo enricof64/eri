@@ -42,6 +42,16 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
 CODE_BODY_MAX = 6000
 
 
+_HIDDEN = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad\u180e\u2028\u2029\U000e0000-\U000e007f]")
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def clean_card_text(s: Any) -> str:
+    """The text of an approval card without bidi controls, zero-width and other invisible or control characters (a newline and a tab
+    stay). Text that is shown to a person who decides must read the way it is: no hidden part, no reordered part."""
+    return _CONTROL.sub("", _HIDDEN.sub("", str(s if s is not None else "")))
+
+
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
                         verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
                         body: str, source: str, open_link: Optional[str] = None,
@@ -170,6 +180,10 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
                   hold_for: Optional[Principal] = None) -> Dict[str, Any]:
     now = time.time()
     _ap.expire_old(now)
+    # one place for every card: no direction-override, zero-width or control character in what the person reads and decides on
+    title, body = clean_card_text(title), clean_card_text(body)
+    label = clean_card_text(label) if label else label
+    arg = clean_card_text(arg)
     from .. import spaces
     sid = spaces.space_id(p)
     who_w, who_a = _ap._mine_sql(p)
