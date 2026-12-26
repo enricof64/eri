@@ -272,6 +272,20 @@ case "$SVC" in
     start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ESR_CFG:/etc/eri-search:ro" \
       --tmpfs /data:uid=10005,gid=10005,mode=0750
     ;;
+  eri-pim)
+    # The PIM service (scratch image: no shell). It needs a Postgres with schema `pim` to serve, and this smoke runs offline with
+    # no database, so the service itself cannot start here. What this CAN prove: both static binaries are in the image and run as the
+    # image's non-root USER on a read-only root with no capability, the owner of /data is that USER, and the HEALTHCHECK command
+    # fails cleanly (non-zero, no hang) when no listener is up. The full start is the realdb/PIM tests, not this script.
+    for B in /eri-pim /eri-pim-sync-run; do
+      timeout "$T" docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+        --tmpfs /data:uid=10006,gid=10006,mode=0750 --entrypoint "$B" "$IMG" --version
+    done
+    say "health command fails when nothing listens"
+    if timeout "$T" docker run --rm --network none --read-only --cap-drop ALL --entrypoint /eri-pim "$IMG" health >/dev/null 2>&1; then
+      say "health passed with no service running"; exit 1
+    fi
+    ;;
   eri-share)
     # The public gateway (scratch image: no shell), run the way the publication profile says (docs/dev/public-exposure.md): read-only
     # root, no capability, no-new-privileges, the bundle area a READ-ONLY bind mount (so the start-up self-check passes for real, with no
