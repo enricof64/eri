@@ -480,6 +480,11 @@ async fn dispatch(
             sched::delete_item(d, who, h, &o, &item).await,
         ),
         ("POST", Route::SchedBox(o, false)) => ("post", sched::post_outbox(d, who, &o, body).await),
+        // the scheduling collections are made by the server: nothing creates, changes or fills them
+        ("MKCALENDAR" | "MKCOL" | "PROPPATCH" | "PUT" | "MOVE" | "COPY", Route::SchedBox(..) | Route::SchedItem(..)) => (
+            "refused",
+            resp(403, &[("content-length", "0")], Body::empty()),
+        ),
         ("PROPFIND", r @ (Route::CalHome(_) | Route::Cal(..) | Route::Obj(..))) => {
             ("propfind", cal::propfind(d, who, r, &depth, body).await)
         }

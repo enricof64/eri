@@ -253,10 +253,10 @@ pub(crate) async fn delete_item(d: &Dav, who: &Who, h: &HeaderMap, owner: &str, 
     if r.status != "new" {
         return not_found();
     }
-    if let Some(m) = hv(h, "if-match") {
-        if !super::etag_matches(Some(m), &etag_of(&r.raw)) {
-            return resp(412, &[("content-length", "0")], Body::empty());
-        }
+    if let Some(m) = hv(h, "if-match")
+        && !super::etag_matches(Some(m), &etag_of(&r.raw))
+    {
+        return resp(412, &[("content-length", "0")], Body::empty());
     }
     match d.store.inbox_close(&who.person, id, "dismissed").await {
         Ok(_) => resp(204, &[], Body::empty()),
