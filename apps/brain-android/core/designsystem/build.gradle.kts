@@ -20,13 +20,13 @@ kotlin {
             api(compose.material3)
             api(libs.cmp.icons.extended)
             implementation(compose.components.uiToolingPreview)
-            // rememberResumeCount (refresh on return to the foreground), Android and iOS alike.
-            implementation(libs.androidx.lifecycle.runtime.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
         androidMain.dependencies {
+            // The voice orb pauses its frame loop when the screen is not visible.
+            implementation(libs.androidx.lifecycle.runtime.compose)
             // BrainAppTheme keeps the system bar icons in step with the theme.
             implementation(libs.androidx.activity.compose)
         }
