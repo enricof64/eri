@@ -211,10 +211,21 @@ def _etag(version: int) -> str:
     return f'"v{version}"'
 
 
+def _wake_name_marker(uid: str, wake: Optional[WakeWord]) -> Dict[str, Any]:
+    """`wakeName`: the name the assistant has NOW, the one the stored enrolment was recorded for, and whether they
+    differ (a rename leaves the enrolment behind: the person must record the new name again). Computed per response,
+    not stored, so it is right after a rename made anywhere; the version/ETag does not move with it."""
+    current = assistant_name_of(uid)
+    enrolled = wake.name if wake else None
+    return {"current": current, "enrolled": enrolled,
+            "stale": bool(enrolled) and enrolled.casefold() != current.casefold()}
+
+
 def _document(uid: str, speaker: Optional[sp.Profile], wake: Optional[WakeWord]) -> Dict[str, Any]:
     return {"version": sp.version(uid), "updatedAt": max(sp._updated(uid), _wake_updated(uid)),
             "speaker": json.loads(speaker.model_dump_json()) if speaker else None,
-            "wakeWord": json.loads(wake.model_dump_json()) if wake else None}
+            "wakeWord": json.loads(wake.model_dump_json()) if wake else None,
+            "wakeName": _wake_name_marker(uid, wake)}
 
 
 def _wake_updated(uid: str) -> int:

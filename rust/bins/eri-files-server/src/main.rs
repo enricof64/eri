@@ -13,6 +13,7 @@
 //!     eri-files verify --space N [--fraction 0.02]
 //!     eri-files snapshot                       the daily snapshot, now
 //!     eri-files device-add --name N --scope S  a device token (shown once)
+//!     eri-files devices-expiring [--days 30]   live devices that run out soon (id, scope, expiry; never a token)
 //!     eri-files identity-import --file FILE [--apply]   attach the identities an import wrote (dry run without --apply)
 //!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
@@ -389,6 +390,18 @@ fn run_store(a: &Args) -> Result<(), String> {
             println!("mode={}", if apply { "apply" } else { "dry-run" });
             for (k, v) in eri_files_server::identity_import::run(&s, &text, apply) {
                 println!("{k}={v}");
+            }
+            Ok(())
+        }
+        "devices-expiring" => {
+            let s = open(&cfg)?;
+            let days: i64 = a.kv.get("days").and_then(|d| d.parse().ok()).unwrap_or(30);
+            let list = s
+                .devices_expiring(days * 86_400)
+                .map_err(|e| e.to_string())?;
+            println!("devices_expiring={}", list.len());
+            for (id, name, scope, exp) in list {
+                println!("id={id} name={name} scope={scope} expires={exp}");
             }
             Ok(())
         }

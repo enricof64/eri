@@ -52,6 +52,29 @@ def _aligned(a: str, b: str) -> bool:
     return bool(a and b) and (a == b or a.endswith("." + b) or b.endswith("." + a))
 
 
+ORDER_KEY = "x-eri-order"        # set by `himalaya.parse_read` ONLY: the header names in the order the message has them, space separated
+_SUBMISSION = re.compile(r"\besmtpsa\b|\bauthenticated\b|\bsmtp-auth\b|\bsubmissions?\b|\bauth=", re.I)
+
+
+def ar_provenance_reason(headers: Dict[str, str]) -> Optional[str]:
+    """Why an Authentication-Results header must be treated as ABSENT, or None when it may be read (fail closed).
+
+    A receiving server PREPENDS its own `Received:` and `Authentication-Results:`. So an Authentication-Results line is the receiver's
+    only when (a) there is a `Received:` header at all, (b) it is ABOVE our first `Received:` (anything lower came with the message),
+    and (c) the topmost `Received:` is not an authenticated submission: a message handed in with a mailbox login can carry any header
+    the sender wrote, and the server does not stamp or strip Authentication-Results there. The authserv-id check is separate."""
+    rec = (headers.get("received") or "").strip()
+    if not rec:
+        return "no Received header: cannot tell where the message entered"
+    if _SUBMISSION.search(rec.split("\n", 1)[0]):
+        return "authenticated submission (a local mailbox login), not mail received from outside"
+    order = (headers.get(ORDER_KEY) or "").split()
+    if order and "authentication-results" in order and "received" in order and \
+            order.index("authentication-results") > order.index("received"):
+        return "Authentication-Results below our first Received header (supplied by the sender)"
+    return None
+
+
 _AR_RES = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)([^;]*)", re.I)
 _AR_PROP = re.compile(r"(?:header\.d|header\.from|smtp\.mailfrom)\s*=\s*\"?<?(?:[^@\s;\">]*@)?([a-z0-9.-]+)", re.I)
 
@@ -66,6 +89,10 @@ def auth_reason(headers: Dict[str, str], require: bool = True, authserv: str = "
     `authserv`, when set, must be the authserv-id the header starts with: a forged header added
     by the sender does not carry our MX's id (a sender-supplied line is never at the top)."""
     ar = _h(headers, "Authentication-Results")
+    if authserv and ar:
+        bad = ar_provenance_reason(headers)
+        if bad:
+            return f"Authentication-Results not trusted: {bad}"
     if authserv:
         # Repeated headers are joined with a newline by `himalaya.parse_read`: with a pinned authserv-id only the TOPMOST one
         # (stamped by our MX) counts, a second header the sender added can never contribute a `dkim=pass`.

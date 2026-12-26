@@ -138,6 +138,12 @@ sealed class ClientMessage {
         @SerialName("reasoning_level") val reasoningLevel: String? = null,
         /** A temporary chat's branch (SPEC §713.15): the answer this spoken turn continues, or `root`; null = the connection's. */
         @SerialName("parent_id") val parentId: String? = null,
+        /**
+         * What the phone's speaker check (voice recognition) said about this turn: `user` | `other` | `unknown`;
+         * null = no voice profile on this phone (not sent). The server lets a fact count as «said by the person»
+         * only for `user`.
+         */
+        val speaker: String? = null,
     ) : ClientMessage()
 
     /**

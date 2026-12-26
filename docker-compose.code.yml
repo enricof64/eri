@@ -302,6 +302,12 @@ networks:
   code-sandbox-gw:
     name: code-sandbox-gw
     internal: true
+    # Sandbox-to-sandbox traffic on this network (docs/operate/code-gateway.md, "Sandbox to sandbox"). `true` is
+    # Docker's own default (every sandbox can reach every other one). `false` drops ALL container-to-container traffic
+    # on the bridge, the gateway and the egress proxy too: first run `scripts/code-sandbox-icc.sh apply` (allows exactly
+    # those two addresses) and `check`, then set CODE_GATEWAY_ICC=false and recreate the network.
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "${CODE_GATEWAY_ICC:-true}"
     ipam:
       config:
         - subnet: ${CODE_GATEWAY_SUBNET:-172.29.240.0/24}

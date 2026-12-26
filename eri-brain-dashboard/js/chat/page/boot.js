@@ -135,6 +135,30 @@ export function refresh() {
   if (S.me) { refreshLists(); loadModels(); }      // a key added meanwhile brings its models (SPEC §197)
 }
 
+let nameHooked = false;
+let nameCheckedAt = 0;
+/** The assistant can be renamed on another device or on the web while this tab is in the background: look again when
+ *  the tab comes back (at most every 20 s) and redraw only when the name really changed. */
+function hookNameRefresh() {
+  if (nameHooked || typeof document === 'undefined') return;
+  nameHooked = true;
+  const look = async () => {
+    const now = Date.now();
+    if (now - nameCheckedAt < 20000 || !S.me) return;
+    nameCheckedAt = now;
+    try {
+      const me = await assist('/v1/me');
+      if (me && me.assistant_name !== S.me.assistant_name) {
+        S.me = { ...S.me, assistant_name: me.assistant_name, assistant_name_source: me.assistant_name_source };
+        setAssistantName(S.me.assistant_name);
+        renderAll();
+      }
+    } catch { /* keep what is on screen */ }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  window.addEventListener('focus', look);
+}
+
 export async function boot() {
   S.error = null;
   try {
@@ -146,6 +170,7 @@ export async function boot() {
     return;
   }
   renderAll();
+  hookNameRefresh();
   await refreshLists();
   // Code is owner only: the entry disappears for anyone the server refuses
   codeUi.probe().then(() => { if (alive()) renderSideChrome(); });

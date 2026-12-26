@@ -31,6 +31,7 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .. import datadir
+from ..speaker import speaker_name
 from ..tool_core import ServerTool, ToolContext, register, report
 from . import client
 from . import report as ticket_report
@@ -52,7 +53,7 @@ STRATEGY_TASK = (
     "then write a PROPOSED STRATEGY as a short report: what is going on and the evidence, the options, the one you "
     "recommend, the steps, the risks and what to verify. You cannot and must not change anything, and you open no "
     "tickets. The person reads this on the ticket and decides.]\n{key} · {title}\n\n{body}")
-STRATEGY_FAILED = "The investigation did not complete ({why}). The ticket is open: ask ERI to look at it, or close it."
+STRATEGY_FAILED = "The investigation did not complete ({why}). The ticket is open: ask {name} to look at it, or close it."
 
 _TASKS: Set["asyncio.Task[None]"] = set()
 _SEM: Optional[asyncio.Semaphore] = None
@@ -206,7 +207,7 @@ async def _handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if why:
         return why
     body = (ticket_report.mask_personal(desc)[:BODY_MAX]
-            + f"\n\n— Opened by the scheduled job «{str((ctx.channel or {}).get('job_name') or '')[:60]}» through ERI. "
+            + f"\n\n— Opened by the scheduled job «{str((ctx.channel or {}).get('job_name') or '')[:60]}» through {speaker_name(person)}. "
               f"Assigned for investigation to: {agent_label}. Nothing was changed; a proposed strategy follows as a comment.")
     sid = project["space_id"]
     prior = _same(person, tkey, now)
@@ -290,7 +291,7 @@ async def _investigate(p: Any, ticket: Dict[str, Any], sid: str, person: str, ag
         except Exception as e:                                   # noqa: BLE001 - a failure is reported, never lost
             log.exception("ticket_open: investigation of %s failed", key)
             error = type(e).__name__
-    body = text[:8000] if text else STRATEGY_FAILED.format(why=error)
+    body = text[:8000] if text else STRATEGY_FAILED.format(why=error, name=speaker_name(person))
     try:
         await client.call("POST", client.space_path(sid, "tickets", tid, "comments"), as_user=person, via=VIA,
                           json={"body": body, "as_eri": True})
@@ -298,7 +299,7 @@ async def _investigate(p: Any, ticket: Dict[str, Any], sid: str, person: str, ag
         log.exception("ticket_open: comment on %s not posted", key)
     try:
         await notify.notify(person, {"title": (f"{key}: proposed strategy" if text else f"{key}: investigation incomplete"),
-                                     "body": (text or STRATEGY_FAILED.format(why=error))[:300], "type": "system",
+                                     "body": (text or STRATEGY_FAILED.format(why=error, name=speaker_name(person)))[:300], "type": "system",
                                      "deep_link": f"brain://work/tickets/{tid}"},
                             category="job", source="schedule")
     except Exception:                                            # noqa: BLE001

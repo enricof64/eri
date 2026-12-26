@@ -754,7 +754,7 @@
      "text": "Code: bash: rm -rf build",
      "verb": "tool"
     },
-    "body": "Session «Add a clamp() helper» wants to run: rm -rf build. Expires in 2 min. If you did not ask for it, deny.",
+    "body": "Session «Add a clamp() helper» wants to run: rm -rf build. Expires in 2 min. If you did not ask for it, deny. (Full command: 12 characters.)",
     "deep_link": "brain://approvals/<id0>",
     "title": "ERI Code asks: bash?",
     "type": "approval"

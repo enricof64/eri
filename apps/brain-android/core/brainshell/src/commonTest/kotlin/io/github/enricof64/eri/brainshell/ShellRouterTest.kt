@@ -106,8 +106,20 @@ class ShellRouterTest {
         assertTrue(s.addingProfile)
         assertEquals("https://brain.example.org", s.invite?.server)
         assertEquals(pair, s.invite?.pairingCode)
+        // a link must not connect by itself: the onboarding screen asks first
+        assertTrue(s.inviteFromLink)
         r.addProfileFinished()
         assertEquals(ShellState(), r.state.value)
+    }
+
+    @Test fun anInvitationFromTheQrScannerIsNotMarkedAsFromALink() {
+        val r = ShellRouter()
+        r.onLink("brain://add-profile?server=https%3A%2F%2Fbrain.example.org&pair=$pair&name=Phone")
+        val invite = r.state.value.invite!!
+        r.addProfileFinished()
+        r.inviteFromQr(invite)
+        assertTrue(r.state.value.addingProfile)
+        assertFalse(r.state.value.inviteFromLink)
     }
 
     @Test fun anInvalidInvitationSaysWhyAndOpensNothing() {

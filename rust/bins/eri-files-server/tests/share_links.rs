@@ -1856,3 +1856,115 @@ fn the_manifest_carries_the_sharers_first_name_unless_it_is_switched_off() {
     );
     assert!(Config::from_source(&[("ERI_FILES_SHARE_SHOW_SHARER_NAME", "maybe")][..]).is_err());
 }
+
+#[test]
+fn a_notification_with_a_token_is_signed_over_the_raw_body() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/n", l.local_addr().unwrap());
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_NOTIFY_URL", url.as_str()),
+        ("ERI_FILES_SHARE_NOTIFY_TOKEN", "test-secret-1"),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let h = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 2048];
+        while !buf.ends_with(b"}") {
+            let n = c.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    let (st, _) = call(
+        &s,
+        &admin,
+        "PATCH",
+        &format!("/v1/share-links/{id}"),
+        &json!({"days": 10}),
+    );
+    assert_eq!(st, 200);
+    let req = h.join().unwrap();
+    let (head, body) = req.split_once("\r\n\r\n").unwrap();
+    assert!(
+        head.to_lowercase()
+            .contains("authorization: bearer test-secret-1"),
+        "{head}"
+    );
+    let sig = head
+        .lines()
+        .find_map(|l| {
+            l.to_lowercase()
+                .strip_prefix("x-hub-signature-256: ")
+                .map(str::to_owned)
+        })
+        .expect("a signature header");
+    // the same value an independent HMAC-SHA256 of the body gives (keyed by the token)
+    assert!(sig.starts_with("sha256=") && sig.len() == 7 + 64, "{sig}");
+    assert_eq!(
+        sig,
+        format!(
+            "sha256={}",
+            eri_files_server::sharelinks::hmac_sha256_hex(b"test-secret-1", body.as_bytes())
+        )
+    );
+    assert!(!req.contains(&id));
+}
+
+#[test]
+fn a_delete_says_the_file_is_also_on_an_active_public_link() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, solo) = world(&s);
+    let (st, j) = create(
+        &s,
+        &s.alice,
+        &[docs],
+        json!({"days": 3, "title": "Nova docs"}),
+    );
+    assert_eq!(st, 201, "{j}");
+    let id = j["id"].as_str().unwrap().to_owned();
+    let del = |path: &str| {
+        let (_, r) = call(
+            &s,
+            &s.alice,
+            "POST",
+            &format!("/v1/files/{A}/ops"),
+            &json!({"ops": [{"op": "delete", "path": path}]}),
+        );
+        r["results"][0].clone()
+    };
+    // a file inside the shared folder: the link is named; the file that is on no link: nothing is added
+    let r = del("Docs/b.txt");
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["public_links"][0]["id"], id);
+    assert_eq!(r["public_links"][0]["title"], "Nova docs");
+    let r = del("solo.txt");
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r.get("public_links").is_none());
+    // the link is a copy: it stays, and a revoked link is no longer mentioned
+    let (st, _) = call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("/v1/share-links/{id}"),
+        &Value::Null,
+    );
+    assert_eq!(st, 200);
+    let r = del("Docs/a.png");
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(r.get("public_links").is_none(), "{r}");
+    let _ = solo;
+}

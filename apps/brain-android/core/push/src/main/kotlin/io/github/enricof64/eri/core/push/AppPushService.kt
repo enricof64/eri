@@ -4,6 +4,7 @@ package io.github.enricof64.eri.core.push
 import android.util.Log
 import io.github.enricof64.eri.shared.push.NotificationSweep
 import io.github.enricof64.eri.shared.push.PushMessage
+import io.github.enricof64.eri.shared.push.PushSyncPolicy
 import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -35,6 +36,11 @@ abstract class AppPushService : PushService() {
     }
 
     override fun onMessage(message: UpMessage, instance: String) {
+        // The instance registered encryption keys, so the server always encrypts: a clear message is not from it.
+        if (!PushSyncPolicy.acceptMessage(message.decrypted, push.hasKeys(applicationContext, instance))) {
+            Log.w(logTag, "unencrypted message dropped for an instance that registered keys")
+            return
+        }
         val msg = PushMessage.parse(message.content.decodeToString())
         if (msg == null) {
             Log.i(logTag, "empty or unreadable message dropped (decrypted=${message.decrypted})")

@@ -377,3 +377,51 @@ def test_a_chained_git_rm_points_to_git_publish():
     req, err = autorules.git_commit_request("git rm --cached shots/a.png && git commit -m 'chore: x'")
     assert req is None and "git_publish" in err and "remove" in err
     assert autorules.git_commit_request("git rm --cached shots/a.png") == (None, "")   # runs in the sandbox
+
+
+# ── CI / workflow files never go out without a tap ──────────────────────────
+
+@pytest.mark.parametrize("rel,expected", [
+    (".github/workflows/build.yml", True), (".github/dependabot.yml", True), (".gitlab-ci.yml", True),
+    (".woodpecker/test.yml", True), ("ci/Jenkinsfile", True), ("src/github/app.py", False),
+    ("docs/.github.md", False), ("app.py", False),
+])
+def test_is_ci_path(rel, expected):
+    assert workspace.is_ci_path(rel) is expected
+
+
+@requires_git
+@pytest.mark.parametrize("mode", ["semi_auto", "full_auto"])
+def test_publish_with_a_workflow_file_asks_and_lists_it(fa, tmp_path, mode):
+    _repo, bare, f = _setup(fa["root"], tmp_path)
+    m = _manager(f, approve=True)
+    sess = asyncio.run(_session(m, mode))
+    wf = pathlib.Path(sess.ws.path, ".github", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "build.yml").write_text("on: push\njobs: {}\n")
+    out = _publish(m, sess, message="ci: add a build job")
+    assert out["ok"], out
+    assert [a[0] for a in m.asked] == ["git_publish"]
+    assert ".github/workflows/build.yml" in m.asked[0][2]
+
+
+@requires_git
+def test_publish_without_ci_files_stays_automatic_in_auto(fa, tmp_path):
+    _repo, bare, f = _setup(fa["root"], tmp_path)
+    m = _manager(f)
+    sess = asyncio.run(_session(m, "full_auto"))
+    pathlib.Path(sess.ws.path, "app.py").write_text("x = 9\n")
+    assert _publish(m, sess, message="fix: nine")["ok"]
+    assert m.asked == []
+
+
+@requires_git
+def test_ci_files_in_push_lists_only_ci_paths(fa, tmp_path):
+    _setup(fa["root"], tmp_path)
+    sess = asyncio.run(_session(_manager(None), "full_auto"))
+    pathlib.Path(sess.ws.path, "app.py").write_text("x = 1\n")
+    wf = pathlib.Path(sess.ws.path, ".forgejo", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "t.yml").write_text("on: push\n")
+    workspace.commit_all(sess.ws, "x")
+    assert workspace.ci_files_in_push(sess.ws) == [".forgejo/workflows/t.yml"]

@@ -304,7 +304,7 @@ def test_preview_diff(host):
     assert pv["reason"] == "write a file on the server: /etc/big.txt"
     assert pv["target"] == "/etc/big.txt"
     a = pv["args"].splitlines()
-    assert a[0] == "/etc/big.txt" and a[1] == "+1 -1 lines:"
+    assert a[0] == "TARGET: /etc/big.txt" and a[1] == "+1 -1 lines:"
     assert "-line 50" in a and "+CHANGED" in a and "line 0" not in pv["args"]
 
 
@@ -322,7 +322,8 @@ def test_preview_compose_file_shows_backup_notice(host):
     (host / "srv/eri/docker-compose.yml").write_text("version: '3'\n")
     pv = hostops.approval_preview({"op": "write", "path": "/srv/eri/docker-compose.yml",
                                   "content": "version: '3.1'\n"})
-    assert pv["reason"] == "write a file on the server: /srv/eri/docker-compose.yml"
+    # a compose file outside a project checkout is a protected target: the card says so
+    assert pv["reason"] == "write a PROTECTED file on the server: /srv/eri/docker-compose.yml"
     assert "(a backup .bak-<date> is made first)" in pv["args"]
 
 
@@ -340,7 +341,7 @@ def test_preview_identical_and_symlink_shown(host):
     os.symlink("/etc/hosts", host / "srv/projects/demo/h.txt")
     pv = hostops.approval_preview({"op": "write", "path": "/srv/projects/demo/h.txt",
                                    "content": "127.0.0.1 localhost\n"})
-    assert "-> /etc/hosts" in pv["args"] and "no change" in pv["args"]
+    assert "TARGET: /etc/hosts" in pv["args"] and "asked for /srv/projects/demo/h.txt" in pv["args"] and "no change" in pv["args"]
     assert pv["target"] == "/etc/hosts"
 
 

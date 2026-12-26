@@ -127,7 +127,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.speaker_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        stringResource(R.string.speaker_intro),
+                        stringResource(R.string.speaker_intro, assistantLabel()),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -235,7 +235,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.speaker_test_title), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        stringResource(R.string.speaker_test_note, TestSessionRecorder.FOLDER),
+                        stringResource(R.string.speaker_test_note, assistantLabel(), TestSessionRecorder.FOLDER),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -276,7 +276,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { showConsent = false },
             title = { Text(stringResource(R.string.speaker_consent_title)) },
-            text = { Text(stringResource(R.string.speaker_consent_body)) },
+            text = { Text(stringResource(R.string.speaker_consent_body, assistantLabel())) },
             confirmButton = { TextButton(onClick = { sv.giveConsent(); showConsent = false; enrolling = "" }) { Text(stringResource(R.string.speaker_consent_ok)) } },
             dismissButton = { TextButton(onClick = { showConsent = false }) { Text(stringResource(R.string.speaker_cancel)) } },
         )

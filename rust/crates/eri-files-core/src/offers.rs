@@ -198,6 +198,18 @@ impl Store {
     /// space or the folder is gone by now the offer is closed as revoked and the answer is `NotFound`. `Ok(None)`: not an open offer
     /// of this person.
     pub fn accept_offer(&self, id: i64, member: &str) -> Result<Option<Offer>> {
+        self.accept_offer_with(id, member, &|_, _| true)
+    }
+
+    /// `accept_offer`, with the check of the `owner` basis supplied by the caller (the store does not know who may manage a shared
+    /// scope today: the server does). `owner_still_may(offer, space)`: is the inviter still someone who manages that space? When not, the
+    /// offer is closed as revoked, like a `folder` offer whose admin grant is gone.
+    pub fn accept_offer_with(
+        &self,
+        id: i64,
+        member: &str,
+        owner_still_may: &dyn Fn(&Offer, &crate::SpaceInfo) -> bool,
+    ) -> Result<Option<Offer>> {
         let now = now_secs();
         {
             let c = self.writer()?;
@@ -217,6 +229,16 @@ impl Store {
             self.writer()?
                 .execute("UPDATE share_invite SET status='revoked' WHERE id=?1", [id])?;
             return Ok(None);
+        }
+        if o.basis == "owner" {
+            let still = self
+                .space_by_id(o.space)
+                .is_some_and(|sp| owner_still_may(&o, &sp));
+            if !still {
+                self.writer()?
+                    .execute("UPDATE share_invite SET status='revoked' WHERE id=?1", [id])?;
+                return Ok(None);
+            }
         }
         let applied = match (self.space_by_id(o.space), o.item_uid) {
             (Some(sp), None) => self.set_member(sp.id, &sp.scope, &o.member, o.role, &o.invited_by),
@@ -381,6 +403,42 @@ mod tests {
             .unwrap();
         s.remove_folder_member(sp.id, &f, "bob").unwrap();
         assert!(s.accept_offer(id3, "dave").unwrap().is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_owner_offer_is_checked_again_when_it_is_accepted() {
+        let (s, dir) = store();
+        let sp = s
+            .add_space("family-space", "family", "family", "main", None)
+            .unwrap();
+        // made by a co-owner of a shared space who has lost that standing by the time the offer is answered
+        let id = s
+            .offer_share(sp.id, None, "bob", Role::Write, "carol", "owner")
+            .unwrap()
+            .unwrap();
+        assert!(
+            s.accept_offer_with(id, "bob", &|o, _| o.invited_by != "carol")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(s.offer(id).unwrap().unwrap().status, "revoked");
+        assert!(
+            s.member_access(sp.id, &["bob".into()], &["bob".into()])
+                .unwrap()
+                == (false, false)
+        );
+        // still entitled: honoured
+        let id2 = s
+            .offer_share(sp.id, None, "bob", Role::Write, "alice", "owner")
+            .unwrap()
+            .unwrap();
+        assert!(
+            s.accept_offer_with(id2, "bob", &|o, sp| o.invited_by == "alice"
+                && sp.scope == "family")
+                .unwrap()
+                .is_some()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }
