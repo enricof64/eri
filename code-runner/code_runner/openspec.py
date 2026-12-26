@@ -18,7 +18,7 @@ import os
 import shlex
 from typing import Any, Dict, List, Optional
 
-from . import modes
+from . import modes, paths
 
 DOC_CHARS = 60_000          # per document returned to the clients
 SPEC_FILES = 30
@@ -52,9 +52,13 @@ def command(args: List[str]) -> str:
     return "openspec " + " ".join(shlex.quote(a) for a in args)
 
 
-def _read(path: str, n: int = DOC_CHARS) -> Optional[str]:
+def _read(path: str, n: int = DOC_CHARS, root: Optional[str] = None) -> Optional[str]:
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        if root is None:
+            f = open(path, encoding="utf-8", errors="replace")
+        else:
+            f = open(paths.open_inside(root, path), encoding="utf-8", errors="replace")
+        with f:
             text = f.read(n + 1)
     except OSError:
         return None
@@ -74,7 +78,7 @@ def docs(ws_path: str, plan: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {"change": plan.get("change"), "path": os.path.relpath(d, ws_path)
                            if os.path.isdir(d) else None}
     for name in ("proposal", "design", "tasks"):
-        out[name] = _read(os.path.join(d, f"{name}.md"))
+        out[name] = _read(os.path.join(d, f"{name}.md"), root=ws_path)
     specs: List[Dict[str, str]] = []
     base = os.path.join(d, "specs")
     for dirpath, dirnames, filenames in os.walk(base):
@@ -82,9 +86,9 @@ def docs(ws_path: str, plan: Dict[str, Any]) -> Dict[str, Any]:
         for fn in sorted(filenames):
             if fn.endswith(".md") and len(specs) < SPEC_FILES:
                 specs.append({"path": os.path.relpath(os.path.join(dirpath, fn), base),
-                              "text": _read(os.path.join(dirpath, fn), 20_000) or ""})
+                              "text": _read(os.path.join(dirpath, fn), 20_000, root=ws_path) or ""})
     out["specs"] = specs
-    meta = _read(os.path.join(d, ".openspec.yaml"), 4000) or ""
+    meta = _read(os.path.join(d, ".openspec.yaml"), 4000, root=ws_path) or ""
     out["skip_specs"] = any(line.strip().replace(" ", "") == "skip_specs:true" for line in meta.splitlines())
     out["tasks_list"] = modes.parse_tasks(out["tasks"] or "")
     return out
@@ -98,16 +102,18 @@ def tick(ws_path: str, plan: Dict[str, Any], line_no: int) -> None:
     """The runner ticks a task the agent completed but forgot to mark (same
     owner as before: the file belongs to the share's uid)."""
     p = tasks_path(ws_path, plan)
-    with open(p, encoding="utf-8") as f:
+    with open(paths.open_inside(ws_path, p), encoding="utf-8") as f:
         text = f.read()
-    st = os.stat(p)
-    with open(p, "w", encoding="utf-8") as f:
+        st = os.fstat(f.fileno())
+    fd = paths.open_inside(ws_path, p, os.O_WRONLY | os.O_TRUNC)   # never through a symlink
+    with open(fd, "w", encoding="utf-8") as f:
         f.write(modes.mark_done(text, line_no))
-    if os.geteuid() == 0:
-        try:
-            os.chown(p, st.st_uid, st.st_gid)
-        except OSError:
-            pass
+        f.flush()
+        if os.geteuid() == 0:
+            try:
+                os.fchown(f.fileno(), st.st_uid, st.st_gid)
+            except OSError:
+                pass
 
 
 def archived_as(ws_path: str, change: str) -> Optional[str]:
