@@ -24,6 +24,7 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `TASKS_STORE` | `tasks.sqlite` next to the chat history file (`CHAT_HISTORY_STORE`) | SQLite file of ERI's own task store, used only by people whose `tasks` connector says `internal` (no CalDAV or Vikunja server). Set an explicit path to move it. |
 | `WA_ARCHIVE_STORE` | `/data/wa_chat_archive.json` | JSON map of the WhatsApp chats the owner archived in the app. |
 | `WA_CURSOR_STATE` | `wa_cursor.json` next to `WA_ALERT_STATE` | Remembers how far the WhatsApp inbound poll got, so a restart does not replay or skip messages. |
+| `WA_INJECTION_STATE` | `wa_injection.json` next to `WA_ALERT_STATE` | Counts (only counts, never text or senders) of unknown-sender WhatsApp messages blocked as injection attempts, for the daily owner digest. |
 | `WA_TURN_TIMEOUT_S` | `900` | Wall-clock cap, in seconds, of handling ONE inbound WhatsApp message, so a hung turn does not hold every other chat. A value of zero or less, or a non-number, means the default. |
 | `ONBOARDING_TMP` | unset: the system temp directory | Directory where uploaded export files (chat exports, calendar files) are written during onboarding import. Point it at a volume with enough free space for large exports. |
 
