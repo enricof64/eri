@@ -13,6 +13,7 @@ Short pages for people who use ERI. One task per page. Start here.
 | [ERI Share](eri-share.md) | send a file to someone outside ERI with a link, a password and an end date |
 | [ERI Archive](eri-archive.md) | the files on your phone and the Downloads of all your devices |
 | [ERI Finance: Budget and cash](finance-budget.md) | your month and your cash |
+| [ERI Mail](eri-mail.md) | read and organise your mail; the assistant as a secretary: [secretary](eri-mail-secretary.md) |
 | [Spaces and projects](spaces-and-projects.md) | share projects with other people |
 | [Connectors and models](connectors-and-models.md) | connect services and choose models |
 | [Modules](modules/README.md) | optional modules |
