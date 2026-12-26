@@ -24,7 +24,7 @@ is not a defence. The defence has to be a property of the code path.
    exception and no other agent gets one: a quarantined ticket stays a stub everywhere.
 3. **Cheap gate first.** The injection heuristics (`mail_report_intake.injection_reason`) run on the issue text. A suspicious
    issue gets no sandbox run and no public reply: an internal note and a counter for the owner.
-4. **Reproduction only in the ERI Code sandbox**, never on the host: network `code-sandbox` (internal, egress only through
+4. **Reproduction is OFF by default (`TICKETS_TRIAGE_REPRO=off`) and runs only in a dedicated `isolated` profile, never on the ordinary ERI Code sandbox** (a sandbox audit of 26/12 found that profile unfit for untrusted issue text). A `reproduced` verdict is impossible without it. The profile must meet the conditions listed in SECURITY.md (own network per run, no gateway tunnels, no MCP or gateway token, one local model with a per-run budget, read-only fresh clone at a pinned commit, no host-side reads of the tree, ephemeral container, caps, tools off, output untrusted, kill switch, audit, digest-pinned image). Original intent, kept as the minimum: network `code-sandbox` (internal, egress only through
    the gateway allowlist), no Brain MCP, no secrets, no write token, read-only root, a fresh clone of the default branch, no
    host tools, never Full-auto. The session runs only commands from a documented allowlist of the repository's own test and
    build commands. If the sandbox is not there, triage says so internally and does not guess.
@@ -65,3 +65,5 @@ is not a defence. The defence has to be a property of the code path.
   no new reader of quarantined text); the confirmed / needs-info state is the labels `triage:confirmed` and `triage:needs-info`,
   not a workflow status (workflows are per project).
 - Counting from events instead of a new table avoids a migration.
+
+- What remains for the isolated profile: all of it (runner adapter, per-run network, offline package route, egress budget, read-only clone mechanism, artefact channel, audit record and alert, digest pin). Until then triage only classifies.

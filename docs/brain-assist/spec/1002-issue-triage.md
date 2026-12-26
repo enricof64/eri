@@ -61,6 +61,8 @@ absolute file path; no six-word run copied from text the sandbox read that is no
 
 ### 1002.5 Sandbox contract
 
+**Reproduction is off by default (`TICKETS_TRIAGE_REPRO=off`) and requires a runner that declares the dedicated `isolated` profile; the ordinary ERI Code sandbox must not execute issue text (audit 26/12). Conditions of the profile: SECURITY.md «Reproduction is off».** What follows is the interface that profile implements.
+
 The runner interface takes the repository (owner/name, default branch), the wrapped issue text and the command allowlist, and returns the
 raw structured result plus the texts it read (for the n-gram check). Allowed commands: the repository's own `pytest`, `cargo test`, `npm test`,
 `make <target>` where the target exists in the Makefile, and the reporter's steps only when each is a plain invocation of one of those. Anything
