@@ -52,10 +52,10 @@ internal fun FolderScreen(app: ArchiveContainer, rootId: String, path: String, g
     var sort by rememberSaveable { mutableStateOf(SortBy.NAME) }
     var hidden by rememberSaveable { mutableStateOf(false) }
     val source = remember(root) { root?.let(::LocalSource) }
+    var listVersion by remember { mutableIntStateOf(0) }
     val listing = remember(source, path, listVersion) { source?.list(path) ?: Listing.Failed(BrowseProblem.NOT_FOUND) }
     val up = BrowseRules.parent(path)
     val ctx = LocalContext.current
-    var listVersion by remember { mutableIntStateOf(0) }
     var toTrash by remember { mutableStateOf<ArchiveEntry?>(null) }
     val trashFailed = stringResource(R.string.trash_move_failed)
     BackHandler { if (up != null) go(up) else home() }
