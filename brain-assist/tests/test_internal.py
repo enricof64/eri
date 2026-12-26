@@ -301,3 +301,66 @@ def test_an_empty_or_old_name_title_becomes_the_receivers_assistant_name(client,
     body, h = _signed("Snapshot", title="Patrimonio")
     client.post("/v1/internal/push/push-erin", content=body, headers=h)
     assert json.loads(seen[-1].content)["title"] == "Patrimonio"
+
+
+# ── share-events: ERI Files tells the owner of a public link ───────────────────────────────
+
+SHARE_SECRET = "share-secret-for-tests"
+
+
+def _share_event(secret=SHARE_SECRET, **ev):
+    body = json.dumps({"kind": "share_reported", "to": "erin", "title": "Nova docs", "held": True, **ev}).encode()
+    sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return body, {"Content-Type": "application/json", "X-Hub-Signature-256": f"sha256={sig}"}
+
+
+def test_a_reported_link_becomes_a_low_priority_push_to_its_owner(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_SHARE_EVENTS", SHARE_SECRET)
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    body, h = _share_event()
+    r = client.post("/v1/internal/share-events", content=body, headers=h)
+    assert r.status_code == 200 and r.json()["status"] == "delivered", r.text
+    sent = json.loads(seen[0].content)
+    assert "Nova docs" in sent["body"] and "on hold" in sent["body"]
+    assert "http" not in sent["body"], "never a link, an id or a password"
+    # the same event again (a retry) arrives once
+    assert client.post("/v1/internal/share-events", content=body, headers=h).json()["status"] == "duplicate"
+
+
+def test_an_extended_link_says_who_and_until_when(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_SHARE_EVENTS", SHARE_SECRET)
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    body, h = _share_event(kind="share_extended", by="Nova", expires=1_800_000_000, held=None)
+    assert client.post("/v1/internal/share-events", content=body, headers=h).status_code == 200
+    assert json.loads(seen[0].content)["body"] == "Nova extended your public link «Nova docs» until 2027-01-15."
+
+
+def test_share_events_need_the_secret_and_a_known_kind(client, fake, tmp_path, monkeypatch):
+    body, h = _share_event()
+    assert client.post("/v1/internal/share-events", content=body, headers=h).status_code == 403, "no secret configured: closed"
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_SHARE_EVENTS", SHARE_SECRET)
+    bad = {**h, "X-Hub-Signature-256": "sha256=" + "0" * 64}
+    assert client.post("/v1/internal/share-events", content=body, headers=bad).status_code == 401
+    assert client.post("/v1/internal/share-events", content=body, headers={"Content-Type": "application/json"}).status_code == 401
+    # the bearer form (what ERI Files sends next to its signature) is accepted, a wrong one is not
+    ok = {"Content-Type": "application/json", "Authorization": f"Bearer {SHARE_SECRET}"}
+    _register(tmp_path)
+    _ntfy(fake)
+    assert client.post("/v1/internal/share-events", content=body, headers=ok).status_code == 200
+    assert client.post("/v1/internal/share-events", content=body, headers={**ok, "Authorization": "Bearer nope"}).status_code == 401
+    other, h2 = _share_event(kind="something_else")
+    assert client.post("/v1/internal/share-events", content=other, headers=h2).status_code == 422
+    nobody, h3 = _share_event(to="../x")
+    assert client.post("/v1/internal/share-events", content=nobody, headers=h3).status_code == 422
+
+
+def test_hostile_text_in_a_title_cannot_shape_the_notification(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_SHARE_EVENTS", SHARE_SECRET)
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    body, h = _share_event(title="Q3\n‮gnp.exe " + "x" * 500)
+    assert client.post("/v1/internal/share-events", content=body, headers=h).status_code == 200
+    text = json.loads(seen[0].content)["body"]
+    assert "\n" not in text and "‮" not in text and len(text) < 300

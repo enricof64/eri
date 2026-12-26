@@ -912,6 +912,16 @@ impl Store {
                     r.get(0)
                 })?,
             );
+            // public links that were reported and not released since (from the audit rows): the number the owner must hear about
+            m.insert(
+                "share_links_held",
+                c.query_row(
+                    "SELECT count(*) FROM share_link l WHERE l.state='active' AND
+                     (SELECT a.op FROM share_audit a WHERE a.id=l.id AND a.op IN ('reported','released') ORDER BY a.ts DESC, a.rowid DESC LIMIT 1)='reported'",
+                    [],
+                    |r| r.get(0),
+                )?,
+            );
             m.insert(
                 "pending_commits",
                 c.query_row("SELECT count(*) FROM pending", [], |r| r.get(0))?,
