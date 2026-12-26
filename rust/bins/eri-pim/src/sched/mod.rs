@@ -411,40 +411,10 @@ impl Sched {
                         envelope_to: vec![i.attendee.clone()],
                         mime,
                     };
-                    match self.outbound.send(&msg).await {
-                        Ok(()) => {
-                            self.store.ledger_set(key, "sent", "").await.map_err(db)?;
-                            out.sent += 1;
-                        }
-                        Err(SendError::Held(why)) => {
-                            self.store
-                                .ledger_set(key, "suppressed", &why)
-                                .await
-                                .map_err(db)?;
-                            out.suppressed += 1;
-                        }
-                        Err(SendError::Unknown(why)) => {
-                            // it may have left: shown as failed with the reason, never resent by anything
-                            self.store
-                                .ledger_set(
-                                    key,
-                                    "failed",
-                                    &format!("outcome unknown, do not resend: {why}"),
-                                )
-                                .await
-                                .map_err(db)?;
-                        }
-                        Err(e) => {
-                            let why = match e {
-                                SendError::Refused(c) => format!("refused: {c}"),
-                                SendError::Transient(c) => format!("transient: {c}"),
-                                _ => String::new(),
-                            };
-                            self.store
-                                .ledger_set(key, "failed", &why)
-                                .await
-                                .map_err(db)?;
-                        }
+                    match self.deliver(key, &msg).await? {
+                        Delivered::Sent => out.sent += 1,
+                        Delivered::Held => out.suppressed += 1,
+                        Delivered::Failed => {}
                     }
                 }
             }
@@ -541,6 +511,214 @@ impl Sched {
             &msg,
         );
         (organizer.to_string(), mime)
+    }
+}
+
+/// What became of an attendee's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Sent,
+    DryRun,
+    /// the organizer is an address this person has not dealt with yet: it waits for them to confirm it
+    PendingConfirmation,
+    Suppressed(String),
+    /// the same answer to the same request was already carried out
+    Duplicate,
+}
+
+impl Answer {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Answer::Sent => "sent",
+            Answer::DryRun => "dry_run",
+            Answer::PendingConfirmation => "pending_confirmation",
+            Answer::Suppressed(_) => "suppressed",
+            Answer::Duplicate => "duplicate",
+        }
+    }
+}
+
+impl Sched {
+    /// An attendee's answer (`ACCEPTED`, `DECLINED`, `TENTATIVE`) to an invitation they hold, sent to its organizer as an iTIP `REPLY`
+    /// in an iMIP message. Called only from the handler of a person's explicit answer, never from a write, an import or a sync.
+    ///
+    /// The same switches as an invitation, and the same ledger: scheduling off, the kill switch and a person-only caller (checked by
+    /// the route) stop it; the ledger key makes the same answer to the same request one message whatever happens to the process;
+    /// the daily limit counts it; and the organizer's address must be one this person already deals with (the sender of an
+    /// invitation they accepted, a confirmed address, or an address hosted here), or the answer waits for a confirmation.
+    pub async fn rsvp(
+        &self,
+        w: &Writer,
+        cal_id: i64,
+        stored: &Calendar,
+        own_addr: &str,
+        partstat: &str,
+    ) -> Result<Answer, String> {
+        let db = |e: eri_pim_store::StoreError| e.to_string();
+        if w.who() != Who::Person {
+            return Ok(Answer::Suppressed("only a person answers".into()));
+        }
+        let (policy, _) = self.policy().await;
+        if policy.effective() == Mode::Off {
+            return Ok(Answer::Suppressed("scheduling is off".into()));
+        }
+        let organizer = intent::organizer(stored).ok_or("the event has no organizer")?;
+        let uid = stored
+            .items()
+            .first()
+            .and_then(|c| c.prop("UID"))
+            .map(|l| l.value.trim().to_string())
+            .ok_or("the event has no uid")?;
+        let sequence = itip::sequence(stored);
+        let i = Intent {
+            method: intent::Method::Reply,
+            uid: uid.clone(),
+            recurrence_id: String::new(),
+            attendee: organizer.clone(),
+            sequence,
+            // a different answer is a different message; the same answer again is the one already in the ledger
+            state_hash: hex(&Sha256::digest(format!("{uid}\0{own_addr}\0{partstat}\0{sequence}"))),
+        };
+        let key = i.key(&w.person, cal_id);
+        let now = (self.now)();
+        let (known, planned, confirmed) = self
+            .store
+            .sched_facts(&w.person, std::slice::from_ref(&key), std::slice::from_ref(&organizer))
+            .await
+            .map_err(db)?;
+        if known.contains(&key) {
+            return Ok(Answer::Duplicate);
+        }
+        if planned >= policy.daily_limit {
+            let k = format!("{key}:suppressed:{}", now.format("%Y%m%d"));
+            self.ledger(&k, w, cal_id, &i, "suppressed", gate::Reason::DailyLimit.as_str(), "")
+                .await?;
+            return Ok(Answer::Suppressed(gate::Reason::DailyLimit.as_str().into()));
+        }
+        let dealt_with = policy.hosts(&organizer)
+            || confirmed.contains(&organizer)
+            || self
+                .store
+                .inbox_correspondent(&w.person, &uid, &organizer)
+                .await
+                .map_err(db)?;
+        if !dealt_with {
+            let k = format!("{key}:pending:{}", now.format("%Y%m%d"));
+            self.ledger(&k, w, cal_id, &i, "pending_confirmation", "waits for the person to confirm this address; answer again after confirming", "").await?;
+            return Ok(Answer::PendingConfirmation);
+        }
+        let reply = itip::reply(stored, own_addr, partstat, &now.format("%Y%m%dT%H%M%SZ").to_string());
+        let title = stored
+            .items()
+            .first()
+            .and_then(|c| c.prop("SUMMARY"))
+            .map(|l| eri_pim_core::content::unescape_text(&l.value))
+            .unwrap_or_default();
+        let (verb, text) = match partstat {
+            "ACCEPTED" => ("Accepted", format!("{own_addr} accepted \"{title}\".")),
+            "DECLINED" => ("Declined", format!("{own_addr} declined \"{title}\".")),
+            _ => ("Tentative", format!("{own_addr} may attend \"{title}\".")),
+        };
+        let date = now.to_rfc2822();
+        let id = format!("{}@eri-pim", &hex(&Sha256::digest(key.as_bytes()))[..24]);
+        let mime = imip::render(
+            &imip::Mail {
+                from: own_addr,
+                to: &organizer,
+                subject: &format!("{verb}: {title}"),
+                text: &text,
+                method: "REPLY",
+                message_id: &id,
+                date: &date,
+            },
+            &reply,
+        );
+        let hash = hex(&Sha256::digest(&mime));
+        let live = policy.effective() == Mode::Live;
+        let status = if live { "planned" } else { "dry_run" };
+        if !self.ledger(&key, w, cal_id, &i, status, "", &hash).await? {
+            return Ok(Answer::Duplicate);
+        }
+        if !live {
+            return Ok(Answer::DryRun);
+        }
+        // every switch again, now: it may have been turned off while this was being prepared
+        let (p2, _) = self.policy().await;
+        if p2.effective() != Mode::Live {
+            self.store
+                .ledger_set(&key, "suppressed", "switched off before sending")
+                .await
+                .map_err(db)?;
+            return Ok(Answer::Suppressed("switched off before sending".into()));
+        }
+        let msg = OutMessage {
+            person: w.person.clone(),
+            mailbox: own_addr.to_string(),
+            idempotency_key: key.clone(),
+            envelope_from: own_addr.to_string(),
+            envelope_to: vec![organizer],
+            mime,
+        };
+        Ok(match self.deliver(&key, &msg).await? {
+            Delivered::Sent => Answer::Sent,
+            Delivered::Held => Answer::Suppressed("held by the mail layer".into()),
+            Delivered::Failed => Answer::Suppressed("not delivered: see the ledger".into()),
+        })
+    }
+}
+
+/// How a message that went to the sender ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Delivered {
+    Sent,
+    /// the mail layer (or a switch) held it: nothing left
+    Held,
+    /// it did not go, or it may have: the ledger says which
+    Failed,
+}
+
+impl Sched {
+    /// Hand one message to the sender and record the outcome in the ledger row of `key` (written before, as `planned`). The
+    /// ledger is the only memory: a `failed` row is never retried by anything.
+    async fn deliver(&self, key: &str, msg: &OutMessage) -> Result<Delivered, String> {
+        let db = |e: eri_pim_store::StoreError| e.to_string();
+        match self.outbound.send(msg).await {
+            Ok(()) => {
+                self.store.ledger_set(key, "sent", "").await.map_err(db)?;
+                Ok(Delivered::Sent)
+            }
+            Err(SendError::Held(why)) => {
+                self.store
+                    .ledger_set(key, "suppressed", &why)
+                    .await
+                    .map_err(db)?;
+                Ok(Delivered::Held)
+            }
+            Err(SendError::Unknown(why)) => {
+                // it may have left: shown as failed with the reason, never resent by anything
+                self.store
+                    .ledger_set(
+                        key,
+                        "failed",
+                        &format!("outcome unknown, do not resend: {why}"),
+                    )
+                    .await
+                    .map_err(db)?;
+                Ok(Delivered::Failed)
+            }
+            Err(e) => {
+                let why = match e {
+                    SendError::Refused(c) => format!("refused: {c}"),
+                    SendError::Transient(c) => format!("transient: {c}"),
+                    _ => String::new(),
+                };
+                self.store
+                    .ledger_set(key, "failed", &why)
+                    .await
+                    .map_err(db)?;
+                Ok(Delivered::Failed)
+            }
+        }
     }
 }
 

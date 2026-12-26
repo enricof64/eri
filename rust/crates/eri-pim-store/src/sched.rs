@@ -310,6 +310,17 @@ impl Store {
             == 1)
     }
 
+    /// Whether this person accepted an invitation to `uid` that came from `sender`: an address they already deal with.
+    pub async fn inbox_correspondent(&self, person: &str, uid: &str, sender: &str) -> Result<bool> {
+        let c = self.conn().await?;
+        Ok(c.query_opt(
+            "SELECT 1 FROM pim.sched_inbox WHERE person = $1 AND uid = $2 AND sender = $3 AND status = 'applied' LIMIT 1",
+            &[&person, &uid, &sender],
+        )
+        .await?
+        .is_some())
+    }
+
     /// Whether this exact message (same sender, method, bytes) is already waiting or was handled: a mail delivered twice is one item.
     pub async fn inbox_seen(
         &self,

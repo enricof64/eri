@@ -28,6 +28,7 @@ pub fn routes() -> Router<App> {
         .route("/v1/pim/sched/inbox", get(inbox))
         .route("/v1/pim/sched/inbox/{id}/accept", post(accept))
         .route("/v1/pim/sched/inbox/{id}/dismiss", post(dismiss))
+        .route("/v1/pim/sched/rsvp", post(rsvp))
 }
 
 fn writer(v: &Verified) -> Result<(Writer, bool), Response> {
@@ -487,5 +488,101 @@ async fn accept(State(app): State<App>, h: Extension<Verified>, Path(id): Path<i
         Ok(ObjPut::UidConflict(_)) => detail(409, "another event has this uid"),
         Ok(ObjPut::WrongComponent) => detail(422, "the calendar does not take this"),
         Err(_) => detail(500, "pim.database"),
+    }
+}
+
+/// A person answers an invitation they hold (`{"uid", "partstat": ACCEPTED | DECLINED | TENTATIVE}`): their own `ATTENDEE` line records
+/// it in their calendar (the data path: it marks nothing and invites nobody), and, scheduling being on, a `REPLY` goes to the organizer
+/// only, through the ledger and the same switches as an invitation. A person only; an agent or a service gets 403.
+async fn rsvp(State(app): State<App>, h: Extension<Verified>, b: Bytes) -> Response {
+    if !app.enabled {
+        return detail(404, "pim.disabled");
+    }
+    let w = match person(&h.0) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let m = match body(&b) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let Some(uid) = m.get("uid").and_then(|v| v.as_str()) else {
+        return detail(422, "uid is required");
+    };
+    let partstat = m
+        .get("partstat")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| matches!(s.as_str(), "ACCEPTED" | "DECLINED" | "TENTATIVE"));
+    let Some(partstat) = partstat else {
+        return detail(422, "partstat must be ACCEPTED, DECLINED or TENTATIVE");
+    };
+    let s = &app.sched;
+    let Some((cal, o)) = find(s, &w.person, uid).await else {
+        return detail(404, "event not found");
+    };
+    let Ok(mut stored) = ical::parse(&o.raw) else {
+        return detail(409, "the event cannot be read");
+    };
+    let Some(organizer) = intent::organizer(&stored) else {
+        return detail(409, "pim.no_organizer");
+    };
+    let own = s.addresses_of(&w.person);
+    let attendees = intent::attendees(&stored);
+    let Some(own_addr) = own
+        .iter()
+        .find(|a| attendees.iter().any(|t| &t.addr == *a))
+        .cloned()
+    else {
+        return detail(409, "pim.not_an_attendee");
+    };
+    if own.contains(&organizer) {
+        return detail(409, "pim.you_organize");
+    }
+    // the person's own copy first, through the data path (no gate: this write invites nobody)
+    let mut changed = false;
+    for c in stored
+        .root
+        .children
+        .iter_mut()
+        .filter(|c| c.name == "VEVENT")
+    {
+        for l in c.props.iter_mut().filter(|l| {
+            l.name == "ATTENDEE" && intent::addr_of(l).as_deref() == Some(own_addr.as_str())
+        }) {
+            if l.param("PARTSTAT").map(|v| v.to_ascii_uppercase()).as_deref() != Some(partstat.as_str())
+            {
+                l.params.retain(|(k, _)| !k.eq_ignore_ascii_case("PARTSTAT"));
+                l.params.push(("PARTSTAT".into(), vec![partstat.clone()]));
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        let put = s
+            .store
+            .put_object(
+                cal,
+                &o.href,
+                stored.to_string_canonical().as_bytes(),
+                &Cond {
+                    if_match: Some(o.etag.clone()),
+                    ..Cond::default()
+                },
+                &w.source,
+            )
+            .await;
+        match put {
+            Ok(ObjPut::Updated(_)) => app.mirror.touch(),
+            Ok(ObjPut::PreconditionFailed) => {
+                return detail(409, "the event changed meanwhile: try again");
+            }
+            _ => return detail(500, "pim.database"),
+        }
+    }
+    match s.rsvp(&w, cal, &stored, &own_addr, &partstat).await {
+        Ok(a) => ok(json!({"uid": uid, "partstat": partstat, "answer": a.as_str(),
+            "reason": match &a { super::Answer::Suppressed(r) => r.as_str(), _ => "" }})),
+        Err(_) => detail(500, "pim.scheduling"),
     }
 }
