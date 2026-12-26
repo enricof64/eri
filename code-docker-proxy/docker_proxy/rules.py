@@ -324,6 +324,10 @@ def check_bind(spec: Any, cfg: Config) -> None:
         raise Denied("bind destination cannot be /")
     if ".git" in [x.lower() for x in src.split("/")] and not readonly and not _is_git_admin(src):
         raise Denied(f"a repository's .git may only be mounted read-only: {src}")
+    # the destination counts too: a writable bind laid over a `.git` path inside the container would replace the
+    # repository's metadata there, whatever the source is called
+    if ".git" in [x.lower() for x in dst.split("/")] and not readonly and not _is_git_admin(dst):
+        raise Denied(f"a writable bind may not be placed on a .git path: {dst}")
 
 
 def check_security_opts(opts: Any) -> None:
