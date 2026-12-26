@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import mail_agent_ledger as ledger
 from . import himalaya, job_models, notify, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
-from . import mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
+from . import injection, mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
 from .errors import ApiError
 from .mailclient.send import switch as send_switch
 from .speaker import speaker_name
@@ -196,17 +196,8 @@ def check_lists(doc: Dict[str, Any], profile: Dict[str, Any], sender: str) -> Tu
     return None, mail_rules.addr_matches(sender, L["trusted"])
 
 
-_URLS = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
-
-
 def spam_reason(doc: Dict[str, Any], headers: Dict[str, str], body: str) -> Optional[str]:
-    sp = doc["spam"]
-    m = re.search(r"-?\d+(?:\.\d+)?", headers.get("x-spam-score") or "")
-    if m and float(m.group(0)) > sp["header_score_max"]:
-        return "spam score above the threshold"
-    if len(_URLS.findall(body or "")) > sp["max_links"]:
-        return "too many links"
-    return None
+    return injection.spam_reason(doc["spam"], headers, body)
 
 
 def _save(path: str, state: Dict[str, Any]) -> None:
