@@ -25,9 +25,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..identity import Caller
 from ..native import importer, providers, service, wiring as native
-from ..native.providers import ProviderError, error_code
+from ..native.providers import AdoptionError, ProviderError, error_code
 from ..native.store import StoreError
 from . import routes as R
+from .status_routes import ledger_for
 
 router = APIRouter(prefix="/app/view/v1/native", include_in_schema=False)
 log = logging.getLogger("finance-agent.view.writes")
@@ -203,8 +204,11 @@ async def link_start(body: _Start, request: Request, who: Caller = Depends(_call
     _guard(COUNTRY_RX, body.country, "country")
     redirect = _redirect()
     p = _provider(request, body.provider)
+    ledger = await ledger_for(request)                          # None = unavailable: start_link then fails closed
     try:
-        s = await service.start_link(st, p, who.user.lower(), body.institution_id, body.country.upper(), redirect)
+        s = await service.start_link(st, p, who.user.lower(), body.institution_id, body.country.upper(), redirect, ledger=ledger)
+    except AdoptionError as e:
+        raise HTTPException(409 if e.code == "new_consent_blocked" else 503, f"{e.code}: {str(e)[:180]}")
     except ProviderError as e:
         raise HTTPException(502, error_code(e))
     finally:

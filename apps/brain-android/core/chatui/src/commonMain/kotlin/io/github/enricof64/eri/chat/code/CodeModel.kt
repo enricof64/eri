@@ -626,7 +626,7 @@ object PaidModels {
  */
 object SemiAutoPolicy {
     val ASKS = setOf(
-        "push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_boot", "host_protected_read",
+        "push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_boot", "host_protected_read", "host_protected_write",
         "exfil_unknown", "dependency", "host_service", "host_data", "host_move", "host_net_write", "host_file_write", "mcp_write",
     )
 

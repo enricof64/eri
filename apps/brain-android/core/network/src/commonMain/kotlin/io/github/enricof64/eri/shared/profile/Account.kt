@@ -177,7 +177,7 @@ class AccountManager(
             userId = me.userId,
             displayName = me.displayName ?: profile.displayName,
             scope = me.scopeUsers.ifEmpty { profile.scope },
-            assistantName = me.assistantName?.trim()?.takeIf { it.isNotEmpty() } ?: profile.assistantName,
+            assistantName = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me.assistantName) ?: profile.assistantName,
             assistantNameSource = me.assistantNameSource ?: profile.assistantNameSource,
         )
         profiles.save(updated, token)

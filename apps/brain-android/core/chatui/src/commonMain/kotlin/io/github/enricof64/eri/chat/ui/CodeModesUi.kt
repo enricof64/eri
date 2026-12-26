@@ -607,6 +607,7 @@ private fun riskyCategoryLabel(category: String): String = when (category) {
     "host_unchecked" -> stringResource(Res.string.code_risky_cat_host_unchecked)
     "host_boot" -> stringResource(Res.string.code_risky_cat_host_boot)
     "host_protected_read" -> stringResource(Res.string.code_risky_cat_host_protected_read)
+    "host_protected_write" -> stringResource(Res.string.code_risky_cat_host_protected_write)
     "exfil_known" -> stringResource(Res.string.code_risky_cat_exfil_known)
     "exfil_unknown" -> stringResource(Res.string.code_risky_cat_exfil_unknown)
     "dependency" -> stringResource(Res.string.code_risky_cat_dependency)

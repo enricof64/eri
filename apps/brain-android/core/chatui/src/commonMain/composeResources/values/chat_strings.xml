@@ -215,6 +215,7 @@
     <string name="code_risky_cat_host_destructive">Destructive server command</string>
     <string name="code_risky_cat_host_exec">Server command</string>
     <string name="code_risky_cat_host_protected_read">Protected file read</string>
+    <string name="code_risky_cat_host_protected_write">Protected file write</string>
     <string name="code_risky_cat_host_unchecked">Unverified server action</string>
     <string name="code_risky_cat_host_write">Server write</string>
     <string name="code_risky_cat_mcp_write">MCP write</string>

@@ -256,3 +256,52 @@ impl Store {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commit::tests::mk;
+
+    fn row(id: &str) -> ShareRow {
+        ShareRow {
+            id: id.into(),
+            producer: "files".into(),
+            owner: "alice".into(),
+            space: None,
+            title: "Nova docs".into(),
+            created: 1,
+            expires: now_secs() + 1000,
+            state: "active".into(),
+            bytes: 1,
+            entries: 1,
+            max_downloads: None,
+            mode: "download".into(),
+            ended: None,
+            scan: "clean".into(),
+        }
+    }
+
+    #[test]
+    fn the_held_count_follows_the_last_report_or_release_of_each_active_link() {
+        let (_b, s, _sp) = mk();
+        let held = |s: &Store| s.stats().unwrap()["share_links_held"];
+        for id in ["a", "b", "c"] {
+            s.share_insert(&row(id), "alice").unwrap();
+        }
+        assert_eq!(held(&s), 0);
+        s.share_audit_add("a", "gateway", "reported", "at=1")
+            .unwrap();
+        s.share_audit_add("b", "gateway", "reported", "at=1")
+            .unwrap();
+        assert_eq!(held(&s), 2);
+        // released by the owner: no longer held; reported AGAIN after that: held again
+        s.share_audit_add("a", "alice", "released", "").unwrap();
+        assert_eq!(held(&s), 1);
+        s.share_audit_add("a", "gateway", "reported", "at=2")
+            .unwrap();
+        assert_eq!(held(&s), 2);
+        // a revoked link is not a held one
+        s.share_end("b", "revoked", "alice").unwrap();
+        assert_eq!(held(&s), 1);
+    }
+}

@@ -341,6 +341,14 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _mail_bot_cap_state(tmp_path, monkeypatch):
+    """The shared daily ceiling of unattended mail keeps a small state file: one per test, never the host's /data."""
+    monkeypatch.setenv("MAIL_BOT_CAP_STATE", str(tmp_path / "mail_bot_cap.json"))
+    monkeypatch.delenv("MAIL_BOT_MAX_PER_DAY", raising=False)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _server_language(request, monkeypatch):
     """The suite runs on the product default (English): `ASSIST_LANG` and the older `CHAT_HISTORY_LANG`
     are removed (the development container may set them) unless the test carries `@pytest.mark.lang("it")`.

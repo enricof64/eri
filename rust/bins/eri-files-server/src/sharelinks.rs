@@ -1311,10 +1311,18 @@ fn send_notify(app: &App, body: String) {
     };
     let token = app.cfg.share_notify_token.clone();
     std::thread::spawn(move || {
-        let auth = token.map(|t| format!("Bearer {t}"));
+        let auth = token.as_ref().map(|t| format!("Bearer {t}"));
+        // with a token the body is also SIGNED (HMAC-SHA256 of the raw body, keyed by the token, the form of the assistant's internal push
+        // routes), so a receiver can check it without trusting the bearer alone
+        let sig = token
+            .as_ref()
+            .map(|t| format!("sha256={}", hmac_sha256_hex(t.as_bytes(), body.as_bytes())));
         let mut h = vec![("Content-Type", "application/json")];
         if let Some(a) = &auth {
             h.push(("Authorization", a.as_str()));
+        }
+        if let Some(g) = &sig {
+            h.push(("X-Hub-Signature-256", g.as_str()));
         }
         let ok = eri_files_core::httpc::request(
             "POST",
@@ -1332,6 +1340,28 @@ fn send_notify(app: &App, body: String) {
             );
         }
     });
+}
+
+/// HMAC-SHA256 (RFC 2104) as lower-case hex.
+pub fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut k = [0_u8; 64];
+    if key.len() > 64 {
+        k[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    inner.update(k.map(|b| b ^ 0x36));
+    inner.update(msg);
+    let mut outer = Sha256::new();
+    outer.update(k.map(|b| b ^ 0x5c));
+    outer.update(inner.finalize());
+    outer
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Take a bundle out of the gateway's reach at once (a rename), then delete it.
@@ -1425,6 +1455,26 @@ pub fn sweep(app: &App, now: i64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hmac_matches_the_rfc_4231_vectors() {
+        assert_eq!(
+            super::hmac_sha256_hex(&[0x0b; 20], b"Hi There"),
+            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+        );
+        assert_eq!(
+            super::hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        // a key longer than the block is hashed first
+        assert_eq!(
+            super::hmac_sha256_hex(
+                &[0xaa; 131],
+                b"Test Using Larger Than Block-Size Key - Hash Key First"
+            ),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
+    }
+
     use super::*;
     use eri_share_core::manifest::Entry;
     use std::os::unix::fs::symlink;

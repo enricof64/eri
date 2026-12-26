@@ -10,11 +10,12 @@
   "host_net_write",
   "host_own_rewrite",
   "host_protected_read",
+  "host_protected_write",
   "host_service",
   "host_unchecked",
   "host_write"
  ],
- "allowlist_version": 2,
+ "allowlist_version": 3,
  "categories": [
   "local",
   "sandbox_risky",
@@ -36,6 +37,7 @@
   "exfil_known",
   "exfil_unknown",
   "dependency",
+  "host_protected_write",
   "host_service",
   "host_data",
   "host_move",
@@ -68,6 +70,7 @@
    "host_own": "allow",
    "host_own_rewrite": "ask",
    "host_protected_read": "ask",
+   "host_protected_write": "ask",
    "host_service": "ask",
    "host_unchecked": "ask",
    "host_write": "ask",
@@ -101,6 +104,7 @@
    "host_own": "allow",
    "host_own_rewrite": "allow",
    "host_protected_read": "allow",
+   "host_protected_write": "allow",
    "host_service": "allow",
    "host_unchecked": "allow",
    "host_write": "allow",
@@ -134,6 +138,7 @@
    "host_own": "allow",
    "host_own_rewrite": "allow",
    "host_protected_read": "ask",
+   "host_protected_write": "ask",
    "host_service": "ask",
    "host_unchecked": "ask",
    "host_write": "allow",
@@ -159,6 +164,7 @@
   "host_destructive": "ask",
   "host_net_write": "ask",
   "host_protected_read": "ask",
+  "host_protected_write": "ask",
   "host_service": "ask",
   "merge_default": "ask",
   "push_default": "ask"
@@ -170,9 +176,11 @@
   "host_unchecked": "ask"
  },
  "full_auto_admin_floor": [
+  "host_boot",
   "host_destructive",
   "host_net_write",
-  "host_protected_read"
+  "host_protected_read",
+  "host_protected_write"
  ],
  "levels": [
   "allow",
@@ -224,6 +232,7 @@
     "host_move": "ask",
     "host_net_write": "ask",
     "host_protected_read": "ask",
+    "host_protected_write": "ask",
     "host_service": "ask",
     "host_unchecked": "ask",
     "host_write": "ask",
@@ -259,6 +268,7 @@
    "host_destructive",
    "host_net_write",
    "host_protected_read",
+   "host_protected_write",
    "host_service",
    "merge_default",
    "push_default"
