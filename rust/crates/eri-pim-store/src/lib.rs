@@ -16,6 +16,7 @@ pub mod import;
 pub mod interactions;
 pub mod links;
 pub mod merge;
+pub mod ops;
 pub mod mirror;
 pub mod people;
 pub mod photos;

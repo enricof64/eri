@@ -280,6 +280,7 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_ENABLED` | the service flag; **also** `brain_settings['pim.enabled']` must be true | off |
 | `ERI_PIM_API_LISTEN` / `ERI_PIM_DAV_LISTEN` | the API (8800) and the DAV placeholder (8801) | `127.0.0.1` |
 | `ERI_PIM_EXPORT_DIR` | where the mirror is written; unset = no mirror | unset |
+| `ERI_PIM_TOMBSTONE_DAYS` / `ERI_PIM_PRUNE_INTERVAL` | change-log rows older than this many days (never below 90) are pruned every this many seconds (never below 60), after the mirror and every sync link have handled them | 90 / 3600 |
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
 | `ERI_PIM_SCHED_MODE` / `ERI_PIM_SCHED_KILL` / `ERI_PIM_SCHED_DOMAINS` / `ERI_PIM_SCHED_DAILY_LIMIT` / `ERI_PIM_SCHED_BURST_LIMIT` | scheduling (phase 6): mode `off` (default), `dry_run` or `live`; the kill switch; the domains hosted here; the limits | off / unset / none / 50 / 30 |
@@ -365,7 +366,7 @@ self-hosted runner works too, on a random port) and sets `ERI_PIM_TEST_DSN`, so 
 skipping; with no Docker on the runner the step warns and they skip. **This step has not run yet**: `pr.yml` only triggers for
 PRs whose base is `main`, so a stacked PR gets no CI until it is retargeted.
 
-**Not built before phase 3**: pruning of old tombstones (the change log only grows; the floor logic is ready for it), push, the
+**Not built before phase 3**: pruning of old tombstones (built in phase 7, "Operations"), push, the
 Apple configuration profile, the signed actor for the internal API, and `/v1/crm` for shared (family) scopes.
 
 ## Phase 3: calendar and task lists
@@ -498,7 +499,7 @@ actor, replay, an encoded UID, the family scope).
 **Not done in phase 5.** Birthdays as a DAV collection: the derived calendar has no `sync_seq` and no change log, so a client could only
 re-read it whole and every `sync-collection` token would be refused; that is not a cheap addition, and a device that wants birthdays
 reads them from the contact cards (phones that show birthdays from contact cards keep doing so). It stays in `/v1/calendar` only. Also not done: the Apple
-profile, push, tombstone pruning, the import connectors (their own branch).
+profile, push, the import connectors (their own branch; tombstone pruning is phase 7).
 
 ## Scheduling and invitations (phase 6)
 
@@ -634,8 +635,23 @@ the RFCs read; no code was taken from any of them, and none of them is named her
 - **Apple profile.** `eri-pim profile` (structure only).
 - **Push.** Requirements only: [eri-pim-push.md](eri-pim-push.md). Nothing is announced or implemented.
 
-Not done: the tombstone floor and pruning job, a metrics endpoint and a health check that touches the database, request ids, a PROPPATCH
-that answers 424 on dependents, per-account 3.0 serving.
+**Operations.** Code: `rust/bins/eri-pim/src/ops.rs`, `rust/crates/eri-pim-store/src/ops.rs`; tests `tests/ops.rs`.
+- **Tombstone pruning.** A background job (`ERI_PIM_TOMBSTONE_DAYS`, default and minimum 90; `ERI_PIM_PRUNE_INTERVAL`, default 3600 s)
+  removes change-log rows older than that, **from the start of each collection's log only**, so the floor (`min(seq) - 1`) moves
+  up and what stays is one unbroken tail. A row is never removed before the plain-file mirror has written it (`seq <= exported_seq`,
+  when a mirror is configured) or before every enabled two-way sync link has handled it (`local_seq` of its state; a link with no
+  state yet protects the whole log). A device whose token fell under the new floor gets `403 valid-sync-token` and starts over: that is
+  the contract of RFC 6578 and what the floor was built for. `pim.change_log` is not read by anything else.
+- **Health.** `GET /health` now makes a bounded (2 s) round trip to the database and reports `database: {ok, latency_ms}`; a failed
+  round trip is `503 degraded`, with the mirror lag rule unchanged.
+- **Metrics.** `GET /metrics` on the API listener (internal, unsigned like `/health`, never published): Prometheus text, counts only:
+  database up and latency, requests by listener and status class, rows of the change log and tombstones, the oldest change's age,
+  scheduling ledger rows by status, export lag, pruning runs, rows removed and errors. No label carries a person, a UID, a path or an
+  address (tested).
+- **Request ids.** Both listeners answer with `X-Request-Id`: the client's own when it is 1-64 of `[A-Za-z0-9._:-]`, otherwise a
+  generated one. The request is not rewritten (the actor signature covers the id the caller sent).
+
+Not done: per-account 3.0 serving, a PROPPATCH that answers 424 on dependents.
 
 ## Tests in this PR (phase 0)
 
