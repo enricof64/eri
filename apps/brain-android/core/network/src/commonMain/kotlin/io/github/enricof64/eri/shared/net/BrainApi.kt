@@ -181,6 +181,13 @@ class BrainApi(
             if (!query.isNullOrBlank()) parameter("q", query)
         }
 
+    /**
+     * `GET /v1/app/offline-pack` (SPEC 898): the pocket pack as raw JSON, decoded by `:core:sync` (the pack's models live there).
+     * [since] is the `cursor` of an earlier pack (incremental pull); null = a full pack. 422 `offline_pack.bad_cursor` = ask again without it.
+     */
+    suspend fun offlinePack(since: String? = null): JsonObject =
+        getJson("/v1/app/offline-pack", JsonObject.serializer()) { if (!since.isNullOrBlank()) parameter("since", since) }
+
     suspend fun contact(id: String): JsonObject = getJson("/v1/app/contacts/$id", JsonObject.serializer())
 
     /** Un turno testuale dell'Assist (percorso REST). */
