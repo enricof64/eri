@@ -214,7 +214,7 @@ fn shell_ref(l: Lang, title: &str, body: &str, report: Option<&str>) -> String {
     let rep = report
         .map(|r| {
             format!(
-                " &middot; <a href=\"/legal?ref={}\" rel=\"nofollow\">{}</a>",
+                " &middot; <form class=\"inline\" method=\"post\" action=\"/legal\"><input type=\"hidden\" name=\"ref\" value=\"{}\"><button class=\"linkish\" type=\"submit\">{}</button></form>",
                 esc(r),
                 x.report
             )
@@ -424,7 +424,7 @@ fn plain_address(c: &str) -> bool {
     ok(local, "._+-") && ok(host, ".-") && host.contains('.')
 }
 
-/// `report` is the `producer/id` of the link being reported (from `?ref=`), used only when it is in its canonical spelling.
+/// `report` is the `producer/id` of the link being reported (the posted form field `ref`), used only when it is in its canonical spelling.
 pub fn legal(l: Lang, contact: &str, report: Option<&str>) -> String {
     let x = t(l);
     let reported = report

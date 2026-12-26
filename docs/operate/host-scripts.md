@@ -105,3 +105,9 @@ configuration and check that each value ends up where it is used.
 versioned migrations, and checks that a second dry run has nothing left to apply and the core tables
 exist. It complements `restore-check.py` (the file is a complete dump) and `restore-drill.sh` (it loads);
 run it before relying on a backup taken by an older release. Needs docker and python3 with psycopg2.
+
+## No amounts in job output or pushes
+
+`wealth-snapshot.py` prints only counts (accounts valued, outgoing movements) and its push message says that the snapshot is ready,
+with no figure. A cron wrapper that posts the job output to a monitoring service therefore stores no amount there. If your host
+copy of the script is older than the repository copy, replace it: the numbers belong in the snapshot document and the app only.

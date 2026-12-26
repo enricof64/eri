@@ -109,6 +109,7 @@ internal class AndroidCodeHost(private val context: Context, private val noSecon
 
     override fun openHttps(url: String) = context.openHttps(url)
     override fun copyText(label: String, text: String) = copyToClipboard(context, label, text)
+    override fun copySecret(label: String, text: String) = copySecretToClipboard(context, label, text)
     override fun unlockThen(title: String, subtitle: String, onNoLock: () -> Unit, then: () -> Unit) =
         unlockThen(context, title, subtitle, onNoLock, then)
 

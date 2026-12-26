@@ -97,5 +97,15 @@ class AndroidIncomingFiles(private val context: Context) {
         }
     }
 
+    /** Deletes the copy [ref] names (and its folder), only if it is one of ours. */
+    fun discard(ref: String) {
+        if (!ref.startsWith(FILE_PREFIX)) return
+        val dir = File(ref.removePrefix(FILE_PREFIX)).parentFile ?: return
+        if (dir.canonicalPath.startsWith(root.canonicalPath + File.separator)) dir.deleteRecursively()
+    }
+
+    /** Deletes every copy (nobody is signed in any more). */
+    fun deleteAll() { root.deleteRecursively() }
+
     companion object { const val FILE_PREFIX = "file:" }
 }

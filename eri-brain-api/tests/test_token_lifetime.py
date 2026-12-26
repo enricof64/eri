@@ -61,7 +61,8 @@ NOW = 1_800_000_000.0
     ("service-token", "all", str(NOW), "person_only"),
     ("admin-token", "all", None, None),                          # break-glass: the admin secret is the proof
 ])
-def test_widening_needs_a_fresh_person_only_authentication(via, scope, hdr, want):
+def test_widening_needs_a_fresh_person_only_authentication(via, scope, hdr, want, monkeypatch):
+    monkeypatch.setenv("ERI_TRUST_AUTH_TIME_HEADER", "1")      # the operator's edge sets it from the verified token
     h = {T.H_AUTH_TIME: hdr} if hdr else {}
     assert T.widening_reauth_problem(_Act(via), h, scope, now=NOW) == want
 
@@ -73,6 +74,9 @@ def test_an_all_token_is_logged_by_default_and_refused_when_enforced(client, mon
     r = client.post("/v1/mcp-tokens/", headers=ADMIN, json={"name": "all-enf", "user_scope": "all"})
     assert r.status_code == 403 and r.headers["X-Error-Code"] == "token.reauth_required", r.text
     fresh = {**ADMIN, T.H_AUTH_TIME: str(int(time.time()))}
+    r = client.post("/v1/mcp-tokens/", headers=fresh, json={"name": "all-ignored", "user_scope": "all"})
+    assert r.status_code == 403, r.text                          # a client-sent time is not believed by default
+    monkeypatch.setenv("ERI_TRUST_AUTH_TIME_HEADER", "1")
     r = client.post("/v1/mcp-tokens/", headers=fresh, json={"name": "all-fresh", "user_scope": "all"})
     assert r.status_code == 200, r.text
     r = client.post("/v1/mcp-tokens/", headers=CALLERS["admin-token"], json={"name": "all-glass", "user_scope": "all"})
@@ -164,3 +168,13 @@ def test_policy_report_is_admin_only_and_carries_no_secret(client):
     body = r.json()
     assert body["strict"] is False and "old-agent" in [t["name"] for t in body["tokens"]]
     assert "token_hash" not in r.text and "token_prefix" not in r.text
+
+
+def test_the_auth_time_header_is_ignored_unless_the_edge_is_trusted(monkeypatch):
+    from brain_api.second_factor import auth_time_from_headers
+    h = {T.H_AUTH_TIME: str(NOW)}
+    monkeypatch.delenv("ERI_TRUST_AUTH_TIME_HEADER", raising=False)
+    assert auth_time_from_headers(h) is None
+    assert T.widening_reauth_problem(_Act("oidc"), h, "all", now=NOW) == "no_auth_time"
+    monkeypatch.setenv("ERI_TRUST_AUTH_TIME_HEADER", "1")
+    assert auth_time_from_headers(h) == NOW and auth_time_from_headers({T.H_AUTH_TIME: "junk"}) is None

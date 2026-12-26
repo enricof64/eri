@@ -26,6 +26,7 @@ person already ruled on).
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 KINDS = ("stated", "document", "conversation", "imported", "derived", "scenario", "unknown")
@@ -37,6 +38,34 @@ _CHAT_UI = {"hermes", "claude-code", "claude-code-remote", "claude", "codex", "p
 _CHAT_TAGS = {"fine-conversazione", "assist-chat", "hermes-chat"}
 _SCENARIO_TAGS = {"l2-scenario", "l3-persona"}
 _DERIVED_UI = {"consolidation", "health-insights", "hierarchy-cron", "insights"}
+
+
+# Review state and the recorded provenance object: written by first-party code (brain-assist, the dashboard acting for a
+# signed-in person, the review routes), never by a client that merely holds a token.
+RESERVED_META = ("provenance", "confirmed_at", "confirmations", "conflicts", "conflicts_dismissed")
+# source_ui prefixes the SERVER writes for clients it could not vouch for (`mcp:<token name>`, `api:<token name>`)
+UNTRUSTED_UI_PREFIXES = ("mcp:", "api:")
+
+
+def client_label(prefix: str, name: str) -> str:
+    """`mcp:<name>` / `api:<name>`: a bounded, plain label for the token that wrote."""
+    clean = re.sub(r"[^a-z0-9._-]+", "-", (name or "").strip().lower()).strip("-")[:40]
+    return f"{prefix}:{clean or 'unknown'}"
+
+
+def strip_reserved(meta: Dict[str, Any], token_name: str = "") -> Dict[str, Any]:
+    """Metadata of a write made by a client that is NOT first-party: the labels that make a memory read as «the person
+    said / confirmed this» are removed, and `source_ui` is replaced by the token's own name. A client cannot choose how
+    much it is believed; it is recorded as what it is, a client of that token."""
+    out = dict(meta or {})
+    for k in RESERVED_META:
+        out.pop(k, None)
+    if str(out.get("source") or "").strip().lower() == "manual":
+        out.pop("source")
+    if isinstance(out.get("tags"), list):
+        out["tags"] = [t for t in out["tags"] if str(t).strip().lower() != "brain-assist"]
+    out["source_ui"] = client_label("api", token_name)
+    return out
 
 
 def _int(v: Any) -> Optional[int]:
@@ -64,6 +93,8 @@ def infer(meta: Dict[str, Any]) -> Dict[str, Any]:
         if meta.get("evidence"):
             out["quote"] = str(meta["evidence"])[:300]
         return out
+    if ui.startswith("mcp:"):
+        return {"kind": "conversation", "channel": ui, "said_by": None}
     if tags & _CHAT_TAGS or ui in _CHAT_UI:
         return {"kind": "conversation", "channel": ui or None, "said_by": None}
     if ui == "hermes-sync" or ref.get("type") == "hermes-file" or "hermes-native" in tags:
@@ -91,6 +122,10 @@ def of(mem: Dict[str, Any]) -> Dict[str, Any]:
     """`provenance` of a memory as mem0 returns it ({memory, metadata, created_at…})."""
     meta = mem.get("metadata") if isinstance(mem.get("metadata"), dict) else {}
     rec = meta.get("provenance")
+    # a memory the server recorded as written by a client token carries no self-declared label, unless the person has
+    # since confirmed or corrected it (confirmed_at is written by the review routes, and stripped from client writes)
+    if str(meta.get("source_ui") or "").strip().lower().startswith(UNTRUSTED_UI_PREFIXES) and not meta.get("confirmed_at"):
+        rec = None
     if isinstance(rec, dict) and rec.get("kind") in KINDS:
         p = {k: v for k, v in rec.items() if v not in (None, "", [])}
         p["inferred"] = False

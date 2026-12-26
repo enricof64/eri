@@ -386,6 +386,21 @@ def set_assistant_name_internal(user_id: str, req: AssistantNameIn, act = Depend
     service credential, which is not an administrator and cannot pass the self-or-admin check on someone's behalf."""
     return _store_assistant_name(user_id, req.name, act)
 
+@router.get("/v1/internal/users/stamp")
+def users_stamp(act = Depends(require_service)):
+    """A fingerprint of what brain-assist caches from the registry (names, assistant names, activity), so it can notice a
+    change made through any route (admin edit included) within seconds instead of waiting out its cache."""
+    import hashlib
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id, display_name, assistant_name, active FROM brain_users ORDER BY user_id")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    h = hashlib.sha256(repr([tuple(r) for r in rows]).encode()).hexdigest()[:16]
+    return {"stamp": h}
+
 @router.get("/v1/users/{user_id}/audit")
 def user_audit(user_id: str, limit: int = 100, act = Depends(self_or_admin_dep())):
     """What others (administrators) did on this person's configuration. The

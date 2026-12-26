@@ -17,7 +17,9 @@
 //!   conflict name. Names are never rewritten otherwise;
 //! * a local file the server does not know after a `410`/epoch change/lost database is quarantined
 //!   (never uploaded as "new" without evidence, never deleted), so a deleted file is not resurrected;
-//! * a burst of deletions (more than `mass_pct`% and more than `mass_min` files) stops and asks;
+//! * a burst of deletions (more than `mass_pct`% and more than `mass_min` files) stops and asks, and so do many small ones over a day:
+//!   what this client already deleted in the last 24 hours (`recent_deletes`) counts with the round's (more than `window_min` files and
+//!   more than `mass_pct`% together);
 //! * a folder is deleted remotely only against the folder revision seen, and only when nothing the
 //!   client does not know about is inside.
 //!
@@ -114,6 +116,12 @@ pub struct PlanCfg {
     pub mass_pct: usize,
     /// The person confirmed the mass delete.
     pub confirm_mass: bool,
+    /// Files this client deleted (or asked the server to delete) in the last 24 hours without a person's confirmation: the engine fills it
+    /// from its own log. Together with the deletions of this round they are held to `mass_pct` and `window_min`, so a slow trickle of
+    /// deletions (or a small folder) is not waved through round by round.
+    pub recent_deletes: usize,
+    /// The cumulative guard's own floor: fewer deletions than this in the window never trip it.
+    pub window_min: usize,
     /// Content hashes the server says it deleted on purpose (its trash and replaced versions, `/reconcile`).
     /// A local file with these bytes is never uploaded as new: it is quarantined.
     pub tombstoned: std::collections::BTreeSet<Hash>,
@@ -142,6 +150,8 @@ impl Default for PlanCfg {
             mass_min: 50,
             mass_pct: 20,
             confirm_mass: false,
+            recent_deletes: 0,
+            window_min: 10,
             tombstoned: Default::default(),
             unknown_outcome: Default::default(),
             parked: Default::default(),
@@ -269,6 +279,8 @@ pub struct Plan {
     pub resync_done: bool,
     /// Operations left for the next round (they touch the same paths as one planned now).
     pub deferred: usize,
+    /// How many files each operation of `ops` deletes (0 for anything else): what the engine adds to its 24-hour log when the operation is done.
+    pub del_weights: Vec<usize>,
 }
 
 impl Plan {
@@ -2171,14 +2183,21 @@ impl<'a> P<'a> {
             }
         }
         let mut tripped = false;
-        if !self.cfg.confirm_mass
-            && dels > self.cfg.mass_min
-            && dels * 100 > total * self.cfg.mass_pct
-        {
+        let window = self.cfg.recent_deletes + dels;
+        let burst = dels > self.cfg.mass_min && dels * 100 > total * self.cfg.mass_pct;
+        let cumulative = dels > 0
+            && self.cfg.recent_deletes > 0
+            && window > self.cfg.window_min
+            && window * 100 > total * self.cfg.mass_pct;
+        if !self.cfg.confirm_mass && (burst || cumulative) {
             tripped = true;
-            self.out.guard = Some(format!(
-                "{dels} deletions of {total} files: confirm before they are applied"
-            ));
+            self.out.guard = Some(if burst {
+                format!("{dels} deletions of {total} files: confirm before they are applied")
+            } else {
+                format!(
+                    "{window} deletions of {total} files in the last 24 hours: confirm before more are applied"
+                )
+            });
             let left = &self.st.left;
             items.retain(|i| match &i.op {
                 Op::DeleteLocal { rid: Some(r), .. } => left.contains(r),
@@ -2229,6 +2248,18 @@ impl<'a> P<'a> {
         }
         let _ = tripped;
         kept.sort_by_key(|i| (i.phase, i.order));
+        let left = &self.st.left;
+        self.out.del_weights = kept
+            .iter()
+            .map(|i| match &i.op {
+                Op::DeleteLocal { rid: Some(r), .. } if left.contains(r) => 0,
+                Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => 1,
+                Op::DeleteRemote {
+                    is_dir: true, rid, ..
+                } => self.files_below(rid),
+                _ => 0,
+            })
+            .collect();
         self.out.ops = kept.into_iter().map(|i| i.op).collect();
         self.out.deferred = deferred;
         self.out
@@ -2590,6 +2621,58 @@ mod tests {
             remote.push(f);
         }
         (remote, base)
+    }
+
+    #[test]
+    fn deletions_add_up_over_a_day_even_when_each_round_is_small() {
+        let (remote, base) = left_world(30);
+        let s = st(&remote, &base);
+        // five of the thirty files were deleted here
+        let local: Vec<LocalEntry> = (5..30)
+            .map(|i| lf(&format!("f{i}"), b"x", i + 100))
+            .collect();
+        let dels = |p: &Plan| {
+            p.ops
+                .iter()
+                .filter(|o| matches!(o, Op::DeleteRemote { .. }))
+                .count()
+        };
+        // alone: below the burst floor, goes through, and each operation says how many files it deletes
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(p.guard.is_none() && dels(&p) == 5, "{:?}", p.guard);
+        assert_eq!(p.del_weights.iter().sum::<usize>(), 5);
+        assert_eq!(p.del_weights.len(), p.ops.len());
+        // with what was deleted earlier in the day: 7 + 5 of 30 files is 40%, over the window floor: it asks
+        let cfg = PlanCfg {
+            recent_deletes: 7,
+            ..PlanCfg::default()
+        };
+        let p = plan(&local, &s, &cfg);
+        assert!(
+            p.guard
+                .as_deref()
+                .is_some_and(|g| g.contains("last 24 hours")),
+            "{:?}",
+            p.guard
+        );
+        assert_eq!(dels(&p), 0);
+        // a few earlier deletions stay under the floor, and a confirmed batch is the person's
+        let few = PlanCfg {
+            recent_deletes: 2,
+            ..PlanCfg::default()
+        };
+        assert!(plan(&local, &s, &few).guard.is_none());
+        let confirmed = PlanCfg {
+            confirm_mass: true,
+            ..cfg.clone()
+        };
+        let p = plan(&local, &s, &confirmed);
+        assert!(p.guard.is_none() && dels(&p) == 5);
+        // no deletion this round: nothing to hold back, however much happened before
+        let all: Vec<LocalEntry> = (0..30)
+            .map(|i| lf(&format!("f{i}"), b"x", i + 100))
+            .collect();
+        assert!(plan(&all, &s, &cfg).guard.is_none());
     }
 
     #[test]

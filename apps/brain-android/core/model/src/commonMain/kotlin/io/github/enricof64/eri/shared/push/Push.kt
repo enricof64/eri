@@ -350,6 +350,12 @@ enum class PushSyncReason(val log: String) {
 object PushSyncPolicy {
     const val MAX_AGE_MS: Long = 7L * 24 * 60 * 60 * 1000
 
+    /**
+     * A message is acted on only if it arrived encrypted whenever the instance registered encryption keys: with keys
+     * on the server, clear text means it did not come from the server (or its encryption was bypassed).
+     */
+    fun acceptMessage(decrypted: Boolean, keysRegistered: Boolean): Boolean = decrypted || !keysRegistered
+
     fun reason(
         last: PushSyncRecord?,
         endpoint: String,

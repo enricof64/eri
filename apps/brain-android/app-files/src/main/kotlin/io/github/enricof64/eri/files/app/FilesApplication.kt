@@ -13,6 +13,7 @@ import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesConnectionTest
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.ShareUrl
+import io.github.enricof64.eri.files.FilesOwnerData
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSessionProvider
 import io.github.enricof64.eri.files.SessionExchange
@@ -35,11 +36,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import java.io.File
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.ProfileDefaults
 import io.github.enricof64.eri.store.SqlDb
@@ -131,10 +135,30 @@ class FilesContainer(private val context: Context) {
         )
     }
 
-    /** Forgets the profile on this phone (its token goes with it); the files on the server are not touched. */
+    /** Signs the profile out: the Files device token is revoked on the server (best effort), the token and the profile go, and so does what this phone kept of it. */
+    val accounts = AccountManager(profiles, repository::verify, revokeToken = { server, token -> repository.authApi().logout(server, token) })
+
+    /**
+     * Forgets the profile on this phone: the token is revoked on the server, then the profile's cached listings, pins, offline copies and
+     * queued uploads are deleted, and its background work cancelled. The files on the server are not touched.
+     */
     suspend fun signOut(id: String) {
         synchronized(sessions) { sessions.remove(id) }
-        profiles.remove(id)
+        synchronized(providers) { providers.remove(id) }
+        UploadWork.cancel(context, id)
+        accounts.logout(id) { withContext(Dispatchers.IO) { wipeLocal(it.id) } }
+    }
+
+    private fun wipeLocal(owner: String) {
+        val wiped = FilesOwnerData.wipe(db, owner)
+        val dir = File(context.cacheDir, "eri-files")
+        wiped.localCopies.forEach { File(dir, it).delete() }
+        wiped.uploadSources.forEach { incoming.discard(it) }
+        if (profiles.state.value.profiles.isEmpty()) {
+            // nobody is left: partial downloads and every shared-in copy go too
+            dir.deleteRecursively()
+            incoming.deleteAll()
+        }
     }
 
     /** The screens' environment for [profile]; null when its files server address cannot be worked out. */

@@ -123,6 +123,17 @@ object CarCall {
     /** Courtesy words that do not change the meaning («ok basta grazie», «va bene ciao ERI»). */
     private val FILLER = setOf("ok", "okay", "va", "bene", "grazie", "allora", "dai", "eri", "merci", "thanks", "thank", "you")
 
+    /** Kinds a spoken yes may approve in the car (SPEC §170.3); the server sends the same short list. */
+    private val VOICE_APPROVABLE_KINDS = setOf("graph_refresh")
+
+    /**
+     * May the car listen for a spoken yes on this approval card (SPEC §170.3)? Only a read-only kind the
+     * server marked approvable and gave a nonce for. Everything else (ops, credential, finance, mail, MCP,
+     * ...) is decided on the phone: the car says so and never listens.
+     */
+    fun spokenApprovalAllowed(kind: String, canApprove: Boolean, nonce: String?): Boolean =
+        canApprove && !nonce.isNullOrEmpty() && kind in VOICE_APPROVABLE_KINDS
+
     /**
      * Did the user say goodbye — and only that? «Basta», «ciao ERI», «ok
      * basta così grazie» end the call; «basta con le notizie, dimmi il meteo»

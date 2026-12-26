@@ -149,3 +149,32 @@ def test_a_voice_connection_speaks_under_the_persons_name(client, world, monkeyp
         ws.send_text(json.dumps({"type": "hello", "client": "chat", "tts": False}))
         assert json.loads(ws.receive_text())["type"] == "ready"
     assert seen == [("alice", "Nova")]
+
+
+def test_a_rename_made_elsewhere_shows_within_seconds_not_ten_minutes(client, world):
+    """An admin edit in eri-brain-api never passes through PUT /v1/me/assistant-name: the stamp probe catches it."""
+    import asyncio
+    stamp = {"v": "s1"}
+    world.routes["GET mem0/v1/internal/users/stamp"] = lambda req: httpx.Response(200, json={"stamp": stamp["v"]})
+    asyncio.run(brain.registry())
+    assert config.assistant_name("alice") == "Nova"
+    for u in USERS:
+        if u["user_id"] == "alice":
+            u["assistant_name"] = "Luna"
+    asyncio.run(brain.registry())                       # inside the probe interval: still the cached one
+    assert config.assistant_name("alice") == "Nova"
+    brain._REG["chk"] = 0.0
+    asyncio.run(brain.registry())                       # same stamp: no re-read
+    assert config.assistant_name("alice") == "Nova"
+    stamp["v"] = "s2"
+    brain._REG["chk"] = 0.0
+    asyncio.run(brain.registry())                       # stamp moved: re-read at once
+    assert config.assistant_name("alice") == "Luna"
+
+
+def test_a_missing_stamp_route_keeps_the_ttl_behaviour(client, world):
+    import asyncio
+    asyncio.run(brain.registry())
+    brain._REG["chk"] = 0.0
+    asyncio.run(brain.registry())
+    assert config.assistant_name("alice") == "Nova"

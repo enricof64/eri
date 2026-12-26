@@ -375,11 +375,9 @@ impl Store {
                 self.write_version(space, &dest, vdst)?;
             }
             crate::fault!(self, Rename);
-            let placed = if cur.is_some() {
-                std::fs::rename(staged, &dest)
-            } else {
-                fsops::rename_noreplace(staged, &dest)
-            };
+            // the destination is in the user's tree: its directories are entered one by one without following a link
+            let placed =
+                fsops::rename_beneath(None, staged, Some(&space.root), &dest, cur.is_none());
             if let Err(e) = placed {
                 return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
                     Error::NameExists
@@ -439,7 +437,7 @@ impl Store {
         crate::fault!(self, Intent);
         let steps = (|| -> Result<Meta> {
             crate::fault!(self, Rename);
-            if let Err(e) = std::fs::create_dir(&p) {
+            if let Err(e) = fsops::mkdir_beneath(&space.root, &p) {
                 if e.kind() == std::io::ErrorKind::AlreadyExists {
                     // somebody else's folder: nothing of ours happened, so there is nothing to decide
                     it.drop_row(&conn)?;
@@ -530,7 +528,7 @@ impl Store {
                 dst.parent().ok_or(Error::InvalidName)?,
             )?;
             crate::fault!(self, Rename);
-            fsops::rename_noreplace(&src, &dst)?;
+            fsops::rename_beneath(Some(&space.root), &src, None, &dst, true)?;
             crate::fault!(self, Renamed);
             crate::fault!(self, DirSync);
             fsops::fsync_dir(src.parent().ok_or(Error::InvalidName)?)?;
@@ -701,16 +699,16 @@ impl Store {
                 Plan::SameItem => {
                     crate::fault!(self, Rename);
                     // rename that only changes case or Unicode form: an explicit move of the same item
-                    std::fs::rename(&src, &dst)?;
+                    fsops::rename_beneath(Some(&space.root), &src, Some(&space.root), &dst, false)?;
                 }
                 Plan::Plain => {
                     crate::fault!(self, Rename);
-                    fsops::rename_noreplace(&src, &dst)?;
+                    fsops::rename_noreplace_beneath(&space.root, &src, &dst)?;
                 }
                 Plan::ReplaceFile(vdst) => {
                     self.write_version(space, &dst, vdst)?;
                     crate::fault!(self, Rename);
-                    std::fs::rename(&src, &dst)?;
+                    fsops::rename_beneath(Some(&space.root), &src, Some(&space.root), &dst, false)?;
                 }
                 Plan::ReplaceDir(tpath) => {
                     fsops::create_dir_all_durable(
@@ -718,9 +716,9 @@ impl Store {
                         tpath.parent().ok_or(Error::InvalidName)?,
                     )?;
                     crate::fault!(self, Rename);
-                    fsops::rename_noreplace(&dst, tpath)?;
+                    fsops::rename_beneath(Some(&space.root), &dst, None, tpath, true)?;
                     crate::fault!(self, MidMove);
-                    fsops::rename_noreplace(&src, &dst)?;
+                    fsops::rename_noreplace_beneath(&space.root, &src, &dst)?;
                 }
             }
             crate::fault!(self, Renamed);
@@ -793,7 +791,7 @@ impl Store {
         crate::fault!(self, Intent);
         let steps = (|| -> Result<Meta> {
             crate::fault!(self, Rename);
-            if let Err(e) = fsops::rename_noreplace(&src, &dst) {
+            if let Err(e) = fsops::rename_beneath(None, &src, Some(&space.root), &dst, true) {
                 return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
                     Error::NameExists
                 } else {
