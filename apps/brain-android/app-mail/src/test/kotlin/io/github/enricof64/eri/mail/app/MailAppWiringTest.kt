@@ -47,7 +47,10 @@ class MailAppWiringTest {
     @Test fun onlyTheLauncherActivityIsExportedAndItHasOnlyTheSignInRedirect() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS)
         val exported = (info.activities.orEmpty().toList() + info.services.orEmpty() + info.receivers.orEmpty() + info.providers.orEmpty()).filter { it.exported && !it.name.startsWith("androidx.") }
-        assertEquals(listOf("io.github.enricof64.eri.mail.app.MainActivity"), exported.map { it.name })
+        // the UnifiedPush library declares two exported components of its own (the distributor must reach them); the app adds none but the launcher
+        val library = exported.filter { it.name.startsWith("org.unifiedpush.android.connector.") }.map { it.name }.toSet()
+        assertEquals(setOf("org.unifiedpush.android.connector.internal.RaiseToForegroundService", "org.unifiedpush.android.connector.internal.MessagingReceiverImpl"), library)
+        assertEquals(listOf("io.github.enricof64.eri.mail.app.MainActivity"), exported.filter { it.name !in library }.map { it.name })
         val manifest = File("src/main/AndroidManifest.xml").readText()
         // MAIN/LAUNCHER, exactly ONE documented deep link: the sign-in redirect of «Accedi con <provider>» (SPEC §94.6) and the UnifiedPush service's filter (the distributor's PUSH_EVENT, nothing else; the service is not exported). The activity only
         // hands the URI to OidcRedirects; any other VIEW/data filter must fail this test.

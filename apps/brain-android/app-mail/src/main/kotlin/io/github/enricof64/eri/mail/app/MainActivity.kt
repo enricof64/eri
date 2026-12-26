@@ -3,13 +3,13 @@ package io.github.enricof64.eri.mail.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
@@ -25,12 +25,15 @@ class MainActivity : FragmentActivity() {
     private val container get() = (application as MailApplication).container
 
     /** Android 13+: the notification permission, asked only when the person switches the new-mail alert on. */
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        container.alerts.onPermissionResult(granted)
+    fun askNotificationPermission() {
+        // the classic request: this activity is a FragmentActivity pinned to an old fragment by BiometricPrompt, where the ActivityResult
+        // API is not safe (lint InvalidFragmentVersionForActivityResult)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
     }
 
-    fun askNotificationPermission() {
-        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFICATIONS) container.alerts.onPermissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
     override fun onStart() {
@@ -100,6 +103,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_DEMO = "demo"
+        private const val REQ_NOTIFICATIONS = 41
     }
 }
 
