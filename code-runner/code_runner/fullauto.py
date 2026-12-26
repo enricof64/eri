@@ -959,6 +959,11 @@ def _secret_read_risk(cmd: str, cwd: str = "") -> str:
     return ""
 
 
+def _protected_write_risk(cmd: str, cwd: str, real: Optional[Callable[[str], str]], protected: Sequence[str]) -> str:
+    from . import protectedwrite
+    return protectedwrite.exec_reason(cmd, cwd, real, protected)
+
+
 def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
                     resolve: Optional[Resolver] = None, session: str = "",
                     real: Optional[Callable[[str], str]] = None, cwd: str = "") -> Tuple[str, str]:
@@ -971,6 +976,9 @@ def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
     env = _Env(scratch_dir(session), real)
     why = host_exec_risk(cmd, 0, env)
     if not why:
+        pwhy = _protected_write_risk(cmd, cwd, real, protected)
+        if pwhy:
+            return asklist.HOST_PROTECTED_WRITE, f"a protected file: {pwhy}"
         cat, swhy = _state_class(cmd, env, 0, _norm(cwd) if cwd and cwd.startswith("/") else "/")
         if cat:
             return cat, swhy

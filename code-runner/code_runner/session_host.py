@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import allowlist, approval_policy, asklist, autorules, classic_params
 from . import engine as engines
-from . import fullauto, hostd, hostops, modes, readonly, workspace
+from . import fullauto, hostd, hostops, modes, protectedwrite, readonly, workspace
 from . import approvalguard
 from .session_common import (
     HOST_ENABLE_MAX_DENIALS,
@@ -511,6 +511,10 @@ class HostMixin:
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
             cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
             target = hostops._server_path(str(prev.get("target") or req.get("path") or ""))
+            pw = protectedwrite.write_reason(str(req.get("path") or ""), str(prev.get("target") or ""),
+                                             protected=self.s.protected_containers) or str(prev.get("protected") or "")
+            if pw and cat == asklist.HOST_WRITE:
+                cat, why = asklist.HOST_PROTECTED_WRITE, f"a protected file: {pw}"
             if cat == asklist.HOST_WRITE and autorules.host_own_write(target, self._own_paths(sess)):
                 cat = asklist.HOST_OWN          # a file of the session's own worktree (SPEC §855)
                 req["_own_root"] = self._own_root(sess, target)      # signed: the broker re-judges a member's write against it
@@ -561,7 +565,7 @@ class HostMixin:
         if why:
             reason = _clip(f"{reason} — {why}", hostops.REASON_CHARS + 120)
         key = None
-        if op == "write" and prev.get("target"):
+        if op == "write" and prev.get("target") and cat != asklist.HOST_PROTECTED_WRITE:
             req["_approved_target"] = prev["target"]
             # N writes in the same server folder: «approva per questa sessione» (SPEC §97.5)
             key = self._rule_key("host_write", reason, os.path.dirname(str(prev["target"])))
