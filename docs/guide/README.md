@@ -16,4 +16,5 @@ Short pages for people who use ERI. One task per page. Start here.
 | [ERI Mail](eri-mail.md) | read and organise your mail; the assistant as a secretary: [secretary](eri-mail-secretary.md) |
 | [Spaces and projects](spaces-and-projects.md) | share projects with other people |
 | [Connectors and models](connectors-and-models.md) | connect services and choose models |
+| [ERI Code](eri-code.md) | a coding agent: sessions, plan mode, approvals; the network: [ERI Code and the network](eri-code-network.md) |
 | [Modules](modules/README.md) | optional modules |
