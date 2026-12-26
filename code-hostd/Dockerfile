@@ -19,7 +19,7 @@ COPY code-runner/code_runner/__init__.py code-runner/code_runner/hostd.py code-r
      code-runner/code_runner/hostplatform.py code-runner/code_runner/readonly.py code-runner/code_runner/pyreadonly.py \
      code-runner/code_runner/fullauto.py code-runner/code_runner/asklist.py code-runner/code_runner/classic_params.py \
      code-runner/code_runner/autorules.py code-runner/code_runner/approval_policy.py code-runner/code_runner/allowlist.py \
-     code-runner/code_runner/hostfacts.py \
+     code-runner/code_runner/hostfacts.py code-runner/code_runner/protectedwrite.py \
      /app/code_runner/
 COPY eri-pi/core/policy/platforms.json /app/code_runner/platforms.json
 # read-only root in production: compile now, nothing is written at start

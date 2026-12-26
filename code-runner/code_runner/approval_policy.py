@@ -40,6 +40,7 @@ FLOOR: Dict[str, str] = {
     A.HOST_SERVICE: "ask", A.DEPENDENCY: "ask", A.HOST_DATA: "ask",              # production services and databases
     A.EXFIL_UNKNOWN: "ask", A.HOST_NET_WRITE: "ask",                              # data leaving, publishing
     A.HOST_PROTECTED_READ: "ask",                                                 # the secrets denylist
+    A.HOST_PROTECTED_WRITE: "ask",                                                # a write to keys, CLI settings, rc/cron/unit files, ERI control files, git hooks
 }
 # a floor for everyone who is NOT an administrator, on top of FLOOR: a command whose effect cannot be classified (an inline
 # interpreter, a script planted in /tmp) can do anything a floor category does, so it is never run without a tap for a member,
@@ -58,7 +59,7 @@ NEVER_ASK_IN_AUTO = frozenset({A.LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.
 # the server's own tools: less strict than the system default only for an administrator
 ADMIN_ONLY = frozenset({A.HOST_WRITE, A.HOST_EXEC, A.HOST_UNCHECKED, A.HOST_MOVE, A.HOST_OWN_REWRITE, A.HOST_FILE_WRITE,
                         A.HOST_DESTRUCTIVE, A.HOST_BOOT, A.HOST_SERVICE, A.HOST_DATA, A.HOST_NET_WRITE,
-                        A.HOST_PROTECTED_READ, A.DEPENDENCY})
+                        A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.DEPENDENCY})
 
 # a request cap per category (approvals asked per window), not one global brake: brain-assist reads `RATE` for the
 # category of the request. The default is the old global value; the person may only choose among these steps.
@@ -142,7 +143,7 @@ def validate(raw: Any) -> Dict[str, Dict[str, str]]:
 # data or publishing from the server, and destroying. A prompt-injected page must not be able to turn one tap at the start of a
 # session into a tap-free read, exfiltration or deletion. The rest of `host_*` (exec, write, move, service, data, boot, ...) keeps
 # the Full-auto opt-in. Data (shipped to the clients), not a branch in the code.
-FULL_AUTO_ADMIN_FLOOR = frozenset({A.HOST_PROTECTED_READ, A.HOST_NET_WRITE, A.HOST_DESTRUCTIVE})
+FULL_AUTO_ADMIN_FLOOR = frozenset({A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.HOST_BOOT, A.HOST_NET_WRITE, A.HOST_DESTRUCTIVE})
 
 
 def _exempt_from_floor(mode: str, category: str, admin: bool) -> bool:
