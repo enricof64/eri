@@ -10,6 +10,7 @@ const val REVOKE_TIMEOUT_MS = 4_000L
 
 /**
  * Signing out of a real profile (never the demo), in this order:
+ *  0. the host's [beforeSignOut] (push registration), time-bounded;
  *  1. the saved mail of the profile is deleted ([onSignedOut]);
  *  2. the server is asked to revoke THIS device's token (`POST /v1/auth/logout`), best effort and time-bounded: a server that does not
  *     answer, or an offline phone, never holds the sign-out back;
@@ -20,8 +21,17 @@ class MailSignOut(
     private val repository: BrainRepository,
     private val onSignedOut: (profileId: String) -> Unit,
     private val timeoutMs: Long = REVOKE_TIMEOUT_MS,
+    /** Runs first, while the token is still stored (the host forgets its push registration on the server); bounded by [timeoutMs]. */
+    private val beforeSignOut: suspend (profileId: String) -> Unit = {},
 ) {
     suspend fun run(profileId: String): Boolean {
+        try {
+            withTimeoutOrNull(timeoutMs) { beforeSignOut(profileId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the host's cleanup must never keep the person signed in
+        }
         onSignedOut(profileId)
         val store = repository.profiles
         val server = store.state.value.profiles.firstOrNull { it.id == profileId }?.serverUrl

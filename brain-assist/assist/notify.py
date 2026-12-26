@@ -508,7 +508,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     the category. With a single channel, if it fails the other is tried (fallback).
     `source`: who sends it (`job:briefing`, `push:<rotta>`, `delegate_task`...),
     written in the notification archive.
-    `app`: `brain` | `chat` | `notes` | `tasks`; None = inferred from the origin (`target_app`).
+    `app`: `brain` | `chat` | `notes` | `tasks` | `mail`; None = inferred from the origin (`target_app`).
     `space` (SPEC §54.6): `{id, name}` of the WORK space the notification
     belongs to — archived with it, carried by the push and its deep link,
     and never sent on WhatsApp (work stays off the personal channels).

@@ -389,3 +389,12 @@ def test_new_endpoint_without_keys_refused_when_device_was_encrypted(client, fak
                     json={"endpoint": "https://ntfy.example.com/upOther?up=1", "device_id": "d1",
                           "p256dh": k2, "auth": a2})
     assert r.status_code == 200 and r.json()["registration"]["encrypted"] is True
+
+
+def test_mail_is_a_push_app_of_its_own(client, fake):
+    """ERI Mail registers with `app = "mail"` (not a 422, not a silent Second Brain), and the aliases map to it."""
+    assert push.norm_app("mail", strict=True) == "mail" and push.norm_app("ERI-Mail") == "mail"
+    h = _tok(fake)
+    r = client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "mail"})
+    assert r.status_code == 200, r.text
+    assert client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "mails"}).status_code == 422
