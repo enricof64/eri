@@ -39,7 +39,7 @@ from .backend import TaskBackend
 
 # modules of this package that are not adapters (the guard test keeps it honest)
 _SKIP: FrozenSet[str] = frozenset({
-    "backend", "external", "ical", "internal_api", "migrate", "model", "nlparse",
+    "backend", "external", "ical", "internal_api", "migrate", "migrate_caldav", "model", "nlparse",
     "planner", "recur", "registry", "resolve", "routes", "service", "shared",
     "shopping", "tools", "vtodo",
 })

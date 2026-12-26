@@ -305,12 +305,16 @@ class CalDavBackend:
         href = f"{self.home_path}{slug}-{uuid.uuid4().hex[:8]}/"
         color_xml = (f"<ic:calendar-color>{color}</ic:calendar-color>"
                      if color and _COLOR_RE.match(color) else "")
-        body = ('<?xml version="1.0"?><d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" '
-                'xmlns:ic="http://apple.com/ns/ical/"><d:set><d:prop><d:resourcetype><d:collection/>'
-                f'<c:calendar/></d:resourcetype><d:displayname>{xml_escape(name)}</d:displayname>'
-                f'{color_xml}<c:supported-calendar-component-set><c:comp name="VTODO"/>'
-                '</c:supported-calendar-component-set></d:prop></d:set></d:mkcol>')
+        comps = '<c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>'
+        props = f"<d:displayname>{xml_escape(name)}</d:displayname>{color_xml}{comps}"
+        ns = 'xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:ic="http://apple.com/ns/ical/"'
+        body = (f'<?xml version="1.0"?><d:mkcol {ns}><d:set><d:prop><d:resourcetype><d:collection/>'
+                f'<c:calendar/></d:resourcetype>{props}</d:prop></d:set></d:mkcol>')
         r = await self._req("MKCOL", self._url(href), body=body)
+        if r.status_code in (403, 405, 501) and self.flavor == "generic":
+            # a server that makes calendars only with MKCALENDAR (RFC 4791), such as ERI's own PIM
+            mk = f'<?xml version="1.0"?><c:mkcalendar {ns}><d:set><d:prop>{props}</d:prop></d:set></c:mkcalendar>'
+            r = await self._req("MKCALENDAR", self._url(href), body=mk)
         if r.status_code not in (200, 201):
             raise ApiError(502, "tasks.provider_error", f"could not create the list (HTTP {r.status_code})")
         return await self._one_list(href)

@@ -43,12 +43,14 @@ class Cal:
 
 
 class FakeCalDav:
-    def __init__(self, users: Dict[str, str], host: str = "dav", *, plain: bool = False):
+    def __init__(self, users: Dict[str, str], host: str = "dav", *, plain: bool = False,
+                 mkcalendar_only: bool = False):
         """`plain=True`: a standard CalDAV server that is not Nextcloud (Radicale, Baikal): the calendars
         live under `/dav/calendars/<user>/`, no `oc:`/`nc:` properties, no sharing, no OCS."""
         self.users = users
         self.host = host
         self.plain = plain
+        self.mkcalendar_only = mkcalendar_only      # makes calendars with MKCALENDAR only (MKCOL: 403)
         self.root = "/dav/calendars/" if plain else ROOT
         self.cals: List[Cal] = []
         self.requests: List[Tuple[str, str]] = []
@@ -274,7 +276,9 @@ class FakeCalDav:
                           f"</cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status>"
                           f"</d:propstat></d:response>")
             return self._ms(inner)
-        if m == "MKCOL":
+        if m == "MKCOL" and self.mkcalendar_only:
+            return httpx.Response(403)
+        if m in ("MKCOL", "MKCALENDAR"):
             name = re.search(r"<d:displayname>(.*?)</d:displayname>", body, re.S)
             color = re.search(r"<ic:calendar-color>(.*?)</ic:calendar-color>", body)
             uri = path[len(home):].strip("/")
