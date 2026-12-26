@@ -337,6 +337,8 @@ class AssistLockActivity : ComponentActivity() {
                     // Anything else (and any doubt, failure or timeout) is the usual unlock prompt.
                     val route = LockedRouting.route(container.speakerVoice.lockedPolicy(), turn, ownerVoice, text)
                     if (route is LockedRoute.AskServer && askFromLockScreen(text, route.categories, turn.lang)) return@launch
+                    // A general question needs no proof of who is asking: the server answers it with no personal data at all.
+                    if (LockedRouting.canAskGeneral(turn, text) && askGeneralFromLockScreen(text, turn.lang)) return@launch
                     reply(KeyguardAssist.unlockPrompt(turn.lang, turn.why), turn.lang)
                     askUnlock(text)
                 }
@@ -362,6 +364,25 @@ class AssistLockActivity : ComponentActivity() {
         answeredHere = true
         reply(r.answer, lang)
         status = getString(io.github.enricof64.eri.R.string.lock_answered_here)
+        return true
+    }
+
+    /** True when the server answered a general question here. False = could not: the caller asks to unlock. */
+    private suspend fun askGeneralFromLockScreen(question: String, lang: String): Boolean {
+        busy = true
+        status = getString(io.github.enricof64.eri.R.string.lock_asking, container.profiles.assistantSentenceName())
+        val r = withTimeoutOrNull(25_000) {
+            runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, container.profiles.state.value.active?.id)?.lockedGeneral(question) } }
+                .onFailure { log("lock-screen general ask failed: ${it.message}") }.getOrNull() // i18n-ok: log line
+        }
+        if (r == null || r.needsUnlock || r.answer.isBlank()) {
+            log("lock-screen general ask: unlock needed (server replied=${r != null})") // i18n-ok: log line
+            status = ""
+            busy = false
+            return false
+        }
+        answeredHere = true
+        reply(r.answer, lang)
         return true
     }
 

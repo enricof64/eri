@@ -84,4 +84,14 @@ class LockedPolicyTest {
         assertFalse(LockedVoiceCheck.isOwner(0.56f, acceptAt = 0.60f))  // Strict raises it further
         assertFalse(LockedVoiceCheck.isOwner(null, acceptAt = 0.45f))
     }
+
+    @Test fun generalQuestionsMayAskTheServerWithoutVoiceProofButPersonalOnesAndOrdersNever() {
+        for (q in listOf("quanto è alta la Torre Eiffel", "chi ha vinto il Giro d'Italia nel 2020", "how far is the moon")) {
+            assertTrue(LockedRouting.canAskGeneral(KeyguardAssist.classify(q), q), q)
+        }
+        for (q in listOf("cosa ho in agenda domani", "leggi la mia ultima mail", "manda un messaggio a Carol", "che ore sono", "ciao",
+            "delete the file about my taxes", "accendi la luce di casa")) {
+            assertFalse(LockedRouting.canAskGeneral(KeyguardAssist.classify(q), q), q)
+        }
+    }
 }

@@ -59,6 +59,14 @@ object LockedRouting {
     }
 
     /**
+     * A GENERAL open question (no sign of personal data, not an order) may be asked on the lock screen without any voice proof:
+     * the server answers it with a fixed read-only tool set and a prompt that knows nothing about the owner
+     * (`/v1/app/locked-general`). Personal questions and orders never take this path.
+     */
+    fun canAskGeneral(turn: LockedTurn, question: String): Boolean =
+        turn is LockedTurn.NeedsUnlock && turn.isOpenQuestion && !turn.isPersonal && !looksLikeAction(question)
+
+    /**
      * A second, cheap barrier on the phone (the server's toolset is read only anyway): a question that
      * starts like an order to DO something (send, call, pay, delete, switch, open, buy) never leaves
      * the lock screen. Whole words, three languages; a question that merely contains such a word later
