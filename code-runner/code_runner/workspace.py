@@ -855,8 +855,16 @@ def _gitleaks_verdict(ws: Workspace, loc: List[str], uid: Any, gid: Any, env: Di
     if not exe:
         return "gitleaks: not installed here / non installato (privacy-guard still scans the push)"
     try:
+        # gitleaks starts its own `git`: hand it the same pinned location and disarmed drivers as the runner's calls
+        loc, extra = locate(ws)
+        genv = gitsafe.for_call(_env({**env, **extra}), ["git", *loc], ws.path)
+        for a in loc:
+            if a.startswith("--git-dir="):
+                genv["GIT_DIR"] = a[len("--git-dir="):]
+            elif a.startswith("--work-tree="):
+                genv["GIT_WORK_TREE"] = a[len("--work-tree="):]
         r = run([exe, "git", "--no-banner", "--redact", "--exit-code", "7", "--log-opts", "HEAD --not --remotes", ws.path],
-                cwd=ws.path, uid=uid, gid=gid, env=env, timeout=120, check=False)
+                cwd=ws.path, uid=uid, gid=gid, env=genv, timeout=120, check=False)
     except Exception as e:  # noqa: BLE001
         return f"gitleaks: could not run ({type(e).__name__})"
     if r.returncode == 0:
