@@ -262,6 +262,25 @@ impl Store {
     }
 
     /// The grants written directly on a folder.
+    /// Who can reach what sits in this folder BECAUSE OF folder grants: (member, role) over the folder and every folder above it. Two places
+    /// with the same set have the same audience for a file inside; a file moved between places with different sets changes who sees it.
+    pub fn audience_of(&self, item: i64) -> Result<std::collections::BTreeSet<(String, String)>> {
+        self.read(|c| {
+            let chain = chain_in(c, item)?;
+            let mut out = std::collections::BTreeSet::new();
+            let mut st = c.prepare_cached(
+                "SELECT f.member, CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END FROM folder_member f
+                 JOIN item i ON i.uid=f.item_uid AND i.space=f.space WHERE i.id=?1",
+            )?;
+            for id in chain {
+                for r in st.query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+                    out.insert(r?);
+                }
+            }
+            Ok(out)
+        })
+    }
+
     pub fn folder_members_on(&self, space: i64, uid: &[u8; 16]) -> Result<Vec<Member>> {
         self.read(|c| {
             let mut st = c.prepare_cached(

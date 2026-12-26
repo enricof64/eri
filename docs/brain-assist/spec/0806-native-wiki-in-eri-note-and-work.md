@@ -121,7 +121,7 @@ secrets: the assistant tools refuse to write text matching the secret patterns a
 | Work project wiki | the **work space** and its project | members of that project, same roles as Work (project scope, §62/§104) | by the Work role (read/write/admin) |
 
   A Work project wiki is **the same vault folder**, shown in two places: the Wiki section of ERI Note («Work» group) and the
-  project's tab in ERI Work. It reuses the **Work-space sharing**. It must **never** use the folder-sharing of PR #949 (that is a
+  project's tab in ERI Work. It reuses the **Work-space sharing**. It must **never** use the folder-sharing of old PR 949 (that is a
   file-sharing feature with its own grants; mixing the two would create two sources of truth for «who can read this»). The server
   checks the scope on every `/v1/wiki/*` route the way `/v1/notes/*` does (every statement names the owner or the space; another
   person's page id is a plain 404).
@@ -149,7 +149,7 @@ single page carries **`project: <brain_project_id>`** (front matter or `.wiki.ym
 confirmation, and it is a *membership of the view*, not a container: removing the link removes the page from that project's list,
 not from the archive.
 
-- **Chat project page (§809 and the redesign in PR #950):** a row **«Wiki · N»** next to «Memory» and «Artifacts», where N = pages the
+- **Chat project page (§809 and the redesign in old PR 950):** a row **«Wiki · N»** next to «Memory» and «Artifacts», where N = pages the
   person can read that link to this project; the row opens `/wiki` (or the app's Wiki section) **filtered by the project**. A chat
   project without a `brain_project_id` (a personal chat folder never promoted to a first-class project) shows the row only after the
   person links a wiki to it: the link creates the first-class project in the person's own space (the existing «promote» path of §126),

@@ -149,6 +149,14 @@ class SpeakerVoice(
         if (wasShared) onDeleted?.invoke()
     }
 
+    /** The server's profile was deleted elsewhere: drop this phone's copy and turn the feature off, without calling the server back. */
+    fun dropLocalCopy() {
+        store().delete()
+        _profile.value = null
+        setEnabled(false)
+        setShared(false)
+    }
+
     fun deleteLanguage(lang: String) {
         val p = _profile.value ?: return
         val q = p.withoutLanguage(lang)

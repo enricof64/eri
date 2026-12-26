@@ -27,8 +27,8 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import mail_agent_ledger as ledger
-from . import himalaya, job_models, notify, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
-from . import mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
+from . import himalaya, job_models, notify, mail_autoreply as ma, mail_bot_cap, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
+from . import injection, mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
 from .errors import ApiError
 from .mailclient.send import switch as send_switch
 from .speaker import speaker_name
@@ -196,17 +196,8 @@ def check_lists(doc: Dict[str, Any], profile: Dict[str, Any], sender: str) -> Tu
     return None, mail_rules.addr_matches(sender, L["trusted"])
 
 
-_URLS = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
-
-
 def spam_reason(doc: Dict[str, Any], headers: Dict[str, str], body: str) -> Optional[str]:
-    sp = doc["spam"]
-    m = re.search(r"-?\d+(?:\.\d+)?", headers.get("x-spam-score") or "")
-    if m and float(m.group(0)) > sp["header_score_max"]:
-        return "spam score above the threshold"
-    if len(_URLS.findall(body or "")) > sp["max_links"]:
-        return "too many links"
-    return None
+    return injection.spam_reason(doc["spam"], headers, body)
 
 
 def _save(path: str, state: Dict[str, Any]) -> None:
@@ -414,6 +405,7 @@ async def _file_injection(g, acc, env, msg, profile, dry, out, item, state, now,
         if not st["counts"]:
             st["since"] = now
         st["counts"]["prompt_injection"] = st["counts"].get("prompt_injection", 0) + 1
+        await injection.note_first_hit(state, g.get("owner"), f"profile {pid}", now, "mail-run")
     out["skipped"]["prompt_injection"] = out["skipped"].get("prompt_injection", 0) + 1
     return True
 
@@ -422,7 +414,7 @@ async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) ->
     """The fixed automatic reply of the report mailbox (see mail_abuse_autoreply). Off unless MAIL_ABUSE_AUTOREPLY is on."""
     if not aar.enabled():
         return
-    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),)
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + himalaya.autoreply_aliases()
     domains = tuple({a.rpartition("@")[2].lower() for a in own if "@" in a})
     ok, code = aar.decide(verdict, h, env.subject, sender, own, domains)
     if ok and send_switch.mode(acc) != send_switch.LIVE:
@@ -430,6 +422,10 @@ async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) ->
     item["autoreply"] = "would_send" if (ok and dry) else ("sent" if ok else "skipped:" + code)
     if not ok or dry:
         mp.audit("mail-run", "abuse_autoreply.skipped" if not ok else "abuse_autoreply.dry", profile=pid, verdict=verdict, code=code)
+        return
+    if not mail_bot_cap.allow("abuse"):
+        item["autoreply"] = "skipped:cap"
+        mp.audit("mail-run", "abuse_autoreply.skipped", profile=pid, verdict=verdict, code="daily_cap")
         return
     if not aar.reserve(sender):                       # no durable de-dup record: no reply (it could repeat after a restart)
         item["autoreply"] = "skipped:store"
@@ -442,8 +438,9 @@ async def _abuse_autoreply(acc, env, sender, h, verdict, dry, item, out, pid) ->
         except himalaya.SentButNotSaved:
             item["warning"] = "copy not saved in Sent"
         out["replied"] += 1
+        mail_bot_cap.record("abuse")
         mp.audit("mail-run", "abuse_autoreply.sent", profile=pid, verdict=verdict, sender_hash=aar.sender_key(sender)[:12])
-    except himalaya.MailError:
+    except Exception:  # noqa: BLE001 - MailError or a header ValueError: nothing more is sent for this mail
         item["autoreply"] = "failed"
         mp.audit("mail-run", "abuse_autoreply.failed", profile=pid, verdict=verdict)
 
@@ -478,7 +475,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
     except himalaya.MailError as e:
         out.update(status="error", detail=f"could not read the mailbox: {e}")
         return
-    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + tuple(p["address"] for p in doc["profiles"].values() if p["address"]) + g["never"]
+    own = tuple(himalaya.own_addresses()) + (acc.email.lower(),) + himalaya.autoreply_aliases() + tuple(p["address"] for p in doc["profiles"].values() if p["address"]) + g["never"]
     now = time.time()
     this_run = 0
     for env in reversed(envs):
@@ -486,142 +483,152 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
         if key_q in seen:
             continue
         try:
-            msg = await himalaya.read_message(acc.name, env.id)
-        except himalaya.MailError:
-            out["skipped"]["unreadable"] = out["skipped"].get("unreadable", 0) + 1
-            continue
-        h = msg.headers
-        key = acc.name + "|" + ma._key(h, env)
-        if key in seen:
-            seen[key_q] = {"ts": now, "a": "alias"}
-            continue
-        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "profile"}
-        out["items"].append(item)
-
-        def mark(action: str) -> None:
-            seen[key] = {"ts": now, "a": action}
-            seen[key_q] = {"ts": now, "a": "alias"}
-            item["action"] = action
-
-        if baseline:
-            mark("baseline")
-            continue
-        st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
-                                                 authserv=g["authserv"])
-        if st is not None:                      # an owner's mail: intake decides, no profile and no secretary reply
-            if st == "handled":
-                mark("intake")
-            elif st == "discard":
-                mark("skip")
-                item["reason"] = why_i
-                _discard(state, dry, None, why_i, env, now, out)
-            else:
-                item["action"] = "deferred"
-                item["reason"] = why_i
-                out["skipped"][why_i] = out["skipped"].get(why_i, 0) + 1
-            continue
-        sender = ma._reply_target(h, env)
-        profile = route(plist, h)
-        if profile is None:
-            mark("skip")
-            item["reason"] = "profile ambiguous"
-            _discard(state, dry, None, "profile ambiguous", env, now, out)
-            continue
-        item["profile"] = profile["id"]
-        pid = profile["id"]
-        intake_p = ri.is_intake(profile)
-        why = (mail_rules.automated_reason(h, own) or mail_rules.auth_reason(h, g["require_auth"], g["authserv"])
-               or (None if intake_p else spam_reason(doc, h, msg.body)))
-        trusted = False
-        if not why:
-            why, trusted = check_lists(doc, profile, sender)
-        th = pid + "|" + ma._thread(h, env)
-        lim = profile["limits"]
-        recent = [t for t in senders.get(pid + "|" + sender, []) if now - t < 86400]
-        if not why and now - threads.get(th, 0) < lim["cooldown_h"] * 3600:
-            why = "thread already answered recently"
-        if not why and len(recent) >= lim["per_sender_day"]:
-            why = "too many replies to this sender today"
-        if why:
-            mark("skip")
-            item["reason"] = why
-            _discard(state, dry, profile, why, env, now, out)
-            continue
-        all_sent = [t for v in state["sent"].values() for t in v]
-        pend = this_run if dry else 0
-        if (_sent_in(state, pid, 86400, now) + pend >= lim["per_day"] or len([t for t in all_sent if now - t < 86400]) + pend >= g["max_per_day"]
-                or _sent_in(state, pid, 3600, now) + pend >= lim["per_hour"]
-                or len([t for t in all_sent if now - t < 3600]) + pend >= g["max_per_hour"] or this_run >= g["max_per_run"]):
-            item["action"] = "deferred"                     # not marked: looked at again on the next run
-            out["skipped"]["rate limit"] = out["skipped"].get("rate limit", 0) + 1
-            continue
-        if ri.is_intake(profile):
-            await _intake_one(g, doc, acc, profile, env, msg, sender, dry, out, item, state, now, mark, backend, sinks, pid, h)
-            _save(sp, state)
-            continue
-        if not trusted and await _file_injection(g, acc, env, msg, profile, dry, out, item, state, now, mark):
-            _save(sp, state)
-            continue
-        outcomes = await att.process(g["owner"], acc, env.id, msg.attachments, sender, trusted, source, scanner) if msg.attachments else []
-        v, guard = await compose(profile, g, acc.email, msg, env, outcomes, backend)
-        item.update(kind=v["kind"], tools_denied=guard.denied, tools_used=list(guard.used), trusted=trusted,
-                    summary=pa.sanitise(v.get("summary") or "", 300))
-        if v["kind"] == "spam" and doc["spam"]["llm_verdict"] and not v["unsure"]:
-            mark("skip")
-            item["reason"] = "spam (model)"
-            _discard(state, dry, profile, "spam (model)", env, now, out)
-            continue
-        acts = pa.plan(profile, v)
-        subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
-        subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
-        send_it = reply_allowed(profile, v, acts)
-        reply = ma.sign(v["reply"], g["owner_name"], speaker_name(g["owner"])) if send_it else ""
-        ctx = pa.Context(profile=profile, verdict=v, actions=acts, sender=sender, sender_name=env.from_name, subject=env.subject,
-                         account=acc, message_id=env.id, outcomes=outcomes, trusted=trusted, owner=g["owner"], dry=dry,
-                         reply_sent=False, draft_id="", headers=h)
-        item.update(actions=acts, reply_mode=profile["reply_mode"], would_reply_to=sender if send_it else "")
-        if dry:
-            item["reply"] = reply
-            this_run += 1 if send_it else 0
-            await pa.execute(ctx, sinks, item)
-            continue
-        mark("handled")
-        if send_it and profile["reply_mode"] == "auto":
             try:
-                m = himalaya.build_message(acc, [sender], subj, reply, in_reply_to=h.get("message-id", "")[:300],
-                                           references=h.get("references", "")[:600], auto_reply=True)
+                msg = await himalaya.read_message(acc.name, env.id)
+            except himalaya.MailError:
+                out["skipped"]["unreadable"] = out["skipped"].get("unreadable", 0) + 1
+                continue
+            h = msg.headers
+            key = acc.name + "|" + ma._key(h, env)
+            if key in seen:
+                seen[key_q] = {"ts": now, "a": "alias"}
+                continue
+            item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "profile"}
+            out["items"].append(item)
+
+            def mark(action: str) -> None:
+                seen[key] = {"ts": now, "a": action}
+                seen[key_q] = {"ts": now, "a": "alias"}
+                item["action"] = action
+
+            if baseline:
+                mark("baseline")
+                continue
+            st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
+                                                     authserv=g["authserv"])
+            if st is not None:                      # an owner's mail: intake decides, no profile and no secretary reply
+                if st == "handled":
+                    mark("intake")
+                elif st == "discard":
+                    mark("skip")
+                    item["reason"] = why_i
+                    _discard(state, dry, None, why_i, env, now, out)
+                else:
+                    item["action"] = "deferred"
+                    item["reason"] = why_i
+                    out["skipped"][why_i] = out["skipped"].get(why_i, 0) + 1
+                continue
+            sender = ma._reply_target(h, env)
+            profile = route(plist, h)
+            if profile is None:
+                mark("skip")
+                item["reason"] = "profile ambiguous"
+                _discard(state, dry, None, "profile ambiguous", env, now, out)
+                continue
+            item["profile"] = profile["id"]
+            pid = profile["id"]
+            intake_p = ri.is_intake(profile)
+            why = (mail_rules.automated_reason(h, own) or mail_rules.auth_reason(h, g["require_auth"], g["authserv"])
+                   or (None if intake_p else spam_reason(doc, h, msg.body)))
+            trusted = False
+            if not why:
+                why, trusted = check_lists(doc, profile, sender)
+            th = pid + "|" + ma._thread(h, env)
+            lim = profile["limits"]
+            recent = [t for t in senders.get(pid + "|" + sender, []) if now - t < 86400]
+            if not why and now - threads.get(th, 0) < lim["cooldown_h"] * 3600:
+                why = "thread already answered recently"
+            if not why and len(recent) >= lim["per_sender_day"]:
+                why = "too many replies to this sender today"
+            if why:
+                mark("skip")
+                item["reason"] = why
+                _discard(state, dry, profile, why, env, now, out)
+                continue
+            all_sent = [t for v in state["sent"].values() for t in v]
+            pend = this_run if dry else 0
+            if (_sent_in(state, pid, 86400, now) + pend >= lim["per_day"] or len([t for t in all_sent if now - t < 86400]) + pend >= g["max_per_day"]
+                    or _sent_in(state, pid, 3600, now) + pend >= lim["per_hour"]
+                    or len([t for t in all_sent if now - t < 3600]) + pend >= g["max_per_hour"] or this_run >= g["max_per_run"]):
+                item["action"] = "deferred"                     # not marked: looked at again on the next run
+                out["skipped"]["rate limit"] = out["skipped"].get("rate limit", 0) + 1
+                continue
+            if ri.is_intake(profile):
+                await _intake_one(g, doc, acc, profile, env, msg, sender, dry, out, item, state, now, mark, backend, sinks, pid, h)
+                _save(sp, state)
+                continue
+            if not trusted and await _file_injection(g, acc, env, msg, profile, dry, out, item, state, now, mark):
+                _save(sp, state)
+                continue
+            outcomes = await att.process(g["owner"], acc, env.id, msg.attachments, sender, trusted, source, scanner) if msg.attachments else []
+            v, guard = await compose(profile, g, acc.email, msg, env, outcomes, backend)
+            item.update(kind=v["kind"], tools_denied=guard.denied, tools_used=list(guard.used), trusted=trusted,
+                        summary=pa.sanitise(v.get("summary") or "", 300))
+            if v["kind"] == "spam" and doc["spam"]["llm_verdict"] and not v["unsure"]:
+                mark("skip")
+                item["reason"] = "spam (model)"
+                _discard(state, dry, profile, "spam (model)", env, now, out)
+                continue
+            acts = pa.plan(profile, v)
+            subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
+            subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
+            send_it = reply_allowed(profile, v, acts)
+            reply = ma.sign(v["reply"], g["owner_name"], speaker_name(g["owner"])) if send_it else ""
+            ctx = pa.Context(profile=profile, verdict=v, actions=acts, sender=sender, sender_name=env.from_name, subject=env.subject,
+                             account=acc, message_id=env.id, outcomes=outcomes, trusted=trusted, owner=g["owner"], dry=dry,
+                             reply_sent=False, draft_id="", headers=h)
+            item.update(actions=acts, reply_mode=profile["reply_mode"], would_reply_to=sender if send_it else "")
+            if dry:
+                item["reply"] = reply
+                this_run += 1 if send_it else 0
+                await pa.execute(ctx, sinks, item)
+                continue
+            if send_it and profile["reply_mode"] == "auto" and not mail_bot_cap.allow("profile", now):
+                item["action"] = "deferred"                     # the shared daily ceiling: not marked, looked at again later
+                out["skipped"]["daily ceiling"] = out["skipped"].get("daily ceiling", 0) + 1
+                continue
+            mark("handled")
+            if send_it and profile["reply_mode"] == "auto":
                 try:
-                    await himalaya.send_raw(acc, m, autoreply_job=True)
-                except himalaya.SentButNotSaved:
-                    item["warning"] = "copy not saved in Sent"
-                ctx.reply_sent = True
-                item["replied"], item["reply_text"] = True, reply
-                out["replied"] += 1
-                state["sent"].setdefault(pid, []).append(now)
+                    m = himalaya.build_message(acc, [sender], subj, reply, in_reply_to=h.get("message-id", "")[:300],
+                                               references=h.get("references", "")[:600], auto_reply=True,
+                                               from_addr=himalaya.pick_from(acc, h))
+                    try:
+                        await himalaya.send_raw(acc, m, autoreply_job=True)
+                    except himalaya.SentButNotSaved:
+                        item["warning"] = "copy not saved in Sent"
+                    ctx.reply_sent = True
+                    item["replied"], item["reply_text"] = True, reply
+                    out["replied"] += 1
+                    mail_bot_cap.record("profile", now)
+                    state["sent"].setdefault(pid, []).append(now)
+                    threads[th] = now
+                    senders.setdefault(pid + "|" + sender, []).append(now)
+                    mp.audit("mail-run", "reply.sent", profile=pid, kind=v["kind"], dom=env.from_addr.rpartition("@")[2])
+                except Exception as e:  # noqa: BLE001 - MailError, or a ValueError from a sender-written header: audit and go on
+                    item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]
+                    mp.audit("mail-run", "reply.failed", profile=pid, error_class=type(e).__name__)
+                this_run += 1
+            elif send_it and profile["reply_mode"] == "draft":
+                did = "d" + uuid.uuid4().hex[:12]
+                state["drafts"][did] = {"ts": now, "profile": pid, "account": acc.name, "to": sender,
+                                        "to_domain": sender.rpartition("@")[2], "subject": subj, "reply": reply,
+                                        "in_reply_to": h.get("message-id", "")[:300], "references": h.get("references", "")[:600]}
+                ctx.draft_id = did
+                item["drafted"], item["reply_text"] = did, reply
+                out["drafted"] += 1
                 threads[th] = now
-                senders.setdefault(pid + "|" + sender, []).append(now)
-                mp.audit("mail-run", "reply.sent", profile=pid, kind=v["kind"], dom=env.from_addr.rpartition("@")[2])
-            except himalaya.MailError as e:
-                item["error"] = str(e)[:120]
-                mp.audit("mail-run", "reply.failed", profile=pid)
-            this_run += 1
-        elif send_it and profile["reply_mode"] == "draft":
-            did = "d" + uuid.uuid4().hex[:12]
-            state["drafts"][did] = {"ts": now, "profile": pid, "account": acc.name, "to": sender,
-                                    "to_domain": sender.rpartition("@")[2], "subject": subj, "reply": reply,
-                                    "in_reply_to": h.get("message-id", "")[:300], "references": h.get("references", "")[:600]}
-            ctx.draft_id = did
-            item["drafted"], item["reply_text"] = did, reply
-            out["drafted"] += 1
-            threads[th] = now
-            mp.audit("mail-run", "draft.created", profile=pid, kind=v["kind"], draft=did)
-        _save(sp, state)                                 # after EVERY handled mail: a crash never repeats a reply
-        await pa.execute(ctx, sinks, item)
-        for pend in item.get("pending_archive") or []:
-            state.setdefault("pending_archive", {})["a" + uuid.uuid4().hex[:12]] = dict(pend, ts=now)
-        _save(sp, state)
-        if item.get("notified"):
-            out["notified"] += 1
+                mp.audit("mail-run", "draft.created", profile=pid, kind=v["kind"], draft=did)
+            _save(sp, state)                                 # after EVERY handled mail: a crash never repeats a reply
+            await pa.execute(ctx, sinks, item)
+            for pend in item.get("pending_archive") or []:
+                state.setdefault("pending_archive", {})["a" + uuid.uuid4().hex[:12]] = dict(pend, ts=now)
+            _save(sp, state)
+            if item.get("notified"):
+                out["notified"] += 1
+        except Exception as e:  # noqa: BLE001 - ONE bad mail must never block the mailbox: skip it for good, audit the class, go on
+            ma._poison(g, out, seen, key_q, now, e)
+            continue
     if not dry:
         await _digest(g, state, now, sp)
         _save(sp, state)

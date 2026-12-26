@@ -653,3 +653,105 @@ fn a_session_is_delegated_completely_or_not_at_all() {
         );
     }
 }
+
+#[test]
+fn a_delegated_move_never_crosses_a_nobrain_boundary_or_into_another_audience() {
+    let s = start(&["personal-alice"], &ALL);
+    let sp = "personal-alice";
+    for d in ["Open", "Open2", "Private", "Shared"] {
+        assert_eq!(
+            ops(&s, &s.full, sp, json!({"op": "mkdir", "path": d}))["ok"],
+            true
+        );
+    }
+    assert_eq!(
+        put(&s, &s.full, sp, "Private/.nobrain", b"", true).status,
+        200
+    );
+    put(&s, &s.full, sp, "Open/a.txt", b"a", true);
+    put(&s, &s.full, sp, "Private/x.txt", b"x", true);
+    // Shared is a folder somebody else can see
+    let space = s.store.space(sp).unwrap();
+    let shared = s
+        .store
+        .lookup(space.id, &["Shared".to_owned()])
+        .unwrap()
+        .unwrap();
+    s.store
+        .set_folder_member(
+            space.id,
+            "alice",
+            &shared.uid,
+            "bob",
+            eri_files_core::members::Role::Read,
+            "alice",
+        )
+        .unwrap();
+    let mv = |from: &str, to: &str| {
+        ops(
+            &s,
+            &s.filer,
+            sp,
+            json!({"op": "move", "from": from, "to": to}),
+        )
+    };
+    // into a `.nobrain` folder, out of one, into a folder with another audience: refused
+    for (from, to) in [
+        ("Open/a.txt", "Private/a.txt"),
+        ("Private/x.txt", "Open/x.txt"),
+        ("Open/a.txt", "Shared/a.txt"),
+        ("Private/.nobrain", "Open/.nobrain"),
+    ] {
+        let r = mv(from, to);
+        assert_eq!(r["status"], 403, "{from} -> {to}: {r}");
+    }
+    // the same file is not touched, and a move that stays inside its boundary is fine
+    assert!(
+        s.store
+            .lookup(space.id, &["Open".to_owned(), "a.txt".to_owned()])
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(mv("Open/a.txt", "Open2/a.txt")["ok"], true);
+    assert_eq!(
+        ops(
+            &s,
+            &s.filer,
+            sp,
+            json!({"op": "mkdir", "path": "Private/sub"})
+        )["ok"],
+        true
+    );
+    assert_eq!(mv("Private/x.txt", "Private/sub/x.txt")["ok"], true);
+    // and the person herself is not held to it
+    let r = ops(
+        &s,
+        &s.full,
+        sp,
+        json!({"op": "move", "from": "Open2/a.txt", "to": "Private/a.txt"}),
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    // the item answer says what the place's policy is NOW, inherited
+    let get = |p: &[&str]| {
+        let m = s
+            .store
+            .lookup(
+                space.id,
+                &p.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>(),
+            )
+            .unwrap()
+            .unwrap();
+        j(&call(
+            &s,
+            &s.full,
+            "GET",
+            &format!("/v1/files/{sp}/items/{}", m.uid_string()),
+            b"",
+            &[],
+        ))
+    };
+    assert_eq!(get(&["Private", "sub", "x.txt"])["nobrain"], true);
+    assert_eq!(get(&["Private", "a.txt"])["nobrain"], true);
+    put(&s, &s.full, sp, "Open/b.txt", b"b", true);
+    assert_eq!(get(&["Open", "b.txt"])["nobrain"], false);
+}

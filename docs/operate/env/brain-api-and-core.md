@@ -84,6 +84,7 @@ the two idle switches are also read by every service that looks a token up (`eri
 | `ERI_TOKEN_FIRST_USE_NOTIFY` | `all` | One push to the token's owner the first time it is used ("token X connected", never its content). `agents` skips the phone apps' own `app-*` tokens; `off` sends nothing. Never sent for `internal-*` or system-created tokens. |
 | `ERI_TOKEN_REAUTH` | `log` | Minting a token wider than a person's default (today: scope `all`) needs a fresh, person-only authentication. `log` only writes a warning when it is missing, `enforce` answers 403 `token.reauth_required`, `off` does not check. Move to `enforce` once your identity proxy forwards the authentication time (below). |
 | `ERI_TOKEN_REAUTH_WINDOW_S` | `300` | How recent the authentication must be (30 to 86400 seconds). It is read from the header `X-Forwarded-Auth-Time` (epoch seconds), which the identity proxy must set on an OIDC session; a missing, stale or future value counts as not fresh. The admin secret (`X-Admin-Token`) counts as fresh (break-glass) only while `ERI_REQUIRE_2FA` is `off`. |
+| `ERI_TRUST_AUTH_TIME_HEADER` | off | `1` makes `eri-brain-api` believe `X-Forwarded-Auth-Time` (and with it `X-Forwarded-Amr`) for the re-authentication and second-factor checks. Off by default: a client can send that header itself unless the edge strips it, so it is ignored and those checks count the authentication as unknown. Turn it on only when your identity proxy sets both headers from the verified token **and** removes any value sent by the client. |
 | `BRAIN_ADMIN_TOKEN_ALLOW_PUBLIC` | `0` | The admin secret is refused (403) when the request comes from a public address: the TCP peer or any hop in `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`. Private, loopback, link-local, unique-local and 100.64.0.0/10 sources pass; so does a caller whose address is unknown. `1` lifts the refusal (not recommended on a public host). Each use is logged as one INFO line per minute: path and source class, never the secret. |
 | `ERI_REQUIRE_2FA` | unset | `off`, `admins` or `all`. When set it pins the second-factor policy and wins over the value stored by the administrator (`docs/operate/second-factor.md`). Unset: the stored policy (default `off`). It also decides that the admin secret no longer counts as a fresh strong authentication. |
 | `ERI_2FA_ENFORCE` | unset | `0` forces the second-factor policy off whatever is stored or pinned: the break-glass switch (restart `eri-brain-api` and `brain-assist`). |
@@ -183,7 +184,7 @@ those, keeps working.
 
 ## Repository graph tooling
 
-The scripts at the repository root (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`) rebuild the code knowledge
+The scripts in `scripts/graphify/` (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`, `graphify-refresh-queue.sh`) rebuild the code knowledge
 graphs for the coding MCP at night, inside a container, with a budgeted model. They run on the host, not in the compose stack.
 
 | Variable | Default | What it does |

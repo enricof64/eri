@@ -187,6 +187,21 @@ impl Engine {
         pc.stamp = cx.env.stamp();
         pc.unknown_outcome = unknown_outcome;
         pc.parked = self.st.parked.keys().cloned().collect();
+        // what this client already deleted without a confirmation in the last 24 hours counts toward the mass-delete guard
+        let now = cx.env.now_secs();
+        if let Some(now) = now {
+            let since = now - 86_400;
+            pc.recent_deletes = self
+                .st
+                .deleted_log
+                .iter()
+                .filter(|(t, _)| *t >= since)
+                .map(|(_, n)| *n as usize)
+                .sum();
+            if self.st.deleted_log.iter().any(|(t, _)| *t < since) {
+                self.commit(cx.store, vec![Delta::DelLogPrune(since)])?;
+            }
+        }
         // bytes the folder has that this client never synced: has the server deleted them on purpose?
         {
             let known: std::collections::BTreeSet<_> = self
@@ -256,10 +271,14 @@ impl Engine {
             .filter(|q| q.why != crate::plan::WHY_RELEASED)
             .count();
         // 4. execute
-        for op in &p.ops {
+        let mut deleted_now = 0_usize;
+        for (idx, op) in p.ops.iter().enumerate() {
             cp!(cx, "before_op");
             match self.exec(op, &mut cx)? {
-                Out::Done => rep.done += 1,
+                Out::Done => {
+                    rep.done += 1;
+                    deleted_now += p.del_weights.get(idx).copied().unwrap_or(0);
+                }
                 Out::Replan => {
                     rep.replanned += 1;
                     if self.cfg.debug {
@@ -273,6 +292,19 @@ impl Engine {
                 }
                 Out::Full => rep.disk_full = true,
             }
+        }
+        // deletions a person confirmed (`confirm_mass`) are theirs: only the unconfirmed ones are logged for the 24-hour window
+        if deleted_now > 0
+            && !pc.confirm_mass
+            && let Some(now) = now
+        {
+            self.commit(
+                cx.store,
+                vec![Delta::DelLog(
+                    now,
+                    u32::try_from(deleted_now).unwrap_or(u32::MAX),
+                )],
+            )?;
         }
         if p.resync_done && !rep.net_error && rep.replanned == 0 && !rep.disk_full {
             self.commit(cx.store, vec![Delta::SetResync(None)])?;

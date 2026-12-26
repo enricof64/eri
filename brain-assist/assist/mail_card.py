@@ -880,20 +880,21 @@ REWRITE_SYSTEM = (
     'JSON object {"subject": "...", "body": "..."} and nothing else.')
 
 
-def _parse_rewrite(text: str) -> Tuple[str, str]:
+def _parse_rewrite(text: str, person: Optional[str] = None) -> Tuple[str, str]:
+    from .speaker import speaker_name
     m = re.search(r"\{.*\}", text or "", re.S)
     try:
         d = json.loads(m.group(0)) if m else {}
     except ValueError:
         d = {}
     if not isinstance(d, dict) or set(d) - {"subject", "body"} or not isinstance(d.get("body"), str):
-        raise ApiError(502, "mail.rewrite", "ERI could not rewrite it: try again")
+        raise ApiError(502, "mail.rewrite", f"{speaker_name(person)} could not rewrite it: try again")
     subject = d.get("subject") if isinstance(d.get("subject"), str) else ""
     if _CTRL.search(subject or ""):
         subject = re.sub(r"[\r\n\x00]+", " ", subject)
     body = d["body"].replace("\r\n", "\n").replace("\x00", "").strip()
     if not body or len(body) > MAX_BODY or len(subject) > MAX_SUBJECT:
-        raise ApiError(502, "mail.rewrite", "ERI could not rewrite it: try again")
+        raise ApiError(502, "mail.rewrite", f"{speaker_name(person)} could not rewrite it: try again")
     return subject.strip(), body
 
 
@@ -918,6 +919,7 @@ async def rewrite(person: str, card_id: str, instruction: str, fields: Dict[str,
                               {"role": "user", "content": f"Instruction: {ins}\n\n{data}"}],
                              None, model, 2500, 90)
     except ApiError:
-        raise ApiError(503, "mail.rewrite", "ERI is not available right now: try again")
-    new_subject, new_body = _parse_rewrite((res.get("message") or {}).get("content") or "")
+        from .speaker import speaker_name
+        raise ApiError(503, "mail.rewrite", f"{speaker_name(person)} is not available right now: try again")
+    new_subject, new_body = _parse_rewrite((res.get("message") or {}).get("content") or "", person)
     return {"subject": new_subject or subject, "body": new_body}

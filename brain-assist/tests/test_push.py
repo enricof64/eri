@@ -245,6 +245,31 @@ def test_send_encrypted_when_keys_present(client, fake):
     assert body["type"] == "test"
 
 
+def test_keys_but_no_crypto_fails_instead_of_sending_in_clear(client, fake, monkeypatch):
+    # keys of the right shape (65 and 16 bytes); they are never used because encryption is unavailable
+    p256dh = base64.urlsafe_b64encode(b"\x04" + bytes(64)).decode().rstrip("=")
+    auth = base64.urlsafe_b64encode(bytes(16)).decode().rstrip("=")
+    h = _tok(fake)
+    seen = _ntfy(fake)
+    client.post("/v1/app/push/register", headers=h,
+                json={"endpoint": EP, "device_id": "d1", "p256dh": p256dh, "auth": auth})
+    monkeypatch.setattr(push, "_crypto_available", lambda: False)
+    res = client.post("/v1/app/push/test", headers=h).json()
+    assert res["sent"] == 0 and res["failed"] == 1
+    assert "encryption unavailable" in res["results"][0]["error"]
+    assert seen == []   # nothing reached ntfy
+
+
+def test_no_keys_still_sends_in_clear(client, fake, monkeypatch):
+    h = _tok(fake)
+    seen = _ntfy(fake)
+    client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "d1"})
+    monkeypatch.setattr(push, "_crypto_available", lambda: False)
+    res = client.post("/v1/app/push/test", headers=h).json()
+    assert res["sent"] == 1 and res["results"][0]["encrypted"] is False
+    assert len(seen) == 1
+
+
 # ── registrazioni stantie (token revocato) e ri-registrazione ──────────────
 
 def _revoke(fake, tok):

@@ -354,9 +354,17 @@ def filtra(txs: Iterable[Tx], ambito: str = "tutti", conto: str = "") -> List[Tx
     return out
 
 
+REVIEW_SKIP = ("da_rivedere", "escluso")               # the tipos `plan.income_review_read.review_txs` gives a credit it does not count; absent unless that runs
+
+
 def totals(txs: Iterable[Tx]) -> Dict[str, float]:
     tot = {"entrate": 0.0, "uscite": 0.0, "investito": 0.0, "trasferimenti": 0.0}
     for t in txs:
+        if t.tipo in REVIEW_SKIP:                      # a credit waiting for review, or one the person said is not income: in no total (income review)
+            continue
+        if t.tipo == "rimborso":                       # a refund nets against spending
+            tot["uscite"] -= t.amount
+            continue
         if t.tipo == "trasferimento":
             tot["trasferimenti"] += t.amount
         elif t.tipo == "investimento":
@@ -365,6 +373,7 @@ def totals(txs: Iterable[Tx]) -> Dict[str, float]:
             tot["entrate"] += t.amount
         else:
             tot["uscite"] += -t.amount
+    tot["uscite"] = max(0.0, tot["uscite"])
     return tot
 
 

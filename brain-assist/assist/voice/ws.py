@@ -706,6 +706,7 @@ class Conn:
         answer (`meta.voice`). Best effort: never touches the turn."""
         try:
             extra = getattr(run, "voice", None) or {}
+            voice_metrics.persist_speaker(getattr(res, "conversation_id", None), run.turn_id, extra.get("speaker"))
             shadow = extra.pop("shadow_obj", None)      # once: a resumed turn comes back here
             if shadow is not None:
                 extra["shadow"] = shadow.finish(run.user_text, extra.get("t0")) or None
@@ -1176,6 +1177,9 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         agent = _turn_agent(msg)
         thinking, reasoning_level = _turn_thinking(msg)
         shadow, conn.shadow = conn.shadow, None
+        # the phone's speaker check on this turn (absent on older clients = unknown)
+        speaker = str(msg.get("speaker") or "").strip().lower()
+        speaker = speaker if speaker in ("user", "other") else "unknown"
 
         async def _voice(run: turns.TurnRun):
             if stopping is not None:
@@ -1207,6 +1211,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             run.user_text = text
             await run.emit({"type": "transcript", "turn_id": turn_id, "text": text, "final": True})
             await _voice_extras(conn, run, text, bytes(audio), shadow, t0)
+            run.voice["speaker"] = speaker
             if not text.strip() and img is None and not files:
                 await run.emit({"type": "done", "turn_id": turn_id, "expect_followup": False,
                                 "timings": {"stt": stt_ms, "total": stt_ms}, "empty": True})

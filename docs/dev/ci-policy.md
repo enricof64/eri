@@ -191,6 +191,8 @@ published them (full run), otherwise rebuilt.
 
 ## Concurrency
 
+**Publish (main, tags) is one concurrency group per commit** (`publish-<ref>-<sha>`, `cancel-in-progress: false`). With a group per ref GitHub keeps only one *pending* run and cancels the older pending one when a newer push arrives: 54 of the last 100 main Publish runs ended `cancelled` that way and their commits got no `sha-<main>` image tag. Also, an unrelated red job (tests, lint) no longer skips the images of a main push (tags still need green gates and tests). Every main push re-tags the unchanged services to `sha-<main>` (`scripts/image-for-commit.sh --retag`); see docs/operate/upgrade.md.
+
 All PR workflows use `cancel-in-progress: true` (group per PR number), which is
 what keeps the full-on-every-push policy cheap: a push, a rebase or
 `ready_for_review` cancels the run still in progress for the previous head. Release,

@@ -524,7 +524,7 @@ After p2.6 the chip was still missing on the owner's Fold. Samsung's dialer show
 
 ### 189.29 No platform refusal crashes the app; first-launch onboarding (2026-11-09, branch `fix/phone-security-audit`)
 
-p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPhoneAccount` threw a SecurityException because READ_PHONE_NUMBERS was missing, and the exception escaped the reload coroutine. #186 declared READ_PHONE_NUMBERS and requested it at runtime. This audit makes the whole class of bug harmless:
+p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPhoneAccount` threw a SecurityException because READ_PHONE_NUMBERS was missing, and the exception escaped the reload coroutine. old PR 186 declared READ_PHONE_NUMBERS and requested it at runtime. This audit makes the whole class of bug harmless:
 
 - **One guard for platform reads** (`Safety.orElse`): a SecurityException or any RuntimeException becomes a fallback value and a log line. It covers the SIM list (`sims()`), the contacts and the call log (`PhoneProvider.contacts/recents`), and WhatsApp's contact row. The other platform reads were already inside `runCatching`: RoleGate, Blocker, CallWatch, the Telecom handles, WifiCallingGuard, ContactsWriter, the SafeCallScreen labels.
 - **Calls:** `PhoneCalls.execute` turns any RuntimeException into «Impossibile avviare la chiamata»; it never crashes.

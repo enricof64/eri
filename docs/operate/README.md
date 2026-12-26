@@ -17,6 +17,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-profiles.md](mail-profiles.md) | Several assistant addresses, each with a profile: prompt, read-only tools, reply mode, trusted/blocked lists, triage actions, project scope. |
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
+| [mail-secretary-switch-on.md](mail-secretary-switch-on.md) | Checklist to hand an assistant mailbox to the stranger-facing secretary: server header check, aliases, per-call dry run, ceilings, baseline, 14-day watch, rollback. |
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
 | [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
@@ -35,7 +36,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [google-drive.md](google-drive.md) | Letting ERI read a person's Google Drive folders (read only) through «Connect Google»: the Google Cloud steps (Drive API, `drive.readonly`), restricted-scope notes, what the person does. |
 | [apns-setup.md](apns-setup.md) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. |
 | [notifications.md](notifications.md) | Which app shows which notification, what the lock screen shows, the three switches and how to roll each back, what to check on a phone. |
-| [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. |
+| [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `scripts/graphify/`): the one local configuration file, what to put in it, how the drift check works. |
 | [publish-eri-cli.md](publish-eri-cli.md) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. |
 | [voices.md](voices.md) | How ERI speaks, giving it a voice of your own (reference audio, cloning profiles), and building and shipping the voice-cue pack («Good morning.», «One moment.») to the phones in any language; what the design cannot do yet. |
 | [image-generation.md](image-generation.md) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. |

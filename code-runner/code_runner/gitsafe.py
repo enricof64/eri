@@ -33,10 +33,11 @@ could rename its driver between the config read and the git call (a narrow
 race, possible only for the calls made during a turn: the diff asked by the
 UI, the loop guard's fingerprint; the end-of-turn commit runs after the
 sandbox container has exited);
-submodules recursed into by `status --ignore-submodules=none` read their own
+submodules are never recursed into (runner calls pass `--ignore-submodules=all`, plus the
+submodule.*/diff.ignoreSubmodules entries of HARDENING), because they read their own
 config, which is not scanned here; transport settings (`url.*.insteadOf`,
-proxies, `core.sshCommand`, credential helpers) are checked only on push, by
-`push_config_problems`.
+proxies, `core.sshCommand`, credential helpers) are checked before every network
+verb (push, fetch, ls-remote), by `push_config_problems`.
 """
 from __future__ import annotations
 
@@ -67,6 +68,15 @@ HARDENING = (
     ("core.alternateRefsCommand", "true"),
     ("core.editor", "true"),
     ("sequence.editor", "true"),
+    # credentials and prompts: never a helper/askpass program named by a repo config
+    ("credential.helper", ""),
+    ("core.askpass", ""),
+    # submodules are never recursed into by the runner (their own config is not scanned)
+    ("submodule.recurse", "false"),
+    ("diff.ignoreSubmodules", "all"),
+    ("status.submoduleSummary", "false"),
+    ("fetch.recurseSubmodules", "false"),
+    ("push.recurseSubmodules", "no"),
     ("protocol.ext.allow", "never"),
 )
 
@@ -164,13 +174,15 @@ def for_call(env: Mapping[str, str], argv: Sequence[str], cwd: Optional[str] = N
     problem = argv_layout_problem(argv, cwd)
     if problem:
         raise UnsafeGitLayout(problem)
-    return _append(harden(env), driver_overrides(argv, env, cwd))
+    pins = [("core.worktree", a[len("--work-tree="):]) for a in _location(argv) if a.startswith("--work-tree=")]
+    return _append(harden(env), pins + driver_overrides(argv, env, cwd))
 
 
 # Repository config keys that could send a push (and its auth header)
 # elsewhere, or run a program during it. Lower-case, as `git config -l` prints.
 _PUSH_DENY_PREFIXES = ("url.", "credential.", "core.sshcommand", "core.gitproxy",
-                       "core.askpass", "http.", "https.", "protocol.", "ssh.", "gpg.")
+                       "core.askpass", "http.", "https.", "protocol.", "ssh.", "gpg.",
+                       "core.worktree", "extensions.", "include.", "includeif.")
 _REMOTE_DENY_SUBKEYS = ("proxy", "receivepack", "uploadpack", "vcs", "proxyauthmethod")
 
 
@@ -240,6 +252,45 @@ def _admin_problem(admin: str, repo_git: Optional[str] = None) -> Optional[str]:
         if os.path.islink(p):
             return f"{name} of the worktree admin dir is a symlink"
     return None
+
+
+def new_git_problem(path: str) -> Optional[str]:
+    """Why the `.git` of a `new` workspace (a plain directory the sandbox can
+    write) must not be trusted as a standalone repository (None = ok). It has
+    to be a real directory without the entries that make git read ANOTHER
+    repository or tree: `commondir`, `gitdir`, `worktrees/`, `objects/info/
+    alternates`, and without symlinks in its top levels."""
+    g = os.path.join(path, ".git")
+    if os.path.islink(g) or not os.path.isdir(g):
+        return ".git is not a plain directory"
+    for name in ("commondir", "gitdir", "worktrees", os.path.join("objects", "info", "alternates")):
+        if os.path.lexists(os.path.join(g, name)):
+            return f".git/{name} is not allowed in a standalone repository"
+    try:
+        for top in (g, os.path.join(g, "objects"), os.path.join(g, "refs"), os.path.join(g, "info")):
+            if not os.path.isdir(top):
+                continue
+            with os.scandir(top) as it:
+                for e in it:
+                    if e.is_symlink():
+                        return f"{os.path.relpath(e.path, path)} is a symlink"
+        for dirpath, dirnames, filenames in os.walk(os.path.join(g, "refs")):
+            for n in dirnames + filenames:
+                if os.path.islink(os.path.join(dirpath, n)):
+                    return "a ref is a symlink"
+    except OSError as e:
+        return f".git cannot be read ({e.__class__.__name__})"
+    return None
+
+
+def new_location(path: str) -> Tuple[List[str], Dict[str, str]]:
+    """git options that name a `new` workspace from the runner's own record of
+    its path: explicit --git-dir/--work-tree (which win over `core.worktree`
+    in the sandbox-writable config) after `new_git_problem` found nothing."""
+    bad = new_git_problem(path)
+    if bad:
+        raise UnsafeGitLayout(bad)
+    return ([f"--git-dir={os.path.join(path, '.git')}", f"--work-tree={path}"], {})
 
 
 def _inside(child: str, root: str) -> bool:

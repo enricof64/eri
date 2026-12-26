@@ -101,7 +101,7 @@ private fun Body(
             if (profile == null) {
                 Hint(stringResource(R.string.wakename_intro, name))
             } else if (!custom.isCurrent(profile)) {
-                Hint(stringResource(R.string.wakename_stale, VoicePacks.WAKE_WORD.label))
+                Hint(stringResource(R.string.wakename_rerecord, name, VoicePacks.WAKE_WORD.label))
             } else {
                 Hint(stringResource(R.string.wakename_active, inUse))
             }

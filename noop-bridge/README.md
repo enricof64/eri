@@ -16,7 +16,7 @@ NOOP (Android) ──PUSH_PROTOCOL 1.0, HTTPS/LAN──▶ noop_sync (one per us
 
 * **The phone side already exists, in the official app.** Since v11.0 NOOP Android has
   *Settings → Advanced → Self-hosted push* (experimental, off by default,
-  upstream PR #1631): it sends new data after every sync with the
+  upstream old PR 1631): it sends new data after every sync with the
   wristband, with cursors, idempotency, retry and a "last push" status. The format
   is documented in
   [`docs/PUSH_PROTOCOL.md`](https://github.com/ryanbr/noop/blob/main/docs/PUSH_PROTOCOL.md).

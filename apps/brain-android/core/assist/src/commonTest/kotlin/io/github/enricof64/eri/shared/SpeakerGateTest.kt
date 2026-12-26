@@ -155,3 +155,19 @@ class SpeakerGateTest {
         assertTrue(g.logLine().startsWith("voce:"))
     }
 }
+
+class SpeakerGateTurnVerdictTest {
+    @Test fun turnVerdictFollowsTheCountedFrames() {
+        val g = gate()
+        assertEquals(SpeakerVerdict.UNKNOWN, g.turnVerdict())
+        g.feed(OWNER, 20)
+        g.frameIsUser(true, true)
+        assertEquals(SpeakerVerdict.USER, g.turnVerdict())
+        g.beginTurn()
+        assertEquals(SpeakerVerdict.UNKNOWN, g.turnVerdict())
+        g.reset()
+        g.feed(OTHER, 20)
+        repeat(12) { g.frameIsUser(true, true) }
+        assertEquals(SpeakerVerdict.OTHER, g.turnVerdict())
+    }
+}

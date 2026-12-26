@@ -18,7 +18,7 @@ from typing import Callable, Dict, List, Optional
 
 from .model import Connection, Health, StoredAccount, with_fingerprints
 from . import budget
-from .providers import (BankFeedProvider, BudgetExceeded, ConnectionPolicy, ConsentExpired, ProviderError, RateLimited)
+from .providers import (BankFeedProvider, BudgetExceeded, ConnectionPolicy, ConsentExpired, ProviderError, RateLimited, error_code)
 from .rawcrypto import RawLedgerUnavailable
 from .store import NativeStore, StoreError
 
@@ -111,7 +111,14 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                     if have_ref:
                         await ledger.save_account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF, have_ref)
                 wants_raw = raw_planned if dry_run else (raw is not None and raw.capable(provider))
-                plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used)
+                pages = 1
+                if getattr(provider, "supports_resume", False):
+                    cur = await budget.load_cursor(ledger, conn.id, a.source_uid)
+                    if cur is not None:                              # resuming: more pages are known to be left, so everything the allowance has goes to them
+                        pages = budget.MAX_PLANNED_PAGES
+                    elif policy.page_days and not (await store.freshness([a.id])):     # the first fetch of this account: a long window, several pages
+                        pages = budget.estimate_pages(today - timedelta(days=policy.first_days), today, policy.page_days)
+                plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used, pages=pages)
                 if not plan:
                     rep.deferred.append(f"{label} / {a.name}: endpoint_not_allowed")
                     deferred += 1
@@ -177,6 +184,16 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                         rep.raw_doubtful += res.counts["doubtful"]
                     except Exception as e:  # noqa: BLE001
                         rep.errors.append(_raw_error(e))
+                if guarded and getattr(provider, "partial", False):
+                    # the calls ran out after some pages: what arrived is stored, the continuation key is kept, and tomorrow's run resumes there. Not a
+                    # complete run: no freshness mark, no run count, no balance call.
+                    rep.inserted += new
+                    rep.skipped += dup
+                    rep.deferred.append(f"{label} / {a.name}: partial_first_sync")
+                    deferred += 1
+                    if provider.partial_code in ("blocked", "ledger_unavailable", "rate_limited"):
+                        break                                          # the whole connection is stopped, not only this account
+                    continue
                 rep.accounts += 1
                 rep.inserted += new
                 rep.skipped += dup
@@ -211,7 +228,7 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
             await store.save_health(Health(a.id, None, None, conn.consent_expires_at, "expired", conn.last_error))
         rep.expired.append(label)
     except ProviderError as e:
-        conn.state, conn.last_error = "error", str(e)[:200]
+        conn.state, conn.last_error = "error", error_code(e)             # a code, never the provider's own text
         for a in mine:
             await store.save_health(Health(a.id, None, conn.last_ok_at, conn.consent_expires_at, "error", conn.last_error))
         rep.errors.append(f"{label}: {conn.last_error}")
@@ -232,7 +249,7 @@ async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedPro
         try:
             provider = provider_for(conn.provider)
         except ProviderError as e:
-            rep.errors.append(f"{conn.provider}: {e}")
+            rep.errors.append(f"{conn.provider}: {e}")           # a registry message of ours (names an env var at most), not a bank answer
             continue
         policy = None
         used = provider
@@ -251,6 +268,20 @@ async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedPro
         finally:
             await provider.aclose()
     return rep
+
+
+def _words(note: str) -> str:
+    """The attention card's detail from a stored note: a code becomes plain words; an old free-text note is not echoed."""
+    n = (note or "").strip()
+    if not n:
+        return "the last sync failed"
+    if n.startswith("provider_error"):
+        return "the bank did not answer properly" + (f" (code {n.partition(':')[2]})" if ":" in n else "")
+    if n == "provider_unconfigured":
+        return "this bank provider is not set up on this server"
+    if n == "rate_limited":
+        return "the bank asked ERI to slow down"
+    return "the last sync failed"
 
 
 async def health_cards(store: NativeStore, person: str, today: date, now: Optional[datetime] = None):
@@ -279,7 +310,7 @@ async def health_cards(store: NativeStore, person: str, today: date, now: Option
                                        account_id=a.id))
         elif h.state == "error":
             cards.append(AttentionCard(kind="frozen_account", severity="warn", title=label,
-                                       detail=h.note or "the last sync failed", account_id=a.id, since=h.last_data_at))
+                                       detail=_words(h.note), account_id=a.id, since=h.last_data_at))
     return cards
 
 

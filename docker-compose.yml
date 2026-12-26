@@ -980,6 +980,9 @@ services:
       # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
       # the DNS rebinding guard of nginx.conf (#380).
       DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+      # Peer addresses (regex) allowed on the internal port 8770, i.e. the sign-in proxies. Empty = any
+      # container on the network (legacy); set it to the range of a dedicated network, docs/deploy/reverse-proxy.md.
+      DASHBOARD_LOGIN_PEERS: ${DASHBOARD_LOGIN_PEERS:-}
       # The publish spec of port 8769 (informational): the container logs a warning at start when it is
       # open beyond loopback, because that port has no login: whoever reaches it acts as the primary person (SPEC §788, §321).
       ERI_PUBLISHED: ${SB_DASHBOARD_PORT:-127.0.0.1:8769}

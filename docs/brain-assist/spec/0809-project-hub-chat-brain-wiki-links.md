@@ -41,7 +41,7 @@ or «Wiki» row; (d) there is no common **link format** for «open this project 
 | Page | Rows it gets | Source |
 |---|---|---|
 | Brain: project view (dashboard and app) | **Chat · N** (opens the project's chats), Wiki · N, plus today's memories/documents/tasks | N from the chats section of the hub for the caller |
-| Chat: project page (the redesign in PR #950: tabs Context/Instructions, rows Memory and Artifacts) | **Brain** (opens the Brain view of the project), **Wiki · N** | `brain_project_id` |
+| Chat: project page (the redesign in old PR 950: tabs Context/Instructions, rows Memory and Artifacts) | **Brain** (opens the Brain view of the project), **Wiki · N** | `brain_project_id` |
 | Work: project page | **Brain** (memories, documents, tasks), **Wiki · N** (the Wiki tab of §806.4a, same row), Chat already exists as a tab | hub |
 
 The count N always comes from the **caller's** view: it is computed server-side by the same routes that list the items (never a cached global
@@ -53,7 +53,7 @@ shows the row with «0» only if the kind is enabled; otherwise the row is hidde
 - **Chats:** the existing visibility (`scope="all"`, shared + the caller's own private ones; a private chat is never listed to others, §54). The Brain-side row
   calls `GET /v1/app/spaces/{sid}/projects/{pid}/hub?sections=chats` (or the same `_chats` function) **as the caller**; mem0-api never reads chats itself.
 - **Wiki:** page visibility = home rule (§806.4c) AND project visibility; the link never grants access.
-- **Shared folders (PR #949):** the chats of a project attached to a shared folder show **only what the person may see**: the chat list is still filtered by chat
+- **Shared folders (PR old PR 949):** the chats of a project attached to a shared folder show **only what the person may see**: the chat list is still filtered by chat
   visibility; folder membership is **not** an alternative path to chats. A folder share can make a project's *files* visible; it does not make its chats or
   wiki pages visible unless the person is also a member of the project/space. The two permission systems are not merged: a row appears only when the
   person passes the check of the system that owns the item.
@@ -73,11 +73,11 @@ One link grammar, three transports; every transport carries the same payload `(p
 Rules: the receiving app **re-checks the permission** (a link is never an authorisation); if the app that owns the target is not installed, the row opens the
 web page (the web URL is always the fallback); links carry ids, not names; `project_id` is validated against `pr_[0-9A-HJKMNP-TV-Z]{26}` before use.
 
-### 809.6 How this combines with #950 and #949
+### 809.6 How this combines with old PR 950 and old PR 949
 
 - **#950** (the redesigned ERI Chat project page): the new rows are the same list-row component as «Memory» and «Artifacts»; the PR for this section **waits for
-  #950 to merge** and adds its rows in that structure, so it neither conflicts with nor re-implements the page. Nothing here changes #950's data.
-- **#949** (shared folders): see §809.4; the folder-sharing grants are never used to answer a chat or wiki permission question. If #949 later adds «chats of a
+  old PR 950 to merge** and adds its rows in that structure, so it neither conflicts with nor re-implements the page. Nothing here changes old PR 950's data.
+- **#949** (shared folders): see §809.4; the folder-sharing grants are never used to answer a chat or wiki permission question. If old PR 949 later adds «chats of a
   shared folder», that listing must call the same visibility function, not a new one.
 
 ### 809.7 Phases (each ONE feature = ONE PR, in order)
@@ -86,7 +86,7 @@ web page (the web URL is always the fallback); links carry ids, not names; `proj
 |---|---|---|
 | P1 | `GET /v1/projects/resolve` + lazy `brain_project_id` creation + tests (isolation: another person's project is a plain 404) | mem0-api + brain-assist |
 | P2 | Brain-side project view: **Chat · N** row (dashboard Second Brain first), via the hub `chats` section | dashboard |
-| P3 | Chat project page: **Brain** and **Wiki · N** rows (after #950 merges) | dashboard + apps |
+| P3 | Chat project page: **Brain** and **Wiki · N** rows (after old PR 950 merges) | dashboard + apps |
 | P4 | Work project page: **Brain** row and the Wiki tab (needs wiki W9, §806.11) | dashboard |
 | P5 | Deep-link grammar: web routes first, then `brain://project`/`eri-chat://project`, then Universal/App Links | web, Android, iOS, desktop |
 | P6 | Brain app (Android/iOS) project card with the Chat row | apps |
@@ -95,5 +95,5 @@ web page (the web URL is always the fallback); links carry ids, not names; `proj
 
 ### 809.8 Tests and what is verified
 
-Verified by reading the code named in §809.1. Not verified: the exact shape of the Brain app's project card (not read), and whether PR #950's final structure
+Verified by reading the code named in §809.1. Not verified: the exact shape of the Brain app's project card (not read), and whether old PR 950's final structure
 keeps the rows named here; P3 starts by reading it.

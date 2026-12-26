@@ -200,7 +200,7 @@ async def _misplaced(port: FilesPort, ctx: Context, space: D.SpaceCtx, store: Ca
             full = await port.item(space.name, e.uid) or {}
         except FilesError:
             continue
-        item = SRC.item_from_files({**full, "id": e.uid, "name": e.name, "parent": e.parent}, space.name, full.get("doc") or {}, source="audit")
+        item = SRC.item_from_files({**full, "id": e.uid, "name": e.name, "parent": e.parent}, space.name, full.get("doc") or {}, source="audit", nobrain=full.get("nobrain") is True)
         if SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type):       # a holiday photo is never «misplaced»: only documents, receipts, scans
             continue
         scored, conflict = D.score(item, space, folders, habits=ctx.habits, samples=ctx.samples)

@@ -219,3 +219,44 @@ def test_session_start_fails_closed(env, monkeypatch):
     with pytest.raises(RuntimeError, match="egress gateway regime"):
         asyncio.run(m._prepare_start(sess))
     assert sess.error_code == "sandbox.network"
+
+
+# ── the run's gateway token: peer binding and a shorter lifetime ─────────────
+
+def _token_maker(**kw):
+    from code_runner.session_run import RunMixin
+
+    class Fake(RunMixin):
+        def __init__(self, s):
+            self.s = s
+    return Fake(gw_settings(**kw))
+
+
+def test_run_token_is_unbound_and_as_long_as_the_run_by_default(env):
+    tok = _token_maker()._gateway_token("s1", 1000, False)
+    c = gateway.verify_token(GW_KEY, tok)
+    assert c["sid"] == "s1" and "bind" not in c and 900 < c["exp"] - int(__import__("time").time()) <= 1000
+
+
+def test_run_token_bound_and_shorter(env):
+    import time
+    tok = _token_maker(gateway_bind_peer=True, gateway_token_ttl_s=300)._gateway_token("s1", 1000, False)
+    c = gateway.verify_token(GW_KEY, tok)
+    assert c["bind"] == 1 and c["exp"] - int(time.time()) <= 300
+    # never longer than the run
+    tok = _token_maker(gateway_token_ttl_s=5000)._gateway_token("s1", 1000, False)
+    assert gateway.verify_token(GW_KEY, tok)["exp"] - int(time.time()) <= 1000
+
+
+def test_run_token_none_for_children_or_without_the_regime(env):
+    assert _token_maker()._gateway_token("s1", 1000, True) == ""
+    assert _token_maker(gateway=False)._gateway_token("s1", 1000, False) == ""
+
+
+def test_bind_and_ttl_settings_from_env(env, monkeypatch):
+    monkeypatch.setenv("CODE_GATEWAY_BIND_PEER", "1")
+    monkeypatch.setenv("CODE_GATEWAY_TOKEN_TTL_S", "600")
+    config.reset()
+    s = config.settings()
+    assert s.gateway_bind_peer is True and s.gateway_token_ttl_s == 600
+    config.reset()

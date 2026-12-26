@@ -86,8 +86,8 @@ async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Opt
             except FilesError as err:
                 res.errors.append(f"{space}:{err.code}")
                 continue
-            item = SRC.item_from_files({**e, **{k: v for k, v in full.items() if k in ("hash", "mime", "size")}}, space, full.get("doc") or {},
-                                      source="chat_export" if ADP.is_chat_export(store, ctx.person, str(e.get("id") or "")) else "inbox")
+            item = SRC.item_from_files({**e, **{k: v for k, v in full.items() if k in ("hash", "mime", "size", "nobrain")}}, space, full.get("doc") or {},
+                                      nobrain=full.get("nobrain") is True, source="chat_export" if ADP.is_chat_export(store, ctx.person, str(e.get("id") or "")) else "inbox")
             if SRC.skip_reason(item.name, mime=item.mime, doc_type=item.doc_type):            # the pipeline's doc_type may now say «photo»
                 res.skipped["photo"] = res.skipped.get("photo", 0) + 1
                 continue

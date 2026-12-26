@@ -47,6 +47,12 @@ Limits to know first: a session past its end date (`consent_expires_at`) is repo
 
 ## Phase 4: parallel run (at least 2 sync cycles and a month end)
 Give ERI a share: on a normal bank set `external_reserved_per_day` to the workflow's measured use (ERI gets `max_calls_per_day - reserved`, raw ledger and pending included only if they fit); on a one-fetch bank keep ERI at 0.
+
+Tool: `python -m finance_agent.native.policy` (host, same environment as `adopt`; no bank call, only the local store).
+1. `list --person P`: per connection the id (opaque), institution label, account count, state, consent end date, `max_calls_per_day`, `external_reserved_per_day`, `one_fetch_per_day`, `external_consumer`, ERI's allowance per account and today's calls (max and total). No account numbers or names.
+2. `set --person P --connection ID --max-calls N --reserved M [--one-fetch|--no-one-fetch]`: a dry run that prints the policy and ERI's allowance before and after. Rules: `0 <= M <= N <= 8`; a one-fetch bank takes `N <= 1`; a connection of another person is refused like an unknown one. Add `--apply` to write: one `finance.audit` row (who, old -> new, no secret); the same values again write nothing. Example for a pilot that shares the session: `--max-calls 2 --reserved 1` gives ERI 1 call per account and day.
+3. `reset --person P --connection ID [--apply]`: back to the adoption defaults (reserved = max, ERI allowance 0).
+
 Compare daily with the parity report (read only). Check: no 429 in the call ledger, no `deferred: blocked`, zero missing/extra, tolerated differences signed. Rollback: set the allowance back to 0.
 
 ## Phase 5: cutover of the pilot account

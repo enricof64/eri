@@ -80,8 +80,10 @@ person's settings on the server, never code. Module `brain-assist/assist/news/`;
   headings, one bullet per item with summary and every source link).
 - Spoken script (hook for a future audio bulletin, `edition.spoken_script`, off by default): a second
   call turns the written edition into a ~90-second TG-style text (no markdown, no URLs), stored in the
-  message `meta.spoken_script` and returned as `spoken` by the preview. Open (roadmap: news-spoken-audio): TTS it (pocket-tts voice
-  of the instance) and attach the audio to the edition / notification; nothing generates audio yet.
+  message `meta.spoken_script` and returned as `spoken` by the preview. With `NEWS_SPOKEN_AUDIO=1` (off by default) the edition's message also carries `meta.spoken_audio = true`, and
+  `GET /v1/news/spoken/{message_id}` renders the stored script as a WAV through the instance's TTS voice (the person's own
+  news messages only; `404 news.audio_off` when the flag is off, `404 news.no_script` otherwise unknown). Nothing is stored: the audio
+  is rendered on request. Attaching it to the notification is not done.
 - Delivery: an assistant message (`meta.kind = news_digest`, `edition`, `date`) in the person's «ERI
   News» conversation (`channel` `news`, `channel_key` `news:digest`, created on first use, id kept in
   the prefs), then ONE notification (`category` `briefing`, `source` `job:news`, body = «Il punto», `deep_link` `brain://chat/<id>`). Undelivered → kept in `news_pending`

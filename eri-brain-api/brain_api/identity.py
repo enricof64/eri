@@ -350,6 +350,16 @@ def _clamp_users(users: List[str]) -> List[str]:
     # spaces do not enter any fan-out (SPEC §50).
     return [u for u in users if (act.is_admin and u not in act.deny) or act.allows(u)]
 
+def clamp_in_request(users: List[str]) -> List[str]:
+    """`_clamp_users` for code that runs both inside a request and from an internal job (the nightly graph refresh, the
+    overview warm-up). A request is narrowed to what its caller may read; with no request (the job was started by this
+    service, for a user it already authorised) the list is returned as it was. Never use it where the caller is a person."""
+    try:
+        _actor()
+    except HTTPException:
+        return users
+    return _clamp_users(users)
+
 def require_owner():
     """Gate for the single-account integrations of the deployment owner
     (SiYuan knowledge, projects, transformations, ingest overview).

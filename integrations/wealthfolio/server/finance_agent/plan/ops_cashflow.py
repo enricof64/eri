@@ -12,6 +12,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, Optional
 
+from . import store_credit_mark  # noqa: F401  (registers the `credit_mark` store)
 from . import cashflow_alerts, cashflow_match, cashflow_occurrence, cashflow_pairs, cashflow_recurring, cashflow_reserves, ops_transfers as OT, registry, store_alert, store_occ, store_reserve, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs`, `occ`, `reserve`, `alert` and `links` stores)
 from .cashflow_period import ROLES
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
@@ -680,3 +681,55 @@ async def e_alert_snooze(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
 
 
 registry.register_op(Op("alert_snooze", v_alert_snooze, p_alert_snooze, e_alert_snooze))
+
+
+# ── a large credit that waits for review: the person says what it is (income review) ─────────────────────────
+
+_TXID = re.compile(r"^[0-9a-f]{12}$")
+CREDIT_WORDS = {"income": "income (it counts in your income)", "loan": "a loan paid out (not income)", "sale_proceeds": "the proceeds of a sale (not income)",
+                "own_money": "your own money moving in (not income)"}
+
+
+def v_credit_mark(a):
+    a = _base(dict(a), ("tx", "label"))
+    tx, label = a.get("tx"), a.get("label")
+    if not isinstance(tx, str) or not _TXID.match(tx):
+        raise OpError("give the credit (the id the review list carries)")
+    if label is not None and label not in CREDIT_WORDS:
+        raise OpError("label is income, loan, sale_proceeds or own_money, or empty to take the mark back")
+    return {"tx": tx, "label": label}
+
+
+async def _mark_now(ctx: Ctx, person: str, tx: str):
+    return (await (await ctx.get("credit_mark")).marks(person)).get(tx)
+
+
+async def p_credit_mark(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    cur = await _mark_now(ctx, person, a["tx"])
+    rev = _rev(a["tx"], cur)
+    if a["label"] is None:
+        return Prepared(rev, "Take the mark back: this credit waits for a review again if it is large. Nothing else changes.")
+    return Prepared(rev, f"Mark this credit as {CREDIT_WORDS[a['label']]}. "
+                         + ("It will count in your income, your savings rate and your best month." if a["label"] == "income"
+                            else "It stays out of your income, your savings rate and your best month, and it is not spending either."))
+
+
+async def e_credit_mark(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    cur = await _mark_now(ctx, person, a["tx"])
+    if a.get("rev") and a["rev"] != _rev(a["tx"], cur):
+        raise StaleRequest("the mark changed")
+    store = await ctx.get("credit_mark")
+    if a["label"] is None:
+        if cur is None:
+            return "It was already like that."
+        await store.clear(person, a["tx"])
+        await _audit(ctx, person, "credit_unmark")
+        return "Done: the mark is gone."
+    if cur == a["label"]:
+        return "It was already like that."
+    await store.set(person, a["tx"], a["label"])
+    await _audit(ctx, person, "credit_mark")
+    return "Done: the credit is marked."
+
+
+registry.register_op(Op("credit_mark", v_credit_mark, p_credit_mark, e_credit_mark))

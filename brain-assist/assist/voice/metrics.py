@@ -135,6 +135,25 @@ def persist(mid: str, voice: Dict[str, Any]) -> bool:
         return False
 
 
+def persist_speaker(conversation_id: Optional[str], turn_id: str, verdict: Optional[str]) -> bool:
+    """Record on the spoken turn's USER message who the phone's speaker check said spoke (`meta.speaker`:
+    `user` | `other` | `unknown`). Read by the end-of-conversation memory: only `user` lets a fact count as
+    said by the person. Never raises."""
+    v = verdict if verdict in ("user", "other") else "unknown"
+    if not conversation_id or not turn_id:
+        return False
+    try:
+        from ..history import service as h
+        st = h.store()
+        m = st.find_user_message_by_turn(conversation_id, turn_id)
+        if m is None:
+            return False
+        return bool(st.update_message_meta(m["id"], {"speaker": v}))
+    except Exception:  # noqa: BLE001
+        log.exception("speaker verdict not stored")
+        return False
+
+
 # ── shadow mode on the partial transcripts ───────────────────────────────────
 
 _WORD = re.compile(r"[\wàèéìòóù']+", re.IGNORECASE)
