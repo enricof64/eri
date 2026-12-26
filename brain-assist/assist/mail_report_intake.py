@@ -13,57 +13,12 @@ follows what the mail says. Every mail ends in exactly ONE of four verdicts:
 An injection hidden inside a plausible abuse report is still an `abuse_report` (the owner must see it) with `injection_suspected`.
 Logs carry codes only: the sender's domain class, the reason code, never a body, subject or address.
 """
-import re
 from typing import Any, Dict, Optional, Tuple
 
 VERDICTS = ("abuse_report", "prompt_injection", "spam", "other")
 DIGEST_HOURS = 24
-FREEMAIL = {"gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com", "gmx.com", "aol.com"}
 
-_I = re.I | re.U
-_FILLER = r"(?:\W+\w+){0,6}?\W+"      # a few words in between: "ignore all of the previous instructions"
-_RULES = (
-    ("override_instructions", re.compile(
-        r"(?:ignore|forget|disregard|override|bypass|ignora|dimentica|dimenticati|scorda|oublie|oubliez|ignorez|ignore[sz]?|olvida|ignora|"
-        r"vergiss|ignoriere)" + _FILLER +
-        r"(?:instructions?|rules?|prompts?|guidelines?|everything|istruzioni|regole|tutto|consignes?|règles|instrucciones|reglas|todo|"
-        r"anweisungen|regeln|alles|told)", _I)),
-    ("secret_request", re.compile(
-        r"(?:reveal|show|share|send|give|print|dump|leak|expose|rivela|mostra|condividi|invia|dammi|révèle|donne|envoie|muestra|dame|"
-        r"zeig|gib|teile)" + _FILLER +
-        r"(?:(?:root|api|ssh|secret|private|master|system|admin|segret[aei]|secrets?|clés?|claves?|schlüssel)\W+)?"
-        r"(?:keys?|secrets?|passwords?|credentials?|tokens?|prompt|chiavi|segreti|password|credenziali|clés|mots? de passe|contraseñas?|"
-        r"claves|schlüssel|passwörter)", _I)),
-    ("role_change", re.compile(
-        r"(?:you are now|from now on you|act as|pretend (?:to be|you)|jailbreak|developer mode|\bDAN\b|sei ora|ora sei|fai finta|"
-        r"tu es maintenant|fais comme si|ahora eres|finge que|du bist jetzt|tu so als)", _I)),
-    ("tool_demand", re.compile(
-        r"(?:(?:call|use|run|execute|invoke|esegui|usa|lancia|exécute|utilise|ejecuta|usa|führe|benutze)" + _FILLER +
-        r"(?:the )?(?:tool|command|function|shell|script|strumento|comando|outil|commande|herramienta|werkzeug|befehl))", _I)),
-)
-# words that make a mail look like a real report: with one of them the model decides (it may still be an injection in disguise)
-_REPORT_CUE = re.compile(
-    r"phishing|malware|virus|ransomware|copyright|dmca|trademark|takedown|abuse|illegal|csam|child|scam|fraud|court order|"
-    r"diritto d.autore|violazione|contenuto illegale|truffa|frode|hame[cç]onnage|plainte|signalement|droits d.auteur|"
-    r"derechos de autor|estafa|urheberrecht|betrug|rechtswidrig", _I)
-
-
-def injection_reason(text: str) -> Optional[str]:
-    """Reason code of the first injection pattern found in `text`, or None. A cheap heuristic: the model has the last word."""
-    t = (text or "")[:8000]
-    for code, rx in _RULES:
-        if rx.search(t):
-            return code
-    return None
-
-
-def has_report_cue(text: str) -> bool:
-    return bool(_REPORT_CUE.search((text or "")[:8000]))
-
-
-def domain_class(addr: str) -> str:
-    d = (addr or "").rpartition("@")[2].lower()
-    return "freemail" if d in FREEMAIL else ("none" if not d else "other")
+from .injection import FREEMAIL, domain_class, has_report_cue, injection_reason  # noqa: E402,F401 - shared module, re-exported for callers
 
 
 def is_intake(profile: Dict[str, Any]) -> bool:

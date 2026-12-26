@@ -19,7 +19,7 @@ sono nel documento `2026-11-16-ios-brain-app.md`; l'App Shortcut c'è già.
 |---|---|---|---|
 | Motion model: states idle, listening, thinking, speaking, error; look table; glide rate 6.5; level attack 2.2 / release 0.5; press, pull, tap ripples; on-the-phone cue | `VoiceOrbMotion`, `VoiceVisuals` (commonMain of `:core:designsystem`) | **the same code** | done since §205 |
 | Painter: halo, rings, voice ripples, tap ripples, thinking comets, living core, conic fill, plasma, specular, light shadow, contour | `AndroidOrbPainter` (native paints) | `VoiceOrbPlatform.ios.kt` (Compose draw calls, same layers and constants) | done; one open point: Android uses a bitmap conic fill because Skia's sweep gradient shows a 1 px seam where the angle wraps; iOS uses `Brush.sweepGradient`. To be judged on a zoomed simulator screenshot (section 6) |
-| Motion tests | `EriOrbMotionTest` (androidApp), `VoiceOrbMotionTest` (app-chat) | none | **PR 1 (#353):** 18 of them as `commonTest` of `:core:designsystem`, also run on the simulator |
+| Motion tests | `EriOrbMotionTest` (androidApp), `VoiceOrbMotionTest` (app-chat) | none | **PR 1 (old PR 353):** 18 of them as `commonTest` of `:core:designsystem`, also run on the simulator |
 | Reduced motion, low power, haptic tick | `reducedMotion()`, battery saver, system clock tick | `UIAccessibilityIsReduceMotionEnabled`, low power mode, light impact | done |
 | Nav orb button (tap = ERI, hold 450 ms = talk, press swells) | `HomeScreen.NavOrb` (internal) | none | **PR 1:** public common `NavOrb` |
 | Orb in the shell (nav centre, Oggi top bar 28 dp, Assist screen empty state `EriHero`, status cards) | everywhere | nowhere on Brain | PR 2 (nav, top bar); hero in the chat tab is `:core:chatui`, not mine |

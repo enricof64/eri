@@ -29,7 +29,7 @@ writes the klib on Linux; it found a missing `timeIntervalSince1970` import in t
 |-----|---------------------------|-----------|------|
 | ERI Chat  | `:app-ios-chat` / `ERIChatShared`   | `io.github.enricof64.eri.chat.ios`  | 207, 212 |
 | ERI Task  | `:app-ios-task` / `ERITaskShared`   | `io.github.enricof64.eri.tasks.ios` | 231 |
-| ERI Note  | `:app-ios-note` / `ERINoteShared`   | `io.github.enricof64.eri.notes.ios` | 236 (PR #322) |
+| ERI Note  | `:app-ios-note` / `ERINoteShared`   | `io.github.enricof64.eri.notes.ios` | 236 (PR old PR 322) |
 | ERI Brain | `:app-ios-brain` / `ERIBrainShared` | `io.github.enricof64.eri.brain.ios` | 230 |
 
 ## 1. Prerequisites
@@ -170,7 +170,7 @@ It should print `wrote .../ERIChat.xcodeproj`, `ERINote`, `ERITask`, `ERIBrain`.
 ## 11. What really happened in the first Mac session
 
 Mac: Apple Silicon, macOS 26.5, Xcode 26.6, simulator iPhone 17 Pro (iOS 26.3), `xcodeproj` gem 1.24.0 (already there). Run on `main` at
-the commit of PR #322, nothing had to be changed in any source file: **all four apps compiled, linked and launched at the first attempt**.
+the commit of old PR 322, nothing had to be changed in any source file: **all four apps compiled, linked and launched at the first attempt**.
 
 | App | Gradle tests (Kotlin/Native, simulator) | Link | `xcodebuild` | Launch |
 |-----|-----------------------------------------|------|--------------|--------|

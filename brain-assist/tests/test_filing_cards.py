@@ -350,6 +350,7 @@ def test_the_routes_need_the_cards_own_nonce_and_the_persons_own_client(client, 
     assert client.get("/v1/filing/cards", headers=AG).status_code == 403
     url = f"/v1/filing/cards/{card['id']}/approve"
     assert client.post(url, json={"nonce": "wrong"}, headers=A).status_code == 403
+    assert client.post(url, json={"nonce": "n\u00f6nce-\u2713"}, headers=A).status_code == 403    # non-ASCII is a refusal, not a 500
     assert client.post(url, json={"nonce": card["nonce"]}, headers=B).status_code == 404
     assert client.post(url, json={"nonce": card["nonce"]}, headers=AG).status_code == 403
     assert client.post(f"/v1/filing/cards/{card['id']}/delete", json={"nonce": card["nonce"]}, headers=A).status_code == 422

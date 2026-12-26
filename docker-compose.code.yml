@@ -146,9 +146,15 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_HOST_PROJECTS: ${CODE_HOST_PROJECTS:-}
       # Signs the phone approval of every host_write / host_exec for code-hostd (HMAC, shared ONLY with
-      # code-hostd; openssl rand -hex 32). Empty = code-hostd refuses mutating ops (fail closed).
+      # code-hostd; openssl rand -hex 32). The key is read from a FILE (mode 0400, owned by root), not from the
+      # environment: an environment variable shows in `docker inspect` and in /proc/<pid>/environ. Create it once:
+      #   umask 077; openssl rand -hex 32 > /path/to/code-hostd.key; chmod 0400 /path/to/code-hostd.key
+      # and set CODE_HOSTD_KEY_PATH to that path in .env. Without a file code-hostd refuses mutating ops (fail closed).
+      # CODE_HOSTD_KEY (a value in the environment) still works and takes precedence, but the runner warns about it.
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
       - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}
       - ${ERI_CODE_STATE}:${ERI_CODE_STATE}
       - code-docker-proxy-sock:/run/docker-proxy
@@ -187,6 +193,12 @@ services:
       # (CODE_EGRESS_MAX_IMAGE_MB=8) and total-body (CODE_EGRESS_MAX_BODY_MB=32)
       # caps are unchanged and independent, so this only widens the count.
       CODE_EGRESS_MAX_IMAGES: "50"
+      # Per-session budget on the model route (a script can call it without the agent's own counters): calls and
+      # estimated tokens (prompt + requested completion) per minute; over it the answer is 429 + Retry-After.
+      # 0 turns a bucket off. Request bodies are filtered by an allowlist of keys, and Content-Length over the cap
+      # is refused before the body is read.
+      CODE_EGRESS_LLM_CALLS_PER_MIN: ${CODE_EGRESS_LLM_CALLS_PER_MIN:-120}
+      CODE_EGRESS_LLM_TOKENS_PER_MIN: ${CODE_EGRESS_LLM_TOKENS_PER_MIN:-6000000}
 
   # Egress gateway for the sandboxes (docs/dev/eri-code-egress-gateway.md, operator guide docs/operate/code-gateway.md).
   # ONLY with `--profile code-gateway`, and used only by a runner started with CODE_GATEWAY=1: the sandboxes then sit
@@ -251,9 +263,11 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_PROTECTED_CONTAINERS: ${CODE_PROTECTED_CONTAINERS:-}
       # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without code-host
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key      # same file as the runner's (see there); /dev/null = no key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
       - code-hostd-sock:/run/code-hostd
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
 
   # Never started: only here so `--profile code-image pull code-sandbox` (or
   # `build code-sandbox`) puts the sandbox image on the host.

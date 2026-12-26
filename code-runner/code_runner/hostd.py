@@ -71,6 +71,22 @@ _nonce_lock = threading.Lock()
 MAX_NONCES = 4096
 
 
+def key_from_environment() -> bool:
+    """True when the signing key sits in the CODE_HOSTD_KEY environment variable (visible in `docker inspect` and
+    /proc/<pid>/environ) instead of a mode-0400 file named by CODE_HOSTD_KEY_FILE."""
+    return bool(os.environ.get("CODE_HOSTD_KEY", "").strip())
+
+
+def warn_if_key_in_environment(logger: Any) -> bool:
+    """One warning line at startup when the key comes from the environment (never the value)."""
+    if not key_from_environment():
+        return False
+    logger.warning("CODE_HOSTD_KEY is set in the environment: it is readable with `docker inspect` and in "
+                   "/proc/<pid>/environ. Put the key in a file with mode 0400 and set CODE_HOSTD_KEY_FILE "
+                   "(docs/operate/env/code-sandbox.md), then unset CODE_HOSTD_KEY.")
+    return True
+
+
 def load_key() -> Optional[bytes]:
     raw = os.environ.get("CODE_HOSTD_KEY", "").strip()
     if not raw:
