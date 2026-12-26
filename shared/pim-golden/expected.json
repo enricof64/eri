@@ -1,0 +1,1859 @@
+{
+ "steps": [
+  {
+   "name": "crm_list_all",
+   "response": {
+    "body": {
+     "contacts": [
+      {
+       "company": "Acme Studio",
+       "complete_name": "Anna Rossi",
+       "description": "Neighbour, has the spare key",
+       "first_name": "Anna",
+       "id": 1,
+       "job": "Designer",
+       "last_name": "Rossi",
+       "last_updated": "2026-11-01T09:00:00Z",
+       "name": "Anna Rossi"
+      },
+      {
+       "company": "Acme Corp",
+       "complete_name": "Bruno Bianchi (Bru)",
+       "description": "Old colleague",
+       "first_name": "Bruno",
+       "id": 2,
+       "job": "Engineer",
+       "last_name": "Bianchi",
+       "last_updated": "2026-11-02T09:00:00Z",
+       "name": "Bruno Bianchi (Bru)"
+      },
+      {
+       "company": null,
+       "complete_name": "Clara Verdi",
+       "description": null,
+       "first_name": "Clara",
+       "id": 3,
+       "job": null,
+       "last_name": "Verdi",
+       "last_updated": "2026-11-03T09:00:00Z",
+       "name": "Clara Verdi"
+      },
+      {
+       "company": "Example Clinic",
+       "complete_name": "Daria Neri",
+       "description": "Dentist",
+       "first_name": "Daria",
+       "id": 4,
+       "job": "Dentist",
+       "last_name": "Neri",
+       "last_updated": "2026-11-04T09:00:00Z",
+       "name": "Daria Neri"
+      },
+      {
+       "company": null,
+       "complete_name": "Émilie Dupont",
+       "description": "Met in Lyon",
+       "first_name": "Émilie",
+       "id": 5,
+       "job": null,
+       "last_name": "Dupont",
+       "last_updated": "2026-11-05T09:00:00Z",
+       "name": "Émilie Dupont"
+      },
+      {
+       "company": "Example School",
+       "complete_name": "Elio Gialli",
+       "description": null,
+       "first_name": "Elio",
+       "id": 6,
+       "job": "Teacher",
+       "last_name": "Gialli",
+       "last_updated": "2026-11-06T09:00:00Z",
+       "name": "Elio Gialli"
+      }
+     ],
+     "total": 6
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_list_query",
+   "response": {
+    "body": {
+     "contacts": [
+      {
+       "company": "Acme Studio",
+       "complete_name": "Anna Rossi",
+       "description": "Neighbour, has the spare key",
+       "first_name": "Anna",
+       "id": 1,
+       "job": "Designer",
+       "last_name": "Rossi",
+       "last_updated": "2026-11-01T09:00:00Z",
+       "name": "Anna Rossi"
+      }
+     ],
+     "total": 1
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_list_limit",
+   "response": {
+    "body": {
+     "contacts": [
+      {
+       "company": "Acme Studio",
+       "complete_name": "Anna Rossi",
+       "description": "Neighbour, has the spare key",
+       "first_name": "Anna",
+       "id": 1,
+       "job": "Designer",
+       "last_name": "Rossi",
+       "last_updated": "2026-11-01T09:00:00Z",
+       "name": "Anna Rossi"
+      },
+      {
+       "company": "Acme Corp",
+       "complete_name": "Bruno Bianchi (Bru)",
+       "description": "Old colleague",
+       "first_name": "Bruno",
+       "id": 2,
+       "job": "Engineer",
+       "last_name": "Bianchi",
+       "last_updated": "2026-11-02T09:00:00Z",
+       "name": "Bruno Bianchi (Bru)"
+      }
+     ],
+     "total": 6
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_default",
+   "response": {
+    "body": {
+     "activities": [
+      {
+       "description": "About the key",
+       "happened_at": "2026-11-20",
+       "id": 22,
+       "summary": "Phone call"
+      },
+      {
+       "description": "",
+       "happened_at": "2026-11-01",
+       "id": 21,
+       "summary": "Coffee"
+      }
+     ],
+     "addresses": [
+      {
+       "city": "Exampleville",
+       "country": {
+        "name": "Nowhere"
+       },
+       "postal_code": "00000",
+       "province": null,
+       "street": "1 Example Street"
+      }
+     ],
+     "contact": {
+      "complete_name": "Anna Rossi",
+      "description": "Neighbour, has the spare key",
+      "first_name": "Anna",
+      "id": 1,
+      "information": {
+       "career": {
+        "company": "Acme Studio",
+        "job": "Designer"
+       },
+       "dates": {
+        "birthdate": {
+         "age": 41,
+         "date": "1985-03-14T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {
+        "friend": {
+         "contacts": [
+          {
+           "contact": {
+            "complete_name": "Bruno Bianchi"
+           },
+           "relationship": {
+            "name": "friend"
+           }
+          }
+         ]
+        }
+       }
+      },
+      "is_dead": false,
+      "last_name": "Rossi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0001"
+      },
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "0345 000 0002"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "anna@example.test"
+      }
+     ],
+     "notes": [
+      {
+       "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03\nTold me on 2026-11-03 that the trip is in May",
+       "created_at": "2026-11-03T10:00:00Z",
+       "fact": {
+        "date": "2026-11-03",
+        "fact_id": "bbbbbbbbbbbb",
+        "manual": false,
+        "source": "chat-1:1",
+        "tags": [],
+        "text": "Told me on 2026-11-03 that the trip is in May"
+       },
+       "id": 11,
+       "updated_at": "2026-11-03T10:00:00Z"
+      },
+      {
+       "body": "Plain note, no marker",
+       "created_at": "2026-11-02T10:00:00Z",
+       "id": 13,
+       "updated_at": "2026-11-02T10:00:00Z"
+      }
+     ],
+     "notes_error": false,
+     "reminders": [
+      {
+       "frequency_type": "year",
+       "id": 31,
+       "initial_date": "2026-03-14",
+       "next_expected_date": "2027-03-14",
+       "title": "Anna's birthday"
+      }
+     ],
+     "tags": [
+      "notifica-compleanno",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_sensitive_owner",
+   "response": {
+    "body": {
+     "activities": [
+      {
+       "description": "About the key",
+       "happened_at": "2026-11-20",
+       "id": 22,
+       "summary": "Phone call"
+      },
+      {
+       "description": "",
+       "happened_at": "2026-11-01",
+       "id": 21,
+       "summary": "Coffee"
+      }
+     ],
+     "addresses": [
+      {
+       "city": "Exampleville",
+       "country": {
+        "name": "Nowhere"
+       },
+       "postal_code": "00000",
+       "province": null,
+       "street": "1 Example Street"
+      }
+     ],
+     "contact": {
+      "complete_name": "Anna Rossi",
+      "description": "Neighbour, has the spare key",
+      "first_name": "Anna",
+      "id": 1,
+      "information": {
+       "career": {
+        "company": "Acme Studio",
+        "job": "Designer"
+       },
+       "dates": {
+        "birthdate": {
+         "age": 41,
+         "date": "1985-03-14T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {
+        "friend": {
+         "contacts": [
+          {
+           "contact": {
+            "complete_name": "Bruno Bianchi"
+           },
+           "relationship": {
+            "name": "friend"
+           }
+          }
+         ]
+        }
+       }
+      },
+      "is_dead": false,
+      "last_name": "Rossi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0001"
+      },
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "0345 000 0002"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "anna@example.test"
+      }
+     ],
+     "notes": [
+      {
+       "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me on 2026-11-04 that the appointment moved",
+       "created_at": "2026-11-04T10:00:00Z",
+       "fact": {
+        "date": "2026-11-04",
+        "fact_id": "aaaaaaaaaaaa",
+        "manual": false,
+        "source": "chat-1:1",
+        "tags": [
+         "sensibile",
+         "salute"
+        ],
+        "text": "Told me on 2026-11-04 that the appointment moved"
+       },
+       "id": 12,
+       "updated_at": "2026-11-04T10:00:00Z"
+      },
+      {
+       "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03\nTold me on 2026-11-03 that the trip is in May",
+       "created_at": "2026-11-03T10:00:00Z",
+       "fact": {
+        "date": "2026-11-03",
+        "fact_id": "bbbbbbbbbbbb",
+        "manual": false,
+        "source": "chat-1:1",
+        "tags": [],
+        "text": "Told me on 2026-11-03 that the trip is in May"
+       },
+       "id": 11,
+       "updated_at": "2026-11-03T10:00:00Z"
+      },
+      {
+       "body": "Plain note, no marker",
+       "created_at": "2026-11-02T10:00:00Z",
+       "id": 13,
+       "updated_at": "2026-11-02T10:00:00Z"
+      }
+     ],
+     "notes_error": false,
+     "reminders": [
+      {
+       "frequency_type": "year",
+       "id": 31,
+       "initial_date": "2026-03-14",
+       "next_expected_date": "2027-03-14",
+       "title": "Anna's birthday"
+      }
+     ],
+     "tags": [
+      "notifica-compleanno",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_sensitive_other_scope",
+   "response": {
+    "body": {
+     "activities": [
+      {
+       "description": "About the key",
+       "happened_at": "2026-11-20",
+       "id": 22,
+       "summary": "Phone call"
+      },
+      {
+       "description": "",
+       "happened_at": "2026-11-01",
+       "id": 21,
+       "summary": "Coffee"
+      }
+     ],
+     "addresses": [
+      {
+       "city": "Exampleville",
+       "country": {
+        "name": "Nowhere"
+       },
+       "postal_code": "00000",
+       "province": null,
+       "street": "1 Example Street"
+      }
+     ],
+     "contact": {
+      "complete_name": "Anna Rossi",
+      "description": "Neighbour, has the spare key",
+      "first_name": "Anna",
+      "id": 1,
+      "information": {
+       "career": {
+        "company": "Acme Studio",
+        "job": "Designer"
+       },
+       "dates": {
+        "birthdate": {
+         "age": 41,
+         "date": "1985-03-14T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {
+        "friend": {
+         "contacts": [
+          {
+           "contact": {
+            "complete_name": "Bruno Bianchi"
+           },
+           "relationship": {
+            "name": "friend"
+           }
+          }
+         ]
+        }
+       }
+      },
+      "is_dead": false,
+      "last_name": "Rossi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0001"
+      },
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "0345 000 0002"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "anna@example.test"
+      }
+     ],
+     "notes": [
+      {
+       "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03\nTold me on 2026-11-03 that the trip is in May",
+       "created_at": "2026-11-03T10:00:00Z",
+       "fact": {
+        "date": "2026-11-03",
+        "fact_id": "bbbbbbbbbbbb",
+        "manual": false,
+        "source": "chat-1:1",
+        "tags": [],
+        "text": "Told me on 2026-11-03 that the trip is in May"
+       },
+       "id": 11,
+       "updated_at": "2026-11-03T10:00:00Z"
+      },
+      {
+       "body": "Plain note, no marker",
+       "created_at": "2026-11-02T10:00:00Z",
+       "id": 13,
+       "updated_at": "2026-11-02T10:00:00Z"
+      }
+     ],
+     "notes_error": false,
+     "reminders": [
+      {
+       "frequency_type": "year",
+       "id": 31,
+       "initial_date": "2026-03-14",
+       "next_expected_date": "2027-03-14",
+       "title": "Anna's birthday"
+      }
+     ],
+     "tags": [
+      "notifica-compleanno",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_sensitive_work_space",
+   "response": {
+    "body": {
+     "activities": [
+      {
+       "description": "About the key",
+       "happened_at": "2026-11-20",
+       "id": 22,
+       "summary": "Phone call"
+      },
+      {
+       "description": "",
+       "happened_at": "2026-11-01",
+       "id": 21,
+       "summary": "Coffee"
+      }
+     ],
+     "addresses": [
+      {
+       "city": "Exampleville",
+       "country": {
+        "name": "Nowhere"
+       },
+       "postal_code": "00000",
+       "province": null,
+       "street": "1 Example Street"
+      }
+     ],
+     "contact": {
+      "complete_name": "Anna Rossi",
+      "description": "Neighbour, has the spare key",
+      "first_name": "Anna",
+      "id": 1,
+      "information": {
+       "career": {
+        "company": "Acme Studio",
+        "job": "Designer"
+       },
+       "dates": {
+        "birthdate": {
+         "age": 41,
+         "date": "1985-03-14T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {
+        "friend": {
+         "contacts": [
+          {
+           "contact": {
+            "complete_name": "Bruno Bianchi"
+           },
+           "relationship": {
+            "name": "friend"
+           }
+          }
+         ]
+        }
+       }
+      },
+      "is_dead": false,
+      "last_name": "Rossi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0001"
+      },
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "0345 000 0002"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "anna@example.test"
+      }
+     ],
+     "notes": [
+      {
+       "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03\nTold me on 2026-11-03 that the trip is in May",
+       "created_at": "2026-11-03T10:00:00Z",
+       "fact": {
+        "date": "2026-11-03",
+        "fact_id": "bbbbbbbbbbbb",
+        "manual": false,
+        "source": "chat-1:1",
+        "tags": [],
+        "text": "Told me on 2026-11-03 that the trip is in May"
+       },
+       "id": 11,
+       "updated_at": "2026-11-03T10:00:00Z"
+      },
+      {
+       "body": "Plain note, no marker",
+       "created_at": "2026-11-02T10:00:00Z",
+       "id": 13,
+       "updated_at": "2026-11-02T10:00:00Z"
+      }
+     ],
+     "notes_error": false,
+     "reminders": [
+      {
+       "frequency_type": "year",
+       "id": 31,
+       "initial_date": "2026-03-14",
+       "next_expected_date": "2027-03-14",
+       "title": "Anna's birthday"
+      }
+     ],
+     "tags": [
+      "notifica-compleanno",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_no_notes_contact",
+   "response": {
+    "body": {
+     "activities": [],
+     "addresses": [],
+     "contact": {
+      "complete_name": "Clara Verdi",
+      "description": null,
+      "first_name": "Clara",
+      "id": 3,
+      "information": {
+       "career": {
+        "company": null,
+        "job": null
+       },
+       "dates": {
+        "birthdate": {
+         "age": null,
+         "date": null,
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {}
+      },
+      "is_dead": false,
+      "last_name": "Verdi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0003"
+      }
+     ],
+     "notes": [],
+     "notes_error": false,
+     "reminders": [],
+     "tags": []
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_notes_read_failure",
+   "response": {
+    "body": {
+     "activities": [
+      {
+       "description": "About the key",
+       "happened_at": "2026-11-20",
+       "id": 22,
+       "summary": "Phone call"
+      },
+      {
+       "description": "",
+       "happened_at": "2026-11-01",
+       "id": 21,
+       "summary": "Coffee"
+      }
+     ],
+     "addresses": [
+      {
+       "city": "Exampleville",
+       "country": {
+        "name": "Nowhere"
+       },
+       "postal_code": "00000",
+       "province": null,
+       "street": "1 Example Street"
+      }
+     ],
+     "contact": {
+      "complete_name": "Anna Rossi",
+      "description": "Neighbour, has the spare key",
+      "first_name": "Anna",
+      "id": 1,
+      "information": {
+       "career": {
+        "company": "Acme Studio",
+        "job": "Designer"
+       },
+       "dates": {
+        "birthdate": {
+         "age": 41,
+         "date": "1985-03-14T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {
+        "friend": {
+         "contacts": [
+          {
+           "contact": {
+            "complete_name": "Bruno Bianchi"
+           },
+           "relationship": {
+            "name": "friend"
+           }
+          }
+         ]
+        }
+       }
+      },
+      "is_dead": false,
+      "last_name": "Rossi",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0001"
+      },
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "0345 000 0002"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "anna@example.test"
+      }
+     ],
+     "notes": [],
+     "notes_error": true,
+     "reminders": [
+      {
+       "frequency_type": "year",
+       "id": 31,
+       "initial_date": "2026-03-14",
+       "next_expected_date": "2027-03-14",
+       "title": "Anna's birthday"
+      }
+     ],
+     "tags": [
+      "notifica-compleanno",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_add_note",
+   "response": {
+    "body": {
+     "body": "Prefers messages to calls",
+     "id": 101
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_patch_note_text",
+   "response": {
+    "body": {
+     "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTold me the trip is in June",
+     "fact_id": "bbbbbbbbbbbb",
+     "id": 11
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_patch_note_tags",
+   "response": {
+    "body": {
+     "body": "[eri-fact:bbbbbbbbbbbb] #sensibile #famiglia fonte=chat-1:1 data=2026-11-03 manual\nTold me the trip is in June",
+     "fact_id": "bbbbbbbbbbbb",
+     "id": 11
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_patch_note_nothing",
+   "response": {
+    "detail": "nothing to change: pass text and/or tags",
+    "error_code": null,
+    "status": 400
+   }
+  },
+  {
+   "name": "crm_patch_note_empty",
+   "response": {
+    "detail": "empty text: delete the note instead",
+    "error_code": null,
+    "status": 400
+   }
+  },
+  {
+   "name": "crm_patch_sensitive_note_owner",
+   "response": {
+    "body": {
+     "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved again",
+     "fact_id": "aaaaaaaaaaaa",
+     "id": 12
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_patch_sensitive_note_work_space",
+   "response": {
+    "detail": "sensitive note: owner in a personal context only",
+    "error_code": null,
+    "status": 403
+   }
+  },
+  {
+   "name": "crm_patch_note_missing",
+   "response": {
+    "detail": "note not found",
+    "error_code": null,
+    "status": 404
+   }
+  },
+  {
+   "name": "crm_delete_note",
+   "response": {
+    "body": {
+     "deleted": 13
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_delete_note_missing",
+   "response": {
+    "detail": "note not found",
+    "error_code": null,
+    "status": 404
+   }
+  },
+  {
+   "name": "crm_add_activity",
+   "response": {
+    "body": {
+     "description": "Near the office",
+     "happened_at": "2026-12-20",
+     "id": 101,
+     "summary": "Lunch"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_add_activity_today",
+   "response": {
+    "body": {
+     "description": "",
+     "happened_at": "2026-12-23",
+     "id": 102,
+     "summary": "Call"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_delete_activity",
+   "response": {
+    "body": {
+     "deleted": 21
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_delete_activity_missing",
+   "response": {
+    "detail": "activity not found",
+    "error_code": null,
+    "status": 404
+   }
+  },
+  {
+   "name": "crm_phone_index",
+   "response": {
+    "body": {
+     "entries": [
+      {
+       "birthdate": "1985-03-14",
+       "company": "Acme Studio",
+       "contact_id": 1,
+       "description": "Neighbour, has the spare key",
+       "job": "Designer",
+       "name": "Anna Rossi",
+       "phone": "+39 345 000 0001",
+       "tags": [
+        "notifica-compleanno",
+        "family"
+       ]
+      },
+      {
+       "birthdate": "1985-03-14",
+       "company": "Acme Studio",
+       "contact_id": 1,
+       "description": "Neighbour, has the spare key",
+       "job": "Designer",
+       "name": "Anna Rossi",
+       "phone": "0345 000 0002",
+       "tags": [
+        "notifica-compleanno",
+        "family"
+       ]
+      },
+      {
+       "birthdate": "1979-12-23",
+       "company": "Acme Corp",
+       "contact_id": 2,
+       "description": "Old colleague",
+       "job": "Engineer",
+       "name": "Bruno Bianchi (Bru)",
+       "phone": "+33 1 00 00 00 02",
+       "tags": [
+        "notifica-compleanno"
+       ]
+      },
+      {
+       "birthdate": null,
+       "company": null,
+       "contact_id": 3,
+       "description": null,
+       "job": null,
+       "name": "Clara Verdi",
+       "phone": "+39 345 000 0003",
+       "tags": []
+      },
+      {
+       "birthdate": "1992-12-23",
+       "company": null,
+       "contact_id": 5,
+       "description": "Met in Lyon",
+       "job": null,
+       "name": "Émilie Dupont",
+       "phone": "+33 1 00 00 00 05",
+       "tags": [
+        "notifica-compleanno"
+       ]
+      },
+      {
+       "birthdate": null,
+       "company": "Example School",
+       "contact_id": 6,
+       "description": null,
+       "job": "Teacher",
+       "name": "Elio Gialli",
+       "phone": "+39 345 000 0006",
+       "tags": [
+        "family"
+       ]
+      }
+     ],
+     "total": 6
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthdays_today_default_tag",
+   "response": {
+    "body": {
+     "birthdays": [
+      {
+       "age": 47,
+       "birthdate": "1979-12-23",
+       "description": "Old colleague",
+       "first_name": "Bruno",
+       "id": 2,
+       "name": "Bruno Bianchi (Bru)",
+       "nickname": "Bru",
+       "tags": [
+        "notifica-compleanno"
+       ]
+      },
+      {
+       "age": 34,
+       "birthdate": "1992-12-23",
+       "description": "Met in Lyon",
+       "first_name": "Émilie",
+       "id": 5,
+       "name": "Émilie Dupont",
+       "nickname": null,
+       "tags": [
+        "notifica-compleanno"
+       ]
+      }
+     ],
+     "count": 2,
+     "date": "2026-12-23",
+     "tag": "notifica-compleanno"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthdays_today_any_tag",
+   "response": {
+    "body": {
+     "birthdays": [
+      {
+       "age": 47,
+       "birthdate": "1979-12-23",
+       "description": "Old colleague",
+       "first_name": "Bruno",
+       "id": 2,
+       "name": "Bruno Bianchi (Bru)",
+       "nickname": "Bru",
+       "tags": [
+        "notifica-compleanno"
+       ]
+      },
+      {
+       "age": 34,
+       "birthdate": "1992-12-23",
+       "description": "Met in Lyon",
+       "first_name": "Émilie",
+       "id": 5,
+       "name": "Émilie Dupont",
+       "nickname": null,
+       "tags": [
+        "notifica-compleanno"
+       ]
+      }
+     ],
+     "count": 2,
+     "date": "2026-12-23",
+     "tag": ""
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthdays_today_none",
+   "response": {
+    "body": {
+     "birthdays": [],
+     "count": 0,
+     "date": "2026-06-01",
+     "tag": "notifica-compleanno"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthday_notify_off",
+   "response": {
+    "body": {
+     "contact_id": 2,
+     "enabled": false,
+     "tag": "notifica-compleanno"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthday_notify_on",
+   "response": {
+    "body": {
+     "contact_id": 3,
+     "enabled": true,
+     "tag": "notifica-compleanno"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_birthdays_after_toggle",
+   "response": {
+    "body": {
+     "birthdays": [
+      {
+       "age": 34,
+       "birthdate": "1992-12-23",
+       "description": "Met in Lyon",
+       "first_name": "Émilie",
+       "id": 5,
+       "name": "Émilie Dupont",
+       "nickname": null,
+       "tags": [
+        "notifica-compleanno"
+       ]
+      }
+     ],
+     "count": 1,
+     "date": "2026-12-23",
+     "tag": "notifica-compleanno"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_add_reminder",
+   "response": {
+    "body": {
+     "frequency_type": "one_time",
+     "id": 101,
+     "initial_date": "2026-12-28",
+     "title": "Ask about the trip"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_reminders_30",
+   "response": {
+    "body": {
+     "count": 3,
+     "days": 30,
+     "reminders": [
+      {
+       "contact_id": 5,
+       "contact_name": "Émilie Dupont",
+       "frequency_type": "week",
+       "id": 33,
+       "next_expected_date": "2026-12-24",
+       "title": "Call back"
+      },
+      {
+       "contact_id": 3,
+       "contact_name": "Clara Verdi",
+       "frequency_type": "one_time",
+       "id": 101,
+       "next_expected_date": "2026-12-28",
+       "title": "Ask about the trip"
+      },
+      {
+       "contact_id": 2,
+       "contact_name": "Bruno Bianchi (Bru)",
+       "frequency_type": "one_time",
+       "id": 32,
+       "next_expected_date": "2026-12-30",
+       "title": "Send the photos"
+      }
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_reminders_3",
+   "response": {
+    "body": {
+     "count": 1,
+     "days": 3,
+     "reminders": [
+      {
+       "contact_id": 5,
+       "contact_name": "Émilie Dupont",
+       "frequency_type": "week",
+       "id": 33,
+       "next_expected_date": "2026-12-24",
+       "title": "Call back"
+      }
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_create_contact",
+   "response": {
+    "body": {
+     "complete_name": "Fabio Blu",
+     "description": null,
+     "first_name": "Fabio",
+     "id": 7,
+     "information": {
+      "career": {
+       "company": null,
+       "job": null
+      },
+      "dates": {
+       "birthdate": {
+        "age": 38,
+        "date": "1988-02-29T00:00:00Z",
+        "is_year_unknown": false
+       }
+      },
+      "gender": "Unknown",
+      "relationships": {}
+     },
+     "is_dead": false,
+     "last_name": "Blu",
+     "nickname": null
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_get_created",
+   "response": {
+    "body": {
+     "activities": [],
+     "addresses": [],
+     "contact": {
+      "complete_name": "Fabio Blu",
+      "description": null,
+      "first_name": "Fabio",
+      "id": 7,
+      "information": {
+       "career": {
+        "company": null,
+        "job": null
+       },
+       "dates": {
+        "birthdate": {
+         "age": 38,
+         "date": "1988-02-29T00:00:00Z",
+         "is_year_unknown": false
+        }
+       },
+       "gender": "Unknown",
+       "relationships": {}
+      },
+      "is_dead": false,
+      "last_name": "Blu",
+      "nickname": null
+     },
+     "fields": [
+      {
+       "label": "Phone",
+       "type": "phone",
+       "value": "+39 345 000 0007"
+      },
+      {
+       "label": "Email",
+       "type": "email",
+       "value": "fabio@example.test"
+      }
+     ],
+     "notes": [],
+     "notes_error": false,
+     "reminders": [],
+     "tags": []
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_update_contact",
+   "response": {
+    "body": {
+     "complete_name": "Fabio Blu (Fab)",
+     "description": "Neighbour upstairs",
+     "first_name": "Fabio",
+     "id": 7,
+     "information": {
+      "career": {
+       "company": null,
+       "job": null
+      },
+      "dates": {
+       "birthdate": {
+        "age": 38,
+        "date": "1988-02-29T00:00:00Z",
+        "is_year_unknown": false
+       }
+      },
+      "gender": "Unknown",
+      "relationships": {}
+     },
+     "is_dead": false,
+     "last_name": "Blu",
+     "nickname": "Fab"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_update_contact_birthdate",
+   "response": {
+    "body": {
+     "complete_name": "Clara Verdi",
+     "description": null,
+     "first_name": "Clara",
+     "id": 3,
+     "information": {
+      "career": {
+       "company": null,
+       "job": null
+      },
+      "dates": {
+       "birthdate": {
+        "age": 32,
+        "date": "1994-05-06T00:00:00Z",
+        "is_year_unknown": false
+       }
+      },
+      "gender": "Unknown",
+      "relationships": {}
+     },
+     "is_dead": false,
+     "last_name": "Verdi",
+     "nickname": null
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "crm_not_configured",
+   "response": {
+    "detail": "CRM not configured for profile 'nobody'",
+    "error_code": null,
+    "status": 503
+   }
+  },
+  {
+   "name": "cal_calendars_alice",
+   "response": {
+    "body": {
+     "calendars": [
+      {
+       "name": "Personal",
+       "owner": "alice",
+       "read_only_reason": "",
+       "writable": true
+      },
+      {
+       "name": "Birthdays",
+       "owner": "alice",
+       "read_only_reason": "subscribed",
+       "writable": false
+      },
+      {
+       "name": "Broken",
+       "owner": "alice",
+       "read_only_reason": "",
+       "writable": null
+      },
+      {
+       "name": "Household",
+       "owner": "family",
+       "read_only_reason": "",
+       "writable": true
+      }
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_events_range",
+   "response": {
+    "body": {
+     "calendar_errors": [
+      "alice: Broken: HTTP 404 on search"
+     ],
+     "count": 5,
+     "end": "2026-12-31T00:00:00+01:00",
+     "events": [
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "Bring the card",
+       "end": "2026-12-21T10:00:00+01:00",
+       "location": "Example Clinic",
+       "owner": "alice",
+       "start": "2026-12-21T09:00:00+01:00",
+       "summary": "Dentist",
+       "transparent": false,
+       "uid": "ev-1"
+      },
+      {
+       "all_day": true,
+       "calendar": "Birthdays",
+       "description": "",
+       "end": "2026-12-23",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-22",
+       "summary": "Anna's birthday",
+       "transparent": true,
+       "uid": "ev-4"
+      },
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-23T19:00:00+01:00",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-23T18:00:00+01:00",
+       "summary": "Yoga",
+       "transparent": false,
+       "uid": "ev-3"
+      },
+      {
+       "all_day": true,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-27",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-25",
+       "summary": "Holiday",
+       "transparent": true,
+       "uid": "ev-2"
+      },
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-30T19:00:00+01:00",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-30T18:00:00+01:00",
+       "summary": "Yoga",
+       "transparent": false,
+       "uid": "ev-3"
+      }
+     ],
+     "start": "2026-12-21T00:00:00+01:00",
+     "users": [
+      "alice"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_events_both_agendas",
+   "response": {
+    "body": {
+     "calendar_errors": [
+      "alice: Broken: HTTP 404 on search"
+     ],
+     "count": 5,
+     "end": "2026-12-26T00:00:00+01:00",
+     "events": [
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "Bring the card",
+       "end": "2026-12-21T10:00:00+01:00",
+       "location": "Example Clinic",
+       "owner": "alice",
+       "start": "2026-12-21T09:00:00+01:00",
+       "summary": "Dentist",
+       "transparent": false,
+       "uid": "ev-1"
+      },
+      {
+       "all_day": true,
+       "calendar": "Birthdays",
+       "description": "",
+       "end": "2026-12-23",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-22",
+       "summary": "Anna's birthday",
+       "transparent": true,
+       "uid": "ev-4"
+      },
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-23T19:00:00+01:00",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-23T18:00:00+01:00",
+       "summary": "Yoga",
+       "transparent": false,
+       "uid": "ev-3"
+      },
+      {
+       "all_day": false,
+       "calendar": "Household",
+       "description": "",
+       "end": "2026-12-24T08:00:00+01:00",
+       "location": "",
+       "owner": "family",
+       "start": "2026-12-24T07:30:00+01:00",
+       "summary": "Recycling day",
+       "transparent": true,
+       "uid": "ev-5"
+      },
+      {
+       "all_day": true,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-27",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-25",
+       "summary": "Holiday",
+       "transparent": true,
+       "uid": "ev-2"
+      }
+     ],
+     "start": "2026-12-21T00:00:00+01:00",
+     "users": [
+      "alice",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_events_one_calendar",
+   "response": {
+    "body": {
+     "count": 4,
+     "end": "2027-01-01T00:00:00+01:00",
+     "events": [
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "Bring the card",
+       "end": "2026-12-21T10:00:00+01:00",
+       "location": "Example Clinic",
+       "owner": "alice",
+       "start": "2026-12-21T09:00:00+01:00",
+       "summary": "Dentist",
+       "transparent": false,
+       "uid": "ev-1"
+      },
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-23T19:00:00+01:00",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-23T18:00:00+01:00",
+       "summary": "Yoga",
+       "transparent": false,
+       "uid": "ev-3"
+      },
+      {
+       "all_day": true,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-27",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-25",
+       "summary": "Holiday",
+       "transparent": true,
+       "uid": "ev-2"
+      },
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "",
+       "end": "2026-12-30T19:00:00+01:00",
+       "location": "",
+       "owner": "alice",
+       "start": "2026-12-30T18:00:00+01:00",
+       "summary": "Yoga",
+       "transparent": false,
+       "uid": "ev-3"
+      }
+     ],
+     "start": "2026-12-01T00:00:00+01:00",
+     "users": [
+      "alice",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_events_offset_bounds",
+   "response": {
+    "body": {
+     "count": 1,
+     "end": "2026-12-21T09:30:00+00:00",
+     "events": [
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "Bring the card",
+       "end": "2026-12-21T10:00:00+01:00",
+       "location": "Example Clinic",
+       "owner": "alice",
+       "start": "2026-12-21T09:00:00+01:00",
+       "summary": "Dentist",
+       "transparent": false,
+       "uid": "ev-1"
+      }
+     ],
+     "start": "2026-12-21T08:30:00+00:00",
+     "users": [
+      "alice",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_events_naive_bounds_container_zone",
+   "response": {
+    "body": {
+     "count": 1,
+     "end": "2026-12-21T09:45:00+01:00",
+     "events": [
+      {
+       "all_day": false,
+       "calendar": "Personal",
+       "description": "Bring the card",
+       "end": "2026-12-21T10:00:00+01:00",
+       "location": "Example Clinic",
+       "owner": "alice",
+       "start": "2026-12-21T09:00:00+01:00",
+       "summary": "Dentist",
+       "transparent": false,
+       "uid": "ev-1"
+      }
+     ],
+     "start": "2026-12-21T09:30:00+01:00",
+     "users": [
+      "alice",
+      "family"
+     ]
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_get_event",
+   "response": {
+    "body": {
+     "all_day": false,
+     "calendar": "Personal",
+     "description": "Bring the card",
+     "end": "2026-12-21T10:00:00+01:00",
+     "location": "Example Clinic",
+     "start": "2026-12-21T09:00:00+01:00",
+     "summary": "Dentist",
+     "transparent": false,
+     "uid": "ev-1"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_get_event_other_agenda",
+   "response": {
+    "body": {
+     "all_day": false,
+     "calendar": "Household",
+     "description": "",
+     "end": "2026-12-24T08:00:00+01:00",
+     "location": "",
+     "start": "2026-12-24T07:30:00+01:00",
+     "summary": "Recycling day",
+     "transparent": true,
+     "uid": "ev-5"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_get_event_missing",
+   "response": {
+    "detail": "event 'nope' not found in any calendar",
+    "error_code": "calendar.event_not_found",
+    "status": 404
+   }
+  },
+  {
+   "name": "cal_create_timed",
+   "response": {
+    "body": {
+     "all_day": false,
+     "calendar": "Personal",
+     "description": "",
+     "end": "2026-12-28T13:30:00+01:00",
+     "location": "Via Esempio 1",
+     "start": "2026-12-28T12:30:00+01:00",
+     "summary": "Lunch with Bruno",
+     "transparent": false,
+     "uid": "gen-1"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_create_all_day",
+   "response": {
+    "body": {
+     "all_day": true,
+     "calendar": "Personal",
+     "description": "",
+     "end": "2026-12-30",
+     "location": "",
+     "start": "2026-12-29",
+     "summary": "Trip",
+     "transparent": false,
+     "uid": "gen-2"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_create_with_uid",
+   "response": {
+    "body": {
+     "all_day": false,
+     "calendar": "Personal",
+     "description": "",
+     "end": "2026-12-30T11:00:00+01:00",
+     "location": "",
+     "start": "2026-12-30T10:00:00+01:00",
+     "summary": "Fixed uid",
+     "transparent": true,
+     "uid": "fixed-uid-1"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_create_uid_exists",
+   "response": {
+    "detail": "an event with this uid already exists in 'Personal'",
+    "error_code": "calendar.uid_exists",
+    "status": 409
+   }
+  },
+  {
+   "name": "cal_create_read_only",
+   "response": {
+    "detail": "calendar 'Birthdays' is read-only",
+    "error_code": "calendar.read_only",
+    "status": 409
+   }
+  },
+  {
+   "name": "cal_create_other_failure",
+   "response": {
+    "detail": "calendar 'Household' did not accept the event",
+    "error_code": "calendar.write_failed",
+    "status": 502
+   }
+  },
+  {
+   "name": "cal_create_unknown_calendar",
+   "response": {
+    "detail": "calendar 'Nope' not found",
+    "error_code": "calendar.not_found",
+    "status": 404
+   }
+  },
+  {
+   "name": "cal_patch_event",
+   "response": {
+    "body": {
+     "all_day": false,
+     "calendar": "Personal",
+     "description": "Bring the card",
+     "end": "2026-12-22T10:00:00+01:00",
+     "location": "",
+     "start": "2026-12-22T09:00:00+01:00",
+     "summary": "Dentist (moved)",
+     "transparent": false,
+     "uid": "ev-1"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_patch_to_all_day",
+   "response": {
+    "body": {
+     "all_day": true,
+     "calendar": "Personal",
+     "description": "",
+     "end": "2026-12-23",
+     "location": "",
+     "start": "2026-12-23",
+     "summary": "Yoga",
+     "transparent": false,
+     "uid": "ev-3"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_patch_read_only",
+   "response": {
+    "detail": "calendar 'Birthdays' is read-only",
+    "error_code": "calendar.read_only",
+    "status": 409
+   }
+  },
+  {
+   "name": "cal_delete_event",
+   "response": {
+    "body": {
+     "calendar": "Personal",
+     "deleted": "ev-2"
+    },
+    "status": 200
+   }
+  },
+  {
+   "name": "cal_delete_missing",
+   "response": {
+    "detail": "event 'ev-2' not found in any calendar",
+    "error_code": "calendar.event_not_found",
+    "status": 404
+   }
+  }
+ ],
+ "version": 1
+}

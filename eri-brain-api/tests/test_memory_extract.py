@@ -201,3 +201,60 @@ def test_the_shield_keeps_a_stated_value_when_the_new_one_comes_from_a_document(
     rows["old"]["metadata"] = {"tags": ["superseded"]}
     assert memory_supersede.retire("old", "new") == "already"
     assert memory_supersede.retire("gone", "new") == "gone"
+
+
+@pytest.mark.parametrize("reply", [
+    '{"operations": [{"op": "ADD", "text": "a"}]}\n\n  \n\n  \n  \n\n   ',                       # whitespace after the object
+    '\n\n  {"operations": [{"op": "ADD", "text": "a"}]} {"x": 1} trailing words',                  # garbage both sides, 2nd object
+    'note {not json} {"operations": [{"op": "ADD", "text": "a"}]}',                                # a stray brace first
+    '{"operations": [{"op": "ADD", "text": "a"}, {"op": "ADD", "text": "cut in ha',               # truncated inside the 2nd operation
+])
+def test_parse_is_robust_to_whitespace_garbage_and_truncation(reply):
+    assert mx._parse(reply)[0] == {"op": "ADD", "text": "a"}
+
+
+def test_truncated_inside_the_first_operation_is_not_parseable():
+    assert mx._parse('{"operations": [{"op": "ADD", "text": "never clo') is None
+
+
+def test_an_unparseable_reply_is_retried_once_and_counted(monkeypatch):
+    SqlStub([]).install(monkeypatch)
+    calls = []
+    def llm(system, user):
+        calls.append(1)
+        return "x" * 50 if len(calls) == 1 else '{"operations": [{"op": "NONE"}]}'
+    before = dict(mx.STATS["retries"])
+    out = mx.extract("hi", user_id="alice", llm=llm)
+    assert len(calls) == 2 and out == {"results": []} and not store._extract_error()
+    assert mx.STATS["retries"]["parse"] == before.get("parse", 0) + 1
+    assert mx.STATS["retries"]["recovered"] == before.get("recovered", 0) + 1
+
+
+def test_a_second_unparseable_reply_is_a_counted_failure_and_stays_reported(monkeypatch):
+    SqlStub([]).install(monkeypatch)
+    n = mx.STATS["failures"]["parse"]
+    out = mx.extract("hi", user_id="alice", llm=lambda s, u: "still not json")
+    assert out == {"results": []} and "not parseable" in store._extract_error()
+    assert mx.STATS["failures"]["parse"] == n + 1
+
+
+def test_the_schema_bounds_every_string_and_the_list():
+    from brain_api.enrich import prompts
+    it = prompts.SCHEMA["properties"]["operations"]["items"]
+    assert prompts.EXTRACT_VERSION == "x4" and it["properties"]["text"]["maxLength"] and prompts.SCHEMA["properties"]["operations"]["maxItems"]
+    assert it["additionalProperties"] is False
+
+
+def test_the_extract_logger_reaches_the_container_log():
+    import logging
+    import server  # noqa: F401
+    lg = logging.getLogger("brain_api.extract")
+    assert lg.isEnabledFor(logging.INFO) and lg.handlers
+
+
+def test_a_supersede_without_an_index_is_kept_as_an_add(monkeypatch):
+    s = SqlStub(EXISTING); s.install(monkeypatch)
+    out = mx.extract([{"role": "user", "content": "I moved to Paris"}], user_id="alice",
+                     llm=_ops({"op": "SUPERSEDE", "text": "Alice lives in Paris", "evidence": "I moved to Paris"}))
+    assert [(r["event"], r["memory"]) for r in out["results"]] == [("ADD", "Alice lives in Paris")]
+    assert not any(c[0] == "update" for c in s.calls)

@@ -10,6 +10,10 @@ name: tests
 
 on:
   workflow_call:
+    secrets:
+      ERI_PRIVATE_MARKERS:
+        description: "Optional. Comma-separated private words the shipped tax packs must not contain (tax_packs_shipped.rs); never committed."
+        required: false
     inputs:
       esegui:
         description: "Lint/tests are needed (output `esegui` of checks.yml)."
@@ -82,10 +86,11 @@ jobs:
       # The golden vectors a second implementation (Rust, data-plane plan §7.1) must reproduce:
       # regenerated from the Python code and compared with the committed files. A change to the
       # token verdict, the actor resolver, the chunker, the job keys or the RRF commits new vectors.
-      - name: Golden vectors up to date (shared/authz-golden, shared/rag-golden)
+      - name: Golden vectors up to date (shared/authz-golden, shared/rag-golden, shared/finance-engine-golden)
         run: |
           python shared/authz-golden/gen.py --check
           python shared/rag-golden/gen.py --check
+          python shared/finance-engine-golden/gen.py --check
 
       # PYTHONPATH is indispensable and the reason is not obvious.
       # tests/test_brain_auth.py starts with:
@@ -358,7 +363,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: eri-pi
+        working-directory: apps/eri-cli
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -366,7 +371,7 @@ jobs:
           node-version: "22"
       - name: npm ci
         id: deps
-        run: ../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
+        run: ../../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
       - name: Build
@@ -381,7 +386,7 @@ jobs:
           {
             echo "## eri-pi red"
             echo
-            echo "Locally, from \`eri-pi/\`: \`npm ci && npm run lint && npm test\`."
+            echo "Locally, from \`apps/eri-cli/\`: \`npm ci && npm run lint && npm test\`."
             echo "A snapshot changed on purpose: \`UPDATE_SNAPSHOTS=1 npm test\`"
             echo "and commit \`*/test/__snapshots__\`."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -466,8 +471,34 @@ jobs:
         run: cargo fmt --all --check
       - name: cargo clippy (warnings are errors)
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # A throwaway, pinned Postgres for the ERI PIM tests (rust/bins/eri-pim/tests: the golden steps over HTTP, the CardDAV
+      # suite, the mirror, rebuild). They create and drop their own databases and apply migration 0033 themselves. Without
+      # Docker on the runner the tests skip themselves and this says so. Plain `docker run`, as migrations.yml does, so it works on
+      # the self-hosted runner too; the port is random so parallel jobs never collide.
+      - name: Postgres for the PIM tests
+        id: pimpg
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "::warning::no Docker on this runner: the ERI PIM database tests are skipped"
+            exit 0
+          fi
+          cid=$(docker run -d --rm -e POSTGRES_PASSWORD=pim-ci -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data --memory 1g \
+            postgres:16.15-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685 -c fsync=off)
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+          for _ in $(seq 1 40); do docker exec "$cid" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          docker exec "$cid" pg_isready -U postgres
+          port=$(docker port "$cid" 5432/tcp | head -1 | sed 's/.*://')
+          echo "ERI_PIM_TEST_DSN=postgres://postgres:pim-ci@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
       - name: cargo test
+        env:
+          ERI_PRIVATE_MARKERS: ${{ secrets.ERI_PRIVATE_MARKERS }}
         run: cargo test --locked --workspace
+      - name: Stop the PIM test Postgres
+        if: always() && steps.pimpg.outputs.cid != ''
+        working-directory: .
+        run: docker rm -f "${{ steps.pimpg.outputs.cid }}" >/dev/null
       - name: cargo deny (licences, bans, sources)
         run: cargo deny --locked check licenses bans sources
       - name: cargo deny (advisories, not blocking)

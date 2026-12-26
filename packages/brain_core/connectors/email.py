@@ -140,6 +140,8 @@ class Email(Connector):
             h = str(cfg.get(k) or "").strip()
             if h and not _HOST.match(h):
                 out.append(f"{k}: nome host non valido")
+            elif h and mail_check.host_refused(h, 993 if k == "imap_host" else 465):
+                out.append(f"{k}: nome host non ammesso")      # one text for every refusal: it says nothing about the network
         for k, kind in (("imap_port", "imap"), ("smtp_port", "smtp")):
             v = cfg.get(k)
             if v in ("", None):

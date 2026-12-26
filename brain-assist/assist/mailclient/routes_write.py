@@ -21,8 +21,9 @@ from .. import mail_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import assist as AI, backend as B, compose as C, crypto, service as V
-from .routes_common import _box, _guard, _person, _rate, with_extra
+from .routes_common import _box, _check_ref, _guard, _person, _rate, with_extra
 from .write import actions as W
+from .write import propose as _propose  # noqa: F401  (registers the executor of an approved agent proposal)
 
 router = APIRouter()
 _IDEM: Dict[Tuple[str, str, str], Tuple[float, str, Any]] = {}
@@ -67,6 +68,7 @@ class ActionsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ops: List[OpIn] = Field(..., min_length=1, max_length=20)
     idempotency_key: Optional[str] = Field(None, max_length=80)
+    dry_run: bool = False                                  # what would be sent, nothing is sent or stored
 
 
 @router.post("/mailboxes/{mailbox}/actions")
@@ -75,20 +77,56 @@ async def actions(mailbox: str, req: ActionsIn, p: Principal = Depends(require_p
     uid = _person(p)
     _rate(uid, "actions", 60)
     box = await _box(uid, mailbox)
-    body = req.model_dump(exclude={"idempotency_key"})
+    body = req.model_dump(exclude={"idempotency_key", "dry_run"})
     key = idempotency_key or req.idempotency_key
-    prior = _idem(uid, "actions:" + mailbox, key, body)
+    prior = None if req.dry_run else _idem(uid, "actions:" + mailbox, key, body)
     if prior is not None:
         return prior
     st = await asyncio.to_thread(V._open_store, box)
     try:
-        out = await W.apply(uid, mailbox, V.writer_for(box), V.backend_for(box), st, body["ops"])
+        out = await W.apply(uid, mailbox, V.writer_for(box), V.backend_for(box), st, body["ops"], dry_run=req.dry_run, actor="person")
     except W.WriteError as e:
         return _werr(e)
     except crypto.StoreUnavailable:
         raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
+    if req.dry_run:
+        return out
     V._CACHE.clear()
     return _remember(uid, "actions:" + mailbox, key, body, out)
+
+
+class BulkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: str = Field(..., max_length=20)
+    message_ids: List[str] = Field(..., min_length=1, max_length=W.BULK_MAX)
+    target: Optional[str] = Field(None, max_length=300)
+    confirm: bool = False                                  # false: only the count, nothing is touched
+    confirm_mass: bool = False                             # above `MAIL_CLIENT_MASS_THRESHOLD` the run needs this too
+
+
+@router.post("/mailboxes/{mailbox}/bulk")
+async def bulk(mailbox: str, req: BulkIn, p: Principal = Depends(require_principal),
+               idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key")):
+    """Bulk organise (up to 2000 messages, one operation) behind the same opt-in as `actions`: `confirm:false` previews the count,
+    `confirm:true` runs it in chunks of 200, each with its own undo id."""
+    uid = _person(p)
+    _rate(uid, "actions", 30)
+    box = await _box(uid, mailbox)
+    body = req.model_dump()
+    prior = _idem(uid, "bulk:" + mailbox, idempotency_key, body) if req.confirm else None
+    if prior is not None:
+        return prior
+    st = await asyncio.to_thread(V._open_store, box)
+    try:
+        out = await W.bulk(uid, mailbox, V.writer_for(box), V.backend_for(box), st, req.op, req.message_ids, req.target, confirm=req.confirm, confirm_mass=req.confirm_mass)
+    except W.WriteError as e:
+        return _werr(e)
+    except crypto.StoreUnavailable:
+        raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
+    if not req.confirm:
+        return out
+    V._CACHE.clear()
+    return _remember(uid, "bulk:" + mailbox, idempotency_key, body, out)
 
 
 @router.post("/mailboxes/{mailbox}/actions/{undo_id}/undo")
@@ -121,8 +159,29 @@ async def compose(mailbox: str, req: ComposeIn, p: Principal = Depends(require_p
     uid = _person(p)
     _rate(uid, "compose", 30)
     box = await _box(uid, mailbox)
+    if box.is_file:
+        raise ApiError(409, "mail.file_readonly", "an archive from a file has no address to write from")
     try:
         return await _guard(C.build(uid, box, req.mode, req.message_id, prefill_body=req.body, prefill_subject=req.subject))
+    except C.ComposeError as e:
+        raise ApiError(e.status, e.code, str(e)) from None
+
+
+class InviteAnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    response: str = Field(..., max_length=10)               # accept | decline | tentative
+    organizer_confirmed: bool = False                       # the person saw «the organiser is not the sender» and still wants to answer
+
+
+@router.post("/mailboxes/{mailbox}/messages/{mid}/invite/answer")
+async def invite_answer(mailbox: str, mid: str, req: InviteAnswerIn, p: Principal = Depends(require_principal)):
+    """A draft card that answers a calendar invitation (M9 1b). It sends nothing: the person reviews and sends the card with the card's
+    own route. OFF (404 `mail.invites_disabled`) unless `MAIL_INVITE_ANSWERS_ENABLED` is on next to `MAIL_INVITES_ENABLED`."""
+    uid = _person(p)
+    _rate(uid, "compose", 30)
+    box = await _box(uid, mailbox)
+    try:
+        return await _guard(C.invite_answer(uid, box, _check_ref(mid), req.response, organizer_confirmed=req.organizer_confirmed))
     except C.ComposeError as e:
         raise ApiError(e.status, e.code, str(e)) from None
 

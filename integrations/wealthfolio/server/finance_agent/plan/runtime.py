@@ -60,13 +60,23 @@ async def is_on(request: Request, person: str, feature: str) -> bool:
     return (await person_setting(request, person)).enabled
 
 
+async def cashflow_on(request: Request, person: str, part: str = "ROLES") -> bool:
+    """The cash-flow layer is on for this person AND `FINANCE_PLAN_CASHFLOW_<part>` is on (master, feature, the person's two switches). Never raises."""
+    if not flags.cashflow_part(part):
+        return False
+    s = await person_setting(request, person)
+    return bool(s.enabled and s.cashflow_enabled)
+
+
 CAP_FEATURE = {"transfer_links": "TRANSFERS", "plan_rules": "RULES", "envelopes": "ENVELOPES", "subscriptions": "SUBSCRIPTIONS",
-               "affordability": "AFFORD", "daily_spend": "CHARTS"}
+               "affordability": "AFFORD", "daily_spend": "CHARTS", "cashflow": "CASHFLOW"}
 
 
 async def capabilities(request: Request, person: str) -> Dict[str, bool]:
     """The plan's capability flags for `/status`. EMPTY while the master flag is off, so the status body is byte-identical to today's."""
     if not flags.master():
         return {}
-    on = (await person_setting(request, person)).enabled
-    return {cap: bool(on and flags.feature(f)) for cap, f in CAP_FEATURE.items()}
+    s = await person_setting(request, person)
+    caps = {cap: bool(s.enabled and flags.feature(f)) for cap, f in CAP_FEATURE.items()}
+    caps["cashflow"] = bool(caps["cashflow"] and s.cashflow_enabled)      # the person's own cash-flow switch (the route answers 404 without it)
+    return caps

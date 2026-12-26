@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import subprocess
 from typing import Any, Dict, List, Optional
 
-from . import gitsafe
+from . import freeze, gitsafe
 from .config import Settings, settings
 
 SLUG_RX = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
@@ -26,6 +27,34 @@ class PathError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+def open_inside(root: str, path: str, flags: int = os.O_RDONLY, directory: bool = False) -> int:
+    """An fd for `path`, which must lie inside `root`, opened component by
+    component with O_NOFOLLOW: the workspace is writable from the sandbox, and
+    the runner (often root) must never read or rewrite what a symlink there
+    points at. Raises OSError for a link, a path outside, or a non-regular file."""
+    rel = os.path.relpath(path, root)
+    parts = [p for p in rel.split(os.sep) if p]
+    if not parts or parts[0] == "..":
+        raise OSError("path outside the workspace")
+    dirfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dirfd)
+            os.close(dirfd)
+            dirfd = nxt
+        fd = os.open(parts[-1], flags | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if directory else 0),
+                     dir_fd=dirfd)
+    finally:
+        os.close(dirfd)
+    try:
+        if not (stat.S_ISDIR if directory else stat.S_ISREG)(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
 
 
 def validate_slug(slug: str, s: Optional[Settings] = None) -> str:
@@ -86,8 +115,9 @@ def _git(path: str, *args: str, timeout: float = 3.0) -> Optional[str]:
         # Project folders are writable from the sandbox: their own git config
         # must not run anything here (#380, see gitsafe).
         argv = ["git", "-c", "safe.directory=*", "-C", path, *args]
-        r = subprocess.run(argv, env=gitsafe.for_call(os.environ, argv), capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        with freeze.frozen(path):
+            r = subprocess.run(argv, env=gitsafe.for_call(os.environ, argv), capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None

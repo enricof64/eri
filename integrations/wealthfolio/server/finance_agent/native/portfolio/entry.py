@@ -222,6 +222,22 @@ async def void_activity(store: PortfolioStore, person: str, activity_id: str) ->
     return {"voided": activity_id}
 
 
+async def restore_activity(store: PortfolioStore, person: str, activity_id: str) -> Dict[str, Any]:
+    """Undo a void (the app's undo of a delete). Refused when a live correction of the same row has appeared meanwhile: two live
+    successors of one row would be counted twice."""
+    require_enabled()
+    old = await store.activity(person, activity_id)
+    if old is None:
+        raise PortfolioError("unknown activity")
+    if not old.voided:
+        raise PortfolioError("this activity is not voided")
+    if old.supersedes and any(r.supersedes == old.supersedes and r.id != old.id and not r.voided
+                              for r in await store.activities(person, [old.account_id])):
+        raise PortfolioError("this activity was already corrected: correct the newer row instead")
+    await store.unvoid(person, activity_id)
+    return {"restored": activity_id}
+
+
 async def set_manual_quote(store: PortfolioStore, person: str, args: QuoteArgs) -> Dict[str, Any]:
     """A manual quote: wins over a provider quote of the same day; later than the last provider quote it is the latest price.
     It belongs to the person: nobody else's valuation changes. The accounts that hold the instrument are marked dirty."""
@@ -284,5 +300,5 @@ async def execute_approved(store: PortfolioStore, operation: str, person: str, a
 
 
 __all__ = ["ActivityArgs", "SupersedeArgs", "QuoteArgs", "MapArgs", "CostMethodArgs", "create_activity", "supersede_activity",
-           "void_activity", "set_manual_quote", "map_instrument", "set_cost_method", "execute_approved", "validate",
+           "void_activity", "restore_activity", "set_manual_quote", "map_instrument", "set_cost_method", "execute_approved", "validate",
            "touch_instrument", "require_enabled", "Disabled", "AGENT_OPERATIONS"]

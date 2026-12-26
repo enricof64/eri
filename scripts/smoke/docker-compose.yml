@@ -1,0 +1,135 @@
+# Throwaway stack of scripts/smoke-files-share-search.sh. Project, network and containers are named tmp-eri-smoke-*;
+# no published ports, no host network, no production volume or path. Invented data. Do not use it for anything else.
+name: ${SMOKE_PROJECT:?run it through scripts/smoke-files-share-search.sh}
+
+x-bin: &bin
+  image: tmp-eri-smoke-bin:${SMOKE_RAND}
+  build:
+    context: ../..
+    dockerfile: scripts/smoke/Dockerfile
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  mem_limit: 512m
+
+services:
+  fakes:
+    container_name: ${SMOKE_PROJECT}-fakes
+    image: ${SMOKE_PY_IMAGE:-python:3.14-slim}
+    command: ["python", "-I", "/smoke/fakes.py"]
+    volumes: ["./:/smoke:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8888/page', timeout=2)"]
+      interval: 2s
+      retries: 20
+
+  # one-shot, as root, only to give the volumes the owners and modes docs/operate/share-gateway.md asks for
+  prep:
+    container_name: ${SMOKE_PROJECT}-prep
+    image: ${SMOKE_PY_IMAGE:-python:3.14-slim}
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, FSETID, DAC_OVERRIDE]   # FSETID: without it chmod silently drops the setgid bit
+    read_only: true
+    volumes: ["./:/smoke:ro", "files-data:/data", "share-state:/state", "search-data:/search-data"]
+    command: ["python", "-I", "/smoke/prep.py"]
+    profiles: [init]
+
+  # one-shot, as Files' own uid, on the volume the server will use
+  files-init:
+    <<: *bin
+    container_name: ${SMOKE_PROJECT}-files-init
+    user: "10001:10001"
+    entrypoint: ["/eri-files"]
+    environment: &filesenv
+      ERI_FILES_VOLUMES: main=/data/vol
+      ERI_FILES_RESERVE_MB: "0"
+      ERI_FILES_PUBLIC_LINKS: "1"
+      ERI_FILES_SHARE_SCAN_URL: http://fakes:8899
+      ERI_FILES_SHARE_EVENTS_DIR: /share-state/events
+      ERI_FILES_SHARE_PUBLIC_URL: http://share:8800
+    volumes: ["files-data:/data"]
+    profiles: [init]
+
+  files:
+    <<: *bin
+    container_name: ${SMOKE_PROJECT}-files
+    user: "10001:10001"
+    entrypoint: ["/eri-files"]
+    command: ["serve"]
+    group_add: ["10003"]          # read the gateway's events (docs/operate/share-gateway.md)
+    environment: *filesenv
+    volumes:
+      - files-data:/data
+      - share-state:/share-state:ro
+    depends_on:
+      fakes: {condition: service_healthy}
+      share: {condition: service_healthy}
+    tmpfs: ["/tmp:size=16m"]
+
+  share:
+    <<: *bin
+    container_name: ${SMOKE_PROJECT}-share
+    user: "10002:10003"
+    entrypoint: ["/eri-share"]
+    command: ["serve"]
+    environment:
+      ERI_SHARE_LISTEN: 0.0.0.0:8800
+      ERI_SHARE_BUNDLES: /bundles
+      ERI_SHARE_STATE: /state
+      ERI_SHARE_CONTACT: abuse@share.example
+    volumes:
+      - type: volume
+        source: files-data
+        target: /bundles
+        read_only: true
+        volume: {subpath: vol/.eri/shares}
+      - share-state:/state
+    healthcheck:
+      test: ["CMD", "/eri-share", "health"]
+      interval: 2s
+      retries: 30
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+
+  search-init:
+    <<: *bin
+    container_name: ${SMOKE_PROJECT}-search-init
+    user: "10004:10004"
+    entrypoint: ["/eri-search"]
+    volumes: ["${SMOKE_CFG_DIR}/search.toml:/etc/eri-search/config.toml:ro", "search-data:/search-data"]
+    profiles: [init]
+
+  search:
+    <<: *bin
+    container_name: ${SMOKE_PROJECT}-search
+    user: "10004:10004"
+    entrypoint: ["/eri-search"]
+    command: ["serve"]
+    volumes: ["${SMOKE_CFG_DIR}/search.toml:/etc/eri-search/config.toml:ro", "search-data:/search-data"]
+    depends_on:
+      fakes: {condition: service_healthy}
+    tmpfs: ["/tmp:size=16m"]
+
+  driver:
+    container_name: ${SMOKE_PROJECT}-driver
+    image: ${SMOKE_PY_IMAGE:-python:3.14-slim}
+    command: ["python", "-I", "/smoke/driver.py"]
+    volumes: ["./:/smoke:ro"]
+    environment: [FILES_TOKEN, SEARCH_TOKEN, FETCH_EXPECTED]
+    read_only: true
+    cap_drop: [ALL]
+    depends_on: [files, search]
+    profiles: [run]
+
+volumes:
+  files-data: {}
+  share-state: {}
+  search-data: {}
+
+networks:
+  default:
+    name: ${SMOKE_PROJECT}
+    internal: true

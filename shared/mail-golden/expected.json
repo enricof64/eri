@@ -1,0 +1,7726 @@
+{
+ "version": 1,
+ "steps": [
+  {
+   "name": "inbox_default",
+   "note": "all stored mail, newest conversation first, with counts",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "counts": "true"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:1",
+       "last_id": "i:p08",
+       "thread_id": "",
+       "subject": "Page filler 08",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:36:00+00:00",
+       "first_date": "2026-12-01T10:36:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:2",
+       "last_id": "i:p07",
+       "thread_id": "",
+       "subject": "Page filler 07",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:29:00+00:00",
+       "first_date": "2026-12-01T10:29:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:4",
+       "last_id": "i:p05",
+       "thread_id": "",
+       "subject": "Page filler 05",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:15:00+00:00",
+       "first_date": "2026-12-01T10:15:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:5",
+       "last_id": "i:p04",
+       "thread_id": "",
+       "subject": "Page filler 04",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:08:00+00:00",
+       "first_date": "2026-12-01T10:08:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:6",
+       "last_id": "i:p03",
+       "thread_id": "",
+       "subject": "Page filler 03",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:01:00+00:00",
+       "first_date": "2026-12-01T10:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:7",
+       "last_id": "i:p02",
+       "thread_id": "",
+       "subject": "Page filler 02",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:54:00+00:00",
+       "first_date": "2026-12-01T09:54:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:8",
+       "last_id": "i:p01",
+       "thread_id": "",
+       "subject": "Page filler 01",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:47:00+00:00",
+       "first_date": "2026-12-01T09:47:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:9",
+       "last_id": "i:p00",
+       "thread_id": "",
+       "subject": "Page filler 00",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:40:00+00:00",
+       "first_date": "2026-12-01T09:40:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "counts": {
+      "total": {
+       "conversations": 14,
+       "unread": 3,
+       "starred": 1,
+       "snoozed": 0,
+       "views": {
+        "people": 0,
+        "transactional": 0,
+        "notification": 0,
+        "newsletter": 1,
+        "promo": 0,
+        "spam": 0,
+        "unknown": 13,
+        "needs_reply": 0,
+        "attachments": 1,
+        "unread": 3
+       }
+      },
+      "accounts": {
+       "home": {
+        "conversations": 5,
+        "unread": 1,
+        "starred": 0,
+        "snoozed": 0,
+        "views": {
+         "people": 0,
+         "transactional": 0,
+         "notification": 0,
+         "newsletter": 1,
+         "promo": 0,
+         "spam": 0,
+         "unknown": 4,
+         "needs_reply": 0,
+         "attachments": 0,
+         "unread": 1
+        }
+       },
+       "work": {
+        "conversations": 4,
+        "unread": 1,
+        "starred": 1,
+        "snoozed": 0,
+        "views": {
+         "people": 0,
+         "transactional": 0,
+         "notification": 0,
+         "newsletter": 0,
+         "promo": 0,
+         "spam": 0,
+         "unknown": 4,
+         "needs_reply": 0,
+         "attachments": 1,
+         "unread": 1
+        }
+       },
+       "old": {
+        "conversations": 5,
+        "unread": 1,
+        "starred": 0,
+        "snoozed": 0,
+        "views": {
+         "people": 0,
+         "transactional": 0,
+         "notification": 0,
+         "newsletter": 0,
+         "promo": 0,
+         "spam": 0,
+         "unknown": 5,
+         "needs_reply": 0,
+         "attachments": 0,
+         "unread": 1
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_inbox_only",
+   "note": "default container is INBOX: a conversation with a message in the Inbox",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:1",
+       "last_id": "i:p08",
+       "thread_id": "",
+       "subject": "Page filler 08",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:36:00+00:00",
+       "first_date": "2026-12-01T10:36:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:2",
+       "last_id": "i:p07",
+       "thread_id": "",
+       "subject": "Page filler 07",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:29:00+00:00",
+       "first_date": "2026-12-01T10:29:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:4",
+       "last_id": "i:p05",
+       "thread_id": "",
+       "subject": "Page filler 05",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:15:00+00:00",
+       "first_date": "2026-12-01T10:15:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:5",
+       "last_id": "i:p04",
+       "thread_id": "",
+       "subject": "Page filler 04",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:08:00+00:00",
+       "first_date": "2026-12-01T10:08:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:6",
+       "last_id": "i:p03",
+       "thread_id": "",
+       "subject": "Page filler 03",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:01:00+00:00",
+       "first_date": "2026-12-01T10:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:7",
+       "last_id": "i:p02",
+       "thread_id": "",
+       "subject": "Page filler 02",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:54:00+00:00",
+       "first_date": "2026-12-01T09:54:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:8",
+       "last_id": "i:p01",
+       "thread_id": "",
+       "subject": "Page filler 01",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:47:00+00:00",
+       "first_date": "2026-12-01T09:47:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:9",
+       "last_id": "i:p00",
+       "thread_id": "",
+       "subject": "Page filler 00",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:40:00+00:00",
+       "first_date": "2026-12-01T09:40:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_unread",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "unread": "true"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_starred",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "starred": "true"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_has_attachment",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "has_attachment": "true"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_account",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "account": [
+      "home"
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:6",
+       "last_id": "i:p03",
+       "thread_id": "",
+       "subject": "Page filler 03",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:01:00+00:00",
+       "first_date": "2026-12-01T10:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:9",
+       "last_id": "i:p00",
+       "thread_id": "",
+       "subject": "Page filler 00",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:40:00+00:00",
+       "first_date": "2026-12-01T09:40:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_label",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "label": [
+      "Receipts"
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_view_newsletter",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "view": "newsletter"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_date_range",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "after": "2026-12-01",
+     "before": "2026-12-02",
+     "limit": "3"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:1",
+       "last_id": "i:p08",
+       "thread_id": "",
+       "subject": "Page filler 08",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:36:00+00:00",
+       "first_date": "2026-12-01T10:36:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:2",
+       "last_id": "i:p07",
+       "thread_id": "",
+       "subject": "Page filler 07",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:29:00+00:00",
+       "first_date": "2026-12-01T10:29:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": "$cursor",
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_snoozed_only_empty",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "snoozed": "only"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_page1",
+   "note": "first page of a walk",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:1",
+       "last_id": "i:p08",
+       "thread_id": "",
+       "subject": "Page filler 08",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:36:00+00:00",
+       "first_date": "2026-12-01T10:36:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:2",
+       "last_id": "i:p07",
+       "thread_id": "",
+       "subject": "Page filler 07",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:29:00+00:00",
+       "first_date": "2026-12-01T10:29:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:4",
+       "last_id": "i:p05",
+       "thread_id": "",
+       "subject": "Page filler 05",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:15:00+00:00",
+       "first_date": "2026-12-01T10:15:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:5",
+       "last_id": "i:p04",
+       "thread_id": "",
+       "subject": "Page filler 04",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:08:00+00:00",
+       "first_date": "2026-12-01T10:08:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": "$cursor",
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_page2",
+   "note": "second page: no overlap with page 1",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:6",
+       "last_id": "i:p03",
+       "thread_id": "",
+       "subject": "Page filler 03",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:01:00+00:00",
+       "first_date": "2026-12-01T10:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:7",
+       "last_id": "i:p02",
+       "thread_id": "",
+       "subject": "Page filler 02",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:54:00+00:00",
+       "first_date": "2026-12-01T09:54:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:8",
+       "last_id": "i:p01",
+       "thread_id": "",
+       "subject": "Page filler 01",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:47:00+00:00",
+       "first_date": "2026-12-01T09:47:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:9",
+       "last_id": "i:p00",
+       "thread_id": "",
+       "subject": "Page filler 00",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:40:00+00:00",
+       "first_date": "2026-12-01T09:40:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": "$cursor",
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_page3_last",
+   "note": "the last page (14 conversations in 5+5+4): next_cursor is null",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5",
+     "cursor": "$inbox_page2"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_counts",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox/counts",
+    "query": {
+     "container": ""
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "total": {
+      "conversations": 14,
+      "unread": 3,
+      "starred": 1,
+      "snoozed": 0,
+      "views": {
+       "people": 0,
+       "transactional": 0,
+       "notification": 0,
+       "newsletter": 1,
+       "promo": 0,
+       "spam": 0,
+       "unknown": 13,
+       "needs_reply": 0,
+       "attachments": 1,
+       "unread": 3
+      }
+     },
+     "accounts": {
+      "home": {
+       "conversations": 5,
+       "unread": 1,
+       "starred": 0,
+       "snoozed": 0,
+       "views": {
+        "people": 0,
+        "transactional": 0,
+        "notification": 0,
+        "newsletter": 1,
+        "promo": 0,
+        "spam": 0,
+        "unknown": 4,
+        "needs_reply": 0,
+        "attachments": 0,
+        "unread": 1
+       }
+      },
+      "work": {
+       "conversations": 4,
+       "unread": 1,
+       "starred": 1,
+       "snoozed": 0,
+       "views": {
+        "people": 0,
+        "transactional": 0,
+        "notification": 0,
+        "newsletter": 0,
+        "promo": 0,
+        "spam": 0,
+        "unknown": 4,
+        "needs_reply": 0,
+        "attachments": 1,
+        "unread": 1
+       }
+      },
+      "old": {
+       "conversations": 5,
+       "unread": 1,
+       "starred": 0,
+       "snoozed": 0,
+       "views": {
+        "people": 0,
+        "transactional": 0,
+        "notification": 0,
+        "newsletter": 0,
+        "promo": 0,
+        "spam": 0,
+        "unknown": 5,
+        "needs_reply": 0,
+        "attachments": 0,
+        "unread": 1
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "conversation_open",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/conversations/work/$cid:inbox_default:Re: Quarterly report",
+    "query": {}
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "cid": "$cid:12",
+     "mailbox": {
+      "id": "work",
+      "label": "WORK",
+      "address": "erin@work.example.test",
+      "provider": "imap"
+     },
+     "messages": [
+      {
+       "id": "i:k1",
+       "thread_id": "",
+       "from": {
+        "name": "Boss",
+        "addr": "boss@work.example.test"
+       },
+       "to": [
+        "owner@example.test"
+       ],
+       "cc": [],
+       "subject": "Quarterly report",
+       "snippet": "the invoice is attached",
+       "date": "2026-12-01T08:30:00+00:00",
+       "flags": [
+        "flagged"
+       ],
+       "has_att": true,
+       "size": 1000,
+       "attachments": [],
+       "containers": [
+        "INBOX"
+       ],
+       "triage": {
+        "label": "unknown",
+        "reason": "no_signal",
+        "layer": 1
+       },
+       "message_id": "<i-k1@example.test>",
+       "in_reply_to": "",
+       "list_id": "",
+       "tags": []
+      },
+      {
+       "id": "i:k2",
+       "thread_id": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "to": [
+        "boss@work.example.test"
+       ],
+       "cc": [],
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "date": "2026-12-01T08:40:00+00:00",
+       "flags": [
+        "seen"
+       ],
+       "has_att": false,
+       "size": 1000,
+       "attachments": [],
+       "containers": [
+        "SENT"
+       ],
+       "triage": {
+        "label": "unknown",
+        "reason": "no_signal",
+        "layer": 1
+       },
+       "message_id": "<i-k2@example.test>",
+       "in_reply_to": "<i-k1@example.test>",
+       "list_id": "",
+       "tags": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "search_date_invoice",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k1",
+        "subject": "Quarterly report",
+        "snippet": "the invoice is attached",
+        "from": {
+         "name": "Boss",
+         "addr": "boss@work.example.test"
+        },
+        "date": "2026-12-01T08:30:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [
+         [
+          4,
+          11
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          11
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_from",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "from:shop",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": [
+         [
+          0,
+          4
+         ]
+        ]
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": [
+         [
+          0,
+          4
+         ]
+        ]
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_subject",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "subject:invoice",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          11
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_to",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "to:boss",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_has_attachment",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "has:attachment",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "filter",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_is_unread",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "is:unread invoice",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k1",
+        "subject": "Quarterly report",
+        "snippet": "the invoice is attached",
+        "from": {
+         "name": "Boss",
+         "addr": "boss@work.example.test"
+        },
+        "date": "2026-12-01T08:30:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [
+         [
+          4,
+          11
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_is_starred",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "is:starred",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "filter",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_label",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "label:Receipts",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "filter",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_in_sent",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "in:SENT",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "filter",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_before",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice before:2026-12-01",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_after",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice after:2026-12-01",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k1",
+        "subject": "Quarterly report",
+        "snippet": "the invoice is attached",
+        "from": {
+         "name": "Boss",
+         "addr": "boss@work.example.test"
+        },
+        "date": "2026-12-01T08:30:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [
+         [
+          4,
+          11
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          11
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_category",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "category:newsletter",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:11",
+       "last_id": "i:h2",
+       "thread_id": "",
+       "subject": "Newsletter weekly",
+       "snippet": "",
+       "from": {
+        "name": "News",
+        "addr": "news@example.test"
+       },
+       "participants": [
+        "News"
+       ],
+       "date": "2026-12-01T08:50:00+00:00",
+       "first_date": "2026-12-01T08:50:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "newsletter",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:h2",
+        "subject": "Newsletter weekly",
+        "snippet": "",
+        "from": {
+         "name": "News",
+         "addr": "news@example.test"
+        },
+        "date": "2026-12-01T08:50:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "filter",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_two_words",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "dinner friday",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:h1",
+        "subject": "Dinner on Friday",
+        "snippet": "table for four",
+        "from": {
+         "name": "Ann",
+         "addr": "ann@example.test"
+        },
+        "date": "2026-12-01T08:10:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          6
+         ],
+         [
+          10,
+          16
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 2
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_phrase",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "\"table for\"",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:13",
+       "last_id": "i:h1",
+       "thread_id": "",
+       "subject": "Dinner on Friday",
+       "snippet": "table for four",
+       "from": {
+        "name": "Ann",
+        "addr": "ann@example.test"
+       },
+       "participants": [
+        "Ann"
+       ],
+       "date": "2026-12-01T08:10:00+00:00",
+       "first_date": "2026-12-01T08:10:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:h1",
+        "subject": "Dinner on Friday",
+        "snippet": "table for four",
+        "from": {
+         "name": "Ann",
+         "addr": "ann@example.test"
+        },
+        "date": "2026-12-01T08:10:00+00:00"
+       },
+       "highlights": {
+        "subject": [],
+        "snippet": [
+         [
+          0,
+          5
+         ],
+         [
+          6,
+          9
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 2
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_no_match",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "nonexistentword",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_prefix",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "quart",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          9
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_date_grouped",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "quarterly",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k2",
+        "subject": "Re: Quarterly report",
+        "snippet": "",
+        "from": {
+         "name": "Erin",
+         "addr": "erin@work.example.test"
+        },
+        "date": "2026-12-01T08:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          13
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_relevance",
+   "note": "scores are rounded; order is score desc then mailbox id asc then row desc",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "relevance"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:12",
+       "last_id": "i:k2",
+       "thread_id": "",
+       "subject": "Re: Quarterly report",
+       "snippet": "",
+       "from": {
+        "name": "Erin",
+        "addr": "erin@work.example.test"
+       },
+       "participants": [
+        "Erin",
+        "Boss"
+       ],
+       "date": "2026-12-01T08:40:00+00:00",
+       "first_date": "2026-12-01T08:30:00+00:00",
+       "count": 2,
+       "unread": 1,
+       "starred": true,
+       "has_att": true,
+       "labels": [
+        "INBOX",
+        "SENT"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:k1",
+        "subject": "Quarterly report",
+        "snippet": "the invoice is attached",
+        "from": {
+         "name": "Boss",
+         "addr": "boss@work.example.test"
+        },
+        "date": "2026-12-01T08:30:00+00:00"
+       },
+       "score": 1.01974,
+       "highlights": {
+        "subject": [],
+        "snippet": [
+         [
+          4,
+          11
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "score": 0.666787,
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "score": 0.660253,
+       "highlights": {
+        "subject": [
+         [
+          4,
+          11
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "relevance",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_page1",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:1",
+       "last_id": "i:p08",
+       "thread_id": "",
+       "subject": "Page filler 08",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:36:00+00:00",
+       "first_date": "2026-12-01T10:36:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p08",
+        "subject": "Page filler 08",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:36:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:2",
+       "last_id": "i:p07",
+       "thread_id": "",
+       "subject": "Page filler 07",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:29:00+00:00",
+       "first_date": "2026-12-01T10:29:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p07",
+        "subject": "Page filler 07",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:29:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:3",
+       "last_id": "i:p06",
+       "thread_id": "",
+       "subject": "Page filler 06",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:22:00+00:00",
+       "first_date": "2026-12-01T10:22:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p06",
+        "subject": "Page filler 06",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:22:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:4",
+       "last_id": "i:p05",
+       "thread_id": "",
+       "subject": "Page filler 05",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:15:00+00:00",
+       "first_date": "2026-12-01T10:15:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p05",
+        "subject": "Page filler 05",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:15:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": "$cursor",
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_page2",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4",
+     "cursor": "$search_page1"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:5",
+       "last_id": "i:p04",
+       "thread_id": "",
+       "subject": "Page filler 04",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:08:00+00:00",
+       "first_date": "2026-12-01T10:08:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p04",
+        "subject": "Page filler 04",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:08:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:6",
+       "last_id": "i:p03",
+       "thread_id": "",
+       "subject": "Page filler 03",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T10:01:00+00:00",
+       "first_date": "2026-12-01T10:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p03",
+        "subject": "Page filler 03",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T10:01:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:7",
+       "last_id": "i:p02",
+       "thread_id": "",
+       "subject": "Page filler 02",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:54:00+00:00",
+       "first_date": "2026-12-01T09:54:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p02",
+        "subject": "Page filler 02",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T09:54:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:8",
+       "last_id": "i:p01",
+       "thread_id": "",
+       "subject": "Page filler 01",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:47:00+00:00",
+       "first_date": "2026-12-01T09:47:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p01",
+        "subject": "Page filler 01",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T09:47:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "work",
+        "label": "WORK",
+        "address": "erin@work.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": "$cursor",
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_page3_last",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4",
+     "cursor": "$search_page2"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:9",
+       "last_id": "i:p00",
+       "thread_id": "",
+       "subject": "Page filler 00",
+       "snippet": "filler",
+       "from": {
+        "name": "Pat",
+        "addr": "pat@example.test"
+       },
+       "participants": [
+        "Pat"
+       ],
+       "date": "2026-12-01T09:40:00+00:00",
+       "first_date": "2026-12-01T09:40:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:p00",
+        "subject": "Page filler 00",
+        "snippet": "filler",
+        "from": {
+         "name": "Pat",
+         "addr": "pat@example.test"
+        },
+        "date": "2026-12-01T09:40:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          5,
+          11
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          6
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "home",
+        "label": "HOME",
+        "address": "erin@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_account_filter",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date",
+     "account": [
+      "old"
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o2",
+        "subject": "Invoice reminder",
+        "snippet": "invoice due",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T09:00:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          0,
+          7
+         ]
+        ],
+        "snippet": [
+         [
+          0,
+          7
+         ]
+        ],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:o1",
+        "subject": "Old invoice 2019",
+        "snippet": "paid",
+        "from": {
+         "name": "Shop",
+         "addr": "shop@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          4,
+          11
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "search_other_person",
+   "note": "frank sees only his own mailbox",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:15",
+       "last_id": "i:f1",
+       "thread_id": "",
+       "subject": "Frank only invoice",
+       "snippet": "",
+       "from": {
+        "name": "Gus",
+        "addr": "gus@example.test"
+       },
+       "participants": [
+        "Gus"
+       ],
+       "date": "2026-12-01T08:01:00+00:00",
+       "first_date": "2026-12-01T08:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:f1",
+        "subject": "Frank only invoice",
+        "snippet": "",
+        "from": {
+         "name": "Gus",
+         "addr": "gus@example.test"
+        },
+        "date": "2026-12-01T08:01:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          11,
+          18
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "fbox",
+        "label": "FBOX",
+        "address": "frank@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "fbox",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 1,
+        "oldest": "2026-12-01T08:01:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "inbox_other_person",
+   "note": "",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": ""
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:15",
+       "last_id": "i:f1",
+       "thread_id": "",
+       "subject": "Frank only invoice",
+       "snippet": "",
+       "from": {
+        "name": "Gus",
+        "addr": "gus@example.test"
+       },
+       "participants": [
+        "Gus"
+       ],
+       "date": "2026-12-01T08:01:00+00:00",
+       "first_date": "2026-12-01T08:01:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "fbox",
+        "label": "FBOX",
+        "address": "frank@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "fbox",
+       "label": "FBOX",
+       "address": "frank@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "fbox",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 1,
+        "oldest": "2026-12-01T08:01:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "pin_sender",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "PUT",
+    "path": "/v1/mail/senders/categories",
+    "query": {},
+    "body": {
+     "address": "shop@example.test",
+     "category": "promo"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "mailboxes": 3
+    }
+   }
+  },
+  {
+   "name": "pinned_list",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/senders/categories",
+    "query": {}
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "senders": [
+      {
+       "address": "shop@example.test",
+       "category": "promo"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "inbox_view_promo_after_pin",
+   "note": "the pin overrides the classifier in every mailbox of the person",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "view": "promo"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:10",
+       "last_id": "i:o2",
+       "thread_id": "",
+       "subject": "Invoice reminder",
+       "snippet": "invoice due",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T09:00:00+00:00",
+       "first_date": "2026-12-01T09:00:00+00:00",
+       "count": 1,
+       "unread": 1,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "promo",
+       "pinned_category": true,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      },
+      {
+       "cid": "$cid:14",
+       "last_id": "i:o1",
+       "thread_id": "",
+       "subject": "Old invoice 2019",
+       "snippet": "paid",
+       "from": {
+        "name": "Shop",
+        "addr": "shop@example.test"
+       },
+       "participants": [
+        "Shop"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX",
+        "Receipts"
+       ],
+       "category": "promo",
+       "pinned_category": true,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "old",
+        "label": "OLD",
+        "address": "erin@old.example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "home",
+       "label": "HOME",
+       "address": "erin@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "work",
+       "label": "WORK",
+       "address": "erin@work.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "old",
+       "label": "OLD",
+       "address": "erin@old.example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "home",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:10:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "work",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:30:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "old",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 5,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "unpin_sender",
+   "note": "",
+   "person": "erin",
+   "request": {
+    "method": "PUT",
+    "path": "/v1/mail/senders/categories",
+    "query": {},
+    "body": {
+     "address": "shop@example.test",
+     "category": null
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "mailboxes": 3
+    }
+   }
+  },
+  {
+   "name": "err_bad_view",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "view": "nope"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_view"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_bad_snoozed",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "snoozed": "maybe"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_snoozed"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_bad_date",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "after": "12/01/2026"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_date"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_bad_sort",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "x",
+     "sort": "newest"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_sort"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_empty_query",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "  "
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.empty_query"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_foreign_account",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "account": [
+      "fbox"
+     ]
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 404,
+    "error_code": "mail.mailbox"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_cursor_of_another_person",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_cursor"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_cursor_of_another_list",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "unread": "true",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "as": null,
+   "response": {
+    "status": 400,
+    "error_code": "mail.bad_cursor"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_foreign_conversation",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/conversations/home/$cid:inbox_default:Re: Quarterly report",
+    "query": {}
+   },
+   "as": null,
+   "response": {
+    "status": 404,
+    "error_code": "mail.not_found"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_not_the_persons_session",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "as": "service_token",
+   "response": {
+    "status": 403,
+    "error_code": "mail.person_only"
+   },
+   "hand_written": true
+  },
+  {
+   "name": "err_disabled",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "as": "flag_off",
+   "response": {
+    "status": 404,
+    "error_code": "mail.disabled"
+   },
+   "hand_written": true
+  }
+ ]
+}

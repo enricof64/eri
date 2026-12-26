@@ -41,6 +41,8 @@ class Verdict:
     kind: str = ""
     text: str = ""                   # wrapped as untrusted, ready for the model ("" unless delivered)
     images: List[Dict[str, Any]] = field(default_factory=list)   # re-encoded, base64 PNG, already safe
+    extract: str = ""                # the bare cleaned text (no untrusted wrapper) for the `mail_index` channel ONLY: it is
+                                     # indexed, never shown to a model; "" for every other channel and unless delivered
 
 
 def _label(value: str, limit: int = 60) -> str:
@@ -107,13 +109,16 @@ def scan(owner: str, name: str, data: bytes, *, sender: str = "", channel: str =
         if v not in ("delivered", "rejected", "blocked"):
             raise ValueError("bad verdict")
         text = ""
+        bare = ""
         if v == "delivered" and j.get("mode") != "av_only":
+            if channel == "mail_index":
+                bare = str(j.get("extract", ""))[:400_000]
             sha = re.sub(r"[^0-9a-f]", "", str(j.get("sha256", "")))[:16]
             note = f"file {_label(name)} from {_label(sender)}, sha256 {sha}, opened in a sandbox"
             text = wrap_untrusted(f"{_label(channel, 12)} attachment", str(j.get("extract", "")), note)
         return Verdict(v, mode=str(j.get("mode", ""))[:10], reason=str(j.get("reason", ""))[:64],
                        sha256=str(j.get("sha256", ""))[:64], kind=str(j.get("kind", ""))[:16], text=text,
-                       images=list(j.get("images") or [])[:1] if v == "delivered" else [])
+                       images=list(j.get("images") or [])[:1] if v == "delivered" else [], extract=bare)
     except (httpx.HTTPError, ValueError, KeyError) as e:
         log.warning("attachment gate failed: %s", type(e).__name__)
         return Verdict("blocked", reason="gate_unavailable")

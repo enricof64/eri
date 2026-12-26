@@ -124,7 +124,12 @@ async def _call(who: str, method: str, path: str, **kw) -> Any:
 
 
 async def _ticket(sid: str, ref: str, who: str) -> Dict[str, Any]:
-    return await _call(who, "GET", tclient.space_path(sid, "tickets", ref))
+    t = await _call(who, "GET", tclient.space_path(sid, "tickets", ref))
+    # held external tracker text (0043): ERI never starts, plans or closes work on it. The client
+    # already turns the server's stub into this error; the check stays as a belt and braces.
+    if t.get("quarantined") or t.get("quarantine"):
+        raise ApiError(403, "tickets.quarantined", tclient.QUARANTINED)
+    return t
 
 
 def _pid(t: Dict[str, Any]) -> str:
@@ -317,7 +322,8 @@ async def _upload_files(space_id: str, sid: str, t: Dict[str, Any]) -> Tuple[Lis
 def _author(c: Dict[str, Any], names: Dict[str, str]) -> str:
     a = c.get("author") or ""
     if a == ERI:
-        return "ERI"
+        from ..speaker import speaker_name
+        return speaker_name()
     return c.get("author_external") or names.get(a) or a or "?"
 
 
@@ -519,7 +525,7 @@ async def eri_start(space_id: str, ref: str, req: Optional[StartIn] = None,
             log.warning("eri: forced-start note on %s not written (%s)", t.get("key"), e.code)
     try:
         await _comment(space_id, who, t["id"], tt("eri_planning" if req.plan else "eri_started",
-                                                   assistant=csvc.assistant(),
+                                                   assistant=csvc.assistant(p.user_id),
                                                    title=(csvc.row(sid) or {}).get("title") or title))
     except ApiError as e:                          # the work started: a missing hello is not an error
         log.warning("eri: start comment on %s not written (%s)", t.get("key"), e.code)

@@ -24,6 +24,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import APIRouter, Request
@@ -41,6 +42,9 @@ USER_COLUMNS = ("user_id", "owner", "owner_id", "person", "uid")
 #: Tables with such a column that are not about the person (schema bookkeeping, audit of other people's actions).
 KEEP = {"schema_migrations": "schema bookkeeping"}
 _DB_GLOBS = ("*.sqlite", "*.sqlite3", "*.db")
+#: Biometric voice data (speaker profile, wake-word enrolment, their version counter): ERASED with everything else, but
+#: left out of the data export unless the export is asked for it (`include_voice`): docs/dev/voice-profile.md.
+VOICE_TABLES = frozenset({"voice_profile", "wake_enrolment", "voice_meta"})
 
 
 def _databases() -> List[str]:
@@ -224,10 +228,21 @@ def erase(scopes: List[str], dry_run: bool = True) -> Dict[str, Any]:
                 n = c.execute(f'SELECT count(*) FROM "{t}" WHERE {w}', _args(cols, scopes)).fetchone()[0]
                 if n:
                     counts[t] = int(n)
+            # the voice-profile counter row is bookkeeping, not data: it is kept (see below), not reported
+            had_voice = bool(counts.get("voice_profile") or counts.get("wake_enrolment"))
+            counts.pop("voice_meta", None)
             if not dry_run:
                 files += _remove_files(atts, audio)
                 for t, cols in plan:
-                    if counts.get(t):
+                    if t == "voice_meta":
+                        # the person's voice-profile counter holds no biometric data. It must NOT go back to 0:
+                        # the other devices poll it, and a counter that moved forward with nothing stored is how
+                        # they learn the profile was deleted (a reset would look like «never written»).
+                        if had_voice and "version" in cols:
+                            c.execute(f'UPDATE "{t}" SET version = version + 1, updated_at = ? '
+                                      f'WHERE {_where(cols, len(scopes))}',
+                                      [int(time.time() * 1000)] + _args(cols, scopes))
+                    elif counts.get(t):
                         c.execute(f'DELETE FROM "{t}" WHERE {_where(cols, len(scopes))}', _args(cols, scopes))
                 c.commit()
                 _rebuild_fts(c)
@@ -282,8 +297,9 @@ def _fk_children(c: sqlite3.Connection, tables: Dict[str, List[str]]) -> Dict[st
     return kids
 
 
-def export(scopes: List[str]) -> Dict[str, Any]:
-    """{store: {table: [row, ...]}} for everything that belongs to `scopes`, secrets withheld, blobs sized."""
+def export(scopes: List[str], include_voice: bool = False) -> Dict[str, Any]:
+    """{store: {table: [row, ...]}} for everything that belongs to `scopes`, secrets withheld, blobs sized.
+    The voice tables (`VOICE_TABLES`) are in only when `include_voice` is true."""
     scopes = sorted({s.strip().lower() for s in scopes if ID_RE.match((s or "").strip().lower())})
     out: Dict[str, Any] = {}
     if not scopes:
@@ -294,7 +310,8 @@ def export(scopes: List[str]) -> Dict[str, Any]:
         except sqlite3.DatabaseError:
             continue
         try:
-            tabs = {t: cols for t, cols in _tables(c).items() if t not in KEEP}
+            tabs = {t: cols for t, cols in _tables(c).items()
+                    if t not in KEEP and (include_voice or t not in VOICE_TABLES)}
             kids = _fk_children(c, tabs)
             seen: Dict[str, List[Dict[str, Any]]] = {}
 
@@ -349,12 +366,14 @@ def _collect(obj: Any, scopes: set) -> List[Any]:
 
 class ExportIn(BaseModel):
     user_ids: List[str] = Field(min_length=1, max_length=16)
+    #: the person asked for their voice data too (speaker profile, wake-word enrolment): off by default
+    include_voice: bool = False
 
 
 @router.post("/export")
 def export_route(req: ExportIn, request: Request):
     require_internal(request)
-    return {"stores": export(req.user_ids)}
+    return {"stores": export(req.user_ids, include_voice=req.include_voice)}
 
 
 class EraseIn(BaseModel):

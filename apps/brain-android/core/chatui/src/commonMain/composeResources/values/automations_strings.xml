@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auto_others_title">Also running for you</string>
-    <string name="auto_others_intro">ERI runs these on its own. Here you only see them; each is changed in its own settings.</string>
+    <string name="auto_others_intro">%1$s runs these on its own. Here you only see them; each is changed in its own settings.</string>
     <string name="auto_delivery">Reaches you by: %1$s</string>
     <string name="auto_delivery_push">notification</string>
     <string name="auto_delivery_chat">chat</string>

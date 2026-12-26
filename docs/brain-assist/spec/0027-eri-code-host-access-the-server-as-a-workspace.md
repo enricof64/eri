@@ -81,7 +81,7 @@ credential-free; the trusted side (code-runner) gains a gated host surface.
   mounts are recursive, so `/host/proc/<pid>/environ` is every container's environment
   (all tokens) and `/host/proc/*/cmdline` every command line. An approved `host_exec` can
   still read them.
-- **Platform profiles (#378).** Host paths that only exist on one platform are not hard-coded: they
+- **Platform profiles (old PR 378).** Host paths that only exist on one platform are not hard-coded: they
   live in `eri-pi/core/policy/platforms.json`, selected per service with `ERI_HOST_PLATFORM`
   (`generic` default, `unraid`; an unknown value selects `strict`, the union of every profile, so
   a typo never weakens a rule). An Unraid host runs with `ERI_HOST_PLATFORM=unraid`,

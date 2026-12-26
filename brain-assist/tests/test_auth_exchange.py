@@ -350,8 +350,82 @@ def test_logout_needs_a_valid_token(client, fake):
     assert client.post("/v1/auth/logout", headers={"Authorization": "Bearer sbmcp_unknown"}).status_code == 401
 
 
+def test_finance_app_signs_in_and_an_unknown_app_does_not(client, idp, mint):
+    """ERI Finance registers its own app id (redirect eri://oauth/callback/finance): same exchange, same token, nothing new."""
+    r = exchange(client, sign(claims()), device={"kind": "app", "name": "Pixel 9", "app": "finance"})
+    assert r.status_code == 200, r.text
+    assert r.json()["token"].startswith("sbmcp_") and r.json()["user_id"] == "erin"
+    assert len(mint) == 1 and mint[0][1]["name"] == "app-erin-pixel-9"
+    # an app that is not registered is still refused before anything is minted
+    r = exchange(client, sign(claims(), ), device={"kind": "app", "name": "Pixel 9", "app": "finances"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "auth.bad_request" and "finance" in r.json()["error"]["message"]
+    assert len(mint) == 1
+
+
+def test_mail_app_signs_in_with_a_device_token_the_mail_routes_accept(client, idp, mint):
+    """ERI Mail has its own app id (redirect eri://oauth/callback/mail): the token it gets is named `app-<user>-<device>`,
+    the name the mail routes' own-session check (`mail_card.interactive`) accepts."""
+    from assist import mail_card
+    from assist.auth import Principal
+    r = exchange(client, sign(claims()), device={"kind": "app", "name": "Pixel 9", "app": "mail"})
+    assert r.status_code == 200, r.text
+    assert len(mint) == 1 and mint[0][1]["name"] == "app-erin-pixel-9"
+    p = Principal(user_id="erin", scopes=("erin",), token_name=mint[0][1]["name"], declared_scope="@me")
+    assert mail_card.interactive(p)
+
+
 def test_slug_and_names():
     assert auth_exchange.slug("Pixel 9 (Alice)") == "pixel-9-alice"
     assert auth_exchange.slug("???") == "device"
     n = auth_exchange.token_name("erin", "cli", "x" * 200)
     assert n.startswith("app-erin-eri-cli-") and len(n) <= 60
+
+
+# ── second factor (docs/dev/auth-second-factor.md): the gate, default off ──────
+
+def _gate(fake, answer, seen=None):
+    def handler(req):
+        if seen is not None:
+            seen.append(json.loads(req.content))
+        return httpx.Response(200, json=answer)
+    fake.routes["POST mem0/v1/internal/2fa/gate"] = handler
+
+
+def test_gate_not_required_mints(client, idp, mint, fake):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "not_required", "enrolled": False}, seen)
+    r = exchange(client, sign(claims()))
+    assert r.status_code == 200 and seen[0]["idp_strong"] is False and seen[0]["user_id"] == "erin"
+
+
+def test_a_verified_strong_amr_is_passed_on_and_a_missing_claim_is_not(client, idp, mint, fake):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "idp_factor", "enrolled": False}, seen)
+    assert exchange(client, sign(claims(amr=["pwd", "hwk"]))).status_code == 200
+    assert seen[-1]["idp_strong"] is True
+    auth_exchange.reset()
+    assert exchange(client, sign(claims(amr=["pwd"], acr="x"))).status_code == 200
+    assert seen[-1]["idp_strong"] is False
+
+
+def test_refused_when_enrolment_or_code_is_needed_and_nothing_is_minted(client, idp, mint, fake):
+    _gate(fake, {"allowed": False, "reason": "enrol_required", "enrolled": False})
+    r = exchange(client, sign(claims()))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_enrol" and not mint
+    auth_exchange.reset()
+    _gate(fake, {"allowed": False, "reason": "code_required", "enrolled": True})
+    r = exchange(client, sign(claims(nonce="second-try")))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_required" and not mint
+
+
+def test_the_code_is_forwarded_and_never_logged(client, idp, mint, fake, caplog):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "code", "enrolled": True}, seen)
+    with caplog.at_level("DEBUG"):
+        r = exchange(client, sign(claims()), second_factor="123456")
+    assert r.status_code == 200 and seen[0]["code"] == "123456" and "123456" not in caplog.text
+
+
+def test_lockout_is_429(client, idp, mint, fake):
+    _gate(fake, {"allowed": False, "reason": "locked", "enrolled": True})
+    assert exchange(client, sign(claims())).status_code == 429

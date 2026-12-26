@@ -146,16 +146,16 @@ as §226 did for mail) and mem0-api behaviour with a Google two-way pair have no
 
 ## Why the first proactive Messaggi attempt went badly (investigation)
 
-From the history of `app-messaggi` and `brain-assist/messaging*.py` (PRs #233/#234/#235/#245/#254/#258/#261, the in-chat `ChatEriSummaryCard`),
+From the history of `app-messaggi` and `brain-assist/messaging*.py` (PRs old PR 233/old PR 234/old PR 235/old PR 245/old PR 254/old PR 258/old PR 261, the in-chat `ChatEriSummaryCard`),
 not from the owner's memory:
 
 - **False positives from wrong attribution**: the owner's own messages landed on a «self ghost» of his number and were taken as the other
-  person's, so rooms looked «pending» when he had already answered (#258); edit events (`m.replace`) were read as fresh messages.
-- **Silent drops**: LID-only WhatsApp contacts disappeared from the list with no error (#245).
-- **Duplicates / noise**: two lilac ERI cards on the same screen, one backed by nothing (#235); an in-chat card driven by a character-count
+  person's, so rooms looked «pending» when he had already answered (old PR 258); edit events (`m.replace`) were read as fresh messages.
+- **Silent drops**: LID-only WhatsApp contacts disappeared from the list with no error (old PR 245).
+- **Duplicates / noise**: two lilac ERI cards on the same screen, one backed by nothing (old PR 235); an in-chat card driven by a character-count
   heuristic, saying nothing about WHICH message, with a tap that did nothing (disabled).
 - **Slowness**: the assist panel is a full tool turn (~57 s); one LLM gloss per room.
-- **Crash**: a startup crash from state declared after an `init` block (#261).
+- **Crash**: a startup crash from state declared after an `init` block (old PR 261).
 - **Reach**: single-tenant, primary-user only (one Matrix account).
 
 Design consequences, all in this feature: precision before coverage (regex gate, a code-side agreement between the model's time and the

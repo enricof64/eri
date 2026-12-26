@@ -6,7 +6,7 @@ from typing import Optional
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
-from brain_auth import safe_id, quote_segment, token_scopes, token_writable, effective_user, effective_writer, caller_person
+from brain_auth import safe_id, quote_segment, token_scopes, token_writable, effective_user, effective_writer, caller_person, caller_label
 from brain_oauth import build_auth, register_oauth_routes
 from mcp_factory import ToolRegistry
 import compat_env
@@ -397,7 +397,7 @@ async def add_memory(content: str, user_id: str = DEFAULT_USER, source_ui: str =
             json={"messages": [{"role": "user", "content": content}],
                   "user_id": effective_writer(user_id),
                   "tags": tags or [], "category": category or None, "project": project or None,
-                  "metadata": {"source_ui": source_ui}})
+                  "metadata": {"source_ui": caller_label()}})
         r.raise_for_status()
         return _add_memory_reply(r.json())
 
@@ -525,7 +525,7 @@ async def add_journal_entry(text: str = "", date: str = "", tags: Optional[list]
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
         r = await c.post(f"{ERI_BRAIN_API_URL}/v1/journal/", json={
             "text": text, "date": date or None, "tags": tags or [],
-            "user_id": effective_writer(user_id), "source_ui": source_ui})
+            "user_id": effective_writer(user_id), "source_ui": caller_label()})
         r.raise_for_status()
         return f"Journal entry saved{f' for {date}' if date else ''}."
 
@@ -541,6 +541,8 @@ async def add_journal_audio(audio_b64: str, filename: str = "diary.m4a",
     analysis."""
     if not audio_b64:
         return "Error: provide base64 audio in 'audio_b64'."
+    if len(audio_b64) > 25 * 1024 * 1024 // 3 * 4 + 8:        # ~25 MB of audio: the API refuses more anyway
+        return "Error: the audio is too large (max about 25 MB)."
     async with httpx.AsyncClient(headers=_REST_H, timeout=240) as c:
         r = await c.post(f"{ERI_BRAIN_API_URL}/v1/journal/audio", json={
             "audio_b64": audio_b64, "filename": filename,

@@ -58,10 +58,11 @@ month's spend.
 
 The model of a run (owner decisions 7, 8 and 9, 2026-11-08): the person
 chooses per run between the local model («Tutto in locale») and the work
-space's own Claude Haiku BYOK model (SPEC §73; CODE_MAPS_INITIAL_MODEL, the
-code then leaves the server for the provider). Without a choice: a project's
-FIRST map on Haiku when the space has it, every refresh on the local model.
-No Haiku key in the space, or the project's `initial_model: local`, = the
+space's own BYOK model chosen in Settings > Models (`code_maps_model`, default:
+the local model, so nothing leaves the server; with a cloud model the code
+leaves the server for the provider). Without a choice: a project's FIRST map
+on that cloud model when one is chosen, every refresh on the local model.
+No such key in the space, or the project's `initial_model: local`, = the
 cloud choice is refused (422 `maps.cloud_no_key` / `maps.cloud_policy`). A
 cloud run checks the provider's monthly budget first (402) and its tokens are
 recorded on the space's key once the run is done (`paid_usage`, source
@@ -94,6 +95,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import http, spaces
+from . import instance as _inst
 from .auth import Principal, require_principal
 from .errors import ApiError
 from .work_hub import _PROJECT_RE, _SPACE_RE, _in_space, _project
@@ -174,10 +176,12 @@ def _public_meta(meta: Optional[Dict[str, Any]], code: bool) -> Optional[Dict[st
 def initial_cloud(p: Principal) -> Optional[Dict[str, Any]]:
     """The work space's BYOK model for first maps, or None: an enabled model
     synced to LiteLLM, of the space's own scope, whose upstream id starts
-    with CODE_MAPS_INITIAL_MODEL (default `claude-haiku-4-5`; `local`/`off`
-    = never a cloud model)."""
+    chosen in Settings > Models (`code_maps_model`; CODE_MAPS_INITIAL_MODEL in the
+    environment overrides it): the model's id, or the start of its upstream id.
+    Default (empty), `local`, `off`, `none` or any name that is no BYOK model of
+    the space = the local model, never a cloud one."""
     from . import model_registry, paid_models
-    want = os.getenv("CODE_MAPS_INITIAL_MODEL", "claude-haiku-4-5").strip()
+    want = (_inst.getenv("CODE_MAPS_INITIAL_MODEL", "") or "").strip()
     if not want or want.lower() in ("local", "off", "none"):
         return None
     person, scope = model_registry.caller(p)
@@ -189,11 +193,30 @@ def initial_cloud(p: Principal) -> Optional[Dict[str, Any]]:
     except Exception:  # noqa: BLE001 - no store = no cloud model
         return None
     for m in rows:
-        if m.get("enabled") and m.get("synced") and str(m.get("upstream") or "").startswith(want):
+        if m.get("enabled") and m.get("synced") and (m.get("id") == want or str(m.get("upstream") or "").startswith(want)):
             prov = provs.get(m.get("provider_id")) or {}
             return {"id": m["id"], "label": m.get("label") or m["upstream"], "upstream": m["upstream"],
                     "vendor": prov.get("kind") or "", "context_window": int(m.get("context_window") or 0)}
     return None
+
+
+_LOCAL_WORDS = ("", "local", "off", "none")
+_MODEL_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$")     # the runner's own check (code-runner maps.MODEL_RX)
+
+
+def chosen_local() -> str:
+    """The LOCAL model picked in Settings for a project's first map, or "" (then the runner's own model runs).
+    Only a non-paid model of the registry counts (a cloud name never goes to the runner as a local one), and never
+    an `eri*` name (reserved for the ERI Brain endpoint)."""
+    from . import model_registry
+    want = (_inst.getenv("CODE_MAPS_INITIAL_MODEL", "") or "").strip()
+    if want.lower() in _LOCAL_WORDS or want.lower().startswith("eri") or not _MODEL_RX.match(want):
+        return ""
+    try:
+        m = model_registry.load().models.get(want)
+    except Exception:  # noqa: BLE001 - no registry = the runner's model
+        return ""
+    return want if m is not None and not m.paid else ""
 
 
 def next_run(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: Optional[Dict[str, Any]],
@@ -205,7 +228,7 @@ def next_run(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: O
     if cloud and (settings_ or {}).get("initial_model", "auto") == "auto":
         return {"kind": "initial", "model": cloud["id"], "label": cloud["label"], "upstream": cloud["upstream"],
                 "vendor": cloud["vendor"], "cloud": True, "context_window": cloud["context_window"]}
-    return {"kind": "initial", "model": local_model, "cloud": False}
+    return {"kind": "initial", "model": chosen_local() or local_model, "cloud": False}
 
 
 def choices(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: Optional[Dict[str, Any]],
@@ -232,7 +255,7 @@ def resolve_run(choice: Optional[str], meta: Optional[Dict[str, Any]], settings_
         return next_run(meta, settings_, cloud, local_model)
     kind = "refresh" if meta else "initial"
     if choice == "local":
-        return {"kind": kind, "model": local_model, "cloud": False}
+        return {"kind": kind, "model": (chosen_local() if kind == "initial" else "") or local_model, "cloud": False}
     opt = choices(meta, settings_, cloud)["models"][1]
     if not opt["available"] or not cloud:
         if opt.get("reason") == "no_key":
@@ -382,6 +405,8 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
             nxt = {"kind": nxt["kind"], "model": str(st.get("local_model") or ""), "cloud": False,
                    "cloud_fallback": over}
             job_in["cloud_fallback"] = over
+    if not nxt["cloud"] and nxt["kind"] == "initial" and nxt["model"] and nxt["model"] == chosen_local():
+        job_in["model"] = nxt["model"]          # the local model picked in Settings (otherwise the runner's own)
     if nxt["cloud"]:
         from . import paid_models
         paid_models.ensure_budget(nxt["model"], spaces.person(p))        # 402 models.budget_exceeded

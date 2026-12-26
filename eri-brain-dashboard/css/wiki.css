@@ -225,3 +225,14 @@
 .nw-trash-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
 .nw-trash-row span { flex: 1; min-width: 8ch; }
 .btn.nw-danger { color: var(--red); border-color: var(--red); }
+
+/* Share sheet (SPEC 1001.8): a sentence first, short lines, big targets, no all-caps */
+.nw-share { max-width: min(32rem, 94vw); }
+.nw-share-sentence { font-size: 1.05rem; line-height: 1.5; margin: 0 0 .75rem; }
+.nw-share-list { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .4rem; }
+.nw-share-list li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; min-height: 2.5rem; }
+.nw-share-who { font-weight: 600; }
+.nw-share-tag { font-size: .85rem; opacity: .8; border: 1px solid currentColor; border-radius: 999px; padding: 0 .5rem; }
+.nw-share-add { display: grid; gap: .5rem; margin: .5rem 0; }
+.nw-share-note, .nw-share-done { margin: .5rem 0; }
+.nw-share-err { color: var(--danger, #b00020); margin: .5rem 0; }

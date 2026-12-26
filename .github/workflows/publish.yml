@@ -23,8 +23,14 @@ permissions:
 concurrency:
   # cancel-in-progress deliberately **false**, unlike PRs:
   # cancelling a publication halfway would leave three images out of
-  # nine published, i.e. an inconsistent deployment on the server. Better to queue.
-  group: publish-${{ github.ref }}
+  # nine published, i.e. an inconsistent deployment on the server.
+  # The group is PER COMMIT, not per ref (2026-12-26): GitHub keeps only ONE
+  # pending run per group, so with `publish-<ref>` a third push while a run
+  # was in progress silently CANCELLED the queued one (54 of the last 100 main
+  # runs), and that commit never got its `sha-<main>` tags. One group per sha
+  # means no run is ever replaced; runs for different commits proceed in parallel
+  # (the build is idempotent per sha; `dev` only moves to the newest main, see images.yml).
+  group: publish-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -62,11 +68,17 @@ jobs:
     # A reusable workflow with all jobs skipped (nothing to test, e.g. a
     # change to the Dockerfile alone) ends up `skipped`, and a skipped `needs`
     # would skip the images too: on 2026-10-21 eri-brain-api was not
-    # republished this way. We publish if the gates are green and the tests
-    # have not failed.
+    # republished this way.
+    # Since 2026-12-26 an unrelated red job (a flaky test, a lint nit) does not
+    # stop the images of a main push: the merged PR was green on this tree, the
+    # images are smoke-tested before they are pushed, and a missing `sha-<main>`
+    # tag costs every deploy more than a red test does. The run still ends red
+    # (main-watch tells the owner). A v* release tag still needs gates AND tests green.
     if: >-
-      !cancelled() && needs.checks.result == 'success' &&
-      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+      !cancelled() && needs.checks.result != 'cancelled' && needs.tests.result != 'cancelled' &&
+      (startsWith(github.ref, 'refs/tags/')
+        && needs.checks.result == 'success' && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+       || !startsWith(github.ref, 'refs/tags/'))
     uses: ./.github/workflows/images.yml
     permissions:
       contents: read

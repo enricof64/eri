@@ -60,6 +60,43 @@ cat, _ = fullauto.host_exec_class("systemctl restart nginx", list(fullauto.DEFAU
 assert cat in asklist.CATEGORIES, cat
 assert asklist.verdict("semi_auto", asklist.HOST_WRITE) in ("ask", "auto", "block")
 asklist.relaxed()                                                           # imports classic_params
+# the approval policy of the person (`approval_policy`, imported by asklist.verdict) and the ids it adds
+sc = os.path.join(ROOT, "tmp-sc")
+c = {"op": "exec", "command": "rm -rf /srv/other", "cwd": "/"}
+r = call("execute", c, hostd.sign(c, {**meta, "approval": "semiauto:ownrw:abc"}))     # not a cleanup: refused by the broker
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+d = {"op": "exec", "command": "rm -rf /etc", "cwd": "/"}
+r = call("execute", d, hostd.sign(d, {**meta, "approval": "policy:abc"}))           # the person's policy cannot lift a floor category
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy:abc"}))           # a member's policy id never runs the server's own categories
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy-admin:abc"}))     # an administrator's policy id: allowed above the floor
+assert r.get("ok") and "broker-ok" in r.get("output", ""), r
+u = {"op": "exec", "command": "python3 -c 'print(1)'", "cwd": "/"}                 # cannot be classified: a member's ids refuse, the admin's takes it
+r = call("execute", u, hostd.sign(u, {**meta, "approval": "fullauto:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", u, hostd.sign(u, {**meta, "approval": "fullauto-admin:abc"}))
+assert r.get("ok") or "refused by code-hostd" not in r.get("error", ""), r
+k = {"op": "exec", "command": "curl http://localhost:1/x", "cwd": "/"}              # an automatic id needs the runner's hardened curl
+r = call("execute", k, hostd.sign(k, {**meta, "approval": "fullauto:abc"}))
+assert not r.get("ok") and "not hardened" in r.get("error", ""), r
+
+# the member's positive allowlist (SPEC §998.4, `allowlist`): not one of its forms = refused for a member's id, taken for an admin's
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "semiauto:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "semiauto-admin:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r          # SPEC 998.2d: an unclassified command asks in Semi-auto, for an administrator too
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "fullauto-admin:abc"}))
+assert r.get("ok") and "broker-ok" in r.get("output", ""), r
+lax = {"op": "exec", "command": "echo $(uname)", "cwd": "/"}                        # the unsigned read id is the strict classifier
+r = call("execute", lax, {**meta, "approval": "auto:readonly:x"})
+assert not r.get("ok") and "not a read-only command" in r.get("error", ""), r
+r = call("execute", lax, {**meta, "approval": "adminread:x"})                      # the administrator's wider read: signed
+assert not r.get("ok") and "not signed" in r.get("error", ""), r
+r = call("execute", lax, hostd.sign(lax, {**meta, "approval": "adminread:x"}))
+assert r.get("ok"), r
+from code_runner import allowlist  # noqa: E402
+assert allowlist.member_exec_category(asklist.HOST_EXEC, "echo x", "/", ())[0] == asklist.HOST_UNCHECKED
 
 loaded = sorted(m for m in sys.modules if m.startswith("code_runner"))
 print("hostd selftest ok:", " ".join(loaded))

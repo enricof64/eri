@@ -247,8 +247,9 @@ async def notify_located(target: str, requester_label: str, requester_key: str) 
         return False
     _LAST_NOTIFY[key] = now
     from .notify import notify
+    from .speaker import speaker_name
     res = await notify(target, {"title": "Posizione condivisa",
-                                "body": f"ERI ha mostrato la tua posizione a {requester_label}."},
+                                "body": f"{speaker_name(target)} ha mostrato la tua posizione a {requester_label}."},
                        category="message", source="location")
     return res.delivered
 

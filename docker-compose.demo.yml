@@ -1,0 +1,220 @@
+# The ERI DEMO SERVER: an isolated stack for App Store / Google Play review. Holds invented data only.
+#
+#   cp demo/env.demo.example .env && scripts/demo-server.sh init     # generates the secrets into .env (mode 600)
+#   scripts/demo-server.sh up                                        # = COMPOSE_FILE below, project eri_demo
+#   scripts/demo-server.sh seed                                      # the invented household, every module
+#   scripts/demo-server.sh reviewer                                  # the review account (prints the credentials once, into a 0600 file)
+#
+# By hand:  COMPOSE_FILE=docker-compose.yml:docker-compose.core.yml:docker-compose.demo.yml docker compose up -d --build
+# Runbook, blast radius and what is NOT verified: docs/operate/demo-server.md.
+#
+# What this overlay does to the normal stack (and nothing else, so a real install is never affected: it is a separate file,
+# a separate Compose project and a separate network, and it is meant for a SEPARATE host):
+#   * its own Compose project `eri_demo`: its own volumes, networks and container names;
+#   * `default` is an INTERNAL network: no container of the stack can reach the Internet or the host's LAN. The model is
+#     a local stub (demo-llm) with canned answers, so nothing is needed from outside;
+#   * ONE door: demo-edge (Caddy), the only container with a second network and the only published port. It lets only the
+#     routes the phone apps use (`/v1/*` of brain-assist, `/health`) through, never `/v1/internal/*`, caps the body size,
+#     and passes the client address to the per-address rate limit of brain-assist (`ASSIST_RATE_IP`);
+#   * every other published port is gone, except the dashboard on 127.0.0.1 (through the same door, for the operator's SSH tunnel);
+#   * no connector, no ingest container, no web search, no cloud models, no ERI Code, no WhatsApp, no outgoing mail
+#     (the demo mailboxes are read-only archives; nothing in this stack can send);
+#   * limits: a memory cap on every container, request budgets for each person and each address, a small notes quota.
+# Needs Docker Compose 2.24 or newer (`!reset`, `!override`).
+name: eri_demo
+
+x-logging: &demo-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  # ── the model: canned answers, no key of anyone's, no route out ─────────────────────────────────────────────
+  demo-llm:
+    logging: *demo-logging
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/demo-llm:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: demo/llm-stub/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    environment:
+      DEMO_LLM_KEY: ${LLM_API_KEY:?run scripts/demo-server.sh init}
+      DEMO_LLM_CHAT_MODEL: ${LLM_MODEL:-demo-chat}
+      DEMO_LLM_EMBED_MODEL: ${EMBED_MODEL:-demo-embed}
+
+  # ── the only door ───────────────────────────────────────────────────────────────────────────────────────────
+  demo-edge:
+    logging: *demo-logging
+    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    pull_policy: missing
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+      - /data:size=16m,mode=0777,noexec,nosuid,nodev
+      - /config:size=8m,mode=0777,noexec,nosuid,nodev
+    depends_on:
+      brain-assist:
+        condition: service_started
+    networks:
+      default:
+        ipv4_address: ${DEMO_EDGE_IP:-172.29.250.10}   # privacy-guard: allow (the demo network is private by design)
+      edge: {}
+    ports:
+      # The host's usual reverse proxy (TLS, the demo domain) forwards to these addresses. Never 0.0.0.0 without that proxy.
+      - "${DEMO_PUBLIC_BIND:-127.0.0.1:8443}:8080"
+      - "${DEMO_FILES_BIND:-127.0.0.1:8444}:8081"      # the Files host (profile `files`); a 502 until it runs
+      - "127.0.0.1:${DEMO_ADMIN_PORT:-18769}:8082"      # the dashboard, loopback only: for the operator through an SSH tunnel
+    volumes:
+      - ./demo/Caddyfile:/etc/caddy/Caddyfile:ro      # a tracked file of this repository, nothing of the host's
+
+  # ── ERI Files (profile `files`): the Files app talks to its own host, a second listener of the same edge ──────────
+  # Not part of the base compose; built from rust/bins/eri-files-server (a static binary in an empty image). It checks the
+  # short-lived sessions of brain-assist offline (JWKS) and the long-lived device token at eri-brain-api. NOT exercised
+  # by CI: see "What is not verified" in docs/operate/demo-server.md.
+  demo-files-init:
+    profiles: ["files"]
+    logging: *demo-logging
+    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    pull_policy: missing
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /vol/spaces && chown -R 10001:10001 /vol"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - demo-files:/vol
+    networks:
+      - default
+  eri-files:
+    profiles: ["files"]
+    logging: *demo-logging
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-files:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-files-server/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${DEMO_FILES_MEM:-384m}
+    pids_limit: 256
+    depends_on:
+      demo-files-init:
+        condition: service_completed_successfully
+      eri-core:
+        condition: service_healthy
+    volumes:
+      - demo-files:/vol
+    environment:
+      ERI_FILES_VOLUMES: main=/vol
+      ERI_FILES_LISTEN: 0.0.0.0:8795
+      ERI_FILES_BRAIN_API: http://eri-brain-api:8050
+      ERI_FILES_SESSION_JWKS_URL: http://brain-assist:8000/v1/broker/jwks
+      ERI_FILES_ACCEPT_ERI_TOKENS: "1"
+      ERI_FILES_MAX_UPLOAD_MB: "10"
+      ERI_FILES_PIPELINE: "off"
+      ERI_FILES_RESERVE_MB: "512"
+      ERI_FILES_TRASH_DAYS: "1"
+
+  # ── the normal services, narrowed ───────────────────────────────────────────────────────────────────────────
+  postgres:
+    logging: *demo-logging
+    ports: !reset []
+    mem_limit: ${DEMO_PG_MEM:-768m}
+
+  eri-core:
+    logging: *demo-logging
+    ports: !reset []            # on an `internal` network a published port would not work anyway: the operator's door is demo-edge's :8082
+    mem_limit: ${DEMO_CORE_MEM:-2g}
+    depends_on:
+      demo-llm:
+        condition: service_healthy
+    environment:
+      REST_AUTH_MODE: enforce
+      RERANK_URL: ""                  # no cross-encoder: nothing heavy, nothing to download
+      MODEL_BYOK: "off"
+      OUTBOUND_ALLOWED_HOSTS: caldav
+      MONICA_URL: ""
+      SIYUAN_URL: ""
+      WEALTHFOLIO_URL: ""
+      MCP_ENDPOINTS: brain
+      BRAIN_PRIMARY_USER: demo-admin
+
+  brain-assist:
+    logging: *demo-logging
+    ports: !reset []
+    volumes:
+      - ./demo-secrets/mail-store.key:/run/secrets/mail-store.key:ro      # generated by `scripts/demo-server.sh init`, never committed
+    mem_limit: ${DEMO_ASSIST_MEM:-768m}
+    environment:
+      OUTBOUND_ALLOWED_HOSTS: caldav
+      # the dangerous or outbound features, off by their own switches
+      WEB_SEARCH_PROVIDER: ""
+      SEARXNG_URL: ""
+      MODEL_BYOK: "off"
+      CLOUD_MODELS: ""
+      CODE_OWNERS: ""
+      OPS_OWNERS: ""
+      ASSIST_LAN_IDENTITY: "0"
+      # what the demo shows
+      MAIL_CLIENT_ENABLED: "1"
+      MAIL_IMPORT_ENABLED: "1"
+      # the mail store wants a key file and, normally, a host directory. The demo holds invented mail only and is wiped every
+      # week, so the store sits in the service's own data volume (the documented test-only switch) and the key is a file
+      # `scripts/demo-server.sh init` generates.
+      MAIL_STORE_DIR: /data/mail-store
+      MAIL_STORE_KEY_FILE: /run/secrets/mail-store.key
+      MAIL_STORE_ALLOW_ROOTFS: "1"
+      FINANCE_VIEW_ENABLED: ${DEMO_FINANCE:-0}
+      # limits: per person and per address, per minute; the edge is the trusted proxy
+      ASSIST_RATE_USER: ${DEMO_RATE_USER:-120}
+      ASSIST_RATE_EXPENSIVE: ${DEMO_RATE_EXPENSIVE:-6}
+      ASSIST_RATE_IP: ${DEMO_RATE_IP:-240}
+      ASSIST_TRUSTED_PROXIES: ${DEMO_EDGE_IP:-172.29.250.10}   # privacy-guard: allow
+      NOTES_QUOTA_MB: "20"
+      TRASH_RETENTION_DAYS: "1"
+
+  # no connectors, no ingest (it exists to pull from connectors): the data is the seeder's
+  eri-brain-ingest:
+    logging: *demo-logging
+    profiles: !override ["off"]
+
+  caldav:
+    logging: *demo-logging
+    ports: !reset []
+  searxng:
+    logging: *demo-logging
+    profiles: !override ["off"]
+
+# `internal`: no route to the Internet or the LAN from any service on it. `edge` is the one with a way in, for demo-edge only.
+volumes:
+  demo-files:      # the Files volume (profile `files`): a plain tree of invented documents
+
+networks:
+  default:
+    name: ${DEMO_NET_PREFIX:-eri_demo}_internal      # the smoke test sets its own prefix: it never meets a running demo
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DEMO_SUBNET:-172.29.250.0/24}   # privacy-guard: allow
+  edge:
+    name: ${DEMO_NET_PREFIX:-eri_demo}_edge
+    driver: bridge

@@ -77,7 +77,7 @@ skills and crews: it works and moving them would change their version bookkeepin
 | `tickets/sync/hooks.py` | tickets | `TICKET_HOOKS_STORE` | inline CREATE | low | sync hooks |
 | `timers.py` | timers | `TIMERS_STORE` | MIGRATED (v1) | done | timers |
 | `undo_log.py` | undo log | `UNDO_LOG_STORE` | MIGRATED (v1) | done | undo/audit trail |
-| `voice_profile.py` | voice | `VOICE_PROFILE_STORE` | inline CREATE | medium | voice enrolment |
+| `voice_profile.py` | voice | `VOICE_PROFILE_STORE` | inline CREATE | medium | voice enrolment; same file: `wake_enrolment` and `voice_meta` (`wake_profile.py`, docs/dev/voice-profile.md) |
 | `work_budget.py` | work | `WORK_BUDGET_STORE` | inline CREATE | medium | work budgets |
 | `work_status.py` | work | `WORK_STATUS_STORE` | inline CREATE | low | work status |
 | `packages/brain_core/attachments/store.py` | attachments | (attachment store) | inline CREATE | medium | attachment metadata; opened by brain_core, not brain-assist |

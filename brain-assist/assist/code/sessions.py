@@ -104,7 +104,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                  planner_reasoning: Optional[str] = None,
                  host_off: bool = False) -> Dict[str, Any]:
     import uuid
-    from .. import safety_settings, spaces
+    from .. import approval_policy_settings, authz, safety_settings, spaces
     from . import memory
     from . import model_choice
     from .. import model_registry
@@ -145,7 +145,10 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
            "models": models, "check": check, "title": title if task else "",
            "meta": {"source": "brain-assist", "context_policy": context_policy(),
                     # SPEC §857: what this person lets Classic do without asking (the runner validates it again)
-                    "classic_params": safety_settings.runner_params(str(spaces.person(p) or p.user_id))},
+                    "classic_params": safety_settings.runner_params(str(spaces.person(p) or p.user_id)),
+                    # the person's own approval policy (mode × category → allow|ask|deny); the runner clamps it again
+                    "approval_policy": approval_policy_settings.runner_policy(
+                        str(spaces.person(p) or p.user_id), await authz.is_admin(p))},
            "context": ctx, "context_info": ctx_info, "code_mode": code_mode, "plan_tasks": bool(plan_tasks),
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}
@@ -175,7 +178,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         res = await approvals.create_custom(
             p, {"channel": "code", "conversation_id": cid}, None, "code", "direct", shown,
             t("label_direct", path=shown), {"session_id": sid, "action": "direct"},
-            t("approval_direct_title", assistant=assistant(), path=shown),
+            t("approval_direct_title", assistant=assistant(p.user_id), path=shown),
             t("approval_direct_body", title=title) + f" ({mins} min)", "eri-code", hold_for=p)
         if res.get("status") not in ("created", "duplicate"):
             update(sid, status="error")

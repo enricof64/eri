@@ -61,3 +61,33 @@ export function spaceRows(d) {
 
 /** ERI Code's connections: the person's «Connetti GitHub» is not a pasted token (no remove). */
 export const isApp = c => !!(c && c.app);
+
+/** An avatar the page may draw: the server sends a small `data:` image (the CSP allows no third-party host). */
+export const safeAvatar = u => (/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '');
+
+/** What the device-flow dialog says for one server answer (`POST /v1/github/device/…`):
+ * `{step, key, params, code?, login?, name?, avatar?}`. Pure: unit-tested under node. */
+export function deviceView(d, status) {
+  const state = (d && d.state) || 'error';
+  if (state === 'pending') {
+    return { step: 'waiting', key: 'tab.sistema.github.dialog.waiting', params: {}, code: d.user_code || '' };
+  }
+  if (state === 'done') {
+    const s = status || (d && d.status) || {};
+    return { step: 'done', key: 'tab.sistema.github.dialog.done', params: { login: s.login || '' },
+      login: s.login || '', name: s.name || '', avatar: safeAvatar(s.avatar_url) };
+  }
+  if (state === 'denied') return { step: 'denied', key: 'tab.sistema.github.dialog.denied', params: {} };
+  if (state === 'expired') return { step: 'expired', key: 'tab.sistema.github.dialog.expired', params: {} };
+  if (state === 'cancelled') return { step: 'cancelled', key: 'tab.sistema.github.dialog.cancelled', params: {} };
+  const code = (d && d.error) || '';
+  if (code === 'github.device_disabled') return { step: 'error', key: 'tab.sistema.github.dialog.disabled', params: {} };
+  if (code === 'github.rate_limited') return { step: 'error', key: 'tab.sistema.github.dialog.rate_limited', params: {} };
+  return { step: 'error', key: 'tab.sistema.github.dialog.error', params: { message: code } };
+}
+
+/** The sign-in method the card uses: GitHub's web redirect when the install has it, else the device flow. */
+export function connectMethod(st) {
+  const m = (st && st.methods) || {};
+  return m.web ? 'web' : m.device ? 'device' : 'web';
+}

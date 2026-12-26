@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,7 +90,7 @@ fun NoteEriPopup(
         }
         val body = BrainType.bodySmall.copy(fontSize = 14.sp, lineHeight = 21.sp)
         if (!enabled) {
-            Text(stringResource(Res.string.eri_disabled), style = body, color = c.t2)
+            Text(stringResource(Res.string.eri_disabled, assistantLabel()), style = body, color = c.t2)
             if (onAskChat != null) BrainChip(stringResource(Res.string.eri_open_chat), selected = false, onClick = onAskChat)
             return@Column
         }
@@ -98,7 +99,7 @@ fun NoteEriPopup(
         CompositionLocalProvider(LocalContentColor provides c.t1) {
             when {
                 f != null -> {
-                    Text(if (f.offline) stringResource(Res.string.eri_offline) else stringResource(Res.string.eri_failed, f.message), style = body, color = c.t2)
+                    Text(if (f.offline) stringResource(Res.string.eri_offline, assistantLabel()) else stringResource(Res.string.eri_failed, f.message, assistantLabel()), style = body, color = c.t2)
                     BrainChip(stringResource(Res.string.eri_retry), selected = false, onClick = a.retry)
                 }
                 s.busy -> Text(stringResource(when (s.step) {
@@ -109,7 +110,7 @@ fun NoteEriPopup(
                 s.step == EriState.Step.SUMMARY && s.summary != null -> MarkdownText(s.summary)
                 s.step == EriState.Step.TASKS -> {
                     if (s.tasks.isNotEmpty()) {
-                        Text(stringResource(if (s.tasksFromChecklist) Res.string.eri_tasks_from_checklist else Res.string.eri_tasks_proposed),
+                        Text(stringResource(if (s.tasksFromChecklist) Res.string.eri_tasks_from_checklist else Res.string.eri_tasks_proposed, assistantLabel()),
                             style = BrainType.meta, color = c.t3)
                         s.tasks.forEachIndexed { i, t ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { a.toggleTask(i) }.padding(vertical = 6.dp),

@@ -54,4 +54,7 @@ unknown-git = "deny"
 
 [advisories]
 yanked = "deny"
-ignore = []
+# Every entry: advisory id, reason, date, and what ends it. Never silent.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "2026-12-26: `chrono` is flagged unmaintained (informational, all versions, no patch). It is a direct dependency of ten workspace crates (eri-pim-*, eri-mail-send, eri-files-migrate, eri-import-fetch) and, through `rrule` and `dav-server`, of the recurrence and WebDAV code. It is pinned (=0.4.46). No vulnerability, only a maintenance signal. Replacing it (the advisory suggests `jiff` or `time`) is a migration of the PIM date code and of two upstream crates: tracked in docs/dev/rust.md, reviewed again on 2027-03-26 or at the first RUSTSEC that is NOT informational." },
+]

@@ -1,0 +1,46 @@
+{
+ "note": "the rules of phase C2, invented data. who: person (keyboard or own device) | agent (agent, service, impersonation). Each interaction case names the error code, or null when it is accepted.",
+ "interactions": [
+  {"name": "a typed call note", "who": "person", "source": "call_note", "kind": "call", "summary": "talked with Dora about the garden", "expect": null},
+  {"name": "an agent may write a mail pointer", "who": "agent", "source": "mail", "kind": "mail", "summary": "mail about the lease", "external_ref": "mail-0001", "expect": null},
+  {"name": "no summary", "who": "person", "source": "manual", "kind": "note", "summary": "  ", "expect": "pim.summary_required"},
+  {"name": "unknown kind", "who": "person", "source": "manual", "kind": "party", "summary": "x", "expect": "pim.bad_interaction_kind"},
+  {"name": "unknown source", "who": "person", "source": "fax", "kind": "note", "summary": "x", "expect": "pim.bad_interaction_source"},
+  {"name": "a photo is a pointer", "who": "person", "source": "photo", "kind": "photo", "summary": "trip", "expect": "pim.external_ref_required"},
+  {"name": "a message is a pointer", "who": "agent", "source": "messaging", "kind": "message", "summary": "asked about Sunday", "expect": "pim.external_ref_required"},
+  {"name": "a pointer is not a payload", "who": "agent", "source": "mail", "kind": "mail", "summary": "x", "external_ref_len": 201, "expect": "pim.external_ref_too_long"},
+  {"name": "a transcript without the declaration", "who": "person", "source": "call_transcript", "kind": "call", "summary": "x", "expect": "pim.recording_consent_required"},
+  {"name": "a transcript with it", "who": "person", "source": "call_transcript", "kind": "call", "summary": "x", "recording_consent": "person_declares", "expect": null},
+  {"name": "an agent never writes a transcript", "who": "agent", "source": "call_transcript", "kind": "call", "summary": "x", "recording_consent": "person_declares", "expect": "pim.recording_consent_person_only"},
+  {"name": "a consent on a note is nonsense", "who": "person", "source": "call_note", "kind": "call", "summary": "x", "recording_consent": "person_declares", "expect": "pim.consent_not_a_recording"},
+  {"name": "a made-up consent value", "who": "person", "source": "call_note", "kind": "call", "summary": "x", "recording_consent": "yes", "expect": "pim.bad_recording_consent"}
+ ],
+ "commitment_new": [
+  {"who": "person", "status": null, "source": null, "expect": ["open", "manual"]},
+  {"who": "person", "status": "proposed", "source": "import", "expect": ["proposed", "import"]},
+  {"who": "person", "status": null, "source": "agent", "expect": "pim.bad_commitment_source"},
+  {"who": "agent", "status": null, "source": null, "expect": ["proposed", "agent"]},
+  {"who": "agent", "status": "open", "source": "manual", "expect": "pim.person_required"},
+  {"who": "agent", "status": "done", "source": null, "expect": "pim.person_required"},
+  {"who": "agent", "status": "proposed", "source": "manual", "expect": ["proposed", "agent"]},
+  {"who": "person", "status": "waiting", "source": null, "expect": "pim.bad_status"}
+ ],
+ "commitment_change": [
+  {"who": "person", "from": "proposed", "to": "open", "edits": false, "expect": "open"},
+  {"who": "person", "from": "proposed", "to": "dismissed", "edits": false, "expect": "dismissed"},
+  {"who": "person", "from": "open", "to": "done", "edits": false, "expect": "done"},
+  {"who": "person", "from": "done", "to": "open", "edits": false, "expect": "open"},
+  {"who": "person", "from": "open", "to": "proposed", "edits": false, "expect": "pim.bad_transition"},
+  {"who": "person", "from": "open", "to": null, "edits": true, "expect": "open"},
+  {"who": "agent", "from": "proposed", "to": "open", "edits": false, "expect": "pim.person_required"},
+  {"who": "agent", "from": "proposed", "to": null, "edits": true, "expect": "proposed"},
+  {"who": "agent", "from": "open", "to": null, "edits": true, "expect": "pim.proposals_only"},
+  {"who": "agent", "from": "done", "to": "open", "edits": false, "expect": "pim.person_required"}
+ ],
+ "commitment_delete": [
+  {"who": "person", "status": "done", "expect": true},
+  {"who": "agent", "status": "proposed", "expect": true},
+  {"who": "agent", "status": "open", "expect": false}
+ ],
+ "origin_of": [["person", "manual"], ["manual", "manual"], ["import", "import"], ["agent", "agent"], ["", "manual"]]
+}

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "generated_at": "2026-12-23T00:00:00Z",
+  "collections": [
+    "addressbooks/alice/family",
+    "calendars/alice/home",
+    "calendars/alice/tasks"
+  ],
+  "brain_data": [
+    {
+      "file": "brain-data/alice.json",
+      "scope": "alice"
+    }
+  ]
+}

@@ -14,6 +14,7 @@
     <string name="safety_level_note">An automatic level still asks you to confirm it each time.</string>
     <string name="safety_gate">A crew member that asks for each action waits for my review</string>
     <string name="safety_locked">Always on</string>
+    <!-- eri-ok: platform rule, fixed by the server -->
     <string name="safety_locked_note">Fixed by ERI, not editable:</string>
     <string name="safety_entry">Safety</string>
     <string name="safety_empty">Connect to a server to see the safety settings.</string>

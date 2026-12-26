@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.wiki.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -222,7 +223,7 @@ private fun WikiTopBar(host: WikiHost, controller: WikiController, s: WikiState,
             }
             WikiState.Route.Page -> if (page != null) {
                 if (host.assistant.available) IconButton({ host.assistant.askAboutPage(page) }) {
-                    Icon(Icons.Rounded.AutoAwesome, stringResource(Res.string.wiki_ask_eri), tint = c.t1)
+                    Icon(Icons.Rounded.AutoAwesome, stringResource(Res.string.wiki_ask_eri, assistantLabel()), tint = c.t1)
                 }
                 if (canWrite(s)) {
                     if (WikiLogic.canCreateIn(pageWiki(s))) IconButton({ controller.newSubPage() }) {

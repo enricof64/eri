@@ -10,25 +10,34 @@ from typing import Dict, Tuple
 from . import gmail_errors as E
 from .errors import ApiError
 
-_TOK: Dict[Tuple[str, str], Tuple[str, float]] = {}
+USES = ("read", "modify", "compose", "send")
+# one cache entry per (person, account, use): a read token is never handed to a writer and the other way round
+_TOK: Dict[Tuple[str, str, str], Tuple[str, float]] = {}
 
 
 def reset() -> None:
     _TOK.clear()
 
 
-async def fetch_token(user: str, account_id: str, *, fresh: bool = False) -> str:
-    key = (user, account_id)
+async def fetch_token(user: str, account_id: str, *, fresh: bool = False, use: str = "read") -> str:
+    """`use` is `read` (default) or a write capability (`modify`): eri-brain-api mints a write token only when the
+    operator released it, the person allowed it and Google granted it, and narrows it to that one scope."""
+    if use not in USES:
+        raise ValueError("unknown use")
+    key = (user, account_id, use)
     hit = _TOK.get(key)
     if hit and not fresh and hit[1] > time.time() + 60:
         return hit[0]
     from . import brain
     try:
-        d = await brain._req("POST", brain._m(f"/v1/internal/google/mail/{user}/{account_id}/token"), timeout=15)
+        kw = {"json": {"use": use}} if use != "read" else {}
+        d = await brain._req("POST", brain._m(f"/v1/internal/google/mail/{user}/{account_id}/token"), timeout=15, **kw)
     except ApiError as e:
         up = getattr(e, "upstream_code", "") or ""
         if up == "google.needs_reauth":
             raise E.NeedsReauth("Google no longer accepts this connection: reconnect it in Settings > Connected modules > Google")
+        if up in ("google.write_not_released", "google.write_not_granted"):
+            raise E.ScopeMissing("Google has not been allowed to change this mailbox (permission not released or not granted)")
         if up == "google.mail_not_enabled" or e.status_code == 403:
             raise E.NotEnabled("mail access is not enabled for this Google account")
         if e.status_code == 429 or up == "google.rate_limited":
@@ -41,5 +50,7 @@ async def fetch_token(user: str, account_id: str, *, fresh: bool = False) -> str
     return tok
 
 
-def forget_token(user: str, account_id: str) -> None:
-    _TOK.pop((user, account_id), None)
+def forget_token(user: str, account_id: str, use: str = "") -> None:
+    """Drop the cached token(s) of this account: one `use`, or every one of them."""
+    for u in ([use] if use else list(USES)):
+        _TOK.pop((user, account_id, u), None)

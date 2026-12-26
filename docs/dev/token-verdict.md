@@ -36,7 +36,9 @@ on eri-brain-api's side, which is the answer the MCP servers already received:
 6. **An invalid token is `{"valid": false, …}`** instead of `None` in eri-rag-api. Both are a 403
    from the actor resolver; only the internal return type changed.
 
-Unchanged: the SQL and its fallbacks for databases without 0006/0009, the bound-space rules,
+Since migration 0037 the ladder has one more rung on top (`idle_days`, `first_used_at`: an idle token is not returned, the touch
+also stamps the first use and answers it as a 7th column that the verdict ignores; `ERI_TOKEN_IDLE_CHECK=0` drops the idle predicate;
+see mcp-token-model.md). Unchanged: the SQL and its fallbacks for databases without 0006/0009, the bound-space rules,
 deactivation, capabilities, the 60 s caches.
 
 ## Vectors

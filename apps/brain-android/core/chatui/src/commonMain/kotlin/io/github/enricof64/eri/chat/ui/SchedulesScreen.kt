@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -203,7 +204,7 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
             item("others-h") {
                 Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(Res.string.auto_others_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1)
-                    Text(stringResource(Res.string.auto_others_intro), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = c.t3)
+                    Text(stringResource(Res.string.auto_others_intro, assistantLabel()), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = c.t3)
                 }
             }
             items(st.others, key = { "o-" + it.id }) { a -> OtherAutomationCard(a) }

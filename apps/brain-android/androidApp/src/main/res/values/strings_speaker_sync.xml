@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- One voice profile per person, shared by all of their devices (SPEC §850.6). -->
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="speaker_sync_shared">Kept on your ERI server and shared with your devices. It works offline from a copy on this phone.</string>
     <string name="speaker_sync_syncing">Syncing your voice fingerprint…</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="speaker_sync_offline">Could not reach your ERI server. This phone keeps working with its own copy and syncs later.</string>
     <string name="speaker_sync_model_mismatch">The fingerprint on your server was made with another voice model than this app uses. Record your voice again here.</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="speaker_sync_local_only">This fingerprint lives only on this phone. You can keep it on your ERI server so all your devices use the same one.</string>
     <string name="speaker_sync_share">Share with my devices</string>
 </resources>

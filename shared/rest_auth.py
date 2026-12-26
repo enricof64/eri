@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -56,6 +57,37 @@ def allowed_user(user_id: str) -> bool:
 
 def current_scope() -> str:
     return _current_scope.get()
+
+
+# Which bearer made this request: (sha-256 of the token, its registered name). Set next to the scope, after a valid token.
+# It lets a route tell the container-to-container service credential (a first-party writer: brain-assist, the dashboard
+# acting for a signed-in person, ingest) from any other token, which is a client that merely holds a key.
+_current_writer: ContextVar[tuple] = ContextVar("rest_auth_writer", default=("", ""))
+_names: "OrderedDict[str, str]" = OrderedDict()      # token hash -> row name; filled by _verify_hash
+
+
+def current_token_name() -> str:
+    """The registered name of this request's bearer token ('' = unknown or no token)."""
+    return _current_writer.get()[1]
+
+
+def _service_names() -> set:
+    return {n.strip().lower() for n in (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",") if n.strip()}
+
+
+def first_party_writer() -> bool:
+    """True when the bearer is the service credential: the token named in BRAIN_SERVICE_TOKEN_NAMES (default
+    `internal-services`) or the value of this process's BRAIN_REST_TOKEN. Anything else (a personal token, an MCP preset,
+    an agent's key) is a client, whatever its scope. Unknown = not first-party (fail closed)."""
+    h, name = _current_writer.get()
+    if MODE == "off":
+        return True                      # authentication is switched off: there is nobody to tell apart
+    if not h:
+        return False
+    rest = os.getenv("BRAIN_REST_TOKEN") or ""
+    if rest and secrets.compare_digest(h, hashlib.sha256(rest.encode()).hexdigest()):
+        return True
+    return name.strip().lower() in _service_names()
 
 
 # SPEC §810: a token narrowed to `code.capture` (mcp_tokens.capabilities) may
@@ -179,32 +211,125 @@ def capture_only_allows(path: str) -> bool:
     return p in CAPTURE_ONLY_EXACT or any(p.startswith(x) for x in CAPTURE_ONLY_PREFIXES)
 
 
+# docs/dev/mcp-token-scoping.md: dedicated, least-privilege credentials for the two exposed MCP servers. A token is a
+# PRESET when its row carries one of the reserved names below (two fixed slots each, so a rotation has an overlap); it
+# is then held, here at the front door, to an allowlist of (method, path) and refused everywhere else with 403
+# `token.preset`. Deny by default. The identity it resolves to (scope `all`, the service token's Actor) is decided by
+# brain_core.auth.actor (MCP_PRESET_NAMES: a test keeps the two lists equal); only the host CLI creates such a row.
+_SEG = r"[^/]+"
+_BRAIN_RULES = (
+    ("GET POST", r"/v1/memories/?"), ("POST", r"/v1/memories/search/?"),
+    ("GET PATCH DELETE", rf"/v1/memories/{_SEG}"), ("POST", r"/v1/ask"),
+    ("GET", rf"/v1/graph/entity/{_SEG}"),
+    ("GET POST", r"/v1/journal/?"), ("POST", r"/v1/journal/audio"),
+    ("GET", r"/v1/location/(current|points)"),
+    ("GET POST", r"/v1/projects/?"), ("POST", r"/v1/knowledge/(search|note|append)"),
+    ("GET", r"/v1/tasks/lists"), ("GET POST", r"/v1/tasks/?"), ("PATCH", rf"/v1/tasks/{_SEG}"),
+    ("GET", r"/v1/crm/contacts/?"), ("GET", r"/v1/crm/contacts/[0-9]+"),
+    ("POST", r"/v1/crm/(activities|notes|reminders)"),
+    ("GET", r"/v1/users/?"), ("GET", rf"/v1/users/by-email/{_SEG}"),
+    # eri-rag-api
+    ("POST", r"/v1/search"), ("GET", r"/v1/document"), ("POST", r"/v1/documents/query"), ("GET", r"/v1/sources"),
+)
+_CODING_RULES = (
+    ("POST", r"/v1/memories/search/?"), ("GET POST", r"/v1/sessions/?"),
+    ("GET POST", rf"/v1/knowledge/project-doc/{_SEG}"),
+    ("GET", rf"/v1/internal/spaces/{_SEG}/(context|projects)"),
+    ("GET", rf"/v1/users/by-email/{_SEG}"),
+)
+
+
+def _compile(rules):
+    return tuple((frozenset(m.split()), re.compile(rf"^{p}$")) for m, p in rules)
+
+
+#: preset id -> compiled rules. `combined` is the union: the single-process `eri-mcp` (MCP_ENDPOINTS=brain,coding).
+PRESET_RULES = {"brain": _compile(_BRAIN_RULES), "coding": _compile(_CODING_RULES),
+                "combined": _compile(_BRAIN_RULES + _CODING_RULES)}
+_PRESET_NAME = re.compile(r"^mcp-(brain|coding|combined)-(a|b)$")
+PRESET_NAMES = tuple(f"mcp-{k}-{s}" for k in PRESET_RULES for s in ("a", "b"))
+_presets: "OrderedDict[str, str]" = OrderedDict()      # token hash -> preset id; filled by _verify_hash
+
+
+def preset_of(name: str) -> str:
+    """The preset a token row name stands for ("" = not a preset)."""
+    m = _PRESET_NAME.match((name or "").strip().lower())
+    return m.group(1) if m else ""
+
+
+def preset_allows(preset: str, method: str, path: str) -> bool:
+    """May a token of this preset make this request? Exact method and path; a path with an empty or dot segment,
+    or a control character, is refused (never normalised into an allowed one)."""
+    rules = PRESET_RULES.get(preset)
+    p = path or ""
+    if rules is None or "//" in p or "/./" in p or "/../" in p or p.endswith(("/.", "/..")) \
+            or any(ord(ch) < 32 for ch in p):
+        return False
+    m = (method or "GET").upper()
+    return any(m in methods and rx.match(p) for methods, rx in rules)
+
+
 _UNDEFINED_COLUMN = "42703"      # PostgreSQL SQLSTATE: the `capabilities` column (0009) does not exist
+
+
+def _idle_check() -> bool:
+    """ERI_TOKEN_IDLE_CHECK=0 (break-glass, same switch as brain_core.auth.tokens): a token that idled out answers again."""
+    return (os.getenv("ERI_TOKEN_IDLE_CHECK") or "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _strict_fragment() -> str:
+    """TOKEN_POLICY_STRICT (default off): the same extra WHERE terms as brain_core.auth.token_policy.sql_fragment (a test keeps the
+    two equal; this file stands alone so the REST services need no package). Empty when the policy is off."""
+    if (os.getenv("TOKEN_POLICY_STRICT") or "").strip().lower() not in ("1", "true", "yes", "on"):
+        return ""
+    ok = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+    raw = (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
+    names = ", ".join("'%s'" % n for n in sorted({n.strip().lower() for n in raw + ["internal-services-ro"] if ok.fullmatch(n.strip().lower())}))
+    try:
+        days = min(max(int((os.getenv("ERI_TOKEN_IDLE_DAYS") or "").strip() or 90), 0), 36500)
+    except ValueError:
+        days = 90
+    idle = (f"COALESCE(last_used_at, created_at) + make_interval(days => COALESCE(idle_days, {days})) > now()" if days > 0 else
+            "(idle_days IS NULL OR COALESCE(last_used_at, created_at) + make_interval(days => idle_days) > now())")
+    return (f" AND (name IN ({names}) OR created_by = 'system' "
+            f"OR ({idle} AND (user_scope <> 'all' OR COALESCE(created_by, '') <> '')))")
 
 
 def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
     conn = conn_factory()
     try:
         with conn, conn.cursor() as cur:
-            try:
-                cur.execute(
-                    "UPDATE mcp_tokens SET last_used_at=now() "
-                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-                    "RETURNING user_scope, capabilities", (token_hash,))
-                row = cur.fetchone()
-            except Exception as e:
-                if getattr(e, "pgcode", None) != _UNDEFINED_COLUMN:
-                    raise           # ANY other failure denies (fail closed); only a missing column falls back
-                conn.rollback()     # schema without the capabilities column (0009)
-                cur.execute(
-                    "UPDATE mcp_tokens SET last_used_at=now() "
-                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-                    "RETURNING user_scope", (token_hash,))
-                row = cur.fetchone()
+            # newest schema first: 0037 (idle_days: a token unused for that long is dead here too), 0009 (capabilities), the
+            # original columns. Only a missing column falls back; ANY other failure denies (fail closed).
+            live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
+            idle = (live + " AND (idle_days IS NULL OR COALESCE(last_used_at, created_at) "
+                    "+ make_interval(days => idle_days) > now())" + _strict_fragment()) if _idle_check() else None
+            stmts = ([("UPDATE mcp_tokens SET last_used_at=now() " + idle + " RETURNING user_scope, capabilities, name")]
+                     if idle else []) + [
+                "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope, capabilities, name",
+                "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope, NULL, name"]
+            row = None
+            for i, sql in enumerate(stmts):
+                try:
+                    cur.execute(sql, (token_hash,))
+                    row = cur.fetchone()
+                    break
+                except Exception as e:
+                    if getattr(e, "pgcode", None) != _UNDEFINED_COLUMN or i == len(stmts) - 1:
+                        raise
+                    conn.rollback()
             if not row:
                 _caps.pop(token_hash, None)
+                _presets.pop(token_hash, None)
                 return None
             caps = row[1] if len(row) > 1 else None
+            if len(row) > 2 and isinstance(row[2], str):
+                _bounded_put(_names, token_hash, row[2], CAPS_MAX)
+            preset = preset_of(row[2]) if len(row) > 2 and isinstance(row[2], str) else ""
+            if preset:
+                _bounded_put(_presets, token_hash, preset, CAPS_MAX)
+            else:
+                _presets.pop(token_hash, None)
             # Any capability set that includes capture is capture-ONLY here: the
             # minting route never mixes it with another one.
             if isinstance(caps, (list, tuple)) and _CAPTURE_CAP in caps:
@@ -340,6 +465,15 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
                         _bounded_put(_neg_cache, h, now + NEG_TTL, NEG_CACHE_MAX)
                         _fail_window.note(peer, now)
 
+        if scope and token and _presets.get(h) and not preset_allows(_presets[h], request.method, request.url.path):
+            from fastapi.responses import JSONResponse
+            log.warning(f"REST auth: {_presets[h]} preset token refused on {request.method} {request.url.path}")
+            return JSONResponse({"detail": "this token is not allowed to do that"}, status_code=403,
+                                headers={"X-Error-Code": "token.preset"})
+        if failed and MODE != "enforce" and _presets.get(h) \
+                and not preset_allows(_presets[h], request.method, request.url.path):
+            from fastapi.responses import JSONResponse    # a lookup that failed in log mode: a KNOWN preset stays held
+            return JSONResponse({"detail": "token could not be verified"}, status_code=401)
         if scope and token and _caps.get(h) and not capture_only_allows(request.url.path):
             from fastapi.responses import JSONResponse
             log.warning(f"REST auth: capture-only token refused on {request.method} {request.url.path}")
@@ -352,9 +486,11 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
             return JSONResponse({"detail": "token could not be verified"}, status_code=401)
         if scope:
             scope_token = _current_scope.set(scope)
+            writer_token = _current_writer.set((h, _names.get(h, "")))
             try:
                 return await call_next(request)
             finally:
+                _current_writer.reset(writer_token)
                 _current_scope.reset(scope_token)
         client = request.client.host if request.client else "?"
         if MODE == "enforce":

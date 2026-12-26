@@ -19,8 +19,11 @@ import base64
 import hashlib
 import imaplib
 import re
+import socket
 import ssl
 import threading
+import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
@@ -28,9 +31,10 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 from .. import backend as B
 from .. import query as Q
 from . import mime as M
+from .. import threads as T
 from ... import mail_text, mail_triage
 
-HDR_FIELDS = ("FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE "
+HDR_FIELDS = ("FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE "
               "AUTO-SUBMITTED X-AUTO-RESPONSE-SUPPRESS RETURN-PATH SENDER AUTHENTICATION-RESULTS X-SPAM-FLAG "
               "X-SPAM-STATUS CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION X-MAILER FEEDBACK-ID")
 SNIPPET_BYTES = 2048
@@ -39,7 +43,12 @@ BATCH = 50
 
 _ITEM = r"(?:UID|FLAGS|INTERNALDATE|RFC822\.SIZE|BODY\.PEEK\[[A-Z0-9. ()-]*\](?:<\d+\.\d+>)?)"
 _FETCH_OK = re.compile(rf"^\(?\s*{_ITEM}(?:\s+{_ITEM})*\s*\)?$", re.I)
-_STATUS_OK = re.compile(r"^\(\s*(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN)(?:\s+(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN))*\s*\)$", re.I)
+_STATUS_OK = re.compile(r"^\(\s*(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN|HIGHESTMODSEQ)(?:\s+(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN|HIGHESTMODSEQ))*\s*\)$", re.I)
+# The only CONDSTORE/QRESYNC fetch a client sends (RFC 7162): flags of what changed since a modseq, plus what vanished.
+_CHANGED_OK = re.compile(r"^\(UID FLAGS\) \(CHANGEDSINCE \d{1,20}(?: VANISHED)?\)$")
+MAX_CHANGED = 500            # more flag changes than this in one go: a resync is cheaper than 500 single reads
+IDLE_MAX_S = 25 * 60.0       # RFC 2177 says a server may drop a client after 30 minutes: renew well before
+_IDLE_EVENT = re.compile(rb"^\*\s+(?:\d+\s+(?:EXISTS|EXPUNGE|FETCH)|VANISHED)\b", re.I)
 _SPECIAL = {"\\sent": "sent", "\\drafts": "drafts", "\\trash": "trash", "\\junk": "spam", "\\archive": "archive",
             "\\all": "all", "\\flagged": "starred", "\\important": "important"}
 
@@ -53,7 +62,9 @@ class ReadGuard(mail_triage.ReadOnlyImap):
             return self._c.uid("SEARCH", *args)
         if cmd == "FETCH":
             spec = str(args[1]) if len(args) > 1 else ""
-            if not _FETCH_OK.match(spec):
+            if len(args) == 2 and _CHANGED_OK.match(spec):
+                return self._c.uid("FETCH", *args)
+            if not _FETCH_OK.match(spec) or len(args) != 2:
                 raise mail_triage.ReadOnlyViolation("fetch without BODY.PEEK or with an unknown item")
             return self._c.uid("FETCH", *args)
         raise mail_triage.ReadOnlyViolation(f"IMAP command {cmd} refused")
@@ -66,6 +77,40 @@ class ReadGuard(mail_triage.ReadOnlyImap):
     def capability(self):
         return self._c.capability()
 
+    def enable(self, capability: str):
+        """ENABLE of CONDSTORE or QRESYNC only: they change what the server reports, not what it stores."""
+        cap = str(capability).upper()
+        if cap not in ("CONDSTORE", "QRESYNC"):
+            raise mail_triage.ReadOnlyViolation("ENABLE refused")
+        return self._c.enable(cap)
+
+    def vanished(self) -> List[int]:
+        """The UIDs the last QRESYNC fetch said had been expunged (`* VANISHED (EARLIER) 4:6,9`), then forgotten."""
+        try:
+            _typ, data = self._c.response("VANISHED")
+        except (imaplib.IMAP4.error, AttributeError):
+            return []
+        out: List[int] = []
+        for chunk in data or []:
+            text = chunk.decode("ascii", "replace") if isinstance(chunk, bytes) else str(chunk or "")
+            for part in re.sub(r"^\s*\(EARLIER\)\s*", "", text).split(","):
+                m = re.fullmatch(r"\s*(\d+)(?::(\d+))?\s*", part)
+                if m:
+                    a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+                    lo, hi = min(a, b), max(a, b)
+                    out.extend(range(lo, min(hi, lo + MAX_CHANGED) + 1))
+                if len(out) > MAX_CHANGED:
+                    break
+        return out[:MAX_CHANGED + 1]
+
+    def idle_wait(self, seconds: float) -> bool:
+        """IDLE (RFC 2177) on the SELECTED mailbox for at most `seconds` (never more than `IDLE_MAX_S`): True when the server
+        announced a change (new mail, an expunge, a flag), False on a quiet timeout. The only two commands sent are IDLE and
+        DONE; a client without the method (a test double) answers for itself."""
+        own = getattr(self._c, "idle_wait", None)
+        wait = max(1.0, min(float(seconds), IDLE_MAX_S))
+        return bool(own(wait)) if own else _imaplib_idle(self._c, wait)
+
     def search_literal(self, args: List[str], literal: bytes):
         """UID SEARCH whose LAST argument is sent as an IMAP literal (a UTF-8 term: the quoted form is 7-bit only)."""
         self._c.literal = literal
@@ -73,6 +118,48 @@ class ReadGuard(mail_triage.ReadOnlyImap):
             return self._c.uid("SEARCH", *args)
         finally:
             self._c.literal = None
+
+
+def _imaplib_idle(c: Any, seconds: float) -> bool:
+    """IDLE/DONE on a real `imaplib` client (`IMAP4.idle()` only exists from Python 3.14). The wait is a `select` on the socket,
+    never a socket timeout inside `readline` (a timeout there poisons the buffered reader `imaplib` reads through), so a thread
+    that waits here always ends by itself. IDLE only says «look»: the caller runs `changes()` before it idles and after every
+    answer, which also covers an announcement that arrived in the same packet as the server's `+ idling`."""
+    import select
+    tag = c._new_tag()
+    c.send(tag + b" IDLE\r\n")
+    first = c.readline()
+    if not first.startswith(b"+"):
+        raise imaplib.IMAP4.error("the server refused IDLE")
+    sock = c.sock
+    deadline = time.monotonic() + seconds
+    changed = False
+    while not changed:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        if not (getattr(sock, "pending", lambda: 0)() or select.select([sock], [], [], min(left, 30.0))[0]):
+            continue
+        line = c.readline()
+        if not line:
+            raise imaplib.IMAP4.abort("the server closed the connection during IDLE")
+        changed = bool(_IDLE_EVENT.match(line))
+    c.send(b"DONE\r\n")
+    while True:                                   # the tagged completion of IDLE (other untagged lines may come first)
+        line = c.readline()
+        if not line:
+            raise imaplib.IMAP4.abort("the server closed the connection after DONE")
+        if line.startswith(tag):
+            break
+        changed = changed or bool(_IDLE_EVENT.match(line))
+    return changed
+
+
+def reconnect_delay(failures: int, rand: Callable[[], float]) -> float:
+    """Seconds to wait before the next IDLE connection after `failures` in a row: 2, 4, 8 ... capped at 5 minutes, with up to
+    +-25% jitter so every mailbox of one server does not come back at the same second."""
+    base = min(300.0, 2.0 ** max(1, min(failures, 9)))
+    return base * (0.75 + 0.5 * rand())
 
 
 @dataclass
@@ -85,15 +172,38 @@ class ImapConfig:
     own: str = ""                              # the mailbox's own address
 
 
+class _PinnedIMAP(imaplib.IMAP4):
+    def __init__(self, host: str, ip: str, port: int, timeout: float):
+        self._ip = ip
+        super().__init__(host, port, timeout=timeout)
+
+    def _create_socket(self, timeout):
+        return socket.create_connection((self._ip, self.port), timeout)
+
+
+class _PinnedIMAPS(imaplib.IMAP4_SSL):
+    def __init__(self, host: str, ip: str, port: int, ctx: ssl.SSLContext, timeout: float):
+        self._ip = ip
+        super().__init__(host, port, ssl_context=ctx, timeout=timeout)
+
+    def _create_socket(self, timeout):
+        sock = socket.create_connection((self._ip, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)       # the certificate is checked against the NAME
+
+
 def default_connect(cfg: ImapConfig) -> Any:
-    """A verified-TLS imaplib client. `ssl.create_default_context()` checks the certificate chain AND the host name."""
+    """A verified-TLS imaplib client. `ssl.create_default_context()` checks the certificate chain AND the host name.
+    The host is checked against `hostpolicy` at EVERY connection and the socket goes to the address that was checked
+    (no second resolution: DNS rebinding after the check cannot redirect it)."""
     if cfg.security not in ("tls", "starttls"):
         raise B.MailError("mail.tls_required", "plaintext IMAP is never used")
+    from .. import hostpolicy
+    ip = hostpolicy.pin(cfg.host, cfg.port)
     ctx = ssl.create_default_context()
     if cfg.security == "tls":
-        c = imaplib.IMAP4_SSL(cfg.host, cfg.port, ssl_context=ctx, timeout=60)
+        c = _PinnedIMAPS(cfg.host, ip, cfg.port, ctx, 60)
     else:
-        c = imaplib.IMAP4(cfg.host, cfg.port, timeout=60)
+        c = _PinnedIMAP(cfg.host, ip, cfg.port, 60)
         c.starttls(ssl_context=ctx)
     c.login(cfg.login, cfg.password)
     return c
@@ -167,6 +277,11 @@ def parse_fetch(data: Any) -> List[Dict[str, Any]]:
     return [m for m in msgs if m["uid"]]
 
 
+def _gmail_gaps() -> Any:
+    from ... import gmail_api                      # the one `Gaps` type the service already knows (counts per code + capped ids)
+    return gmail_api.Gaps()
+
+
 def _internal_iso(s: str) -> str:
     try:
         return datetime.strptime(s, "%d-%b-%Y %H:%M:%S %z").astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
@@ -201,23 +316,102 @@ def _snippet(header: bytes, text: bytes) -> str:
         return ""
 
 
+# What the provider says when it is protecting the account (RFC 5530 response codes and the usual wording): keep away for a
+# while, longer each time, instead of retrying into a lock that would also cut the person's phone off.
+_PROTECT = re.compile(r"\[(?:ALERT|THROTTLED|LIMIT|OVERQUOTA|UNAVAILABLE)\]|too many (?:connections|requests|login)|"
+                      r"bandwidth limit|download limit|overquota", re.I)
+BACKOFF_S = (3600.0, 7200.0, 14400.0, 28800.0, 43200.0)       # 1 h, 2 h, 4 h, 8 h, then 12 h
+LOGIN_PAUSE_S = 1800.0                                         # a refused login: do not hammer it with the same password
+
+
+MAX_SINGLE_FAILURES = 8        # per call: past this the server is broadly unwell, the rest is counted without more round trips
+
+
+def fetch_resilient(g: "ReadGuard", uids: List[str], spec: str, note: Callable[[str, str], None],
+                    pace: Optional[Callable[[int], None]] = None) -> List[Any]:
+    """FETCH `uids`; a batch the server answers with NO/BAD (or a tagged error) is split in halves and retried, down to one
+    message, so ONE unreadable message costs only itself and never the 49 next to it. The ones that still fail are
+    reported to `note(uid, status)` (a visible counter, see `error_counters`), never dropped silently. A broken connection
+    (`abort`, EOF, a socket error) still propagates: that is the caller's reconnect path, not a bad message."""
+    out: List[Any] = []
+    todo: List[List[str]] = [uids[i:i + BATCH] for i in range(0, len(uids), BATCH)]
+    failures = 0
+    while todo:
+        part = todo.pop(0)
+        if failures >= MAX_SINGLE_FAILURES:
+            for u in part:
+                note(u, "SKIPPED")
+            continue
+        if pace is not None:
+            pace(len(part))
+        try:
+            typ, data = g.uid("FETCH", ",".join(part), spec)
+        except imaplib.IMAP4.abort:
+            raise
+        except imaplib.IMAP4.error as e:                 # imaplib raises on a tagged BAD
+            if _PROTECT.search(str(e)):
+                raise                                    # the provider is protecting the account: that is a pause, not a bad message
+            typ, data = "BAD", None
+        if typ == "OK":
+            out.append(data)
+            continue
+        if _PROTECT.search(" ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or []))):
+            raise imaplib.IMAP4.error(" ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or [])))
+        if len(part) == 1:
+            failures += 1
+            note(part[0], str(typ)[:12] or "NO")
+            continue
+        half = len(part) // 2
+        todo[0:0] = [part[:half], part[half:]]
+    return out
+
+
 class ImapAdapter:
     kind = "imap"
     caps = B.CAPS_READ | {"meta_by_id", "id_listing"}
+    _backoff_until = 0.0                             # class defaults: the Gmail subclass does not run this __init__
+    _backoff_n = 0
+    _login_until = 0.0
+    _idle_g: Optional[ReadGuard] = None              # the IDLE connection (its own: IDLE would block every read on the shared one)
+    _idle_lock: Optional[threading.Lock] = None
+    _idle_ok = True                                  # a subclass that cannot IDLE (Gmail over IMAP) sets False
+    _idle_failures = 0
 
-    def __init__(self, cfg: ImapConfig, *, connect: Optional[Callable[[ImapConfig], Any]] = None):
+    def __init__(self, cfg: ImapConfig, *, connect: Optional[Callable[[ImapConfig], Any]] = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.cfg = cfg
         self._connect = connect or default_connect
+        self._clock = clock
+        self._backoff_until = 0.0                    # the provider asked us to slow down until then (monotonic)
+        self._backoff_n = 0                          # consecutive protective answers: 0 = none
+        self._login_until = 0.0
         self._g: Optional[ReadGuard] = None
         self._lock = threading.Lock()
         self._folders: Optional[List[Tuple[str, str, List[str]]]] = None
+        self.gaps = _gmail_gaps()                    # messages a read could not get: the sync keeps their ids and retries them
+        self._errs: Counter = Counter()              # (op, status, reason) -> answers that were not OK, for `last_errors`
+        self._fetch_ctx = ("", 0)                    # (folder hash, uidvalidity) of the fetch in progress, for the gap ids
+
+    def error_counters(self) -> List[Dict[str, Any]]:
+        """Failed answers per (operation, IMAP status, reason) since this adapter was made: counts only, nothing from the mail."""
+        return [{"op": op, "status": st, "reason": rs, "count": n} for (op, st, rs), n in sorted(self._errs.items())]
+
+    def _note_unreadable(self, uid: str, status: str) -> None:
+        self._errs[("fetch", status, "unreadable_message")] += 1
+        fh, uv = self._fetch_ctx
+        if fh:
+            self.gaps.note(f"i:{fh}.{uv}.{uid}", "mail.unreadable")
 
     # ── the single guarded connection (blocking; always called through a thread) ──
     def _conn(self) -> ReadGuard:
         if self._g is None:
             try:
                 self._g = ReadGuard(self._connect(self.cfg))
-            except imaplib.IMAP4.error:
+            except imaplib.IMAP4.error as e:
+                if _PROTECT.search(str(e)):
+                    self._protect()
+                    raise B.MailError("mail.rate_limited", "the mail server asked us to slow down") from None
+                self._login_until = self._clock() + LOGIN_PAUSE_S
                 raise B.MailError("mail.login_failed", "the mail server refused the login") from None
             except (OSError, ssl.SSLError):
                 raise B.MailError("mail.unreachable", "the mail server could not be reached") from None
@@ -226,16 +420,35 @@ class ImapAdapter:
     async def _run(self, fn: Callable[[ReadGuard], Any]) -> Any:
         def go() -> Any:
             with self._lock:
+                self._gate()
                 try:
-                    return fn(self._conn())
+                    out = fn(self._conn())
+                    self._backoff_n = 0            # a good answer ends the slow-down series
+                    return out
                 except (imaplib.IMAP4.error, OSError, ssl.SSLError, EOFError) as e:
                     self._g = None                 # the next call reconnects
                     if isinstance(e, B.MailError):
                         raise
+                    if _PROTECT.search(str(e)):
+                        self._protect()
+                        raise B.MailError("mail.rate_limited", "the mail server asked us to slow down") from None
                     raise B.MailError("mail.provider", "the mail server did not answer correctly") from None
         return await asyncio.to_thread(go)
 
+    def _protect(self) -> None:
+        self._backoff_until = self._clock() + BACKOFF_S[min(self._backoff_n, len(BACKOFF_S) - 1)]
+        self._backoff_n += 1
+
+    def _gate(self) -> None:
+        """While the provider's slow-down or the login pause lasts nothing is sent: the answer is the stable code."""
+        now = self._clock()
+        if now < self._backoff_until:
+            raise B.MailError("mail.rate_limited", "waiting after the mail server asked us to slow down")
+        if now < self._login_until and self._g is None:
+            raise B.MailError("mail.login_failed", "the login was refused a moment ago; not trying again yet")
+
     def close(self) -> None:
+        self._drop_idle()
         g, self._g = self._g, None
         if g is not None:
             try:
@@ -256,10 +469,50 @@ class ImapAdapter:
                 return name
         raise B.MailError("mail.not_found", "unknown folder")
 
-    def _status(self, g: ReadGuard, name: str) -> Dict[str, int]:
-        typ, data = g.status(_q(name), "(MESSAGES UIDNEXT UIDVALIDITY UNSEEN)")
+    def _status(self, g: ReadGuard, name: str, modseq: bool = False) -> Dict[str, int]:
+        typ, data = g.status(_q(name), "(MESSAGES UIDNEXT UIDVALIDITY UNSEEN" + (" HIGHESTMODSEQ)" if modseq else ")"))
         t = " ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or []))
-        return {k.lower(): int(v) for k, v in re.findall(r"(MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN) (\d+)", t)} if typ == "OK" else {}
+        return {k.lower(): int(v) for k, v in re.findall(r"(MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN|HIGHESTMODSEQ) (\d+)", t)} if typ == "OK" else {}
+
+    @staticmethod
+    def _caps(g: ReadGuard) -> frozenset:
+        """What the server announces, asked once per connection (it is cached on the guard, so a reconnect asks again)."""
+        got = g.__dict__.get("_eri_caps")
+        if got is None:
+            words: List[str] = []
+            try:
+                typ, data = g.capability()
+                for x in (data or []) if typ == "OK" else []:
+                    words += (x.decode("ascii", "replace") if isinstance(x, bytes) else str(x)).upper().split()
+            except (imaplib.IMAP4.error, OSError, AttributeError):
+                words = []                                   # not being able to ask is the same as «nothing extra»
+            got = g.__dict__["_eri_caps"] = frozenset(words)
+        return got
+
+    def _enable(self, g: ReadGuard, cap: str) -> bool:
+        done = g.__dict__.setdefault("_eri_enabled", set())
+        if cap not in done:
+            try:
+                g.enable(cap)
+            except (imaplib.IMAP4.error, AttributeError):
+                return False
+            done.add(cap)
+        return True
+
+    def _moved(self, g: ReadGuard, fh: str, uv: int, below: int, old_ms: int, qresync: bool) -> Optional[Tuple[List[str], List[str]]]:
+        """(updated ids, removed ids) of the INBOX UIDs under `below` since `old_ms`; None = too many, ask for a resync."""
+        if qresync and not self._enable(g, "QRESYNC"):
+            qresync = False
+        g.select(_q("INBOX"), readonly=True)
+        g.vanished()                                              # forget anything left from an earlier answer
+        typ, data = g.uid("FETCH", f"1:{below}", f"(UID FLAGS) (CHANGEDSINCE {old_ms}{' VANISHED' if qresync else ''})")
+        rows = [int(m.group(1)) for x in (data or []) if typ == "OK"
+                for m in [re.search(r"\bUID (\d+)", (x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x)))] if m]
+        gone = g.vanished() if qresync else []
+        if len(rows) > MAX_CHANGED or len(gone) > MAX_CHANGED:
+            return None
+        mk = lambda u: f"i:{fh}.{uv}.{u}"                         # noqa: E731
+        return [mk(u) for u in rows if u <= below], [mk(u) for u in gone]
 
     async def folders(self) -> List[B.Folder]:
         def go(g: ReadGuard) -> List[B.Folder]:
@@ -280,10 +533,8 @@ class ImapAdapter:
         fh, out = _fh(name), []
         spec = (f"(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS ({HDR_FIELDS})] "
                 f"BODY.PEEK[TEXT]<0.{SNIPPET_BYTES}>)")
-        for i in range(0, len(uids), BATCH):
-            typ, data = g.uid("FETCH", ",".join(uids[i:i + BATCH]), spec)
-            if typ != "OK":
-                continue
+        self._fetch_ctx = (fh, uv)
+        for data in fetch_resilient(g, uids, spec, self._note_unreadable):
             for m in parse_fetch(data):
                 out.append(self._envelope(fh, name, uv, m))
         return out
@@ -301,7 +552,8 @@ class ImapAdapter:
             cc=M.addrs(hdr.get("cc", "")), subject=hdr.get("subject", ""), snippet=_snippet(m["lit"].get("header", b""), m["lit"].get("text", b"")),
             date=_internal_iso(m["date"]) or M.iso_date(hdr.get("date", "")), seen="\\seen" in flags, flagged="\\flagged" in flags,
             has_attachment=("multipart/mixed" in ctype or "multipart/report" in ctype), containers=[name], size=m["size"],
-            message_id=hdr.get("message-id", ""), in_reply_to=hdr.get("in-reply-to", ""), list_id=hdr.get("list-id", ""), msg=msg)
+            message_id=hdr.get("message-id", ""), in_reply_to=hdr.get("in-reply-to", ""), list_id=hdr.get("list-id", ""),
+            references=T.message_ids(hdr.get("references", "")), msg=msg)
 
     def _search(self, g: ReadGuard, name: str, crit: List[str], literal: Optional[bytes] = None) -> Tuple[int, List[str]]:
         st = self._status(g, name)
@@ -356,7 +608,7 @@ class ImapAdapter:
         crit: List[str] = []
         non_ascii: List[Tuple[str, str]] = []
         local: List[Tuple[str, str]] = []
-        for field, vals in (("TEXT", q.text), ("FROM", q.from_), ("TO", q.to), ("SUBJECT", q.subject)):
+        for field, vals in (("TEXT", q.text + q.filename), ("FROM", q.from_), ("TO", q.to), ("SUBJECT", q.subject)):
             for v in vals:
                 if self._ascii(v):
                     crit += [field, _q(v)]
@@ -442,18 +694,18 @@ class ImapAdapter:
             raise B.MailError("mail.not_found", "unknown message")
         return m.group(1), int(m.group(2)), m.group(3)
 
-    def _fetch_raw(self, g: ReadGuard, mid: str) -> Tuple[str, int, bytes]:
+    def _fetch_raw(self, g: ReadGuard, mid: str) -> Tuple[str, int, bytes, str]:
         fh, uv, uid = self._split(mid)
         name = self._by_hash(g, fh)
         now = self._status(g, name).get("uidvalidity", 0)
         if now != uv:
             raise B.MailError("mail.not_found", "the folder was renumbered: refresh the list")
         g.select(_q(name), readonly=True)
-        typ, data = g.uid("FETCH", uid, f"(UID BODY.PEEK[]<0.{MAX_RAW}>)")
+        typ, data = g.uid("FETCH", uid, f"(UID INTERNALDATE BODY.PEEK[]<0.{MAX_RAW}>)")
         got = parse_fetch(data) if typ == "OK" else []
         if not got:
             raise B.MailError("mail.not_found", "unknown message")
-        return name, uv, got[0]["lit"].get("full", b"")
+        return name, uv, got[0]["lit"].get("full", b""), _internal_iso(got[0].get("date", ""))
 
     async def raw(self, mid: str) -> bytes:
         return (await self._run(lambda g: self._fetch_raw(g, mid)))[2]
@@ -472,15 +724,16 @@ class ImapAdapter:
                     raise B.MailError("mail.not_found", "unknown message")
                 return got[0]
             return B.Message(await self._run(meta))
-        name, uv, raw = await self._run(lambda g: self._fetch_raw(g, mid))
+        name, uv, raw, arrived = await self._run(lambda g: self._fetch_raw(g, mid))
         text, html, atts, inline, hdrs, _parts = M.body_parts(raw)
         fh, _uv, uid = self._split(mid)
         fname, faddr = M.from_parts(hdrs.get("from", ""))
         env = B.Envelope(id=mid, thread_id=thread_id_of(hdrs),
                          from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")), cc=M.addrs(hdrs.get("cc", "")),
-                         subject=hdrs.get("subject", ""), date=M.iso_date(hdrs.get("date", "")), attachments=atts,
+                         subject=hdrs.get("subject", ""), date=arrived or M.iso_date(hdrs.get("date", "")), attachments=atts,
                          has_attachment=bool(atts), containers=[name], size=len(raw), message_id=hdrs.get("message-id", ""),
-                         in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""))
+                         in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""),
+                         references=T.message_ids(hdrs.get("references", "")))
         return B.Message(env, text, html, atts, hdrs, inline)
 
     async def attachment(self, mid: str, att_id: str) -> AsyncIterator[bytes]:
@@ -495,29 +748,97 @@ class ImapAdapter:
 
     # ── changes / estimate ─────────────────────────────────────────────────
     async def changes(self, since: Optional[str]) -> B.Changes:
-        """INBOX only in slice 1: cursor = {uidvalidity, uidnext}. New mail = every UID from the old UIDNEXT; a changed
-        UIDVALIDITY = `reset` (every UID of the folder is void: the store re-matches by Message-ID, SPEC §941.2.2)."""
+        """INBOX only: cursor = {uv, next[, ms]} (UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ). New mail = every UID from the old UIDNEXT;
+        a changed UIDVALIDITY = `reset` (every UID of the folder is void: the store re-matches by Message-ID, SPEC §941.2.2).
+        With CONDSTORE (RFC 7162) the flags that changed elsewhere come back as `updated`; with QRESYNC the expunged UIDs as
+        `removed`. A server with neither, or a cursor from before `ms` existed, gives exactly what it gave before."""
         import json
 
         def go(g: ReadGuard) -> B.Changes:
-            st = self._status(g, "INBOX")
-            cur = json.dumps({"uv": st.get("uidvalidity", 0), "next": st.get("uidnext", 1)})
+            caps = self._caps(g)
+            cond = "CONDSTORE" in caps or "QRESYNC" in caps
+            st = self._status(g, "INBOX", modseq=cond)
+            uv, nxt, ms = st.get("uidvalidity", 0), st.get("uidnext", 1), st.get("highestmodseq", 0)
+            cur = json.dumps({"uv": uv, "next": nxt, **({"ms": ms} if cond and ms else {})})
             if not since:
                 return B.Changes(cursor=cur)
             try:
                 old = json.loads(since)
-            except ValueError:
+                if not isinstance(old, dict) or int(old.get("uv", -1)) != uv:
+                    return B.Changes(cursor=cur, reset=True)
+                lo = int(old.get("next", 1))
+                old_ms = int(old["ms"]) if old.get("ms") is not None else None
+            except (ValueError, TypeError):
                 return B.Changes(cursor=cur, reset=True)
-            if int(old.get("uv", -1)) != st.get("uidvalidity", 0):
-                return B.Changes(cursor=cur, reset=True)
-            lo = int(old.get("next", 1))
-            if st.get("uidnext", 1) <= lo:
-                return B.Changes(cursor=cur)
-            g.select(_q("INBOX"), readonly=True)
-            typ, data = g.uid("SEARCH", "UID", f"{lo}:*")
-            uids = [u for u in (data[0].decode().split() if typ == "OK" and data and data[0] else []) if int(u) >= lo]
-            return B.Changes(cursor=cur, added=[f"i:{_fh('INBOX')}.{st.get('uidvalidity', 0)}.{u}" for u in uids])
+            fh = _fh("INBOX")
+            updated: List[str] = []
+            removed: List[str] = []
+            if cond and old_ms is not None and ms > old_ms and lo > 1:
+                moved = self._moved(g, fh, uv, lo - 1, old_ms, "QRESYNC" in caps)
+                if moved is None:
+                    return B.Changes(cursor=cur, reset=True)
+                updated, removed = moved
+                updated = [m for m in updated if m not in set(removed)]
+            added: List[str] = []
+            if nxt > lo:
+                g.select(_q("INBOX"), readonly=True)
+                typ, data = g.uid("SEARCH", "UID", f"{lo}:*")
+                uids = [u for u in (data[0].decode().split() if typ == "OK" and data and data[0] else []) if int(u) >= lo]
+                added = [f"i:{fh}.{uv}.{u}" for u in uids]
+            return B.Changes(cursor=cur, added=added, updated=updated, removed=removed)
         return await self._run(go)
+
+    # ── IDLE: «something changed» without polling ──────────────────────────
+    async def idle_supported(self) -> bool:
+        """True when this server announces IDLE (and this adapter is not one that never idles)."""
+        if not self._idle_ok:
+            return False
+        return "IDLE" in await self._run(self._caps)
+
+    async def idle_wait(self, seconds: float) -> bool:
+        """Block (in a thread) until the server says the INBOX changed or `seconds` pass (capped at `IDLE_MAX_S`, under the 29
+        minutes servers allow). Own connection, so reads on the shared one never wait for it. True = changed, False = quiet.
+        A connection that breaks is dropped and reported as `mail.unreachable`; the caller waits `reconnect_delay(n, ...)`
+        and asks again, and the next `changes()` picks up whatever happened meanwhile (IDLE only says «look», never «what»)."""
+        if not self._idle_ok:
+            raise B.MailError("mail.unsupported", "this connection does not idle")
+
+        def go() -> bool:
+            lock = self._idle_lock
+            if lock is None:
+                lock = self._idle_lock = threading.Lock()
+            with lock:
+                self._gate()
+                try:
+                    g = self._idle_g
+                    if g is None:
+                        g = ReadGuard(self._connect(self.cfg))
+                        if "IDLE" not in self._caps(g):
+                            self._idle_g = g
+                            raise B.MailError("mail.unsupported", "the server does not announce IDLE")
+                        g.select(_q("INBOX"), readonly=True)
+                        self._idle_g = g
+                    out = g.idle_wait(seconds)
+                    self._idle_failures = 0
+                    return out
+                except B.MailError:
+                    raise
+                except (imaplib.IMAP4.error, OSError, ssl.SSLError, EOFError) as e:
+                    self._drop_idle()
+                    self._idle_failures += 1
+                    if _PROTECT.search(str(e)):
+                        self._protect()
+                        raise B.MailError("mail.rate_limited", "the mail server asked us to slow down") from None
+                    raise B.MailError("mail.unreachable", "the IDLE connection broke") from None
+        return await asyncio.to_thread(go)
+
+    def _drop_idle(self) -> None:
+        g, self._idle_g = self._idle_g, None
+        if g is not None:
+            try:
+                g.logout()
+            except Exception:  # noqa: BLE001
+                pass
 
     async def estimate(self) -> B.Estimate:
         def go(g: ReadGuard) -> B.Estimate:

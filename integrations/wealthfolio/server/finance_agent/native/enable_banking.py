@@ -26,7 +26,7 @@ from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTrans
 from urllib.parse import quote
 
 from .providers import (AdoptionError, BankFeedProvider, BudgetExceeded, ConsentExpired, NotConfigured, ProviderError, RateLimited,
-                        RawFeedRow, register, secret)
+                        RawFeedRow, RevokeError, register, secret)
 
 BASE_URL = "https://api.enablebanking.com"
 MAX_PAGES = 60
@@ -93,6 +93,7 @@ class EnableBankingProvider(BankFeedProvider):
     id_stability = "session"
     raw_version = "eb-1"
     caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
+    supports_resume = True       # `transactions` / `raw_transactions` take a `progress` dict (the continuation key), see BankFeedProvider
     paged_gate = True            # `_call` asks the call guard before EVERY request (pages, pending pass), SPEC §932
 
     def __init__(self, app_id: str, private_pem: str, base_url: str = BASE_URL,
@@ -129,7 +130,7 @@ class EnableBankingProvider(BankFeedProvider):
         if endpoint and self.gate is not None:
             await self.gate.after(endpoint, r.status_code, _retry_after(r))
         if r.status_code >= 400:
-            text = ""
+            text = ""                                 # read only to classify; it never reaches an exception message
             try:
                 d = r.json()
                 text = str(d.get("error") or d.get("message") or "")[:120]
@@ -139,7 +140,9 @@ class EnableBankingProvider(BankFeedProvider):
                 raise _with_status(RateLimited("Enable Banking rate limit: try again later", _retry_after(r)), 429)
             if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
                 raise _with_status(ConsentExpired("the consent is over: link the bank again"), r.status_code)
-            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code} {text}".strip()), r.status_code)
+            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code}"), r.status_code)
+        if not r.content:                             # a successful DELETE answers 204 with no body
+            return {}
         try:
             d = r.json()
         except ValueError:
@@ -249,6 +252,29 @@ class EnableBankingProvider(BankFeedProvider):
                           consent_expires_at=_parse_dt((d.get("access") or {}).get("valid_until")))
         return conn, accs, hashes
 
+    async def revoke_session(self, session_id: str) -> bool:
+        """`DELETE /sessions/{id}`: ends the session at the provider, for every consumer of it. 404 = already gone (False).
+        The application's key signs the request and appears in no message and no log."""
+        sid = (session_id or "").strip()
+        if not sid or len(sid) > 200 or any(c.isspace() or c in "/?#" for c in sid):
+            raise RevokeError("session_not_found", "that is not a session id")
+        try:
+            await self._call("DELETE", "/sessions/" + quote(sid, safe=""), endpoint="revoke")
+        except BudgetExceeded:
+            raise
+        except RateLimited as e:
+            raise RevokeError("rate_limited", "the provider rate limit was reached: try again later") from e
+        except ProviderError as e:
+            st = getattr(e, "status", None)
+            if st in (400, 404, 422):
+                return False
+            if st in (401, 403):
+                raise RevokeError("not_permitted", "the provider refused: the session belongs to another application") from e
+            if st is None:
+                raise RevokeError("unreachable", "the provider could not be reached") from e
+            raise RevokeError("provider_error", f"the provider answered {int(st)}") from e
+        return True
+
     async def balances(self, connection: Connection, account_uid: str) -> List[FeedBalance]:
         d = await self._call("GET", f"/accounts/{account_uid}/balances", endpoint="balances")
         rows = d.get("balances") or []
@@ -266,9 +292,10 @@ class EnableBankingProvider(BankFeedProvider):
         return out
 
     async def transactions(self, connection: Connection, account_uid: str, since: date,
-                           until: date) -> List[FeedTransaction]:
-        out: List[FeedTransaction] = []
-        key = ""
+                           until: date, progress: Optional[Dict[str, Any]] = None) -> List[FeedTransaction]:
+        prog = progress if progress is not None else {}
+        out: List[FeedTransaction] = prog.setdefault("rows", [])
+        key = str(prog.get("key") or "")
         for _ in range(MAX_PAGES):
             params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": "BOOK"}
             if key:
@@ -279,17 +306,19 @@ class EnableBankingProvider(BankFeedProvider):
                 if x is not None:
                     out.append(x)
             key = str(d.get("continuation_key") or "")
+            prog["key"] = key                         # the page is in: a stop from here on resumes AFTER it
             if not key:
                 break
         return out
 
     async def raw_transactions(self, connection: Connection, account_uid: str, since: date,
-                               until: date) -> Optional[List[RawFeedRow]]:
+                               until: date, progress: Optional[Dict[str, Any]] = None) -> Optional[List[RawFeedRow]]:
         """Booked movements, then pending ones (a bank that cannot list pending ones does not stop the booked pass).
         Sign: `credit_debit_indicator` DBIT is negative, CRDT positive; the payload is the object as the bank sent it."""
-        out: List[RawFeedRow] = []
+        prog = progress if progress is not None else {}
+        out: List[RawFeedRow] = prog.setdefault("rows", [])
         for status, label in (("BOOK", "booked"), ("PDNG", "pending")):
-            key = ""
+            key = str(prog.get("key") or "") if status == "BOOK" else ""
             try:
                 for _ in range(MAX_PAGES):
                     params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": status}
@@ -304,6 +333,8 @@ class EnableBankingProvider(BankFeedProvider):
                         if x is not None:
                             out.append(RawFeedRow(x, t, label))
                     key = str(d.get("continuation_key") or "")
+                    if status == "BOOK":
+                        prog["key"] = key
                     if not key:
                         break
             except (ConsentExpired, RateLimited):

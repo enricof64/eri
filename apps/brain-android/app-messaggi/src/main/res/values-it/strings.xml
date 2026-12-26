@@ -71,4 +71,9 @@
     <string name="voice_play_notif_pause">Pausa</string>
     <string name="voice_play_notif_play">Riproduci</string>
     <string name="voice_play_notif_close">Chiudi</string>
+    <string name="perm_allow">Consenti</string>
+    <string name="perm_not_now">Non ora</string>
+    <string name="perm_why_contacts">Per mostrare i nomi delle persone a cui scrivi, ERI Messaggi può leggere i tuoi contatti.</string>
+    <string name="perm_why_sim">Per proporti l\'invio di un SMS da questo telefono, ERI Messaggi deve vedere quali SIM sono installate.</string>
+    <string name="perm_why_notifications">Per avvisarti dei nuovi messaggi, ERI Messaggi può mostrare le notifiche.</string>
 </resources>

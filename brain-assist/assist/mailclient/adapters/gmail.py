@@ -8,13 +8,13 @@ Ids: message `g:<gmail id>`, thread `<gmail threadId>`. Labels are `Folder(kind=
 """
 from __future__ import annotations
 
-import base64
 import re
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from .. import backend as B
 from .. import query as Q
 from . import mime as M
+from .. import threads as T
 from ... import gmail_api, gmail_errors, mail_text, mail_triage
 
 _ROLE = {"INBOX": "inbox", "SENT": "sent", "DRAFT": "drafts", "TRASH": "trash", "SPAM": "spam", "STARRED": "starred",
@@ -34,6 +34,8 @@ def _wrap(e: Exception) -> B.MailError:
         return B.MailError("mail.needs_reauth", str(e))
     if isinstance(e, gmail_errors.NotFound):
         return B.MailError("mail.not_found", "not found")
+    if isinstance(e, gmail_errors.MessageForbidden):
+        return B.MailError("mail.forbidden_message", str(e))
     if isinstance(e, gmail_errors.RateLimited):
         return B.MailError("mail.rate_limited", str(e))
     if isinstance(e, (gmail_errors.NotEnabled, gmail_errors.ScopeMissing, gmail_errors.ApiDisabled)):
@@ -48,6 +50,13 @@ class GmailAdapter:
     def __init__(self, user: str, account_id: str, *, email: str = "", client: Any = None):
         self.be = gmail_api.GmailApiBackend(user, account_id, email=email, client=client)
         self.own = (email or "").lower()
+        self.fail_streak = gmail_api.FAIL_STREAK
+        self.gaps = gmail_api.Gaps()                 # what an isolated read skipped (the sync takes it)
+
+    def error_counters(self) -> List[Dict[str, Any]]:
+        """Failed answers per (operation, HTTP status, reason) since this client was made: counts only, nothing from the mail."""
+        stats = getattr(self.be.c, "stats", None) or {}
+        return [{"op": op, "status": st, "reason": rs, "count": n} for (op, st, rs), n in sorted(stats.items())]
 
     # ── Gmail JSON → Envelope ──────────────────────────────────────────────
     def envelope(self, d: Dict[str, Any]) -> B.Envelope:
@@ -66,7 +75,8 @@ class GmailAdapter:
             seen="UNREAD" not in ids, flagged="STARRED" in ids,
             has_attachment="multipart/mixed" in str((d.get("payload") or {}).get("mimeType") or "").lower(),
             containers=[i for i in ids if i not in _HIDE], size=size, message_id=h.get("message-id", ""),
-            in_reply_to=h.get("in-reply-to", ""), list_id=h.get("list-id", ""), msg=gmail_api.msg_from_gmail(d))
+            in_reply_to=h.get("in-reply-to", ""), list_id=h.get("list-id", ""),
+            references=T.message_ids(h.get("references", "")), msg=gmail_api.msg_from_gmail(d))
 
     # ── the contract ───────────────────────────────────────────────────────
     async def sent_container(self) -> Optional[str]:
@@ -92,13 +102,16 @@ class GmailAdapter:
             d = await self.be.c.messages_list(q=q, label_ids=labels, page_token=str(st.get("t") or ""),
                                               max_results=max(1, min(limit, 100)), include_spam_trash=spam_trash)
             ids = [str(m["id"]) for m in d.get("messages") or [] if m.get("id")]
-            metas = await self.be.metadata_many(ids)
+            metas, failed = await self.be.metadata_isolated(ids)       # one unreadable message is a gap, not a failed page
         except gmail_errors.GmailError as e:
             raise _wrap(e) from None
         by = {str(m.get("id")): m for m in metas}
         items = [self.envelope(by[i]) for i in ids if i in by]
         nxt = str(d.get("nextPageToken") or "")
-        return B.Page(items, B.make_cursor(scope_key, {"t": nxt}) if nxt else None)
+        for i, c in failed:
+            self.gaps.note("g:" + i, c)                                 # store-style ids, for the sync to keep and retry
+        self.be.gaps.take()                                            # the backend's own note is raw ids: not kept twice
+        return B.Page(items, B.make_cursor(scope_key, {"t": nxt}) if nxt else None, failed=[("g:" + i, c) for i, c in failed])
 
     async def list(self, scope: B.Scope, cursor: Optional[str], limit: int) -> B.Page:
         parts = []
@@ -111,6 +124,33 @@ class GmailAdapter:
         labels = [scope.container] if scope.container else []
         return await self._page(" ".join(parts), labels, cursor, limit, scope.key(),
                                 spam_trash=scope.container in ("SPAM", "TRASH"))
+
+    async def list_ids(self, scope: B.Scope, limit: int, also_label: str = "") -> Tuple[List[str], bool]:
+        """Ids only (store-style `g:<id>`), newest first, at most `limit`: 5 units per 100 instead of 20 per message. The bool is
+        «the listing reached the end of the scope», so a caller may treat what is missing as gone. Used to reconcile after
+        Google dropped the history a cursor pointed at (SPEC §941.2.1): nothing is read that the store already holds."""
+        parts = []
+        if scope.since:
+            parts.append("after:" + scope.since.replace("-", "/"))
+        if scope.until:
+            parts.append("before:" + scope.until.replace("-", "/"))
+        if scope.unread_only:
+            parts.append("is:unread")
+        labels = ([scope.container] if scope.container else []) + ([also_label] if also_label else [])
+        out: List[str] = []
+        token = ""
+        try:
+            while len(out) < limit:
+                d = await self.be.c.messages_list(q=" ".join(parts), label_ids=labels, page_token=token,
+                                                  max_results=max(1, min(limit - len(out), 500)),
+                                                  include_spam_trash=scope.container in ("SPAM", "TRASH"))
+                out += ["g:" + str(m["id"]) for m in d.get("messages") or [] if m.get("id")]
+                token = str(d.get("nextPageToken") or "")
+                if not token or not d.get("messages"):
+                    break
+        except gmail_errors.GmailError as e:
+            raise _wrap(e) from None
+        return out[:limit], not token
 
     async def search(self, q: Any, cursor: Optional[str], limit: int) -> B.Page:
         q = q if isinstance(q, Q.Query) else Q.parse(str(q))
@@ -207,6 +247,8 @@ class GmailAdapter:
         try:
             if not since:
                 return B.Changes(cursor=await self.be.current_history_id())
+            if not re.fullmatch(r"\d{1,20}", str(since)):         # a cursor of another transport (Gmail over IMAP): start over
+                return B.Changes(cursor=await self.be.current_history_id(), reset=True)
             c = await self.be.changes(since)
         except gmail_errors.HistoryGone:
             try:

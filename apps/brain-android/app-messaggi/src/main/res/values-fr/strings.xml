@@ -5,4 +5,9 @@
     <string name="action_copy_code">Copier le code</string>
     <string name="otp_public_text">Code de vérification</string>
     <string name="otp_copied_toast">Code copié</string>
+    <string name="perm_allow">Autoriser</string>
+    <string name="perm_not_now">Pas maintenant</string>
+    <string name="perm_why_contacts">Pour afficher le nom des personnes à qui vous écrivez, ERI Messaggi peut lire vos contacts.</string>
+    <string name="perm_why_sim">Pour proposer l\'envoi d\'un SMS depuis ce téléphone, ERI Messaggi doit voir quelles cartes SIM sont installées.</string>
+    <string name="perm_why_notifications">Pour vous prévenir des nouveaux messages, ERI Messaggi peut afficher des notifications.</string>
 </resources>

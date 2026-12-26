@@ -38,6 +38,7 @@ router = APIRouter(prefix="/v1/share")
 DRAFT = "share_create"
 _ID = re.compile(r"^[0-9a-f]{8}$")
 PW_MIN, PW_MAX = 3, 30
+ERI_PW_MIN = 12                              # the Files server asks for at least 12 characters (provider `eri`)
 THUMB_PX, PREVIEW_PX = 240, 1600
 _CACHE_TTL_S, _CACHE_MAX = 600.0, 40
 try:                                         # like attachment_files: no Pillow = no re-encoding, no image previews
@@ -102,7 +103,8 @@ def set_password(person: str, draft_id: str, values: Any) -> str:
     if not isinstance(values, dict) or not isinstance(values.get("password"), str):
         raise ApiError(422, "secret_card.values", "nothing to save")
     pw = values["password"].strip()
-    if not PW_MIN <= len(pw) <= PW_MAX or re.search(r"[\x00-\x1f\x7f]", pw):
+    lo = ERI_PW_MIN if share_links.provider() == "eri" else PW_MIN
+    if not lo <= len(pw) <= PW_MAX or re.search(r"[\x00-\x1f\x7f]", pw):
         raise ApiError(422, "secret_card.values", "invalid field")
     d = draft_of(person, draft_id)
     if d is None:
@@ -147,7 +149,7 @@ def card_view(r, person: str, outcome: Optional[Dict[str, Any]]) -> Dict[str, An
             "expires_in_s": max(0, int(r["expires"] - time.time())) if r["state"] == "open" else 0}
     if r["kind"] == "share_password":
         base["fields"] = [{"key": "password", "label": "Password", "type": "secret", "required": True, "secret": True,
-                           "placeholder": "", "help": f"{PW_MIN} to {PW_MAX} characters. ERI never sees it."}]
+                           "placeholder": "", "help": f"{ERI_PW_MIN if share_links.provider() == 'eri' else PW_MIN} to {PW_MAX} characters. ERI never sees it."}]
         return base
     base["fields"] = []
     base["reveal"] = _take_reveal(r["id"], person)
@@ -242,6 +244,8 @@ async def _remote_preview(d, it: Dict[str, Any], px: int) -> Optional[Tuple[byte
 async def _original(d, it: Dict[str, Any]) -> Optional[bytes]:
     from . import brain, doc_files, project_folders
     cap = share_links.max_file_bytes()
+    if it["src"] == "eri":                          # a file of ERI Files: the Files server holds it, the card shows an icon
+        return None
     try:
         if it["src"] == "attachment":
             a = attachments.find(orchestrator.SESSIONS.get(d.session_id), it["ref"])
@@ -298,7 +302,7 @@ async def render(d, index: int, variant: str) -> Tuple[bytes, str]:
 
 def _person(p: Principal) -> str:
     uid = (p.user_id or "").strip().lower()
-    if (not share_links.configured() or uid not in authz.owners("SHARE_OWNERS")
+    if (not share_links.available() or uid not in authz.owners("SHARE_OWNERS")
             or str(getattr(p, "token_name", "")).startswith("channel:")):
         raise ApiError(404, "not_found", "not found")
     return uid

@@ -54,7 +54,7 @@ MODULES = {"sqlite3", "json", "re", "datetime", "collections", "itertools", "sta
 FROM_OK = {
     "datetime": {"datetime", "date", "timedelta", "timezone"},
     "collections": {"Counter", "defaultdict", "OrderedDict"},
-    "json": {"loads", "dumps"},
+    "json": {"load", "loads", "dumps"},
     "itertools": {"chain", "islice", "groupby", "zip_longest"},
     "statistics": {"mean", "median", "stdev"},
     "math": {"floor", "ceil", "sqrt", "log"},
@@ -80,7 +80,8 @@ ATTRS = {
     "time": {"now", "utcnow", "today", "fromtimestamp", "utcfromtimestamp", "fromisoformat", "strptime",
              "strftime", "isoformat", "timestamp", "date", "time", "total_seconds", "days", "seconds", "year",
              "month", "day", "hour", "minute", "second", "weekday", "utc", "UTC"},
-    "mods": {"loads", "dumps", "compile", "match", "search", "findall", "finditer", "sub", "fullmatch", "group",
+    "file": {"read", "readlines", "readline"},
+    "mods": {"load", "loads", "dumps", "compile", "match", "search", "findall", "finditer", "sub", "fullmatch", "group",
              "groups", "groupdict", "start", "end", "IGNORECASE", "I", "M", "MULTILINE", "S", "DOTALL",
              "escape", "floor", "ceil", "sqrt", "log", "mean", "median", "stdev", "chain", "islice", "groupby",
              "zip_longest", "Counter", "defaultdict", "OrderedDict", "datetime", "timedelta", "timezone",
@@ -97,6 +98,7 @@ SEQ_NODES = (ast.List, ast.Tuple, ast.JoinedStr)
 
 _CODING = re.compile(r"coding\s*[:=]")
 _URI = re.compile(r"file:(/[A-Za-z0-9_./ +@:,=~-]*)\?([A-Za-z0-9_=&.-]*)")
+_OPEN_PATH = re.compile(r"/[A-Za-z0-9_./ +@:,=~-]*")
 _WORDS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _STRINGS = re.compile(r"'(?:[^']|'')*'")
 _COUNT_STAR = re.compile(r"(?i)\bcount\s*\(\s*\*\s*\)")
@@ -217,6 +219,10 @@ class _Checker:
             if f.attr == "execute":
                 self.execute(n)
                 return
+        elif isinstance(f, ast.Name) and f.id == "open":
+            self.nodes += 1
+            self.open_call(n)
+            return
         elif isinstance(f, ast.Name):
             self.e_Name(f)
             if f.id not in BUILTINS and f.id not in self.bound:
@@ -225,6 +231,29 @@ class _Checker:
             self.fail("call of an expression")
         self.many(n.args)
         self.many(k.value for k in n.keywords)
+
+    def open_call(self, n: ast.Call) -> None:
+        """`open("/abs/file")` / `open("/abs/file", "r"|"rb"|"rt"[, encoding=…])`: a READ of a file the denylist does not
+        cover, nothing else (no write mode, no other keyword, no variable path)."""
+        if not 1 <= len(n.args) <= 2:
+            self.fail("open: (literal path[, 'r'])")
+        a0 = n.args[0]
+        if not (isinstance(a0, ast.Constant) and isinstance(a0.value, str)):
+            self.fail("open: the path must be a string literal")
+        if len(n.args) == 2:
+            m = n.args[1]
+            if not (isinstance(m, ast.Constant) and m.value in ("r", "rb", "rt")):
+                self.fail("open: only mode 'r' / 'rb' / 'rt' (a read)")
+        for k in n.keywords:
+            if k.arg not in ("encoding", "errors") or not (isinstance(k.value, ast.Constant)
+                                                          and isinstance(k.value.value, str)):
+                self.fail("open: only encoding= / errors= literals")
+        p = a0.value
+        if not _OPEN_PATH.fullmatch(p) or posixpath.normpath(p) != p or p.endswith("/") or ".." in p.split("/"):
+            self.fail("open: an absolute, normalised file path")
+        if hostops.read_deny_reason(p):
+            self.fail("open: the path matches the secrets denylist")
+        self.paths.append(p)
 
     def connect(self, n: ast.Call) -> None:
         if len(n.args) != 1 or not isinstance(n.args[0], ast.Constant) or not isinstance(n.args[0].value, str):

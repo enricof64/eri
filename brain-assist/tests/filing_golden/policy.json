@@ -1,0 +1,824 @@
+{
+ "spaces": {
+  "alice": {
+   "shared_with": [],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Alice",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "01000000-0000-0000-0000-000000000008"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "01000000-0000-0000-0000-000000000009"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Health",
+      "uid": "01000000-0000-0000-0000-000000000003",
+      "role": "bucket",
+      "about": "doctor medical reports prescriptions lab results",
+      "sensitive": "health",
+      "children": [
+       {
+        "name": "Reports",
+        "uid": "01000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "medical reports lab results diagnosis"
+       },
+       {
+        "name": "Prescriptions",
+        "uid": "01000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "prescription pharmacy medicine"
+       }
+      ]
+     },
+     {
+      "name": "Studies",
+      "uid": "01000000-0000-0000-0000-000000000004",
+      "role": "bucket",
+      "about": "course certificate diploma university exam"
+     },
+     {
+      "name": "Family",
+      "uid": "01000000-0000-0000-0000-000000000005",
+      "role": "bucket",
+      "about": "family letters school kids birthday"
+     },
+     {
+      "name": "Identity",
+      "uid": "01000000-0000-0000-0000-000000000006",
+      "role": "bucket",
+      "about": "passport id card driving licence residence permit",
+      "sensitive": "identity"
+     },
+     {
+      "name": "Legal",
+      "uid": "01000000-0000-0000-0000-000000000007",
+      "role": "bucket",
+      "about": "lawyer court dispute letters sentence",
+      "sensitive": "legal"
+     }
+    ],
+    "rules": [
+     {
+      "id": "a-health",
+      "when": {
+       "sender_domain": [
+        "clinic.example.org"
+       ]
+      },
+      "then": {
+       "folder": "01000000-0000-0000-0000-000000000003/Reports"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "a-pharma",
+      "when": {
+       "sender_domain": [
+        "pharmacy.example.org"
+       ]
+      },
+      "then": {
+       "folder": "01000000-0000-0000-0000-000000000003/Prescriptions"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "a-uni",
+      "when": {
+       "sender_domain": [
+        "university.example.org"
+       ]
+      },
+      "then": {
+       "folder": "01000000-0000-0000-0000-000000000004"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "a-lawyer",
+      "when": {
+       "sender_domain": [
+        "lawfirm.example.org"
+       ]
+      },
+      "then": {
+       "folder": "01000000-0000-0000-0000-000000000007"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "finance": {
+   "shared_with": [
+    "bob"
+   ],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Finance",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "02000000-0000-0000-0000-000000000007"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "02000000-0000-0000-0000-000000000008"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Banks",
+      "uid": "02000000-0000-0000-0000-000000000003",
+      "role": "bucket",
+      "about": "bank statements accounts cards",
+      "children": [
+       {
+        "name": "Statements",
+        "uid": "02000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "monthly bank statement account"
+       },
+       {
+        "name": "Cards",
+        "uid": "02000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "credit card statement"
+       }
+      ]
+     },
+     {
+      "name": "Taxes",
+      "uid": "02000000-0000-0000-0000-000000000004",
+      "role": "bucket",
+      "about": "tax notice declaration income tax return"
+     },
+     {
+      "name": "Insurance",
+      "uid": "02000000-0000-0000-0000-000000000005",
+      "role": "bucket",
+      "about": "insurance policy premium contract life"
+     },
+     {
+      "name": "Investments",
+      "uid": "02000000-0000-0000-0000-000000000006",
+      "role": "bucket",
+      "about": "broker statement dividends portfolio"
+     }
+    ],
+    "rules": [
+     {
+      "id": "f-bank",
+      "when": {
+       "sender_domain": [
+        "bank.example.org"
+       ],
+       "doc_type": [
+        "bank_statement"
+       ]
+      },
+      "then": {
+       "folder": "02000000-0000-0000-0000-000000000003/Statements"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "f-card",
+      "when": {
+       "sender_domain": [
+        "cards.example.org"
+       ]
+      },
+      "then": {
+       "folder": "02000000-0000-0000-0000-000000000003/Cards"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "f-tax",
+      "when": {
+       "sender_domain": [
+        "taxes.example.org"
+       ]
+      },
+      "then": {
+       "folder": "02000000-0000-0000-0000-000000000004"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "f-broker",
+      "when": {
+       "sender_domain": [
+        "broker.example.org"
+       ]
+      },
+      "then": {
+       "folder": "02000000-0000-0000-0000-000000000006"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice",
+     "bob"
+    ],
+    "sensitive_ok": [
+     "finance"
+    ]
+   }
+  },
+  "lavoro": {
+   "shared_with": [],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Work",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "03000000-0000-0000-0000-00000000000a"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "03000000-0000-0000-0000-00000000000b"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Orion Systems",
+      "uid": "03000000-0000-0000-0000-000000000004",
+      "role": "per_key",
+      "about": "employer Orion Systems",
+      "key": "employer:orion",
+      "children": [
+       {
+        "name": "Payslips",
+        "uid": "03000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "payslip salary busta paga"
+       },
+       {
+        "name": "Contracts",
+        "uid": "03000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "employment contract amendment"
+       },
+       {
+        "name": "Certificates",
+        "uid": "03000000-0000-0000-0000-000000000003",
+        "role": "bucket",
+        "about": "certificate training"
+       }
+      ]
+     },
+     {
+      "name": "Helios Labs",
+      "uid": "03000000-0000-0000-0000-000000000008",
+      "role": "per_key",
+      "about": "employer Helios Labs",
+      "key": "employer:helios",
+      "children": [
+       {
+        "name": "Payslips",
+        "uid": "03000000-0000-0000-0000-000000000005",
+        "role": "bucket",
+        "about": "payslip salary busta paga"
+       },
+       {
+        "name": "Contracts",
+        "uid": "03000000-0000-0000-0000-000000000006",
+        "role": "bucket",
+        "about": "employment contract amendment"
+       },
+       {
+        "name": "Certificates",
+        "uid": "03000000-0000-0000-0000-000000000007",
+        "role": "bucket",
+        "about": "certificate training"
+       }
+      ]
+     },
+     {
+      "name": "Courses",
+      "uid": "03000000-0000-0000-0000-000000000009",
+      "role": "bucket",
+      "about": "course certificate training conference"
+     }
+    ],
+    "rules": [
+     {
+      "id": "w-orion",
+      "when": {
+       "sender_domain": [
+        "orion.example.org"
+       ],
+       "doc_type": [
+        "payslip"
+       ]
+      },
+      "then": {
+       "folder": "03000000-0000-0000-0000-000000000004/Payslips"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "w-helios",
+      "when": {
+       "sender_domain": [
+        "helios.example.org"
+       ],
+       "doc_type": [
+        "payslip"
+       ]
+      },
+      "then": {
+       "folder": "03000000-0000-0000-0000-000000000008/Payslips"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "w-course",
+      "when": {
+       "sender_domain": [
+        "academy.example.org"
+       ]
+      },
+      "then": {
+       "folder": "03000000-0000-0000-0000-000000000009"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "houses": {
+   "shared_with": [
+    "bob"
+   ],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Houses",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "04000000-0000-0000-0000-000000000009"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "04000000-0000-0000-0000-00000000000a"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Elm Street",
+      "uid": "04000000-0000-0000-0000-000000000004",
+      "role": "per_key",
+      "about": "the flat in Elm Street",
+      "key": "house:elm-street",
+      "children": [
+       {
+        "name": "Bills",
+        "uid": "04000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "electricity gas water internet utility bill"
+       },
+       {
+        "name": "Works",
+        "uid": "04000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "builder quote works renovation",
+        "sensitive": "legal"
+       },
+       {
+        "name": "Contracts",
+        "uid": "04000000-0000-0000-0000-000000000003",
+        "role": "bucket",
+        "about": "lease mortgage condominium"
+       }
+      ]
+     },
+     {
+      "name": "Oak Lane",
+      "uid": "04000000-0000-0000-0000-000000000008",
+      "role": "per_key",
+      "about": "the house in Oak Lane",
+      "key": "house:oak-lane",
+      "children": [
+       {
+        "name": "Bills",
+        "uid": "04000000-0000-0000-0000-000000000005",
+        "role": "bucket",
+        "about": "electricity gas water internet utility bill"
+       },
+       {
+        "name": "Works",
+        "uid": "04000000-0000-0000-0000-000000000006",
+        "role": "bucket",
+        "about": "builder quote works renovation"
+       },
+       {
+        "name": "Contracts",
+        "uid": "04000000-0000-0000-0000-000000000007",
+        "role": "bucket",
+        "about": "lease mortgage condominium"
+       }
+      ]
+     }
+    ],
+    "rules": [
+     {
+      "id": "h-energy-elm",
+      "when": {
+       "sender_domain": [
+        "energy.example.org"
+       ],
+       "keywords_any": [
+        "elm street"
+       ]
+      },
+      "then": {
+       "folder": "04000000-0000-0000-0000-000000000004/Bills"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "h-energy-oak",
+      "when": {
+       "sender_domain": [
+        "energy.example.org"
+       ],
+       "keywords_any": [
+        "oak lane"
+       ]
+      },
+      "then": {
+       "folder": "04000000-0000-0000-0000-000000000008/Bills"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "h-water",
+      "when": {
+       "sender_domain": [
+        "water.example.org"
+       ],
+       "keywords_any": [
+        "elm street"
+       ]
+      },
+      "then": {
+       "folder": "04000000-0000-0000-0000-000000000004/Bills"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice",
+     "bob"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "cars": {
+   "shared_with": [
+    "bob"
+   ],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Cars",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "05000000-0000-0000-0000-000000000009"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "05000000-0000-0000-0000-00000000000a"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Panda",
+      "uid": "05000000-0000-0000-0000-000000000004",
+      "role": "per_key",
+      "about": "the Panda car",
+      "key": "car:panda",
+      "children": [
+       {
+        "name": "Insurance",
+        "uid": "05000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "insurance policy premium"
+       },
+       {
+        "name": "Service",
+        "uid": "05000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "garage service maintenance repair"
+       },
+       {
+        "name": "Contracts",
+        "uid": "05000000-0000-0000-0000-000000000003",
+        "role": "bucket",
+        "about": "purchase contract registration"
+       }
+      ]
+     },
+     {
+      "name": "Civic",
+      "uid": "05000000-0000-0000-0000-000000000008",
+      "role": "per_key",
+      "about": "the Civic car",
+      "key": "car:civic",
+      "children": [
+       {
+        "name": "Insurance",
+        "uid": "05000000-0000-0000-0000-000000000005",
+        "role": "bucket",
+        "about": "insurance policy premium"
+       },
+       {
+        "name": "Service",
+        "uid": "05000000-0000-0000-0000-000000000006",
+        "role": "bucket",
+        "about": "garage service maintenance repair"
+       },
+       {
+        "name": "Contracts",
+        "uid": "05000000-0000-0000-0000-000000000007",
+        "role": "bucket",
+        "about": "purchase contract registration"
+       }
+      ]
+     }
+    ],
+    "rules": [
+     {
+      "id": "c-garage",
+      "when": {
+       "sender_domain": [
+        "garage.example.org"
+       ],
+       "keywords_any": [
+        "panda"
+       ]
+      },
+      "then": {
+       "folder": "05000000-0000-0000-0000-000000000004/Service"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice",
+     "bob"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "dogs": {
+   "shared_with": [
+    "bob"
+   ],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Dogs",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "06000000-0000-0000-0000-000000000007"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "06000000-0000-0000-0000-000000000008"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Rex",
+      "uid": "06000000-0000-0000-0000-000000000003",
+      "role": "per_key",
+      "about": "the dog Rex",
+      "key": "dog:rex",
+      "children": [
+       {
+        "name": "Vet",
+        "uid": "06000000-0000-0000-0000-000000000001",
+        "role": "bucket",
+        "about": "veterinary vaccine visit"
+       },
+       {
+        "name": "Insurance",
+        "uid": "06000000-0000-0000-0000-000000000002",
+        "role": "bucket",
+        "about": "pet insurance policy"
+       }
+      ]
+     },
+     {
+      "name": "Luna",
+      "uid": "06000000-0000-0000-0000-000000000006",
+      "role": "per_key",
+      "about": "the dog Luna",
+      "key": "dog:luna",
+      "children": [
+       {
+        "name": "Vet",
+        "uid": "06000000-0000-0000-0000-000000000004",
+        "role": "bucket",
+        "about": "veterinary vaccine visit"
+       },
+       {
+        "name": "Insurance",
+        "uid": "06000000-0000-0000-0000-000000000005",
+        "role": "bucket",
+        "about": "pet insurance policy"
+       }
+      ]
+     }
+    ],
+    "rules": [
+     {
+      "id": "d-vet-rex",
+      "when": {
+       "sender_domain": [
+        "vet.example.org"
+       ],
+       "keywords_any": [
+        "rex"
+       ]
+      },
+      "then": {
+       "folder": "06000000-0000-0000-0000-000000000003/Vet"
+      },
+      "origin": "person"
+     },
+     {
+      "id": "d-vet-luna",
+      "when": {
+       "sender_domain": [
+        "vet.example.org"
+       ],
+       "keywords_any": [
+        "luna"
+       ]
+      },
+      "then": {
+       "folder": "06000000-0000-0000-0000-000000000006/Vet"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice",
+     "bob"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "acme": {
+   "shared_with": [],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Acme",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "07000000-0000-0000-0000-000000000004"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "07000000-0000-0000-0000-000000000005"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Invoices",
+      "uid": "07000000-0000-0000-0000-000000000001",
+      "role": "bucket",
+      "about": "invoice customer payment"
+     },
+     {
+      "name": "Contracts",
+      "uid": "07000000-0000-0000-0000-000000000002",
+      "role": "bucket",
+      "about": "customer contract agreement"
+     },
+     {
+      "name": "Meetings",
+      "uid": "07000000-0000-0000-0000-000000000003",
+      "role": "bucket",
+      "about": "meeting minutes agenda"
+     }
+    ],
+    "rules": [
+     {
+      "id": "m-inv",
+      "when": {
+       "sender_domain": [
+        "billing.acme.example.org"
+       ]
+      },
+      "then": {
+       "folder": "07000000-0000-0000-0000-000000000001"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice"
+    ],
+    "sensitive_ok": []
+   }
+  },
+  "nova": {
+   "shared_with": [],
+   "policy": {
+    "schema": 1,
+    "version": 1,
+    "space_label": "Nova",
+    "locale": "en",
+    "roles": {
+     "inbox": {
+      "name": "To sort",
+      "uid": "08000000-0000-0000-0000-000000000004"
+     },
+     "archive": {
+      "name": "Archive",
+      "uid": "08000000-0000-0000-0000-000000000005"
+     }
+    },
+    "taxonomy": [
+     {
+      "name": "Design",
+      "uid": "08000000-0000-0000-0000-000000000001",
+      "role": "bucket",
+      "about": "mockup logo brand design"
+     },
+     {
+      "name": "Research",
+      "uid": "08000000-0000-0000-0000-000000000002",
+      "role": "bucket",
+      "about": "interviews survey market research"
+     },
+     {
+      "name": "Invoices",
+      "uid": "08000000-0000-0000-0000-000000000003",
+      "role": "bucket",
+      "about": "invoice supplier payment"
+     }
+    ],
+    "rules": [
+     {
+      "id": "n-inv",
+      "when": {
+       "sender_domain": [
+        "supplier.nova.example.org"
+       ]
+      },
+      "then": {
+       "folder": "08000000-0000-0000-0000-000000000003"
+      },
+      "origin": "person"
+     }
+    ],
+    "filers": [
+     "alice"
+    ],
+    "sensitive_ok": []
+   }
+  }
+ },
+ "neighbours": {},
+ "habits": [],
+ "samples": {}
+}

@@ -365,3 +365,7 @@ built on this engine's rules; no code was taken.
   the generic layer exists.
 - History made before the guard existed: `scan` looks at changes, not the past.
   For the past, run the pre-publish audit below.
+
+## Private words in a public test
+
+A test that must prove "no real identifier" (the shipped tax packs, `tax_packs_shipped.rs`) lists only generic patterns in the repository. The words that are specific to a deployment come from the optional CI secret `ERI_PRIVATE_MARKERS` (comma separated), or from the same environment variable locally. Never write them in a test, a fixture, a doc or a commit message.

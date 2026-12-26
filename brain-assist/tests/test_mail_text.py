@@ -246,3 +246,28 @@ def test_clean_links_only_leaves_other_text():
     t = "*bold* stays\nsee https://t.example.com/" + "z" * 300 + "\n\nunsubscribe https://a.example.com/u"
     out = mt.clean_links(t)
     assert "*bold*" in out and "unsubscribe" in out and "z" * 50 not in out
+
+
+def test_message_json_carries_the_sender_date_next_to_the_arrival():
+    from assist.mailclient import backend as B, service as V
+    e = B.Envelope(id="g:1", thread_id="t", from_name="Anna", from_addr="anna@example.com", subject="s", date="2026-12-23T10:00:00+00:00")
+    m = B.Message(e, "hello", None, [], {"date": "Tue, 22 Dec 2026 22:30:00 +0000"})
+    out = V._msg_json(m, None, text=False)
+    assert out["date"] == "2026-12-23T10:00:00+00:00" and out["sent_at"] == "2026-12-22T22:30:00+00:00"
+    assert V._msg_json(B.Message(e, "x", None, [], {}), None, text=False)["sent_at"] is None
+
+
+def test_an_imap_message_detail_carries_the_arrival_in_date_and_the_header_in_sent_at():
+    import asyncio
+    from assist.mailclient import service as V
+    from assist.mailclient.adapters import imap as I
+    from _mailfakes import FakeImap, make_eml
+    f = FakeImap()
+    f.add("INBOX", 1, make_eml(msgid="<d1@example.com>", date="2026-12-01 10:00:00"), flags=())
+    f.arrival[1] = "02-Dec-2026 06:30:00 +0000"                          # held back for a night: arrived 20 hours after it was written
+    ad = I.ImapAdapter(I.ImapConfig("imap.example.org", login="x", password="y"), connect=lambda cfg: f)
+    first = asyncio.run(ad.list(I.B.Scope(), None, 10)).items[0]
+    m = asyncio.run(ad.message(first.id))
+    out = V._msg_json(m, None, text=False)
+    assert out["date"] == "2026-12-02T06:30:00+00:00" and out["sent_at"] == "2026-12-01T10:00:00+00:00"
+    assert first.date == out["date"]                                   # the list and the detail agree

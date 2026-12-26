@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP = ROOT / "scripts" / "backup-db.sh"
 DRILL = ROOT / "scripts" / "restore-drill.sh"
-GRAPHS = ROOT / "update-graphs.sh"
+GRAPHS = ROOT / "scripts" / "graphify" / "update-graphs.sh"
 
 FAKE_DOCKER = r"""#!/bin/bash
 echo "$*" >> "$TEST_DOCKER_LOG"

@@ -1,0 +1,1382 @@
+{
+ "about": "Held to by assist.people_proactive.rules. Invented people. now is the person's local time.",
+ "cases": [
+  {
+   "name": "off by default is nothing",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": false,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "off",
+    "picks": []
+   }
+  },
+  {
+   "name": "nobody opted in is nothing",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "quiet from 21:00",
+   "now": "2026-12-23T21:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": true,
+    "reason": "quiet",
+    "picks": []
+   }
+  },
+  {
+   "name": "quiet at midnight",
+   "now": "2026-12-24T00:30",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": true,
+    "reason": "quiet",
+    "picks": []
+   }
+  },
+  {
+   "name": "quiet until 07:59",
+   "now": "2026-12-24T07:59",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": true,
+    "reason": "quiet",
+    "picks": []
+   }
+  },
+  {
+   "name": "open at 08:00",
+   "now": "2026-12-24T08:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "open at 20:59",
+   "now": "2026-12-23T20:59",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "silence at the cadence, not before",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 29,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 30,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      2,
+      "s:2"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "never heard from is not silence",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "birthday today is the birthday job's",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 0,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "birthday tomorrow",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 1,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2026"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "birthday at the lead",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 3,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2026"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "birthday past the lead",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 4,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "birthday across the new year carries its year",
+   "now": "2026-12-30T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 3,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2027"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "commitment due soon",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": "2026-12-25"
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "commitment",
+      1,
+      "c:7"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "commitment due later is not yet",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": "2026-12-26"
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "commitment overdue",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": "2026-12-01"
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "commitment",
+      1,
+      "c:7"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "commitment with no date",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": null
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "commitment",
+      1,
+      "c:7"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "a date that is not a date is skipped",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": "soon"
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "kinds filter",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday"
+     ],
+     "days_since": 90,
+     "birthday_in": 2,
+     "commitments": [
+      {
+       "id": 7,
+       "due": null
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2026"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "priority birthday, commitment, silence, two a day",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 200,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 8,
+       "due": "2026-12-24"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 2,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      3,
+      "b:3:2026"
+     ],
+     [
+      "commitment",
+      2,
+      "c:8"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "one a person, the better kind",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": 1,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2026"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "same kind: the most overdue silence first",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 40,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 120,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 3,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 60,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      2,
+      "s:2"
+     ],
+     [
+      "silence",
+      3,
+      "s:3"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "same kind: the earliest commitment first",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 5,
+       "due": "2026-12-24"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 6,
+       "due": "2026-12-10"
+      }
+     ]
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "commitment",
+      2,
+      "c:6"
+     ],
+     [
+      "commitment",
+      1,
+      "c:5"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "the ceiling counts what already went out",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 80,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 1,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ceiling reached",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 2,
+   "expect": {
+    "held": true,
+    "reason": "ceiling",
+    "picks": []
+   }
+  },
+  {
+   "name": "no setting raises the ceiling",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 9,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 80,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 3,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 70,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ],
+     [
+      "silence",
+      2,
+      "s:2"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "a lower ceiling",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 1,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 80,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {},
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "suppressed until the day it may come back",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    },
+    {
+     "id": 2,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 80,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {
+    "s:1": "2026-12-24"
+   },
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      2,
+      "s:2"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "suppression ends on its date",
+   "now": "2026-12-24T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": 90,
+     "birthday_in": null,
+     "commitments": []
+    }
+   ],
+   "suppressed": {
+    "s:1": "2026-12-24"
+   },
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "silence",
+      1,
+      "s:1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "a dismissed commitment stays dismissed",
+   "now": "2026-12-23T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": null,
+     "commitments": [
+      {
+       "id": 7,
+       "due": "2026-12-01"
+      }
+     ]
+    }
+   ],
+   "suppressed": {
+    "c:7": "2027-01-22"
+   },
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": []
+   }
+  },
+  {
+   "name": "this year's birthday key does not block next year's",
+   "now": "2027-12-30T10:00",
+   "config": {
+    "enabled": true,
+    "quiet_start": "21:00",
+    "quiet_end": "08:00",
+    "max_per_day": 2,
+    "birthday_lead_days": 3
+   },
+   "people": [
+    {
+     "id": 1,
+     "cadence_days": 30,
+     "kinds": [
+      "birthday",
+      "commitment",
+      "silence"
+     ],
+     "days_since": null,
+     "birthday_in": 2,
+     "commitments": []
+    }
+   ],
+   "suppressed": {
+    "b:1:2026": "2028-01-30"
+   },
+   "sent_today": 0,
+   "expect": {
+    "held": false,
+    "reason": "",
+    "picks": [
+     [
+      "birthday",
+      1,
+      "b:1:2028"
+     ]
+    ]
+   }
+  }
+ ],
+ "cooldowns": [
+  {
+   "kind": "silence",
+   "action": "sent",
+   "cadence": 30,
+   "days": 30
+  },
+  {
+   "kind": "silence",
+   "action": "dismissed",
+   "cadence": 30,
+   "days": 60
+  },
+  {
+   "kind": "commitment",
+   "action": "sent",
+   "cadence": 30,
+   "days": 7
+  },
+  {
+   "kind": "commitment",
+   "action": "dismissed",
+   "cadence": 30,
+   "days": 30
+  },
+  {
+   "kind": "birthday",
+   "action": "sent",
+   "cadence": 30,
+   "days": 400
+  },
+  {
+   "kind": "birthday",
+   "action": "dismissed",
+   "cadence": 30,
+   "days": 400
+  }
+ ]
+}

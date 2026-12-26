@@ -53,11 +53,18 @@ Consequences you have to accept before exposing anything:
   This is deliberate: it is the break-glass path for when OIDC is down
   ([`oidc.md`](oidc.md) §5). Do not port-forward
   it, do not `reverse_proxy` to it from the internet.
-- **Anything on the internal Docker network can reach `8770`** and therefore
-  forge an identity. That is the residual trust boundary of the whole scheme,
-  and it is the same level of trust the containers already have by holding
-  `BRAIN_ADMIN_TOKEN` and `BRAIN_REST_TOKEN` in their environment
-  ([`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md)).
+- **Who can reach `8770` is a setting, not an accident.** By default (`DASHBOARD_LOGIN_PEERS` unset) any
+  container on the internal Docker network can reach it and therefore forge an identity: the same level of
+  trust those containers already have by holding `BRAIN_ADMIN_TOKEN` and `BRAIN_REST_TOKEN`
+  ([`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md)). To narrow it, put the sign-in proxies and
+  the dashboard on a small dedicated network with an explicit subnet and set `DASHBOARD_LOGIN_PEERS` to a
+  regular expression matching the proxies' addresses on it (for example `10\.20\.0\.(2|3|4|5)` for an
+  invented range). nginx then answers 403 on `8770` to every other peer address (the TCP peer, which a client
+  cannot forge) before any identity header is copied. `8769` and the loopback healthcheck are not affected.
+  The check is on addresses: if the proxies' addresses are not pinned (dynamic assignment on a network that other
+  services also use) the expression must cover the whole range of that dedicated network, so keep the network
+  to the proxies and the dashboard only. A peer address that is not stable is a reason to give the network its
+  own subnet, not to widen the expression. The variable is read at container start.
 - **Identity beats the admin token.** `resolve_headers()` tries identity first
   and only then the admin token
   ([`actor.py`](../../packages/brain_core/auth/actor.py) ·

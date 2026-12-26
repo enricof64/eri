@@ -195,7 +195,7 @@ FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clea
 def working_note() -> str:
     """SPEC §152.2: the working principles (think first, simplest change,
     surgical edits, verify before done), shared with the `eri` CLI in
-    eri-pi/core/prompts/working.md."""
+    apps/eri-cli/core/prompts/working.md."""
     from . import modes
     return modes.prompt("working")
 
@@ -238,7 +238,8 @@ HOST_REQUEST_NOTE = ("Server work: when the task needs the server itself — dep
                      "(`git pull`, `docker build`, `docker compose up -d`), restarting or reading the logs of its container, "
                      "files outside /work — call enable_host_tools(reason) yourself: the owner approves it on the phone and the "
                      "session goes on with host_ls, host_read, host_exec and host_write (each write or command that is not read-only "
-                     "still asks the owner; plain reads, SQLite queries opened with mode=ro and GETs on the LAN do not). "
+                     "still asks the owner; plain reads, compound reads (`ls …; grep … | tail`), `docker exec` of a plain read, "
+                     "`python3 -c` that only reads (open(\"/abs/file\"), json.load, SQLite opened with mode=ro) and GETs on the LAN do not). "
                      "Put your own temporary files in the scratch folder that enable_host_tools reports (/tmp/eri-code/<session id>/: writing, mv and rm there need no approval; "
                      "delete them when you are done, never leave credentials in /tmp). Open a database for reading only as file:/abs/path?mode=ro with uri=True "
                      "(python3 - <<'EOF' … EOF) and name the columns (no SELECT *); to list the NAMES of the variables of an env file use cut -d= -f1 -s FILE. "
@@ -315,7 +316,7 @@ class Engine:
 
 
 # SPEC §141: Pi is given the backend's context minus a safety margin (the same
-# rule as eri-pi/core/src/context.ts `effectiveWindow`, ERI_CONTEXT_MARGIN there):
+# rule as apps/eri-cli/core/src/context.ts `effectiveWindow`, ERI_CONTEXT_MARGIN there):
 # the server counts tokens with the real tokenizer, Pi estimates what came after
 # the last answer, and with `--parallel N --kv-unified` the other slots share it.
 DEFAULT_CONTEXT_MARGIN = 0.15
@@ -396,7 +397,7 @@ def condense_reserve(window: int, condense_at: Optional[float], default: int = 1
 
 
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
-# layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
+# layer (apps/eri-cli/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
 # SPEC §193: the advisor tool (vendored pi-advisor): its TOOL only when the session has it on; the extension itself
 # is always loaded (SPEC §203: the crash offer)

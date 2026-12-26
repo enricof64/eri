@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesAddressStore
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesRepository
+import io.github.enricof64.eri.files.PinStore
+import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.files.UploadManager
+import io.github.enricof64.eri.files.UploadSource
+
+/**
+ * What the platform gives the viewers: a LOCAL copy of a file (PDF, audio, video and archives need one), the drawing of the
+ * kinds only the platform can show, and the secondary actions. A host that cannot draw a kind returns false from [canShow]:
+ * the screen then shows the details card (never a jump to another app); "open with" stays a secondary button.
+ */
+interface LocalFileHost {
+    /** Finds or downloads [item] and returns a handle for [View]. [onProgress] is 0..1. Failures are `FilesError`. */
+    suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String
+
+    fun canShow(kind: PreviewKind): Boolean
+
+    /** Whether the local copy [handle] can really be drawn (a damaged or password PDF cannot): false = the details card. Cheap; default yes. */
+    fun canRender(kind: PreviewKind, handle: String): Boolean = true
+
+    @Composable
+    fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier)
+
+    fun openWith(handle: String, name: String)
+    fun share(handle: String, name: String)
+
+    /** The system file picker for "Upload files", or null when this platform has none yet (the action is then not offered). */
+    @Composable
+    fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? = null
+
+    /** Reads the bytes of a [PickedFile.ref] for the upload driver; null when the platform cannot upload yet. */
+    fun uploadSource(): UploadSource? = null
+
+    /** Drops what was downloaded for an item no longer pinned (the file the index named). */
+    fun forget(space: String, itemId: String) {}
+
+    /** The first page of the PDF at [handle] drawn [widthPx] wide, for a list row; null when this platform cannot (the icon stays). */
+    suspend fun pdfThumbnail(handle: String, widthPx: Int): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /**
+     * "Scan a document": returns a launcher that captures one or more pages and hands the finished PDF to [onScanned] (a [PickedFile] the
+     * upload queue can read), or null when this platform has no scanner (the action is then not offered).
+     */
+    @Composable
+    fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? = null
+
+    /** Whether [stageText] works here. */
+    val canStageText: Boolean get() = false
+
+    /** Stages [text] as a file the upload queue can read (a new text file made in the app); null when the platform cannot. */
+    fun stageText(name: String, text: String): PickedFile? = null
+}
+
+/** A file the person picked to upload: [ref] is opaque to the app (a content URI) and goes to [UploadSource.read]. */
+class PickedFile(val name: String, val size: Long, val ref: String)
+
+/** A host that holds no local files: only the kinds the server renders are shown, the rest gets the details card. */
+object NoLocalFiles : LocalFileHost {
+    override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
+        throw io.github.enricof64.eri.files.FilesError.Unsupported("no local files on this platform yet")
+    override fun canShow(kind: PreviewKind) = false
+    @Composable override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) = Unit
+    override fun openWith(handle: String, name: String) = Unit
+    override fun share(handle: String, name: String) = Unit
+}
+
+/** One profile of the profile menu: who it is, and whether it is the one in use. */
+class FilesProfileEntry(val id: String, val name: String, val detail: String, val initials: String, val active: Boolean)
+
+/**
+ * The person's account as the profile menu shows it. Null in [FilesEnv.account] = a host without profiles (the menu then has only
+ * Settings and About). [onSignOut] is null in the demo (there is nothing to sign out of: the demo has [FilesEnv.onExitDemo]).
+ */
+class FilesAccount(
+    val name: String,
+    val detail: String,
+    val initials: String,
+    val profiles: List<FilesProfileEntry> = emptyList(),
+    val onSwitch: (String) -> Unit = {},
+    val onAddProfile: (() -> Unit)? = null,
+    val onSignOut: (() -> Unit)? = null,
+    val version: String = "",
+)
+
+/**
+ * "Connect with a device token": [check] asks the Files server at an address with the pasted `erif_` token and saves nothing;
+ * [connect] stores a Files-only profile for it and makes it the active one (called only after [check] said Ok).
+ */
+interface FilesConnect {
+    suspend fun check(address: String, token: String): io.github.enricof64.eri.files.FilesTokenSignIn.Result
+    suspend fun connect(url: String, token: String)
+}
+
+/** Everything the screens need; built once per profile by the app. [demo] marks invented data (a banner says so). */
+class FilesEnv(
+    val backend: FilesBackend,
+    val repo: FilesRepository,
+    val pins: PinStore,
+    val local: LocalFileHost,
+    val nowMs: () -> Long,
+    val demo: Boolean = false,
+    /** The upload queue; null when uploads are not offered (the demo, a platform without a picker). */
+    val uploads: UploadManager? = null,
+    /**
+     * Asks the platform to run the upload queue in the background (WorkManager on Android). Null = the platform has no worker: the
+     * Files screen then drives the queue itself while it is shown. The queue is the same [uploads] either way.
+     */
+    val kickUploads: (() -> Unit)? = null,
+    /** Where the profile keeps its files server address, for the "Files server" screen; null in the demo (nothing to set). */
+    val address: FilesAddressStore? = null,
+    /** Unicode rules of the platform (iOS: NFC and case-insensitive collisions); the default sees "e + accent" and "é" as two names, the server decides. */
+    val names: io.github.enricof64.eri.files.NameNormalizer = io.github.enricof64.eri.files.NoNormalizer,
+    /**
+     * The public address of the share gateway (`https://share.example`): the server returns only the path of a link. Null = not
+     * known, then a person types it once; [persistShareBase] stores it with the profile (null = it only lasts while the app is open).
+     */
+    val shareBase: kotlinx.coroutines.flow.MutableStateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null),
+    val persistShareBase: (suspend (String) -> Unit)? = null,
+    /** Who is signed in, for the profile menu at the top right; null = the host has no profiles. */
+    val account: FilesAccount? = null,
+    /** Leaves the demo (a banner button and the menu offer it); set by the host whenever [demo] is true. */
+    val onExitDemo: (() -> Unit)? = null,
+    /** Connect with an address and a device token, from the "Files server" screen; null = the host cannot (the token field is then hidden). */
+    val connect: FilesConnect? = null,
+)

@@ -11,6 +11,7 @@ Tiers shipped:
 |---|---|---|---|
 | `user` | the person (`principal.user_id`) | 600 / min | everything behind a token: a runaway client or a stolen token |
 | `expensive` | the person | 30 / min | routes that cost money or a model: call `check("expensive", ...)` from them |
+| `voice` | the person | 60 / min | one spoken or typed turn on the assistant's socket, one dictation (STT plus a model turn each) |
 | `ip` | the client address | off (0) | opt-in: all HTTP, counted before authentication |
 
 `ASSIST_RATE_<TIER>=N` overrides the budget per minute (`0` turns the tier off). Single process, in memory,
@@ -37,7 +38,7 @@ WINDOW_S = 60.0
 MAX_KEYS = 4096
 
 #: tier -> default budget per window. 0 = off.
-TIERS: Dict[str, int] = {"user": 600, "expensive": 30, "ip": 0}
+TIERS: Dict[str, int] = {"user": 600, "expensive": 30, "voice": 60, "ip": 0}
 
 
 def budget(tier: str) -> int:

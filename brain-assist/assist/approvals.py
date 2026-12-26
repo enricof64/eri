@@ -105,6 +105,9 @@ from .approvals_pkg.rules import (  # noqa: E402,F401
     broker_command,
     available,
     is_approver_token,
+    PHONE_ONLY_PREFIX,
+    phone_only_kind,
+    phone_approver,
 )
 from .approvals_pkg.store import (  # noqa: E402,F401
     _SCHEMA,
@@ -180,6 +183,9 @@ from .approvals_pkg.delivery import (  # noqa: E402,F401
     _approver_app,
     _push_request,
     viewer_can_approve,
+    conn_can_approve,
+    conn_is_car,
+    CAR_VOICE_KINDS,
     card,
     _viewers,
     _code_session,

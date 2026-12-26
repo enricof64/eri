@@ -4,6 +4,8 @@ package io.github.enricof64.eri.finance
 import io.github.enricof64.eri.shared.model.BrainJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The last good payload of one screen, as the server sent it. */
 data class CachedPayload(val json: String, val savedAtMs: Long)
@@ -122,6 +124,71 @@ class FinanceRepository(
         FinanceFailure.TIMEOUT -> FinanceReason.TIMEOUT
         FinanceFailure.SERVER -> FinanceReason.SERVER
     }
+
+    // ── the cash-flow layer behind the «Budget» tab (FinanceCashflowModels.kt) ──
+
+    suspend fun cashflowStatus() = load("cashflow/status", emptyMap(), CashflowStatus.serializer())
+    suspend fun spendable() = load("cashflow/spendable", emptyMap(), Spendable.serializer())
+
+    /** The projected cash for [days] days (7 to 120). */
+    suspend fun forecast(days: Int = 90) = load("cashflow/forecast", mapOf("days" to days.coerceIn(7, 120).toString()), Forecast.serializer())
+    suspend fun cashReserves() = load("cashflow/reserves", emptyMap(), Reserves.serializer())
+    suspend fun recurringQueue() = load("cashflow/recurring", emptyMap(), RecurringQueue.serializer())
+    suspend fun occurrences() = load("cashflow/occurrences", emptyMap(), Occurrences.serializer())
+    suspend fun cashflowRoles() = load("cashflow/roles", emptyMap(), CashflowRoles.serializer())
+    suspend fun cashflowTransfers() = load("cashflow/transfers", emptyMap(), CashflowTransfers.serializer())
+
+    /** CF8: the Allocation of the current month (the server omits `month`: only the current month has a pool). */
+    suspend fun monthAllocation() = load("cashflow/allocation", emptyMap(), MonthAllocation.serializer())
+
+    /** CF9: the monthly report over the last [months] months (1 to 24), the last of them the current one. */
+    suspend fun monthReport(months: Int = 12) = load("cashflow/report", mapOf("months" to months.coerceIn(1, 24).toString()), MonthReport.serializer())
+
+    /** Asks what [edit] would do (`plan/prepare`): nothing is written. The preview text is the server's, to show before the person confirms. */
+    suspend fun prepareEdit(edit: CashflowEdit): EditResult<PlanPrepared> = editCall(false, edit.operation, edit.toArgs(), PlanPrepared.serializer())
+
+    /**
+     * Applies a prepared edit (`plan/write`). The body is the client's OWN arguments plus the revision of the prepare, passed through untouched (a string stays a
+     * string, a number a number): the server's cleaned-up `args` are not sent back, because they can carry values its own validator refuses (an empty `id`).
+     * A 409 means the data moved and the screen prepares again.
+     */
+    suspend fun writeEdit(edit: CashflowEdit, prepared: PlanPrepared): EditResult<PlanDone> {
+        val args = prepared.rev?.let { JsonObject(edit.toArgs() + ("rev" to it)) } ?: edit.toArgs()
+        return editCall(true, edit.operation, args, PlanDone.serializer())
+    }
+
+    private suspend fun <T> editCall(write: Boolean, operation: String, args: JsonObject, serializer: KSerializer<T>): EditResult<T> {
+        val text = try {
+            source.planCall(write, operation, args)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FinanceException) {
+            return EditResult.Failed(editFailure(e))
+        } catch (e: Exception) {
+            return EditResult.Failed(EditFailure.Other(FinanceReason.UNREACHABLE, "network"))
+        }
+        return try {
+            EditResult.Ok(BrainJson.decodeFromString(serializer, text))
+        } catch (e: Exception) {
+            EditResult.Failed(EditFailure.Other(FinanceReason.DECODE, "decode"))
+        }
+    }
+
+    /**
+     * The proxy does not give every refusal of the finance service its own code: a stale write arrives as 502 `finance.provider_error` with the service's words
+     * («the data changed since the request»), and a person who approves plan changes from the chat arrives as 409 `finance.no_bank_accounts`. Both are read here
+     * from the status and the detail; a proxy that sends 409 or 403 with their own codes is understood too.
+     */
+    private fun editFailure(e: FinanceException): EditFailure = when {
+        e.detail.startsWith("the data changed") || e.code == "finance.stale" || (e.status == 409 && e.code != "finance.no_bank_accounts" && e.code != "finance.not_native") -> EditFailure.Stale
+        e.code == "finance.no_bank_accounts" || (e.status == 403 && e.code != "finance.personal_only") -> EditFailure.NeedsCard
+        e.code == "finance.personal_only" || e.status == 404 -> EditFailure.Off
+        e.status == 422 -> EditFailure.Invalid(e.message.orEmpty())
+        else -> EditFailure.Other(reasonOf(e.failure), e.code)
+    }
+
+    /** The source, for the writes that wait for a phone approval (FinanceConnections.kt). */
+    internal fun cardSource(): FinanceSource = source
 
     /** Forget every payload of this owner (sign-out, profile switch). */
     fun forgetAll() = cache.clear()

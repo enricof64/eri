@@ -408,7 +408,7 @@ def test_egress_token_for_local_sessions(client):
 
 
 def test_egress_upstream_models_asks_the_proxy_with_a_fresh_token(client, monkeypatch):
-    """19/12: brain-assist compares ERI Code's catalog with the LiteLLM key; the runner asks the egress proxy."""
+    """19/12: brain-assist compares ERI Code's catalog with the router key; the runner asks the egress proxy."""
     seen = {}
 
     def proxy(req):

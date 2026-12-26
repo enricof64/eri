@@ -204,6 +204,8 @@ object PushApp {
     const val NOTES = "notes"
     /** ERI Task: shared-list notifications (SPEC §36.9). */
     const val TASKS = "tasks"
+    /** ERI Mail: the count-only «new mail» alert. */
+    const val MAIL = "mail"
 }
 
 /**
@@ -349,6 +351,12 @@ enum class PushSyncReason(val log: String) {
  */
 object PushSyncPolicy {
     const val MAX_AGE_MS: Long = 7L * 24 * 60 * 60 * 1000
+
+    /**
+     * A message is acted on only if it arrived encrypted whenever the instance registered encryption keys: with keys
+     * on the server, clear text means it did not come from the server (or its encryption was bypassed).
+     */
+    fun acceptMessage(decrypted: Boolean, keysRegistered: Boolean): Boolean = decrypted || !keysRegistered
 
     fun reason(
         last: PushSyncRecord?,

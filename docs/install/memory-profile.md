@@ -55,6 +55,8 @@ Portainer, the Unraid compose manager and other UIs that ignore `.env`'s `COMPOS
    ```
 3. Ask the client to call `how_this_brain_works`, then `search_memories`.
 
+Using Hermes? It has a native provider that recalls and writes automatically: [Hermes as a memory layer](hermes-memory-layer.md).
+
 The installer proves the endpoint before it says it is done: a handshake and the tool list with the service token (after REST auth is enforced), and it prints the URLs.
 
 **Tools in this profile.** Of the Brain MCP's 31 tools, the 16 that need something this profile does not run are not advertised: tasks (4, they go through brain-assist), CRM (5, Monica), wiki and notes (3), the map (2) and the project registry (2). Memories, journal, documents, search, `ask_brain` stay. With `--with-coding-mcp` the ticket tools (they go through brain-assist) are left out of the Coding MCP too. `add_journal_audio` needs a speech-to-text endpoint of yours (`STT_BASE`), and `how_this_brain_works` still describes every layer: read it as the full product's guide.
@@ -66,7 +68,7 @@ The installer proves the endpoint before it says it is done: a handshake and the
 - The Settings → Models and background-job pages live in the assistant: choose models in `.env` (`LLM_MODEL`, `LLM_MODEL_FAST`).
 - Tasks, calendar views, chat, voice, mail, finance and the other assistant modules are absent. The `search`, `calendar` and `convert` profiles belong to the assistant and are refused with `--profile memory`.
 - The reranker is not part of the core container (a cross-encoder of 2.3 GB of weights: [modular-core.md](../operate/modular-core.md#what-is-not-a-role-and-why)). Without `RERANK_URL` search works, ranked by vectors and full text alone.
-- The REST API is bound to `127.0.0.1:8050`. Hermes or another host needs a reverse proxy or a `docker-compose.override.yml` ([`integrations/hermes`](../../integrations/hermes/README.md)).
+- The REST API is bound to `127.0.0.1:8050`. Hermes or another host needs a shared Docker network, a private-interface port mapping in `docker-compose.override.yml` or a reverse proxy: [Hermes as a memory layer](hermes-memory-layer.md#2-let-hermes-reach-the-rest-api).
 - The phone apps assume the assistant; a memory-only server is not their target.
 
 ## Going back and forth

@@ -82,6 +82,17 @@ class ApprovalsTest {
         assertEquals(BrainRoute.Approvals("q"), BrainRoute.parse("brain://approvals?id=q"))
     }
 
+    @Test fun theUnlockPromptNeedsAFetchedPendingRequest() {
+        assertTrue(ApprovalLogic.autoPrompt(true, "pending"))
+        assertFalse(ApprovalLogic.autoPrompt(true, null))          // the request could not be read
+        assertFalse(ApprovalLogic.autoPrompt(true, "approved"))
+        assertFalse(ApprovalLogic.autoPrompt(false, "pending"))    // opened from the notification body: detail first
+        assertTrue(ApprovalLogic.canApprove(true, "pending"))
+        assertFalse(ApprovalLogic.canApprove(false, "pending"))    // push nonce only, request never fetched
+        assertFalse(ApprovalLogic.canApprove(true, "denied"))
+        assertFalse(ApprovalLogic.canApprove(true, null))
+    }
+
     @Test fun countdownAndDecidability() {
         val exp = 1_000_000L + 105_000
         assertEquals("1:45", ApprovalLogic.countdown(exp, 1_000_000L))

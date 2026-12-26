@@ -24,3 +24,11 @@
 .onb-style-set { border: 0; padding: 0; margin: 0 0 6px; }
 .onb-style-set legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .onb-style-opt { display: block; padding: 4px 0; }
+.onb-name { margin: 0 0 16px; }
+.an-form { display: flex; flex-direction: column; gap: 6px; }
+.an-q { font-weight: 600; }
+.an-input { max-width: 320px; }
+.an-hint, .an-preview { color: var(--t2); font-size: var(--f-xs, 13px); margin: 0; }
+.an-err { color: var(--danger, #c0392b); font-size: var(--f-xs, 13px); margin: 0; }
+.an-err:empty { display: none; }
+.an-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }

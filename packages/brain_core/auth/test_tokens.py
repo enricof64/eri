@@ -115,13 +115,34 @@ class _Conn:
 
 @pytest.mark.parametrize("touch", [False, True])
 def test_fetch_row_falls_back_to_the_older_schemas(touch):
-    c = _Conn(fail=2)
+    c = _Conn(fail=3)
     assert tokens.fetch_row(c, "h", touch=touch) == ("t", "bob")
     want = tokens.TOUCH_SQL if touch else tokens.READ_SQL
-    assert c.seen == list(want) and c.rollbacks == 2
-    assert all(s.startswith("UPDATE" if touch else "SELECT") for s in c.seen)
+    assert c.seen == list(want) and c.rollbacks == 3
+    assert all(s.startswith(("WITH", "UPDATE") if touch else "SELECT") for s in c.seen)
+
+
+def test_the_idle_predicate_is_only_on_the_0037_rung_and_can_be_switched_off(monkeypatch):
+    assert "idle_days" in tokens.TOUCH_SQL[0] and "idle_days" in tokens.READ_SQL[0]
+    assert not any("idle_days" in s for s in tokens.TOUCH_SQL[1:] + tokens.READ_SQL[1:])
+    for touch in (False, True):
+        c = _Conn(fail=0)
+        tokens.fetch_row(c, "h", touch=touch)
+        assert "idle_days" in c.seen[0]
+    monkeypatch.setenv("ERI_TOKEN_IDLE_CHECK", "0")
+    for touch in (False, True):
+        c = _Conn(fail=0)
+        tokens.fetch_row(c, "h", touch=touch)
+        assert "idle_days" not in c.seen[0]       # break-glass: the lookup ignores idleness
+    assert "first_used_at" in tokens._ladder(True, False)[0]   # first use is still stamped
+
+
+def test_the_first_use_column_does_not_change_the_verdict():
+    reg = gen.registry()
+    base = ("app-bob", "bob", None, "bob", None, None)
+    assert tokens.verdict(base, reg, spaces_enabled=False) == tokens.verdict(base + (True,), reg, spaces_enabled=False)
 
 
 def test_fetch_row_raises_when_even_the_oldest_statement_fails():
     with pytest.raises(RuntimeError):
-        tokens.fetch_row(_Conn(fail=3), "h", touch=False)
+        tokens.fetch_row(_Conn(fail=4), "h", touch=False)

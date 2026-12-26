@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.share
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -114,7 +115,7 @@ fun ShareSheet(s: ShareSheetUi, actions: ShareSheetActions, onClose: () -> Unit,
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()
                 .padding(horizontal = Space.xl).padding(bottom = Space.lg),
         ) {
-            Text(stringResource(Res.string.share_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(Res.string.share_title, assistantLabel()), style = MaterialTheme.typography.titleLarge)
             Text(ShareMessage.summary(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.md))
 
@@ -180,7 +181,7 @@ fun ShareSheet(s: ShareSheetUi, actions: ShareSheetActions, onClose: () -> Unit,
             Button(onClick = { actions.openChat(ShareDestination.AskEri, prompt) }, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.AutoAwesome, null)
                 Spacer(Modifier.width(Space.sm))
-                Text(stringResource(Res.string.share_ask_eri))
+                Text(stringResource(Res.string.share_ask_eri, assistantLabel()))
             }
             if (s.agentsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Space.sm))
             if (s.agents.isNotEmpty()) {

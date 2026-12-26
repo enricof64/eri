@@ -86,6 +86,7 @@ them into `config.js` and `nginx.conf`. A missing value becomes an empty string,
 | `VOICE_CHAT_VOICE` | empty (the page then uses `alloy`) | Voice name the browser voice chat requests from the speech endpoint. |
 | `VOICE_CHAT_MODEL` | empty (the page then uses `tts-1`) | Text-to-speech model name the browser voice chat requests. |
 | `DASHBOARD_LAN_HOSTS` | empty | Extra host names the unauthenticated LAN port 8769 answers, as a regular expression, for example `brain\.example\.com\|eri\.lan`. Without it only IP literals, `localhost`, single-label names and private suffixes (`.local`, `.lan`, `.home.arpa`, `.internal`, `.ts.net`) are served; any other `Host` gets 421 (DNS-rebinding guard). Port 8770 behind the sign-in proxy is not affected. |
+| `DASHBOARD_LOGIN_PEERS` | empty (= `.*`, any peer) | Regular expression of the peer addresses allowed on the internal port 8770, i.e. the sign-in proxies, for example `10\.20\.0\.(2\|3)`. Any other peer gets 403 on 8770; 8769 and the loopback healthcheck are not affected. Set it to the range of a dedicated network that only the proxies and the dashboard share. See `docs/deploy/reverse-proxy.md`. |
 | `MAP_TILE_URL` | empty | Raster tile URL template for the map background, for example `https://tiles.example.org/{z}/{x}/{y}.png`. Empty is correct: the map then draws heatmaps and markers from your data and contacts no external server. |
 | `MAP_TILE_ORIGIN` | empty | Origin(s) (`https://host[:port]`, space separated) added to the Content-Security-Policy so the browser may load those tiles. Anything that is not a plain scheme-host-port token is dropped. |
 
@@ -111,6 +112,7 @@ are pinned by digest, so overriding them is a reviewed change.
 | `SB_RESTART_POLICY` | `unless-stopped` | Restart policy of every service in `docker-compose.yml` and the core overlays: `no`, `on-failure`, `always` or `unless-stopped`. `install.sh` refuses any other value. |
 | `SB_POSTGRES_MEM_LIMIT` | `1g` | Memory limit of the `postgres` container, in Docker notation. Measured idle use about 150 MiB. |
 | `SB_ASSIST_MEM_LIMIT` | `1g` | Memory limit of the `brain-assist` container. Measured idle use about 165 MiB. |
+| `SB_FINANCE_MEM_LIMIT` | `384m` | Memory limit of the `finance-agent` container (profile `finance`), in Docker notation. |
 | `SB_INGEST_MEM_LIMIT` | `2g` | Memory limit of the `eri-brain-ingest` container. Measured idle use about 40 MiB, parsing a large file peaks near 1 GiB. |
 
 `./install.sh --with-models` and `--with-rerank` write the compose-file and profile selection for you.
@@ -143,6 +145,17 @@ file next to the compose file. These variables only choose that file or fill a U
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | empty | Other Wealthfolio addresses a person's connector may use; passed as `WEALTHFOLIO_ALLOWED_URLS`. |
 | `FINANCE_API_KEY_FILE` | `/run/secrets/finance/api_key` (set by compose) | File holding the service key; the agent reads it through the `<NAME>_FILE` convention, which wins over `FINANCE_API_KEY`. Mount your secret at that path, never commit it. |
 | `FINANCE_POWENS_CLIENT_SECRET_FILE` | unset | File holding the Powens (bank aggregator) client secret, read by the finance agent's native bank link next to `FINANCE_POWENS_CLIENT_ID(_FILE)`, `FINANCE_POWENS_DOMAIN` and `FINANCE_POWENS_TOKEN_FILE`. Without it the Powens link reports it is not configured. Secret: keep the file at mode 0600 outside the repository. |
+| `CRM_BACKEND` | `external` | brain-api: where `/v1/crm/*` reads and writes: `external` (the old source) or `pim` (ERI PIM). Read at every call, so rolling back is setting it back. `docs/dev/eri-pim-contract.md`. |
+| `CALENDAR_BACKEND` | `external` | brain-api: where `/v1/calendar/*` reads and writes: `external` or `pim`. Read at every call, one flag per area. |
+| `ERI_PIM_URL` | `http://eri-pim:8800` | brain-api: address of the ERI PIM service used when a backend flag is `pim`. |
+| `ERI_PIM_ACTOR_SECRET` | none (required when the service is enabled) | Secret (at least 32 bytes, or `ERI_PIM_ACTOR_SECRET_FILE`) the signed actor of the PIM internal API is verified with; brain-api holds the same value. |
+| `PIM_DAV_URL` | none | `scripts/pim-dav-smoke.sh` and `scripts/pim-dav-transcripts.py`: base URL of a TEST `eri-pim` DAV listener (invented data only). |
+| `PIM_USER` | none | Same scripts: the person (scope) whose device token is used. |
+| `PIM_TOKEN` | none | `scripts/pim-dav-smoke.sh` (and the transcripts script as a fallback): the `erip_` device token, never printed. |
+| `PIM_TOKEN_FILE` | none | `scripts/pim-dav-transcripts.py`: a file holding the device token (preferred over `PIM_TOKEN`). |
+| `FINANCE_PORTFOLIO_SCREEN_WRITES` | off | Finance service: accepts the app screen writes to the native ledger. Without it those routes answer 404; with it, 409 `not_native` for anybody whose source is not the native ledger. |
+| `FINANCE_SHARES_ENABLED` | off | Turns on shared ownership of finance accounts (consent between two ERI people, or an owner-asserted label for an external one). Needs a native finance database. Off: the routes answer 404 `finance.shares_disabled` and the status body does not change. Design: `docs/dev/eri-finance-shared-ownership.md`. |
+| `SHARES_TEST_PG_DSN` | unset | Test only: DSN of a throw-away Postgres for the shared-ownership real-database test; the test is skipped when it is not set. |
 | `HEALTH_AGENT_ENV` | `./health-agent.env` | Path of the optional env file of `health-agent`. |
 
 See [integrations.md](integrations.md) for the other variables of these agents.
@@ -204,7 +217,11 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | `RAG_TARGET` | `py` | Test only (`tests-realdb`): what answers the RAG tests. `py` = eri-rag-api's `server.py` in the test process; `spawn` = a server process started per test on the test's database (`RAG_TARGET_CMD`); `http://host:port` = a server already running on `RAG_TARGET_DSN`. |
 | `RAG_TARGET_CMD` | uvicorn on `eri-rag-api/server.py` | Test only: the command `RAG_TARGET=spawn` starts for each test, `{port}` replaced by a free port. It gets `POSTGRES_*`, `EMBED_BASE_URL` (a fake embedder), `RERANK_URL=` and `ERI_AUTH_CACHE_TTL_S=0`. |
 | `RAG_TARGET_DSN` | unset | Test only: the database of the server named by `RAG_TARGET=http://…`, already migrated. Its tables are EMPTIED before each test: never point it at real data. |
+| `ERI_JMAP_REAL_URL` | unset | Test only (`brain-assist/tests`): base URL of a REAL JMAP server for the conformance run (`tests/jmap_real/stalwart.sh up` starts a throwaway Stalwart and prints it). Unset: the `jmap-real` kit and `test_mail_jmap_real.py` are skipped. The mailbox is EMPTIED before and after each test: never point it at a real account. |
+| `ERI_JMAP_REAL_KEY` | unset | Test only: the bearer API key of the throwaway account on that server (generated per run by `stalwart.sh up`). |
 | `FINANCE_RAW_PG_TEST_DSN` | unset (live tests skipped) | Test only: throwaway Postgres for the raw-ledger schema tests (`integrations/wealthfolio/server/tests/test_raw_schema.py`). Never a real database. |
+| `FINANCE_DERIVE_PG_TEST_DSN` | unset (live test skipped) | Test only: throwaway Postgres for the derived-layer test (`integrations/wealthfolio/server/tests/test_derive.py`); CI sets it in `tests-realdb/run_finance_live.py`. Never a real database. |
+| `ERI_TEST_FINANCE_PG_ADMIN_DSN` | unset (test skipped) | Test only: admin connection of a SCRATCH Postgres (a disposable container) for `integrations/wealthfolio/server/tests/test_raw_pg_real.py`. Never a real server. |
 | `RAG_MIGRATION_PG_DSN` | unset (live checks skipped) | Test only: scratch Postgres with pgvector for the RAG table-rename migration test (`packages/brain_core/db/test_rag_rename_migration.py`). Never a real database. |
 | `MAIL_FAKE_DIR` | required by the fake | Test only: folder with `mailbox.json` that the fake mail client (`brain-assist/tests/fake_himalaya.py`) reads, and where it writes the calls and sent mail. |
 | `MAIL_FAKE_FAIL_ACCOUNT` | unset | Test only: name of the account for which the fake mail client fails every call. |
@@ -216,3 +233,4 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 |---|---|---|
 | (none) | | The audit listed `CLAMAV_NO_*` as unused, but the ClamAV image reads them (see above). Every other variable on this page has a reader. |
 | `ERI_FILES_BIN` | unset | Test only: path of a built `eri-files` binary; when set, the file-provider conformance suite (`packages/brain_core/files`) also runs against the real server. |
+| `ERI_DEMO_SMOKE` | unset | Test only: `1` lets `tests/test_demo_smoke.py` boot the real demo stack (`scripts/demo-smoke.sh`: builds images, minutes, needs Docker). Unset, that one test is skipped. |

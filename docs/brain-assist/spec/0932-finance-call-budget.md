@@ -32,6 +32,7 @@ per-connection allowance, and the proof must hold for `docker exec`, restarts an
 - **Sync**: `python -m finance_agent.native.sync [--dry-run] [--connection ID] [--person P]`. `--dry-run` prints, per account, the calls it would make
   and the numbers used/allowed today, makes none and writes nothing to the ledger. `SyncReport` gains `calls`, `deferred`, `planned`. Never a PSU header
   (a scheduled run is background by definition; `EnableBankingProvider(psu_headers=...)` exists only for a future explicit «refresh now», and only `Psu-*` names pass).
+- **Policy CLI** (`native/policy.py`): `list` shows each connection with account count, policy fields, ERI allowance and today's calls (no account data); `set` / `reset` change the stored policy through `CallLedger.save_policy` (validation `0 <= reserved <= max <= 8`, dry run unless `--apply`, one `finance.audit` row per applied change, idempotent, refuses other persons' connections).
 - **Adoption** (`native/adopt.py`): `GET /sessions/{id}` with the SAME application id and key (host files), no new consent, never an authorisation. Maps accounts (uids as the
   other workflow stores them, `accounts_data` or the bare uid list), the end date from `access.valid_until`, the identification hash into the ledger.
   Errors carry a stable `AdoptionError.code`: `different_application` (401/403: the session belongs to another application; a new consent is the only way and it is the

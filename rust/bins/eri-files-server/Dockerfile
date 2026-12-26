@@ -10,8 +10,8 @@ WORKDIR /src
 RUN apk add --no-cache musl-dev
 COPY rust/ rust/
 COPY third-party/ third-party/
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/rust/target \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/rust/target,sharing=locked \
     cd rust \
  && cargo build --locked --release -p eri-files-server \
  && install -D -m 0755 target/release/eri-files /out/eri-files

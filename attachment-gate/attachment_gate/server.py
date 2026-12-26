@@ -37,6 +37,8 @@ from brain_core.attachments.sandbox import DockerSandbox
 from brain_core.attachments.store import Store
 
 log = logging.getLogger("attachment_gate")
+# the slowest upload the gate waits for, bytes/s: `ATTACH_UPLOAD_TIMEOUT_S` is the base, this adds time per byte announced
+UPLOAD_RATE = 4 * 1024 * 1024
 
 
 def _secret(name: str) -> str:
@@ -66,7 +68,8 @@ def build_pipeline(env: Optional[Dict[str, str]] = None) -> Pipeline:
                   audit_days=int(e.get("ATTACH_AUDIT_RETENTION_DAYS", "90") or 90))
     av = Clamd(e.get("CLAMD_ADDRESS", "tcp://attachment-clamav:3310"),
                timeout=float(e.get("ATTACH_AV_TIMEOUT_S", "60") or 60),
-               total_timeout=float(e.get("ATTACH_AV_TOTAL_TIMEOUT_S", "300") or 300))
+               total_timeout=float(e.get("ATTACH_AV_TOTAL_TIMEOUT_S", "300") or 300),
+               rate=int(float(e.get("ATTACH_AV_MIN_MB_S", "2") or 2) * 1024 * 1024))
     image = e.get("ATTACH_SANDBOX_IMAGE", "").strip()
     if not image:
         raise RuntimeError("ATTACH_SANDBOX_IMAGE is required (the gate never parses attachments itself)")
@@ -118,6 +121,7 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
         cl = request.headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > cap:
             raise HTTPException(413, "too large")
+        upload_budget = upload_timeout + (int(cl) / UPLOAD_RATE if cl and cl.isdigit() else 0)   # a 2 GiB body needs longer than 300 s
         if app.state.inflight >= max_inflight:
             raise HTTPException(503, "busy")           # refuse before receiving a body nobody can process yet
         app.state.inflight += 1
@@ -126,7 +130,7 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
             # buffer: the memory a request needs no longer grows with the file (a 100 MiB share used ~2x that).
             spool = await run_in_threadpool(Spool, pl.store.root)
             try:
-                await asyncio.wait_for(_receive(request, spool, cap), timeout=upload_timeout)
+                await asyncio.wait_for(_receive(request, spool, cap), timeout=upload_budget)
             except BaseException as e:
                 spool.discard()
                 if isinstance(e, asyncio.TimeoutError):

@@ -28,7 +28,7 @@ def _p(cs, model="wespeaker_en_voxceleb_CAM++", consent=10):
 
 
 def _h(fake, uid="erin", tok="sbmcp_v"):
-    fake.add_token(tok, uid, [uid, "family"])
+    fake.add_token(tok, uid, [uid, "family"], name=f"app-{uid}")
     return bearer(tok)
 
 

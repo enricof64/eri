@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""ERI Code's catalog against the runner's LiteLLM key (19/12).
+"""ERI Code's catalog against the runner's router key (19/12).
 
 The real case: the base model's reasoning goes by request parameters (`ASSIST_REASONING_PARAMS` with
 `model: local`), so a Code session with reasoning on calls LiteLLM as `local`, not as the catalog id. The
@@ -110,3 +110,27 @@ def test_a_widened_key_clears_the_doctor_at_once(key_env, client):
     key_env["allowed"]["ids"] = ["base-nothink", "base-high", "base-27b"]
     asyncio.run(key_access.allowed(fresh=True))
     assert key_access.status()["problems"] == []
+
+
+def test_a_runtime_registered_id_the_key_allows_is_not_flagged(key_env, client):
+    """The runner merges the key's own allow-list (`/key/info`) into what it reports, so an id that the router's
+    `/v1/models` never lists (a provider-bundle id) is not flagged when the key may call it."""
+    key_env["allowed"]["ids"] = ["base-nothink", "base-high", "base-27b", "bundle-a/vendor/model-x"]
+    rows = _rows(client)
+    assert rows["base-nothink"]["available"] is True
+    assert "reasoning_denied" not in rows["base-nothink"]
+    assert asyncio.run(key_access.check()) == []
+
+
+def test_refusal_wording_names_the_router_key(key_env, client):
+    key_env["allowed"]["ids"] = ["x"]
+    rows = _rows(client)
+    texts = " ".join(str(r.get("reason") or "") + str(r.get("key_note") or "") for r in rows.values())
+    assert "router key" in texts and "LiteLLM" not in texts
+
+
+def test_a_malformed_runner_answer_fails_open(key_env, client):
+    key_env["runner"].fake.routes["GET runner/egress/upstream-models"] = lambda req: httpx.Response(200, json={"models": "oops"})
+    key_access.reset()
+    rows = _rows(client)
+    assert all(r.get("available", True) for r in rows.values())

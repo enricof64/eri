@@ -60,12 +60,18 @@ COPY eri-brain-dashboard/nginx.conf /etc/nginx/nginx.conf.template
 COPY eri-brain-dashboard/gen-config.sh /etc/nginx/gen-config.sh
 COPY eri-brain-dashboard/start.sh /etc/nginx/start.sh
 COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
+# ERI Finance, the new web UI: without this line /finance.html falls back to index.html (try_files)
+COPY eri-brain-dashboard/finance.html /usr/share/nginx/html/finance.html
+# ERI Mail, the new web client: without this line /mail.html falls back to index.html (try_files)
+COPY eri-brain-dashboard/mail.html /usr/share/nginx/html/mail.html
 COPY eri-brain-dashboard/index.html /usr/share/nginx/html/index.html
 COPY eri-brain-dashboard/manifest.json /usr/share/nginx/html/manifest.json
 COPY eri-brain-dashboard/sw.js /usr/share/nginx/html/sw.js
 COPY eri-brain-dashboard/push-sw.js /usr/share/nginx/html/push-sw.js
 COPY eri-brain-dashboard/chat.html /usr/share/nginx/html/chat.html
 COPY eri-brain-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.html
+# Second factor enrolment page (docs/operate/second-factor.md); without this line /second-factor.html falls back to index.html
+COPY eri-brain-dashboard/second-factor.html /usr/share/nginx/html/second-factor.html
 COPY eri-brain-dashboard/chat-manifest.json /usr/share/nginx/html/chat-manifest.json
 COPY eri-brain-dashboard/css/ /usr/share/nginx/html/css/
 COPY eri-brain-dashboard/js/ /usr/share/nginx/html/js/

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -136,10 +137,10 @@ fun ProjectOverview(
                     text != null -> {
                         Text(text, style = BrainType.body, color = c.t1)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(Res.string.work_status_written_by, st.generatedAt?.let { relative(it) } ?: ""),
+                        Text(stringResource(Res.string.work_status_written_by, st.generatedAt?.let { relative(it) } ?: "", assistantLabel()),
                             style = BrainType.meta, color = c.t3)
                     }
-                    st?.refreshing == true || statusPart.loading -> Text(stringResource(Res.string.work_status_updating), style = BrainType.bodySmall, color = c.t2)
+                    st?.refreshing == true || statusPart.loading -> Text(stringResource(Res.string.work_status_updating, assistantLabel()), style = BrainType.bodySmall, color = c.t2)
                     else -> Text(stringResource(Res.string.work_status_no_text), style = BrainType.bodySmall, color = c.t2)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -535,7 +536,7 @@ fun ProjectOverview(
                         }
                         val forWhom = item.forWhom
                         val actorLabel = when {
-                            item.actorKind == "agent" && forWhom != null -> stringResource(Res.string.work_activity_eri_for, forWhom)
+                            item.actorKind == "agent" && forWhom != null -> stringResource(Res.string.work_activity_eri_for, forWhom, assistantLabel())
                             item.actorKind == "agent" -> item.actor ?: "ERI"
                             else -> item.actor
                         }
@@ -713,7 +714,7 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                 OutlinedTextField(value = assignee, onValueChange = { assignee = it }, label = { Text(stringResource(Res.string.work_routine_assignee_label)) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = useEri, onCheckedChange = { useEri = it })
-                    Text(stringResource(Res.string.work_routine_let_eri_work))
+                    Text(stringResource(Res.string.work_routine_let_eri_work, assistantLabel()))
                 }
             }
         },
@@ -1244,7 +1245,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(if (isNotes) Res.string.work_note_hint else Res.string.work_nc_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(if (isNotes) Res.string.work_note_hint else Res.string.work_nc_hint, assistantLabel()), style = BrainType.meta, color = c.t3)
             }
         }
         if (!isNotes) {

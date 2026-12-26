@@ -76,6 +76,17 @@ async def image(story_id: int, p: Principal = Depends(require_principal)):
         "Referrer-Policy": "no-referrer"})
 
 
+@router.get("/spoken/{message_id}")
+async def spoken(message_id: str, p: Principal = Depends(require_principal)):
+    """The spoken bulletin of one of the caller's own editions, as audio (§96.4).
+    Rendered on request from the stored script; needs `NEWS_SPOKEN_AUDIO=1`."""
+    from . import audio
+    uid = _person(p)
+    data = await audio.render(uid, message_id)
+    return Response(content=data, media_type="audio/wav", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
 class FeedbackIn(BaseModel):
     action: str = Field(..., max_length=10)
 

@@ -3,7 +3,7 @@
 //!
 //! * [`dirfs::DirFs`]: a real directory as a [`eri_sync_core::LocalFs`] (scan, atomic installs, a sync trash)
 //! * [`sqlite::SqliteState`]: the client database, one transaction per batch of deltas
-//! * [`http::HttpTransport`]: the `/v1/files` API of `eri-files-server` over plain HTTP
+//! * [`http::HttpTransport`]: the `/v1/files` API of `eri-files-server` over HTTP(S) (plain `http://` only to this machine)
 //! * [`app`]: the pieces the `eri-sync` command uses
 //!
 //! macOS specifics (FSEvents as an accelerator, APFS case/NFD, xattrs, packages like `.app`/`.pages`) are

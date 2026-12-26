@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """Permission-rule matcher shared with the CLI (SPEC §804).
 
-A port of the matching half of `eri-pi/core/src/permissions.ts` (`parseRule`, `ruleMatches`): the rule syntax of Claude Code's settings
+A port of the matching half of `apps/eri-cli/core/src/permissions.ts` (`parseRule`, `ruleMatches`): the rule syntax of Claude Code's settings
 (`Bash(npm test:*)`, `Read(/dir/**)`, `Edit(src/**)`, `web_search`, `mcp(tool)`). Both implementations answer the scenarios of
-`eri-pi/core/policy/permission_rules_golden.jsonl` (see `tests/test_permrules_golden.py`), so a rule means the same in QuERI and in
+`apps/eri-cli/core/policy/permission_rules_golden.jsonl` (see `tests/test_permrules_golden.py`), so a rule means the same in QuERI and in
 ERI Code.
 
 Deliberately NOT here: where rules come from (the person's own files, a repository's `.eri/permissions.json` behind the flag and

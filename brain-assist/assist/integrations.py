@@ -136,17 +136,18 @@ def _github(uid: str) -> List[Dict[str, Any]]:
     used = ("eri-chat", "eri-code")
     enabled = ga.enabled()
     cfg = gu.oauth() if enabled else None
-    if not enabled:
+    dev = gu.device_cfg() is not None
+    if not enabled and not dev:
         app = _item("github_app", "GitHub App", "server", ("off", "disabled", "GitHub App spenta su questo server"),
                     "server.env", provided_by="github_app", used_by=used)
-    elif cfg is None:
+    elif cfg is None and not dev:
         app = _item("github_app", "GitHub App", "server",
                     ("unavailable", "no_github_app", "Non disponibile su questo server: manca la GitHub App"),
                     "settings.github_app", focus="github-app", provided_by="github_app", used_by=used)
     else:
         app = _item("github_app", "GitHub App", "server", ("connected", "registry", "Configurata"),
                     "settings.github_app", focus="github-app", provided_by="github_app", used_by=used)
-    if cfg is None:
+    if cfg is None and not dev:
         st = ("unavailable", "no_github_app", "Manca la GitHub App: ERI Chat non ha gli strumenti GitHub")
     else:
         row = gu.user_row(uid)

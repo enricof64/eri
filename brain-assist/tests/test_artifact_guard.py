@@ -115,13 +115,14 @@ def test_changed_number_is_a_drop():
     assert guard.dropped("markdown", DOC, DOC.replace("up to 3 times", "up to 5 times"))
 
 
-def test_removed_section_accounts_for_items():
+def test_removed_section_does_not_account_for_items():
     new = LOSSY + ("\n## Rimosso (da approvare)\n- Keep the original file next to the converted one\n"
                    "- Large files over 2 GB\n- Manual fixes <= 5%\n")
-    assert guard.dropped("markdown", DOC, new) == []
-    eng = LOSSY + ("\n## Removed (pending approval)\n- Keep original file\n- Large files over 2 GB\n"
-                   "- Manual fixes <= 5%\n")
-    assert guard.dropped("markdown", DOC, eng) == []
+    assert guard.dropped("markdown", DOC, new) == []        # verbatim text is still there...
+    assert guard.graveyard("markdown", DOC, new) == ["rimosso (da approvare)"]   # ...and flagged
+    assert guard.graveyard("markdown", DOC, "# T\n## Removed sections\n- x\n")
+    assert guard.graveyard("markdown", DOC, DOC) == []
+    assert guard.graveyard("markdown", "# T\n## Rimosso\n- x\n", "# T\n## Rimosso\n- x\n") == []
 
 
 def test_coverage_table_and_code_fences_are_ignored():
@@ -207,7 +208,7 @@ def test_guard_off(client, users, monkeypatch):
 
 def test_description_prefers_targeted_edits():
     from assist.artifacts import tool
-    assert "old_text + new_text" in tool.DESCRIPTION and "Rimosso (da approvare)" in tool.DESCRIPTION
+    assert "old_text + new_text" in tool.DESCRIPTION and "NEVER add a section" in tool.DESCRIPTION
     assert "allow_removals" in tool.PARAMETERS["properties"]
 
 
@@ -261,7 +262,7 @@ def test_shrink_detected_without_items():
     assert guard.shrunk("markdown", LONG, LONG[:int(len(LONG) * 0.8)]) is None
     assert guard.shrunk("markdown", "# short\n\ntext", "# short") is None      # small doc
     declared = LONG[:len(LONG) // 3] + "\n\n## Rimosso (da approvare)\n- paragraphs 4-11\n"
-    assert guard.shrunk("markdown", LONG, declared) is None
+    assert guard.shrunk("markdown", LONG, declared) is not None     # no exemption
 
 
 def test_big_shrink_rejected_once(client, users):
@@ -310,3 +311,59 @@ def test_rejected_then_resubmitted_in_the_same_turn(client, users):
     assert r.status_code == 200 and latest(aid) == 2
     assert store().version(aid, 2)["edits"] == 2 and "Quotas" in store().version(aid)["content"]
     assert "Mi sono fermato" not in r.json().get("text", "")
+
+
+# ── removal means removal; restore ─────────────────────────────────────────
+
+def test_removal_with_old_text_really_removes(client, users):
+    aid, cid = make(client, users)
+    _, msg = turn(client, users, {"action": "update", "id": aid,
+                                  "old_text": "## Risks\n- Rate limits of the storage API\n"
+                                              "- Large files over 2 GB\n", "new_text": ""},
+                  conversation_id=cid)
+    st = store()
+    assert latest(aid) == 2
+    assert "Large files over 2 GB" not in st.version(aid, 2)["content"]
+    assert "Rimosso" not in st.version(aid, 2)["content"]
+    assert "Large files over 2 GB" in st.version(aid, 1)["content"]      # previous version intact
+
+
+def test_appended_removed_section_refused_every_time(client, users):
+    aid, cid = make(client, users)
+    for _ in range(2):                    # not "once": the section is never accepted
+        _, msg = turn(client, users, {
+            "action": "update", "id": aid, "content": LOSSY + "\n## Rimosso (da approvare)\n"
+            "- Large files over 2 GB\n", "allow_removals": True, "removed_reason": "asked"},
+            conversation_id=cid)
+        assert "NOT saved" in msg and "restates removed content" in msg
+        assert latest(aid) == 1
+    _, msg = turn(client, users, {"action": "update", "id": aid,
+                                  "old_text": "- Large files over 2 GB\n",
+                                  "new_text": "\n## Removed sections\n- Large files over 2 GB\n"},
+                  conversation_id=cid)
+    assert "NOT saved" in msg and latest(aid) == 1
+
+
+def test_accepted_removal_tells_where_the_old_text_is(client, users):
+    aid, cid = make(client, users)
+    _, msg = turn(client, users, {"action": "update", "id": aid, "content": LOSSY,
+                                  "allow_removals": True, "removed_reason": "shorter plan"},
+                  conversation_id=cid)
+    assert latest(aid) == 2 and "v1 still has the old text" in msg and "action=restore" in msg
+    assert "Large files over 2 GB" not in store().version(aid, 2)["content"]
+
+
+def test_restore_version(client, users):
+    aid, cid = make(client, users)
+    turn(client, users, {"action": "update", "id": aid, "content": LOSSY,
+                         "allow_removals": True, "removed_reason": "shorter plan"},
+         conversation_id=cid)
+    _, msg = turn(client, users, {"action": "restore", "id": aid, "version": 1},
+                  conversation_id=cid)
+    st = store()
+    assert latest(aid) == 3 and "restored" in msg
+    assert st.version(aid, 3)["content"] == st.version(aid, 1)["content"]
+    assert "Large files over 2 GB" not in st.version(aid, 2)["content"]   # history untouched
+    _, msg = turn(client, users, {"action": "restore", "id": aid, "version": 9},
+                  conversation_id=cid)
+    assert "no v9" in msg

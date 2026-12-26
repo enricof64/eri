@@ -93,6 +93,15 @@ class NotesSession(val env: NotesEnv, val close: () -> Unit)
 /** ERI Note on iOS: the shared screens (:core:notes) on the active profile. */
 @Composable
 fun NoteApp(env: NoteAppEnv) {
+    // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
+    val nameProfiles by env.repository.profiles.state.collectAsState()
+    val nameActive = nameProfiles.active
+    // back from the background: the name may have been changed on another device or on the web
+    val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+    LaunchedEffect(nameActive?.id, resumes.intValue) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
+    val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameActive?.assistantName, "ERI")
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
     BrainTheme(env.settings?.theme ?: ThemeMode.SYSTEM) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
@@ -131,6 +140,7 @@ fun NoteApp(env: NoteAppEnv) {
             WithTokenBanner(account) { NotesApp(notes) }
             AccountDialogs(account, secondBrainPackage = null, logoutBody = notesLogoutBody())
         }
+    }
     }
 }
 

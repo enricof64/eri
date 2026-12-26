@@ -9,7 +9,7 @@ a tool between groups is a decision to review, not a formality.
 import pytest
 
 from assist import idempotency as idem
-from assist.finance import entity_tools as finance_entity_tools
+from assist.finance import cashflow_tools as finance_cashflow_tools, entity_tools as finance_entity_tools
 from assist import orchestrator  # noqa: F401 — imports every tools module
 from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, share, valhalla
 
@@ -70,7 +70,7 @@ NATURAL = {
     "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
     "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list", "search_history", "expand_history",
     "mail_read", "mail_read_attachment", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
-    "project_diagram", "project_diagrams", "project_files", "server_files", "python", "read_url", "research_status",
+    "project_diagram", "project_diagrams", "project_files", "server_files", "python", "run_code", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
     "ticket_update", "weather", "web_search", "whatsapp_trust",
     "hub_search", "hub_describe", "hub_propose_install",   # SPEC §852: a proposal only shows a card (duplicates refused)
@@ -79,7 +79,9 @@ NATURAL = {
     "finance_link_start", "finance_link_complete", "finance_adopt_session", "finance_add_account", "finance_import_statement",
     "finance_sync_now", "finance_split_write",
     "finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set",
-    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write",
+    "finance_transfer_write", "finance_plan_write", "finance_rule_write", "finance_asset_write", "finance_entity_write", "finance_cashflow_write",
+    "cashflow_spendable", "cashflow_forecast", "cashflow_upcoming", "cashflow_reserves", "cashflow_year", "cashflow_regularity", "cashflow_allocation",
+    "cashflow_alerts",
 }
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {
@@ -105,6 +107,7 @@ def _all_tools_registered():
     ops.register_all()
     ops_azione.register_all()
     finance_entity_tools.register_all()               # SPEC 926.4: registered only with FINANCE_ENTITIES_ENABLED
+    finance_cashflow_tools.register_all()             # CF12: registered only with FINANCE_CASHFLOW_AGENT_ENABLED
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
         REGISTRY.setdefault(t.name, t)
     yield

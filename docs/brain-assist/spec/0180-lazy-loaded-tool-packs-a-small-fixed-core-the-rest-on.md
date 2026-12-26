@@ -105,7 +105,7 @@ old one): `ask_brain`, `remember`, `journal_note`, `contact_info`, `web_search`,
 `background_task_status`, `artifact`, `ask_user` (17 tools, 3,516 tokens) + `load_tools`, `use_tool`. Owner
 list, plus from the data: `artifact` (most used tool of chat), `weather` (139 tokens, router-prefetched
 anyway), `contact_info` (72 tokens, people are Brain), `ask_user` (a conversation primitive, not a domain).
-`mostra_ui` (OpenUI, already an on-demand prompt block, #354) and the client-only offers keep their own
+`mostra_ui` (OpenUI, already an on-demand prompt block, old PR 354) and the client-only offers keep their own
 rules.
 
 **Packs** (id, tools, tokens, index line for the system prompt, router preload triggers):

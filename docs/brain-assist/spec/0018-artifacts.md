@@ -93,7 +93,7 @@ an isolated process, and a renderer crash only drops the preview. Known limit: W
 disabled in a WebView nor by CSP, so a hostile `html` artifact could leak its own content via a
 STUN request.
 
-#### 18.3.1 The channel out of an OpenUI card (#354)
+#### 18.3.1 The channel out of an OpenUI card (old PR 354)
 A `ui` card (`mostra_ui`) may send ONE kind of message back, and only from our own nonce'd
 boot script, never from the model's program (openui-lang is data, not code):
 `{eri: "card/1", type: "followup", text}` when a follow-up (`FollowUpBlock`) is tapped.

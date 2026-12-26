@@ -67,3 +67,37 @@ def test_seed_values_come_from_env(monkeypatch):
     monkeypatch.setenv("TTS_VOICE", "giovanni")
     monkeypatch.setenv("ASSISTANT_NAME", "ERI")
     assert spec.seed_values()["tts_voice"] == "giovanni"
+
+
+def test_stt_prompt_follows_the_persons_assistant_name(monkeypatch):
+    """Person-aware STT hint: the person's own assistant name goes in; instance sentence otherwise (docs/dev/voice-profile.md)."""
+    config.reset()
+    instance._apply({"stored": {"assistant_name": "Nova", "stt_vocabulary": "Immich"}, "household": []})
+    base = config.settings().stt_prompt
+    assert config.stt_prompt_for(None) == base and config.stt_prompt_for("erin") == base  # no per-person name yet
+    monkeypatch.setattr(config, "assistant_name", lambda person=None: "Luna" if person == "erin" else "Nova")
+    assert config.stt_prompt_for("erin") == "Conversazione in italiano con Luna, l'assistente di casa. Si parla di Immich."
+    assert config.stt_prompt_for("casey") == base and config.stt_prompt_for(None) == base
+    instance._apply({"stored": {"assistant_name": "Nova", "stt_prompt": "Testo mio."}, "household": []})
+    assert config.stt_prompt_for("erin") == "Testo mio."
+    instance._apply({"stored": {"assistant_name": "Nova", "stt_hints": False}, "household": []})
+    assert config.stt_prompt_for("erin") == ""
+
+
+def test_transcribe_speech_passes_the_person_prompt(monkeypatch):
+    import asyncio
+    from assist import llm
+    seen = {}
+
+    async def fake(audio, filename, lang, mime, timeout, prompt=None):
+        seen["prompt"] = prompt
+        return "Accendi la luce."
+
+    config.reset()
+    instance._apply({"stored": {"assistant_name": "Nova"}, "household": []})
+    monkeypatch.setattr(llm, "transcribe", fake)
+    monkeypatch.setattr(config, "stt_prompt_for", lambda person=None: f"per {person}")
+    asyncio.run(llm.transcribe_speech(b"RIFF", "t.wav", "it", person="erin"))
+    assert seen["prompt"] == "per erin"
+    asyncio.run(llm.transcribe_speech(b"RIFF", "t.wav", "it"))
+    assert seen["prompt"] == config.settings().stt_prompt

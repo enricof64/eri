@@ -45,7 +45,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from . import fullauto, hostops, readonly
+from . import fullauto, hostops, protectedwrite, readonly
 
 SOCKET = os.environ.get("CODE_HOSTD_SOCKET", "/run/code-hostd/hostd.sock")
 MAX_REQUEST = 16 * 1024 * 1024      # a host_write's content travels in the request
@@ -71,6 +71,22 @@ _nonce_lock = threading.Lock()
 MAX_NONCES = 4096
 
 
+def key_from_environment() -> bool:
+    """True when the signing key sits in the CODE_HOSTD_KEY environment variable (visible in `docker inspect` and
+    /proc/<pid>/environ) instead of a mode-0400 file named by CODE_HOSTD_KEY_FILE."""
+    return bool(os.environ.get("CODE_HOSTD_KEY", "").strip())
+
+
+def warn_if_key_in_environment(logger: Any) -> bool:
+    """One warning line at startup when the key comes from the environment (never the value)."""
+    if not key_from_environment():
+        return False
+    logger.warning("CODE_HOSTD_KEY is set in the environment: it is readable with `docker inspect` and in "
+                   "/proc/<pid>/environ. Put the key in a file with mode 0400 and set CODE_HOSTD_KEY_FILE "
+                   "(docs/operate/env/code-sandbox.md), then unset CODE_HOSTD_KEY.")
+    return True
+
+
 def load_key() -> Optional[bytes]:
     raw = os.environ.get("CODE_HOSTD_KEY", "").strip()
     if not raw:
@@ -93,7 +109,7 @@ def load_key() -> Optional[bytes]:
 
 def _digest(req: Dict[str, Any]) -> str:
     h = hashlib.sha256()
-    for k in ("op", "path", "command", "cwd", "content", "_approved_target"):
+    for k in ("op", "path", "command", "cwd", "content", "_approved_target", "_own_root"):
         v = str(req.get(k) if req.get(k) is not None else "")
         h.update(k.encode() + b"\0" + str(len(v)).encode() + b"\0" + v.encode("utf-8", "replace") + b"\0")
     return h.hexdigest()
@@ -186,6 +202,10 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
     meta = msg.get("meta") if isinstance(msg.get("meta"), dict) else {}
     if action == "ping":
         return {"ok": True, "mode": hostops.EXEC_MODE, "root": hostops.HOST_ROOT}
+    if action == "facts":
+        # typed read-only host facts (docs/dev/eri-code-host-facts.md): fixed operations, off unless CODE_HOST_FACTS=1
+        from . import hostfacts
+        return hostfacts.handle(req)
     if action == "preview":
         return hostops.approval_preview(req)
     if action == "execute":
@@ -205,30 +225,100 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
         if approval.startswith("auto:"):
             # the runner ran its read-only classifier (SPEC §27.8): check it again
             # here, so a runner bug cannot turn into an unapproved write
+            # unsigned, so the broker cannot know who sent it: it takes the STRICT classifier (a member's form (a), SPEC §998.4);
+            # an administrator's wider reads come under the signed `adminread:` id below
+            if op != "exec" or not readonly.classify(str(req.get("command") or ""), host=True,
+                                                     cwd=str(req.get("cwd") or "/"), strict=True).readonly:
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
+                                              "(it needs the owner's phone approval)"}
+            approval = ""                 # never lifts the read denylist
+        elif approval.startswith("adminread:"):
             if op != "exec" or not readonly.classify(str(req.get("command") or ""), host=True,
                                                      cwd=str(req.get("cwd") or "/")).readonly:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
                                               "(it needs the owner's phone approval)"}
-            approval = ""                 # never lifts the read denylist
-        elif approval.startswith(("semiauto:", "fullauto:")):
+            approval = ""
+        elif approval.startswith(("semiauto:", "semiauto-admin:", "fullauto:", "fullauto-admin:", "policy:", "policy-admin:")):
             # SPEC §25.22: an action the session's mode approved without the phone;
             # the mode's ask list is checked again here (defence in depth)
-            from . import asklist
-            mode = "full_auto" if approval.startswith("fullauto:") else "semi_auto"
+            from . import allowlist, asklist
+            mode = "full_auto" if approval.startswith(("fullauto:", "fullauto-admin:")) else "semi_auto"
+            adm = approval.startswith(("fullauto-admin:", "semiauto-admin:"))
+            is_policy = approval.startswith(("policy:", "policy-admin:"))
+            policy_adm = approval.startswith("policy-admin:")       # the runner says the person is an administrator (signed)
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
                 or list(fullauto.DEFAULT_PROTECTED)
+            if op == "exec" and fullauto.harden_curl(str(req.get("command") or "")) != str(req.get("command") or ""):
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: a curl that was not hardened by the runner "
+                                              "(it needs the owner's phone approval)"}
             if op == "exec":
                 cat, why = fullauto.host_exec_class(
                     str(req.get("command") or ""), protected, resolve=hostops.container_identity,
                     session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
                     cwd=str(req.get("cwd") or ""))
+                member = not (adm or approval.startswith("policy-admin:"))
+                if not member and cat in (asklist.HOST_EXEC, asklist.HOST_FILE_WRITE, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+                    # SPEC §998.5: an administrator's command that a form of the positive allowlist recognises is not asked for
+                    # either; the same function as the runner, with the root the runner signed (no root: no worktree form)
+                    c2, _f = allowlist.member_exec_category(
+                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
+                        allowlist.own_roots(str(req.get("_own_root") or ""), str(meta.get("session") or "")),
+                        real=lambda p: hostops._resolve(p, strict=False), cleanup_snapshotted=":ownrw:" in approval)
+                    if c2 in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ):
+                        cat = c2
+                if member:
+                    # everyone who is not an administrator: the positive allowlist (SPEC §998.4), the same function the runner
+                    # called, with the worktree root the runner signed. No form = `host_unchecked` = refused here.
+                    root = str(req.get("_own_root") or "")
+                    cat, _form = allowlist.member_exec_category(
+                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
+                        allowlist.own_roots(root, str(meta.get("session") or "")),
+                        real=lambda p: hostops._resolve(p, strict=False), cleanup_snapshotted=":ownrw:" in approval)
+                elif cat == asklist.HOST_EXEC and ":own:" in approval:
+                    # the runner judged it the session's own toolchain call (or a plain read) in its worktree; the broker re-judges with the
+                    # (signed) working directory as the only place it may touch. Anything else is an unclassified command: it asks.
+                    from . import autorules
+                    cwd = str(req.get("cwd") or "")
+                    if (cwd and autorules.host_own_exec(str(req.get("command") or ""), cwd, (cwd,))) \
+                            or fullauto.plain_read(str(req.get("command") or "")):
+                        cat = asklist.HOST_OWN
+                elif cat == asklist.HOST_DESTRUCTIVE and ":ownrw:" in approval:
+                    # the runner took a snapshot of the session's worktree and judged this a cleanup inside it; the
+                    # broker re-judges with the (signed) working directory as the only place it may touch
+                    from . import autorules
+                    cwd = str(req.get("cwd") or "")
+                    if autorules.host_own_rewrite(str(req.get("command") or ""), cwd, (cwd,),
+                                                  real=lambda p: hostops._resolve(p, strict=False)):
+                        cat = asklist.HOST_OWN_REWRITE
             elif op == "write":
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
                 cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+                pw = protectedwrite.write_reason(str(req.get("path") or ""), str(req.get("_approved_target") or ""),
+                                                 real=lambda p: hostops._resolve(p, strict=False), protected=protected)
+                if pw and cat == asklist.HOST_WRITE:
+                    cat, why = asklist.HOST_PROTECTED_WRITE, f"a protected file: {pw}"
+                if not (adm or approval.startswith("policy-admin:")):
+                    root = str(req.get("_own_root") or "")
+                    cat = allowlist.member_write_category(
+                        cat, hostops._server_path(str(req.get("_approved_target") or req.get("path") or "")),
+                        (root,) if root else (), real=lambda p: hostops._resolve(p, strict=False))
             else:
                 cat, why = asklist.HOST_PROTECTED_READ, "a protected path"
-            if asklist.verdict(mode, cat) != "auto":
+            from . import approval_policy
+            # the floor binds EVERY automatic approval, unconditionally; only a signed administrator Full-auto id lifts it,
+            # and only for the server's own `host_*` categories (never `dependency`)
+            pmode = "classic" if is_policy else mode
+            lvl = approval_policy.effective_level(pmode, cat, {}, adm)
+            if is_policy:
+                # the person's own policy let it through where the mode's list would ask: allowed only above the floor, and
+                # only an administrator's policy (`policy-admin:`) may run the server's own categories or what cannot be classified
+                refused = (cat in approval_policy.FLOOR or cat == asklist.DEPENDENCY
+                           or (not policy_adm and (cat in approval_policy.ADMIN_ONLY or cat in approval_policy.FLOOR_NON_ADMIN
+                                                   or cat not in approval_policy.NON_ADMIN_MAY_AUTO)))
+            else:
+                refused = lvl != "allow"
+            if refused:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: {why or cat} "
                                               "(it needs the owner's phone approval)"}
             if op not in ("read", "ls"):
@@ -248,8 +338,15 @@ def audit(msg: Dict[str, Any], res: Dict[str, Any], ms: int, out=None) -> None:
            "op": _clip(op, 10), "session": _clip(meta.get("session"), 64),
            "project": _clip(meta.get("project"), 80), "approval": _clip(meta.get("approval"), 64),
            "ms": ms}
-    if op == "exec":
-        rec["command"] = _clip(req.get("command"))
+    if op == "exec" and msg.get("action") == "preview":
+        # a preview comes BEFORE the runner classified anything (a cleanup's operands may be personal or secret): what was run is in
+        # the `execute` line (category only for a snapshotted cleanup), what was only asked stays in the session's own record
+        rec["command"] = "(preview: command not logged)"
+        rec["cwd"] = _clip(req.get("cwd"), 200)
+    elif op == "exec":
+        # a cleanup the runner approved after a snapshot: nobody saw its operands (file names may be personal or secret): category only
+        rec["command"] = ("cleanup in the session worktree" if ":ownrw:" in str(meta.get("approval") or "")
+                          else _clip(req.get("command")))
         rec["cwd"] = _clip(req.get("cwd"), 200)
     elif req.get("path") is not None:
         rec["path"] = _clip(req.get("path"), 300)

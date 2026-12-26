@@ -16,7 +16,7 @@ const A = 'art_0123456789abcdef';
 const it = JSON.parse(read('../locales/it.json'));
 const en = JSON.parse(read('../locales/en.json'));
 const lookup = (d, k) => k.split('.').reduce((n, p) => (n || {})[p], d);
-const t = (k, v = {}) => String(lookup(it, k) ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
+const t = (k, v = {}) => String(lookup(it, k) ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? (x === 'assistantName' ? 'ERI' : ''));
 
 test('the chat\'s project: its work fields, else its folder\'s link, else none', () => {
   assert.equal(chatBrainProject({ id: 'c', project: { brain_project_id: P1 } }, []), P1);

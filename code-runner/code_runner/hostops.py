@@ -95,7 +95,7 @@ PREVIEW_LINES = 40      # diff / new-file lines shown
 PREVIEW_CHARS = 700     # total characters of the preview
 PREVIEW_LINE_CHARS = 200
 PREVIEW_MAX_FILE = 2_000_000   # bigger current files: no diff, sizes only
-EXEC_PREVIEW_CHARS = 600       # an exec's command is shown whole up to this
+EXEC_PREVIEW_CHARS = 4000      # an exec's command is shown whole up to this (the tail is where a payload sits)
 REASON_CHARS = 160
 
 PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -136,11 +136,14 @@ def forbidden_reason(cmd: str) -> str:
 # applied to the requested path AND to its symlink-resolved form.
 # Whole trees (the path itself or anything below).
 # Core (/proc, /sys, /dev) + the host platform profile (ERI_HOST_PLATFORM,
-# eri-pi/core/policy/platforms.json): e.g. the host's SSH and TLS keys.
+# apps/eri-cli/core/policy/platforms.json): e.g. the host's SSH and TLS keys.
 DENY_TREES = hostplatform.PROFILE.read_deny_trees
 # Path components (exact match) anywhere in the path.
 DENY_COMPONENTS = (".ssh", "secrets", ".aws", ".docker", ".gnupg", ".password-store",
-                   "credentials", "wireguard")
+                   "credentials", "wireguard",
+                   # per-user tool state: CLIs keep their sign-in (an OAuth token, an API key) in a dotted config or data
+                   # directory of the home, whatever the tool is called, so the whole directory is protected, not a list of tools
+                   ".config", ".local", ".kube", ".azure", ".cargo", ".npm", ".claude", ".codex", ".pi", ".cursor")
 # File-name suffixes (last component).
 DENY_SUFFIXES = (".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".gpg", ".kdbx", ".jks",
                  ".keystore")
@@ -153,7 +156,17 @@ DENY_NAME_PREFIXES = (".env", "id_rsa", "id_ed", "id_ecdsa", "id_dsa", "authoriz
 DENY_NAME_SUBSTRINGS = ("token", "secret", "passw", "credential")
 # File names (last component, exact).
 DENY_NAMES = ("shadow", "gshadow", "master.passwd", ".dockerenv", "rclone.conf", ".netrc",
-              ".git-credentials", ".pgpass", "acme.json", "env_file")
+              ".git-credentials", ".pgpass", "acme.json", "env_file",
+              # tool configuration that carries a sign-in or an API key: package registries, a CLI's own state file,
+              # the settings file of a media/download app (an API key in plain XML), a proxy's provider configuration
+              ".npmrc", ".pypirc", ".yarnrc", ".claude.json", "config.xml")
+# (directory component, file name) pairs: a file that is harmless elsewhere but holds provider keys in this tool's folder
+DENY_PAIRS = (("litellm", "config.yaml"), ("litellm", "config.yml"))
+# database files and ssh folders of the assistant's OWN state (sessions, tokens, personal data) are protected in its folder; a service's database
+# elsewhere stays readable on purpose (the read-only sqlite forms of `pyreadonly`, `cp x.db x.db.bak`). The general answer for a
+# file nobody listed is the allowlist of read roots (`CODE_HOST_READ_ROOTS`).
+DENY_DB_DIRS = ("brain-assist", "eri-brain", "eri-code", "code-runner")
+DB_SUFFIXES = (".db", ".db3", ".sqlite", ".sqlite3", "-wal", "-shm", "-journal")
 # Writes (even approved) are refused here: device/kernel filesystems (unchanged
 # since §27; now also checked on the symlink-resolved target).
 WRITE_DENY_TREES = ("/dev", "/proc", "/sys")
@@ -180,6 +193,37 @@ def _under(p: str, trees: Tuple[str, ...]) -> str:
     return ""
 
 
+# Kernel files that only describe the machine (memory, load, cpu): READING them is a read like any other. Read path only
+# (`read_deny_reason`): the write checks keep `deny_reason`. NOT `environ`, `cmdline`, `mem`, `kcore`, `maps`, `fd/`,
+# per-pid anything, nothing writable (`/proc/sys/*`, pressure triggers), `/sys` firmware or keys.
+SAFE_KERNEL_FILES = frozenset({
+    "/proc/meminfo", "/proc/cpuinfo", "/proc/loadavg", "/proc/uptime", "/proc/version", "/proc/vmstat", "/proc/stat",
+    "/proc/diskstats", "/proc/swaps", "/proc/partitions", "/proc/filesystems"})
+
+
+def read_roots() -> Tuple[str, ...]:
+    """The OPTIONAL allowlist of read roots (`CODE_HOST_READ_ROOTS`, comma-separated absolute paths). Empty = off (the denylist
+    alone decides). When set, a path outside every root needs the owner's approval, whatever the denylist says: the fail-closed
+    design for a file nobody has listed yet."""
+    out = []
+    for r in os.environ.get("CODE_HOST_READ_ROOTS", "").split(","):
+        r = r.strip()
+        if r.startswith("/"):
+            out.append(("/" + "/".join(_parts(r))).lower())
+    return tuple(out)
+
+
+def read_deny_reason(p: str) -> str:
+    """`deny_reason` for a path that is only going to be READ."""
+    if ".." not in _parts(p) and "/" + "/".join(_parts(p)).lower() in SAFE_KERNEL_FILES:
+        return ""
+    why = deny_reason(p)
+    roots = read_roots()
+    if not why and roots and not _under(p, roots):
+        return "outside the allowed read roots"
+    return why
+
+
 def deny_reason(p: str) -> str:
     """Why a server path is not readable without approval ('' = readable)."""
     t = _under(p, DENY_TREES)
@@ -192,8 +236,16 @@ def deny_reason(p: str) -> str:
     for c in DENY_COMPONENTS:
         if c in low:
             return c
+    for comp, fname in DENY_PAIRS:
+        if name == fname and comp in low[:-1]:
+            return f"{comp}/{fname}"
     if name in DENY_NAMES:
         return name
+    if any(c in low[:-1] for c in DENY_DB_DIRS):
+        if name.endswith(DB_SUFFIXES):
+            return "assistant database"
+        if "ssh" in low[:-1]:
+            return "assistant ssh folder"
     for sfx in DENY_SUFFIXES:
         if name.endswith(sfx):
             return sfx
@@ -309,12 +361,12 @@ def _readable(p: str, approved: bool = False) -> Tuple[str, str]:
     the requested or the resolved path is denied and the read was not
     approved by the owner."""
     sp = _server_path(p)
-    bad = deny_reason(sp)
+    bad = read_deny_reason(sp)
     if bad and not approved:
         raise ProtectedPath(f"read blocked: {p} matches the secrets denylist ({bad!r}); "
                             "it needs the owner's approval")
     rp = _resolve(sp)
-    bad = deny_reason(rp)
+    bad = read_deny_reason(rp)
     if bad and not approved:
         raise ProtectedPath(f"read blocked: {p} resolves to {rp}, which matches the secrets "
                             f"denylist ({bad!r}); it needs the owner's approval")
@@ -701,7 +753,12 @@ def _write_preview(p: str, content: str) -> Tuple[str, Optional[str]]:
         sp, rp = _write_target(p)
     except (HostPathError, OSError) as e:
         return f"{p}\n({e})", None
-    head = sp + (f"\n-> {rp}" if rp != sp else "")
+    head = f"TARGET: {rp}" + (f"\n(asked for {sp})" if rp != sp else "")
+    from . import protectedwrite
+    prot = protectedwrite.write_reason(sp, rp)
+    # the card leads with WHERE the write lands, in capitals, and says so when the place is protected
+    if prot:
+        head += f"\nPROTECTED FILE: {prot}. Approve only if you meant to change exactly this file."
     new_lines = content.splitlines()
     bad = deny_reason(sp) or deny_reason(rp)
     if bad:
@@ -746,15 +803,25 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
                     # Insert after the first line (the file path)
                     if len(lines) > 0:
                         args = "\n".join([lines[0], "(a backup .bak-<date> is made first)"] + lines[1:])
-        return {"reason": f"write a file on the server: {_clip1(p, REASON_CHARS - 30)}",
-                "args": args, "target": target}
+        prot = ""
+        if target:
+            from . import protectedwrite
+            prot = protectedwrite.write_reason(p, target)
+        title = f"write a file on the server: {_clip1(p, REASON_CHARS - 30)}"
+        if prot:
+            title = f"write a PROTECTED file on the server: {_clip1(target or p, REASON_CHARS - 40)}"
+        return {"reason": title, "args": args, "target": target, "protected": prot}
     if op == "exec":
         cmd = str(req.get("command") or "").strip()
         # Check for forbidden commands: return error without reason for fail-closed behavior
         reason = forbidden_reason(cmd)
         if reason:
             return {"error": f"refused: {reason}"}
-        shown = cmd if len(cmd) <= EXEC_PREVIEW_CHARS else cmd[:EXEC_PREVIEW_CHARS - 1] + "…"
+        shown = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]",
+                       lambda m: f"\\u{ord(m.group()):04x}", cmd)        # control and invisible characters made visible
+        if len(shown) > EXEC_PREVIEW_CHARS:
+            shown = (shown[:EXEC_PREVIEW_CHARS]
+                     + f"\n... ({len(shown) - EXEC_PREVIEW_CHARS} more characters not shown / caratteri non mostrati: refuse if you cannot read it all / rifiuta se non riesci a leggerlo tutto)")
         if req.get("cwd"):
             shown += f"\n(cwd: {_clip1(req.get('cwd'), 120)})"
         return {"reason": f"run a command on the server: {_clip1(cmd, REASON_CHARS - 30)}",
@@ -763,12 +830,12 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         # a denylisted path (SPEC §27.8): the card names it, never its content
         p = str(req.get("path") or "/")
         sp = _server_path(p)
-        bad = deny_reason(sp)
+        bad = read_deny_reason(sp)
         try:
             rp = _resolve(sp)
         except HostPathError:
             rp = sp
-        bad = bad or deny_reason(rp)
+        bad = bad or read_deny_reason(rp)
         what = "read a protected file" if op == "read" else "list a protected folder"
         detail = p + (f"\n-> {rp}" if rp != sp else "")
         detail += (f"\n(matches the secrets denylist: {bad!r}; what it contains will be shown in the "

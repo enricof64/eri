@@ -445,7 +445,7 @@ prompt. Project agents live only inside the project.
 - **Project data**: links, docs, decisions, tickets, project memories tagged with the
   project, project folders (§21) with RAG restricted by prefix, and the project hub.
 - **Mail**: the mailbox auto-reply and rules (`mail_autoreply.py`, `mail_rules.py`);
-  mail profiles are PR #1105 (not merged; this design depends on its `project_id`
+  mail profiles are old PR 1105 (not merged; this design depends on its `project_id`
   being nullable, see 11.6).
 
 ### 11.2 Model: virtual default, rows only when customised
@@ -586,7 +586,7 @@ profile, discard log, rate caps). Replies from an address inherit the permission
 level of section 10.3: default is "draft for approval", automatic reply only if the
 admin allows it. Addresses are per installation (domain configuration is the admin's),
 nothing is hard-coded. Open dependency: the shape of the profile table is decided in #1105; this section only
-requires the two nullable columns. Until #1105 merges,
+requires the two nullable columns. Until old PR 1105 merges,
 `brain-assist/assist/project_agents/mail.py` holds only the interface (a `ProjectAddress`
 record and a resolver whose default answer is "no project"), documented and tested; no
 address is read, created or answered.
@@ -608,7 +608,7 @@ address is read, created or answered.
 
 ## 12. Review of 2026-12-06 (adversarial pass): what changed
 
-- **Migration number** moved from 0028 to 0029: 0028 is claimed by #1106.
+- **Migration number** moved from 0028 to 0029: 0028 is claimed by old PR 1106.
 - **Foreign keys** of the two new tables now cascade from `brain_projects`; with a plain
   FK every project that had a face would have failed to delete (HTTP 500). The
   migration is applied at startup like 0008 (`ensure_project_faces`) and the faces

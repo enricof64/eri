@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -72,7 +73,7 @@ fun InlineApprovalCard(
     val pending = ApprovalLogic.canDecide(card.status, card.expiresMillis, now)
     val title = card.title.ifBlank { card.text }
     val unlockTitle = stringResource(Res.string.code_unlock_title, title)
-    val unlockSub = stringResource(Res.string.approval_unlock_subtitle)
+    val unlockSub = stringResource(Res.string.approval_unlock_subtitle, assistantLabel())
     val noLock = stringResource(Res.string.code_unlock_none)
     var picture by androidx.compose.runtime.remember(card.id) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(card.imageId) {
@@ -96,7 +97,7 @@ fun InlineApprovalCard(
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
             picture?.let { bmp ->
-                Image(bmp, contentDescription = stringResource(Res.string.approval_card_image), contentScale = ContentScale.Fit,
+                Image(bmp, contentDescription = stringResource(Res.string.approval_card_image, assistantLabel()), contentScale = ContentScale.Fit,
                     modifier = Modifier.padding(top = Space.sm).fillMaxWidth().heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
             }
             Spacer(Modifier.height(Space.sm))

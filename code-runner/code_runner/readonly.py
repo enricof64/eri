@@ -28,7 +28,7 @@ What makes a command NOT read-only (ask):
   `tee`, `env`, `python`, `curl`, …) or one of its writing / executing flags
   (`find -exec|-delete|-fprint`, `sed -i` and sed's `w`/`e`/`r` commands,
   awk's `system`/`getline`/pipes/redirections, `sort -o`, `uniq IN OUT`,
-  `date -s`, `tail -f`, `rg --pre`, `docker exec`, `git -c`, …). GNU long
+  `date -s`, `tail -f`, `rg --pre`, `docker exec` of anything but a plain read, `git -c`, …). GNU long
   options may be abbreviated (`sort --out=x` is `--output`), so a forbidden
   long option is matched by every prefix of it.
 - an unquoted glob for a program whose arguments can turn into options or
@@ -383,6 +383,7 @@ class Ctx:
     depth: int = 0                            # host: nesting of `$(…)`
     heredoc: Optional[str] = None             # host: the here-document body of the simple being checked
     skip_word: Optional["Word"] = None        # host: a word the denylist scan must not read (python's code)
+    strict: bool = False                      # the member's form (a): no `$(…)`/`$?`/here-document, no interpreter, no curl (see `allowlist`)
 
 
 def _long_hits(arg: str, forbidden: Iterable[str]) -> bool:
@@ -721,6 +722,38 @@ def _jq(words: List[Word], _c: Ctx) -> None:
         i += 1
 
 
+_CTR_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def _docker_exec(rest: List[str], c: Ctx) -> None:
+    """`docker exec [-i] [-t] CONTAINER COMMAND…` where COMMAND is itself a read-only command (the same classifier, host
+    flavour, nothing rewritten): `docker exec app ls /app`, `docker exec app sh -c "ls /app; grep -n x /app/f"`.
+    No `-u`/`-e`/`-w`/`--privileged`/`--env-file`: the container's own user and environment."""
+    k = 0
+    while k < len(rest) and rest[k] in ("-i", "-t", "-it", "-ti"):
+        k += 1
+    if k >= len(rest) or not _CTR_RX.match(rest[k]):
+        raise Unsafe("docker exec: only [-i] [-t] CONTAINER COMMAND")
+    inner = rest[k + 1:]
+    if not inner:
+        raise Unsafe("docker exec without a command")
+    if inner[0] in ("sh", "bash", "ash", "dash") and inner[1:2] == ["-c"]:
+        if len(inner) != 3:
+            raise Unsafe("docker exec sh -c: one command string")
+        text = inner[2]
+    elif inner[0] in ("sh", "bash", "ash", "dash") or inner[0].startswith(("/", ".", "-")):
+        raise Unsafe("docker exec: an interpreter or a program given by path")
+    else:
+        text = shlex.join(inner)
+    if c.depth >= 2 or c.cwd is None:
+        raise Unsafe("docker exec: nested too deep")
+    if c.strict and inner[0] in ("sh", "bash", "ash", "dash"):
+        raise Unsafe("docker exec: a nested shell is not in a member's read-only form")
+    v = classify(text, host=True, cwd="/", untrusted=c.untrusted_raw, _depth=c.depth + 1, strict=c.strict)
+    if not v.readonly or v.command != text:
+        raise Unsafe("docker exec: the command inside is not a plain read" + (f" ({v.reason})" if v.reason else ""))
+
+
 def _docker(words: List[Word], _c: Ctx) -> None:
     args = [w.text for w in words[1:]]
     if not args:
@@ -728,6 +761,9 @@ def _docker(words: List[Word], _c: Ctx) -> None:
     if args[0].startswith("-"):
         raise Unsafe("docker global options (-H, --context, --config)")
     sub, rest = args[0], args[1:]
+    if sub == "exec":
+        _docker_exec(rest, _c)
+        return
     if sub in ("container", "image", "network", "volume") and rest:
         obj, sub, rest = sub, rest[0], rest[1:]
         allowed = {"container": ("ls", "ps", "inspect", "logs"), "image": ("ls", "inspect"),
@@ -791,9 +827,19 @@ def _docker_compose(rest: List[str]) -> None:
     sub, tail = rest[i], rest[i + 1:]
     if sub == "ps":
         return
+    if sub == "logs":
+        # a bounded read: `-f` never ends, anything else is a flag of the log view (the lines are the container's own output,
+        # as `docker logs`) or a service name
+        for a in tail:
+            if a in ("-f", "--follow") or _short_hits(a, "f"):
+                raise Unsafe("docker compose logs -f never ends")
+            if a.startswith("-") and not re.fullmatch(r"--(?:tail|since|until)=[A-Za-z0-9:._-]{1,30}|--tail|--since|--until|-n|--no-color|"
+                                                      r"--no-log-prefix|-t|--timestamps|-[0-9]+", a):
+                raise Unsafe(f"docker compose logs {a}")
+        return
     if sub == "config":
-        # without one of these it prints the interpolated .env values
-        if not any(a in ("--services", "--volumes", "--images", "--profiles") for a in tail):
+        # without one of these it prints the interpolated .env values (`-q` prints nothing: it only validates)
+        if not any(a in ("--services", "--volumes", "--images", "--profiles", "-q", "--quiet") for a in tail):
             raise Unsafe("docker compose config prints interpolated secrets")
         return
     raise Unsafe(f"docker compose {sub}")
@@ -978,7 +1024,20 @@ def _python(words: List[Word], c: Ctx) -> None:
     except pyreadonly.Reject as e:
         raise Unsafe(f"python: {e}") from None
     for p in paths:
-        if any(_under(p, r) for r in c.untrusted):
+        # the SPELLING is not the file: resolve every symlink in the server's own namespace, then judge the TARGET (the
+        # secrets denylist and the folders the sandbox can write). A link swapped in after this check is a known limit
+        # (the same one `host_read` has: it re-checks at open time, an inline python cannot).
+        try:
+            rp = hostops._resolve(hostops._server_path(p), strict=False)
+        except hostops.HostPathError:
+            raise Unsafe(f"python: {p} cannot be resolved") from None
+        if hostops.read_deny_reason(rp):
+            raise Unsafe(f"python: {p} resolves to a path that matches the secrets denylist")
+        if posixpath.normpath(hostops._server_path(p)) != rp:
+            # the spelling goes through a symlink (or `..`): what it names can change between this check and the open, and an
+            # inline python cannot be made to open through a guarded descriptor, so it asks instead of running by itself
+            raise Unsafe(f"python: {p} goes through a symlink (the file it opens could change after the check)")
+        if any(_under(p, r) or _under(rp, r) for r in c.untrusted):
             raise Unsafe(f"python: {p} is inside a folder the sandbox can write (symlinks)")
 
 
@@ -1228,9 +1287,9 @@ def _host_checks(sc: Simple, prog: Prog, name: str, ctx: Ctx) -> None:
         if name == "cut" and _env_names_only(words, t):
             continue
         for cand in (t, t.split("=", 1)[1] if "=" in t else ""):
-            if cand and hostops.deny_reason(_abs(cand, ctx.cwd) or cand):
+            if cand and hostops.read_deny_reason(_abs(cand, ctx.cwd) or cand):
                 raise Unsafe(f"{cand}: matches the secrets denylist")
-    if ctx.cwd is not None and hostops.deny_reason(ctx.cwd):
+    if ctx.cwd is not None and hostops.read_deny_reason(ctx.cwd):
         raise Unsafe("working directory matches the secrets denylist")
     args = [w.text for w in words[1:]]
     operands = [w for w in words[1:] if not w.text.startswith("-") or w.text == "-"]
@@ -1352,20 +1411,28 @@ class Verdict:
         return self.readonly
 
 
+# the programs that are read-only only through a special form of their own (an inline interpreter, a request): never part of a
+# member's form (a); `curl` has its own form (c) in `allowlist`
+STRICT_REFUSED = frozenset({"python", "python3", "curl"})
+
+
 def classify(cmd: str, host: bool = False, cwd: Optional[str] = "/",
-             untrusted: Iterable[str] = (), _depth: int = 0) -> Verdict:
+             untrusted: Iterable[str] = (), _depth: int = 0, strict: bool = False) -> Verdict:
     """Is `cmd` read-only? `host=True`: a host_exec on the server (stricter;
-    `cwd` = its working directory, `untrusted` = sandbox-writable trees)."""
+    `cwd` = its working directory, `untrusted` = sandbox-writable trees).
+    `strict=True` (everyone who is not an administrator): the host extras that widen the grammar are off — no `$(…)` under
+    echo, no `$?`, no here-document, no inline interpreter, no curl — so only the plain structured reads remain."""
     cmd = cmd or ""
     if not cmd.strip():
         return Verdict(False, "empty command")
     if len(cmd) > 4000:
         return Verdict(False, "command too long")
     try:
-        cmds = tokenize(cmd, status_ok=host, heredoc_ok=host, subst_ok=host)
+        x = host and not strict
+        cmds = tokenize(cmd, status_ok=x, heredoc_ok=x, subst_ok=x)
         untrusted = tuple(untrusted)
         ctx = Ctx(host=host, cwd=_abs(cwd or "/", "/") if host else "/",
-                  untrusted=_untrusted_roots(untrusted), untrusted_raw=untrusted, depth=_depth)
+                  untrusted=_untrusted_roots(untrusted), untrusted_raw=untrusted, depth=_depth, strict=strict)
         for sc in cmds:
             _check_simple(sc, ctx)
     except Unsafe as e:
@@ -1384,7 +1451,7 @@ def _check_substs(sc: Simple, name: str, ctx: Ctx) -> None:
         raise Unsafe("shell expansion ($)")
     for w in sc.words:
         for inner in w.substs:
-            v = classify(inner, host=True, cwd=ctx.cwd, untrusted=ctx.untrusted_raw, _depth=ctx.depth + 1)
+            v = classify(inner, host=True, cwd=ctx.cwd, untrusted=ctx.untrusted_raw, _depth=ctx.depth + 1, strict=ctx.strict)
             if not v.readonly or v.command != inner:
                 raise Unsafe("command substitution that is not a plain read")
 
@@ -1399,6 +1466,8 @@ def _check_simple(sc: Simple, ctx: Ctx) -> None:
     if first.glob or "/" in name or not name:
         raise Unsafe("program given by path or pattern")
     prog = PROGRAMS.get(name)
+    if ctx.strict and name in STRICT_REFUSED:
+        raise Unsafe(f"{name}: not in a member's read-only form")
     if prog is None or (ctx.host and not prog.host) or (not ctx.host and not prog.sandbox):
         raise Unsafe(f"{name}: not a known read-only program")
     for w in sc.words[1:]:

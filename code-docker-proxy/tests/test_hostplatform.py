@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Host platform profiles for the bind checks (eri-pi/core/policy/platforms.json).
+"""Host platform profiles for the bind checks (apps/eri-cli/core/policy/platforms.json).
 
 `unraid` must forbid EXACTLY the paths that were hard-coded before #378;
 `generic` no Unraid path; an unknown value never fewer paths."""
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from docker_proxy import hostplatform
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "platforms.json"
+DATA_FILE = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "platforms.json"
 BEFORE = ("/boot", "/mnt/user", "/etc", "/proc", "/sys", "/dev", "/run", "/var/run",
           "/var/lib/docker", "/root", "/usr", "/bin", "/sbin", "/lib", "/lib64")
 

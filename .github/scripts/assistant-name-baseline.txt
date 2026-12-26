@@ -1,0 +1,22 @@
+# Bare «ERI» in strings where the assistant speaks (ratchet: may only shrink).
+# Replace it with the person's assistant name (assist.speaker.speaker_name) and delete the line,
+# or mark a legitimate product/module use with `speaker-name:allow`.
+brain-assist/assist/browser/credentials.py::credentials_for_page: signing in with a saved lo
+brain-assist/assist/browser/routes.py::(Aggiornamento: the user used ERI's browser in t
+brain-assist/assist/browser/tools.py::. Tell them in one sentence which step you need
+brain-assist/assist/browser/tools.py::Close ERI's browser session when the task is don
+brain-assist/assist/browser/tools.py::FALLBACK when the numbered reading failed on thi
+brain-assist/assist/browser/tools.py::Open a web page in ERI's own browser (real Chrom
+brain-assist/assist/browser/tools.py::the point did not land on anything ERI can inspe
+brain-assist/assist/browser/tools.py::» is open. The USER must log in themselves: tell
+brain-assist/assist/code/cli_work.py::ERI work
+brain-assist/assist/code/texts.py::This ticket comes from ERI's weekly review: fix
+brain-assist/assist/proactive/engine.py::You are the first-pass operator of {name}'s home
+brain-assist/assist/proactive/routes.py::proactive ERI works on a person's own token
+brain-assist/assist/secret_card.py::[This is the SETUP chat: nothing in it is saved.
+brain-assist/assist/selfreview/review.py::If you work on this ticket through «Assegna a ER
+brain-assist/assist/selfreview/review.py::Istruzioni di ERI
+brain-assist/assist/selfreview/review.py::You review one week of failures of ERI, a person
+brain-assist/assist/share_card.py::characters. ERI never sees it.
+brain-assist/assist/tickets/handoff.py::hand-offs are between ERI agents: this token's n
+brain-assist/assist/tickets/report.py::ERI

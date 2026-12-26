@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: MPL-2.0
+"""`/v1/mail/…` AI routes (M6; contract in docs/dev/eri-mail-ai-api.md). Person-only like every route of ERI Mail, and every one of them
+PROPOSES: nothing here sends, moves, deletes or writes to a mailbox. Another person's mailbox is a 404 (`_box`)."""
+from __future__ import annotations
+
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from .ai import core, summary as SUM, thread as TH, vault
+from .routes_common import _box, _check_ref, _guard, _person, _rate
+
+router = APIRouter()
+
+
+def _state(uid: str, box: Any) -> Dict[str, Any]:
+    model = core.model_for("fast")
+    from . import assist as AI
+    local = not AI.is_cloud(model)
+    allowed = local or bool(box.audience.get("ai_cloud"))
+    return {"prefs": vault.prefs(uid, box.id), "model": {"name": model.split("/")[-1], "local": local, "allowed": allowed},
+            "cloud_allowed": bool(box.audience.get("ai_cloud")), "kept": vault.available(),
+            "background": {"used": core.METER.bg_used(), "budget": core.bg_budget()}}
+
+
+@router.get("/mailboxes/{mailbox}/ai")
+async def ai_state(mailbox: str, p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    _rate(uid, "ai", 60)
+    return _state(uid, await _box(uid, mailbox))
+
+
+class PrefsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: Optional[bool] = None
+    summaries: Optional[str] = Field(None, max_length=8)
+    triage: Optional[str] = Field(None, max_length=4)
+    extraction: Optional[str] = Field(None, max_length=4)
+    style_learning: Optional[bool] = None
+    triage_live: Optional[bool] = None
+    reply_cloud: Optional[bool] = None
+
+
+@router.put("/mailboxes/{mailbox}/ai")
+async def ai_prefs(mailbox: str, req: PrefsIn, p: Principal = Depends(require_principal)):
+    """The person's AI settings for this mailbox. On by default; a cloud model is not a setting here: it is `audience.ai_cloud`, the person's own key."""
+    uid = _person(p)
+    _rate(uid, "ai", 30)
+    box = await _box(uid, mailbox)
+    ch = {k: v for k, v in req.model_dump().items() if v is not None}
+    for k, ok in vault.PREF_CHOICES.items():
+        if k in ch and ch[k] not in ok:
+            raise ApiError(422, "mail.ai_pref", f"{k} is one of " + ", ".join(ok))
+    if ch.get("triage_live") is not None:
+        from .ai import flags, smart
+        before = vault.prefs(uid, box.id)["triage_live"]
+        if ch["triage_live"] and not before:
+            flags.require("triage_live")                       # the operator's switch first: a server that has not switched it on says so
+        elif before and not ch["triage_live"]:
+            await _guard(_smart_off(uid, box))                 # switching off takes the labels away: the rollback is part of the switch
+    vault.set_prefs(uid, box.id, ch)
+    return _state(uid, box)
+
+
+async def _smart_off(uid: str, box: Any):
+    import asyncio
+    from . import service as V
+    from .ai import smart
+    st = await asyncio.to_thread(V._open_store, box)
+    return smart.disable(uid, box, st)
+
+
+@router.delete("/mailboxes/{mailbox}/ai/cache")
+async def ai_forget(mailbox: str, p: Principal = Depends(require_principal)):
+    """Forget everything the AI layer kept for this mailbox (summaries, verdicts, proposals' cache, the learned style). Settings stay."""
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    box = await _box(uid, mailbox)
+    prefs = vault.prefs(uid, box.id)
+    if prefs["triage_live"]:
+        await _guard(_smart_off(uid, box))                     # the ledger of labels goes with the cache: take the labels away first
+        prefs = dict(prefs, triage_live=False)
+    n = vault.forget_mailbox(uid, box.id)
+    vault.set_prefs(uid, box.id, prefs)
+    return {"forgotten": n}
+
+
+class SummaryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: str = Field("on_demand", max_length=10)
+    lang: str = Field("auto", max_length=8)
+    force: bool = False
+
+
+@router.get("/mailboxes/{mailbox}/threads/{tid}/ai/summary")
+async def get_summary(mailbox: str, tid: str, lang: str = "auto", p: Principal = Depends(require_principal)):
+    """The cached summary of this version of the thread, if any. Never calls a model."""
+    uid = _person(p)
+    _rate(uid, "ai", 120)
+    box = await _box(uid, mailbox)
+    th = await _guard(TH.load(box, _check_ref(tid)))
+    return dict(SUM.peek(uid, box, th["messages"], lang[:8]), thread_id=tid)
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/summary")
+async def post_summary(mailbox: str, tid: str, req: SummaryIn, p: Principal = Depends(require_principal)):
+    """Summarise a conversation. `mode: on_demand` always; `mode: auto` only for long threads, when the mailbox says `summaries: auto`,
+    in the background lane. A skipped run is a 200 with `state: skipped` and a reason, not an error."""
+    uid = _person(p)
+    _rate(uid, "ai-gen", 20)
+    if req.mode not in ("on_demand", "auto"):
+        raise ApiError(422, "mail.ai_mode", "mode is on_demand or auto")
+    box = await _box(uid, mailbox)
+    return await _guard(SUM.run(uid, box, _check_ref(tid), mode=req.mode, lang_pref=req.lang[:8], force=req.force))
+
+
+class TriageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_ids: list = Field(..., min_length=1, max_length=25)
+
+
+def _auth(h: Dict[str, str]) -> Dict[str, str]:
+    """`spf|dkim|dmarc` = pass|fail|none from an Authentication-Results header."""
+    import re
+    ar = (h.get("authentication-results") or "").lower()
+    out = {}
+    for k in ("spf", "dkim", "dmarc"):
+        m = re.search(k + r"=(\w+)", ar)
+        out[k] = "pass" if m and m.group(1) == "pass" else ("fail" if m and m.group(1) in ("fail", "softfail", "permerror") else "none")
+    return out
+
+
+@router.post("/mailboxes/{mailbox}/ai/triage")
+async def post_triage(mailbox: str, req: TriageIn, p: Principal = Depends(require_principal)):
+    """Verdicts for up to 25 messages (label, confidence, one-line reason). Proposals only: nothing is moved or marked. Throttled, background lane."""
+    from . import service as V
+    uid = _person(p)
+    _rate(uid, "ai-gen", 20)
+    box = await _box(uid, mailbox)
+    items = []
+    for mid in req.message_ids:
+        m = await _guard(V._message(box, _check_ref(str(mid))))
+        e, h = m.envelope, {k.lower(): v for k, v in (m.headers or {}).items()}
+        items.append({"id": e.id, "from_name": e.from_name, "from_addr": e.from_addr, "subject": e.subject, "text": (V.body_of(m)[0] or e.snippet)[:2400],
+                      "list_id": h.get("list-id", ""), "list_unsubscribe": h.get("list-unsubscribe", ""), "auth": _auth(h), "reply_to": (h.get("reply-to") or "").split("<")[-1].rstrip(">").strip(),
+                      "is_contact": False, "replied_before": False})
+    from .ai import triage as TR
+    return await TR.run_batch(uid, box, items, max_items=25)
+
+class ReplyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field("", max_length=500)
+    tone: str = Field("neutral", max_length=10)
+    length: str = Field("medium", max_length=8)
+    lang: str = Field("thread", max_length=8)
+    variants: int = Field(2, ge=1, le=3)
+    use_context: bool = True
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/reply")
+async def post_reply(mailbox: str, tid: str, req: ReplyIn, p: Principal = Depends(require_principal)):
+    """2-3 draft variants from a short instruction, with the list of context used. Never sent, never saved."""
+    from .ai import draft as DR
+    uid = _person(p)
+    _rate(uid, "ai-gen", 20)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.reply(uid, box, _check_ref(tid), instruction=req.instruction, tone=req.tone, length=req.length, lang=req.lang,
+                                 variants=req.variants, use_context=req.use_context))
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/smart-replies")
+async def post_smart_replies(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    """2-3 one-line suggestions for the last message. Behind `MAIL_AI_REPLIES` (off). Never sent."""
+    from .ai import draft as DR, flags
+    flags.require("replies")
+    uid = _person(p)
+    _rate(uid, "ai-gen", 60)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.smart(uid, box, _check_ref(tid)))
+
+
+class RewriteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(..., max_length=10)
+    text: str = Field(..., max_length=8000)
+    param: str = Field("", max_length=20)
+
+
+@router.post("/mailboxes/{mailbox}/ai/rewrite")
+async def post_rewrite(mailbox: str, req: RewriteIn, p: Principal = Depends(require_principal)):
+    from .ai import draft as DR
+    uid = _person(p)
+    _rate(uid, "ai-gen", 30)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.rewrite(uid, box, req.action, req.text, req.param))
+
+
+@router.post("/mailboxes/{mailbox}/ai/style/learn")
+async def post_style_learn(mailbox: str, p: Principal = Depends(require_principal)):
+    """Learn the person's usual greetings, sign-offs and length from their sent mail. Opt-in (`style_learning`), local, counted not read by a model."""
+    from .ai import style as STY
+    uid = _person(p)
+    _rate(uid, "ai-gen", 6)
+    box = await _box(uid, mailbox)
+    return await _guard(STY.learn(uid, box))
+
+
+@router.delete("/mailboxes/{mailbox}/ai/style")
+async def delete_style(mailbox: str, p: Principal = Depends(require_principal)):
+    from .ai import style as STY
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    box = await _box(uid, mailbox)
+    return {"forgotten": STY.forget(uid, box)}
+
+
+# ── the live smart inbox (behind MAIL_AI_TRIAGE_LIVE and the mailbox's own `triage_live`) ─────────────────────────────────────────
+
+async def _smart_store(box: Any):
+    import asyncio
+    from . import service as V
+    return await asyncio.to_thread(V._open_store, box)
+
+
+@router.get("/mailboxes/{mailbox}/ai/smart")
+async def get_smart(mailbox: str, p: Principal = Depends(require_principal)):
+    """What the triage proposes for this mailbox: the label and priority each verdict would add. Reads the vault only; nothing is applied."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 120)
+    return smart.proposals(uid, await _box(uid, mailbox))
+
+
+class SmartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    accept: list = Field(default_factory=list, max_length=100)
+    dismiss: list = Field(default_factory=list, max_length=100)
+
+
+@router.post("/mailboxes/{mailbox}/ai/smart")
+async def post_smart(mailbox: str, req: SmartIn, p: Principal = Depends(require_principal)):
+    """The person accepts or dismisses proposals. Accepting adds a local label and priority (never written to the provider)."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 30)
+    box = await _box(uid, mailbox)
+    if not smart.live(uid, box):
+        raise ApiError(409, "mail.smart_off", "the smart inbox is not switched on for this mailbox")
+    return smart.accept(uid, box, await _smart_store(box), [str(i)[:300] for i in req.accept], [str(i)[:300] for i in req.dismiss])
+
+
+@router.post("/mailboxes/{mailbox}/ai/smart/rollback")
+async def post_smart_rollback(mailbox: str, p: Principal = Depends(require_principal)):
+    """Take away every label and priority the smart inbox added. The person's own labels are never touched."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    box = await _box(uid, mailbox)
+    return smart.rollback(uid, box, await _smart_store(box))

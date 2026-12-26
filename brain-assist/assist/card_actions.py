@@ -287,7 +287,7 @@ async def request(p: Any, art: Dict[str, Any], version: Dict[str, Any], action_i
     res = await approvals.create_custom(
         p, {**channel, "conversation_id": art.get("conversation_id")}, None, KIND, act["tool"],
         act["label"], act["label"], payload,
-        f"{approvals.assistant_name()}: «{act['label']}»",
+        f"{approvals.assistant_name(p.user_id)}: «{act['label']}»",
         "Dalla scheda nella chat. Non è stato eseguito nulla: si esegue solo se approvi.",
         "openui", params=params)
     out = {"status": res.get("status")}

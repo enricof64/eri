@@ -159,11 +159,17 @@ def feature_scopes(account_id: str) -> Dict[str, str]:
     return _run(go)
 
 
-def set_feature_scopes(account_id: str, granted: str) -> None:
+def set_feature_scopes(account_id: str, granted: str, only: Optional[List[str]] = None) -> None:
     """After EVERY consent: each enabled feature records what Google says is granted now (a plain
-    reconnect after the person removed the app in their Google account must not keep a stale «full»)."""
-    _run(lambda cur: cur.execute("UPDATE brain_google_features SET scopes=%s WHERE account_id=%s AND enabled",
-                                 (granted, account_id)))
+    reconnect after the person removed the app in their Google account must not keep a stale «full»).
+    With two OAuth clients a consent speaks only for ITS features: `only` limits the update to them, so a mail consent
+    never rewrites the calendar's scopes (and the other way round). None = every enabled feature (one client)."""
+    if only is None:
+        _run(lambda cur: cur.execute("UPDATE brain_google_features SET scopes=%s WHERE account_id=%s AND enabled",
+                                     (granted, account_id)))
+    else:
+        _run(lambda cur: cur.execute("UPDATE brain_google_features SET scopes=%s WHERE account_id=%s AND enabled "
+                                     "AND feature = ANY(%s)", (granted, account_id, list(only))))
 
 
 def conflict_counts(user_id: str, account_id: str) -> Dict[str, int]:

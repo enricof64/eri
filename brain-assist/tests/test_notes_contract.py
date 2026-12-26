@@ -30,7 +30,7 @@ from notes_mem0 import Mem0Notes
 from assist import docstores, notes as notes_mod
 from assist import notes_backend
 
-BACKENDS = ("nextcloud", "internal")
+BACKENDS = ("nextcloud", "internal", "files")
 
 A = bearer("sbmcp_alice")
 NOTE_FIELDS = {"id", "etag", "readonly", "title", "category", "content", "favorite", "modified"}
@@ -113,11 +113,28 @@ def h(request, fake, client, monkeypatch):
         fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
             200, json={"service": "nextcloud", "scope": "per_user", "users": {}})
         http.reset(httpx.MockTransport(lambda req: mem0.handle(req) if mem0.owns(req) else orig(req)))
+    elif request.param == "files":
+        # SPEC 1001 N1: the notes are Markdown files in the person's Files space; the record says `files` (only the migration writes it)
+        from fake_files_api import BASE, FakeFiles
+        from assist import notes_files, share_eri
+        fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
+            200, json={"service": "nextcloud", "scope": "per_user", "users": {}})
+        mem0.store.choice_set("alice", "files", clock["t"], only_if_absent=False)
+        ff = FakeFiles({"notes": "alice"})
+        monkeypatch.setenv("NOTES_FILES_URL", BASE)
+        monkeypatch.setattr(share_eri, "session_token", lambda principal: "session-of-alice")
+        monkeypatch.setattr(notes_files, "clock", lambda: clock["t"])
+        notes_files.reset()
+        http.reset(httpx.MockTransport(
+            lambda req: ff.handle(req) if req.url.host == "files.example"
+            else mem0.handle(req) if mem0.owns(req) else orig(req)))
     else:  # pragma: no cover - a backend added to BACKENDS needs its setup here
         raise AssertionError(request.param)
     harness = Harness(request.param, client, clock)
     harness.pushed = pushed
     harness.mem0 = mem0
+    if request.param == "files":
+        harness.files = ff
     yield harness
     docstores.reset_cache()
     notes_backend.reset_cache()

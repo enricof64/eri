@@ -1343,6 +1343,9 @@ def search(req: SearchRequest):
             "title": m["row"]["payload"].get("title"),
             "doc_id": m["row"]["payload"].get("doc_id"),
             "user_id": m["row"]["payload"].get("user_id"),
+            # the hash of the content that was indexed: a caller that owns the
+            # file (ERI Files `ask`) drops a passage of an older version
+            "content_hash": m["row"]["payload"].get("content_hash"),
             # where in the document the hit is (SPEC §153.3): a cited source
             # opens at this chunk, not at the top of the document
             **_hit_position(m["row"]["payload"]),

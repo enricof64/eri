@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-finance-engine-server"
+description = "ERI Finance engine service wrapper: JSON on stdin/stdout or a loopback-only HTTP listener, no network egress, no file access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-finance-engine"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+eri-finance-engine = { workspace = true, features = ["parallel"] }
+axum.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "sync", "time", "signal"] }
+serde_json.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true

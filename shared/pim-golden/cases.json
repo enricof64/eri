@@ -1,0 +1,961 @@
+{
+ "version": 1,
+ "frozen_now": "2026-12-23T08:00:00+01:00",
+ "container_offset": "+01:00",
+ "steps": [
+  {
+   "name": "crm_list_all",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "note": "no query, no limit: pages through every contact"
+  },
+  {
+   "name": "crm_list_query",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts",
+    "query": {
+     "user_id": "alice",
+     "query": "ann",
+     "limit": 5
+    }
+   }
+  },
+  {
+   "name": "crm_list_limit",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts",
+    "query": {
+     "user_id": "alice",
+     "limit": 2
+    }
+   },
+   "note": "bounded listing: `total` is the whole count, `contacts` the slice"
+  },
+  {
+   "name": "crm_get_default",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/1",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "note": "a sensitive note is hidden by default"
+  },
+  {
+   "name": "crm_get_sensitive_owner",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/1",
+    "query": {
+     "user_id": "alice",
+     "include_sensitive": true
+    }
+   },
+   "note": "owner, personal space, explicit: the sensitive note shows"
+  },
+  {
+   "name": "crm_get_sensitive_other_scope",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/1",
+    "query": {
+     "user_id": "bob",
+     "include_sensitive": true
+    }
+   },
+   "note": "another person's scope never gets sensitive notes"
+  },
+  {
+   "name": "crm_get_sensitive_work_space",
+   "actor": {
+    "user": "alice",
+    "space": true
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/1",
+    "query": {
+     "user_id": "alice",
+     "include_sensitive": true
+    }
+   },
+   "note": "a work space never gets sensitive notes"
+  },
+  {
+   "name": "crm_get_no_notes_contact",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/3",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_get_notes_read_failure",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/1",
+    "query": {
+     "user_id": "alice",
+     "include_sensitive": true
+    }
+   },
+   "note": "notes_error true: `notes: []` means unknown, never deleted",
+   "fail_notes": true
+  },
+  {
+   "name": "crm_add_note",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/notes",
+    "body": {
+     "contact_id": 3,
+     "body": "Prefers messages to calls",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_note_text",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/11",
+    "body": {
+     "text": "Told me the trip is in June",
+     "user_id": "alice"
+    }
+   },
+   "note": "the fact header is re-rendered and the note becomes manual"
+  },
+  {
+   "name": "crm_patch_note_tags",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/11",
+    "body": {
+     "tags": [
+      "famiglia"
+     ],
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_note_nothing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/11",
+    "body": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_note_empty",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/11",
+    "body": {
+     "text": "  ",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_sensitive_note_owner",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/12",
+    "body": {
+     "text": "Told me the appointment moved again",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_sensitive_note_work_space",
+   "actor": {
+    "user": "alice",
+    "space": true
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/12",
+    "body": {
+     "text": "x",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_patch_note_missing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/notes/999",
+    "body": {
+     "text": "x",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_delete_note",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/crm/notes/13",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_delete_note_missing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/crm/notes/999",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_add_activity",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/activities",
+    "body": {
+     "contact_id": 2,
+     "summary": "Lunch",
+     "description": "Near the office",
+     "happened_at": "2026-12-20",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_add_activity_today",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/activities",
+    "body": {
+     "contact_id": 2,
+     "summary": "Call",
+     "user_id": "alice"
+    }
+   },
+   "today": "2026-12-23",
+   "note": "happened_at defaults to today"
+  },
+  {
+   "name": "crm_delete_activity",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/crm/activities/21",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_delete_activity_missing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/crm/activities/999",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_phone_index",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/phone-index",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "note": "one entry per phone, pages through every contact"
+  },
+  {
+   "name": "crm_birthdays_today_default_tag",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/birthdays-today",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "today": "2026-12-23",
+   "note": "only contacts tagged notifica-compleanno; age from the year"
+  },
+  {
+   "name": "crm_birthdays_today_any_tag",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/birthdays-today",
+    "query": {
+     "user_id": "alice",
+     "tag": ""
+    }
+   },
+   "today": "2026-12-23",
+   "note": "empty tag: every contact with a birthday today"
+  },
+  {
+   "name": "crm_birthdays_today_none",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/birthdays-today",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "today": "2026-06-01"
+  },
+  {
+   "name": "crm_birthday_notify_off",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/contacts/2/birthday-notify",
+    "body": {
+     "enabled": false,
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_birthday_notify_on",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/contacts/3/birthday-notify",
+    "body": {
+     "enabled": true,
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_birthdays_after_toggle",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/birthdays-today",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "today": "2026-12-23",
+   "note": "the toggle shows at once (the cache is dropped by the write)"
+  },
+  {
+   "name": "crm_add_reminder",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/reminders",
+    "body": {
+     "contact_id": 3,
+     "title": "Ask about the trip",
+     "initial_date": "2026-12-28",
+     "frequency_type": "one_time",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_reminders_30",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/reminders",
+    "query": {
+     "user_id": "alice",
+     "days": 30
+    }
+   },
+   "today": "2026-12-23",
+   "note": "next_expected_date within the horizon, sorted"
+  },
+  {
+   "name": "crm_reminders_3",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/reminders",
+    "query": {
+     "user_id": "alice",
+     "days": 3
+    }
+   },
+   "today": "2026-12-23"
+  },
+  {
+   "name": "crm_create_contact",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/crm/contacts",
+    "body": {
+     "first_name": "Fabio",
+     "last_name": "Blu",
+     "birthdate": "1988-02-29",
+     "email": "fabio@example.test",
+     "phone": "+39 345 000 0007",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_get_created",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts/7",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_update_contact",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/contacts/7",
+    "body": {
+     "nickname": "Fab",
+     "description": "Neighbour upstairs",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_update_contact_birthdate",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/crm/contacts/3",
+    "body": {
+     "birthdate": "1994-05-06",
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "crm_not_configured",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts",
+    "query": {
+     "user_id": "nobody"
+    }
+   },
+   "note": "no connector for that person: 503"
+  },
+  {
+   "name": "cal_calendars_alice",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/calendars",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "note": "own agenda first; `writable` null = unknown (callers treat it as writable)"
+  },
+  {
+   "name": "cal_events_range",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events",
+    "query": {
+     "user_id": "alice",
+     "start": "2026-12-21T00:00",
+     "end": "2026-12-31T00:00",
+     "calendar_owner": "alice"
+    }
+   },
+   "note": "one agenda, sorted by start; a calendar that fails is reported in calendar_errors, the rest is served"
+  },
+  {
+   "name": "cal_events_both_agendas",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events",
+    "query": {
+     "user_id": "alice",
+     "start": "2026-12-21",
+     "end": "2026-12-26"
+    }
+   },
+   "note": "every readable agenda in ONE list, each event carries its owner, `users` lists the agendas"
+  },
+  {
+   "name": "cal_events_one_calendar",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events",
+    "query": {
+     "user_id": "alice",
+     "start": "2026-12-01",
+     "end": "2027-01-01",
+     "calendar": "Personal"
+    }
+   }
+  },
+  {
+   "name": "cal_events_offset_bounds",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events",
+    "query": {
+     "user_id": "alice",
+     "start": "2026-12-21T08:30:00+00:00",
+     "end": "2026-12-21T09:30:00Z",
+     "calendar": "Personal"
+    }
+   },
+   "note": "an explicit offset is kept (08:30Z = 09:30 local: the 09:00 event is inside)"
+  },
+  {
+   "name": "cal_events_naive_bounds_container_zone",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events",
+    "query": {
+     "user_id": "alice",
+     "start": "2026-12-21T09:30",
+     "end": "2026-12-21T09:45",
+     "calendar": "Personal"
+    }
+   },
+   "note": "a naive bound is read in the container zone (pinned to +01:00 here)"
+  },
+  {
+   "name": "cal_get_event",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events/ev-1",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "cal_get_event_other_agenda",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events/ev-5",
+    "query": {
+     "user_id": "alice"
+    }
+   },
+   "note": "any readable agenda"
+  },
+  {
+   "name": "cal_get_event_missing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "GET",
+    "path": "/v1/calendar/events/nope",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "cal_create_timed",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "Lunch with Bruno",
+     "start": "2026-12-28T12:30",
+     "location": "Via Esempio 1",
+     "calendar": "Personal",
+     "user_id": "alice"
+    }
+   },
+   "note": "end defaults to start + 1 hour; naive start is read in the container zone"
+  },
+  {
+   "name": "cal_create_all_day",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "Trip",
+     "start": "2026-12-29",
+     "all_day": true,
+     "calendar": "Personal",
+     "user_id": "alice"
+    }
+   },
+   "note": "all-day end is exclusive: start + 1 day"
+  },
+  {
+   "name": "cal_create_with_uid",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "Fixed uid",
+     "start": "2026-12-30T10:00",
+     "end": "2026-12-30T11:00",
+     "uid": "fixed-uid-1",
+     "calendar": "Personal",
+     "user_id": "alice",
+     "alarm_minutes": 15,
+     "transparent": true,
+     "rrule": "FREQ=YEARLY"
+    }
+   }
+  },
+  {
+   "name": "cal_create_uid_exists",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "Again",
+     "start": "2026-12-30T10:00",
+     "uid": "fixed-uid-1",
+     "calendar": "Personal",
+     "user_id": "alice"
+    }
+   },
+   "note": "never overwritten: 409 calendar.uid_exists"
+  },
+  {
+   "name": "cal_create_read_only",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "x",
+     "start": "2026-12-30T10:00",
+     "calendar": "Birthdays",
+     "user_id": "alice"
+    }
+   },
+   "note": "409 calendar.read_only"
+  },
+  {
+   "name": "cal_create_other_failure",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "x",
+     "start": "2026-12-30T10:00",
+     "calendar": "Household",
+     "user_id": "alice",
+     "calendar_owner": "family"
+    }
+   },
+   "note": "anything else: 502 calendar.write_failed",
+   "fail_write": true
+  },
+  {
+   "name": "cal_create_unknown_calendar",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "POST",
+    "path": "/v1/calendar/events",
+    "body": {
+     "summary": "x",
+     "start": "2026-12-30T10:00",
+     "calendar": "Nope",
+     "user_id": "alice"
+    }
+   },
+   "note": "404 calendar.not_found"
+  },
+  {
+   "name": "cal_patch_event",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/calendar/events/ev-1",
+    "body": {
+     "summary": "Dentist (moved)",
+     "start": "2026-12-22T09:00",
+     "end": "2026-12-22T10:00",
+     "location": "",
+     "user_id": "alice"
+    }
+   },
+   "note": "an empty string removes the field"
+  },
+  {
+   "name": "cal_patch_to_all_day",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/calendar/events/ev-3",
+    "body": {
+     "all_day": true,
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "cal_patch_read_only",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/v1/calendar/events/ev-4",
+    "body": {
+     "summary": "x",
+     "user_id": "alice"
+    }
+   },
+   "note": "409 calendar.read_only"
+  },
+  {
+   "name": "cal_delete_event",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/calendar/events/ev-2",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  },
+  {
+   "name": "cal_delete_missing",
+   "actor": {
+    "user": "alice",
+    "space": false
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/v1/calendar/events/ev-2",
+    "query": {
+     "user_id": "alice"
+    }
+   }
+  }
+ ]
+}

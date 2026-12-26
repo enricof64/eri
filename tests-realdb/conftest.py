@@ -81,6 +81,11 @@ class _Server:
         return make_dsn(self.admin_dsn, dbname=name)
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "finance_realdb: ERI Finance (integrations/wealthfolio/server) on a real Postgres, "
+                                       "see finance_harness.py; select with -m finance_realdb")
+
+
 @pytest.fixture(scope="session")
 def pg_server():
     if not HAVE_PSYCOPG2:

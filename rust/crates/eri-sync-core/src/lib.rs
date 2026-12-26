@@ -13,15 +13,17 @@
 //! trees (local, remote, base) and conflict COPIES instead of any silent loss.
 
 pub mod engine;
+pub mod ignore;
 pub mod names;
 pub mod plan;
+pub mod rooted;
 pub mod sim;
 pub mod state;
 pub mod transport;
 pub mod types;
 
 pub use engine::{Engine, EngineCfg, Env, RoundReport};
-pub use plan::{Op, Plan, PlanCfg};
+pub use plan::{Direction, Op, Plan, PlanCfg};
 pub use state::{Delta, State, StateStore};
 pub use transport::{LocalFs, PutBase, TErr, Transport};
 pub use types::{BaseEntry, Hash, LocalEntry, RItem, Rid};

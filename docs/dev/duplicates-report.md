@@ -7,7 +7,7 @@ How it was measured (tools run outside the repo, nothing added to it):
 - dead Python: `vulture` (confidence 60) plus `pyflakes`, then every name re-checked with
   `git grep -w` over the whole tree (code, tests, compose, YAML, docs, strings): a name was removed
   only when it appeared exactly once (its own definition);
-- dead Kotlin/Swift/TypeScript: same word-count method over `apps/` and `eri-pi/` (no compiler-based
+- dead Kotlin/Swift/TypeScript: same word-count method over `apps/` and `apps/eri-cli/` (no compiler-based
   tool is installed on the server), then a compile check.
 
 Result: 57 clones, 0.45 % of 3664 files. The repo is not copy-pasted at large; the duplication that
@@ -160,7 +160,7 @@ Python:
   `Iterable` import it left unused)
 - `scripts/env-audit.py`: `families_table`
 
-TypeScript (`eri-pi/core`): `estimateTextTokens`, `hasPermissionsFile` (and the `existsSync` import).
+TypeScript (`apps/eri-cli/core`): `estimateTextTokens`, `hasPermissionsFile` (and the `existsSync` import).
 
 Kotlin (KMP common code): `SearchLoader`, `SectionFrame`, `EmptyText`, `ChatCacheKeys`, `NoSafetySource`,
 `inlineMarkdown`, `BoardRank.neighbourAt`.

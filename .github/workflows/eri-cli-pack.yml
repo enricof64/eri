@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # eri CLI PACK: build the installable tarball and a SIGNED latest.json for `eri update`.
 # `eri update` refuses any release not signed by the key pinned in cli/src/update.ts, and
-# `eri-pi/scripts/pack.mjs` refuses to build without the private key, so the key comes from
+# `apps/eri-cli/scripts/pack.mjs` refuses to build without the private key, so the key comes from
 # the `release` environment secret ERI_UPDATE_SIGNING_KEY (PEM). Same gate as the other
 # release jobs (reviewer approval; manual runs from main). The files are uploaded as a
 # workflow artifact: putting them on the server (<server>/app/eri/) stays a manual step.
@@ -28,7 +28,7 @@ jobs:
     environment: release
     defaults:
       run:
-        working-directory: eri-pi
+        working-directory: apps/eri-cli
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

@@ -34,7 +34,7 @@ class PhoneContactsFixesTest {
     private fun wa(id: Long, mime: String, number: String) = RawRow(id, mime, mapOf("data1" to "$number@s.whatsapp.net", "data3" to "Message +$number"), "com.whatsapp") // privacy-guard: allow (invented id)
 
     private fun view(rows: List<RawRow>, clone: Boolean = false) =
-        ContactViews.from(1, null, "Enrico", rows, emptyList(), cloneAvailable = clone)
+        ContactViews.from(1, null, "Alex", rows, emptyList(), cloneAvailable = clone)
 
     // --- favourites: the number that gets called ---
 

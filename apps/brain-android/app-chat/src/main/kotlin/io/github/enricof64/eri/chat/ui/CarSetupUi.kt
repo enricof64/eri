@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -91,7 +92,7 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        Text(stringResource(R.string.car_setup_intro), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
+        Text(stringResource(R.string.car_setup_intro, assistantLabel()), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
         // SPEC §183: will Android Auto list the app (installed by Google Play?)
         CarInstallCard()
         val allOk = missing.isEmpty() && mic
@@ -104,17 +105,17 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
         } else {
             Text(stringResource(Res.string.car_setup_all_ok), style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1)
         }
-        CarPermissionRow(stringResource(Res.string.car_setup_mic), stringResource(Res.string.car_setup_mic_why), mic) {
+        CarPermissionRow(stringResource(Res.string.car_setup_mic), stringResource(Res.string.car_setup_mic_why, assistantLabel()), mic) {
             ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
         }
         CarPhoneTools.PERMISSIONS.forEach { p ->
             val (title, why) = texts(p)
-            CarPermissionRow(stringResource(title), stringResource(why), p !in missing) {
+            CarPermissionRow(stringResource(title), stringResource(why, assistantLabel()), p !in missing) {
                 if (p == DevicePermission.NOTIFICATIONS) CarSetup.openNotificationAccess(context) else request(listOf(p), withMic = false)
             }
         }
         CarPlacesCard()
-        Text(stringResource(Res.string.car_setup_limits), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+        Text(stringResource(Res.string.car_setup_limits, assistantLabel()), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
     }
 }
 
@@ -156,7 +157,7 @@ private fun CarInstallCard() {
         Column(Modifier.padding(Space.md)) {
             Text(stringResource(Res.string.car_install_title), style = MaterialTheme.typography.titleSmall)
             val text = if (info.status == CarInstallSource.Status.PLAY) {
-                stringResource(Res.string.car_install_play)
+                stringResource(Res.string.car_install_play, assistantLabel())
             } else {
                 stringResource(Res.string.car_install_not_play, info.origin ?: stringResource(Res.string.car_install_unknown))
             }

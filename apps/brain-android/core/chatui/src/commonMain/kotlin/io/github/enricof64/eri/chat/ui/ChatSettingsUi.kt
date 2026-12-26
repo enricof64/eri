@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
+import io.github.enricof64.eri.shared.model.AssistantNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -172,6 +174,7 @@ private fun ChatSettingsSubpage(
     modifier: Modifier = Modifier,
 ) {
     SettingsSubpage(stringResource(Res.string.settings_chat), onBack, modifier) {
+        AssistantNameSection(state, vm)
         val prefs = state.prefs
         if (prefs == null) {
             if (state.prefsError != null) {
@@ -205,7 +208,7 @@ private fun ChatSettingsSubpage(
         val deviceLanguage = androidx.compose.ui.text.intl.Locale.current.language
         androidx.compose.runtime.LaunchedEffect(prefs.contentLanguage) { if (prefs.contentLanguage == null) vm.seedContentLanguage(deviceLanguage) }
         DropdownSettingRow(
-            title = stringResource(Res.string.settings_content_language_title),
+            title = stringResource(Res.string.settings_content_language_title, assistantLabel()),
             selected = prefs.contentLanguage ?: ContentLanguage.of(deviceLanguage),
             options = listOf(
                 "it" to stringResource(Res.string.settings_content_language_it),
@@ -216,7 +219,7 @@ private fun ChatSettingsSubpage(
             modifier = Modifier.padding(bottom = Space.xs)
         )
         Text(
-            stringResource(Res.string.settings_content_language_body),
+            stringResource(Res.string.settings_content_language_body, assistantLabel()),
             style = MaterialTheme.typography.bodySmall,
             color = BrainTheme.colors.t2,
             modifier = Modifier.padding(bottom = Space.md)
@@ -279,6 +282,59 @@ private fun ChatSettingsSubpage(
             Text(state.prefsError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs))
         }
     }
+}
+
+/**
+ * «Assistant name»: what the person calls their assistant (`/v1/me`, `PUT /v1/me/assistant-name`). Shown only when the server
+ * speaks this contract; ERI stays the name of the app, this is only the voice that answers.
+ */
+@Composable
+private fun AssistantNameSection(state: io.github.enricof64.eri.chat.settings.ChatSettingsState, vm: ChatSettingsViewModel) {
+    val info = state.assistantName ?: return
+    AssistantNameField(info, state.assistantNameError, state.assistantNameSaving, onSave = vm::setAssistantName, onReset = { vm.setAssistantName(null) }, onEdit = vm::dismissAssistantNameError)
+}
+
+/** The field itself, stateless: Android's Settings and iOS's (ERI Chat) both draw it. [onEdit] = the person typed (clears a shown error). */
+@Composable
+fun AssistantNameField(
+    info: io.github.enricof64.eri.shared.model.AssistantNameInfo,
+    err: io.github.enricof64.eri.chat.settings.AssistantNameError?,
+    busy: Boolean,
+    onSave: (String) -> Unit,
+    onReset: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    var draft by remember(info.name) { mutableStateOf(info.name) }
+    Column(Modifier.fillMaxWidth().padding(bottom = Space.md)) {
+        Text(stringResource(Res.string.settings_assistant_name_title), style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.OutlinedTextField(
+            value = draft, onValueChange = { draft = it.take(AssistantNames.MAX_LEN + 8); if (err != null) onEdit() },
+            singleLine = true, enabled = !busy, isError = err != null, modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
+            supportingText = {
+                Text(
+                    err?.let { assistantNameErrorText(it) } ?: stringResource(Res.string.settings_assistant_name_body),
+                    color = if (err != null) MaterialTheme.colorScheme.error else BrainTheme.colors.t2,
+                )
+            },
+        )
+        Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = { onSave(draft) }, enabled = !busy && draft.trim() != info.name) {
+                Text(stringResource(Res.string.settings_assistant_name_save))
+            }
+            if (info.isOwn) androidx.compose.material3.TextButton(onClick = onReset, enabled = !busy) {
+                Text(stringResource(Res.string.settings_assistant_name_reset))
+            }
+        }
+    }
+}
+
+@Composable
+private fun assistantNameErrorText(e: io.github.enricof64.eri.chat.settings.AssistantNameError): String = when {
+    e.problem == AssistantNames.Problem.TOO_LONG -> stringResource(Res.string.settings_assistant_name_too_long, AssistantNames.MAX_LEN)
+    e.problem == AssistantNames.Problem.NO_LETTER || e.problem == AssistantNames.Problem.EMPTY -> stringResource(Res.string.settings_assistant_name_no_letter)
+    e.problem == AssistantNames.Problem.BAD_CHAR -> stringResource(Res.string.settings_assistant_name_bad_char)
+    e.serverCode != null -> stringResource(Res.string.settings_assistant_name_refused)
+    else -> e.message ?: stringResource(Res.string.settings_assistant_name_refused)
 }
 
 @Composable

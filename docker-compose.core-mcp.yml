@@ -59,7 +59,8 @@ services:
         condition: service_healthy
     environment:
       ERI_ROLES: mcp
-      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Dedicated least-privilege credential (docs/operate/mcp-tokens.md). Unset = the stack token, as before: that is the rollback.
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN_MCP_COMBINED:-${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}}
       MCP_ENDPOINTS: ${MCP_ENDPOINTS:-brain,coding}
       ERI_MODULES: ${ERI_MODULES:-}
       MCP_AUTH_MODE: ${MCP_AUTH_MODE:-bearer}

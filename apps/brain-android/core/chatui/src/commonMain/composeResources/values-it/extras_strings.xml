@@ -13,7 +13,7 @@
     <string name="feedback_title">Cosa non va in questa risposta?</string>
     <string name="feedback_note_label">Cosa non va? (facoltativo)</string>
     <string name="feedback_note_placeholder">Es.: il valore non è quello del documento</string>
-    <string name="feedback_intro">ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket.</string>
+    <string name="feedback_intro">%1$s rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket.</string>
     <string name="feedback_send">Invia</string>
     <string name="feedback_pending">Analisi in corso: può volerci un minuto. Chiudi e riapri più tardi per leggere la diagnosi.</string>
     <string name="feedback_failed">La diagnosi non è riuscita: invia di nuovo.</string>

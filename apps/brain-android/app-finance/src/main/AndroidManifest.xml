@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- offline / online: the offline banner (normal permission, no prompt) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- "Use the ERI Brain profile": the same-key share the other apps use to get the ERI sign-in without pasting it again -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+    </queries>
+
+    <!-- allowBackup=false and every domain excluded in data_extraction_rules: the app holds tokens (bound to this phone's Keystore
+         key) and a cache of balances; neither may reach a cloud backup or another phone. No analytics, no crash reporter. -->
+    <application
+        android:localeConfig="@xml/locales_config"
+        android:name=".FinanceApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Finance">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the provider sends the browser back to eri://oauth/callback/finance. One path per app, so
+                 two ERI apps never take each other's redirect. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/finance" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

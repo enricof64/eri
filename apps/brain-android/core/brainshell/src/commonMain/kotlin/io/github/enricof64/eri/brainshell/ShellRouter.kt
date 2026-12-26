@@ -35,6 +35,8 @@ data class ShellState(
     val invite: ProfileInvite? = null,
     /** The onboarding screen is shown although a profile exists (adding another one). */
     val addingProfile: Boolean = false,
+    /** [invite] came from a `brain://add-profile` link (not the QR scanner): the onboarding screen asks before connecting. */
+    val inviteFromLink: Boolean = false,
     /** A link carried an invalid invitation: the reason, shown once. */
     val linkProblem: String? = null,
     /** SPEC 681.10: a work ticket or project asked by a link or a notification; one-shot, the shell acts on it and calls [ShellRouter.workLinkHandled]. */
@@ -87,7 +89,7 @@ class ShellRouter {
                 is BrainRoute.WorkTicket -> cur.copy(workLink = WorkLink(route.spaceId, ticketId = route.ticketId, seq = ++workSeq))
                 is BrainRoute.WorkProject -> cur.copy(workLink = WorkLink(route.spaceId, projectId = route.projectId, seq = ++workSeq))
                 is BrainRoute.AddProfile -> when (val p = route.parse) {
-                    is InviteParse.Ok -> cur.copy(invite = p.invite, addingProfile = true, linkProblem = null)
+                    is InviteParse.Ok -> cur.copy(invite = p.invite, inviteFromLink = true, addingProfile = true, linkProblem = null)
                     is InviteParse.Invalid -> cur.copy(linkProblem = p.reason)
                 }
                 else -> cur.go(ShellTab.TODAY)   // Tasks (ERI Task), Caller, Work… are not in the iOS app: same rule as Android for an unknown link
@@ -117,9 +119,9 @@ class ShellRouter {
     fun startAddProfile() = _state.update { it.copy(addingProfile = true) }
 
     /** The onboarding screen finished or was left: the invitation is spent. */
-    fun addProfileFinished() = _state.update { it.copy(addingProfile = false, invite = null) }
+    fun addProfileFinished() = _state.update { it.copy(addingProfile = false, invite = null, inviteFromLink = false) }
 
-    fun inviteFromQr(invite: ProfileInvite) = _state.update { it.copy(invite = invite, addingProfile = true, linkProblem = null) }
+    fun inviteFromQr(invite: ProfileInvite) = _state.update { it.copy(invite = invite, inviteFromLink = false, addingProfile = true, linkProblem = null) }
 
     fun workLinkHandled() = _state.update { it.copy(workLink = null) }
 

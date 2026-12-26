@@ -1,9 +1,9 @@
 # QuERI: adding a command or a feature without touching the shared files
 
-QuERI (`eri-pi/`) has two registries (SPEC §791). Before them every new command edited `args.ts`, `run.ts`, `completion.ts`
+QuERI (`apps/eri-cli/`) has two registries (SPEC §791). Before them every new command edited `args.ts`, `run.ts`, `completion.ts`
 and `subhelp.ts`, and every new feature added a line to `core/src/index.ts`, so parallel PRs conflicted on the same lines.
 
-## A new `eri` command (CLI, `eri-pi/cli/src`)
+## A new `eri` command (CLI, `apps/eri-cli/cli/src`)
 
 One module that calls `registerCommand` (`registry.ts`) with:
 
@@ -23,7 +23,7 @@ Non-regression: `cli/test/surface-golden.test.ts` snapshots what the parser make
 (it + en), `eri --help` and `eri COMMAND --help`, and the three completion scripts. A new command changes those snapshots on
 purpose (`UPDATE_SNAPSHOTS=1`, review the diff); a refactor must not.
 
-## A new extension feature (`eri-pi/core/src`)
+## A new extension feature (`apps/eri-cli/core/src`)
 
 If it needs only `pi`, the language, the environment, the options and the agent directory, it is a module: a file that ends
 with `registerModule({ name, phase, order, install })` (`registry.ts`), plus one import line in `core/src/modules.ts`.

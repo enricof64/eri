@@ -33,8 +33,10 @@ for full-access sessions only):
 The proxy swaps the session token for the MCP bearer, which therefore never
 enters the sandbox. Streamable HTTP is relayed as is (POST/GET/DELETE, SSE
 streamed, `mcp-session-id` passed both ways). WHICH tool may run is decided
-by the runner's policy before Pi calls it (eri-pi/core/src/runner/gate.ts); the proxy holds the
-credential, it does not inspect JSON-RPC (residual risk: ADR 0005 §9).
+by the runner's policy before Pi calls it (apps/eri-cli/core/src/runner/gate.ts); the proxy holds the
+credential. With CODE_MCP_GUARD=audit|enforce it ALSO parses JSON-RPC: a read allowlist, a runner-signed grant
+for every other tool, per-session usage caps and a session-bound token (mcp_guard.py, docs/operate/mcp-guard.md).
+Off (the default) it relays as before (residual risk: ADR 0005 §9).
 
 Live activity (SPEC §90): every completion is followed as it passes (waiting
 for interactive turns, sent, loading/busy/prefill from llama-swap when
@@ -51,14 +53,14 @@ import logging
 import os
 import re
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import activity as act
-from . import tokens
+from . import coding_scope, mcp_guard, ratelimit, tokens
 from .config import read_secret
 
 log = logging.getLogger("code-runner.egress")
@@ -88,14 +90,27 @@ def cfg() -> Dict[str, Any]:
             "mcp": {"eri-brain": e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
                     "eri-coding": e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/")},
             "mcp_token": read_secret(e.get("CODE_MCP_TOKEN_FILE", "")),
+            "coding_scope": (e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower()
+                             if e.get("CODE_EGRESS_CODING_SCOPE", "off").strip().lower() in coding_scope.MODES else "off"),
+            "brain_needs_claim": e.get("CODE_EGRESS_BRAIN_REQUIRES_CLAIM", "") in ("1", "true", "yes"),
+            "mcp_guard": (e.get("CODE_MCP_GUARD", "off").strip().lower()
+                          if e.get("CODE_MCP_GUARD", "off").strip().lower() in mcp_guard.MODES else "off"),
+            "mcp_proof_key": read_secret(e.get("CODE_MCP_PROOF_KEY_FILE", "")) or e.get("CODE_MCP_PROOF_KEY", ""),
+            "mcp_read_tools": mcp_guard.DEFAULT_READ_TOOLS | frozenset(
+                t.strip() for t in e.get("CODE_MCP_READ_TOOLS", "").split(",") if t.strip()),
+            "mcp_max_calls": int(e.get("CODE_MCP_MAX_CALLS", "300")),
+            "mcp_max_bytes": int(e.get("CODE_MCP_MAX_BYTES", str(8 * 1024 * 1024))),
             "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/"),
             "max_body": max_body_mb * 1024 * 1024,
             "max_image_bytes": max_image_mb * 1024 * 1024,
-            "max_images": max_images}
+            "max_images": max_images,
+            "llm_calls_per_min": float(e.get("CODE_EGRESS_LLM_CALLS_PER_MIN", "120")),
+            "llm_tokens_per_min": float(e.get("CODE_EGRESS_LLM_TOKENS_PER_MIN", "6000000"))}
 
 
 TRANSPORT: Optional[httpx.AsyncBaseTransport] = None   # tests inject a MockTransport
 STATS: Dict[str, Any] = {"requests": 0, "denied": 0, "delayed_s": 0.0}
+GUARD = mcp_guard.State()      # MCP guard state (grants, bindings, usage); see mcp_guard.py
 
 
 def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -> str:
@@ -135,21 +150,74 @@ def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -
     return ""
 
 
-BLOCKED_BODY_KEYS = {"api_base", "base_url", "api_key", "api_version", "custom_llm_provider", "fallbacks",
-                     "mock_response", "extra_headers", "headers", "proxy", "user_config", "model_list",
-                     "caching", "cache", "num_retries", "context_window_fallback_dict", "timeout"}
-BLOCKED_BODY_PREFIXES = ("litellm", "aws_", "vertex_", "azure_", "ad_token")
+# What a sandbox may put in a chat-completions body: an ALLOWLIST (a key not listed here is dropped, so a backend
+# option added upstream later is not reachable by default). The session's own sampling profile is applied after
+# this filter and is signed in the token, so it is not limited by it.
+ALLOWED_BODY_KEYS = frozenset({
+    "model", "messages", "stream", "stream_options", "tools", "tool_choice", "parallel_tool_calls",
+    "max_tokens", "max_completion_tokens", "temperature", "top_p", "top_k", "min_p", "typical_p", "n", "stop", "seed",
+    "presence_penalty", "frequency_penalty", "repeat_penalty", "repeat_last_n", "logit_bias", "logprobs",
+    "top_logprobs", "response_format", "reasoning_effort", "chat_template_kwargs", "cache_prompt", "samplers",
+    "mirostat", "mirostat_tau", "mirostat_eta", "dry_multiplier", "dry_base", "dry_allowed_length",
+    "dry_penalty_last_n", "xtc_probability", "xtc_threshold", "user"})
 
 
-def strip_backend_keys(body: Dict[str, Any]) -> None:
-    """A sandboxed agent must not steer the backend's own routing/credentials."""
+def strip_backend_keys(body: Dict[str, Any]) -> int:
+    """Keep only the allowlisted keys; the number of keys dropped. A sandboxed agent must not steer the backend's
+    own routing or credentials."""
+    dropped = 0
     for k in list(body):
-        kl = str(k).lower()
-        if kl in BLOCKED_BODY_KEYS or kl.startswith(BLOCKED_BODY_PREFIXES):
+        if str(k) not in ALLOWED_BODY_KEYS:
             del body[k]
+            dropped += 1
+    return dropped
 
 
-app = FastAPI(title="code-egress")
+class BodyTooBig(Exception):
+    pass
+
+
+async def read_body(request: Request, cap: int) -> bytes:
+    """The request body, refused BEFORE it is read when Content-Length is over `cap`, and cut off while reading
+    when a chunked or lying client goes over it."""
+    declared = request.headers.get("content-length", "")
+    if declared:
+        try:
+            if int(declared) > cap:
+                raise BodyTooBig()
+        except ValueError:
+            raise BodyTooBig() from None
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > cap:
+            raise BodyTooBig()
+    return bytes(buf)
+
+
+_LIMITS: Dict[str, Any] = {"key": None, "obj": None}
+
+
+def llm_limits(conf: Dict[str, Any]) -> ratelimit.SessionLimits:
+    key = (conf["llm_calls_per_min"], conf["llm_tokens_per_min"])
+    if _LIMITS["key"] != key:
+        _LIMITS.update(key=key, obj=ratelimit.SessionLimits(*key))
+    return _LIMITS["obj"]
+
+
+def estimated_tokens(body: Dict[str, Any]) -> int:
+    """A cheap upper-ish estimate of what a request costs the GPU: the prompt (chars / 3) plus the completion asked."""
+    out = 0
+    for k in ("max_completion_tokens", "max_tokens"):
+        v = body.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            out = min(v, 1_000_000)
+            break
+    return act.prompt_chars(body) // 3 + out
+
+
+# no interactive docs or schema: they answer without a token and tell a sandbox what the proxy offers
+app = FastAPI(title="code-egress", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def _err(status: int, code: str, msg: str) -> JSONResponse:
@@ -194,29 +262,65 @@ UPSTREAM_MODELS_TTL_S = 60.0
 _UPSTREAM_MODELS: Dict[str, Any] = {"at": 0.0, "ids": None}
 
 
+def _key_info_models(body: Any) -> List[str]:
+    """The model names of a `/key/info` answer (`info.models`, or `models`); [] when absent or malformed.
+    An empty list means «no restriction» on the router, which tells us nothing: callers treat it as unknown."""
+    if not isinstance(body, dict):
+        return []
+    info = body.get("info")
+    raw = info.get("models") if isinstance(info, dict) else None
+    if raw is None:
+        raw = body.get("models")
+    if not isinstance(raw, list):
+        return []
+    return [x for x in raw if isinstance(x, str) and x]
+
+
 @app.get("/upstream-models")
 async def upstream_models(request: Request):
-    """The models the LiteLLM key of this proxy may call (`GET {upstream}/models` with that key: LiteLLM
-    lists only the models the key allows). The runner asks it, so ERI Code's model catalog can be compared
-    with the key (a model offered but not allowed answers a bare 403 `key_model_access_denied` otherwise).
-    Ids only, never the key. Any valid session token is the credential (the runner mints one)."""
+    """The models the router key of this proxy may call. `GET {upstream}/models` with that key lists only the
+    models registered in the config, NOT the ones registered at runtime (API models, provider bundles such as
+    `<bundle>/vendor/model`) and does not filter by key, so the key's own allow-list (`GET /key/info`, the
+    effective `models` of the calling key) is asked too and the two are merged. `/key/info` missing, 404, empty
+    or malformed → `/v1/models` alone (the old behaviour). The runner asks it, so ERI Code's model catalog can
+    be compared with the key (a model offered but not allowed answers a bare 403 `key_model_access_denied`
+    otherwise). Ids only, never the key. Any valid session token is the credential (the runner mints one)."""
     conf = cfg()
     if tokens.verify(conf["egress_key"], _token_of(request)) is None:
         return _err(401, "egress.token", "invalid or expired session token")
     now = time.monotonic()
     if _UPSTREAM_MODELS["ids"] is not None and now - _UPSTREAM_MODELS["at"] < UPSTREAM_MODELS_TTL_S:
         return {"models": _UPSTREAM_MODELS["ids"], "cached": True}
+    hdr = {"Authorization": f"Bearer {conf['key']}"}
+    up = conf["upstream"]
+    root = up[:-3] if up.endswith("/v1") else up
+    listed: set = set()
+    err = ""
     try:
         async with httpx.AsyncClient(transport=TRANSPORT, timeout=10) as c:
-            r = await c.get(f"{conf['upstream']}/models", headers={"Authorization": f"Bearer {conf['key']}"})
+            r = await c.get(f"{up}/models", headers=hdr)
+            try:
+                k = await c.get(f"{root}/key/info", headers=hdr)
+            except httpx.HTTPError:
+                k = None
     except httpx.HTTPError as e:
         return _err(502, "egress.upstream", type(e).__name__)
     if r.status_code != 200:
-        return _err(502, "egress.upstream", f"upstream answered {r.status_code}")
-    try:
-        ids = sorted({str(m.get("id")) for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")})
-    except ValueError:
-        return _err(502, "egress.upstream", "upstream sent no JSON")
+        err = f"upstream answered {r.status_code}"
+    else:
+        try:
+            listed = {str(m.get("id")) for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")}
+        except (ValueError, AttributeError):
+            err = "upstream sent no JSON"
+    keyed: set = set()
+    if k is not None and k.status_code == 200:
+        try:
+            keyed = set(_key_info_models(k.json()))
+        except ValueError:
+            keyed = set()
+    ids = sorted(listed | keyed)
+    if err and not keyed:
+        return _err(502, "egress.upstream", err)
     _UPSTREAM_MODELS.update(at=now, ids=ids)
     return {"models": ids, "cached": False}
 
@@ -337,6 +441,67 @@ MCP_FWD_HEADERS = ("content-type", "accept", "mcp-session-id", "mcp-protocol-ver
                    "last-event-id")
 
 
+def _mcp_trip(conf: Dict[str, Any], sid: str, server: str, use: Dict[str, Any]) -> bool:
+    """The per-session volume cap: True (and one alert line) once the session went over it."""
+    over = (conf["mcp_max_calls"] > 0 and use["calls"] > conf["mcp_max_calls"]) or \
+           (conf["mcp_max_bytes"] > 0 and use["bytes_out"] > conf["mcp_max_bytes"])
+    if over and not use["tripped"]:
+        use["tripped"] = True
+        STATS["mcp_trips"] = STATS.get("mcp_trips", 0) + 1
+        log.error("mcp-guard ALERT volume cap reached sid=%s server=%s calls=%d bytes_out=%d",
+                  mcp_guard.safe_name(sid), mcp_guard.safe_name(server), use["calls"], use["bytes_out"])
+    return bool(use["tripped"])
+
+
+def _mcp_guard_check(conf: Dict[str, Any], claims: Dict[str, Any], sid: str, server: str, request: Request,
+                     raw: bytes, use: Dict[str, Any]) -> str:
+    """"" = pass, else why the guard refuses (counts and logs tool name and sizes only, never content)."""
+    peer = request.client.host if request.client else ""
+    why = GUARD.check_peer(sid, peer, bool(claims.get("bind")))
+    if why:
+        return why
+    if request.method != "POST":
+        return ""                       # the SSE stream and the session close carry no tool call
+    use["bytes_in"] += len(raw)
+    msgs, problem = mcp_guard.parse(raw)
+    if problem:
+        return f"request refused: {problem}"
+    calls = [m for m in msgs if m["method"] == "tools/call"]
+    for m in calls:
+        use["calls"] += 1
+        t = mcp_guard.safe_name(m["tool"])
+        use["tools"][t] = use["tools"].get(t, 0) + 1
+        log.info("mcp-guard call sid=%s server=%s tool=%s req_bytes=%d", mcp_guard.safe_name(sid),
+                 mcp_guard.safe_name(server), t, len(raw))
+    if calls and _mcp_trip(conf, sid, server, use):
+        return "session volume cap reached"
+    verdict, reason = mcp_guard.judge(msgs, sid, server, conf["mcp_read_tools"], GUARD)
+    return reason if verdict == "deny" else ""
+
+
+@app.post("/internal/mcp-ctl")
+async def mcp_ctl(request: Request):
+    """Runner -> proxy control, signed with the proof key (the sandbox does not have it): a one-time grant for an
+    approved tool call, the peer a session token is bound to, the end of a session (token revoked)."""
+    conf = cfg()
+    raw = await request.body()
+    if len(raw) > 4096 or not conf["mcp_proof_key"]:
+        return _err(403, "egress.ctl", "refused")
+    doc = mcp_guard.open_signed(conf["mcp_proof_key"], raw, request.headers.get("x-eri-sig", ""))
+    if doc is None:
+        return _err(403, "egress.ctl", "refused")
+    op = doc.get("op")
+    if op == "grant":
+        return {"ok": GUARD.add_grant(doc)}
+    if op == "revoke":
+        GUARD.revoke(doc["sid"])
+        return {"ok": True}
+    if op == "bind":
+        GUARD.bound[doc["sid"]] = str(doc.get("peer") or "")
+        return {"ok": bool(doc.get("peer"))}
+    return _err(400, "egress.ctl", "unknown op")
+
+
 @app.api_route("/mcp/{server}", methods=["GET", "POST", "DELETE"])
 @app.api_route("/mcp/{server}/{path:path}", methods=["GET", "POST", "DELETE"])
 async def mcp_proxy(server: str, request: Request, path: str = ""):
@@ -350,6 +515,9 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     if not claims.get("mcp"):
         STATS["denied"] += 1
         return _err(403, "egress.mcp", "this session may not use the MCP servers")
+    if server == "eri-brain" and conf["brain_needs_claim"] and not claims.get("brain"):
+        STATS["denied"] += 1
+        return _err(403, "egress.mcp_brain", "this session may not use the Brain MCP")
     base = conf["mcp"].get(server) or ""
     if not base or not conf["mcp_token"]:
         STATS["denied"] += 1
@@ -357,9 +525,33 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     if path and (not REG_PATH.match(path) or ".." in path.split("/") or "//" in path):
         STATS["denied"] += 1
         return _err(403, "egress.path", "MCP path not allowed")
-    raw = await request.body()
-    if len(raw) > MCP_PROXY_MAX_BODY:
+    try:
+        raw = await read_body(request, MCP_PROXY_MAX_BODY)
+    except BodyTooBig:
         return _err(413, "egress.too_big", "request too large")
+    guard = conf["mcp_guard"]
+    sid = str(claims.get("sid") or "")
+    use = None
+    if guard != "off":
+        use = GUARD.use(sid)
+        denied = _mcp_guard_check(conf, claims, sid, server, request, raw, use)
+        if denied:
+            use["denied"] += 1
+            STATS["denied"] += 1
+            log.warning("mcp-guard %s sid=%s server=%s %s %s", "DENY" if guard == "enforce" else "WOULD-DENY",
+                        mcp_guard.safe_name(sid), mcp_guard.safe_name(server), request.method, denied)
+            if guard == "enforce":
+                return _err(403, "egress.mcp_guard", denied)
+    if server == "eri-coding" and conf["coding_scope"] != "off" and request.method == "POST":
+        newraw, why = coding_scope.check(raw, coding_scope.scope_of(claims))
+        if why:
+            log.warning("coding-scope %s sid=%s %s", "DENY" if conf["coding_scope"] == "enforce" else "WOULD-DENY",
+                        re.sub(r"[^A-Za-z0-9_.\-]", "?", str(claims.get("sid") or ""))[:64], why)
+            if conf["coding_scope"] == "enforce":
+                STATS["denied"] += 1
+                return _err(403, "egress.mcp_scope", why)
+        elif newraw is not None and conf["coding_scope"] == "enforce":
+            raw = newraw
     url = f"{base}/{path}" if path else base
     if request.url.query:
         url += "?" + request.url.query
@@ -377,6 +569,9 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
     async def relay():
         try:
             async for chunk in upstream.aiter_bytes():
+                if use is not None:
+                    use["bytes_out"] += len(chunk)
+                    _mcp_trip(conf, sid, server, use)
                 yield chunk
         finally:
             await upstream.aclose()
@@ -405,8 +600,9 @@ async def proxy(path: str, request: Request):
         return {"object": "list", "data": [{"id": m, "object": "model"} for m in models]}
     if request.method != "POST":
         return _err(405, "egress.method", "POST only")
-    raw = await request.body()
-    if len(raw) > conf["max_body"]:
+    try:
+        raw = await read_body(request, conf["max_body"])
+    except BodyTooBig:
         return _err(413, "egress.too_big", "request too large")
     try:
         body = json.loads(raw)
@@ -422,6 +618,13 @@ async def proxy(path: str, request: Request):
     if body.get("model") not in models:
         STATS["denied"] += 1
         return _err(403, "egress.model", "model not allowed for this session")
+    wait_s, which = llm_limits(conf).check(str(claims["sid"]), estimated_tokens(body))
+    if wait_s:
+        STATS["denied"] += 1
+        STATS["rate_limited"] = STATS.get("rate_limited", 0) + 1
+        r = _err(429, "egress.rate_limited", f"this session is over its {which} budget: retry in {int(wait_s) + 1} s")
+        r.headers["Retry-After"] = str(int(wait_s) + 1)
+        return r
     asked = str(body["model"])         # the session's id: what activity and usage name
     route = (claims.get("routes") or {}).get(asked)
     if isinstance(route, dict) and isinstance(route.get("sampling"), dict):
@@ -435,8 +638,7 @@ async def proxy(path: str, request: Request):
         if isinstance(route.get("kw"), dict) and route["kw"]:
             body["chat_template_kwargs"] = dict(route["kw"])
     body["user"] = f"eri-code:{claims['sid']}"
-    meta = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
-    body["metadata"] = {**meta, "source": "eri-code", "code_session": claims["sid"]}
+    body["metadata"] = {"source": "eri-code", "code_session": claims["sid"]}     # the sandbox's own metadata is dropped
     headers = {"Authorization": f"Bearer {conf['key']}", "Content-Type": "application/json"}
     client = httpx.AsyncClient(transport=TRANSPORT, timeout=httpx.Timeout(conf["timeout"], connect=10))
     tr = act.tracker(claims["sid"])

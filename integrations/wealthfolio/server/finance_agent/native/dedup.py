@@ -266,19 +266,10 @@ class _State:
         self.used: set = set()           # raw_ids consumed by this batch (a record matches at most once)
 
 
-def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[Decisions] = None,
-         coverage: Optional[Coverage] = None, fuzzy_days: int = FUZZY_DAYS) -> Plan:
-    """Decide, for every incoming row, whether it is known, joins a record, is new or needs a question.
-
-    `records` must hold every stored record of the accounts involved that could match (at least the batch's date range
-    widened by `PENDING_WINDOW_DAYS`) and ALL records sharing a fingerprint with a row, otherwise occurrences collide.
-    The result does not depend on the order of `rows` except among identical rows, which are interchangeable."""
-    decisions = decisions or {}
-    covered = coverage or _never
-    st = _State(records)
+def _prepare(rows: Sequence[Row]) -> Tuple[List[int], Dict[int, dict]]:
+    """The processing order and, per row: cents, fingerprint, and the id (the provider's, or a derived one that ranks identical
+    rows of the batch). Shared by `plan` and `incoming_keys`, so the key a decision is stored under is the one the plan looks up."""
     order = sorted(range(len(rows)), key=lambda i: (rows[i].account_ref, rows[i].booked_at, to_cents(rows[i].amount), i))
-
-    # prepare: cents, fp, derived ids (rank among identical rows of the batch)
     prep: Dict[int, dict] = {}
     rank: Dict[Tuple[str, str, str], int] = {}
     for i in order:
@@ -292,6 +283,26 @@ def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[
             txn, kind = derived_id(fp, rank.get(k, 0)), "derived"
             rank[k] = rank.get(k, 0) + 1
         prep[i] = {"cents": cents, "fp": fp, "txn": txn, "kind": kind, "desc": norm_desc(r.description)}
+    return order, prep
+
+
+def incoming_keys(rows: Sequence[Row]) -> List[str]:
+    """The `incoming_key` (`provider|id`) of every row, as a decision about it is stored."""
+    _order, prep = _prepare(rows)
+    return [f"{rows[i].provider}|{prep[i]['txn']}" for i in sorted(prep)]
+
+
+def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[Decisions] = None,
+         coverage: Optional[Coverage] = None, fuzzy_days: int = FUZZY_DAYS) -> Plan:
+    """Decide, for every incoming row, whether it is known, joins a record, is new or needs a question.
+
+    `records` must hold every stored record of the accounts involved that could match (at least the batch's date range
+    widened by `PENDING_WINDOW_DAYS`) and ALL records sharing a fingerprint with a row, otherwise occurrences collide.
+    The result does not depend on the order of `rows` except among identical rows, which are interchangeable."""
+    decisions = decisions or {}
+    covered = coverage or _never
+    st = _State(records)
+    order, prep = _prepare(rows)
 
     out: Dict[int, Item] = {}
     free: List[int] = []                     # rows still undecided

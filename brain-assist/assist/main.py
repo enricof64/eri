@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, attachments, http, llm, orchestrator, prompt, ratelimit, secure_defaults, vision
+from . import __version__, attachments, bodylimit, http, llm, orchestrator, prompt, ratelimit, secure_defaults, vision
 from .auth import Principal, require_principal
 from .errors import ApiError, body
 from .gateway import router as app_router
@@ -61,11 +61,13 @@ from .onboarding.import_routes import router as onboarding_export_router
 from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
+from .artifact_share import router as artifact_share_router
 from .maptiles import router as maptiles_router
 from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
+from .notes_share import router as notes_share_router
 from .wiki import router as wiki_router
 from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
@@ -75,7 +77,13 @@ from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
+from .approval_policy_settings import router as approval_policy_router
+from .filing.routes import router as filing_router
+from .filing.cards_routes import router as filing_cards_router
+from .filing.session_routes import router as filing_session_router
+from .filing import custodian as _filing_custodian, adapters as _filing_adapters
 from .safety_settings import router as safety_router
+from .search_gateway_admin import router as search_gateway_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
 from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
@@ -86,6 +94,7 @@ from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules,
 from . import app_settings, call_lookup, chat_prefs, features
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
+from .people_proactive.routes import router as people_proactive_router
 from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
 from .mailclient.routes import router as mail_client_router
@@ -184,6 +193,8 @@ async def _lifespan(_app):
     try:
         from . import mail_card
         mail_card.recover()               # SPEC §263: a send inside its window fails closed
+        from . import mail_outbox
+        mail_outbox.start_scheduler()     # ERI Mail M5: send later, retry and `unknown` resolution (a no-op until a card exists)
     except Exception:  # noqa: BLE001 — a card store problem must not stop the server
         logging.getLogger("brain-assist").exception("mail cards: recover failed")
     undo_log.start_worker()               # SPEC §235: retention of the undo log (flag UNDO_LOG)
@@ -236,6 +247,8 @@ async def _lifespan(_app):
     agent_studio.startup_reconcile()      # B1/B2: links of the agents/servers made before the Studio
     from . import work_folders
     work_folders.start()                  # SPEC §98: one-time reconciliation of the work folders
+    from .mailclient import resume as _mail_resume
+    _mail_resume.start()                  # ERI Mail: a backfill that was running when the process died is taken again
     # ERI Code (SPEC §25): follow again the sessions that were running
     try:
         n = code_mod.service.recover()
@@ -289,6 +302,8 @@ async def _lifespan(_app):
             await schedules.stop()
             await code_mod.scheduled.stop()
             await work_folders.stop()
+            from .mailclient import resume as _mail_resume
+            await _mail_resume.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
             # the history store's queued writes, after every worker that could still write one (at least 2 s even
@@ -304,10 +319,13 @@ async def _lifespan(_app):
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **secure_defaults.docs_kwargs())
 app.add_middleware(secure_defaults.SecurityHeaders)
+app.add_middleware(bodylimit.AudioBodyLimit)  # audio uploads: refused by size before the form is spooled
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
 app.add_middleware(booking_public.HostGuard)  # SPEC 952: on the public booking host ONLY /b/ exists; /b/ exists nowhere else
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
+from .files_session import router as _files_session_router  # noqa: E402
+app.include_router(_files_session_router)  # short-lived ERI Files token for the apps
 for _finance_router in _FINANCE_ROUTERS:  # source (SPEC §937), writes (§919, BEFORE the view's catch-all GET), portfolio switch (§942.11), view (§900)
     app.include_router(_finance_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
@@ -330,6 +348,7 @@ app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola le
 app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
 app.include_router(notify.router)       # P9: notification channel preferences
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
+app.include_router(people_proactive_router)   # roadmap C3: proposals about people (settings, dismiss, snooze)
 app.include_router(discovery_router)      # Level 2 of the setup chat: the discovery file (SPEC §838.8)
 app.include_router(secret_card_router)   # the secure setup card (flag SECRET_CARD)
 app.include_router(share_card_router)    # SPEC §863: the share-link card's previews and file selection
@@ -364,6 +383,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
 app.include_router(_voice.test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
 app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
+app.include_router(_voice.me_voice_router)  # docs/dev/voice-profile.md: /v1/me/voice-profile (+ wake word) and /v1/me/wake-word
 app.include_router(_voice.profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consent to location sharing
@@ -379,6 +399,7 @@ app.include_router(desktops.router)       # ERI Desktop as a device: list/revoke
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
+app.include_router(notes_share_router)    # sharing one note on the files provider (SPEC 1001 N3); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
 app.include_router(wiki_router)           # the native wiki, proxied to eri-brain-api (SPEC §806)
 app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
@@ -398,6 +419,15 @@ app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(project_memory_router)  # memory of a shared work project, through the space scope
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(_voice.live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
+app.include_router(approval_policy_router)   # the approval policy of ERI Code (before `/v1/app/settings/{…}`)
+app.include_router(filing_cards_router)
+app.include_router(filing_session_router)
+if _filing_custodian.enabled():            # the Files custodian's tools (SPEC §999.9b): FILING_CUSTODIAN, off by default
+    _filing_custodian.register_tools()
+if _filing_adapters.chat_enabled():            # «keep this chat file in ERI Files» (SPEC §999.3 chat_export): FILING_CHAT_EXPORT, off by default
+    _filing_adapters.register_tools()
+app.include_router(filing_router)            # the filing assistant: settings + space policy (SPEC §999), FILING_MODE off by default; BEFORE `/v1/app/settings/{…}`
+app.include_router(search_gateway_router)   # ERI Search settings (administrator, off unless configured)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
@@ -409,6 +439,7 @@ app.include_router(agent_hooks_router)  # an agent's triggers: webhook, event, m
 app.include_router(agent_webhook_router)  # POST /v1/hooks/agent/{id}: HMAC-signed, LAN/VPN only, NOT in the edge allowlist (SPEC §426)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)
+app.include_router(artifact_share_router)  # share an artifact with a link (docs/dev/share-sources.md)
 app.include_router(maptiles_router)     # map tiles proxy for map artifacts (SPEC §102)
 app.include_router(map_basemap_router)  # basemap of the dashboard Map tab: self-hosted or external provider (SPEC §825)
 app.include_router(timers.router)       # in-chat timers (SPEC §33)
@@ -522,9 +553,10 @@ async def me(p: Principal = Depends(require_principal)):
     # (SPEC §53): a space principal carries the space's scope and name, so the
     # person's name comes from the registry and the space goes in `space`.
     from . import brain, spaces
-    from .config import assistant_name
+    from .config import assistant_name, assistant_name_source
 
     who = spaces.person(p)
+    await brain.registry()          # (cached) so the person's own assistant name is known
     persona = await prompt.persona_text(p)
     display_name = p.display_name
     if getattr(p, "space", None) is not None:
@@ -540,8 +572,45 @@ async def me(p: Principal = Depends(require_principal)):
     # Name the client apps show for the assistant (SPEC 1.2): an instance
     # setting (ASSISTANT_NAME, or Sistema → Istanza), never a name baked into
     # a client.
-    out["assistant_name"] = assistant_name()
+    # Resolved for the caller: their own name, else the instance's, else ERI (`assistant_name_source` says which).
+    out["assistant_name"] = assistant_name(who)
+    out["assistant_name_source"] = assistant_name_source(who)
     return out
+
+
+class AssistantNameIn(BaseModel):
+    name: Optional[str] = None      # null (or empty): forget the person's own name, the instance's applies again
+
+
+@app.put("/v1/me/assistant-name")
+async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(require_principal)):
+    """Set (or clear, with null) the name THIS person gives their assistant. Refused names are a 422 with the stable
+    code `assistant_name.<reason>` (invalid_chars, too_long, no_letter, reserved, empty, invalid_type). Answers with
+    the same fields as `GET /v1/me`."""
+    from urllib.parse import quote
+    from . import brain, spaces
+    from .config import assistant_name, assistant_name_source
+    from brain_core import assistant_name as an
+
+    who = spaces.person(p)
+    raw = body.name
+    if raw is not None and raw.strip() == "":
+        raw = None
+    if raw is not None:
+        clean, why = an.check_assistant_name(raw)
+        if clean is None:
+            raise ApiError(422, f"assistant_name.{why}", "that is not an acceptable name for the assistant")
+        raw = clean
+    try:
+        await brain._req("PUT", brain._m(f"/v1/internal/users/{quote(who, safe='')}/assistant-name"), json={"name": raw})
+    except ApiError as e:
+        up = getattr(e, "upstream_code", "") or ""
+        if up.startswith("assistant_name."):
+            raise ApiError(422, up, "that is not an acceptable name for the assistant")
+        raise
+    brain._REG["exp"] = 0.0          # re-read the registry now, not in ten minutes
+    await brain.registry()
+    return {"user_id": who, "assistant_name": assistant_name(who), "assistant_name_source": assistant_name_source(who)}
 
 
 class DeviceTool(BaseModel):

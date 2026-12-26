@@ -97,3 +97,5 @@ docs/brain-assist/spec/INDEX.md
 
 # Rust build output (docs/dev/rust.md)
 rust/target/
+demo-secrets/
+demo-credentials/

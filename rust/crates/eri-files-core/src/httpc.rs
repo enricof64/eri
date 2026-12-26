@@ -72,6 +72,29 @@ pub fn request(
     timeout: Duration,
     max_body: usize,
 ) -> Result<Resp, String> {
+    let mut r = body;
+    request_reader(
+        method,
+        url,
+        headers,
+        (&mut r, body.len() as u64),
+        (timeout, timeout),
+        max_body,
+    )
+}
+
+/// Like [`request`], with the body read from `body.0` (exactly `body.1` bytes) in pieces: a big file goes from disk to the socket
+/// without being held in memory. `timeouts` = (connect and each write, each read): a service that takes minutes to scan the body
+/// gets a long read timeout, while a hung one is still dropped after the short write timeout. A service that answers and closes
+/// before the whole body went out (a size limit, for instance) still has its answer read.
+pub fn request_reader(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    (body, body_len): (&mut dyn Read, u64),
+    (timeout, read_timeout): (Duration, Duration),
+    max_body: usize,
+) -> Result<Resp, String> {
     let u = parse_url(url)?;
     let addr = (u.host.as_str(), u.port)
         .to_socket_addrs()
@@ -79,14 +102,11 @@ pub fn request(
         .next()
         .ok_or("no address")?;
     let mut s = TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("connect: {e}"))?;
-    s.set_read_timeout(Some(timeout)).ok();
+    s.set_read_timeout(Some(read_timeout)).ok();
     s.set_write_timeout(Some(timeout)).ok();
     let mut head = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nContent-Length: {}\r\nUser-Agent: eri-files\r\n",
-        u.target,
-        u.host,
-        u.port,
-        body.len()
+        "{method} {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nContent-Length: {body_len}\r\nUser-Agent: eri-files\r\n",
+        u.target, u.host, u.port,
     );
     for (k, v) in headers {
         if k.contains(['\r', '\n']) || v.contains(['\r', '\n']) {
@@ -97,12 +117,33 @@ pub fn request(
     head.push_str("\r\n");
     s.write_all(head.as_bytes())
         .map_err(|e| format!("send: {e}"))?;
-    s.write_all(body).map_err(|e| format!("send: {e}"))?;
+    let mut sent = 0_u64;
+    let mut piece = vec![0_u8; 64 * 1024];
+    let mut send_err = None;
+    while sent < body_len {
+        let want = piece.len().min((body_len - sent) as usize);
+        let n = match body.read(&mut piece[..want]) {
+            Ok(0) => return Err("send: the body ended early".into()),
+            Ok(n) => n,
+            Err(e) => return Err(format!("send: {e}")),
+        };
+        if let Err(e) = s.write_all(&piece[..n]) {
+            // the peer may have answered and closed already: read that answer below instead of reporting a broken pipe
+            send_err = Some(format!("send: {e}"));
+            break;
+        }
+        sent += n as u64;
+    }
     let mut raw = Vec::new();
     let mut buf = [0_u8; 16 * 1024];
     let (mut status, mut hdrs, mut body_start) = (0_u16, Vec::new(), 0_usize);
     loop {
-        let n = s.read(&mut buf).map_err(|e| format!("read: {e}"))?;
+        let n = match s.read(&mut buf) {
+            Ok(n) => n,
+            // a peer that answered before the whole body went out may reset the connection after its answer: keep the answer
+            Err(_) if body_start > 0 && send_err.is_some() => break,
+            Err(e) => return Err(send_err.unwrap_or_else(|| format!("read: {e}"))),
+        };
         if n == 0 {
             break;
         }
@@ -130,7 +171,7 @@ pub fn request(
         }
     }
     if body_start == 0 {
-        return Err("no response".into());
+        return Err(send_err.unwrap_or_else(|| "no response".into()));
     }
     let rest = &raw[body_start..];
     let chunked = hdrs.iter().any(|(k, v)| {
@@ -215,6 +256,68 @@ pub(crate) mod tests {
             req
         });
         (url, h)
+    }
+
+    #[test]
+    fn a_body_is_sent_from_a_reader_in_pieces() {
+        let data: Vec<u8> = (0..300_000_u32).map(|i| (i % 251) as u8).collect();
+        let (url, h) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_vec());
+        let mut r = std::io::Cursor::new(data.clone());
+        let resp = request_reader(
+            "POST",
+            &url,
+            &[("X-A", "b")],
+            (&mut r, data.len() as u64),
+            (Duration::from_secs(5), Duration::from_secs(5)),
+            1 << 20,
+        )
+        .unwrap();
+        assert_eq!((resp.status, resp.text().as_str()), (200, "ok"));
+        let req = h.join().unwrap();
+        let i = find(&req, b"\r\n\r\n").unwrap();
+        assert!(String::from_utf8_lossy(&req[..i]).contains("Content-Length: 300000"));
+        assert_eq!(&req[i + 4..], &data[..]);
+        // a reader that ends before its announced length is an error, not a short request
+        let (url, _h) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec());
+        let mut short = std::io::Cursor::new(vec![0_u8; 10]);
+        assert!(
+            request_reader(
+                "POST",
+                &url,
+                &[],
+                (&mut short, 20),
+                (Duration::from_secs(2), Duration::from_secs(2)),
+                10
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn an_answer_that_comes_before_the_end_of_a_big_body_is_still_read() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0_u8; 4096];
+            let _ = s.read(&mut buf);
+            s.write_all(b"HTTP/1.1 413 Too Large\r\nContent-Length: 3\r\n\r\nbig")
+                .unwrap();
+            // stop reading: the client's body backs up until its write times out; then close with data unread
+            std::thread::sleep(Duration::from_millis(1800));
+        });
+        let mut body = std::io::repeat(7).take(64 * 1024 * 1024);
+        let r = request_reader(
+            "POST",
+            &url,
+            &[],
+            (&mut body, 64 * 1024 * 1024),
+            (Duration::from_millis(600), Duration::from_millis(600)),
+            1 << 20,
+        )
+        .unwrap();
+        assert_eq!((r.status, r.text().as_str()), (413, "big"));
+        h.join().unwrap();
     }
 
     #[test]

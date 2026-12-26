@@ -16,6 +16,7 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `APPROVAL_POLICY_STORE` | `$DATA_DIR/approval_policy.json` (`/data/approval_policy.json`) | JSON file with the approval-policy configuration (which actions run automatically and which wait for a person). A missing file means an empty policy. |
 | `BOOKING_STORE` | `/data/booking.sqlite` | SQLite store of the public booking link (profile, hours, types, invites, bookings, audit). Visitor data in it is erased after `BOOKING_PII_DAYS`. Every other `BOOKING_*` variable (public address, trusted client-address header, proof of work, limits, visitor mail caps) is in [booking](../booking.md). |
 | `CHECKINS_STORE` | `/data/checkins.sqlite` | SQLite store of check-ins: the questions ERI asks on a schedule, their answers and the send log. |
+| `PEOPLE_PROACTIVE_STORE` | `/data/people-proactive.sqlite` | SQLite store of the proposals about people (roadmap C3): which proposal went out, its kind and day, and the days a proposal stays quiet after being sent, dismissed or snoozed. Ids and dates only, never a name or a text. |
 | `SAFETY_SETTINGS_STORE` | `/data/safety_settings.json` | JSON file with the safety settings, one record per person (extra known hosts, autonomy default, human-gate default). Read by the web app and the mobile apps. |
 | `SECRET_CARD_STORE` | `/data/secret_cards.sqlite` | SQLite store of secret cards (one-time secret requests with an expiry). Temporary chats use an in-memory store instead. |
 | `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
@@ -23,6 +24,7 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `TASKS_STORE` | `tasks.sqlite` next to the chat history file (`CHAT_HISTORY_STORE`) | SQLite file of ERI's own task store, used only by people whose `tasks` connector says `internal` (no CalDAV or Vikunja server). Set an explicit path to move it. |
 | `WA_ARCHIVE_STORE` | `/data/wa_chat_archive.json` | JSON map of the WhatsApp chats the owner archived in the app. |
 | `WA_CURSOR_STATE` | `wa_cursor.json` next to `WA_ALERT_STATE` | Remembers how far the WhatsApp inbound poll got, so a restart does not replay or skip messages. |
+| `WA_INJECTION_STATE` | `wa_injection.json` next to `WA_ALERT_STATE` | Counts (only counts, never text or senders) of unknown-sender WhatsApp messages blocked as injection attempts, for the daily owner digest. |
 | `WA_TURN_TIMEOUT_S` | `900` | Wall-clock cap, in seconds, of handling ONE inbound WhatsApp message, so a hung turn does not hold every other chat. A value of zero or less, or a non-number, means the default. |
 | `ONBOARDING_TMP` | unset: the system temp directory | Directory where uploaded export files (chat exports, calendar files) are written during onboarding import. Point it at a volume with enough free space for large exports. |
 
@@ -78,8 +80,20 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
+| `MAIL_BOT_MAX_PER_DAY` | `60` | One shared rolling-24-hour ceiling on unattended outbound mail: secretary replies, profile replies, owner-intake replies and the fixed abuse-report reply together. `0` = no ceiling. When it is reached the mail is left for the next run and one `bot_cap.hit` audit row an hour is written. |
+| `MAIL_BOT_CAP_STATE` | `/data/mail_bot_cap.json` | Where that ceiling keeps its timestamps (no addresses, no content). |
+| `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20), `IDLE_WARN_DAYS` (7). The prefix alone is not a variable. |
+| `IDLE_WARN_DAYS` | `7` | The real variable is `MAIL_INTAKE_IDLE_WARN_DAYS`: when intake is `live` and no owner mail was ever handled after this many days, `/health/deep` shows a `mail_intake:idle` warning (degraded) and one audit row a day. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
+| `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
+| `FINANCE_CARD_SECRET` / `FINANCE_CARD_SECRET_FILE` | unset | Secret shared with the finance service: brain-assist signs every approved plan card with it (`X-Finance-Card-Proof`), the service accepts `via: card` only with a valid proof. Unset = the plan cards are refused. See `docs/operate/finance-plan.md`. |
+| `FINANCE_SCREEN_WRITES_PER_MINUTE` | `10` | Screen writes one person may make in a minute. |
+| `FINANCE_SCREEN_WRITES_PER_HOUR` | `60` | Screen writes one person may make in an hour. |
+| `FINANCE_SCREEN_CHECKS_PER_HOUR` | `240` | Confirmation-token checks one person may make in an hour. |
+| `FINANCE_SCREEN_UNDO_WINDOW_S` | `600` | Seconds during which a successful screen write can be undone with its inverse. |
+| `FINANCE_SCREEN_CONFIRM_ABOVE` | `5000` | A value at or above this number (compared as written, no currency conversion) needs a single-use confirmation token, like a delete or a restore. |
+| `FINANCE_SCREEN_SECRET` | random per start | Secret (24 or more characters) that signs the confirmation tokens; set it when more than one worker must accept each other's tokens. |
+| `FINANCE_SCREEN_IDEM_STORE` | next to the approvals store | Path of the SQLite file that remembers the operation ids already applied (idempotent retries). |
 | `PAPERLESS_TAGS` | `mail-intake` | The real variable is `MAIL_INTAKE_PAPERLESS_TAGS`: comma-separated Paperless tags put on uploaded documents. At most the first 4 are used. |
 | `MAIL_CARD_SENDS_PER_MIN` | `5` | Per person, how many sends of mail cards are allowed in one minute. Over the limit the API answers 429. A non-numeric value falls back to 5. |
 

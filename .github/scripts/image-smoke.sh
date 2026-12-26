@@ -226,6 +226,14 @@ case "$SVC" in
     timeout "$T" docker run --rm --network none --read-only --user 65532:65532 --cap-drop ALL --entrypoint python "$IMG" -c \
       'import io,json,PIL.Image as I; from brain_core.attachments import worker, policy; b=io.BytesIO(); I.new("RGB",(4,4)).save(b,"PNG"); r=json.loads(worker.run_job("a.png",b.getvalue(),policy.Limits())); assert r["ok"] and r["images"], r; print("png ok")'
     ;;
+  code-gateway)
+    # The egress gateway's own image: standard library only (tests/test_gateway_image.py keeps the module list in step
+    # with its imports). Imports for real as the image's USER, then the real CMD (placeholder key, DNS off: port 53
+    # needs the sysctl the compose file sets) must pass its own HEALTHCHECK, with no capability and a read-only root.
+    imports code_runner.gateway code_runner.gateway_dns
+    import_ -- code_runner.gateway
+    start --read-only --cap-drop ALL -e "CODE_GATEWAY_KEY=$(printf 'k%.0s' $(seq 1 40))" -e CODE_GATEWAY_DNS_PORT=0
+    ;;
   code-docker-proxy)
     imports docker_proxy.server
     import_ -- docker_proxy.server
@@ -238,6 +246,61 @@ case "$SVC" in
     start --read-only --cap-drop ALL --tmpfs /run/docker-proxy:uid=10001,gid=10001,mode=0755 \
       -e DOCKER_PROXY_ISOLATED=1 -e "DOCKER_PROXY_IMAGES=registry.example/smoke@sha256:$(printf '%064d' 0)" \
       -e DOCKER_PROXY_PINNED_ARGV=true
+    ;;
+  eri-files)
+    # The Rust server (scratch image: no shell). Offline, unprivileged, no capabilities: it must start on one
+    # empty volume (a tmpfs owned by its uid; invented name and path) with the pipeline and the RAG off, and pass
+    # its own HEALTHCHECK (`/eri-files health`). The reserve is lowered so a small runner disk is not "full".
+    cmd /eri-files --version
+    start --cap-drop ALL --tmpfs /data:uid=10001,gid=10001,mode=0755 --tmpfs /tmp:uid=10001,gid=10001,mode=1777 \
+      -e ERI_FILES_VOLUMES=smoke=/data -e ERI_FILES_RESERVE_MB=1
+    ;;
+  eri-mail)
+    # The Rust mail service (scratch image: no shell). Switched OFF (the default, no store, no key, no secret): it must start
+    # read-only, with no capability, serve only /health and pass its own HEALTHCHECK (`/eri-mail health`).
+    cmd /eri-mail --version
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true
+    ;;
+  eri-search)
+    # The search gateway (scratch image: no shell). Offline, unprivileged, no capability, read-only root, its config a READ-ONLY
+    # bind mount (the one the compose file mounts: a minimal file with no provider key), state on a tmpfs owned by its uid: it
+    # must start and pass its own HEALTHCHECK (`/eri-search health`).
+    ESR_CFG="$(mktemp -d)"; chmod 755 "$ESR_CFG"
+    printf '[server]\nlisten = "0.0.0.0:8811"\ndata_dir = "/data"\n[providers.searxng]\nbase_url = "http://127.0.0.1:9"\n' > "$ESR_CFG/config.toml"
+    chmod 644 "$ESR_CFG/config.toml"
+    trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$ESR_CFG"' EXIT
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ESR_CFG:/etc/eri-search:ro" \
+      --tmpfs /data:uid=10005,gid=10005,mode=0750
+    ;;
+  eri-pim)
+    # The PIM service (scratch image: no shell). It needs a Postgres with schema `pim` to serve, and this smoke runs offline with
+    # no database, so the service itself cannot start here. What this CAN prove: both static binaries are in the image and run as the
+    # image's non-root USER on a read-only root with no capability, the owner of /data is that USER, and the HEALTHCHECK command
+    # fails cleanly (non-zero, no hang) when no listener is up. The full start is the realdb/PIM tests, not this script.
+    for B in /eri-pim /eri-pim-sync-run; do
+      timeout "$T" docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+        --tmpfs /data:uid=10006,gid=10006,mode=0750 --entrypoint "$B" "$IMG" --version
+    done
+    say "health command fails when nothing listens"
+    if timeout "$T" docker run --rm --network none --read-only --cap-drop ALL --entrypoint /eri-pim "$IMG" health >/dev/null 2>&1; then
+      say "health passed with no service running"; exit 1
+    fi
+    ;;
+  eri-share)
+    # The public gateway (scratch image: no shell), run the way the publication profile says (docs/dev/public-exposure.md): read-only
+    # root, no capability, no-new-privileges, the bundle area a READ-ONLY bind mount (so the start-up self-check passes for real, with no
+    # test switch), state on tmpfs. It must start, pass its own self-check and its own HEALTHCHECK.
+    ES_BUNDLES="$(mktemp -d)"; chmod 755 "$ES_BUNDLES"
+    trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$ES_BUNDLES"' EXIT
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ES_BUNDLES:/bundles:ro" \
+      --tmpfs /state:uid=10002,gid=10003,mode=0750 -e ERI_SHARE_SELF_CHECK=enforce
+    ;;
+  eri-finance-engine)
+    # Scratch image, pure compute: it must start with no network (the loopback
+    # of the container is enough), a read-only root and no capability, and pass
+    # its own HEALTHCHECK (`--health` asks the listener for /health).
+    cmd /eri-finance-engine --version
+    start --read-only --cap-drop ALL
     ;;
   matrix-login-proxy)
     # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
@@ -277,6 +340,10 @@ case "$SVC" in
     # run a tiny program for real; a bare `cc --version` would pass even with
     # a compiler that cannot actually link.
     cmd sh -c 'echo "int main(void){return 0;}" > /tmp/t.c && cc /tmp/t.c -o /tmp/t && /tmp/t && echo "cc link ok"'
+    # Swift runtime libraries: the toolchain itself is mounted from the shared cache and is
+    # not in CI, so check it only when present (ERI_TOOLCHAINS or /opt/eri-toolchains, swift/root/usr/bin): no
+    # "not found" in ldd of its binaries. Without a mounted toolchain this passes trivially.
+    cmd sh -c 'tc="${ERI_TOOLCHAINS:-/opt/eri-toolchains/current}"; b="$tc/swift/root/usr/bin"; if [ -x "$b/swift-frontend" ]; then for f in "$b/swift-frontend" "$b/swift-driver"; do ! ldd "$f" | grep "not found" || exit 1; done; echo "swift ldd clean"; else echo "swift not mounted, ldd check skipped"; fi'
     ;;
   *)
     echo "::error::no smoke test for image '$SVC': add a case to .github/scripts/image-smoke.sh" >&2

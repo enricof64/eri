@@ -1,0 +1,21 @@
+{
+ "answers": [
+  {
+   "applies": true,
+   "from_": "a@example.test",
+   "partstat": "ACCEPTED"
+  },
+  {
+   "applies": true,
+   "from_": "b@example.test",
+   "partstat": "DECLINED"
+  },
+  {
+   "applies": false,
+   "from_": "c@example.test",
+   "partstat": "ACCEPTED"
+  }
+ ],
+ "name": "accept_then_decline",
+ "request": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:itip-1\r\nDTSTAMP:20270101T090000Z\r\nCREATED:20270101T090000Z\r\nDTSTART:20270310T100000Z\r\nDTEND:20270310T110000Z\r\nSUMMARY:Planning\r\nSEQUENCE:0\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:a@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:b@example.test\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:x\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+}

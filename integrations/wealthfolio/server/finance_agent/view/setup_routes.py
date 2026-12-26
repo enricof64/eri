@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ..identity import Caller
 from ..native import budget, boundary, legacy_feed, person_setting, providers, wiring as native
-from ..native.providers import ProviderError
+from ..native.providers import ProviderError, error_code
 from ..native.store import StoreError
 from . import routes as R
 
@@ -155,7 +155,7 @@ async def _probe(request: Request, provider: Optional[str], country: str) -> Dic
         n = len(await p.institutions(country.upper()))
         res = {"reachable": True, "banks": n}
     except ProviderError as e:
-        res = {"reachable": False, "reason": "provider_error", "detail": str(e)[:120]}
+        res = {"reachable": False, "reason": "provider_error", "detail": error_code(e)}
     finally:
         await p.aclose()
     _PROBES[key] = (time.monotonic() + PROBE_TTL_S, res)

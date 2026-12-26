@@ -1,0 +1,381 @@
+{
+ "client": "A tasks app on a standard DAV sync adapter (list discovery, sync-collection, If-Match writes, open-task queries, sub-tasks by RELATED-TO, a weekly task with one occurrence done)",
+ "reconstructed": true,
+ "note": "Reconstructed from the documented behaviour of such clients (RFC 4791, 6578, 5545), not recorded from a device: the real-use plan in docs/dev/eri-pim-tasks.md says how to check it against one. Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "make_a_list",
+   "request": {
+    "method": "MKCALENDAR",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:mkcalendar xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\"><D:set><D:prop><D:displayname>Home</D:displayname><C:supported-calendar-component-set><C:comp name=\"VTODO\"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "both_lists_are_there",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/alice/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:resourcetype/><d:displayname/><c:supported-calendar-component-set/></d:prop></d:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "/dav/calendars/alice/home/",
+     "/dav/calendars/alice/tasks/",
+     "<CAL:comp name=\"VTODO\"/>"
+    ]
+   }
+  },
+  {
+   "name": "first_sync_of_the_empty_list",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token></d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:sync-token>urn:eri-pim:cal"
+    ],
+    "body_lacks": [
+     ".ics"
+    ]
+   },
+   "capture": {
+    "t0": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "create_a_task_with_a_due_date",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/trip.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:trip\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nSUMMARY:Plan the trip\r\nDTSTART:20270105T000000Z\r\nDUE:20270120T000000Z\r\nPRIORITY:2\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "capture": {
+    "e1": "header:etag"
+   }
+  },
+  {
+   "name": "a_sub_task_names_its_parent",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/tickets.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:tickets\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nSUMMARY:Book tickets\r\nRELATED-TO;RELTYPE=PARENT:trip\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "capture": {
+    "e2": "header:etag"
+   }
+  },
+  {
+   "name": "a_weekly_task",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/plants.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:plants\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nSUMMARY:Water the plants\r\nDTSTART:20261201T090000Z\r\nDUE:20261201T100000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "capture": {
+    "e3": "header:etag"
+   }
+  },
+  {
+   "name": "open_tasks",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VTODO\"><c:prop-filter name=\"COMPLETED\"><c:is-not-defined/></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "trip.ics",
+     "tickets.ics",
+     "plants.ics"
+    ]
+   }
+  },
+  {
+   "name": "the_children_of_the_trip",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VTODO\"><c:prop-filter name=\"RELATED-TO\"><c:text-match>trip</c:text-match></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "tickets.ics"
+    ],
+    "body_lacks": [
+     "plants.ics",
+     "trip.ics"
+    ]
+   }
+  },
+  {
+   "name": "what_is_due_in_a_window",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VTODO\"><c:time-range start=\"20270112T000000Z\" end=\"20270113T000000Z\"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "trip.ics",
+     "plants.ics"
+    ]
+   },
+   "note": "RFC 4791 9.9: DTSTART..DUE spans the window; the weekly task has its Tuesday; a task with only CREATED is inside every later window"
+  },
+  {
+   "name": "complete_the_parent_with_if_match",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/trip.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:trip\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nSUMMARY:Plan the trip\r\nDTSTART:20270105T000000Z\r\nDUE:20270120T000000Z\r\nPRIORITY:2\r\nSTATUS:COMPLETED\r\nPERCENT-COMPLETE:100\r\nCOMPLETED:20270110T090000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 204
+   },
+   "capture": {
+    "e1b": "header:etag"
+   }
+  },
+  {
+   "name": "the_stale_etag_is_a_412",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/trip.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:trip\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nSUMMARY:Lost\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 412
+   }
+  },
+  {
+   "name": "open_tasks_again",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VTODO\"><c:prop-filter name=\"COMPLETED\"><c:is-not-defined/></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "tickets.ics",
+     "plants.ics"
+    ],
+    "body_lacks": [
+     "trip.ics"
+    ]
+   }
+  },
+  {
+   "name": "one_occurrence_of_the_weekly_task_done",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/plants.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-Match": "{{etag:e3}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:plants\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Water the plants\r\nDTSTART:20261201T090000Z\r\nDUE:20261201T100000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nEND:VTODO\r\nBEGIN:VTODO\r\nUID:plants\r\nDTSTAMP:20270112T093000Z\r\nRECURRENCE-ID:20270112T090000Z\r\nSUMMARY:Water the plants\r\nDTSTART:20270112T090000Z\r\nDUE:20270112T100000Z\r\nSTATUS:COMPLETED\r\nCOMPLETED:20270112T093000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "changes_since_the_first_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token>{{sync:t0}}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "trip.ics",
+     "tickets.ics",
+     "plants.ics",
+     "{{etag:e1b}}",
+     "{{etag:e2}}"
+    ]
+   },
+   "capture": {
+    "t1": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "delete_a_sub_task",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/calendars/alice/home/tickets.ics",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:e2}}"
+    }
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "the_deleted_task_is_a_tombstone",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/home/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token>{{sync:t1}}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "tickets.ics",
+     "HTTP/1.1 404 Not Found"
+    ],
+    "body_lacks": [
+     "trip.ics",
+     "plants.ics"
+    ]
+   }
+  },
+  {
+   "name": "an_event_does_not_go_in_a_task_list",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/meeting.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:meeting\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20270110T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "supported-calendar-component"
+    ]
+   }
+  },
+  {
+   "name": "a_task_that_contradicts_itself_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/bad.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:bad\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nDUE:20270110T120000Z\r\nDURATION:PT1H\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "valid-calendar-object-resource"
+    ]
+   }
+  },
+  {
+   "name": "a_task_cannot_be_its_own_parent",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/home/loop.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tasks client//EN\r\nBEGIN:VTODO\r\nUID:loop\r\nDTSTAMP:20261201T100000Z\r\nCREATED:20261201T100000Z\r\nRELATED-TO:loop\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "valid-calendar-object-resource"
+    ]
+   }
+  }
+ ]
+}

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.approvals
 
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.ui.theme.assistantLabel
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
@@ -116,13 +119,21 @@ class ApprovalActivity : ComponentActivity() {
             val nonce = r?.nonce ?: pushNonce
             ui = Ui.Ready(r, nonce, message = if (r != null && r.status == "pending" && nonce == null)
                 getString(R.string.approval_no_nonce) else null)
-            if (autoApprove && (r == null || r.status == "pending")) approve()
+            // Only a request that was fetched and is still pending is prompted by itself; otherwise the detail
+            // screen (with Retry) is shown and nothing is approved on the strength of the push alone.
+            if (ApprovalLogic.autoPrompt(autoApprove, r?.status)) approve()
         }
     }
 
     private fun approve() {
         val st = ui as? Ui.Ready ?: return
-        val nonce = st.nonce ?: run { ui = st.copy(message = getString(R.string.approval_missing_data)); return }
+        // Approving needs the request as the server returned it: never the push nonce alone.
+        val req = st.r
+        if (req == null || !ApprovalLogic.canApprove(true, req.status)) {
+            ui = st.copy(message = getString(R.string.approval_unreadable))
+            return
+        }
+        val nonce = req.nonce ?: run { ui = st.copy(message = getString(R.string.approval_missing_data)); return }
         // Biometrics only while they are the set the owner confirmed with the PIN (ApprovalAuth).
         val mode = ApprovalAuth.mode(profileId)
         val auths = if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) {
@@ -137,11 +148,13 @@ class ApprovalActivity : ComponentActivity() {
             ui = st.copy(message = getString(R.string.approval_need_lock))
             return
         }
-        val what = st.r?.text?.ifBlank { null } ?: getString(R.string.approval_the_action)
+        val what = req.text.ifBlank { "${req.verb} ${req.arg}" }
         BiometricPrompt.Builder(this)
-            .setTitle(getString(R.string.approval_prompt_title, what))
+            .setTitle(getString(R.string.approval_prompt_title))
+            // the full text goes in the description, which is not cut short like the title
+            .setDescription(what)
             .setSubtitle(
-                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) getString(R.string.approval_prompt_sub)
+                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) getString(R.string.approval_prompt_sub, container.profiles.assistantSentenceName())
                 else getString(R.string.approval_prompt_sub_pin),
             )
             .setAllowedAuthenticators(auths)
@@ -200,7 +213,7 @@ class ApprovalActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.size(Space.sm))
-                        Text(stringResource(R.string.approval_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.approval_title, assistantLabel()), style = MaterialTheme.typography.titleMedium)
                     }
                     when (val s = ui) {
                         Ui.Loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
@@ -259,7 +272,9 @@ class ApprovalActivity : ComponentActivity() {
             }
             if (canAct) {
                 OutlinedButton(onClick = { s.nonce?.let { decide(ApprovalDecision.DENY, it) } }) { Text(stringResource(R.string.approval_deny)) }
-                Button(onClick = { approve() }) { Text(stringResource(R.string.approval_approve)) }
+                if (ApprovalLogic.canApprove(r != null, r?.status)) {
+                    Button(onClick = { approve() }) { Text(stringResource(R.string.approval_approve)) }
+                }
             } else if (s.busy) {
                 CircularProgressIndicator(Modifier.size(28.dp))
             }

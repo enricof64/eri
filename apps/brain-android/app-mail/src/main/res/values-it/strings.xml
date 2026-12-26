@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_new_mail">Posta nuova</string>
+    <string name="channel_new_mail_desc">Un avviso breve con il numero di mail nuove. Mittente e oggetto non si vedono mai.</string>
+    <string name="notif_new_mail_title">Posta nuova</string>
+    <string name="notif_new_mail_generic">Hai posta nuova.</string>
+    <plurals name="notif_new_mail_count">
+        <item quantity="one">%d mail nuova</item>
+        <item quantity="other">%d mail nuove</item>
+    </plurals>
+</resources>

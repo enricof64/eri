@@ -4,7 +4,7 @@
 > tags `ios-<app>-vX.Y.Z`): see [ios-build-ci.md](ios-build-ci.md), "TestFlight workflow". The script below is the same one the workflow runs,
 > so it also serves for a manual run when CI is not available.
 
-**In breve (italiano).** `apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>` genera il progetto
+**In breve (italiano).** `apps/brain-ios/scripts/testflight.sh <brain|chat|note|task|files|finance> <archive|export|check|validate|upload>` genera il progetto
 Xcode (squadra, entitlement, icona, privacy manifest), fa l'archivio Release firmato per l'App Store, lo esporta in `.ipa`, lo controlla e lo
 valida, senza GUI e senza toccare il Portachiavi di login (usa un Portachiavi temporaneo con il certificato Apple Distribution). Il numero
 di build è automatico (minuti dal 2026-01-01 UTC). `upload` si rifiuta di partire senza `ERI_UPLOAD_OK=1`: lo si imposta solo dopo il via
@@ -104,7 +104,7 @@ group; builds are available a few minutes after processing. A second tester gets
 Builds expire after 90 days. This is the recommended path.
 
 **(b) External testers: Beta App Review** (first build of each version; guideline 2.1 "App completeness" asks for a working demo account). ERI needs a
-server that the reviewer can reach: a private LAN/VPN server is unreachable from Apple, and the app has no demo mode (the dev fixtures only show onboarding).
+server that the reviewer can reach: a private LAN/VPN server is unreachable from Apple. ERI Files and ERI Finance have a built-in demo ("Try the demo" on the first screen); the other apps need the reviewer server of [demo-server.md](demo-server.md) (see [the App Review checklist](../release/app-review/ios-submission-checklist.md)).
 What it would take: a public HTTPS endpoint (a cloudflared tunnel, as done for other public APIs) with a sandbox ERI account holding invented data, its
 pairing invitation or credentials in the "Review notes" and "Sign-in required" fields, and a short description of the first run. Risk: rejection if the server is
 down or the sandbox account is rejected; and a public endpoint to harden. A privacy-policy URL and test contact are also required for external testing.

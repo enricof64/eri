@@ -27,7 +27,6 @@ use quick_xml::Reader;
 use quick_xml::events::Event;
 use serde_json::{Value, json};
 use std::io::Read;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Largest package we open.
@@ -83,8 +82,7 @@ struct Pkg {
 }
 
 impl Pkg {
-    fn open(path: &Path) -> Result<Pkg, MediaErr> {
-        let f = std::fs::File::open(path).map_err(|e| MediaErr::Failed(e.to_string()))?;
+    fn open(f: std::fs::File) -> Result<Pkg, MediaErr> {
         let len = f
             .metadata()
             .map_err(|e| MediaErr::Failed(e.to_string()))?
@@ -988,8 +986,8 @@ fn xlsx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
 /// The document at `path` as JSON: `{format, truncated, blocks: [...]}`. Blocks are `heading` (`level`, `text`),
 /// `para`, `item`, `table` (`name`, `rows`, `more_rows`, `more_cols`) and `image` (a placeholder: the picture is
 /// never sent). A sheet is a `table` block with a `name`.
-pub fn render(path: &Path, kind: OfficeKind, cancel: &Cancel) -> Result<Value, MediaErr> {
-    let mut pkg = Pkg::open(path)?;
+pub fn render(file: std::fs::File, kind: OfficeKind, cancel: &Cancel) -> Result<Value, MediaErr> {
+    let mut pkg = Pkg::open(file)?;
     let mut cx = Ctx {
         start: Instant::now(),
         events: 0,

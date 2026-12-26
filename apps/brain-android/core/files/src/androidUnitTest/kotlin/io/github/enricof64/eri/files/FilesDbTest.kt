@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+import io.github.enricof64.eri.store.SqlDb
+import io.github.enricof64.eri.store.openAndroidSqlDb
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class FilesDbTest {
+    private lateinit var db: SqlDb
+
+    @Before fun open() { db = openAndroidSqlDb(RuntimeEnvironment.getApplication(), "files-test-${System.nanoTime()}.db", FilesSchema) }
+    @After fun close() = db.close()
+
+    @Test fun cacheRoundTripAndKeysAreSeparate() {
+        val c = SqlFilesCache(db)
+        c.put("alice|native|spaces", CachedEntry("[1]", 10)); c.put("bob|native|spaces", CachedEntry("[2]", 20))
+        assertEquals("[1]", c.get("alice|native|spaces")?.json)
+        c.put("alice|native|spaces", CachedEntry("[3]", 30))
+        assertEquals(CachedEntry("[3]", 30), c.get("alice|native|spaces"))
+        c.remove("alice|native|spaces"); assertNull(c.get("alice|native|spaces"))
+        assertEquals("[2]", c.get("bob|native|spaces")?.json)
+        c.clear(); assertNull(c.get("bob|native|spaces"))
+    }
+
+    @Test fun wipingAnOwnerRemovesAllItsRowsAndOnlyThose() {
+        for (o in listOf("alice", "bob")) {
+            SqlFilesCache(db).put("$o|native|spaces", CachedEntry("[1]", 1))
+            val pins = SqlPinStore(db, o)
+            pins.put(Pin(o, "i1", "a.pdf", "1-aa", 10, 5))
+            LocalFileIndex(db, o, pins).record(LocalFile(o, "i1", "1-aa", "$o-copy", 10, 5))
+            SqlUploadStore(db, o).save(UploadJob("j-$o", o, UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "a.txt", 1), "file:/x/$o/data", 1))
+        }
+        val wiped = FilesOwnerData.wipe(db, "alice")
+        assertEquals(listOf("alice-copy"), wiped.localCopies)
+        assertEquals(listOf("file:/x/alice/data"), wiped.uploadSources)
+        assertNull(SqlFilesCache(db).get("alice|native|spaces"))
+        assertTrue(SqlPinStore(db, "alice").all().isEmpty())
+        assertTrue(SqlUploadStore(db, "alice").load().isEmpty())
+        assertNull(LocalFileIndex(db, "alice", SqlPinStore(db, "alice")).find("alice", "i1", "1-aa", 9))
+        // bob keeps everything
+        assertEquals("[1]", SqlFilesCache(db).get("bob|native|spaces")?.json)
+        assertEquals(1, SqlPinStore(db, "bob").all().size)
+        assertEquals(1, SqlUploadStore(db, "bob").load().size)
+        assertEquals("bob-copy", LocalFileIndex(db, "bob", SqlPinStore(db, "bob")).find("bob", "i1", "1-aa", 9)?.file)
+    }
+
+    @Test fun pinsBelongToOneOwner() {
+        val a = SqlPinStore(db, "alice"); val b = SqlPinStore(db, "bob")
+        a.put(Pin("alice", "i1", "Taxes/Tax.pdf", "3-ab", 100, 5))
+        assertEquals(1, a.all().size); assertTrue(b.all().isEmpty())
+        a.put(Pin("alice", "i1", "Taxes/Tax.pdf", "4-cd", 120, 6))
+        assertEquals("4-cd", a.all().single().etag)
+        a.remove("alice", "i1"); assertTrue(a.all().isEmpty())
+    }
+
+    @Test fun aNewRevisionReplacesTheOldCopy() {
+        val pins = SqlPinStore(db, "alice"); val idx = LocalFileIndex(db, "alice", pins, capBytes = 1000)
+        assertEquals(emptyList(), idx.record(LocalFile("alice", "i1", "1-aa", "f1", 100, 1)))
+        assertEquals(listOf("f1"), idx.record(LocalFile("alice", "i1", "2-bb", "f2", 100, 2)))
+        assertNull(idx.find("alice", "i1", "1-aa", 3)); assertEquals("f2", idx.find("alice", "i1", "2-bb", 3)?.file)
+    }
+
+    @Test fun lruEvictsUnpinnedOldestFirstAndNeverPinned() {
+        val pins = SqlPinStore(db, "alice"); val idx = LocalFileIndex(db, "alice", pins, capBytes = 250)
+        pins.put(Pin("alice", "keep", "k.pdf", "1", 200, 0))
+        idx.record(LocalFile("alice", "keep", "1", "fk", 200, 1))
+        idx.record(LocalFile("alice", "a", "1", "fa", 100, 2))
+        idx.record(LocalFile("alice", "b", "1", "fb", 100, 3))
+        val gone = idx.record(LocalFile("alice", "c", "1", "fc", 100, 4))
+        assertEquals(listOf("fa"), gone, "unpinned total 300 > 250: the oldest unpinned goes, the pinned stays")
+        assertEquals("fk", idx.find("alice", "keep", "1", 9)?.file)
+        assertEquals(listOf("fk"), idx.forget("alice", "keep"))
+    }
+
+    @Test fun uploadJobsSurviveAReopenedStoreAndBelongToOneOwner() {
+        val a = SqlUploadStore(db, "alice"); val b = SqlUploadStore(db, "bob")
+        val job = UploadJob("j1", "alice", UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "Taxes/a.pdf", 10, createOnly = true), "file:///a", 5,
+            state = UploadState.UPLOADING, uploadId = "u1", offset = 4, offsetVerified = true, commitSentAtSec = 9, blocked = BlockReason.QUOTA)
+        a.save(job)
+        assertEquals(listOf(job), SqlUploadStore(db, "alice").load())
+        assertTrue(b.load().isEmpty())
+        a.save(job.copy(offset = 8)); assertEquals(8, a.load().single().offset)
+        a.remove("j1"); assertTrue(a.load().isEmpty())
+    }
+
+    /** An S1 install has a version 1 file with pins and no `upload_job`: opening it with S2 must add the table and keep the pins. */
+    @Test fun aVersion1DatabaseGainsTheUploadTableAndKeepsItsPins() {
+        val name = "files-v1-${System.nanoTime()}.db"
+        val v1 = object : io.github.enricof64.eri.store.DbSchema {
+            override val version = 1
+            override fun create(db: SqlDb) {
+                db.execute("CREATE TABLE cache (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, saved_at INTEGER NOT NULL)")
+                db.execute("CREATE TABLE pin (owner TEXT NOT NULL, space TEXT NOT NULL, item_id TEXT NOT NULL, path TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, pinned_at INTEGER NOT NULL, PRIMARY KEY (owner, space, item_id))")
+                db.execute("INSERT INTO pin VALUES ('alice', 'alice', 'i1', 'a.pdf', '1-aa', 10, 5)")
+            }
+            override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) = Unit
+        }
+        // the helper opens lazily: a query makes it create the version 1 file
+        val old = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, v1)
+        assertEquals(1, old.query("SELECT count(*) AS n FROM pin") { it.long("n") }.single().toInt())
+        old.close()
+        val up = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, FilesSchema)
+        try {
+            assertEquals(1, SqlPinStore(up, "alice").all().size)
+            val u = SqlUploadStore(up, "alice")
+            u.save(UploadJob("j", "alice", UploadRequest("o", "a.txt", 1), "ref", 1)); assertEquals(1, u.load().size)
+        } finally { up.close() }
+    }
+
+    @Test fun androidNormaliserMatchesTheServerRule() {
+        assertTrue(FilesNames.collide("café.md", "café.md", AndroidNameNormalizer))
+        assertTrue(!FilesNames.collide("Straße", "STRASSE", AndroidNameNormalizer))
+    }
+}
+
+/** The prefix scan the offline search reads the cached folders with. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SqlFilesCacheScanTest {
+    @Test fun scanMatchesAPrefixAndTreatsLikeCharactersLiterally() {
+        val db = openAndroidSqlDb(RuntimeEnvironment.getApplication(), "files-scan-${System.nanoTime()}.db", FilesSchema)
+        try {
+            val c = SqlFilesCache(db)
+            c.put("a_b|native|folder|s1", CachedEntry("1", 1)); c.put("axb|native|folder|s1", CachedEntry("2", 2))
+            c.put("a%b|native|folder|s1", CachedEntry("3", 3)); c.put("a_b|native|spaces", CachedEntry("4", 4))
+            assertEquals(listOf("a_b|native|folder|s1"), c.scan("a_b|native|folder|").map { it.first })
+            assertEquals(listOf("a%b|native|folder|s1"), c.scan("a%b|").map { it.first })
+            assertTrue(c.scan("zz|").isEmpty())
+        } finally { db.close() }
+    }
+}

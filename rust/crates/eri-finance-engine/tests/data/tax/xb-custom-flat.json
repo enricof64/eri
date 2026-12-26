@@ -1,0 +1,16 @@
+{
+  "schema": "eri.fiscale.pack/1",
+  "country": "XB",
+  "tax_year": 2026,
+  "version": 1,
+  "as_of": "2026-12-10",
+  "origin": "custom",
+  "owner": "person-a",
+  "currency": "XTS",
+  "sources": [],
+  "mode": "flat_tax",
+  "flat_tax": {
+    "rate_bp": 2000,
+    "allowance_cents": 1000000
+  }
+}

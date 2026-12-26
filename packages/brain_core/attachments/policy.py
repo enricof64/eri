@@ -16,6 +16,8 @@ from typing import Dict, FrozenSet, Optional, Tuple
 
 # Reason codes (audit vocabulary)
 R_TOO_LARGE = "too_large"
+#: the antivirus stopped at one of ITS limits (StreamMaxLength, MaxFileSize, MaxScanSize, MaxScanTime): the file was not scanned
+R_AV_LIMIT = "av_size_limit"
 R_EMPTY = "empty_file"
 R_BAD_NAME = "unsafe_filename"
 R_TRAVERSAL = "path_traversal"
@@ -52,7 +54,8 @@ class Limits:
     max_data_nodes: int = 100_000
     max_csv_rows: int = 200_000
     max_csv_cols: int = 1000
-    share_max_bytes: int = 100 * 1024 * 1024   # `share` channel only: the owner's own files, scanned before publication
+    share_max_bytes: int = 2000 * 1024 * 1024   # `share` channel only (the gate's "maxscan"): the owner's own files, scanned before publication; ClamAV cannot scan a file above 2 GB; keep <= clamd StreamMaxLength/MaxFileSize
+    allow_office: bool = False                 # `mail_index` channel only: OOXML / OpenDocument text for the search index
 
     @staticmethod
     def from_env(env: Optional[Dict[str, str]] = None) -> "Limits":
@@ -72,7 +75,8 @@ class Limits:
             max_text_chars=num("ATTACH_MAX_TEXT_CHARS", base.max_text_chars),
             max_pdf_pages=num("ATTACH_MAX_PDF_PAGES", base.max_pdf_pages),
             max_image_pixels=num("ATTACH_MAX_IMAGE_PIXELS", base.max_image_pixels),
-            share_max_bytes=num("ATTACH_SHARE_MAX_BYTES", base.share_max_bytes),
+            share_max_bytes=num("ATTACH_MAXSCAN_BYTES", num("ATTACH_SHARE_MAX_BYTES", base.share_max_bytes)),
+            allow_office=str(e.get("ATTACH_ALLOW_OFFICE", "")).strip() == "1",
         )
 
 
@@ -105,6 +109,12 @@ FORMATS: Dict[str, Format] = {f.kind: f for f in (
     _fmt("toml", "data", "toml", False),
     _fmt("csv", "data", "csv tsv", False),
 )}
+
+#: Office formats the sandbox may open ONLY when `Limits.allow_office` is set (the `mail_index` channel: text for a search
+#: index, nothing else). They are zip containers: the gate sniffs `PK\x03\x04` plus the extension, and the extractor checks
+#: the container's own signature part. Every other channel keeps refusing them as `archive`.
+OFFICE_FORMATS: Dict[str, str] = {"docx": "docx", "xlsx": "xlsx", "pptx": "pptx", "odt": "odt", "ods": "ods", "odp": "odp"}
+OFFICE_KINDS: FrozenSet[str] = frozenset(OFFICE_FORMATS.values())
 
 #: extension -> kind, derived (a duplicate would be a bug: asserted at import)
 _EXT_KIND: Dict[str, str] = {}
@@ -245,6 +255,10 @@ def decide(name: str, data: bytes, limits: Limits = Limits(), size: Optional[int
             return Reject(R_DOUBLE_EXT, mid)
         if mid in _BINARY_EXT and _EXT_KIND.get(final) != _EXT_KIND.get(mid):
             return Reject(R_DOUBLE_EXT, mid)
+
+    # Office text for the search index: only when the plan asked for it, only a zip whose extension says so.
+    if limits.allow_office and final in OFFICE_FORMATS and data[:4] == b"PK\x03\x04" and n <= limits.max_bytes:
+        return Accept(OFFICE_FORMATS[final], "office", safe)
 
     # Content first: a denylisted signature wins over any extension.
     denied = _deny_by_content(data, n)

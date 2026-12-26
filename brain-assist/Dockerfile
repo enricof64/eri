@@ -60,7 +60,7 @@ COPY brain-assist/requirements.lock .
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock
 
 COPY brain-assist/assist /app/assist
-COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py packages/brain_core/retention.py packages/brain_core/rawpaths.py /app/brain_core/
+COPY packages/brain_core/instance.py packages/brain_core/assistant_name.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py packages/brain_core/retention.py packages/brain_core/rawpaths.py /app/brain_core/
 # Agent Studio «Preset» shelf (SPEC §17.7): the packaged agents, one JSON
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
@@ -82,6 +82,8 @@ COPY packages/brain_core/llm_guard.py /app/brain_core/
 COPY packages/brain_core/categories.py packages/brain_core/modules.py packages/brain_core/addons.py /app/brain_core/
 # The versioned runner for the per-feature SQLite files (user_version); stdlib only.
 COPY packages/brain_core/sqlite_migrate.py /app/brain_core/
+# The short-lived ERI Files session token: the reference verifier shared with the Files server tests (POST /v1/files/session); stdlib only.
+COPY packages/brain_core/files_session.py /app/brain_core/
 # The file layer (FileStore, WebDAV/Nextcloud/local adapters; stdlib + httpx + netguard): a whole package, not a file.
 COPY packages/brain_core/files/ /app/brain_core/files/
 

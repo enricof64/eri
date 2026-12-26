@@ -162,7 +162,7 @@ def _pointer(recorded: str, want: Optional[str], conf: Any) -> Optional[str]:
     """`migration_to` for the status: what they asked for, when it is not where the notes are and could be reached."""
     if want is None or want == recorded:
         return None
-    return want if (want == "internal" or conf is not None) else None
+    return want if (want in ("internal", "files") or conf is not None) else None
 
 
 async def resolve(p: Principal) -> Backend:
@@ -192,7 +192,9 @@ async def resolve(p: Principal) -> Backend:
     if backend is None:
         if want == "nextcloud" and conf is None:
             return Backend(None, None, "nextcloud_unlinked", desired=want)     # asked for it, not linked: record nothing
-        backend = want or ("nextcloud" if conf is not None else "internal")
+        # `files` is never recorded on first use (only `assist.notes_migrate --to files` writes it): a person who asked for it
+        # in the connector starts on what they would have had, and `migration_to` points at the move
+        backend = want if want in ("internal", "nextcloud") else ("nextcloud" if conf is not None else "internal")
         try:
             backend = (await record(uid, backend)).get("backend") or backend
             _remember(uid, {**ch, "backend": backend})
@@ -208,6 +210,8 @@ async def resolve(p: Principal) -> Backend:
             backend = now
         except ApiError:
             pass
+    if backend == "files":
+        return Backend("files", None, None, desired=want, migration_to=_pointer("files", want, conf))
     if backend == "nextcloud":
         if conf is None:
             return Backend(None, None, "nextcloud_unlinked")

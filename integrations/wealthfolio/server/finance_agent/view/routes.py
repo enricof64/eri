@@ -99,7 +99,13 @@ def _period(code: str) -> str:
 
 
 def _range(dal: str, al: str, months: int) -> Tuple[date, date]:
-    return _A()._period(dal, al, months)
+    try:
+        d, a = _A()._period(dal, al, months)
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "date out of range") from None
+    if d.year < 1900 or a.year > 2100:                   # the helpers go back a year and more: keep clear of date's own limits
+        raise HTTPException(400, "date out of range (years 1900-2100)")
+    return d, a
 
 
 def _bank_meta(today: date) -> Meta:
@@ -108,9 +114,12 @@ def _bank_meta(today: date) -> Meta:
                 capabilities={"bank_feed": True})
 
 
-async def _txs(request: Request, who: Caller, start: date, end: date, ambito: str = "tutti", conto: str = ""):
+async def _txs(request: Request, who: Caller, start: date, end: date, ambito: str = "tutti", conto: str = "", attributed: bool = True):
     A = _A()
     txs, stats, conti = await A._load_txs(request, who, start, end)
+    if attributed:                              # docs/dev/eri-finance-settings.md 3.4: the person's part of their joint accounts, off = today's numbers
+        from ..books import attribution
+        txs = await attribution.apply_for(request, who.user, txs, "cash")
     return cashflow.filtra(txs, A._ambito(ambito), A._conto_id(conti, conto)), stats, conti
 
 
@@ -137,7 +146,7 @@ def _has_bank(who: Caller) -> bool:
 
 @router.get("/status", dependencies=[Depends(_on)])
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    from . import assets_routes, writes          # SPEC §919, 922: imported here, they import this module
+    from . import assets_routes, shares_routes, writes   # SPEC §919, 922: imported here, they import this module
     from ..plan import runtime as plan_runtime   # SPEC 943: capability flags, empty while the plan is off
     A = _A()
     linked = who.wealthfolio() is not None
@@ -147,18 +156,25 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                **writes.capabilities(request), **assets_routes.capabilities(),
+                                **writes.capabilities(request), **assets_routes.capabilities(), **shares_routes.capabilities(),
                                 **await plan_runtime.capabilities(request, who.user)},
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
         label = await _portfolio_label(request, who) if portfolio_enabled() else None
+        from . import portfolio_screen             # docs/dev/eri-finance-app-writes.md: the forms show only for a person whose source IS the native ledger
+        if portfolio_screen.capability() and label == "native":     # absent = false: a body without the feature is the old body
+            out["capabilities"]["app_portfolio_writes"] = True
         if label:                                 # SPEC 942.11: `portfolio: wrapper|native|preparing`, once the person has chosen
             out["portfolio"] = label              # (absent = the default, the wrapper: the flag-off and never-chosen body is unchanged)
         return out
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request),
-            **(assets_routes.capabilities() if linked else {}), **await plan_runtime.capabilities(request, who.user)}
+            **(assets_routes.capabilities() if linked else {}), **shares_routes.capabilities(), **await plan_runtime.capabilities(request, who.user)}
+    if portfolio_enabled():                        # docs/dev/eri-finance-app-writes.md: a person can have chosen the native ledger without the native bank mode
+        from . import portfolio_screen
+        if portfolio_screen.capability() and await _portfolio_label(request, who) == "native":
+            caps["app_portfolio_writes"] = True
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
@@ -243,7 +259,7 @@ async def bank_account(request: Request, account_id: str, q: str = Query("", max
     if account_id not in {c.id for c in A._conti(who)[1]}:
         raise HTTPException(404, "unknown account")
     d, a = _range(dal, al, 3)
-    txs, stats, conti = await _txs(request, who, d, a, conto=account_id)
+    txs, stats, conti = await _txs(request, who, d, a, conto=account_id, attributed=False)      # the movements of ONE account keep their real amounts
     fresh = await A._source(request).freshness([account_id])
     last = max((f["last"] for f in fresh if f.get("last")), default=None)
     balance = None
@@ -268,6 +284,10 @@ async def cashflow_route(request: Request, dal: str = Query(""), al: str = Query
     txs, stats, _ = await _txs(request, who, d, a, ambito, conto)
     meta = _bank_meta(A.oggi())
     meta.warnings.extend(_note(stats))
+    from ..plan import income_review_read as _ir
+    txs, waiting = await _ir.review_txs(request, who.user, txs)       # large unexplained credits are not income until reviewed (FINANCE_PLAN_CASHFLOW_INCOME)
+    if waiting:
+        meta.warnings.append(_ir.note(waiting))
     return bank.cashflow_view(meta, txs, d, a, A.oggi())
 
 
@@ -305,8 +325,11 @@ async def recurring(request: Request, ambito: str = Query("tutti"), who: Caller 
     return bank.recurring_view(meta, txs, t)
 
 
+_YEAR_MONTH = "^((19|20)\\d{2}-(0[1-9]|1[0-2]))?$"       # a real month of a sane year: anything else is a 422, never a 500
+
+
 @router.get("/budget", dependencies=[Depends(_on)], response_model=Budget)
-async def budget(request: Request, month: str = Query("", pattern="^(\\d{4}-\\d{2})?$"), ambito: str = Query("tutti"),
+async def budget(request: Request, month: str = Query("", pattern=_YEAR_MONTH), ambito: str = Query("tutti"),
                  who: Caller = Depends(_caller)):
     A = _A()
     t = A.oggi()
@@ -445,22 +468,55 @@ def install(app: Any) -> None:
     from . import assets_routes, setup_routes, split_routes, status_routes, sync_routes, writes   # SPEC §919, §920, §936, §937: imported here, they import this module
     app.include_router(router)
     app.include_router(writes.router)
+    from . import raw_import_routes             # SPEC §925 R4: statement import through the raw ledger (preview, commit; hidden)
+    app.include_router(raw_import_routes.router)
     app.include_router(split_routes.router)
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
+    from . import syncjob_routes                # G4: per-person status of the scheduled sync and its health check (hidden)
+    app.include_router(syncjob_routes.router)
+    from . import connections_routes            # the Connections page: sync state of each bank connection and the removal of one (hidden)
+    app.include_router(connections_routes.router)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     assets_routes.install(app)                  # SPEC 922 slice 1: per-asset read (flag FINANCE_ASSETS_ENABLED), tool `beni`
+    from . import shares_routes                 # shared ownership (flag FINANCE_SHARES_ENABLED): reads and the approved writes of shared items
+    shares_routes.install(app)
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
     from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
     app.include_router(portfolio_routes.router)
+    from . import portfolio_screen             # docs/dev/eri-finance-app-writes.md: the person's own screen edits of the native ledger (hidden, off by default)
+    app.include_router(portfolio_screen.router)
     from . import plan_routes                  # SPEC 943: transfers list and the approved-write family native/plan/{prepare,write}
     app.include_router(plan_routes.router)
     plan_routes.install_visible(app)
     from . import plan_env_routes               # SPEC 943 B2/B5/B6: envelopes, daily spend, waterfall, affordability
     app.include_router(plan_env_routes.router)
     plan_env_routes.install_visible(app)
+    from . import cashflow_routes               # docs/dev/eri-finance-cashflow.md CF0: status of the cash-flow layer (hidden, off by default)
+    app.include_router(cashflow_routes.router)
+    from . import cashflow_forecast_routes      # CF6: the projected cash, hidden behind FINANCE_PLAN_CASHFLOW_FORECAST
+    app.include_router(cashflow_forecast_routes.router)
+    from . import cashflow_appendix_routes      # CF13: the goal and debt what-ifs, hidden behind FINANCE_PLAN_CASHFLOW_APPENDIX
+    app.include_router(cashflow_appendix_routes.router)
+    from . import cashflow_activity_routes      # CF14: the activity ledger, hidden behind FINANCE_PLAN_CASHFLOW_ACTIVITY
+    app.include_router(cashflow_activity_routes.router)
+    from . import cashflow_year_routes          # CF7: the year view and the trend alerts, hidden behind FINANCE_PLAN_CASHFLOW_YEAR / _ALERTS
+    app.include_router(cashflow_year_routes.router)
+    from . import cashflow_allocation_routes     # CF8: the Allocation of the spendable month, hidden behind FINANCE_PLAN_CASHFLOW_PLAN
+    app.include_router(cashflow_allocation_routes.router)
+    from . import cashflow_report_routes         # CF9: the monthly report and the best month, hidden behind FINANCE_PLAN_CASHFLOW_PLAN
+    app.include_router(cashflow_report_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
+    from . import books_routes                   # docs/dev/eri-finance-settings.md: the person's own settings and workflows (flag FINANCE_BOOKS_ENABLED)
+    app.include_router(books_routes.router)
+    from . import tax_routes                    # docs/dev/eri-finance-cashflow.md 27: ERI Fiscale (hidden, FINANCE_PLAN_CASHFLOW_TAX, off by default)
+    app.include_router(tax_routes.router)
+
+    from . import audit_routes                  # G5: the person's own read audit (hidden); the records come from readaudit's middleware
+    app.include_router(audit_routes.router)
+    from .. import readaudit
+    readaudit.install(app)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):

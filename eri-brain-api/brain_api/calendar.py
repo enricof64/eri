@@ -23,6 +23,7 @@ from .config import CALDAV_FAMILY_CALENDARS, CALDAV_OWNER, NC_PASS, NC_URL, NC_U
 from .identity import _actor, merge_scopes, require_service_user as norm_user, service_config
 from .models import CalendarEventCreate, CalendarEventUpdate
 from .swr import invalidate as swr_invalidate
+from . import pim_client as _pim
 
 router = APIRouter()
 
@@ -273,6 +274,8 @@ def _cal_pick_calendar(user_id: str, name: Optional[str], owner: Optional[str] =
 @router.get("/v1/calendar/calendars")
 def calendar_list_calendars(user_id: str = ""):
     u = norm_user(user_id)
+    if _pim.on("calendar"):
+        return _pim.call_sync(_actor(), "GET", "/v1/calendar/calendars", params={"user_id": u})
     sources = _caldav_sources(u)
     # 503 and not an empty list: «you have no calendar» and «you have no
     # CONFIGURED calendar» read the same in the UI, and the second is a
@@ -331,6 +334,10 @@ def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
     event with its own owner; here the agendas are few (one or two) and
     serial, inside an endpoint that already runs in the threadpool.
     """
+    if _pim.on("calendar"):
+        return _pim.call_sync(_actor(), "GET", "/v1/calendar/events",
+                              params={"start": start, "end": end, "calendar": calendar,
+                                      "user_id": user_id, "calendar_owner": calendar_owner})
     sources = _caldav_sources(user_id)
     if not sources:
         raise HTTPException(503, "Nextcloud CalDAV is not configured")
@@ -391,8 +398,30 @@ def _cal_write_error(e: Exception, name: str) -> HTTPException:
                          headers={"X-Error-Code": "calendar.write_failed"})
 
 
+def _refuse_guests_without_pim(req) -> None:
+    """Guests, linked people and invitations exist only on the native calendar. On the suite server they would be dropped, or worse:
+    that server schedules by itself and would send the invitations. So they are refused, not silently ignored."""
+    series = [getattr(req, k, None) for k in ("transparent", "rrule", "scope", "recurrence_id")]
+    if isinstance(req, CalendarEventUpdate) and any(v is not None for v in series):
+        raise HTTPException(422, "series edits (rule, free/busy, one occurrence) need the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.series_edit_needs_native"})
+    if isinstance(req, CalendarEventCreate) and req.rrule and ("BYDAY=" in req.rrule or "UNTIL=" in req.rrule):
+        raise HTTPException(422, "a repeat rule with weekdays or an end date needs the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.rrule_needs_native"})
+    if req.attendees or req.linked_people or req.send_invitations or req.organizer:
+        raise HTTPException(422, "guests, linked people and invitations need the native calendar (CALENDAR_BACKEND=pim)",
+                            headers={"X-Error-Code": "calendar.guests_need_native"})
+
+
 @router.post("/v1/calendar/events")
 def calendar_create_event(req: CalendarEventCreate):
+    if not _pim.on("calendar"):
+        _refuse_guests_without_pim(req)
+    if _pim.on("calendar"):
+        req.user_id = norm_user(req.user_id)
+        out = _pim.call_sync(_actor(), "POST", "/v1/calendar/events", body=req.model_dump(exclude_none=True))
+        swr_invalidate(f"today:{req.user_id}:events")
+        return out
     if req.calendar_owner:
         cal = _cal_pick_calendar(norm_user(req.user_id), req.calendar, owner=req.calendar_owner)
     else:
@@ -449,12 +478,21 @@ def _cal_add_alarm(ev, comp, summary: str, minutes: int) -> bool:
 @router.get("/v1/calendar/events/{uid}")
 def calendar_get_event(uid: str, user_id: str = ""):
     """One event by UID (any readable agenda), normalized like the list. 404 `calendar.event_not_found`."""
+    if _pim.on("calendar"):
+        return _pim.call_sync(_actor(), "GET", f"/v1/calendar/events/{_pim.seg(uid)}", params={"user_id": norm_user(user_id)})
     ev, cal = _cal_find_event(uid, norm_user(user_id))
     return _cal_norm_vevent(ev.icalendar_component, cal.name)
 
 
 @router.patch("/v1/calendar/events/{uid}")
 def calendar_update_event(uid: str, req: CalendarEventUpdate):
+    if not _pim.on("calendar"):
+        _refuse_guests_without_pim(req)
+    if _pim.on("calendar"):
+        req.user_id = norm_user(req.user_id)
+        out = _pim.call_sync(_actor(), "PATCH", f"/v1/calendar/events/{_pim.seg(uid)}", body=req.model_dump(exclude_none=True))
+        swr_invalidate(f"today:{req.user_id}:events")
+        return out
     ev, cal = _cal_find_event(uid, norm_user(req.user_id))
     comp = ev.icalendar_component
     cur_all_day = bool(comp.get("DTSTART") is not None
@@ -486,6 +524,11 @@ def calendar_update_event(uid: str, req: CalendarEventUpdate):
 
 @router.delete("/v1/calendar/events/{uid}")
 def calendar_delete_event(uid: str, user_id: str = ""):
+    if _pim.on("calendar"):
+        u = norm_user(user_id)
+        out = _pim.call_sync(_actor(), "DELETE", f"/v1/calendar/events/{_pim.seg(uid)}", params={"user_id": u})
+        swr_invalidate(f"today:{u}:events")
+        return out
     ev, cal = _cal_find_event(uid, norm_user(user_id))
     ev.delete()
     swr_invalidate(f"today:{norm_user(user_id)}:events")

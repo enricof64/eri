@@ -50,41 +50,13 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
 class MainActivity : ComponentActivity() {
-    // No custom rationale screen (P3 punch list point 4): this is a personal app for the owner
-    // only, the system prompt is enough, and the whole point of AndroidContactNameResolver is
-    // that the app works fine — just with un-matched bridge names — if this is ever denied.
-    // On a grant, warm the resolver's cache right away (off the sync loop's lock — see
-    // MessaggiContainer.preloadContacts) instead of waiting for the first message that needs it.
-    //
-    // READ_PHONE_STATE rides along with it (Obj 2): it is what `NativeSmsSims` needs just to
-    // LIST the active SIMs and tell which one is Italian — read-only and as low-stakes as
-    // READ_CONTACTS, so it is requested the same way, upfront. SEND_SMS itself is NOT requested
-    // here: that one is a real "send a text message" grant, asked for lazily the first time
-    // the owner actually confirms a destination on the native-SMS chip (see `MessaggiApp`'s
-    // `ComposerHost`) — asking for it before the composer even opens would be asking before
-    // there is anything to explain it with.
-    //
-    // POST_NOTIFICATIONS also rides along (push notifications module): that module's own
-    // AndroidManifest comment explicitly left the runtime prompt to "another change's routing
-    // work" — this is it. Only exists from Android 13 (`AppNotifications.canNotify` already
-    // guards the read side the same way); a push still registers and arrives without the grant,
-    // `AppNotifications` just skips showing it.
-    private val requestStartupPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[Manifest.permission.READ_CONTACTS] == true) applicationContext.messaggiContainer.preloadContacts()
-    }
-
+    // Nothing is asked at first launch (it used to be contacts, SIM state and notifications in a row, with no words): each permission is asked
+    // in the screen that first needs it, with one line that says why (`AskPermissionsInContext`): notifications when the chat list first opens,
+    // contacts and SIMs when "New message" first opens, SEND_SMS when the first SMS is sent. A grant from an earlier version is still used here:
+    // the contact names are warmed up at once.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val startupPermissions = buildList {
-            add(Manifest.permission.READ_CONTACTS)
-            add(Manifest.permission.READ_PHONE_STATE)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        val missing = startupPermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) {
-            requestStartupPermissions.launch(missing.toTypedArray())
-        }
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             applicationContext.messaggiContainer.preloadContacts()
         }

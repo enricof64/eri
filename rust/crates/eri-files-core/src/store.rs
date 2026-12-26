@@ -103,6 +103,18 @@ pub struct Store {
     pub(crate) faults: Mutex<Vec<(crate::intent::Point, crate::intent::Fault)>>,
 }
 
+impl Drop for Store {
+    fn drop(&mut self) {
+        let _ = self.checkpoint_truncate();
+    }
+}
+
+/// Limits of the WebDAV dead properties of one item.
+pub const DEAD_PROP_MAX_VALUE: usize = 16 * 1024;
+pub const DEAD_PROP_MAX_NAME: usize = 512;
+pub const DEAD_PROP_MAX_COUNT: i64 = 64;
+pub const DEAD_PROP_MAX_TOTAL: i64 = 128 * 1024;
+
 impl Store {
     /// Open (and create) the store. `volumes`: (name, directory); the first is the primary one and
     /// holds `.eri/meta.sqlite`. Refuses a volume that cannot do `RENAME_NOREPLACE` (shfs).
@@ -142,8 +154,13 @@ impl Store {
             std::fs::create_dir_all(p)?;
         }
         let mut conn = Connection::open(&db_path)?;
+        // the busy handler first: nothing below may fail at once because another process (a CLI command, a snapshot) holds the file
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(PRAGMAS)?;
         crate::db::migrate(&mut conn)?;
+        // every write transaction takes the write lock when it BEGINs, so SQLite waits for it (busy_timeout) instead of failing a
+        // read-then-write upgrade at once, which is a case the busy handler never covers
+        conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         let s = Store {
             vols,
             conn: Mutex::new(conn),
@@ -162,6 +179,19 @@ impl Store {
         // rows that predate migration v3 (or a newer folding) get their search key; a no-op afterwards
         s.reindex_names()?;
         Ok(s)
+    }
+
+    /// Leave the database as ONE file: close the pooled readers first (a reader still open when the
+    /// writer closes makes SQLite skip its close-time checkpoint, and a read-only connection can never
+    /// remove the WAL), then fold the WAL into `meta.sqlite` and truncate it. Called on drop, so a clean
+    /// stop (SIGTERM) and every one-shot CLI command (`snapshot`, ...) end with an empty `-wal`.
+    pub fn checkpoint_truncate(&self) -> Result<()> {
+        if let Ok(mut v) = self.readers.lock() {
+            v.clear();
+        }
+        let c = self.writer()?;
+        c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
     }
 
     // ---- volumes and spaces -------------------------------------------------------------
@@ -288,6 +318,13 @@ impl Store {
             .to_owned();
         if let Some(s) = self.space(name) {
             return Ok(s);
+        }
+        // names the API uses as a first path segment: a space called so would be unreachable
+        if matches!(
+            name,
+            "devices" | "invites" | "shared" | "spaces" | "stats" | "search"
+        ) {
+            return Err(Error::InvalidName);
         }
         let dir = root.map_or_else(|| vp.join("spaces").join(name), Path::to_path_buf);
         std::fs::create_dir_all(&dir)?;
@@ -575,6 +612,43 @@ impl Store {
 
     // ---- journal --------------------------------------------------------------------------
 
+    /// Who wrote the newest journal entry of the item with this uid (`api`, `webdav`, `filing:<person>`…), or None when it has none.
+    /// What lets the filing assistant delete or restore only what ITS OWN last act produced (SPEC §999.7 `trash_own`).
+    pub fn last_actor_of_uid(&self, space: i64, uid: &[u8; 16]) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND item=(SELECT id FROM item WHERE space=?1 AND uid=?2) ORDER BY seq DESC LIMIT 1",
+                params![space, uid.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
+    /// Who wrote the `create` entry of the item with this uid (None when the journal no longer holds it: the caller fails closed).
+    pub fn creator_of_uid(&self, space: i64, uid: &[u8; 16]) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND op='create' AND item=(SELECT id FROM item WHERE space=?1 AND uid=?2) ORDER BY seq LIMIT 1",
+                params![space, uid.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
+    /// The same for the item behind a trash entry.
+    pub fn last_actor_of_trash(&self, space: i64, trash_id: i64) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND item=(SELECT item FROM trash WHERE id=?2 AND space=?1) ORDER BY seq DESC LIMIT 1",
+                params![space, trash_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
     /// The newest `seq` of a space, never below the floor: after a compaction emptied the journal the
     /// horizon IS the head.
     pub(crate) fn head_in(c: &Connection, space: i64) -> Result<i64> {
@@ -722,10 +796,44 @@ impl Store {
         Ok(())
     }
 
+    /// What counts against a space's quota: live files **plus** the version history **plus** the trash. Deleting or
+    /// overwriting a file moves bytes into history, it does not free them until the trash is purged or the versions pruned.
+    pub fn quota_used(&self, space: i64) -> Result<u64> {
+        let trash: i64 = self.read(|c| {
+            Ok(c.query_row(
+                "SELECT COALESCE(SUM(size),0) FROM trash WHERE space=?1",
+                [space],
+                |r| r.get(0),
+            )?)
+        })?;
+        Ok(self
+            .usage(space)?
+            .saturating_add(self.versions_usage(space)?)
+            .saturating_add(u64::try_from(trash).unwrap_or(0)))
+    }
+
     pub fn quota_check(&self, space: &SpaceInfo, replacing: u64, incoming: u64) -> Result<()> {
+        self.quota_check_reserved(space, replacing, incoming, 0, 0)
+    }
+
+    /// [`quota_check`](Self::quota_check) that also counts bytes already promised to other open uploads: `pending_space` of this
+    /// space (against its quota) and `pending_volume` of the volume (against the free space).
+    pub fn quota_check_reserved(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        incoming: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<()> {
         if let Some(limit) = space.quota_bytes {
-            let used = self.usage(space.id)?;
-            if used.saturating_sub(replacing).saturating_add(incoming) > limit {
+            let used = self.quota_used(space.id)?;
+            if used
+                .saturating_sub(replacing)
+                .saturating_add(pending_space)
+                .saturating_add(incoming)
+                > limit
+            {
                 return Err(Error::Quota {
                     used,
                     limit,
@@ -734,10 +842,40 @@ impl Store {
             }
         }
         let (free, _) = fsops::space(&space.root)?;
-        if incoming > 0 && free < self.cfg.reserve_bytes.saturating_add(incoming) {
+        if incoming > 0
+            && free
+                < self
+                    .cfg
+                    .reserve_bytes
+                    .saturating_add(incoming)
+                    .saturating_add(pending_volume)
+        {
             return Err(Error::NoSpace);
         }
         Ok(())
+    }
+
+    /// The most bytes one more upload of unknown length may still write: the quota left and the free space above the reserve,
+    /// minus what other open uploads have promised; `replacing` is the size of the file this upload would replace. `u64::MAX` when neither limit applies.
+    pub fn upload_headroom(
+        &self,
+        space: &SpaceInfo,
+        replacing: u64,
+        pending_space: u64,
+        pending_volume: u64,
+    ) -> Result<u64> {
+        let mut room = u64::MAX;
+        if let Some(limit) = space.quota_bytes {
+            room = limit
+                .saturating_add(replacing)
+                .saturating_sub(self.quota_used(space.id)?)
+                .saturating_sub(pending_space);
+        }
+        let (free, _) = fsops::space(&space.root)?;
+        Ok(room.min(
+            free.saturating_sub(self.cfg.reserve_bytes)
+                .saturating_sub(pending_volume),
+        ))
     }
 
     /// Row counts for the metrics endpoint: (spaces, live items, pending jobs).
@@ -773,6 +911,16 @@ impl Store {
                 c.query_row("SELECT count(*) FROM doc WHERE status='review'", [], |r| {
                     r.get(0)
                 })?,
+            );
+            // public links that were reported and not released since (from the audit rows): the number the owner must hear about
+            m.insert(
+                "share_links_held",
+                c.query_row(
+                    "SELECT count(*) FROM share_link l WHERE l.state='active' AND
+                     (SELECT a.op FROM share_audit a WHERE a.id=l.id AND a.op IN ('reported','released') ORDER BY a.ts DESC, a.rowid DESC LIMIT 1)='reported'",
+                    [],
+                    |r| r.get(0),
+                )?,
             );
             m.insert(
                 "pending_commits",
@@ -815,9 +963,12 @@ pub fn dev_ino(md: &std::fs::Metadata) -> (i64, i64) {
 }
 
 pub fn hash_file(p: &Path) -> std::io::Result<(Vec<u8>, u64)> {
-    use std::io::Read;
+    hash_reader(&mut std::fs::File::open(p)?)
+}
+
+/// BLAKE3 and length of everything `f` yields.
+pub fn hash_reader(f: &mut impl std::io::Read) -> std::io::Result<(Vec<u8>, u64)> {
     let mut h = blake3::Hasher::new();
-    let mut f = std::fs::File::open(p)?;
     let mut buf = vec![0_u8; 256 * 1024];
     let mut n = 0_u64;
     loop {
@@ -843,17 +994,58 @@ impl Store {
     }
 }
 
+/// A credential of a person's device (never the token).
+#[derive(Clone, Debug)]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    pub scope: String,
+    pub owner: String,
+    pub readonly: bool,
+    pub created: i64,
+    pub last_used: Option<i64>,
+    pub revoked: bool,
+    /// Unix seconds after which the credential is refused (`None`: never; only a row this build has not migrated).
+    pub expires: Option<i64>,
+}
+
 impl Store {
-    /// Register a device token (only its BLAKE3 is stored). `scope`: scopes joined by `+`.
+    /// Register a device token (only its BLAKE3 is stored). `scope`: scopes joined by `+`. The owner is the first scope.
     pub fn add_device(&self, name: &str, scope: &str, token: &str) -> Result<i64> {
+        let owner = scope.split('+').next().unwrap_or(scope).to_owned();
+        self.add_device_for(name, scope, token, &owner, false)
+    }
+
+    /// Lifetime of a new device credential: a year, and 30 days for the installation owner's (`all`) one.
+    pub fn device_lifetime_secs(scope: &str) -> i64 {
+        if scope.split('+').any(|s| s == "all") {
+            30 * 86_400
+        } else {
+            365 * 86_400
+        }
+    }
+
+    /// A device that belongs to `owner` (the person: what `list` and `revoke` of a person are keyed on). `readonly`: it never writes.
+    pub fn add_device_for(
+        &self,
+        name: &str,
+        scope: &str,
+        token: &str,
+        owner: &str,
+        readonly: bool,
+    ) -> Result<i64> {
+        let now = crate::time::now_secs();
         let c = self.writer()?;
         c.execute(
-            "INSERT INTO device(name,scope,token_hash,created) VALUES(?1,?2,?3,?4)",
+            "INSERT INTO device(name,scope,token_hash,created,owner,readonly,expires) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
                 name,
                 scope,
                 blake3::hash(token.as_bytes()).as_bytes().as_slice(),
-                crate::time::now_secs()
+                now,
+                owner,
+                i64::from(readonly),
+                now + Self::device_lifetime_secs(scope)
             ],
         )?;
         Ok(c.last_insert_rowid())
@@ -862,24 +1054,72 @@ impl Store {
     /// (id, name, scope, created, last_used, revoked)
     #[allow(clippy::type_complexity)]
     pub fn devices(&self) -> Result<Vec<(i64, String, String, i64, Option<i64>, bool)>> {
+        Ok(self
+            .device_list()?
+            .into_iter()
+            .map(|d| (d.id, d.name, d.scope, d.created, d.last_used, d.revoked))
+            .collect())
+    }
+
+    pub fn device_list(&self) -> Result<Vec<Device>> {
         self.read(|c| {
             let mut st = c.prepare(
-                "SELECT id,name,scope,created,last_used,revoked FROM device ORDER BY id",
+                "SELECT id,name,scope,created,last_used,revoked,COALESCE(owner,''),readonly,expires FROM device ORDER BY id",
             )?;
             let v = st
                 .query_map([], |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get::<_, i64>(5)? != 0,
-                    ))
+                    Ok(Device {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        scope: r.get(2)?,
+                        created: r.get(3)?,
+                        last_used: r.get(4)?,
+                        revoked: r.get::<_, i64>(5)? != 0,
+                        owner: r.get(6)?,
+                        readonly: r.get::<_, i64>(7)? != 0,
+                        expires: r.get(8)?,
+                    })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })
+    }
+
+    /// Live devices that stop working within `within_secs` (including any already past, not yet revoked): (id, name, scope, expires).
+    /// The report an owner reads before a credential quietly runs out.
+    pub fn devices_expiring(&self, within_secs: i64) -> Result<Vec<(i64, String, String, i64)>> {
+        let horizon = crate::time::now_secs() + within_secs;
+        Ok(self
+            .device_list()?
+            .into_iter()
+            .filter(|d| !d.revoked)
+            .filter_map(|d| {
+                d.expires
+                    .filter(|e| *e <= horizon)
+                    .map(|e| (d.id, d.name, d.scope, e))
+            })
+            .collect())
+    }
+
+    /// Does `person` own a live, writable device that reaches `scope` (directly or as `all`)?
+    pub fn person_has_writable_device(&self, person: &str, scope: &str) -> bool {
+        let now = crate::time::now_secs();
+        self.device_list().unwrap_or_default().into_iter().any(|d| {
+            !d.revoked
+                && !d.readonly
+                && d.owner == person
+                && d.expires.is_none_or(|e| e > now)
+                && d.scope.split('+').any(|s| s == scope || s == "all")
+        })
+    }
+
+    /// Move a device's expiry (renewing it, or ending it now).
+    pub fn set_device_expires(&self, id: i64, expires: i64) -> Result<bool> {
+        let c = self.writer()?;
+        Ok(c.execute(
+            "UPDATE device SET expires=?2 WHERE id=?1",
+            params![id, expires],
+        )? > 0)
     }
 
     pub fn revoke_device(&self, id: i64) -> Result<bool> {
@@ -918,16 +1158,25 @@ impl Store {
         let c = self.writer()?;
         match xml {
             Some(x) => {
-                if x.len() > 64 * 1024 {
+                if x.len() > DEAD_PROP_MAX_VALUE
+                    || ns.len() > DEAD_PROP_MAX_NAME
+                    || name.len() > DEAD_PROP_MAX_NAME
+                {
                     return Err(Error::Other("property too large".into()));
                 }
-                let n: i64 = c.query_row(
-                    "SELECT count(*) FROM dead_prop WHERE item=?1",
-                    [item],
-                    |r| r.get(0),
+                // what this item holds already, not counting the one this call replaces
+                let (n, bytes): (i64, i64) = c.query_row(
+                    "SELECT count(*), coalesce(sum(length(xml)+length(ns)+length(name)),0) FROM dead_prop \
+                     WHERE item=?1 AND NOT (ns=?2 AND name=?3)",
+                    params![item, ns, name],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
-                if n >= 100 {
+                if n >= DEAD_PROP_MAX_COUNT {
                     return Err(Error::Other("too many properties".into()));
+                }
+                let add = i64::try_from(x.len() + ns.len() + name.len()).unwrap_or(i64::MAX);
+                if bytes.saturating_add(add) > DEAD_PROP_MAX_TOTAL {
+                    return Err(Error::Other("properties of this item too large".into()));
                 }
                 c.execute(
                     "INSERT OR REPLACE INTO dead_prop(item,ns,name,xml) VALUES(?1,?2,?3,?4)",
@@ -942,5 +1191,27 @@ impl Store {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod wal_tests {
+    use super::*;
+
+    #[test]
+    fn drop_after_a_read_leaves_no_wal() {
+        let base = crate::testutil::tmpdir("wal-clean");
+        let db = base.join(".eri").join("meta.sqlite");
+        let s = Store::open(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
+        s.add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        s.read(|c| Ok(c.query_row("SELECT count(*) FROM space", [], |r| r.get::<_, i64>(0))?))
+            .unwrap();
+        drop(s);
+        let wal = db.with_extension("sqlite-wal");
+        assert!(
+            !wal.exists() || std::fs::metadata(&wal).unwrap().len() == 0,
+            "WAL left behind"
+        );
     }
 }

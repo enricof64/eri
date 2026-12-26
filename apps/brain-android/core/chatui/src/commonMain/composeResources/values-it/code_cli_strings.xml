@@ -29,7 +29,7 @@
     <string name="codecli_remote_stop">Interrompi</string>
     <string name="codecli_remote_mode">Permessi</string>
     <string name="codecli_remote_mode_switch">Cambia</string>
-    <string name="codecli_remote_asks">ERI chiede di eseguire</string>
+    <string name="codecli_remote_asks">%1$s chiede di eseguire</string>
     <string name="codecli_remote_allow_session">Sì per la sessione</string>
     <string name="codecli_remote_disconnect">Scollega</string>
     <string name="codecli_remote_disconnect_title">Scollegare questa macchina?</string>

@@ -146,9 +146,10 @@ class MemStore:
     def feature_scopes(self, account_id):
         return {f: s for f, s in self.fscopes.get(account_id, {}).items() if f in self.feats.get(account_id, ())}
 
-    def set_feature_scopes(self, account_id, granted):
+    def set_feature_scopes(self, account_id, granted, only=None):
         for f in self.feature_scopes(account_id):
-            self.fscopes[account_id][f] = granted
+            if only is None or f in only:
+                self.fscopes[account_id][f] = granted
 
     def disable_twoway(self, user_id, account_id):
         self.feats.get(account_id, set()).discard("calendar_twoway")

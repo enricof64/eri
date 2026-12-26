@@ -54,7 +54,7 @@ for one line per role; where this page says `eri-brain-api`, `docker compose exe
 | First start of the reranker is slow | The `rerank` profile downloads about 2 GB of weights | Wait. Search works without it; it ranks worse. [README, Quickstart] |
 | `migrate.py` exits 1 with `CHECKSUM DIVERSO` (`[drift]`) | A migration that was already applied has been edited | Put the original file back. Do not edit released migrations. `--allow-checksum-drift` only repairs a broken environment. [`packages/brain_core/db/README.md`] |
 | `[missing]` in `migrate.py` output | A version in the database has no file on disk, typical of a downgrade of the code | Run the newer image. [`packages/brain_core/db/README.md`] |
-| `eri` on macOS: `EHOSTUNREACH` to a LAN server | macOS "Local Network" privacy blocks `node` | In *System Settings → Privacy & Security → Local Network*, turn your terminal off and on, then quit it with Cmd+Q. [`eri-pi/cli/README.md`] |
+| `eri` on macOS: `EHOSTUNREACH` to a LAN server | macOS "Local Network" privacy blocks `node` | In *System Settings → Privacy & Security → Local Network*, turn your terminal off and on, then quit it with Cmd+Q. [`apps/eri-cli/cli/README.md`] |
 | All data gone after `docker compose down` | `down -v` deletes the named volumes; plain `down` keeps them | Restore from a dump ([backup-restore.md §5](../deploy/backup-restore.md#5-restore-procedure)). The Markdown mirror is not rebuilt by re-running ingest. [quickstart, Day 2] |
 
 ## Still stuck

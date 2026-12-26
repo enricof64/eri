@@ -78,5 +78,9 @@ export const api = {
   exportZip: (space, slug) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/export`, { blob: true }).then(r => r.data),
   importZip: (space, slug, file, dry) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/import${q({ dry_run: dry ? 1 : '' })}`, { body: file }).then(r => r.data),
   uploadAsset: (space, slug, file, filename) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/assets${q({ filename })}`, { body: file }).then(r => r.data),
+  shareView: (space, slug) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/share`).then(r => r.data),
+  sharePreview: (space, slug, b) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/share/preview`, { body: b }).then(r => r.data),
+  shareGrant: (space, slug, member, role) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/share/members/${encodeURIComponent(member)}`, { method: 'PUT', body: { role } }).then(r => r.data),
+  shareRevoke: (space, slug, member) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/share/members/${encodeURIComponent(member)}`, { method: 'DELETE' }).then(r => r.data),
   projectSummary: (pid) => wassist(`/v1/wiki/projects/${pid}/summary`).then(r => r.data),
 };

@@ -13,7 +13,7 @@ generated environment reference (`.env.full`, [how](../operate/configuration.md#
 | `DOCKER_PROXY_IT`, `DOCKER_PROXY_IT_IMAGE` | opt-in integration test of the Docker proxy and the image it uses | `code-docker-proxy/tests/` |
 | `MAIL_FAKE_*` | behaviour of the fake himalaya used by the mail tests | `brain-assist/tests/fake_himalaya.py` |
 | `DRAIN_MARKER`, `ASSIST_TEST_LANG` | markers of the graceful-restart and language tests | `brain-assist/tests/` |
-| `GIT_CEILING_DIRECTORIES` | Git's own variable, set by the eri-pi tests so a test repository does not discover the real one | `eri-pi/core/test/` |
+| `GIT_CEILING_DIRECTORIES` | Git's own variable, set by the eri-pi tests so a test repository does not discover the real one | `apps/eri-cli/core/test/` |
 
 ## Names chosen by the operator
 

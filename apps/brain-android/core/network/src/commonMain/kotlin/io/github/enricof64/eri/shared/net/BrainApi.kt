@@ -128,6 +128,12 @@ class BrainApi(
 
     suspend fun me(): Me = getJson("/v1/me", Me.serializer())
 
+    /** `PUT /v1/me/assistant-name` `{"name": str|null}`; null = follow the instance default. 422 = invalid name (stable code in the exception). */
+    suspend fun putAssistantName(name: String?) {
+        val body = buildJsonObject { put("name", name?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull) }
+        call { http.put("$baseUrl/v1/me/assistant-name") { auth(); contentType(ContentType.Application.Json); setBody(BrainJson.encodeToString(JsonObject.serializer(), body)) } }   // the body is not needed: me() is re-read
+    }
+
     /**
      * Exchanges a one-time pairing code (QR of «Collega l'app», 5 minutes,
      * single use) for the profile's token. Called WITHOUT a token: build this
@@ -174,6 +180,13 @@ class BrainApi(
         getList("/v1/app/contacts", Contact.serializer(), "contacts") {
             if (!query.isNullOrBlank()) parameter("q", query)
         }
+
+    /**
+     * `GET /v1/app/offline-pack` (SPEC 898): the pocket pack as raw JSON, decoded by `:core:sync` (the pack's models live there).
+     * [since] is the `cursor` of an earlier pack (incremental pull); null = a full pack. 422 `offline_pack.bad_cursor` = ask again without it.
+     */
+    suspend fun offlinePack(since: String? = null): JsonObject =
+        getJson("/v1/app/offline-pack", JsonObject.serializer()) { if (!since.isNullOrBlank()) parameter("since", since) }
 
     suspend fun contact(id: String): JsonObject = getJson("/v1/app/contacts/$id", JsonObject.serializer())
 

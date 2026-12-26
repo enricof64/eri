@@ -685,3 +685,40 @@ def test_excerpts_populates_excerpt_field(client, fake, users, tmp_path, monkeyp
     # If excerpts were called, stories should have excerpt fields populated
     # (or be empty if no items in store; either way it should not error)
     assert result["users"]["alice:morning"]["delivered"]
+
+
+def _spoken_run(client, fake, users, tmp_path, monkeypatch):
+    h, _fresh, _seen = _digest_ready(client, fake, monkeypatch, tmp_path)
+    client.put("/v1/news/prefs", headers=h, json={"edition": {"spoken_script": True}})
+    fake.llm_reply("## Il punto\n- News\n\n## Tecnologia\n- Chip")
+    fake.llm_reply("TG: le notizie del giorno.")
+    asyncio.run(_job_run(client))
+    _conv, msgs = _news_messages()
+    return h, msgs[-1]
+
+
+def test_spoken_audio_off_by_default(client, fake, users, tmp_path, monkeypatch):
+    monkeypatch.delenv("NEWS_SPOKEN_AUDIO", raising=False)
+    h, msg = _spoken_run(client, fake, users, tmp_path, monkeypatch)
+    assert "spoken_audio" not in msg["meta"]
+    r = client.get(f"/v1/news/spoken/{msg['id']}", headers=h)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "news.audio_off"
+    assert fake.tts_requests == []
+
+
+def test_spoken_audio_renders_the_script(client, fake, users, tmp_path, monkeypatch):
+    monkeypatch.setenv("NEWS_SPOKEN_AUDIO", "1")
+    h, msg = _spoken_run(client, fake, users, tmp_path, monkeypatch)
+    assert msg["meta"]["spoken_audio"] is True
+    r = client.get(f"/v1/news/spoken/{msg['id']}", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    assert r.content[:4] == b"RIFF"
+    assert fake.tts_requests[-1]["input"] == "TG: le notizie del giorno."
+
+
+def test_spoken_audio_is_the_owners_only(client, fake, users, tmp_path, monkeypatch):
+    monkeypatch.setenv("NEWS_SPOKEN_AUDIO", "1")
+    _h, msg = _spoken_run(client, fake, users, tmp_path, monkeypatch)
+    r = client.get(f"/v1/news/spoken/{msg['id']}", headers=_tok(fake, "bob"))
+    assert r.status_code == 404 and r.json()["error"]["code"] == "news.no_script"
+    assert client.get("/v1/news/spoken/nope", headers=_h).status_code == 404

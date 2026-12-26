@@ -366,7 +366,7 @@ class Recurring(_M):
     yearly_active: float
 
 
-PLAN_CAPABILITIES = ("transfer_links", "plan_rules", "envelopes", "subscriptions", "affordability", "daily_spend")   # SPEC 943.10: default false
+PLAN_CAPABILITIES = ("transfer_links", "plan_rules", "envelopes", "subscriptions", "affordability", "daily_spend", "cashflow")   # SPEC 943.10; "cashflow": docs/dev/eri-finance-cashflow.md: default false
 
 
 class Envelope(_M):

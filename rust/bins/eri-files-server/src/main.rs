@@ -4,6 +4,7 @@
 //!     eri-files serve                          run the server (ERI_FILES_* variables, docs/dev/eri-files.md)
 //!     eri-files health                         exit 0 when the listen socket answers /health
 //!     eri-files space-add --name N --scope S [--kind personal|family|work] [--volume V] [--quota-gb G] [--dir PATH]
+//!     eri-files space-move --space N --to-volume V [--dry-run] [--verify]   re-home a space (server stopped)
 //!     eri-files adopt --space N --dir PATH [--scope S] [--volume V] [--no-hash] [--pipeline]
 //!                                              index an existing folder IN PLACE; the folder is only read
 //!     eri-files scan --space N                 look for changes made outside the server
@@ -12,6 +13,8 @@
 //!     eri-files verify --space N [--fraction 0.02]
 //!     eri-files snapshot                       the daily snapshot, now
 //!     eri-files device-add --name N --scope S  a device token (shown once)
+//!     eri-files devices-expiring [--days 30]   live devices that run out soon (id, scope, expiry; never a token)
+//!     eri-files identity-import --file FILE [--apply]   attach the identities an import wrote (dry run without --apply)
 //!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
 //!     eri-files eval-classify --dir DIR --labels-template CSV        the sheet to fill in (one row per file)
@@ -25,7 +28,7 @@ use eri_files_core::scan::ScanOpts;
 use eri_files_core::{Store, maint};
 use eri_files_server::config::Config;
 use eri_files_server::{App, corpus, golden, router, runner};
-use eri_obs::tracing::{error, info};
+use eri_obs::tracing::{error, info, warn};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -243,6 +246,18 @@ fn run_store(a: &Args) -> Result<(), String> {
             );
             Ok(())
         }
+        "space-move" => {
+            let s = open(&cfg)?;
+            let opts = eri_files_core::MoveOpts {
+                dry_run: a.flag("dry-run"),
+                verify: a.flag("verify"),
+            };
+            let r = s
+                .move_space(a.get("space")?, a.get("to-volume")?, opts)
+                .map_err(|e| e.to_string())?;
+            println!("SPACE-MOVE {r}");
+            Ok(())
+        }
         "adopt" => {
             let s = open(&cfg)?;
             let name = a.get("space")?;
@@ -368,6 +383,28 @@ fn run_store(a: &Args) -> Result<(), String> {
             println!("{}", s.snapshot(14).map_err(|e| e.to_string())?.display());
             Ok(())
         }
+        "identity-import" => {
+            let s = open(&cfg)?;
+            let text = std::fs::read_to_string(a.get("file")?).map_err(|_| "file unreadable")?;
+            let apply = a.flag("apply");
+            println!("mode={}", if apply { "apply" } else { "dry-run" });
+            for (k, v) in eri_files_server::identity_import::run(&s, &text, apply) {
+                println!("{k}={v}");
+            }
+            Ok(())
+        }
+        "devices-expiring" => {
+            let s = open(&cfg)?;
+            let days: i64 = a.kv.get("days").and_then(|d| d.parse().ok()).unwrap_or(30);
+            let list = s
+                .devices_expiring(days * 86_400)
+                .map_err(|e| e.to_string())?;
+            println!("devices_expiring={}", list.len());
+            for (id, name, scope, exp) in list {
+                println!("id={id} name={name} scope={scope} expires={exp}");
+            }
+            Ok(())
+        }
         "device-add" => {
             let s = open(&cfg)?;
             let tok = eri_files_server::auth::new_token().map_err(|e| e.to_string())?;
@@ -421,13 +458,13 @@ fn serve(cfg: Config) -> Result<(), String> {
         "eri-files starting"
     );
     if cfg.stage6 {
-        eri_obs::tracing::warn!(
+        warn!(
             "stage 6 (RAG writer) is ON: it must be on only after the cutover from Nextcloud and Paperless"
         );
     }
     let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .max_blocking_threads(16)
+        .worker_threads(cfg.runtime_threads)
+        .max_blocking_threads(cfg.blocking_threads)
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
@@ -447,6 +484,12 @@ fn serve(cfg: Config) -> Result<(), String> {
             .await
         });
         if let Some(addr) = &cfg.internal_listen {
+            if !listen_is_loopback(addr) {
+                warn!(
+                    kind = "internal_listen",
+                    "ERI_FILES_INTERNAL_LISTEN is {addr}, not a loopback address: a trusted identity header is accepted there, keep it off any network a client can reach"
+                );
+            }
             let l = tokio::net::TcpListener::bind(addr)
                 .await
                 .map_err(|e| format!("bind {addr}: {e}"))?;
@@ -485,4 +528,33 @@ async fn shutdown(flag: Arc<std::sync::atomic::AtomicBool>) {
     };
     tokio::select! { _ = t.recv() => {}, _ = i.recv() => {} }
     flag.store(true, Ordering::Relaxed);
+}
+
+/// True when the listen address is `127.0.0.0/8` or `::1` (or a name that is `localhost`).
+pub(crate) fn listen_is_loopback(addr: &str) -> bool {
+    let host = addr
+        .rsplit_once(':')
+        .map_or(addr, |(h, _)| h)
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
+#[cfg(test)]
+mod listen_tests {
+    use super::listen_is_loopback as l;
+
+    #[test]
+    fn loopback_only() {
+        assert!(l("127.0.0.1:8081"));
+        assert!(l("[::1]:8081"));
+        assert!(l("localhost:8081"));
+        assert!(!l("0.0.0.0:8081"));
+        assert!(!l("192.0.2.7:8081"));
+        assert!(!l("[::]:8081"));
+    }
 }

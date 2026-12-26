@@ -118,6 +118,15 @@ class MainActivity : ComponentActivity() {
         if (app.offlineVoice.settings.value.wakeWord) io.github.enricof64.eri.assist.voice.offline.WakeWordService.start(this)
         setContent {
             // Tema (redesign v1): sistema / chiaro / scuro, scelto nelle impostazioni; barre di sistema allineate.
+            // The assistant's name is per person (`/v1/me`), cached in the profile and refreshed at session bootstrap.
+            val profilesForName by app.profiles.state.collectAsStateWithLifecycle()
+            val nameProfile = profilesForName.active
+            // back from the background: the name may have been changed on another device or on the web
+            val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+            LaunchedEffect(nameProfile?.id, resumes.intValue) { nameProfile?.id?.let { app.repository.refreshAssistantName(it) } }
+            val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameProfile?.assistantName, "ERI")
+            androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
             BrainAppTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val profiles by app.profiles.state.collectAsStateWithLifecycle()
@@ -240,6 +249,17 @@ class MainActivity : ComponentActivity() {
                                     toast(getString(R.string.chat_needs_chat_app, getString(R.string.chat_app_name)))
                                 }
                             }
+                            // an offer of a share in ERI Files is answered there (its inbox), not here
+                            is BrainRoute.FilesInvitations -> if (!io.github.enricof64.eri.files.FilesHandoff.open(this@MainActivity, r.id)) {
+                                sheet = false
+                                if (n.notificationId != null) {
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                        io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE, notificationId = n.notificationId),
+                                    )
+                                } else {
+                                    tabRequest = TabRequest(0, n.nonce)
+                                }
+                            }
                             // Check-in: le azioni sono sulla notifica, il tocco apre la giornata.
                             is BrainRoute.Checkin -> { sheet = false; tabRequest = TabRequest(0, n.nonce) }
                             else -> {
@@ -314,6 +334,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // SPEC 898: the pocket pack is pulled on start, on resume and when the profile changes; the banner says when a screen shows it
+                    val offlinePack = app.offlinePack
+                    if (offlinePack != null && !showOnboarding) {
+                        val pid = profiles.active?.id
+                        androidx.lifecycle.compose.LifecycleResumeEffect(pid) {
+                            if (pid != null) scope.launch { offlinePack.syncFor(pid).refresh() }
+                            onPauseOrDispose { }
+                        }
+                        io.github.enricof64.eri.brainshell.offline.OfflineBanner(offlinePack)
+                    }
+
                     if (sheet && !showOnboarding) {
                         ProfileSheet(
                             state = profiles,
@@ -328,6 +359,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

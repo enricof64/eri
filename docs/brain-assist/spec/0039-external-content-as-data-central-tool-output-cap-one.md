@@ -1,7 +1,7 @@
 ## 39. External content as data, central tool-output cap, one authority for roles (2026-10-13, branch `fix/harness-untrusted-admin`)
 
 From the harness review of 2026-10-13 (items #3 and #5). Builds on §38 and on the unattended-run
-restrictions of PR #161 (autoresume with read-only tools, no web egress next to mail readers in
+restrictions of old PR 161 (autoresume with read-only tools, no web egress next to mail readers in
 background jobs and schedules), which stay as they are.
 
 ### 39.1 `wrap_untrusted(source, text)` (`assist/untrusted.py`)
@@ -49,7 +49,7 @@ successful result; a tool whose result is partly ours (a citation hint, a URL) w
 content and leaves `untrusted` empty. Errors are ours: never wrapped. ERI Chef's own
 `<<< >>>` blocks stay (inside the outer block) and its sanitiser also neutralises
 `dati_esterni`. Autoresume outcomes keep the shape of §26.5 (they are shown in the chat; the
-turn they start is already read-only, PR #161).
+turn they start is already read-only, old PR 161).
 
 ### 39.3 Central cap on tool results
 
@@ -126,7 +126,7 @@ Fixed findings:
 - A tool that returns external content and is not listed above (a new one) must declare
   `untrusted` or wrap its content; `tests/test_harness_untrusted_authz.py` checks the built-in
   list. The model can still be persuaded by data: the wrapper lowers the odds, the
-  restrictions on unattended runs (PR #161) and the approvals bound the damage.
+  restrictions on unattended runs (PR old PR 161) and the approvals bound the damage.
 - Task titles of shared household lists and contact cards are not wrapped (people of the
   household, not strangers).
 - History notes shown in the chat (approval outcomes, executed MCP results) keep their plain

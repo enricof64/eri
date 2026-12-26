@@ -49,7 +49,7 @@ then G7, G8; G9-G10 are reported as remaining.
 
 ## Update 2026-11-18: gap table re-derived from the code (SPEC 402)
 
-The table above was written on 16/11 and is stale: since then the iOS app got the rich list and editor (SPEC 239, 241, PR #356, #374,
+The table above was written on 16/11 and is stale: since then the iOS app got the rich list and editor (SPEC 239, 241, old PR 356, old PR 374,
 #376), the ERI orb, images, drawing and dictation (SPEC 272, PR #399, `c078d43b2`) and Keychain/sign-in fixes (PR `d8a18b1b8`). This section was
 re-derived by reading the code of both apps, not the old table. Android = `apps/brain-android/app-notes` + `core/notes`; iOS =
 `:app-ios-note` + the shared `core/notes/.../ui/NotesApp.kt`, `NotesList.kt`, `NotesScreens.kt` + `apps/brain-ios/ERINote`.

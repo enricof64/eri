@@ -600,9 +600,9 @@ def _clip(s: str, n: int) -> str:
 async def _push(f: Dict[str, Any], text: str, ok: bool, last: bool,
                 space: Optional[Dict[str, Any]] = None) -> bool:
     from . import notify
-    from .config import assistant_name
+    from .speaker import speaker_name
     from .history import service as history
-    who = (f.get("agent_name") or "").strip() or assistant_name()
+    who = (f.get("agent_name") or "").strip() or speaker_name(f["owner"])
     body = _clip(text, NOTIFY_CHARS) if ok else "Non sono riuscito a ricontrollare: " + _clip(text, 200)
     if last and f.get("every_s"):
         body += " (ultimo controllo)"

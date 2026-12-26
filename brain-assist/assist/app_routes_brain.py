@@ -162,7 +162,7 @@ async def app_transcribe(audio: UploadFile = File(...), lang: Optional[str] = Fo
     if lg == "auto" or not lg.replace("-", "").isalpha():
         lg = None
     text = await llm.transcribe_speech(raw, audio.filename or "dictation.wav", lang=lg,
-                                       mime=audio.content_type or "audio/wav")
+                                       mime=audio.content_type or "audio/wav", person=p.user_id)
     return {"text": text}
 
 

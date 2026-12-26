@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -64,10 +65,10 @@ fun MicRationaleCard(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Mic, null, tint = BrainTheme.colors.t1) }
             Spacer(Modifier.size(Space.md))
-            Text(stringResource(R.string.mic_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mic_title, assistantLabel()), style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(Space.md))
-        Text(stringResource(R.string.mic_rationale), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.mic_rationale, assistantLabel()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (permanentlyDenied) {
             Spacer(Modifier.height(Space.sm))
             Text(

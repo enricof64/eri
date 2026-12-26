@@ -358,6 +358,8 @@ fun MessaggiApp(
             )
         }
         SignInState.SignedIn -> {
+            // the first time the chat list is there: why notifications, then the system question (once; "Not now" is respected)
+            AskPermissionsInContext(listOf(android.Manifest.permission.POST_NOTIFICATIONS)) {}
             val openRoom = rooms.firstOrNull { it.roomId == openRoomId }
             // The P3 feedback bug this originally fixed: with no BackHandler at all, a
             // gesture/system "back" while a conversation is open fell through to the Activity's
@@ -1139,6 +1141,20 @@ private fun ComposerHost(
     onPendingCompose: (String, ComposerChannel.NativeSms, Boolean) -> Unit,
     isFoldWidth: Boolean = false,
 ) {
+    // "New message" is where the contacts and the SIMs are read: ask for them here, with the reason, BEFORE the screen reads them once.
+    // A router hand-off with a number to send to needs no contact list, only the SIM.
+    var permissionsAsked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val askContext = LocalContext.current
+    if (!permissionsAsked) {
+        val wanted = if (autoConfirm) listOf(android.Manifest.permission.READ_PHONE_STATE)
+            else listOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_PHONE_STATE)
+        AskPermissionsInContext(wanted) {
+            // names on the chat list too, from the moment the contacts were allowed
+            if (askContext.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) app.preloadContacts()
+            permissionsAsked = true
+        }
+        return
+    }
     val vm = viewModel(key = "composer-${prefillNumber ?: "manual"}-$autoConfirm") { ComposerViewModel(app, prefillNumber, autoConfirm) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current

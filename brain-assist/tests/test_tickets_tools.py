@@ -388,3 +388,15 @@ def test_notifier_off_without_spaces(notif, monkeypatch):
     monkeypatch.setenv("SPACES_ENABLED", "1")
     monkeypatch.setenv("TICKETS_NOTIFY", "0")
     assert not notifier.enabled()
+
+
+def test_a_quarantined_ticket_reads_as_a_refusal_not_as_a_ticket(client, fake, world):
+    """The server's stub for held external tracker text must never reach the model as a ticket."""
+    import httpx
+    from assist.tickets import client as tclient
+    stub = {"quarantined": True, "ref": "ACME-1", "message": tclient.QUARANTINED}
+    fake.routes[f"GET {BASE}/tickets/ACME-1"] = lambda r: httpx.Response(200, json=stub)
+    _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS}, tool_calls=[("ticket_get", {"key": "ACME-1"})])
+    out = _tool_msgs(fake)[0]
+    assert out.startswith("Quarantined external ticket") and "approve it in the dashboard" in out
+    assert "Login lento" not in out and "version" not in out

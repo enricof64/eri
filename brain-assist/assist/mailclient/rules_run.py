@@ -20,6 +20,12 @@ SCAN_CAP = 5000
 BATCH = 200
 
 
+def _ai(box: V.Box, items: List[Dict[str, Any]]) -> None:
+    """The verdicts of the live smart inbox, for the rule condition `ai_label` (nothing is added while it is off)."""
+    from .ai import smart
+    smart.annotate(box.user, box, items)
+
+
 async def _items(box: V.Box, st: Optional[Any], limit: int) -> List[Dict[str, Any]]:
     """Messages to test: the whole store (newest first), or, for a live mailbox, the newest provider page."""
     out: List[Dict[str, Any]] = []
@@ -30,6 +36,7 @@ async def _items(box: V.Box, st: Optional[Any], limit: int) -> List[Dict[str, An
             out += items
             if not cur or not items:
                 break
+        _ai(box, out)
         return out[:limit]
     page = await V.backend_for(box).list(B.Scope(container="INBOX"), None, min(limit, 100))
     return [V.env_json(e, box) for e in page.items]
@@ -51,8 +58,9 @@ def _by_action(rules: List[Dict[str, Any]], items: List[Dict[str, Any]], only: O
     return {it["id"]: p for it in items if (p := R.plan(use, it))}
 
 
-async def execute(box: V.Box, st: Any, plans: Dict[str, List[Tuple[str, Dict[str, Any]]]]) -> Dict[str, Any]:
-    """Apply what was planned. Returns counts and the undo ids of the provider batches."""
+async def execute(box: V.Box, st: Any, plans: Dict[str, List[Tuple[str, Dict[str, Any]]]], *, confirm_mass: bool = False) -> Dict[str, Any]:
+    """Apply what was planned. Returns counts and the undo ids of the provider batches. The part that reaches the provider is held back,
+    whole, when it covers more messages than `W.mass_threshold()` and the person has not confirmed it (`needs_mass_confirm`)."""
     touched: Dict[str, int] = {}
     skipped = 0
     prov: Dict[str, Dict[str, List[str]]] = {}                  # action key -> {"ids": [...], "target": ...}
@@ -72,6 +80,11 @@ async def execute(box: V.Box, st: Any, plans: Dict[str, List[Tuple[str, Dict[str
                                       "target": a.get("target"), "ids": [], "rule": rid})["ids"].append(mid)
     undo_ids: List[str] = []
     written = 0
+    held = W.brake(len({m for v in prov.values() for m in v["ids"]}), confirm_mass) if prov else None     # messages, not actions
+    if held:
+        skipped = held["count"]
+        prov = {}
+        await asyncio.to_thread(st.audit, "rules.held", held["count"])
     if prov:
         writer = V.writer_for(box)
         try:
@@ -84,22 +97,23 @@ async def execute(box: V.Box, st: Any, plans: Dict[str, List[Tuple[str, Dict[str
                 for i in range(0, len(v["ids"]), BATCH):
                     chunk = v["ids"][i:i + BATCH]
                     res = await W.apply(box.user, box.id, writer, be, st,
-                                        [{"op": v["op"], "message_ids": chunk, "target": v["target"]}])
+                                        [{"op": v["op"], "message_ids": chunk, "target": v["target"]}], actor="rule:" + str(v["rule"])[:40])
                     if res["undo_id"]:
                         undo_ids.append(res["undo_id"])
                     written += len(res["applied"])
                     touched[v["rule"]] = touched.get(v["rule"], 0) + len(res["applied"])
     for rid, n in touched.items():
         await asyncio.to_thread(R.bump, st, rid, n)
-    return {"touched": touched, "provider_written": written, "needs_organise": skipped, "undo_ids": undo_ids}
+    return {"touched": touched, "provider_written": written, "needs_organise": skipped, "undo_ids": undo_ids,
+            **({"needs_mass_confirm": True, "threshold": held["threshold"]} if held else {})}
 
 
-async def apply_one(box: V.Box, st: Any, rule: Dict[str, Any], limit: int = 2000) -> Dict[str, Any]:
+async def apply_one(box: V.Box, st: Any, rule: Dict[str, Any], limit: int = 2000, *, confirm_mass: bool = False) -> Dict[str, Any]:
     """«Apply to existing mail»: only after the person previewed the CURRENT text of the rule."""
     if not rule.get("previewed"):
         raise R.RuleError("mail.rule_preview_needed", "see what this rule would do (Preview) first")
     items = await _items(box, st, limit)
-    return await execute(box, st, _by_action(await asyncio.to_thread(R.listing, st), items, only=rule["id"]))
+    return await execute(box, st, _by_action(await asyncio.to_thread(R.listing, st), items, only=rule["id"]), confirm_mass=confirm_mass)
 
 
 def mark_now(st: Any) -> None:
@@ -123,6 +137,7 @@ async def run_new(box: V.Box, st: Any) -> int:
         return 0
     got = await asyncio.to_thread(lambda: [st.get(r["mid"]) for r in rows])
     items = [x for x in got if x]
+    _ai(box, items)
     out = await execute(box, st, _by_action(rules, items))
     await asyncio.to_thread(st.set_state, rules_row=str(rows[-1]["row"]))
     return sum(out["touched"].values())

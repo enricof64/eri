@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.push
 
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.containerOrNull
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -179,7 +181,7 @@ object Notifier {
             .setContentTitle(msg.title.ifBlank { "ERI Brain" })
             .setContentText(msg.body)
             .setStyle(
-                if (NotificationGate.conversationKey(msg.deepLink) != null) conversationStyle(context, msg)
+                if (NotificationGate.conversationKey(msg.deepLink) != null) conversationStyle(context, msg, profileId)
                 else NotificationCompat.BigTextStyle().bigText(msg.body),
             )
             .also { if (msg.channel == PushChannel.ASSIST) it.setLargeIcon(orbIcon(context).toIcon(context)) }
@@ -214,8 +216,8 @@ object Notifier {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
-    private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
-        val eri = androidx.core.app.Person.Builder().setName("ERI").setIcon(orbIcon(context)).setBot(true).build()
+    private fun conversationStyle(context: Context, msg: PushMessage, profileId: String?): NotificationCompat.MessagingStyle {
+        val eri = androidx.core.app.Person.Builder().setName(context.containerOrNull?.profiles?.assistantName(profileId) ?: "ERI").setIcon(orbIcon(context)).setBot(true).build()
         val me = androidx.core.app.Person.Builder().setName("Tu").build()
         return NotificationCompat.MessagingStyle(me)
             .setConversationTitle(msg.title.ifBlank { null })

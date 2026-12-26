@@ -1,0 +1,14 @@
+## first sync: reads only
+PROPFIND /cal/work/ depth=1
+REPORT /cal/work/ depth=1 multiget
+## a local edit and a local create
+REPORT /cal/work/ depth=0 sync-collection
+PUT /cal/work/a.ics if-match="e1" grant=lnk-1
+PUT /cal/work/c@example.test.ics if-none-match=* grant=lnk-1
+## quiet: our own writes come back as no change
+REPORT /cal/work/ depth=0 sync-collection
+## a local delete
+REPORT /cal/work/ depth=0 sync-collection
+DELETE /cal/work/b.ics if-match="e2" grant=lnk-1
+## a remote delete
+REPORT /cal/work/ depth=0 sync-collection

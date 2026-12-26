@@ -67,10 +67,12 @@ def _clean(text: str) -> str:
     return " ".join(str(text or "").split())
 
 
-def _history(hist: Sequence[dict]) -> str:
+def _history(hist: Sequence[dict], speaker: str = "") -> str:
+    from .speaker import speaker_name
+    speaker = speaker or speaker_name()
     prev = [m for m in hist if m.get("role") in ("user", "assistant")
             and isinstance(m.get("content"), str) and m["content"].strip()][-HIST_MESSAGES:]
-    return "\n".join(("User: " if m["role"] == "user" else "ERI: ")
+    return "\n".join(("User: " if m["role"] == "user" else f"{speaker}: ")
                      + _clean(m["content"])[:HIST_CHARS] for m in prev)
 
 

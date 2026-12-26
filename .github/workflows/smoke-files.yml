@@ -1,0 +1,44 @@
+# Post-merge container smoke test: ERI Files + share gateway + search gateway
+# (scripts/smoke-files-share-search.sh, docs/dev/smoke-test.md).
+#
+# NOT required, NOT part of `Checks result`, never runs on a pull request: it
+# builds the Rust workspace members (heavy), so it runs only
+#   - after a push to main that touches the Rust code or the smoke stack itself,
+#   - once a week (Monday 04:20 UTC) as a safety net for two independent merges
+#     that are each fine but break together,
+#   - by hand.
+# On a public repository the GitHub-hosted minutes are free; the path filter and
+# the weekly cadence keep it from queueing behind the real CI anyway.
+# A red run is for the owner to read; it blocks nothing.
+name: Smoke Files
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - rust/**
+      - third-party/**
+      - scripts/smoke/**
+      - scripts/smoke-files-share-search.sh
+      - .github/workflows/smoke-files.yml
+  schedule:
+    - cron: "20 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Newest wins: an older smoke of main is worthless once a newer one starts.
+  group: smoke-files-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Files, share and search together
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Run the smoke stack (builds, runs, removes everything)
+        run: scripts/smoke-files-share-search.sh

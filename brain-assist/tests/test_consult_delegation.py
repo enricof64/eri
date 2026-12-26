@@ -115,8 +115,8 @@ def test_no_hint_when_turned_off_or_inside_an_agent_chat(client, fam, monkeypatc
 
 def test_brief_is_bounded_and_carries_context_and_recent_messages():
     out = consult.brief("Q?", "known: x", ["first", "second"], 2000)
-    assert out.startswith("Q?\n\n[Context from the conversation with ERI.")
-    assert "What ERI knows or already tried: known: x" in out and "«first» | «second»" in out
+    assert out.startswith("Q?\n\n[Context from the conversation with the main assistant.")
+    assert "What the main assistant knows or already tried: known: x" in out and "«first» | «second»" in out
     assert consult.brief("Q?", "", [], 2000) == "Q?"
     long = consult.brief("Q?", "y" * 5000, [], 300)
     assert len(long) < 400

@@ -699,3 +699,70 @@ fn the_archive_search_finds_names_without_regard_to_case_or_diacritics_too() {
         r.text()
     );
 }
+
+/// S1: a file of the tree replaced (from outside the server) by a symbolic link must never be served,
+/// previewed or thumbnailed, whether the link is the file itself or a directory on the way to it.
+#[test]
+fn a_symlink_swapped_into_the_tree_is_never_followed_by_a_content_route() {
+    let s = start("2", false);
+    let secret = s.dir.join("secret.txt");
+    std::fs::write(
+        &secret,
+        "TOPSECRET host file that is longer than the original",
+    )
+    .unwrap();
+    let secret_dir = s.dir.join("secret-dir");
+    std::fs::create_dir_all(&secret_dir).unwrap();
+    std::fs::write(secret_dir.join("f.txt"), "TOPSECRET in a linked directory").unwrap();
+    std::fs::write(secret_dir.join("p.png"), png(20, 20, [1, 2, 3])).unwrap();
+    let txt = put(&s.store, "personal-alice", "a.txt", b"public words");
+    let img = put(&s.store, "personal-alice", "p.png", &png(20, 20, [9, 9, 9]));
+    s.store
+        .commit_mkdir(
+            &s.store.space("personal-alice").unwrap(),
+            &["d".to_owned()],
+            &Actor::new("t"),
+        )
+        .unwrap();
+    let inner = put(&s.store, "personal-alice", "d/f.txt", b"public inner");
+    let root = s.store.space("personal-alice").unwrap().root;
+    let route =
+        |uid: &[u8; 16], r: &str| format!("/v1/files/personal-alice/items/{}/{r}", uid_str(uid));
+    // sanity: served before the swap
+    assert_eq!(
+        get(&s, &s.alice, &route(&txt, "content")).body,
+        b"public words"
+    );
+    // the file becomes a link to a host file
+    std::fs::remove_file(root.join("a.txt")).unwrap();
+    std::os::unix::fs::symlink(&secret, root.join("a.txt")).unwrap();
+    std::fs::remove_file(root.join("p.png")).unwrap();
+    std::os::unix::fs::symlink(secret_dir.join("p.png"), root.join("p.png")).unwrap();
+    for (uid, r) in [
+        (&txt, "content"),
+        (&txt, "preview"),
+        (&img, "thumb"),
+        (&img, "preview"),
+    ] {
+        let resp = get(&s, &s.alice, &route(uid, r));
+        assert!(!resp.text().contains("TOPSECRET"), "{r}");
+        assert_ne!(resp.status, 200, "{r} followed a link");
+    }
+    let by_path = get(&s, &s.alice, "/v1/files/personal-alice/content?path=a.txt");
+    assert!(!by_path.text().contains("TOPSECRET"));
+    assert_ne!(by_path.status, 200);
+    let dav = get(&s, &s.alice, "/dav/personal-alice/a.txt");
+    assert!(!dav.text().contains("TOPSECRET"));
+    assert_ne!(dav.status, 200);
+    // a directory on the way becomes a link
+    std::fs::remove_dir_all(root.join("d")).unwrap();
+    std::os::unix::fs::symlink(&secret_dir, root.join("d")).unwrap();
+    for (uid, r) in [(&inner, "content"), (&inner, "preview")] {
+        let resp = get(&s, &s.alice, &route(uid, r));
+        assert!(!resp.text().contains("TOPSECRET"), "{r}");
+        assert_ne!(resp.status, 200, "{r} followed a directory link");
+    }
+    let dav = get(&s, &s.alice, "/dav/personal-alice/d/f.txt");
+    assert!(!dav.text().contains("TOPSECRET"));
+    assert_ne!(dav.status, 200);
+}

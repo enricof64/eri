@@ -15,7 +15,7 @@ import re
 import warnings
 from typing import Any, Dict, List, Tuple
 
-from .policy import FORMATS, Limits
+from .policy import FORMATS, OFFICE_KINDS, Limits
 from .textclean import TextError, clean_text, decode_utf8
 
 Result = Tuple[str, List[Dict[str, Any]], Dict[str, int], bool]
@@ -317,6 +317,13 @@ def _walk_pdf_objects(reader: Any, limits: Limits) -> None:
 # -- dispatch -----------------------------------------------------------------
 
 def extract(kind: str, data: bytes, limits: Limits = Limits()) -> Result:
+    if kind in OFFICE_KINDS:
+        if not limits.allow_office:
+            raise Refuse("office_document")
+        from . import office
+        text, cut, stats = office.extract_office(kind, data, limits)
+        out, imgs, st, trunc = _finish_text(text, limits, stats)
+        return out, imgs, st, trunc or cut
     fmt = FORMATS.get(kind)
     if fmt is None:
         raise Refuse("unsupported_type")

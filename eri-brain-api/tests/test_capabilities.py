@@ -106,3 +106,17 @@ def test_the_answer_is_cached(client, monkeypatch):
     client.get("/v1/capabilities", headers=ADMIN)
     client.get("/v1/capabilities", headers=ADMIN)
     assert len(n) == 1
+
+
+def test_contacts_are_on_for_a_native_only_install(client, monkeypatch):
+    """CRM_BACKEND=pim and no external CRM at all: the Contacts module must still show (it was hidden: the signal looked only
+    for the external CRM's own variables or a saved connector). With the flag off, it still follows the external CRM."""
+    for k in ("MONICA_URL", "MONICA_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    _answer(monkeypatch, ASSIST_ON)
+    monkeypatch.delenv("CRM_BACKEND", raising=False)
+    assert client.get("/v1/capabilities", headers=ADMIN).json()["modules"]["crm"] is False      # nothing configured, as before
+    C._CACHE.update({"exp": 0.0, "doc": None})
+    monkeypatch.setenv("CRM_BACKEND", "pim")
+    d = client.get("/v1/capabilities", headers=ADMIN).json()
+    assert d["modules"]["crm"] is True and d["sources"]["crm"] == "config"

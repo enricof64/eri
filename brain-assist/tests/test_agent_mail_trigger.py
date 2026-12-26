@@ -52,6 +52,7 @@ def aligned_ar(frm="example.test", extra=""):
 def mail(frm=OWNER, to=AGENT, cc="", ar=None, **extra):
     h = {"from": f"Alice <{frm}>", "to": to, "cc": cc, "subject": "Weekly numbers",
          "message-id": f"<{time.time()}@example.test>",
+         "received": "from relay.example.test (relay.example.test [192.0.2.10]) by mx.example.net with ESMTPS id abc123; Sat, 26 Dec 2026 10:00:00 +0000",
          "authentication-results": aligned_ar(frm.split("@")[1]) if ar is None else ar}
     h.update({k.replace("_", "-"): v for k, v in extra.items()})
     return h

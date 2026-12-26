@@ -53,6 +53,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from . import push
+from .speaker import speaker_name
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -78,30 +79,30 @@ _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 KINDS = ("task", "approval", "approval_result", "needs_you", "proposal", "reminder", "briefing",
          "alert", "message", "list", "checkin", "test", "generic")
 TITLES: Dict[str, Dict[str, str]] = {
-    "en": {"task": "ERI finished a task", "approval": "ERI needs your approval",
+    "en": {"task": "{name} finished a task", "approval": "{name} needs your approval",
            "approval_result": "Approval handled", "needs_you": "Something needs you",
            "proposal": "An agent has a proposal", "reminder": "Reminder",
-           "briefing": "Your briefing is ready", "alert": "ERI alert",
-           "message": "New message from ERI", "list": "A shared list changed",
+           "briefing": "Your briefing is ready", "alert": "{name} alert",
+           "message": "New message from {name}", "list": "A shared list changed",
            "checkin": "A check-in for you",
-           "test": "Notifications are working", "generic": "ERI",
-           "body": "Open ERI to see the details."},
-    "it": {"task": "ERI ha finito un lavoro", "approval": "ERI chiede la tua approvazione",
+           "test": "Notifications are working", "generic": "{name}",
+           "body": "Open ERI to see the details."},  # speaker-name:allow (the app)
+    "it": {"task": "{name} ha finito un lavoro", "approval": "{name} chiede la tua approvazione",
            "approval_result": "Approvazione gestita", "needs_you": "Qualcosa ha bisogno di te",
            "proposal": "Un agente ha una proposta", "reminder": "Promemoria",
-           "briefing": "Il tuo briefing è pronto", "alert": "Allarme di ERI",
-           "message": "Nuovo messaggio da ERI", "list": "Una lista condivisa è cambiata",
+           "briefing": "Il tuo briefing è pronto", "alert": "Allarme di {name}",
+           "message": "Nuovo messaggio da {name}", "list": "Una lista condivisa è cambiata",
            "checkin": "Un check-in per te",
-           "test": "Le notifiche funzionano", "generic": "ERI",
-           "body": "Apri ERI per vedere i dettagli."},
-    "fr": {"task": "ERI a terminé une tâche", "approval": "ERI demande votre approbation",
+           "test": "Le notifiche funzionano", "generic": "{name}",
+           "body": "Apri ERI per vedere i dettagli."},  # speaker-name:allow (the app)
+    "fr": {"task": "{name} a terminé une tâche", "approval": "{name} demande votre approbation",
            "approval_result": "Approbation traitée", "needs_you": "Quelque chose a besoin de vous",
            "proposal": "Un agent a une proposition", "reminder": "Rappel",
-           "briefing": "Votre briefing est prêt", "alert": "Alerte d'ERI",
-           "message": "Nouveau message d'ERI", "list": "Une liste partagée a changé",
+           "briefing": "Votre briefing est prêt", "alert": "Alerte de {name}",
+           "message": "Nouveau message de {name}", "list": "Une liste partagée a changé",
            "checkin": "Un check-in pour vous",
-           "test": "Les notifications fonctionnent", "generic": "ERI",
-           "body": "Ouvrez ERI pour voir les détails."},
+           "test": "Les notifications fonctionnent", "generic": "{name}",
+           "body": "Ouvrez ERI pour voir les détails."},  # speaker-name:allow (the app)
 }
 # Immediate, user-visible kinds get priority 10; digests and suggestions 5.
 _LOW_PRIORITY = ("briefing", "proposal")
@@ -382,7 +383,8 @@ def _clip(s: Any, n: int) -> str:
 def build_payload(reg: Dict[str, Any], clean: Dict[str, Any], kind: str) -> Tuple[Dict[str, Any], Dict[str, str]]:
     """(JSON body, extra APNs headers) for one device. `clean` is notify's cleaned payload."""
     lang = reg.get("locale") if reg.get("locale") in LOCALES else "en"
-    labels = TITLES[lang]
+    who = speaker_name(reg.get("user_id"))
+    labels = {k: v.replace("{name}", who) for k, v in TITLES[lang].items()}   # speaker voice; «Open ERI» is the app
     link = _link(clean.get("deep_link"))
     preview = bool(reg.get("preview")) and not clean.get("space")
     if preview and clean.get("body"):
@@ -772,7 +774,7 @@ async def list_devices(p: Principal = Depends(require_principal)):
 async def test_push(req: Optional[TestIn] = None, p: Principal = Depends(require_principal)):
     _require_enabled()
     req = req or TestIn()
-    clean = {"type": "test", "title": "ERI", "body": "", "deep_link": "brain://today"}
+    clean = {"type": "test", "title": speaker_name(p.user_id), "body": "", "deep_link": "brain://today"}
     res = await send_to_user(p.user_id, clean, category="message", source="apns:test", app=req.app or "all",
                              device_id=req.device_id)
     if res is None:

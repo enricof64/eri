@@ -1,6 +1,6 @@
 # App icons
 
-**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the four apps this script covers (ERI Message, ERI Telefono and ERI Auto have their own icon resources):
+**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the five apps this script covers (ERI Telefono and ERI Auto have their own icon resources; ERI Messaggi joined the script after its prototype icon, teal orb, was replaced):
 
 | App | Module | Glyph |
 |---|---|---|
@@ -8,6 +8,28 @@
 | ERI Chat | `app-chat` | orb with a speech-bubble tail |
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
+| ERI Messaggi | `app-messaggi` | orb with an outlined message bubble |
+| ERI Files | `app-files` | orb with a folder, sky-blue hue |
+| ERI Finance | `app-finance` | orb with a rising line and end dot, inside a ring, emerald hue |
+| ERI Mail | `app-mail` | orb with an outlined envelope, rose hue |
+
+ERI Files, ERI Finance and ERI Mail (kits in `eri-files/`, `eri-finance/`, `eri-mail/`) use **exactly** the ERI orb v2 of the other apps: same tile, glow, gradient stops
+(`#F4B860` / `#B3A6FF` / `#7FD6C8`), sheen and geometry; only the glyph changes (folder, rising line inside Brain's ring, envelope), so no two apps share an icon.
+Until 2026-12-24 these three had their own hue (sky blue, emerald, rose): that was dropped, the orb colours are the brand. `scripts/launcher-icons-check.py` (CI, `checks.yml`)
+fails on any launcher layer, SVG master or PNG whose orb colours differ from the canon, and on two apps sharing the same layers. The adaptive-icon layers are staged
+in `eri-<app>/android/res/` and copied into the module's `src/main/res`, the iOS marketing icon is
+`ios-marketing-1024.png` (opaque, square: Apple rounds it) and `options/png/B-orb-<app>-dark.png` is what the iOS generator
+reads. Each kit also has the Play icon (`playstore-512.png`), a 1024x500 Play feature graphic, PNG layers and macOS
+squircle/`.icns`/`.ico` files for a future desktop app. Regenerate everything (same docker dependencies as below; Geist is
+read from the design system, previews go to `build/icon-previews/preview-sheet.png`):
+
+```sh
+docker run --rm -v "$PWD":/repo -w /tmp python:3.12 sh -c \
+  "pip -q install pillow==12.3.0 numpy==2.5.4 shapely==2.2.0 svgelements==1.9.6 resvg-py==0.5.0 && \
+   python /repo/design/icons/build_files_finance_icons.py --repo /repo --previews /repo/build/icon-previews"
+```
+
+The SVG masters (`options/svg/B-orb-{files,finance}-dark.svg`) are the source; edit them, then rerun.
 
 The resources live in `src/main/res`, so debug builds (`io.github.enricof64.eri.debug`,
 `….chat.debug`, …, the ones Obtainium installs) get the same icon as release.
@@ -78,3 +100,10 @@ orb lilac `#B3A6FF` as accent. ERI Chat and ERI Task (`drawable-*dpi/ic_stat_*.p
 are still the v1 glyph silhouettes from `legacy-v1/` (the old JPG artwork and its
 `build_icons.py`). Running the legacy script would overwrite the launcher
 icons with v1 again (and its `ic_stat_brain` PNGs are no longer used).
+
+## Desktop apps (macOS / Windows)
+
+`python3 design/icons/build_desktop_icons.py` (Pillow only) turns `options/png/B-orb-<app>-dark.png` into the desktop icons:
+`apps/eri-desktop/src-tauri/icons/<app>/` (`icon.icns` with the 16-1024 px and @2x entries, `icon.ico`, the PNGs Tauri lists) and the 256 px
+`apps/eri-desktop/ui/brand/<app>.png` the app's own windows show. macOS grid: 1024 canvas, 824 px continuous-corner tile (superellipse),
+100 px margin, soft shadow, 1 px light inner edge; the Windows `.ico` has no margin or shadow. `--apps chat,brain` limits it, `--out DIR` also writes the 1024 master and an `.iconset`.

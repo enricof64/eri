@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -322,7 +323,7 @@ private fun ModelScreen(
             if (moreOpen || groups.main.isEmpty()) groups.more.forEach { m -> row(m, true) }
         }
     }
-    if (groups.main.isNotEmpty() || groups.more.isNotEmpty()) Note(stringResource(Res.string.picker_api_note))
+    if (groups.main.isNotEmpty() || groups.more.isNotEmpty()) Note(stringResource(Res.string.picker_api_note, assistantLabel()))
     if (spaceScoped) Note(stringResource(Res.string.picker_space_note))
     if (onTogglePin != null && (groups.main.isNotEmpty() || groups.more.isNotEmpty())) Note(stringResource(Res.string.picker_pin_note))
 }
@@ -343,5 +344,5 @@ private fun SecondScreen(models: List<CodeModelInfo>, current: String?, lang: St
             PickRow(m.label.ifBlank { m.id }, ChatModels.location(m), m.descriptionIn(lang), p?.text, p?.spoken, current == m.id, divider = i > 0) { onPick(m.id) }
         }
     }
-    Note(stringResource(Res.string.second_opinion_pick_note))
+    Note(stringResource(Res.string.second_opinion_pick_note, assistantLabel()))
 }

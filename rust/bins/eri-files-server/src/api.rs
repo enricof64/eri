@@ -24,6 +24,20 @@ use tokio::io::AsyncWriteExt;
 
 type A = State<Arc<App>>;
 type Pr = axum::Extension<Arc<Principal>>;
+
+/// The journal actor of a request: `api`, or `filing:<person>` for a delegated filing session (SPEC §999.7), so a human move is
+/// distinguishable from a filer move (correction detection and the loop guard depend on it).
+fn actor_for(pr: &Principal) -> Actor {
+    Actor(
+        pr.filer
+            .as_ref()
+            .map_or_else(|| "api".to_owned(), crate::auth::Filer::actor),
+    )
+}
+
+fn forbidden(why: &str) -> ApiErr {
+    err(StatusCode::FORBIDDEN, "forbidden", why)
+}
 type Q = Query<HashMap<String, String>>;
 type R = Result<Response, ApiErr>;
 
@@ -214,7 +228,8 @@ pub fn routes() -> axum::Router<Arc<App>> {
             "/v1/files/{space}/versions/{vid}/restore",
             post(version_restore),
         )
-        .route("/v1/files/{space}/trash", get(trash))
+        .route("/v1/files/{space}/trash", get(trash).delete(trash_empty))
+        .route("/v1/files/{space}/trash/{id}", delete(trash_purge))
         .route("/v1/files/{space}/trash/{id}/restore", post(trash_restore))
         .route("/v1/files/{space}/docs", get(docs))
         .route("/v1/files/{space}/docs/{uid}", patch(doc_patch))
@@ -254,7 +269,7 @@ pub(crate) fn space_for(
     Ok(s)
 }
 
-pub(crate) fn uid_of(s: &str) -> Option<[u8; 16]> {
+pub fn uid_of(s: &str) -> Option<[u8; 16]> {
     uuid_parse(s)
 }
 
@@ -324,6 +339,9 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
     let v = blocking!(app, |s| {
         let mut out = Vec::new();
         for sp in s.spaces() {
+            if pr.filer.as_ref().is_some_and(|f| !f.in_space(&sp.name)) {
+                continue; // a delegated session sees only the spaces it was narrowed to
+            }
             let acc = pr.access(&s, &sp);
             let grants = if acc.read && acc.write {
                 Vec::new()
@@ -400,56 +418,115 @@ async fn stats(State(app): A, axum::Extension(pr): Pr) -> R {
     Ok(Json(v).into_response())
 }
 
+/// The scope string of a new credential (`alice` or `alice+family`), checked against who asks. The owner of the credential is its FIRST
+/// scope, and a person who is not the installation's owner can only mint for themselves: every scope must be one they can write, the
+/// first must be their own, `all` is the owner's alone, and a read-only credential never carries `all`. Returns (scope, owner).
+fn credential_scope(pr: &Principal, raw: &str, readonly: bool) -> Result<(String, String), ApiErr> {
+    let bad = |m: &'static str| err(StatusCode::BAD_REQUEST, "bad_request", m);
+    let mut scopes: Vec<String> = Vec::new();
+    for x in raw.split('+') {
+        let x = x.trim().to_lowercase();
+        let ok = !x.is_empty()
+            && x.len() <= 64
+            && x.bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_.".contains(&c));
+        if !ok {
+            return Err(bad("a scope is lower-case letters, digits, - _ ."));
+        }
+        if !scopes.contains(&x) {
+            scopes.push(x);
+        }
+    }
+    if scopes.is_empty() || scopes.len() > 8 {
+        return Err(bad("one to eight scopes"));
+    }
+    let forbidden = |m: &'static str| err(StatusCode::FORBIDDEN, "forbidden", m);
+    if scopes.iter().any(|x| x == "all") && (!pr.admin || readonly) {
+        return Err(forbidden(
+            "the owner scope is for the owner, and never read-only",
+        ));
+    }
+    if !scopes.iter().all(|x| pr.can_write(x)) {
+        return Err(forbidden("only scopes you can write"));
+    }
+    if !pr.admin && scopes[0] != pr.subject {
+        return Err(forbidden("a device or an invitation is for yourself"));
+    }
+    Ok((scopes.join("+"), scopes[0].clone()))
+}
+
+fn clean_name(v: &Value) -> Option<String> {
+    let n = v.as_str().unwrap_or("").trim();
+    (n.chars().count() <= 80 && !n.chars().any(char::is_control)).then(|| n.to_owned())
+}
+
+fn no_store(mut r: Response) -> Response {
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    r
+}
+
+/// Devices of the caller; the installation's owner sees them all. A person never sees another person's devices, even when both can
+/// read a shared scope.
 async fn devices_list(State(app): A, axum::Extension(pr): Pr) -> R {
-    let v = blocking!(app, |s| s.devices().unwrap_or_default());
+    let v = blocking!(app, |s| s.device_list().unwrap_or_default());
     let out: Vec<Value> = v
         .into_iter()
-        .filter(|(_, _, scope, _, _, _)| pr.admin || scope.split('+').all(|x| pr.can_read(x)))
-        .map(|(id, name, scope, created, last, revoked)| json!({"id": id, "name": name, "scope": scope, "created": created, "last_used": last, "revoked": revoked}))
+        .filter(|d| pr.admin || d.owner == pr.subject)
+        .map(|d| json!({"id": d.id, "name": d.name, "scope": d.scope, "owner": d.owner, "readonly": d.readonly, "created": d.created, "last_used": d.last_used, "expires": d.expires, "revoked": d.revoked}))
         .collect();
     Ok(Json(json!({ "devices": out })).into_response())
 }
 
-/// A device token is shown once. A person may only issue one for scopes they can write.
+/// A device token is shown once.
 async fn devices_new(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
-    let name = b["name"].as_str().unwrap_or("").trim().to_owned();
-    let scope = b["scope"].as_str().unwrap_or("").trim().to_lowercase();
-    if name.is_empty()
-        || name.len() > 80
-        || scope.is_empty()
-        || !scope.split('+').all(|s| pr.can_write(s))
-    {
+    // a short-lived session must not turn itself into a credential that outlives it: minting a device needs an explicit step-up claim
+    if pr.devices_blocked {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "this session may not create a device (it needs a step-up)",
+        ));
+    }
+    let Some(name) = clean_name(&b["name"]).filter(|n| !n.is_empty()) else {
         return Err(err(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "name and a scope you can write are required",
+            "a name is required",
         ));
-    }
+    };
+    let readonly = b["readonly"].as_bool().unwrap_or(false);
+    let (scope, owner) = credential_scope(&pr, b["scope"].as_str().unwrap_or(""), readonly)?;
     let tok = crate::auth::new_token()
         .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "no entropy"))?;
-    let t2 = tok.clone();
+    let (t2, ow2) = (tok.clone(), owner.clone());
     let id = blocking!(app, |s| s
-        .add_device(&name, &scope, &t2)
+        .add_device_for(&name, &scope, &t2, &ow2, readonly)
         .map_err(|e| from_core(e, &s)))?;
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({"id": id, "token": tok, "note": "shown once"})),
-    )
-        .into_response())
+    eri_obs::tracing::info!(event = "device_added", id, owner = %owner, by = %pr.subject);
+    Ok(no_store(
+        (
+            StatusCode::CREATED,
+            Json(json!({"id": id, "token": tok, "note": "shown once"})),
+        )
+            .into_response(),
+    ))
 }
 
 async fn devices_revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    let who = pr.clone();
     let ok = blocking!(app, |s| {
-        let allowed = s
-            .devices()
+        let mine = s
+            .device_list()
             .unwrap_or_default()
             .into_iter()
-            .any(|(i, _, scope, ..)| {
-                i == id && (pr.admin || scope.split('+').all(|x| pr.can_write(x)))
-            });
-        allowed && s.revoke_device(id).unwrap_or(false)
+            .any(|d| d.id == id && (who.admin || d.owner == who.subject));
+        mine && s.revoke_device(id).unwrap_or(false)
     });
     if ok {
+        eri_obs::tracing::info!(event = "device_revoked", id, by = %pr.subject);
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Err(err(StatusCode::NOT_FOUND, "not_found", "no such device"))
@@ -602,6 +679,9 @@ async fn item_get(
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
         sc.item_ok(&s, &m, false)?;
         let mut j = sc.out(&s, &m);
+        // the place's policy as it applies NOW, inherited from the folders above (`index_policy` is only the item's own): what a caller
+        // such as the filer needs to know before it moves the file
+        j["nobrain"] = json!(s.is_nobrain(&m).unwrap_or(true));
         let (path, root) = sc.path_of(&s, &m);
         j["path"] = json!(path);
         if let Some(r) = root {
@@ -648,6 +728,7 @@ async fn versions(
 
 /// Serve a file with `Range` support (one range), as a stream.
 async fn serve_file(
+    root: std::path::PathBuf,
     path: std::path::PathBuf,
     size: u64,
     etag: &str,
@@ -689,9 +770,13 @@ async fn serve_file(
             "unsatisfiable range",
         ));
     }
-    let mut f = tokio::fs::File::open(&path)
-        .await
-        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))?;
+    // opened component by component without following a link: a file swapped for a symlink is "missing", never served
+    let mut f = tokio::fs::File::from_std(
+        tokio::task::spawn_blocking(move || eri_files_core::fsops::open_under(&root, &path))
+            .await
+            .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
+            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))?,
+    );
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
     f.seek(std::io::SeekFrom::Start(start))
         .await
@@ -748,6 +833,7 @@ async fn item_content(
 ) -> R {
     let sc = scope_for(&app, &pr, &space)?;
     let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    let root = sc.sp.root.clone();
     let (path, m) = blocking!(app, |s| {
         let m = s
             .get_uid(&u)
@@ -761,7 +847,7 @@ async fn item_content(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
-    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+    serve_file(root, path, m.size, &m.etag(), &headers, &m.name).await
 }
 
 async fn path_content(
@@ -777,6 +863,7 @@ async fn path_content(
         q.get("root").map(String::as_str),
         rel_of(q.get("path").map_or("", String::as_str)),
     )?;
+    let root = sc.sp.root.clone();
     let (path, m) = blocking!(app, |s| {
         let m = s
             .lookup(sc.sp.id, &rel)
@@ -789,7 +876,7 @@ async fn path_content(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
-    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+    serve_file(root, path, m.size, &m.etag(), &headers, &m.name).await
 }
 
 // ---- writing -------------------------------------------------------------------------------
@@ -824,6 +911,7 @@ async fn stage_body(
     sp: &SpaceInfo,
     body: Body,
     max: u64,
+    headroom: u64,
 ) -> Result<std::path::PathBuf, ApiErr> {
     let st = app.store.clone();
     let sp2 = sp.clone();
@@ -845,6 +933,14 @@ async fn stage_body(
                         StatusCode::PAYLOAD_TOO_LARGE,
                         "too_large",
                         "upload too large",
+                    ));
+                    break;
+                }
+                if n > headroom {
+                    fail = Some(err(
+                        StatusCode::INSUFFICIENT_STORAGE,
+                        "quota",
+                        "not enough quota or free space for this upload",
                     ));
                     break;
                 }
@@ -899,6 +995,7 @@ async fn path_put(
     let rel = sc.abs(&app.store, q.get("root").map(String::as_str), given)?;
     // a write lands in a folder the person may write to, or it is refused before a single byte is read
     sc.path_ok(&app.store, &rel, true)?;
+    sc.reserved_ok(&rel)?;
     let sp = sc.sp.clone();
     let declared = headers
         .get(header::CONTENT_LENGTH)
@@ -909,6 +1006,11 @@ async fn path_put(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_hex);
     let base = base_from(&headers);
+    if pr.filer.is_some() && !matches!(base, Base::IfNoneMatch) {
+        return Err(forbidden(
+            "a delegated session only creates: send If-None-Match: *",
+        )); // never overwrites
+    }
     let op = op_ctx(
         headers.get("x-op-id").and_then(|v| v.to_str().ok()),
         format!(
@@ -918,18 +1020,27 @@ async fn path_put(
             want_hash.as_deref().map(hex).unwrap_or_default()
         ),
     )?;
-    if let Some(n) = declared {
-        // quota and free space are checked before a single byte is read
-        let (st, sp2) = (app.store.clone(), sp.clone());
-        tokio::task::spawn_blocking(move || st.quota_check(&sp2, 0, n))
-            .await
-            .ok()
-            .transpose_err(&app.store)
-            .map_err(|e| sc.scrub(e, &app.store))?;
-    }
-    let staged = stage_body(&app, &sp, body, app.cfg.max_upload).await?;
+    // quota and free space (less what open resumable uploads have promised) are checked before a single byte is read; a body of
+    // unknown length is then cut off at the headroom that is left, mid-stream, not only at the commit
+    let (st, sp2, rel2) = (app.store.clone(), sp.clone(), rel.clone());
+    let headroom = tokio::task::spawn_blocking(move || -> eri_files_core::Result<u64> {
+        let (ps, pv) = crate::uploads::pending(&st, &sp2, None);
+        if let Some(n) = declared {
+            st.quota_check_reserved(&sp2, 0, n, ps, pv)?;
+        }
+        let replacing = st
+            .lookup(sp2.id, &rel2)?
+            .filter(|m| !m.is_dir)
+            .map_or(0, |m| m.size);
+        st.upload_headroom(&sp2, replacing, ps, pv)
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "quota"))?
+    .map_err(|e| sc.scrub(from_core(e, &app.store), &app.store))?;
+    let staged = stage_body(&app, &sp, body, app.cfg.max_upload, headroom).await?;
+    let actor = actor_for(&pr);
     let m = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut o = Put::new(&base, &a);
         o.expected_size = declared;
         o.expected_hash = want_hash.as_deref();
@@ -941,15 +1052,120 @@ async fn path_put(
     Ok((StatusCode::OK, Json(m)).into_response())
 }
 
-trait TransposeErr {
-    fn transpose_err(self, s: &Store) -> Result<(), ApiErr>;
+/// A delegated `move` stays on one side of every boundary that decides who or what reads the file: the same `.nobrain` state (inherited
+/// from the folders above, either direction) and the same folder-grant audience. The marker file itself is never its to move.
+/// A path that does not resolve is left to the commit, which says why.
+fn delegated_move_ok(
+    s: &eri_files_core::Store,
+    sp: &eri_files_core::SpaceInfo,
+    from: &[String],
+    to: &[String],
+) -> Result<(), ApiErr> {
+    let no = || {
+        forbidden(
+            "a delegated move stays inside the same `.nobrain` and sharing boundary: the person decides that",
+        )
+    };
+    let Some(src) = s.lookup(sp.id, from).ok().flatten() else {
+        return Ok(());
+    };
+    if src.name.eq_ignore_ascii_case(".nobrain") {
+        return Err(no());
+    }
+    let dest_dir = match to.split_last() {
+        Some((_, head)) if !head.is_empty() => s.lookup(sp.id, head).ok().flatten(),
+        _ => s.get(sp.root_item).ok().flatten(),
+    };
+    let (Some(dest), Some(src_dir)) = (dest_dir, s.get(src.parent).ok().flatten()) else {
+        return Ok(());
+    };
+    if !dest.is_dir {
+        return Ok(());
+    }
+    let nb = |m: &eri_files_core::Meta| s.is_nobrain(m).map_err(|_| no());
+    if nb(&src_dir)? != nb(&dest)? {
+        return Err(no());
+    }
+    let aud = |m: &eri_files_core::Meta| s.audience_of(m.id).map_err(|_| no());
+    if aud(&src_dir)? != aud(&dest)? {
+        return Err(no());
+    }
+    Ok(())
 }
-impl TransposeErr for Option<eri_files_core::Result<()>> {
-    fn transpose_err(self, s: &Store) -> Result<(), ApiErr> {
-        match self {
-            Some(Err(e)) => Err(from_core(e, s)),
-            _ => Ok(()),
+
+/// What one entry of `ops` may do for a delegated session (SPEC §999.7): `mkdir` and `move` as granted, never a replacing move; a
+/// `delete` or a trash `restore` only of what the session itself created (and last wrote), or (the source of a verified cross-space copy) of an item
+/// whose identical copy, made by this session, exists in another space it may use. Anything else is a 403.
+fn delegated_op_ok(
+    s: &eri_files_core::Store,
+    sp: &eri_files_core::SpaceInfo,
+    f: &crate::auth::Filer,
+    op: &str,
+    o: &Value,
+) -> Result<(), ApiErr> {
+    let mine = Some(f.actor());
+    match op {
+        "mkdir" if f.may("mkdir") => Ok(()),
+        "move" if f.may("move") && o["replace"].as_bool() != Some(true) => Ok(()),
+        "restore" if f.may("trash_own") => {
+            let id = o["trash_id"].as_i64().unwrap_or(-1);
+            if s.last_actor_of_trash(sp.id, id).ok().flatten() == mine {
+                Ok(())
+            } else {
+                Err(forbidden(
+                    "a delegated session restores only what it deleted itself",
+                ))
+            }
         }
+        "delete" if f.may("trash_own") => {
+            let uid = o["expected_item"]
+                .as_str()
+                .and_then(uid_of)
+                .ok_or_else(|| {
+                    forbidden("a delegated delete names the item it expects (expected_item)")
+                })?;
+            // «its own»: the session CREATED the item and the newest act on it is its own (a file it merely moved is not its to delete)
+            if s.last_actor_of_uid(sp.id, &uid).ok().flatten() == mine
+                && s.creator_of_uid(sp.id, &uid).ok().flatten() == mine
+            {
+                return Ok(());
+            }
+            // the source of a cross-space copy: an identical item written by this session must exist in another allowed space
+            let proof = &o["copy_verified"];
+            let (Some(other), Some(copy_uid)) = (
+                proof["space"].as_str(),
+                proof["item"].as_str().and_then(uid_of),
+            ) else {
+                return Err(forbidden(
+                    "a delegated session deletes only what it wrote itself, or a verified copy's source",
+                ));
+            };
+            let osp = s
+                .space(other)
+                .filter(|x| x.id != sp.id && f.in_space(&x.name));
+            let (src, dst) = (
+                s.get_uid(&uid).ok().flatten(),
+                s.get_uid(&copy_uid).ok().flatten(),
+            );
+            match (osp, src, dst) {
+                (Some(osp), Some(src), Some(dst))
+                    if dst.space == osp.id
+                        && !src.is_dir
+                        && src.hash.is_some()
+                        && src.hash == dst.hash
+                        && src.size == dst.size
+                        && s.last_actor_of_uid(osp.id, &copy_uid).ok().flatten() == mine =>
+                {
+                    Ok(())
+                }
+                _ => Err(forbidden(
+                    "the copy that justifies this delete was not found or does not match",
+                )),
+            }
+        }
+        _ => Err(forbidden(
+            "this delegated session may not do that operation",
+        )),
     }
 }
 
@@ -970,11 +1186,18 @@ async fn ops(
             "ops: 1 to 200 operations",
         ));
     }
+    let (actor, filer) = (actor_for(&pr), pr.filer.clone());
     let out = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut results = Vec::new();
         for o in &list {
             let op = o["op"].as_str().unwrap_or("");
+            if let Some(f) = &filer
+                && let Err(e) = delegated_op_ok(&s, &sp, f, op, o)
+            {
+                results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                continue;
+            }
             // paths of a person who sees one folder are relative to a granted folder, named by `root` (per operation or per batch)
             let root = o["root"].as_str().or(b["root"].as_str());
             let prep = (|| -> Result<(Vec<String>, Vec<String>), ApiErr> {
@@ -994,6 +1217,10 @@ async fn ops(
                     "move" => (path("from")?, path("to")?),
                     _ => (Vec::new(), Vec::new()),
                 };
+                if matches!(op, "mkdir" | "delete" | "move") {
+                    sc.reserved_ok(&p1)?;
+                    sc.reserved_ok(&p2)?;
+                }
                 if !sc.plain() {
                     match op {
                         "mkdir" => sc.path_ok(&s, &p1, true)?,
@@ -1015,6 +1242,15 @@ async fn ops(
                     continue;
                 }
             };
+            // a delegated session never moves a file across a `.nobrain` boundary or into a place with another audience: that decision is
+            // the person's, never the filer's
+            if op == "move"
+                && filer.is_some()
+                && let Err(e) = delegated_move_ok(&s, &sp, &p1, &p2)
+            {
+                results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                continue;
+            }
             // optional: the item id the caller expects at the path (a recreated name is not it)
             let expected = match o.get("expected_item").filter(|v| !v.is_null()) {
                 None => None,
@@ -1058,6 +1294,19 @@ async fn ops(
                 }
                 other => other,
             };
+            // a person who manages the space is told when what they delete is also on an active public link (a link is a copy: it stays)
+            let held: Vec<Value> = if op == "delete" && sc.manage {
+                s.lookup(sp.id, &p1)
+                    .ok()
+                    .flatten()
+                    .and_then(|m| s.share_links_holding(m.id).ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|l| json!({"id": l.id, "title": l.title, "expires": l.expires}))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let r = match op {
                 "mkdir" => s
                     .commit_mkdir_op(&sp, &p1, &a, ctx.as_ref())
@@ -1090,6 +1339,7 @@ async fn ops(
                 _ => Err(Error::InvalidName),
             };
             results.push(match r {
+                Ok(v) if !held.is_empty() => json!({"ok": true, "item": v, "public_links": held}),
                 Ok(v) => json!({"ok": true, "item": v}),
                 Err(e) => {
                     let ae = sc.err(e, &s);
@@ -1187,6 +1437,33 @@ fn upload_paths(
     ))
 }
 
+/// Like [`upload_paths`], for an upload that is used (HEAD, PATCH, commit): one that has expired, or that lost one of its two files,
+/// is removed whole and answers the same clean 404 as one that never existed, so a client restarts instead of resuming a ghost.
+fn live_upload(
+    app: &App,
+    sp: &SpaceInfo,
+    id: &str,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), ApiErr> {
+    let gone = || err(StatusCode::NOT_FOUND, "not_found", "no such upload");
+    let (data, meta) = upload_paths(app, sp, id).ok_or_else(gone)?;
+    if !data.exists() || !meta.exists() || crate::uploads::is_stale(&data, &meta) {
+        if !app.uploads.is_busy(id) {
+            crate::uploads::remove_both(&data, &meta);
+        }
+        return Err(gone());
+    }
+    Ok((data, meta))
+}
+
+fn busy_upload(offset: Option<u64>) -> ApiErr {
+    ApiErr(
+        StatusCode::CONFLICT,
+        "upload_busy",
+        "another request is working on this upload".into(),
+        offset.map(|o| json!({"offset": o})),
+    )
+}
+
 /// The space path an open upload would be committed to, after the rights of the caller are checked AGAIN (every call of an upload
 /// is a request of its own: a grant removed since it was opened ends it). A person with the space gets the stored path unchanged.
 /// An upload opened by a folder-only person belongs to that person.
@@ -1198,6 +1475,7 @@ fn upload_target(
 ) -> Result<Vec<String>, ApiErr> {
     let given = rel_of(doc["path"].as_str().unwrap_or(""));
     if sc.plain() {
+        sc.reserved_ok(&given)?;
         return Ok(given);
     }
     if doc["owner"].as_str().is_some_and(|o| o != pr.subject) {
@@ -1205,6 +1483,7 @@ fn upload_target(
     }
     let abs = sc.abs(store, doc["root"].as_str(), given)?;
     sc.path_ok(store, &abs, true)?;
+    sc.reserved_ok(&abs)?;
     Ok(abs)
 }
 
@@ -1229,6 +1508,11 @@ async fn upload_open(
     let size = b["size"]
         .as_u64()
         .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "size is required"))?;
+    if pr.filer.is_some() && b["create_only"].as_bool() != Some(true) {
+        return Err(forbidden(
+            "a delegated session only creates: open the upload with create_only",
+        ));
+    }
     if size > app.cfg.max_upload {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -1244,26 +1528,81 @@ async fn upload_open(
             "path is required",
         ));
     }
+    // optional: the modification time the committed file keeps (an import preserves the source's), nanoseconds since the epoch
+    let mtime_ns = match b.get("mtime_ns") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let horizon = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos()),
+            )
+            .unwrap_or(i64::MAX)
+            .saturating_add(86_400_000_000_000);
+            match v.as_i64() {
+                Some(n) if (0..=horizon).contains(&n) => Some(n),
+                _ => {
+                    return Err(err(
+                        StatusCode::BAD_REQUEST,
+                        "bad_request",
+                        "mtime_ns must be nanoseconds since the epoch, not in the future",
+                    ));
+                }
+            }
+        }
+    };
+    // a hash that cannot be parsed would silently turn "verify at commit" into "trust the client": refuse it now
+    if let Some(h) = b.get("hash").filter(|v| !v.is_null())
+        && !h
+            .as_str()
+            .and_then(parse_hex)
+            .is_some_and(|h| h.len() == 32)
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "hash must be the BLAKE3 of the content as 64 hex characters",
+        ));
+    }
     let id = uuid_str(&eri_files_core::store::new_uid());
     let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
     let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
     let m2 = meta.clone();
-    if !sc.plain() {
+    {
+        // also for a person with the whole space: a reserved `.eri-*` name is refused when the upload is opened, not at its commit
         let probe = json!({"path": path, "root": b["root"], "owner": pr.subject});
         upload_target(&sc, &app.store, &pr, &probe)?;
     }
-    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
-    // the declared size is checked NOW (quota and free space), not at the end of a long transfer
-    tokio::task::spawn_blocking(move || -> Result<(), Error> {
-        st.quota_check(&sp2, 0, size)?;
+    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "space": sp.id, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"], "mtime_ns": mtime_ns});
+    // the declared size is RESERVED now (quota and free space, on top of what the other open uploads have promised), not
+    // found missing at the end of a long transfer; the count of open uploads is capped per person and for the server
+    let (gate, owner) = (app.uploads.clone(), pr.subject.clone());
+    let (per_person, global) = (app.cfg.max_open_uploads_person, app.cfg.max_open_uploads);
+    let capped = tokio::task::spawn_blocking(move || -> Result<Option<&'static str>, Error> {
+        // one open at a time: two requests can never both pass on the same headroom
+        let _g = gate.open_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let open = crate::uploads::open_uploads(&st);
+        if open.len() >= global {
+            return Ok(Some(
+                "the server holds too many open uploads, try again later",
+            ));
+        }
+        if open.iter().filter(|u| u.owner == owner).count() >= per_person {
+            return Ok(Some("too many open uploads: finish or cancel some first"));
+        }
+        let (ps, pv) = crate::uploads::pending(&st, &sp2, None);
+        st.quota_check_reserved(&sp2, 0, size, ps, pv)?;
         std::fs::File::create(&d2)?;
         std::fs::write(&m2, doc.to_string())?;
-        Ok(())
+        Ok(None)
     })
     .await
     .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
     .map_err(|e| sc.err(e, &app.store))?;
+    if let Some(why) = capped {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too_many_uploads", why));
+    }
     Ok((StatusCode::CREATED, Json(json!({"id": id, "offset": 0}))).into_response())
 }
 
@@ -1275,8 +1614,7 @@ async fn upload_head(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     if !sc.plain() {
         upload_target(&sc, &app.store, &pr, &read_upload_doc(&meta).await?)?;
     }
@@ -1300,8 +1638,9 @@ async fn upload_patch(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    // one request at a time per upload: a second PATCH at the same offset must not interleave its bytes with the first
+    let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     let doc = read_upload_doc(&meta).await?;
     if !sc.plain() {
         upload_target(&sc, &app.store, &pr, &doc)?;
@@ -1311,6 +1650,17 @@ async fn upload_patch(
         .await
         .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?
         .len();
+    // at chunk time too: what is still to come must still fit (a direct upload may have used the room since the open)
+    if size > cur {
+        let (st, sp2, id2) = (app.store.clone(), sp.clone(), id.clone());
+        tokio::task::spawn_blocking(move || {
+            let (ps, pv) = crate::uploads::pending(&st, &sp2, Some(&id2));
+            st.quota_check_reserved(&sp2, 0, size - cur, ps, pv)
+        })
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "quota"))?
+        .map_err(|e| sc.err(e, &app.store))?;
+    }
     let off: u64 = headers
         .get("upload-offset")
         .and_then(|v| v.to_str().ok())
@@ -1358,6 +1708,7 @@ async fn upload_abort(
     sc.write_gate()?;
     let sp = sc.sp.clone();
     if let Some((d, m)) = upload_paths(&app, &sp, &id) {
+        let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
         // a person who may not use the upload cannot cancel it either (it answers as if it did not exist)
         if !sc.plain() {
             upload_target(&sc, &app.store, &pr, &read_upload_doc(&m).await?)?;
@@ -1376,8 +1727,8 @@ async fn upload_commit(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
-    let (data, meta) = upload_paths(&app, &sp, &id)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let _busy = app.uploads.try_busy(&id).ok_or_else(|| busy_upload(None))?;
+    let (data, meta) = live_upload(&app, &sp, &id)?;
     let doc = read_upload_doc(&meta).await?;
     let size = doc["size"].as_u64().unwrap_or(0);
     let hash = doc["hash"].as_str().and_then(parse_hex);
@@ -1402,12 +1753,20 @@ async fn upload_commit(
             hash.as_deref().map(hex).unwrap_or_default()
         ),
     )?;
+    let mtime_ns = doc["mtime_ns"].as_i64();
+    let actor = actor_for(&pr);
     let m = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut o = Put::new(&base, &a);
         o.expected_size = Some(size);
         o.expected_hash = hash.as_deref();
         o.op = op.as_ref();
+        if let Some(ns) = mtime_ns.and_then(|n| u64::try_from(n).ok()) {
+            // the staged file carries the time into the tree (the commit renames it); a failure leaves the commit time
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&data) {
+                let _ = f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(ns));
+            }
+        }
         let r = s
             .commit_put(&sp, &rel, &data, &o)
             .map_err(|e| sc.err(e, &s))
@@ -1447,7 +1806,27 @@ async fn version_restore(
     Ok(Json(v).into_response())
 }
 
-async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+/// Default and largest page of the trash list.
+const TRASH_PAGE_DEFAULT: i64 = 200;
+const TRASH_PAGE_MAX: i64 = 1000;
+
+/// `GET /v1/files/{space}/trash[?limit=&offset=]`: one page, newest first. `next_offset` is present when more rows follow.
+async fn trash(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(TRASH_PAGE_DEFAULT)
+        .clamp(1, TRASH_PAGE_MAX);
+    let offset = q
+        .get("offset")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(0)
+        .max(0);
     let sc = scope_for(&app, &pr, &space)?;
     if sc.folder_only() {
         // only what used to be inside the granted folders, with its path below the folder (decided from the deleted item's own
@@ -1455,16 +1834,39 @@ async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>
         let v = blocking!(app, |s| s
             .trash_scoped(sc.sp.id, &sc.roots)
             .map_err(|e| from_core(e, &s)))?;
+        let total = v.len();
+        let skip = usize::try_from(offset).unwrap_or(usize::MAX);
+        let take = usize::try_from(limit).unwrap_or(usize::MAX);
         let out: Vec<Value> = v
             .into_iter()
+            .skip(skip)
+            .take(take)
             .map(|(id, root, rel, size, d, ts)| json!({"id": id, "root": uuid_str(&root), "path": rel.join("/"), "size": size, "is_dir": d, "ts": ts}))
             .collect();
-        return Ok(Json(json!({ "trash": out })).into_response());
+        let more = skip.saturating_add(out.len()) < total;
+        return Ok(trash_json(out, more, offset).into_response());
     }
     let sp = sc.sp.clone();
-    let v = blocking!(app, |s| s.trash_list(sp.id).map_err(|e| from_core(e, &s)))?;
-    let out: Vec<Value> = v.into_iter().map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts})).collect();
-    Ok(Json(json!({ "trash": out })).into_response())
+    // one row more than asked tells whether another page follows
+    let v = blocking!(app, |s| s
+        .trash_page(sp.id, limit + 1, offset)
+        .map_err(|e| from_core(e, &s)))?;
+    let more = i64::try_from(v.len()).unwrap_or(i64::MAX) > limit;
+    let out: Vec<Value> = v
+        .into_iter()
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts}))
+        .collect();
+    Ok(trash_json(out, more, offset).into_response())
+}
+
+fn trash_json(out: Vec<Value>, more: bool, offset: i64) -> Json<Value> {
+    let n = i64::try_from(out.len()).unwrap_or(0);
+    if more {
+        Json(json!({ "trash": out, "next_offset": offset + n }))
+    } else {
+        Json(json!({ "trash": out }))
+    }
 }
 
 async fn trash_restore(
@@ -1475,13 +1877,81 @@ async fn trash_restore(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
+    let (actor, filer) = (actor_for(&pr), pr.filer.clone());
     let v = blocking!(app, |s| {
+        if let Some(f) = &filer
+            && s.last_actor_of_trash(sp.id, id).ok().flatten().as_deref()
+                != Some(f.actor().as_str())
+        {
+            return Err(forbidden(
+                "a delegated session restores only what it deleted itself",
+            ));
+        }
         sc.restore_ok(&s, id)?;
-        s.restore_trash(&sp, id, &Actor::new("api"))
+        s.restore_trash(&sp, id, &actor)
             .map_err(|e| sc.err(e, &s))
             .map(|m| sc.out(&s, &m))
     })?;
     Ok(Json(v).into_response())
+}
+
+/// `DELETE /v1/files/{space}/trash/{id}[?op_id=<uuid>]`: delete one trash entry for good. Needs write on the entry's former place
+/// (404 when it was not inside what the person sees, 403 when it is read-only). Idempotent with `op_id`.
+async fn trash_purge(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+    Query(q): Q,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let ctx = op_ctx(
+        q.get("op_id").map(String::as_str),
+        format!("purge_trash:{id}"),
+    )?;
+    let sp = sc.sp.clone();
+    let r = blocking!(app, |s| {
+        // a retry that already took effect answers as the first call did, not 404
+        if let Some(c) = &ctx
+            && let Some(r) = s.purge_replay(&sp, c).map_err(|e| sc.err(e, &s))?
+        {
+            return Ok(r);
+        }
+        sc.purge_ok(&s, id)?;
+        s.purge_trash_entries(&sp, &[id], true, ctx.as_ref())
+            .map_err(|e| sc.err(e, &s))
+    })?;
+    Ok(Json(json!({"removed": r.removed, "bytes": r.bytes})).into_response())
+}
+
+/// `DELETE /v1/files/{space}/trash[?op_id=<uuid>]`: empty the trash. A person with write on the whole space empties all of it; a
+/// person with write only on some folders empties the entries that used to be inside them, and nothing else.
+async fn trash_empty(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let ctx = op_ctx(q.get("op_id").map(String::as_str), "empty_trash".to_owned())?;
+    let sp = sc.sp.clone();
+    let r = blocking!(app, |s| {
+        if let Some(c) = &ctx
+            && let Some(r) = s.purge_replay(&sp, c).map_err(|e| sc.err(e, &s))?
+        {
+            return Ok(r);
+        }
+        let mut ids: Vec<i64> = Vec::new();
+        for (id, ..) in s.trash_list(sp.id).map_err(|e| from_core(e, &s))? {
+            if sc.purge_ok(&s, id).is_ok() {
+                ids.push(id);
+            }
+        }
+        s.purge_trash_entries(&sp, &ids, false, ctx.as_ref())
+            .map_err(|e| sc.err(e, &s))
+    })?;
+    Ok(Json(json!({"removed": r.removed, "bytes": r.bytes})).into_response())
 }
 
 // ---- documents -----------------------------------------------------------------------------

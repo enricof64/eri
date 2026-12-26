@@ -62,6 +62,9 @@ def _ensure_users_tables():
                 -- ownership; stessa colonna di migrations/0005_agent_owner.sql.
                 ALTER TABLE brain_users ADD COLUMN IF NOT EXISTS owner_id TEXT
                     REFERENCES brain_users(user_id) ON DELETE SET NULL;
+                -- Nome che la persona da' al proprio assistente (NULL = quello
+                -- dell'istanza); stessa colonna di migrations/0042_user_assistant_name.sql.
+                ALTER TABLE brain_users ADD COLUMN IF NOT EXISTS assistant_name TEXT;
                 -- Impostazioni di impianto che non appartengono a un
                 -- connettore ne' a un utente: l'orario dell'ingest e' la prima.
                 -- Tabella separata da brain_service_config di proposito: quella
@@ -210,6 +213,8 @@ def _refuse_if_locked(idxs, shared: bool = False) -> None:
 import spaces as _spaces_store_mod  # noqa: E402
 _space_store = _spaces_store_mod.PgSpaceStore(get_pg_conn)
 
+from brain_core.assistant_name import clean_assistant_name as _clean_aname  # noqa: E402
+
 def registry(force: bool = False) -> Dict[str, Any]:
     """Cached (60s) view of the user registry."""
     if not force and time.time() < _REG_CACHE["exp"]:
@@ -263,6 +268,15 @@ def registry(force: bool = False) -> Dict[str, Any]:
                 for uid, atype in cur.fetchall():
                     if uid in users:
                         users[uid]["account_type"] = atype or "member"
+            except Exception:
+                conn.rollback()
+            # assistant_name (0042): same, a database without the column gives nobody a name of their own. Read through
+            # the validator, so a value written by hand never reaches a prompt or a screen unchecked.
+            try:
+                cur.execute("SELECT user_id, assistant_name FROM brain_users")
+                for uid, aname in cur.fetchall():
+                    if uid in users:
+                        users[uid]["assistant_name"] = _clean_aname(aname) if aname else None
             except Exception:
                 conn.rollback()
         conn.close()
@@ -335,6 +349,16 @@ def _clamp_users(users: List[str]) -> List[str]:
     # `deny` wins even over the administrator: the scopes of inactive work
     # spaces do not enter any fan-out (SPEC §50).
     return [u for u in users if (act.is_admin and u not in act.deny) or act.allows(u)]
+
+def clamp_in_request(users: List[str]) -> List[str]:
+    """`_clamp_users` for code that runs both inside a request and from an internal job (the nightly graph refresh, the
+    overview warm-up). A request is narrowed to what its caller may read; with no request (the job was started by this
+    service, for a user it already authorised) the list is returned as it was. Never use it where the caller is a person."""
+    try:
+        _actor()
+    except HTTPException:
+        return users
+    return _clamp_users(users)
 
 def require_owner():
     """Gate for the single-account integrations of the deployment owner

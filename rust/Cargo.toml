@@ -23,6 +23,19 @@ eri-obs = { path = "crates/eri-obs" }
 eri-authz = { path = "crates/eri-authz" }
 eri-files-core = { path = "crates/eri-files-core" }
 eri-sync-core = { path = "crates/eri-sync-core" }
+eri-sync-watch = { path = "crates/eri-sync-watch" }
+eri-share-core = { path = "crates/eri-share-core" }
+eri-actorsig = { path = "crates/eri-actorsig" }
+eri-pim-core = { path = "crates/eri-pim-core" }
+eri-pim-dates = { path = "crates/eri-pim-dates" }
+eri-pim-sched = { path = "crates/eri-pim-sched" }
+eri-pim-store = { path = "crates/eri-pim-store" }
+eri-finance-engine = { path = "crates/eri-finance-engine", default-features = false }
+eri-pim-import = { path = "crates/eri-pim-import" }
+eri-pim-sync = { path = "crates/eri-pim-sync" }
+eri-connect-http = { path = "crates/eri-connect-http" }
+eri-mail-core = { path = "crates/eri-mail-core" }
+eri-mail-send = { path = "crates/eri-mail-send" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }
@@ -36,16 +49,46 @@ uuid = { version = "=1.29.3", default-features = false, features = ["std", "v7"]
 serde = { version = "=1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 proptest = "=1.12.0"
+# TLS of the sync client (eri-sync-fs): rustls with the `ring` provider (pure Rust plus ring's C/asm), the Mozilla roots as data, no system OpenSSL.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "=1.0.12"
+# a throwaway certificate for the TLS tests (dev only)
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
+# ERI Mail store format (docs/dev/eri-mail.md): AES-256-GCM rows, HKDF wrap key, HMAC hashes and directory names
+aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "alloc"] }
+hkdf = "=0.12.4"
+hmac = "=0.12.1"
+base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "query", "json"] }
 bytes = "=1.12.2"
+# the public gateway (eri-share) runs its own accept loop to set header/write timeouts: axum::serve cannot
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio", "server", "service", "http1"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
+# argon2id for the share passwords (MIT OR Apache-2.0); pure Rust, no rand_core feature: salts come from /dev/urandom
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+# Ed25519 verification of the ERI Files session token (bins/eri-files-server/src/session.rs): no dependencies, MIT/Apache-2.0
+ed25519-compact = { version = "=2.1.1", default-features = false, features = ["std"] }
 xmltree = "=0.12.0"
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff", "bmp"] }
+# flate2 with its default (pure Rust) backend: zip's `deflate-flate2` does not choose one, so a crate that uses zip alone must
+flate2 = "=1.1.11"
 zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2"] }
 quick-xml = "=0.42.0"
+# time zones for the PIM indexes (MIT OR Apache-2.0); `clock` is on for eri-mail-send (send-later and undo read the system clock), the PIM crates still take the time as a parameter
+chrono = { version = "=0.4.46", default-features = false, features = ["std", "clock"] }
+chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
+# recurrence expansion (MIT OR Apache-2.0): chrono, chrono-tz, regex, log, thiserror; chosen after a spike (docs/dev/eri-pim.md, "Recurrence")
+rrule = { version = "=0.14.0", default-features = false }
+rayon = "=1.12.0"
+criterion = { version = "=0.8.2", default-features = false, features = ["cargo_bench_support"] }
+# TLS for SMTP (ERI Mail send): tokio-rustls on the same rustls + ring as the sync client
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
+toml = { version = "=1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+http-body-util = { version = "=0.1.5", default-features = false }
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
 regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode", "perf"] }
 indexmap = { version = "=2.15.0", default-features = false, features = ["std", "serde"] }
@@ -66,3 +109,14 @@ codegen-units = 1
 strip = true
 # A panic in one request must not take the whole server down: keep unwinding.
 panic = "unwind"
+
+# Money arithmetic must fail loudly, not wrap: the finance crates keep overflow checks in release builds
+# (inputs are bounded and the sums in i128, so this is a safety net, not a hot path).
+[profile.release.package.eri-finance-engine]
+overflow-checks = true
+[profile.release.package.eri-finance-match]
+overflow-checks = true
+[profile.release.package.eri-finance-engine-server]
+overflow-checks = true
+[profile.release.package.eri-finance-match-server]
+overflow-checks = true

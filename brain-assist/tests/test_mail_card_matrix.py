@@ -21,7 +21,7 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 # module (relative to assist/) -> primitives it may call
 ALLOWED = {
     "send_raw": {"himalaya.py", "mail_card.py", "proactive/routes.py", "mail_autoreply.py", "mail_profile_run.py", "tools/mail.py",
-                 "schedules/deliver_mail.py", "booking/mailer.py"},
+                 "schedules/deliver_mail.py", "booking/mailer.py", "mailclient/send/smtp.py"},
     "mint_authority": {"himalaya.py", "mail_card.py", "proactive/routes.py"},
     "mint_booking_authority": {"himalaya.py", "booking/mailer.py"},
     "save_draft": {"himalaya.py", "mail_card.py"},
@@ -65,6 +65,9 @@ def test_no_other_path_talks_smtp_or_runs_message_send():
             if not f.endswith(".py") or rel == "himalaya.py":
                 continue
             src = open(os.path.join(dp, f), encoding="utf-8").read()
+            if rel == os.path.join("mailclient", "send", "microsoft.py"):    # the ONE other door: pinned host, and it asks for the person's proof first
+                assert "himalaya.authority_valid(acc, authority)" in src and 'smtplib.SMTP("' not in src.replace("smtplib.SMTP(HOST", "")
+                continue
             assert "smtplib" not in src and "aiosmtplib" not in src, rel
             assert '"message", "send"' not in src and '"message", "save"' not in src, rel
 

@@ -56,6 +56,12 @@ interface ChatBackend {
     /** The person's chat defaults (default model, thinking, level) for a NEW chat; the defaults of an older server. */
     suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs = io.github.enricof64.eri.shared.history.ChatPrefs()
 
+    /** The name the person gave their assistant (`/v1/me`); null = this backend (or an older server) has none, so Settings shows no field. */
+    suspend fun assistantName(): io.github.enricof64.eri.shared.model.AssistantNameInfo? = null
+
+    /** Saves the name (null = back to the default); returns what is stored now. 422 comes back as a [io.github.enricof64.eri.shared.net.BrainApiException]. */
+    suspend fun setAssistantName(name: String?): io.github.enricof64.eri.shared.model.AssistantNameInfo? = null
+
     /** What a conversation cost on paid models (`GET /v1/models/paid/usage?ref=`). */
     suspend fun paidUsage(conversationId: String): io.github.enricof64.eri.shared.history.PaidUsage = io.github.enricof64.eri.shared.history.PaidUsage()
 
@@ -346,6 +352,19 @@ class RepositoryChatBackend(
     override suspend fun imageModels() = repository.code().imageModels()
 
     override suspend fun chatPrefs() = repository.history().chatPrefs()
+
+    // the repository caches the name in the profile, so every screen (and the next start) follows at once
+    override suspend fun assistantName(): io.github.enricof64.eri.shared.model.AssistantNameInfo? {
+        val id = repository.profiles.state.value.active?.id ?: return null
+        val me = repository.api().me()
+        val name = repository.applyMe(id, me) ?: return null
+        return io.github.enricof64.eri.shared.model.AssistantNameInfo(name, me.assistantNameSource)
+    }
+
+    override suspend fun setAssistantName(name: String?): io.github.enricof64.eri.shared.model.AssistantNameInfo? {
+        val now = repository.setAssistantName(name) ?: return null
+        return io.github.enricof64.eri.shared.model.AssistantNameInfo(now, repository.profiles.state.value.active?.assistantNameSource)
+    }
 
     override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
 

@@ -30,7 +30,7 @@ import stat
 import subprocess
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from . import gitsafe, shared
+from . import freeze, gitsafe, shared
 from .paths import PathError
 
 MAX_ENTRIES = 2000              # per listing; the rest is cut (`truncated`)
@@ -112,9 +112,10 @@ def _ignored(real_root: str, dir_real: str, names: List[Tuple[str, bool]]) -> se
     # a directory-only pattern (`build/`) matches only the path with its slash
     data = "".join((n + "/" if d else n) + "\0" for n, d in names)
     try:
-        env = gitsafe.for_call({**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, argv)   # may refuse a redirected .git
-        r = subprocess.run(argv, env=env, input=data.encode("utf-8", "surrogateescape"), capture_output=True,
-                           timeout=3)
+        with freeze.frozen(dir_real):          # the sandbox cannot swap the config between check and git
+            env = gitsafe.for_call({**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, argv)   # may refuse a redirected .git
+            r = subprocess.run(argv, env=env, input=data.encode("utf-8", "surrogateescape"), capture_output=True,
+                               timeout=3)
     except (OSError, subprocess.TimeoutExpired):
         return set()
     if r.returncode not in (0, 1):

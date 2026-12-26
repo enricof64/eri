@@ -578,6 +578,10 @@ async def require_principal(request: Request) -> Principal:
         raise ApiError(401, "auth.missing", "missing or malformed bearer token (sbmcp_*)")
     from . import ratelimit
     ratelimit.check_user(p)      # SPEC §909: inside the guard, keyed on the verified person
+    # Whoever words something in the assistant's voice during this request reads the person's own name for it
+    # (config.assistant_name); a work-space turn speaks for the PERSON behind it.
+    from . import config, spaces
+    config.use_person(spaces.person(p))
     return p
 
 

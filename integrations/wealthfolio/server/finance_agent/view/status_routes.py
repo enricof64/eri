@@ -25,7 +25,7 @@ from fastapi.responses import PlainTextResponse
 from .. import fmt
 from ..identity import Caller
 from ..native import budget, providers, wiring as native
-from ..native.providers import ProviderError
+from ..native.providers import ProviderError, error_code
 from ..native.store import StoreError, dsn_from_env
 from . import routes as R
 
@@ -206,7 +206,7 @@ async def native_institutions(request: Request, country: str = Query(..., min_le
     try:
         rows = await p.institutions(country.upper())
     except ProviderError as e:
-        raise HTTPException(502, str(e)[:200])
+        raise HTTPException(502, error_code(e))
     finally:
         await p.aclose()
     want = q.strip().lower()

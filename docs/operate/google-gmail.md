@@ -11,15 +11,21 @@ What it is, and what it is not:
 - **One consent, read-only in practice (until you release more).** The consent screen asks ONCE for every Gmail
   capability the owner approved, so the OAuth step is never repeated: `gmail.readonly` (read), `gmail.modify`
   (labels, archive, read/unread, trash and restore), `gmail.compose` (drafts), `gmail.send` (send) and
-  `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope:
-  it adds permanent delete and IMAP, and the Gmail trash is recoverable for 30 days; if you ever need it, add it as one
-  more feature. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
+  `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope
+  in this consent (it adds permanent delete and IMAP; the Gmail trash is recoverable for 30 days). Since 2026-12-23 that scope
+  exists in ONE place only, the separate opt-in feature `gmail_imap` below. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
   six read endpoints (`messages.list`, `messages.get`, `messages.attachments.get`, `history.list`, `labels.list`, `getProfile`) and refuses
-  everything else before the network; each write capability is OFF in the server until the operator releases it with
+  everything else before the network (the organiser has its own three-endpoint writer); each write capability is OFF in the server until the operator releases it with
   `GMAIL_WRITE_FEATURES` (comma list of `gmail_modify`, `gmail_compose`, `gmail_send`, `gmail_settings`; default empty)
-  and no code path calls a write endpoint yet. Sending will always go through the person's own click on the e-mail
+  and the only write path is the ERI Mail organiser (`gmail.modify`: labels, archive, read/unread, trash and restore; no send, no drafts, no settings yet). Sending will always go through the person's own click on the e-mail
   card. Granular consent: the person may untick the write boxes; only «read» is required, ERI records exactly what
   was granted and shows the rest as «not granted».
+- **One Google client for everything.** Calendar, Drive and Gmail (read and organise) all use the install's single OAuth client and one grant per person: the consent screen already asks for every Gmail capability the
+  owner approved, so a person who linked the calendar later and ticks the Gmail boxes gets them on the same account by incremental authorization (`include_granted_scopes`), with no second client. What a *token* may do is
+  decided where it is minted: `POST /v1/internal/google/mail/<user>/<account>/token` takes `{"use": "read"|"modify"|"compose"|"send"}` (default `read`); a write token is minted only when the operator released that
+  feature (`GMAIL_WRITE_FEATURES`), the person's feature is on and Google granted the scope, and it is narrowed to that ONE scope and cached apart from the read token. `GET /v1/users/<id>/google` shows per account,
+  under `mail.write`, for every write feature: `released`, `enabled`, `granted`, `allowed` (what a «Allow ERI to organise» screen needs). An incremental consent where the person leaves every new box unticked answers
+  `google.write_not_granted` and changes nothing.
 - **Risk, said plainly.** A leaked refresh token that holds modify and send could act on the mailbox. That is why the
   refresh token is sealed in eri-brain-api and never leaves it (brain-assist only gets short-lived, per-call access
   tokens, requested with the smallest scope set for the call), and why you can revoke at any time: «Stop mail
@@ -38,6 +44,22 @@ What it is, and what it is not:
 - **Attachments.** `mail_save_attachments` works on a Google mailbox exactly as on an IMAP one (dry run, your yes, every file through the
   attachment gate, never overwriting). It uses `messages.attachments.get`, which the `gmail.readonly` scope already covers: nothing to
   add on the consent screen and nobody has to reconnect.
+
+## Reading Gmail over IMAP with OAuth (`gmail_imap`, separate opt-in, off by default)
+
+Owner decision of 2026-12-23, overriding the old «never the full scope» rule: Gmail's IMAP accepts OAuth (XOAUTH2) only with `https://mail.google.com/`, and the owner prefers a revocable, hour-long token to an app password while the REST API is rate limited.
+The scope is as broad as an app password (read, send, **permanently delete**) and *restricted* in Google's terms, so it is kept apart:
+
+- **Its own feature, asked alone.** `POST /v1/users/{u}/google/connect {"features":["gmail_imap"], "account_id":"...", "acknowledge":true}`. Refused unless: the operator released it (`GMAIL_IMAP_FEATURES=gmail_imap`), the account already has `gmail_readonly`
+  (no new account), nothing else is asked with it (`google.imap_alone`) and the body acknowledges the notice (`google.imap_ack`; the text is `imap.notice` in the account view: it says it can read, send and permanently delete). It is incremental
+  (`include_granted_scopes=true`), is never part of the five-feature Gmail consent, is never re-asked by a plain *Reconnect*, and is not listed in `GET /v1/google/setup` scopes unless released (so the admin checklist for the Cloud console does not mention it by default).
+- **Three gates for a token**, checked at every request: the operator flag, the feature enabled for THIS account, and the scope recorded as granted by Google. `POST /v1/internal/google/mail/{user}/{account}/imap-token` (service token, internal) returns an access token of about an hour,
+  requested with exactly that scope, cached in memory under its own key, `Cache-Control: no-store`, never logged, **no fallback** to an unscoped token (`google.scope_missing`). `GET /v1/internal/google/mail/imap-accounts` lists account ids (no address, no token) for which it may be minted now.
+  This is the `use=imap` of the design, deliberately a separate route so the REST read and write tokens can never be confused with it.
+- **Stop.** `DELETE /v1/users/{u}/google/accounts/{a}/mail/imap` (and «Stop mail access») switch the feature off and drop the cached token at once. Google keeps the permission until the person removes ERI in their Google account; the reply says
+  `permission_remains_at_google`. Meanwhile ERI refuses to fall back to an unscoped token for Gmail (an unscoped token would carry the full scope).
+- **Cloud console.** Add `https://mail.google.com/` to *Data Access* only if you release this. Restricted scope: for an app other people use, Google requires verification and a security assessment; a household client in *Testing* or internal is your own call.
+- **What ERI does with it.** Read-only IMAP, see [mail-client.md](mail-client.md#gmail-over-imap-with-oauth-read-only-off-by-default). Organising and replying stay on the REST API and its own scopes.
 
 ## Reading Gmail through Google's MCP server (SPEC §866)
 
@@ -67,6 +89,28 @@ key, `WEB_PUBLIC_URL`, an OAuth client of type *Web application*. Then, in the *
 The exact menu names change between console versions; the three things to find are *Gmail API enabled*, *the
 `gmail.readonly` scope on the consent screen* and *publishing status In production*. (Menu names were not re-checked
 against Google's own documentation while writing this; the facts below are the ones that matter.)
+
+## A second OAuth client dedicated to ERI Mail (optional, ERI Mail M5)
+
+By default Gmail rides on the same Google client as the calendar. For ERI Mail you can give Gmail **its own client**, so its
+consent screen, its user cap and its verification state do not depend on the calendar's. It is off until you set it:
+
+1. In the same Google Cloud project create a second OAuth client of type *Web application*. Register the **same redirect URI**
+   as the first one (`GET /v1/google/setup` prints it) and keep the Gmail scopes of the section above on the consent screen.
+2. Give eri-brain-api `GOOGLE_MAIL_OAUTH_CLIENT_ID` and `GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE` (or `GOOGLE_MAIL_OAUTH_CLIENT_SECRET`).
+   Never put them in the repository. `GET /v1/google/setup` then shows `mail_client_available: true` (never a value).
+3. Once set, every `gmail_*` consent goes through the mail client and every other feature (calendar, Drive) through the first
+   one; asking for both in one consent is refused (`google.mixed_clients`, 422). The two grants of one Google account live in
+   the same sealed record (`refresh_token` and `refresh_token_mail`) and end together on disconnect.
+4. **Existing Gmail grants are not migrated** (a refresh token cannot change client): an account connected earlier keeps
+   working on the first client until the person presses *Allow ERI to read this Gmail* again, which asks the mail client.
+   Each use takes the token of the grant that holds its scope: a first mail-client consent for only `gmail.send` leaves reading
+   (and IMAP, which is asked alone) on the first client's grant; the mail client's grant records what it holds (`scope_mail`).
+5. A refused mail grant flags the account (needs reauth) only when the account has no other working grant; if the calendar
+   still works, the mail calls answer 409 `google.needs_reauth` and the calendar sync keeps running.
+
+With the two variables unset nothing changes. Rolling back = unset them: accounts that hold a mail-client token fall back to
+the first client's token if they also have one, otherwise they must be connected again.
 
 ## The critical gotchas
 

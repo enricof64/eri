@@ -54,7 +54,7 @@
     <!-- notification conversation style: the user, opposite ERI -->
     <string name="notif_you">Tu</string>
     <string name="approval_card_label">Approvazione</string>
-    <string name="approval_unlock_subtitle">ERI chiede di agire per conto tuo</string>
+    <string name="approval_unlock_subtitle">%1$s chiede di agire per conto tuo</string>
     <string name="approval_unlock_pin_subtitle">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
     <string name="approval_denied_title">Negato: %1$s</string>
     <string name="approval_approved_title">Approvato: %1$s</string>

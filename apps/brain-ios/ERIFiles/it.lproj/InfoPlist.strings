@@ -1,0 +1,3 @@
+/* Testi dei permessi di ERI Files (variante italiana). */
+"NSCameraUsageDescription" = "ERI Files inquadra il codice QR di un invito per collegarsi al tuo server.";
+"NSLocalNetworkUsageDescription" = "ERI Files si collega al tuo server ERI nella rete di casa.";

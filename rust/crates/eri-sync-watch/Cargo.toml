@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-sync-watch"
+description = "ERI Files sync: a wake-up from the file-event service of macOS (FSEvents). The ONE crate of the sync client that allows unsafe code (the system C API), documented in docs/dev/rust.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# No dependencies: the few C functions it needs are declared by hand and exist on macOS only.
+
+# THE exception to the workspace's `unsafe_code = "forbid"` (a `forbid` cannot be lowered from inside a crate, so this
+# crate does not inherit the table): the FFI to CoreServices/CoreFoundation lives here and nowhere else. The clippy
+# rules of the workspace still apply.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

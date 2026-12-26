@@ -1,29 +1,59 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The `/v1/files` API of eri-files-server over plain HTTP/1.1, `Connection: close`, std only (the same
-//! choice as `eri_files_core::httpc`: no async runtime and no TLS stack in the sync engine; `https://`
-//! needs the Mac checklist's item "TLS": rustls or the system's NSURLSession).
+//! The `/v1/files` API of eri-files-server over HTTP/1.1, `Connection: close`, blocking sockets (no async runtime in the sync
+//! engine). `https://` goes through rustls (the `ring` provider) with the Mozilla roots built in and, for a server behind a private
+//! certificate authority, extra roots from a PEM file (`HttpTransport::with_ca_pem`). The name in the certificate is always checked.
 
 use eri_sync_core::transport::{Changes, Head, OpAnswer, Page, PutBase, TErr, TResult, Transport};
 use eri_sync_core::types::{Hash, RItem, Rid};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
+
+/// Files at least this big go through the resumable `/uploads` route (8 MiB): a cut transfer continues from the
+/// byte the server holds instead of restarting. Smaller ones are one `PUT /content`.
+pub const RESUME_THRESHOLD: u64 = 8 << 20;
+/// Bytes per `PATCH` (4 MiB): the most a cut connection can cost to send again.
+pub const RESUME_CHUNK: u64 = 4 << 20;
+
+/// An upload session the server holds for one operation id: the bytes it already has are not sent again.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct UpSession {
+    id: String,
+    path: String,
+    hash: String,
+    size: u64,
+}
 
 pub struct HttpTransport {
     host: String,
     port: u16,
+    /// `Some` for `https://`.
+    tls: Option<Arc<rustls::ClientConfig>>,
     space: String,
     token: String,
     pub timeout: Duration,
+    /// `put` of at least this many bytes is resumable (`u64::MAX`: never).
+    pub resume_threshold: u64,
+    pub resume_chunk: u64,
+    /// Where sessions survive a restart of the client (`<dir>/<operation id>.json`); `None`: in memory only.
+    pub resume_dir: Option<PathBuf>,
+    sessions: HashMap<String, UpSession>,
 }
 
 struct Resp {
     status: u16,
     headers: Vec<(String, String)>,
-    reader: BufReader<TcpStream>,
+    reader: BufReader<Box<dyn Read>>,
 }
+
+/// The TCP stream, or the TCP stream under TLS: what a request is written to and its answer read from.
+trait Wire: Read + Write {}
+impl<T: Read + Write> Wire for T {}
 
 impl Resp {
     fn header(&self, k: &str) -> Option<&str> {
@@ -45,35 +75,129 @@ impl Resp {
                 }
             }
             None => {
-                self.reader.read_to_end(&mut b)?;
+                // no length: the end of the connection is the end of the body. Under TLS a server that just closes ends with
+                // "no close_notify" (UnexpectedEof): that is the end here too (a cut body would not parse as what it claims to be)
+                match self.reader.read_to_end(&mut b) {
+                    Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => return Err(e),
+                    _ => {}
+                }
             }
         }
         Ok(b)
     }
 }
 
+/// The reading side of a [`Wire`] (the request is written; from here on only the answer is read).
+struct ReadHalf(Box<dyn Wire>);
+impl Read for ReadHalf {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+/// The client configuration: the Mozilla roots plus the certificates of [`pem`] (a private authority).
+fn tls_config(pem: &[u8]) -> Result<Arc<rustls::ClientConfig>, String> {
+    let mut roots =
+        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    if !pem.is_empty() {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let mut n = 0;
+        for c in CertificateDer::pem_slice_iter(pem) {
+            roots
+                .add(c.map_err(|e| format!("unreadable certificate: {e}"))?)
+                .map_err(|e| format!("unusable certificate: {e}"))?;
+            n += 1;
+        }
+        if n == 0 {
+            return Err("no certificate in the CA file".into());
+        }
+    }
+    // deprecated only for "no post-quantum key exchange": the sync client needs none, and `ring` is the provider this workspace allows
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(cfg))
+}
+
 fn net(e: impl std::fmt::Display) -> TErr {
     TErr::Net(e.to_string())
 }
 
+/// `localhost`, `127.0.0.0/8` or `::1` (with or without brackets).
+pub fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_start_matches('[').trim_end_matches(']');
+    h.eq_ignore_ascii_case("localhost")
+        || h.parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// A plain `http://` address to a host that is not this machine would carry the device token in the clear: refused
+/// (`Some(reason)`). `https://` and `http://` to loopback (`localhost`, `127.0.0.0/8`, `::1`) are fine.
+pub fn plain_http_refused(base: &str) -> Option<String> {
+    let rest = base.strip_prefix("http://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let loopback = host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    (!loopback).then(|| {
+        "a plain http:// address is only allowed for this machine (localhost): use https:// so the token is not sent in the clear".to_owned()
+    })
+}
+
 impl HttpTransport {
-    /// `base`: `http://host:port`.
+    /// `base`: `https://host[:port]`, or `http://host[:port]` when the host is this machine (loopback): a token sent over plain
+    /// HTTP to another machine is readable by anyone on the path, so that address is refused.
     pub fn new(base: &str, space: &str, token: &str) -> Result<HttpTransport, String> {
-        let rest = base
-            .strip_prefix("http://")
-            .ok_or("only http:// is supported (TLS: see the Mac checklist)")?;
+        if let Some(why) = plain_http_refused(base) {
+            return Err(why);
+        }
+        let (secure, rest) = match (base.strip_prefix("http://"), base.strip_prefix("https://")) {
+            (Some(r), _) => (false, r),
+            (_, Some(r)) => (true, r),
+            _ => return Err("the address must start with http:// or https://".into()),
+        };
         let hp = rest.trim_end_matches('/');
         let (host, port) = match hp.rsplit_once(':') {
-            Some((h, p)) => (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?),
-            None => (hp.to_owned(), 80),
+            Some((h, p)) if !p.ends_with(']') => {
+                (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?)
+            }
+            _ => (hp.to_owned(), if secure { 443 } else { 80 }),
         };
+        if !secure && !is_loopback_host(&host) {
+            return Err("plain http:// is only accepted for this machine (localhost); use https:// for a server".into());
+        }
         Ok(HttpTransport {
             host,
             port,
+            tls: if secure { Some(tls_config(&[])?) } else { None },
             space: space.to_owned(),
             token: token.to_owned(),
             timeout: Duration::from_secs(30),
+            resume_threshold: RESUME_THRESHOLD,
+            resume_chunk: RESUME_CHUNK,
+            resume_dir: None,
+            sessions: HashMap::new(),
         })
+    }
+
+    /// Trust these roots as well as the built-in ones (a private certificate authority: PEM, one or more certificates).
+    /// No effect on a plain `http://` address.
+    pub fn with_ca_pem(mut self, pem: &[u8]) -> Result<HttpTransport, String> {
+        if self.tls.is_some() {
+            self.tls = Some(tls_config(pem)?);
+        }
+        Ok(self)
     }
 
     fn send(
@@ -84,12 +208,22 @@ impl HttpTransport {
         len: Option<u64>,
         body: &mut dyn Read,
     ) -> TResult<Resp> {
-        let addr = (self.host.as_str(), self.port)
+        // every address of the name in turn ("localhost" is ::1 and 127.0.0.1): the first that answers
+        let mut last = net("no address");
+        let mut connected = None;
+        for addr in (self.host.as_str(), self.port)
             .to_socket_addrs()
             .map_err(net)?
-            .next()
-            .ok_or_else(|| net("no address"))?;
-        let mut s = TcpStream::connect_timeout(&addr, self.timeout).map_err(net)?;
+        {
+            match TcpStream::connect_timeout(&addr, self.timeout) {
+                Ok(c) => {
+                    connected = Some(c);
+                    break;
+                }
+                Err(e) => last = net(e),
+            }
+        }
+        let s = connected.ok_or(last)?;
         s.set_read_timeout(Some(self.timeout)).map_err(net)?;
         s.set_write_timeout(Some(self.timeout)).map_err(net)?;
         let mut head = format!(
@@ -103,6 +237,15 @@ impl HttpTransport {
             head.push_str(&format!("Content-Length: {n}\r\n"));
         }
         head.push_str("\r\n");
+        let mut s: Box<dyn Wire> = match &self.tls {
+            None => Box::new(s),
+            Some(cfg) => {
+                let name = rustls::pki_types::ServerName::try_from(self.host.clone())
+                    .map_err(|_| net(format!("{} is not a valid server name", self.host)))?;
+                let conn = rustls::ClientConnection::new(cfg.clone(), name).map_err(net)?;
+                Box::new(rustls::StreamOwned::new(conn, s))
+            }
+        };
         s.write_all(head.as_bytes()).map_err(net)?;
         if let Some(n) = len {
             let sent = std::io::copy(&mut body.take(n), &mut s).map_err(net)?;
@@ -111,7 +254,7 @@ impl HttpTransport {
             }
         }
         s.flush().map_err(net)?;
-        let mut r = BufReader::new(s);
+        let mut r = BufReader::new(Box::new(ReadHalf(s)) as Box<dyn Read>);
         let mut line = String::new();
         r.read_line(&mut line).map_err(net)?;
         let status: u16 = line
@@ -165,6 +308,48 @@ impl HttpTransport {
 
     fn sp(&self) -> String {
         utf8_percent_encode(&self.space, NON_ALPHANUMERIC).to_string()
+    }
+
+    /// Where a folder stands in the space now (`Da sistemare/Downloads`), by id. `None`: no such folder (gone, or not a
+    /// folder) for this device. This is the owner's view: a person who sees only granted folders has no such path.
+    pub fn folder_path(&mut self, id: &Rid) -> TResult<Option<String>> {
+        let (st, v) = self.json("GET", &format!("/{}/items/{}", self.sp(), id.0), None)?;
+        match st {
+            200 if v["is_dir"].as_bool() == Some(true) => {
+                Ok(v["path"].as_str().map(|p| p.trim_matches('/').to_owned()))
+            }
+            200 => Ok(None),
+            404 => match refusal(st, &v) {
+                TErr::Forbidden => Err(TErr::Forbidden),
+                _ => Ok(None),
+            },
+            _ => Err(refusal(st, &v)),
+        }
+    }
+
+    /// The folder at `path` of the space (names compared as the server spells them), found by walking down from the root.
+    pub fn find_folder(&mut self, path: &str) -> TResult<Option<Rid>> {
+        let mut cur = self.head()?.root;
+        for name in path.split('/').filter(|c| !c.is_empty()) {
+            let mut after: Option<String> = None;
+            let mut found = None;
+            loop {
+                let pg = self.list(&cur, after.as_deref())?;
+                if let Some(it) = pg.items.iter().find(|i| i.is_dir && i.name == name) {
+                    found = Some(it.id.clone());
+                    break;
+                }
+                match pg.next {
+                    Some(n) => after = Some(n),
+                    None => break,
+                }
+            }
+            match found {
+                Some(f) => cur = f,
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(cur))
     }
 }
 
@@ -374,6 +559,9 @@ impl Transport for HttpTransport {
         size: u64,
         body: &mut dyn Read,
     ) -> TResult<RItem> {
+        if size >= self.resume_threshold {
+            return self.put_resumable(op, path, base, hash, size, body);
+        }
         let target = format!(
             "/v1/files/{}/content?path={}",
             self.sp(),
@@ -436,5 +624,220 @@ impl HttpTransport {
         }
         let status = r["status"].as_u64().unwrap_or(500) as u16;
         Err(refusal(status, &json!({ "error": r["error"] })))
+    }
+}
+
+/// `{content_rev}-{hash16}` -> `content_rev` (the etag the server hands out for a file).
+fn rev_of_etag(etag: &str) -> Option<i64> {
+    etag.split('-').next().and_then(|r| r.parse().ok())
+}
+
+fn session_file(dir: &std::path::Path, op: &str) -> Option<PathBuf> {
+    // an operation id is a UUID; anything else never becomes a file name
+    op.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        .then(|| dir.join(format!("{op}.json")))
+}
+
+impl HttpTransport {
+    fn load_session(&mut self, op: &str, want: &UpSession) -> Option<UpSession> {
+        let found = self.sessions.get(op).cloned().or_else(|| {
+            let f = session_file(self.resume_dir.as_deref()?, op)?;
+            serde_json::from_slice::<UpSession>(&std::fs::read(f).ok()?).ok()
+        })?;
+        // the same bytes for the same path, or it is somebody else's story: start again
+        (found.hash == want.hash && found.size == want.size && found.path == want.path)
+            .then_some(found)
+    }
+
+    fn store_session(&mut self, op: &str, s: &UpSession) {
+        self.sessions.insert(op.to_owned(), s.clone());
+        if let Some(f) = self
+            .resume_dir
+            .as_deref()
+            .and_then(|d| std::fs::create_dir_all(d).ok().and(session_file(d, op)))
+        {
+            let tmp = f.with_extension("tmp");
+            if std::fs::write(&tmp, serde_json::to_vec(s).unwrap_or_default()).is_ok() {
+                let _ = std::fs::rename(tmp, f);
+            }
+        }
+    }
+
+    fn forget_session(&mut self, op: &str) {
+        self.sessions.remove(op);
+        if let Some(f) = self.resume_dir.as_deref().and_then(|d| session_file(d, op)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// How many bytes the server holds of upload `id` (`None`: it does not know it any more).
+    fn upload_offset(&self, id: &str) -> TResult<Option<u64>> {
+        let t = format!("/v1/files/{}/uploads/{id}", self.sp());
+        let r = self.send("HEAD", &t, &[], None, &mut std::io::empty())?;
+        match r.status {
+            204 | 200 => Ok(Some(
+                r.header("upload-offset")
+                    .and_then(|v| v.parse().ok())
+                    .ok_or_else(|| net("no Upload-Offset"))?,
+            )),
+            404 => Ok(None),
+            st => Err(refusal(st, &Value::Null)),
+        }
+    }
+
+    /// The offset of an upload that a cut connection may have left a PATCH in flight on: the server keeps appending what it
+    /// already received for a moment, so ask until two answers in a row agree (at most about a second).
+    fn settled_offset(&self, id: &str) -> TResult<Option<u64>> {
+        let mut last = self.upload_offset(id)?;
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(50));
+            let now = self.upload_offset(id)?;
+            if now == last {
+                break;
+            }
+            last = now;
+        }
+        Ok(last)
+    }
+
+    /// `POST /uploads`, `HEAD`, `PATCH` from the held offset, `POST commit`. A dropped connection leaves the session
+    /// (and its file) for the next call with the same operation id; a definite refusal discards it.
+    fn put_resumable(
+        &mut self,
+        op: &str,
+        path: &str,
+        base: &PutBase,
+        hash: &Hash,
+        size: u64,
+        body: &mut dyn Read,
+    ) -> TResult<RItem> {
+        let want = UpSession {
+            id: String::new(),
+            path: path.to_owned(),
+            hash: hash.hex(),
+            size,
+        };
+        let mut offset = 0;
+        let mut sess = None;
+        if let Some(s) = self.load_session(op, &want) {
+            match self.settled_offset(&s.id)? {
+                Some(o) if o <= size => {
+                    offset = o;
+                    sess = Some(s);
+                }
+                _ => self.forget_session(op), // the server dropped it: from the start
+            }
+        }
+        let sess = match sess {
+            Some(s) => s,
+            None => {
+                let mut b = json!({"path": path, "size": size, "hash": hash.hex(), "op_id": op});
+                match base {
+                    PutBase::Create => b["create_only"] = json!(true),
+                    PutBase::Etag(e) => {
+                        b["base_content_rev"] = json!(rev_of_etag(e).ok_or_else(|| {
+                            TErr::Other(format!("an etag without a revision: {e}"))
+                        })?)
+                    }
+                }
+                let (st, v) = self.json("POST", &format!("/{}/uploads", self.sp()), Some(b))?;
+                if st != 201 {
+                    return Err(refusal(st, &v));
+                }
+                let s = UpSession {
+                    id: v["id"]
+                        .as_str()
+                        .ok_or_else(|| TErr::Other("no upload id".into()))?
+                        .to_owned(),
+                    ..want
+                };
+                self.store_session(op, &s);
+                s
+            }
+        };
+        // `at`: how far `body` has been read. The bytes the server already holds are skipped on the way in.
+        let mut at = 0u64;
+        let mut offset_races = 0;
+        while offset < size {
+            if offset > at {
+                let n = std::io::copy(&mut (&mut *body).take(offset - at), &mut std::io::sink())
+                    .map_err(net)?;
+                if n != offset - at {
+                    return Err(net("the file is shorter than the part already sent"));
+                }
+                at = offset;
+            } else if offset < at {
+                // the server holds less than this reader has handed out: the next attempt reads the file again
+                return Err(net("the server holds less than was sent"));
+            }
+            let n = (size - offset).min(self.resume_chunk.max(1));
+            let t = format!("/v1/files/{}/uploads/{}", self.sp(), sess.id);
+            let r = self.send(
+                "PATCH",
+                &t,
+                &[
+                    ("Upload-Offset", offset.to_string()),
+                    ("Content-Type", "application/octet-stream".into()),
+                ],
+                Some(n),
+                body,
+            )?;
+            at += n;
+            match r.status {
+                204 | 200 => {
+                    offset = r
+                        .header("upload-offset")
+                        .and_then(|v| v.parse().ok())
+                        .ok_or_else(|| net("no Upload-Offset"))?;
+                }
+                st => {
+                    let v: Value =
+                        serde_json::from_slice(&r.body().map_err(net)?).unwrap_or(Value::Null);
+                    // 409 offset: the server was still taking in the end of a cut PATCH when this one arrived; ask again where it is
+                    if st == 409 && v["error"]["code"] == "offset" && offset_races < 5 {
+                        offset_races += 1;
+                        match self.upload_offset(&sess.id)? {
+                            Some(o) if o <= size => {
+                                offset = o;
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
+                    let e = refusal(st, &v);
+                    if !matches!(e, TErr::Net(_)) {
+                        self.discard_upload(op, &sess.id);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        let (st, v) = self.json(
+            "POST",
+            &format!("/{}/uploads/{}/commit", self.sp(), sess.id),
+            None,
+        )?;
+        if st == 200 {
+            self.forget_session(op);
+            return item_of(&v).ok_or_else(|| TErr::Other("unreadable item".into()));
+        }
+        let e = refusal(st, &v);
+        if !matches!(e, TErr::Net(_)) {
+            // the server kept the upload when it could not commit it; the answer is final for THIS attempt
+            self.discard_upload(op, &sess.id);
+        }
+        Err(e)
+    }
+
+    fn discard_upload(&mut self, op: &str, id: &str) {
+        let _ = self.send(
+            "DELETE",
+            &format!("/v1/files/{}/uploads/{id}", self.sp()),
+            &[],
+            None,
+            &mut std::io::empty(),
+        );
+        self.forget_session(op);
     }
 }

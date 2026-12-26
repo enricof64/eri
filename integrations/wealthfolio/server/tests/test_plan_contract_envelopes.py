@@ -15,7 +15,7 @@ def budget(envs):
 
 
 def test_capabilities_are_absent_which_means_false_and_named():
-    assert set(C.PLAN_CAPABILITIES) == {"transfer_links", "plan_rules", "envelopes", "subscriptions", "affordability", "daily_spend"}
+    assert set(C.PLAN_CAPABILITIES) == {"transfer_links", "plan_rules", "envelopes", "subscriptions", "affordability", "daily_spend", "cashflow"}
     assert not any(META.capabilities.get(k, False) for k in C.PLAN_CAPABILITIES)
 
 

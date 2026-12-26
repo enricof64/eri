@@ -2,6 +2,7 @@
 """SPEC §932: the bank call-budget guard and session adoption. Fake transport, memory stores, invented data; no network."""
 import asyncio
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -476,3 +477,67 @@ def test_the_seam_used_by_the_link_routes_persists_and_returns_connection_and_ac
         return conn, accs, err, len(await st.accounts("carol"))
     conn, accs, err, n = run(case())
     assert conn.id == "sess-live" and len(accs) == 2 == n and isinstance(err, AdoptionError) and err.code == "different_application"
+
+
+# ---- hand-over file (SPEC §932): ids + end dates only, dry run by default ---------------------------------------------------
+def _handover(tmp_path, sessions, mode=0o600):
+    f = tmp_path / "h.json"
+    f.write_text(json.dumps(sessions))
+    f.chmod(mode)
+    return str(f)
+
+
+def test_the_handover_file_reads_only_ids_and_dates_and_refuses_open_permissions(tmp_path):
+    full = {"sessions": [{"session_id": "sess-live", "consent_expires_at": "2027-01-10T08:00:00Z", "raw_session_response": {"accounts": [
+        {"account_id": {"iban": IBAN}, "uid": "u1"}]}}, {"session_id": "sess-live"}, {"nope": 1}], "pending": []}
+    refs = adopt.parse_session_file(adopt._read_private(_handover(tmp_path, full)))
+    assert [r.session_id for r in refs] == ["sess-live"] and refs[0].expires_at.year == 2027
+    assert IBAN not in repr(refs)
+    with pytest.raises(AdoptionError) as e:
+        adopt._read_private(_handover(tmp_path, full, 0o644))
+    assert e.value.code == "file_not_private"
+    for bad in (b"not json", b"{}", b'{"sessions": [{}]}'):
+        with pytest.raises(AdoptionError) as e:
+            adopt.parse_session_file(bad)
+        assert e.value.code == "bad_file"
+
+
+def test_export_writes_a_new_private_file_with_nothing_else_and_shred_removes_it(tmp_path):
+    src = _handover(tmp_path, {"sessions": [{"session_id": "sess-live", "consent_expires_at": "2027-01-10T08:00:00Z",
+                                             "raw_session_response": {"accounts": [{"account_id": {"iban": IBAN}}]}}]})
+    dst = str(tmp_path / "out.json")
+    assert adopt.export_session_file(src, dst) == 1
+    assert oct(os.stat(dst).st_mode & 0o777) == "0o600" and IBAN not in open(dst).read()
+    with pytest.raises(FileExistsError):
+        adopt.export_session_file(src, dst)
+    adopt.shred(dst)
+    assert not os.path.exists(dst)
+
+
+def test_adopt_many_dry_run_makes_no_call_and_apply_adopts_and_reports_codes_only():
+    async def case():
+        st, bank, ledger = MemoryStore(), Bank(), budget.MemoryLedger()
+        bank.session = (200, SESSION)
+        refs = [adopt.SessionRef("sess-live", datetime(2027, 1, 10, tzinfo=timezone.utc)),
+                adopt.SessionRef("sess-old", datetime(2026, 1, 1, tzinfo=timezone.utc))]
+        clock = lambda: NOW
+        dry = await adopt.adopt_many(st, bank.provider(), ledger, "carol", refs, clock=clock)
+        calls_dry, stored = len(bank.calls), len(await st.connections())
+        real = await adopt.adopt_many(st, bank.provider(), ledger, "carol", refs, dry_run=False, clock=clock)
+        again = await adopt.adopt_many(st, bank.provider(), ledger, "carol", refs, dry_run=False, clock=clock)
+        return dry, calls_dry, stored, real, again, [c[:2] for c in bank.calls]
+    dry, calls_dry, stored, real, again, calls = run(case())
+    assert [r["status"] for r in dry] == ["would_adopt", "expired"] and calls_dry == 0 and stored == 0
+    assert [(r["status"], r["accounts"]) for r in real] == [("adopted", 2), ("expired", 0)]
+    assert [r["status"] for r in again] == ["already_linked", "expired"]
+    assert calls == [("GET", "/sessions/sess-live")]
+    assert "sess-" not in json.dumps(real)
+
+
+def test_adopt_many_stops_at_the_guard_and_maps_a_foreign_session():
+    async def case():
+        st, bank, ledger = MemoryStore(), Bank(), budget.MemoryLedger()
+        bank.session = (403, {})
+        refs = [adopt.SessionRef("sess-a"), adopt.SessionRef("sess-b")]
+        return await adopt.adopt_many(st, bank.provider(), ledger, "carol", refs, dry_run=False, clock=lambda: NOW)
+    assert [r["status"] for r in run(case())] == ["different_application", "different_application"]

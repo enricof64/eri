@@ -60,6 +60,10 @@ interface VoiceProfileRemote {
 sealed interface SyncOutcome {
     /** Nothing to change on this device. */
     data object Unchanged : SyncOutcome
+    /** The server holds the same profile as this device: it is in step. */
+    data object InSync : SyncOutcome
+    /** The server has no profile although this device had synced one: it was deleted elsewhere, drop the local copy. */
+    data object Deleted : SyncOutcome
     /** This device now holds [profile] (downloaded or merged). */
     data class Updated(val profile: SpeakerProfile) : SyncOutcome
     /** The server's profile was made with another model than the one this app ships: it cannot be used here. */
@@ -74,14 +78,22 @@ object VoiceProfileSync {
      * is adopted; with both, they are merged by language (newest wins). A local profile that the person has not
      * agreed to share ([shared] false) is never uploaded by a pull, and the server's one is not mixed into it
      * silently: the pull then adopts nothing and reports [SyncOutcome.Unchanged].
+     *
+     * A server that has NO profile (404) after this device had [hadSynced] one means the person deleted it
+     * (here or on another device, or erased their data): the result is [SyncOutcome.Deleted] and the caller
+     * drops the local copy, so a deleted voiceprint does not live on in a phone's cache. A device that never
+     * synced (a profile only on this phone) is left alone.
      */
-    suspend fun pull(remote: VoiceProfileRemote, local: SpeakerProfile?, userId: String, currentModelId: String, shared: Boolean): SyncOutcome {
+    suspend fun pull(
+        remote: VoiceProfileRemote, local: SpeakerProfile?, userId: String, currentModelId: String, shared: Boolean,
+        hadSynced: Boolean = false,
+    ): SyncOutcome {
         val wire = try { remote.get() } catch (e: Exception) { return SyncOutcome.Failed(e.message ?: e::class.simpleName.orEmpty()) }
-            ?: return SyncOutcome.Unchanged
+            ?: return if (hadSynced && local != null && !local.isEmpty) SyncOutcome.Deleted else SyncOutcome.Unchanged
         if (wire.modelId != currentModelId) return SyncOutcome.ModelMismatch(wire.modelId)
         if (local != null && !local.isEmpty && !shared) return SyncOutcome.Unchanged
         val merged = SpeakerProfileMerge.merge(local?.takeIf { it.modelId == currentModelId }, wire.toProfile(userId))
-        return if (merged == local) SyncOutcome.Unchanged else SyncOutcome.Updated(merged)
+        return if (merged == local) SyncOutcome.InSync else SyncOutcome.Updated(merged)
     }
 
     /**

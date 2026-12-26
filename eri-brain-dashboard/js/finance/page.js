@@ -222,7 +222,13 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
       try { plan[key] = await get(name, params); } catch (e) { plan[key] = sectionError(e); }
       if (mine === seq) paintPlan();
     };
-    if (st.bd === 'limits') await read('envelopes', 'envelopes', { month: st.month });
+    if (st.bd === 'limits') {
+      // CF8: the Allocation is the one editor of the CURRENT month's amounts; where its read answers 404 (flags off) or the month is another one, the amounts stay editable here
+      st.allocReadonly = false;
+      if (st.caps && st.caps.cashflow === true) try { const a = await get('cashflow/allocation', {}); st.allocReadonly = !!(a && a.current === true && a.month === st.month); } catch (e) { if (e && e.name === 'AbortError') throw e; }
+      if (mine !== seq) return;
+      await read('envelopes', 'envelopes', { month: st.month });
+    }
     else if (st.bd === 'month') { st.day = ''; plan.daily = undefined; plan.waterfall = undefined; paintPlan(); await read('daily', 'daily-spend', { month: st.month }); if (mine === seq) await read('waterfall', 'waterfall', { month: st.month }); }
     else if (st.bd === 'transfers') await read('transfers', 'transfers', {});
     else if (st.bd === 'subscriptions') await read('subs', 'subscriptions', {});
@@ -358,6 +364,10 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else if (q('[data-fx-banks-find]')) dataTab.findBanks();
     else if ((n = q('[data-fx-bank-pick]'))) dataTab.pickBank(n.dataset.fxBankPick);
     else if (q('[data-fx-link-finish]')) dataTab.finishLink();
+    else if (q('[data-fx-conn-sync-all]')) dataTab.syncNow('');
+    else if ((n = q('[data-fx-conn-sync]'))) { if (!n.disabled) dataTab.syncNow(n.dataset.fxConnSync); }
+    else if ((n = q('[data-fx-conn-renew]'))) dataTab.renew(n.dataset.fxConnRenew);
+    else if ((n = q('[data-fx-conn-remove]'))) dataTab.remove(n.dataset.fxConnRemove);
     else if (q('[data-fx-data-cancel]')) dataTab.cancel();
     else if (q('[data-fx-split-add]')) split.add();
     else if ((n = q('[data-fx-split-del]'))) split.remove(n.dataset.fxSplitDel);

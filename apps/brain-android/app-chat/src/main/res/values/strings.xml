@@ -56,15 +56,17 @@
 
     <!-- Notifications of ERI Chat (SPEC §4.A.3) and approvals in the conversation (SPEC §26.3) -->
     <string name="notif_channel_answers">Answers</string>
+    <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="notif_channel_answers_desc">ERI answered, ERI Code sessions finished</string>
     <string name="notif_channel_approvals">Approvals</string>
+    <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="notif_channel_approvals_desc">ERI asks permission to act (Approve/Deny)</string>
     <string name="notif_channel_other">Other</string>
     <string name="notif_channel_other_desc">Other ERI Chat notifications</string>
     <!-- notification conversation style: the user, opposite ERI -->
     <string name="notif_you">You</string>
     <string name="approval_card_label">Approval</string>
-    <string name="approval_unlock_subtitle">ERI asks to act on your behalf</string>
+    <string name="approval_unlock_subtitle">%1$s asks to act on your behalf</string>
     <string name="approval_unlock_pin_subtitle">The phone PIN is needed: first approval of this profile, or fingerprints/faces changed</string>
     <string name="approval_denied_title">Denied: %1$s</string>
     <string name="approval_approved_title">Approved: %1$s</string>

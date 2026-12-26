@@ -3,8 +3,7 @@
 A few ERI Brain jobs run from the host's crontab, not in a container:
 `scripts/consolidate.py`, `hierarchy.py`, `memory-hygiene.py`,
 `full-consolidation.py`, `weekly-digest.py`, `health_insights.py`,
-`wealth-snapshot.py`, `backup-db.sh`, `restore-drill.sh` and the repository-root
-`update-graphs.sh`. The scripts in the repository are **generic**: they contain
+`wealth-snapshot.py`, `backup-db.sh`, `restore-drill.sh` and `scripts/graphify/update-graphs.sh`. The scripts in the repository are **generic**: they contain
 no name, path, container, model alias, address or topic that belongs to one
 installation. Everything that does is read from **one plain file on the host**,
 outside the repository.
@@ -62,7 +61,10 @@ Two jobs deserve a note:
   write to the same folder. Set `BACKUP_REQUIRE_MOUNT` to the mountpoint of the
   disk the dumps go to (an array disk, for instance): if it is not mounted the job
   aborts instead of filling the root filesystem.
-- `update-graphs.sh` takes its image from the running coding-MCP container
+- `scripts/graphify/update-graphs.sh` finds its base directory from `BRAIN_DIR`; without it, from its own
+  location (two levels above `scripts/graphify/`, or the script's own folder if it sits directly in the base).
+  Keep the four files of the folder together and put `BRAIN_DIR=<base>` in the cron line to be explicit, for example
+  `BRAIN_DIR=/srv/brain /srv/brain/scripts/graphify/update-graphs.sh`. It takes its image from the running coding-MCP container
   (`GRAPHIFY_IMAGE_CONTAINERS`) and fails loudly if there is none; it never falls
   back to a tag written by hand. `SB_IO_REMAP_FROM`/`SB_IO_REMAP_TO` make the job
   read and write under another prefix of the same files (for example a disk
@@ -82,7 +84,7 @@ into the host file, or into a pull request if it helps everyone, and copy the
 repository version back.
 
 Deploy together everything the scripts import (`scripts/_secrets.py`,
-`scripts/_spaces.py`, and for the graph update `graphify_guard.py`): a newer
+`scripts/_spaces.py`, and for the graph update `scripts/graphify/graphify_guard.py` and `build-index.py`): a newer
 script with an older `_secrets.py` fails at night with an `AttributeError`.
 
 ## Testing a configuration
@@ -95,3 +97,17 @@ SB_HOST_ENV=/path/to/second-brain-host.env python3 -c \
 The repository tests (`tests/test_host_env_scripts.py`,
 `tests/test_host_env_shell.py`) run the jobs against fakes with an invented
 configuration and check that each value ends up where it is used.
+
+## Checking that an older backup restores and upgrades
+
+`scripts/restore-upgrade-check.sh DUMP.sql[.gz]` loads a Postgres dump into a throwaway container
+(`tmp-eri-restore-upgrade-pg`, memory-capped, bound to 127.0.0.1, removed on exit), applies the pending
+versioned migrations, and checks that a second dry run has nothing left to apply and the core tables
+exist. It complements `restore-check.py` (the file is a complete dump) and `restore-drill.sh` (it loads);
+run it before relying on a backup taken by an older release. Needs docker and python3 with psycopg2.
+
+## No amounts in job output or pushes
+
+`wealth-snapshot.py` prints only counts (accounts valued, outgoing movements) and its push message says that the snapshot is ready,
+with no figure. A cron wrapper that posts the job output to a monitoring service therefore stores no amount there. If your host
+copy of the script is older than the repository copy, replace it: the numbers belong in the snapshot document and the app only.

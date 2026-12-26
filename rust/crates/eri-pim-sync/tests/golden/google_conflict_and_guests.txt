@@ -1,0 +1,7 @@
+## a conflict (remote is later) and a guest event written with sendUpdates=all by the link's choice
+GET /calendars/work@group.example.test/events?maxResults=250&syncToken=S1
+GET /calendars/work@group.example.test/events?iCalUID=e1@google.example.test&maxResults=250&showDeleted=true
+GET /users/me/calendarList/work@group.example.test
+POST /calendars/work@group.example.test/events?sendUpdates=all grant=lnk-1
+GET /calendars/work@group.example.test/events/eri23lc19ggk86um946dmgm18gir42f7vhl58hneedr
+GET /calendars/work@group.example.test/events?iCalUID=eri23lc19ggk86um946dmgm18gir42f7vhl58hneedr@google.example.test&maxResults=250&showDeleted=true

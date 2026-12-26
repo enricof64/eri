@@ -136,6 +136,13 @@ def reset() -> None:
 
 
 def identify(request: Request) -> Caller:
+    caller = _identify(request)
+    from . import readaudit
+    readaudit.note_person(request, caller.user.lower())      # G5: the read audit's person is the VERIFIED one
+    return caller
+
+
+def _identify(request: Request) -> Caller:
     check_key(request)
     keys = _jwks()
     if keys is not None:

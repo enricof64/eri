@@ -15,6 +15,8 @@ import {
   renderUrl, downloadUrl, contentPath, clampWidth, fileCard, previewUrl, fmtSize,
 } from './artifacts.js';
 import { codeBlockHtml } from './markdown.js';
+import { createArtifactShare } from './artifact-share.js';
+import { offered as shareOffered } from './artifact-share-model.js';
 import { listenMapTiles, tileFetcher } from './map-tiles-channel.js';
 import { listenCardFrames, followupsOf, actionsOf, createFrameRegistry, createLimiter } from './card-channel.js';
 import {
@@ -39,6 +41,7 @@ const WIDTH_KEY = 'sb-chat-art-w';
  *   card (#354), already validated by card-channel.js: sent as the user's message
  * @param {(a: {id: string, version: number, action: string, form: object}) => void} [o.onCardAction]
  *   a tapped action of a card: only ever a request to the server (an approval)
+ * @param {Function} [o.modal]  the page's modal helper: with it, «Condividi con link» (ERI Share) is offered when the server says so
  * @param {() => boolean} [o.canSendToCode]  ERI Code is offered to this person (SPEC §145)
  * @param {(a: {id: string, version: number, title: string}) => void} [o.onSendToCode]
  *   «Manda a ERI Code»: a new ERI Code session on the chat's project that reads this artifact
@@ -57,6 +60,8 @@ export function createArtifactPanel(o) {
   const heights = new Map();        // `${id}@${v}` → last height of its inline card
   const watched = new Set();        // inline slots waiting to scroll into view
   const limiter = createLimiter();  // one budget for every card frame of the page
+  const share = o.modal ? createArtifactShare({ assist, t, escHtml, toast, copyText, modal: o.modal }) : null;
+  let shareCfg = null;              // what the server says about public links (asked once the panel opens)
 
   const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const store = {
@@ -213,6 +218,9 @@ export function createArtifactPanel(o) {
         if (c) content(c.id, c.version).then(d => copyText(d.content || ''))
           .catch(() => toast(t('tab.chat.artifacts.load_error')));
         break;
+      case 'share-link':
+        if (c && share) share.open({ id: c.id, version: c.version, title: c.title || '', type: c.type });
+        break;
       case 'to-code':
         if (c && o.onSendToCode) o.onSendToCode({ id: c.id, version: c.version, title: c.title || '' });
         break;
@@ -234,6 +242,7 @@ export function createArtifactPanel(o) {
     shownFrame = null;
     if (!open) { host.innerHTML = ''; frameLoads = 0; return; }
     const c = state.current();
+    if (share && shareCfg === null) { shareCfg = false; share.config().then(x => { shareCfg = x; render(); }); }
     const vs = state.versionsOf(c.id);
     const i = vs.indexOf(c.version);
     const btn = (a, icon, label, disabled = false) => '<button type="button" class="chat-icon" data-art-act="'
@@ -267,6 +276,8 @@ export function createArtifactPanel(o) {
       + seg('code', t('tab.chat.artifacts.code')) + '</div>')
       + '<div class="art-actions">' + (binary ? '' : btn('copy', '⧉', t('common.copy')))
       + btn('download', '⇩', t('tab.chat.artifacts.download'))
+      // hidden unless the server says links are on and this person may make them (the reason for a hidden action is for a settings page)
+      + (share && shareOffered(shareCfg, c) ? btn('share-link', '🔗', t('tab.chat.artifacts.share_action')) : '')
       + (o.onSendToCode && (!o.canSendToCode || o.canSendToCode()) ? btn('to-code', '⌨', t('tab.chat.artifacts.to_code')) : '')
       + '</div></div>'
       + '<div class="art-body"></div>';

@@ -992,9 +992,9 @@ async def _autonomous_write(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, An
 
 # ── write tools: phone approval (kind `mcp`) ────────────────────────────────
 
-def _assistant() -> str:
-    from ..config import assistant_name
-    return assistant_name()
+def _assistant(person: Optional[str] = None) -> str:
+    from ..speaker import speaker_name
+    return speaker_name(person)
 
 
 async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
@@ -1072,7 +1072,7 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
         merged_params = args
 
     origin = approvals.origin(ctx)
-    agent = origin.get("agent") or _assistant()
+    agent = origin.get("agent") or _assistant(ctx.principal.user_id)
     payload = {"server_id": s["id"], "tool": e["name"], "args": args,
                "conversation_id": getattr(ctx.session, "conversation_id", None)
                or (ctx.channel or {}).get("conversation_id")}

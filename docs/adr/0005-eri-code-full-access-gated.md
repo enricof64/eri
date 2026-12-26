@@ -80,7 +80,7 @@ applied by the runner to *every* tool call through the existing `gate.ts` hook.
    `agentmemory` and `context7` are version-pinned and run from `node_modules` (never
    `npx -y`); and a full-access session of any profile other than
    `CODE_FULL_ACCESS_OWNER` is refused before anything is written.
-9. **Review fixes (2026-10-18).** The review of PR #301 found that the GitHub token and
+9. **Review fixes (2026-10-18).** The review of old PR 301 found that the GitHub token and
    the MCP bearer were written as files into the agent dir and "protected" by regex
    rules on bash commands — not a boundary, since the agent controls the shell
    (`base64`, variables, a script file all dodge a pattern). Changes:

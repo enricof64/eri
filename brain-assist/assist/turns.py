@@ -501,8 +501,8 @@ def _run_after(cid: str) -> None:
 
 async def _notify(run: TurnRun, status: str) -> None:
     cid = run.conversation_id or ""
-    from .config import assistant_name
-    name = assistant_name()
+    from .speaker import speaker_name
+    name = speaker_name(run.person or run.user_id)
     conv = history.conversation_row(cid) or {}
     title = (conv.get("title") or "").strip() or _clip(run.user_text, 60)
     if status == "done":

@@ -1,0 +1,11 @@
+## first run: finds the calendar home, then reads
+PROPFIND /dav depth=0
+PROPFIND /principals/users/bob/ depth=0
+PROPFIND /cal/ depth=1
+PROPFIND /cal/work/ depth=1
+REPORT /cal/work/ depth=1 multiget
+## a local create: written under a grant, no new discovery
+REPORT /cal/work/ depth=0 sync-collection
+PUT /cal/work/b@example.test.ics if-none-match=* grant=c
+## quiet
+REPORT /cal/work/ depth=0 sync-collection

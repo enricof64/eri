@@ -16,7 +16,7 @@ reasoning. Not done: any change to the cache itself, or to `livebus`.
 - No personal data: hashes and a level word. Rows recorded before, or without the
   field, read exactly as before (every reader uses `.get`); no migration.
 - `reasoning` is computed per step (`_reasoning_label` in `orchestration/loop.py`), so a
-  turn that switches reasoning off (PR #751, when merged) shows it.
+  turn that switches reasoning off (PR old PR 751, when merged) shows it.
 - Reading it: two consecutive turns of one conversation with the same `tools:` and
   `sys:` but a low `cached_tokens` point to eviction; a different `tools:`/`sys:`
   points to a prefix change on our side; `hist:` always grows.

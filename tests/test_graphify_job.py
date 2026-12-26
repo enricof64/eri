@@ -26,7 +26,7 @@ class JobTests(unittest.TestCase):
                     'BRAIN_DIR': str(self.base), 'SECOND_BRAIN_ENV_FILE': str(envfile),
                     'GRAPHIFY_IMAGE': 'test-image', 'GRAPHIFY_JOB_SECONDS': '1',
                     'TEST_DOCKER_LOG': str(self.base / 'calls')}
-        self.script = Path(__file__).resolve().parents[1] / 'update-graphs.sh'
+        self.script = Path(__file__).resolve().parents[1] / 'scripts' / 'graphify' / 'update-graphs.sh'
 
     def test_locked_job_does_not_start_docker(self):
         with (self.base / 'graphify-state/update.lock').open('w') as lock:

@@ -17,7 +17,7 @@ import {
   dockWide, dockValue, menuExpanded, dockShortcutLabel, isDockShortcut, DOCK_KEY, DOCK_MIN_PX,
 } from '../layout.js';
 import { refreshLists } from './boot.js';
-import { alive, assist, assistantName, errorText, projectById, root, S, setChatSpace, viewSpace } from './core.js';
+import { alive, assist, assistantLabel, errorText, projectById, root, S, setChatSpace, viewSpace } from './core.js';
 import { loadConversations, loadCounts, loadProjects, newChat } from './data.js';
 import { codeView } from './main.js';
 import { openProject, renderHead, showView } from './render.js';
@@ -373,7 +373,7 @@ export function unlinkChatFolder(path, provider) {
 /** The project form's «Default agent» select (self-contained: one field). */
 function projectAgentField(p) {
   const cur = p?.default_agent_id || '';
-  const opts = [`<option value="">${escHtml(assistantName())}</option>`]
+  const opts = [`<option value="">${escHtml(assistantLabel())}</option>`]
     .concat(pickerAgents(S.agents, S.me?.user_id).map(a =>
       `<option value="${escHtml(a.id)}"${a.id === cur ? ' selected' : ''}>${escHtml(agentGlyph(a) + ' ' + a.name)}</option>`));
   return `<label class="chat-field"><span>${escHtml(t('tab.chat.project.default_agent'))}</span>

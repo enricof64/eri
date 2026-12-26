@@ -24,6 +24,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .lang import default_lang
+from .speaker import speaker_name
 from . import instance as _inst
 
 log = logging.getLogger("assist.needs_you")
@@ -41,9 +42,9 @@ DAY = 86400.0
 
 TEXTS: Dict[str, Dict[str, str]] = {
     "approval": {"it": "{text}", "en": "{text}", "fr": "{text}"},
-    "ask": {"it": "ERI aspetta la tua risposta in «{conv}» da {ago}: {text}",
-            "en": "ERI has been waiting for your answer in «{conv}» for {ago}: {text}",
-            "fr": "ERI attend votre réponse dans «{conv}» depuis {ago} : {text}"},
+    "ask": {"it": "{who} aspetta la tua risposta in «{conv}» da {ago}: {text}",
+            "en": "{who} has been waiting for your answer in «{conv}» for {ago}: {text}",
+            "fr": "{who} attend votre réponse dans «{conv}» depuis {ago} : {text}"},
     "agent_proposal": {"it": "{agent} chiede: {text}", "en": "{agent} asks: {text}",
                        "fr": "{agent} demande : {text}"},
     "failed_run": {"it": "Attività non riuscita: {text}", "en": "Scheduled task failed: {text}",
@@ -246,7 +247,7 @@ def _ask(sc: Scope) -> List[Dict[str, Any]]:
         q = qs[0] if qs and isinstance(qs[0], dict) else {}
         text = q.get("question") or q.get("title") or ""
         out.append(_item("ask", f["conversation_id"],
-                         t("ask", sc.lang, text=clean(text, 90) or "…", conv=clean(f["title"], 40) or "…",
+                         t("ask", sc.lang, who=speaker_name(sc.person), text=clean(text, 90) or "…", conv=clean(f["title"], 40) or "…",
                            ago=_ago(sc.now - f["asked_at"], sc.lang)),
                          f["asked_at"], "conversation"))
     return out

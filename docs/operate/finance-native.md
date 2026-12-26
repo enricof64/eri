@@ -47,8 +47,10 @@ the wrapper (put nobody in `FINANCE_NATIVE_USERS`). Joint accounts are counted o
 ## The raw ledger and its key file (SPEC §925, off by default)
 
 `FINANCE_RAW_ENABLED=1` (with `FINANCE_NATIVE_ENABLED=1`) turns on the raw ledger: an append-only, provider-neutral copy of every downloaded or imported
-transaction, kept in the `finance.raw_*` tables. Today the daily sync (`python -m finance_agent.native.sync`) feeds it from **Enable Banking** only (other adapters and the
-statement importer come in later phases): each account is downloaded once and the result goes both to the existing tables, unchanged, and to the ledger.
+transaction, kept in the `finance.raw_*` tables. Today the daily sync (`python -m finance_agent.native.sync`) feeds it from one bank-feed adapter only (the others come in later phases): each account is
+downloaded once and the result goes both to the existing tables, unchanged, and to the ledger. **Statement files** (CSV, OFX, QIF) go through it with a preview
+first (`POST /app/view/v1/native/raw/import/preview`: how many rows are already present, new or doubtful, nothing written) and then an explicit commit that applies
+exactly that plan once (`.../commit`); importing the same file again changes nothing, a doubtful pair is decided once and remembered, and nothing is ever deleted.
 With the flag off nothing is created and the key file is never read. If the ledger fails (no key file, store down) the sync report says `raw ledger: <code>` and the
 existing sync still completes.
 
@@ -86,3 +88,12 @@ apart from them: **without this exact file the stored payloads cannot be read** 
   Rollback of the whole feature: delete the rows (or drop the table); people fall back to the bootstrap rule.
 - **Tool budget.** The Finance agent's tool list is capped at 200 names, and `MCP_MAX_TOOLS` counts every MCP tool of the turn: with the three native reads of SPEC §936
   it must be **101** (`MCP_MAX_TOOLS=101` in the brain-assist environment) before they ship (**106** while the plan of `finance-plan.md` is on).
+
+## Logs: no query string, no body
+
+The finance service never writes a request's query string or body to its logs. Amounts, search terms and account ids travel in the query (`?q=...&amount=...`), and
+uvicorn's own access line would print them. On start `finance_agent.accesslog` drops uvicorn's access records and writes **one line per request**
+instead: `METHOD /route/{template} STATUS 12.3ms`: the route template (never a path value such as an account id; `(no route)` for a 404), status and duration, nothing else. It is applied from the application code, so it holds whatever the uvicorn
+command line says, and it needs no deployment change. A test starts a real uvicorn server and checks that a request with `?q=SECRET&amount=123` leaves neither in the output.
+
+Paths can still contain an opaque id (for example an account id in `/accounts/<id>/bank`); the routes themselves print counts and opaque ids only.

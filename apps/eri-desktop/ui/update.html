@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERI</title>
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="update.css">
+</head>
+<body>
+<main class="upd" role="dialog" aria-labelledby="title" aria-describedby="sub">
+  <img id="logo" src="brand/brain.png" alt="" width="68" height="68">
+  <h1 id="title"></h1>
+  <p class="lead" id="sub"></p>
+
+  <details id="notes-box" class="notes" hidden>
+    <summary id="notes-t"></summary>
+    <pre id="notes"></pre>
+  </details>
+
+  <div id="progress" hidden>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="sub" id="bar"><i id="fill"></i></div>
+    <p class="hint" id="prog-text" aria-live="polite"></p>
+  </div>
+  <p id="error" role="alert" hidden></p>
+
+  <div class="actions" id="actions">
+    <button type="button" class="primary" id="b-main"></button>
+    <button type="button" class="secondary" id="b-later"></button>
+  </div>
+  <button type="button" class="quiet" id="b-skip"></button>
+</main>
+<script src="update.js"></script>
+</body>
+</html>

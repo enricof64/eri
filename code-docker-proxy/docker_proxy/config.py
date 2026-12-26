@@ -20,7 +20,7 @@ _UNITS = {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4}
 
 # Host paths that may never be bind-mounted, nor contain a bind root. Compared
 # case-insensitively (a vfat /boot does not care about case). Core paths + the
-# host platform profile (ERI_HOST_PLATFORM, eri-pi/core/policy/platforms.json;
+# host platform profile (ERI_HOST_PLATFORM, apps/eri-cli/core/policy/platforms.json;
 # e.g. Unraid's FUSE user share).
 FORBIDDEN_PATHS: Tuple[str, ...] = hostplatform.BIND_FORBIDDEN
 
@@ -50,6 +50,9 @@ class Config:
     networks: Tuple[str, ...] = ("code-sandbox",)
     # Host directories under which bind mounts are allowed (strictly below).
     bind_roots: Tuple[str, ...] = ()
+    # DNS server addresses a create may name (`--dns`): exactly one of these, or none. Empty = `Dns` is refused.
+    # Used to point a sandbox at the egress gateway's DNS forwarder (docs/dev/eri-code-egress-gateway.md).
+    dns: Tuple[str, ...] = ()
     label: str = "eri.code.session"
     max_memory: int = 8 * 1024 ** 3
     max_pids: int = 1024
@@ -67,6 +70,9 @@ class Config:
     # but only nofile/core/fsize under small caps; when `pinned_argv` is set the container's Entrypoint+Cmd must
     # equal it exactly. The code-runner instance leaves this off and keeps refusing Ulimits.
     isolated: bool = False
+    # Non-isolated instances can ask for the same digest pinning isolated mode always has: every image entry must
+    # then be a digest reference (or image id), never a tag prefix.
+    require_digest: bool = False
     pinned_argv: Tuple[str, ...] = ()
     head_timeout: float = 10.0
     body_timeout: float = 30.0
@@ -87,6 +93,7 @@ class Config:
             images=tuple(_csv(e.get("DOCKER_PROXY_IMAGES", ""))),
             networks=tuple(_csv(e.get("DOCKER_PROXY_NETWORKS", "" if isolated else "code-sandbox"))),
             bind_roots=tuple(r.rstrip("/") for r in _csv(e.get("DOCKER_PROXY_BIND_ROOTS", ""))),
+            dns=tuple(_csv(e.get("DOCKER_PROXY_DNS", ""))),
             label=e.get("DOCKER_PROXY_LABEL", Config.label).strip(),
             max_memory=parse_size(e.get("DOCKER_PROXY_MAX_MEMORY", "8g")),
             max_pids=int(e.get("DOCKER_PROXY_MAX_PIDS", "1024")),
@@ -96,6 +103,7 @@ class Config:
             log_allowed=e.get("DOCKER_PROXY_LOG_ALLOWED", "") in ("1", "true", "yes"),
             name_prefixes=tuple(_csv(e.get("DOCKER_PROXY_NAME_PREFIXES", ",".join(Config.name_prefixes)))),
             isolated=isolated,
+            require_digest=e.get("DOCKER_PROXY_REQUIRE_DIGEST", "") in ("1", "true", "yes"),
             pinned_argv=tuple(shlex.split(e.get("DOCKER_PROXY_PINNED_ARGV", ""))),
             head_timeout=float(e.get("DOCKER_PROXY_HEAD_TIMEOUT", Config.head_timeout)),
             body_timeout=float(e.get("DOCKER_PROXY_BODY_TIMEOUT", Config.body_timeout)),
@@ -110,6 +118,10 @@ class Config:
         for img in self.images:
             if img in (":", "@") or img.startswith((":", "@")):
                 out.append(f"image entry without a repository: {img!r}")
+        if self.require_digest and not self.isolated:
+            for img in self.images:
+                if img.endswith((":", "@")) or ("@sha256:" not in img and not re.fullmatch(r"sha256:[0-9a-f]{64}", img)):
+                    out.append(f"DOCKER_PROXY_REQUIRE_DIGEST needs images pinned by digest (or image id): {img!r}")
         if self.isolated:
             if self.bind_roots:
                 out.append("isolated mode takes no bind roots (it allows no bind mount at all)")

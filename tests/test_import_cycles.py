@@ -149,13 +149,14 @@ AREA_MAY_IMPORT = {
                           "assist.secret_card", "assist.approvals", "assist.attachment_bridge", "assist.mcp_client", "assist.mcp_client.broker",
                           "assist.mcp_client.registry", "assist.mcp_client.store", "assist.mcp_client.userconn",
                           "assist.tools", "assist.tools.files"},
-    # voice is the assist WebSocket too, so it reaches the turn machinery; narrowing this is the next stage
+    # voice is the assist WebSocket too, so it reaches the turn machinery; narrowing this is the next stage.
+    # ratelimit: the per-person voice/dictation limiter (SPEC 909); ops_devices: the device capability check for approvals
     "voice": {"assist", "assist.auth", "assist.authz", "assist.errors", "assist.config", "assist.datadir", "assist.lang",
                         "assist.brain", "assist.spaces", "assist.secret_card", "assist.server_texts", "assist.approvals", "assist.attachments", "assist.chat_handoff", "assist.desktops",
                         "assist.ephemeral", "assist.history", "assist.history.service", "assist.lifecycle", "assist.llm",
                         "assist.longjob", "assist.mcp_client", "assist.mcp_client.crypto", "assist.memory_end",
-                        "assist.model_registry", "assist.orchestrator", "assist.pill_profiles", "assist.prompt",
-                        "assist.research_live", "assist.router", "assist.share", "assist.suspended", "assist.turns",
+                        "assist.model_registry", "assist.ops_devices", "assist.orchestrator", "assist.pill_profiles", "assist.prompt",
+                        "assist.ratelimit", "assist.research_live", "assist.router", "assist.share", "assist.suspended", "assist.turns",
                         "assist.vision", "assist.warmcache"},
 }
 

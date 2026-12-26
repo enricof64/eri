@@ -31,12 +31,11 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 import httpx
 
-from . import http
+from . import http, searchcore
 
 log = logging.getLogger(__name__)
 
@@ -45,11 +44,15 @@ TIMEOUT_S = 10.0
 SEARXNG = "searxng"
 
 # provider -> (env var of the key, or "" when none is needed)
-_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY"}
+_PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY",
+              "eri-search": ""}
 PROVIDERS = tuple(_PROVIDERS)
+GATEWAY = "eri-search"   # the ERI Search gateway: a SearXNG-compatible endpoint that applies caps, cache and the chain itself
 
-# Error kinds. `unavailable` is the generic one (timeout, 5xx, bad body).
-NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE = "no_key", "auth", "rate_limited", "quota", "unavailable"
+NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE, CAP = (
+    searchcore.NO_KEY, searchcore.AUTH, searchcore.RATE_LIMITED, searchcore.QUOTA, searchcore.UNAVAILABLE,
+    searchcore.CAP)
+SearchError, SearchResponse = searchcore.SearchError, searchcore.SearchResponse
 
 MESSAGES = {
     NO_KEY: ("Web search is not set up: the provider has no API key on this installation. "
@@ -58,26 +61,11 @@ MESSAGES = {
            "Do not retry: answer from what you know and say that you could not search the web."),
     RATE_LIMITED: ("Web search is rate limited right now. Do not retry in this turn: answer from what "
                    "you know and say that you could not search the web."),
+    CAP: ("Web search has reached its monthly call budget on this installation. Do not retry: answer "
+          "from what you know and say that you could not search the web."),
     QUOTA: ("Web search has used up its quota or credit at the provider. Do not retry: answer from "
             "what you know and say that you could not search the web."),
 }
-
-
-class SearchError(Exception):
-    """A search that did not happen. `kind` is one of the constants above;
-    `str()` never carries the provider's body or any key."""
-
-    def __init__(self, kind: str, provider: str = ""):
-        super().__init__(f"{provider}:{kind}")
-        self.kind, self.provider = kind, provider
-
-
-@dataclass
-class SearchResponse:
-    results: List[Dict[str, str]] = field(default_factory=list)   # title, url, content
-    answers: List[str] = field(default_factory=list)
-    infoboxes: List[Dict[str, str]] = field(default_factory=list)  # infobox, content
-    provider: str = ""   # who actually answered (the primary, or a fallback of §931); a name, never a key
 
 
 def provider_name(s: Any = None) -> str:
@@ -85,15 +73,46 @@ def provider_name(s: Any = None) -> str:
     off too (a typo must not silently fall back to another engine)."""
     from .config import settings
     s = s or settings()
+    chain = chain_names(s)
+    if chain:     # SPEC §931: the first entry that can answer; none = off
+        return next((n for n in chain if _usable(n, s)), "")
     name = (getattr(s, "web_search_provider", "") or "").strip().lower()
     if not name:
         return SEARXNG if getattr(s, "searxng_url", "") else ""
     return name if name in _PROVIDERS else ""
 
 
+def _usable(name: str, s: Any) -> bool:
+    return _ready(name, s)
+
+
+def chain_names(s: Any) -> List[str]:
+    """`WEB_SEARCH_CHAIN` (SPEC §931): the known providers in order, each once; [] = not used.
+    When set it replaces WEB_SEARCH_PROVIDER and WEB_SEARCH_FALLBACK (one warning)."""
+    names, bad = searchcore.parse_chain(getattr(s, "web_search_chain", "") or "", _PROVIDERS)
+    for b in bad:
+        if ("chain", b) not in _warned:
+            _warned.add(("chain", b))
+            log.warning("WEB_SEARCH_CHAIN entry ignored (unknown): %s", b)
+    if names and (getattr(s, "web_search_provider", "") or getattr(s, "web_search_fallback", "")) \
+            and "chain-over" not in _warned:
+        _warned.add("chain-over")
+        log.warning("WEB_SEARCH_CHAIN is set: WEB_SEARCH_PROVIDER and WEB_SEARCH_FALLBACK are ignored")
+    return names
+
+
 def _key(name: str, s: Any) -> str:
     var = _PROVIDERS.get(name) or ""
     return (getattr(s, var.lower(), "") or "").strip() if var else ""
+
+
+def _ready(name: str, s: Any) -> bool:
+    """The provider has what it needs: a URL (searxng, the gateway) or a key."""
+    if name == SEARXNG:
+        return bool(s.searxng_url)
+    if name == GATEWAY:
+        return bool(getattr(s, "eri_search_url", ""))
+    return bool(_key(name, s))
 
 
 def configured(s: Any = None) -> bool:
@@ -103,9 +122,9 @@ def configured(s: Any = None) -> bool:
     name = provider_name(s)
     if not name:
         return False
-    if name == SEARXNG:
-        return bool(s.searxng_url)
-    return bool(_key(name, s))
+    if chain_names(s):
+        return True
+    return _ready(name, s)
 
 
 def problem(s: Any = None) -> str:
@@ -113,13 +132,31 @@ def problem(s: Any = None) -> str:
     deliberately off). For the Settings → Features row; never the key."""
     from .config import settings
     s = s or settings()
+    if chain_names(s):
+        return "" if provider_name(s) else "no entry of WEB_SEARCH_CHAIN has its key or SEARXNG_URL"
     raw = (getattr(s, "web_search_provider", "") or "").strip().lower()
     if raw and raw not in _PROVIDERS:
         return f"unknown provider '{raw[:30]}' (use one of: {', '.join(PROVIDERS)})"
     name = provider_name(s)
     if name and not configured(s):
-        return "SEARXNG_URL is empty" if name == SEARXNG else f"{_PROVIDERS[name]} is empty"
+        if name in (SEARXNG, GATEWAY):
+            return "SEARXNG_URL is empty" if name == SEARXNG else "ERI_SEARCH_URL is empty"
+        return f"{_PROVIDERS[name]} is empty"
     return ""
+
+
+_SKIP_TEXT = {searchcore.SKIP_CAP: "monthly budget reached", searchcore.SKIP_NO_KEY: "no API key",
+              searchcore.SKIP_DOWN: "failed a moment ago", searchcore.SKIP_AUTH: "key refused",
+              searchcore.SKIP_FAILED: "did not answer", searchcore.SKIP_TURN: "per-turn limit"}
+
+
+def skipped_text(e: Exception) -> str:
+    """"Skipped: brave (monthly budget reached), exa (no API key)." for what the model reads, or "".
+    Provider names and fixed phrases only: never a key, a query or a provider's message."""
+    sk = getattr(e, "skipped", None) or []
+    if not sk:
+        return ""
+    return "Skipped: " + ", ".join(f"{n} ({_SKIP_TEXT.get(r, r)})" for n, r in sk) + "."
 
 
 def _clip(text: Any, n: int = 400) -> str:
@@ -257,7 +294,33 @@ async def _exa(q: str, lang: str, n: int, s: Any) -> SearchResponse:
     return SearchResponse(results=rows[:n])
 
 
-_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa}
+async def _gateway(q: str, lang: str, n: int, s: Any) -> SearchResponse:
+    """ERI Search: one call; the gateway picks the provider, keeps the caps and answers repeated queries from its cache.
+    The answer has the SearXNG shape. The token (when there is one) goes in a header only."""
+    params: Dict[str, Any] = {"q": q, "format": "json"}
+    if re.fullmatch(r"[a-z]{2}", lang or ""):
+        params["language"] = lang
+    headers = {"Authorization": f"Bearer {s.eri_search_token}"} if getattr(s, "eri_search_token", "") else {}
+    r = await _send(GATEWAY, "GET", f"{s.eri_search_url}/search", params=params, headers=headers)
+    if r.status_code in (401, 403):
+        raise SearchError(AUTH, GATEWAY)
+    if r.status_code == 429:
+        raise SearchError(RATE_LIMITED, GATEWAY)
+    if r.status_code == 503:   # no_provider_available: every provider of the gateway is capped or down
+        raise SearchError(QUOTA, GATEWAY)
+    if r.status_code >= 400:
+        raise SearchError(UNAVAILABLE, GATEWAY)
+    d = _json(r, GATEWAY)
+    out = SearchResponse()
+    for a in (d.get("answers") or [])[:2]:
+        out.answers.append(a if isinstance(a, str) else str(a.get("answer", "")))
+    for ib in (d.get("infoboxes") or [])[:1]:
+        out.infoboxes.append({"infobox": str(ib.get("infobox", "")), "content": _clip(ib.get("content"))})
+    out.results = _rows(d)[:n]
+    return out
+
+
+_IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa, GATEWAY: _gateway}
 
 
 # ── fallback (SPEC §931) ────────────────────────────────────────────────────
@@ -266,14 +329,36 @@ FALLBACK_PER_TURN = 3         # fallback calls one user turn may spend
 _RETRYABLE = (UNAVAILABLE, RATE_LIMITED, QUOTA)
 _down_until: Dict[str, float] = {}
 _turn_calls: Dict[str, int] = {}
+_chain_state = searchcore.ChainState()
 _warned: set = set()          # one warning per distinct value / month, never per call
 
 
 def reset_fallback() -> None:
-    """Forget the negative cache, the per-turn counts and the logged-once flags (tests)."""
+    """Forget the negative cache, the per-turn counts, the logged-once flags and the result cache (tests)."""
+    global _cache
+    _cache = None
+    _chain_state.clear()
     _down_until.clear()
     _turn_calls.clear()
     _warned.clear()
+
+
+_cache: Optional["searchcore.ResultCache"] = None
+
+
+def _cache_path() -> str:
+    return os.getenv("WEB_SEARCH_CACHE_STORE") or os.path.join(os.path.dirname(_store_path()) or ".",
+                                                               "web_search_cache.json")
+
+
+def _result_cache(s: Any) -> "searchcore.ResultCache":
+    """The process-wide result cache (SPEC §931). Holds a query HASH and public results, nothing per person."""
+    global _cache
+    ttl = max(0, int(getattr(s, "web_search_cache_ttl_s", 1800) or 0))
+    if _cache is None or _cache.file.path != _cache_path():
+        _cache = searchcore.ResultCache(ttl, searchcore.JsonCacheFile(_cache_path()))
+    _cache.ttl_s = float(ttl)
+    return _cache
 
 
 def _store_path() -> str:
@@ -281,35 +366,75 @@ def _store_path() -> str:
 
 
 def _month() -> str:
-    return time.strftime("%Y-%m", time.gmtime())
+    return searchcore.utc_month()
+
+
+def _tracker() -> "searchcore.CapTracker":
+    # `_month` is looked up on every call, so a test (or a clock) can move it
+    return searchcore.CapTracker(searchcore.JsonFileStore(_store_path()), lambda: _month())
 
 
 def _counts() -> Dict[str, int]:
-    """Fallback calls this month, per provider."""
-    try:
-        with open(_store_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        if isinstance(d, dict) and d.get("month") == _month() and isinstance(d.get("counts"), dict):
-            return {str(k): int(v) for k, v in d["counts"].items()}
-    except (OSError, ValueError, TypeError):
-        pass
-    return {}
+    """Calls this month, per provider."""
+    return _tracker().store.counts(_month())
 
 
 def _count_call(name: str) -> None:
-    p = _store_path()
+    tr = _tracker()
+    tr.count(name)
+    if tr.write_failed and "store" not in _warned:
+        _warned.add("store")
+        log.warning("web_search fallback counter not writable: the monthly cap cannot be enforced")
+
+
+def caps(s: Any) -> Dict[str, int]:
+    """`WEB_SEARCH_CAPS` parsed: explicit calls per month per provider (0 = none)."""
+    raw = getattr(s, "web_search_caps", "") or ""
+    ok, bad = searchcore.parse_caps(raw, _PROVIDERS, SEARXNG)
+    for b in bad:
+        if ("caps", b) not in _warned:
+            _warned.add(("caps", b))
+            log.warning("WEB_SEARCH_CAPS entry ignored: %s", b)
+    return ok
+
+
+def cap_for(name: str, s: Any, role: str) -> int:
+    """Monthly cap of `name` in `role` ("primary" or "fallback"). The legacy
+    `WEB_SEARCH_FALLBACK_MONTHLY_CAP` is the default for fallbacks only; an entry of
+    `WEB_SEARCH_CAPS` applies to any role and counts the primary too."""
+    # in a chain every provider is "a fallback" as far as the default cap goes
+    return searchcore.effective_cap(name, caps(s), int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0),
+                                    role == "fallback" or bool(chain_names(s)), SEARXNG)
+
+
+def _cap_reached(name: str, cap: int) -> bool:
+    if not _tracker().reached(name, cap):
+        return False
+    if (name, _month()) not in _warned:
+        _warned.add((name, _month()))
+        log.warning("web_search %s: monthly cap reached (%d), skipped", name, cap)
+    return True
+
+
+def status(s: Any = None) -> Dict[str, Any]:
+    """Names and numbers for the health page: calls this month per provider and its cap.
+    Never raises, never carries a query, a key or a result."""
     try:
-        counts = _counts()
-        counts[name] = counts.get(name, 0) + 1
-        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"month": _month(), "counts": counts}, f)
-        os.replace(tmp, p)
-    except OSError:
-        if "store" not in _warned:
-            _warned.add("store")
-            log.warning("web_search fallback counter not writable: the monthly cap cannot be enforced")
+        from .config import settings
+        s = s or settings()
+        if not configured(s):
+            return {}
+        names = {n: cap_for(n, s, "primary" if n == provider_name(s) else "fallback") for n in PROVIDERS}
+        snap = _tracker().snapshot({n: c for n, c in names.items() if c})
+        out: Dict[str, Any] = {"month": snap["month"], "providers": snap["providers"]}
+        if chain_names(s):
+            out["chain"] = chain_names(s)
+        c = _result_cache(s)
+        if c.ttl_s > 0:
+            out["cache"] = c.stats()
+        return out
+    except Exception:  # noqa: BLE001 - a status page must not fail on a counter
+        return {}
 
 
 def fallback_chain(s: Any, primary: str) -> List[str]:
@@ -321,7 +446,7 @@ def fallback_chain(s: Any, primary: str) -> List[str]:
         if not n or n in out:
             continue
         why = ("unknown" if n not in _PROVIDERS else "is the primary" if n == primary
-               else "not configured" if not (s.searxng_url if n == SEARXNG else _key(n, s)) else "")
+               else "not configured" if not _ready(n, s) else "")
         if why:
             if n not in _warned:
                 _warned.add(n)
@@ -333,16 +458,13 @@ def fallback_chain(s: Any, primary: str) -> List[str]:
 
 async def _fallback(q: str, lang: str, n: int, s: Any, primary: str, turn: str) -> Optional[SearchResponse]:
     """The first fallback that returns results, or None. Never raises."""
-    cap = int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0)
     for name in fallback_chain(s, primary):
+        cap = cap_for(name, s, "fallback")
         if time.monotonic() < _down_until.get(name, 0.0):
             continue
         if turn and _turn_calls.get(turn, 0) >= FALLBACK_PER_TURN:
             return None
-        if cap > 0 and _counts().get(name, 0) >= cap:
-            if (name, _month()) not in _warned:
-                _warned.add((name, _month()))
-                log.warning("web_search fallback %s: monthly cap reached (%d), skipped", name, cap)
+        if _cap_reached(name, cap):
             continue   # the cap is per provider: the next one may still have budget
         if turn:
             if len(_turn_calls) > 256:
@@ -371,23 +493,58 @@ async def search(query: str, *, language: str = "", n: int = 6,
     fallback calls of one user turn."""
     from .config import settings
     s = s or settings()
+    chained = provider is None and bool(chain_names(s))
     name = provider or provider_name(s)
-    if not name or name not in _IMPL:
-        raise SearchError(NO_KEY, name or "")
-    if name != SEARXNG and not _key(name, s):
-        raise SearchError(NO_KEY, name)
-    if name == SEARXNG and not s.searxng_url:
-        raise SearchError(NO_KEY, name)
+    if chained:
+        if not name:
+            err = SearchError(NO_KEY, "")
+            err.skipped = [(n, searchcore.SKIP_NO_KEY) for n in chain_names(s)]
+            raise err
+    else:
+        if not name or name not in _IMPL:
+            raise SearchError(NO_KEY, name or "")
+        if not _ready(name, s):
+            raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
+    ck, cache = "", None
+    if provider is None:      # an explicitly chosen provider is a different question: not cached
+        cache = _result_cache(s)
+        ck = searchcore.cache_key(lang, q, n)
+        hit = cache.get(ck)
+        if hit is not None:
+            return hit      # no provider call, no counter, no per-turn spend
+    resp = await (_search_chain(q, lang, n, s, turn) if chained else _search_uncached(q, lang, n, s, name, turn))
+    if cache is not None and resp.results:
+        cache.put(ck, resp)
+    return resp
+
+
+async def _search_chain(q: str, lang: str, n: int, s: Any, turn: str) -> SearchResponse:
+    """`WEB_SEARCH_CHAIN` (SPEC §931): the core walks the providers in order."""
+    names = chain_names(s)
+    cfg = searchcore.ChainConfig(
+        names=names, caps={x: cap_for(x, s, "fallback") for x in names},
+        has_key=lambda x: _usable(x, s), count=lambda x: x not in (SEARXNG, GATEWAY),
+        down_s=FALLBACK_DOWN_S, per_turn=FALLBACK_PER_TURN)
+    providers = {x: (lambda q_, l_, n_, x=x: _IMPL[x](q_, l_, n_, s)) for x in names}
+    return await searchcore.run_chain(q, lang, n, providers, cfg, _tracker(), _chain_state, turn)
+
+
+async def _search_uncached(q: str, lang: str, n: int, s: Any, name: str, turn: str) -> SearchResponse:
     err: Optional[SearchError] = None
+    pcap = cap_for(name, s, "primary")      # 0 unless WEB_SEARCH_CAPS names it (SPEC §931)
     try:
+        if _cap_reached(name, pcap):
+            raise SearchError(CAP, name)
+        if pcap > 0:
+            _count_call(name)
         resp = await _IMPL[name](q, lang, n, s)
         resp.provider = name
         if resp.results:
             return resp
     except SearchError as e:
-        if e.kind not in _RETRYABLE:
+        if e.kind not in _RETRYABLE and e.kind != CAP:
             raise
         err, resp = e, SearchResponse(provider=name)
     alt = await _fallback(q, lang, n, s, name, turn) if getattr(s, "web_search_fallback", "") else None

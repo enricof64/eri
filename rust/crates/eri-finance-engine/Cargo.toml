@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-finance-engine"
+description = "ERI Finance numeric engine: portfolio performance (TWR, XIRR, attribution, drawdown) and Monte Carlo forecasting, pure and deterministic, no I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# `parallel` runs the simulation on a rayon pool. Without it the crate has no
+# thread dependency at all (the on-device path); the results are bit-identical.
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rayon = { workspace = true, optional = true }
+
+[dev-dependencies]
+rayon.workspace = true
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "forecast"
+harness = false
+
+[lints]
+workspace = true

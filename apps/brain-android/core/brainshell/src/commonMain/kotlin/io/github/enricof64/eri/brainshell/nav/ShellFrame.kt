@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.nav
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -216,8 +217,8 @@ fun ShellOrb(visuals: VoiceVisuals, tod: TimeOfDay, size: Int, onTap: () -> Unit
     NavOrb(
         visuals, onTap = onTap, onLongPress = onLongPress, size = size, bias = tod.bias,
         description = stringResource(Res.string.nav_eri),
-        tapLabel = stringResource(Res.string.nav_open_eri),
-        longPressLabel = stringResource(Res.string.nav_talk_eri),
+        tapLabel = stringResource(Res.string.nav_open_eri, assistantLabel()),
+        longPressLabel = stringResource(Res.string.nav_talk_eri, assistantLabel()),
     )
 }
 

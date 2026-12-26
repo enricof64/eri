@@ -10,14 +10,15 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from . import asklist, autorules, classic_params, netguard
+from . import allowlist, approval_policy, asklist, autorules, classic_params, netguard
 from . import engine as engines
-from . import modes, readonly, workspace
+from . import mcp_ctl, modes, readonly, taint, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
 from .session_common import (
     ModeError,
     _clip,
     log,
+    full_command,
     summarize_args,
 )
 from .session_model import (
@@ -32,9 +33,14 @@ class DecideMixin:
         """One permission decision, under the PERSON's params of this session (SPEC §856): `classic_params` is shared by the
         category rules, the known hosts and the guard's exceptions for the length of the call (and nothing else sees it)."""
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
         try:
-            return await self._decide_inner(sess, q)
+            out = await self._decide_inner(sess, q)
+            if out.get("allow"):
+                self._note_taint(sess, str(q.get("tool") or ""), q.get("args") or {})
+            return out
         finally:
+            approval_policy.restore(ptok)
             classic_params.restore(tok)
 
     async def _decide_inner(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
@@ -47,6 +53,19 @@ class DecideMixin:
         if tool in engines.SECRET_TOOLS:
             # their own request/answer (`eri.secret`) does the asking (the person's card, the phone approval of the command)
             return {"allow": True} if self.s.project_secrets else {"allow": False, "reason": "project secrets are off."}
+        if self.host_allowed(sess) and self.policy.reaches_web(tool, args):
+            # a session with the server's tools on must not browse: text from the web or from a third-party MCP server could carry an
+            # injection into a session that can act as root. Full-auto asks nothing, so there it is refused; in the other modes
+            # EVERY such call is a phone tap (never automatic, never remembered for the session).
+            if modes.code_mode_of(sess) == "full_auto":
+                return {"allow": False, "reason": "Web and third-party MCP tools are off while Full-auto has the server's tools on "
+                                                  "(an injected page could steer a session that asks nothing). Do not retry it; "
+                                                  "tell the owner, who can switch to Classic or Semi-auto or turn the server tools off."}
+            summary = summarize_args(tool, args) or tool
+            approved, _rid, why = await self._ask_owner(sess, tool, "web/third-party content while the server's tools are on",
+                                                        summary, category=asklist.EXFIL_UNKNOWN)
+            if not approved:
+                return {"allow": False, "reason": self.refused_text(why, "Not approved by the owner. Do not retry it.")}
         d = self.policy.decide(tool, args, private_read=self._guard_on(sess, tool, args))
         # `git add` / `git commit` of a worktree session: performed by the runner
         # (the sandbox cannot write the main repository's git dir). The command
@@ -87,6 +106,7 @@ class DecideMixin:
             return await self._runner_commit(sess, commit_req, summarize_args(tool, args))
         if d.action == "allow":
             self._note_private(sess, tool, args)
+            await self._mcp_grant(sess, tool, args)
             return {"allow": True}
         summary = summarize_args(tool, args)
         if d.runner == "git_push" and not GIT_PUSH_ALONE_RX.match(str(args.get("command") or "")):
@@ -113,7 +133,7 @@ class DecideMixin:
         # SPEC §25.22: one capability set, a per-mode ask list
         mode = modes.code_mode_of(sess)
         cat, target = self._category(sess, tool, args, d, cmd)
-        v = asklist.verdict(mode, cat)
+        v = taint.verdict(asklist.verdict(mode, cat), mode, cat, sess.meta)
         if v == "block":
             return {"allow": False, "reason": f"Refused in {modes.CODE_MODE_LABELS[mode]} ({d.reason}). "
                                               "Propose it to the owner instead; do not retry it."}
@@ -127,6 +147,14 @@ class DecideMixin:
         if key is not None and self._rule_hit(sess, key) is not None:
             await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="rule")
+        # the CARD shows the whole command, not the 160-character summary (the tail of a command is where a payload sits);
+        # a push card also shows what would be sent and the scanners' verdicts
+        card = full_command(tool, args)
+        if d.runner == "git_push":
+            try:
+                card = f"{card}\n---\n{await asyncio.to_thread(workspace.push_preview, sess.ws)}"
+            except Exception:  # noqa: BLE001
+                log.exception("session %s: push preview failed", sess.id)
         guard = d.no_auto and netguard.guarded(d.reason)
         if guard:
             # SPEC §138.2: the card offers «Consenti per la sessione» (internet
@@ -134,10 +162,10 @@ class DecideMixin:
             # session rule of the request's own kind comes with it
             base = d.reason[:-len(": " + netguard.GUARD_WHY)] if d.reason.endswith(netguard.GUARD_WHY) else ""
             key = self._rule_key(tool, base, "") if tool == "bash" and base else None
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key,
-                                                        net_offer=True)
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key,
+                                                        net_offer=True, category=cat)
         else:
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, card, remember_key=key, category=cat)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
         return {"allow": False, "reason": self.refused_text(why, netguard.refusal(d.reason, why, guard))}
@@ -248,16 +276,25 @@ class DecideMixin:
         if tool in ASK_TOOLS:
             return asklist.CHILD_AGENT, None
         if self.policy._is_mcp(tool):
-            return asklist.MCP_WRITE, None
+            # the code world (tickets, the coding journal) is not personal data: Semi-auto lets it through, memories,
+            # reminders, contacts and every other MCP server still ask
+            srv = self.policy._mcp_server(tool, args)
+            return (asklist.MCP_CODE_WRITE if srv == "eri-coding" else asklist.MCP_WRITE), None
         if d.scope == WORKSPACE_SCOPE:
             return asklist.LOCAL, None
         # SPEC §855: what a sandbox command actually does decides, not the word that matched
         if d.reason in autorules.SANDBOX_LOCAL_REASONS:
             return asklist.SANDBOX_LOCAL, None
-        if tool == "bash" and d.reason in ("network tool", "network/package via python") \
-                and asklist.net_read_only(cmd, self._known_hosts(sess)):
-            return asklist.NET_READ, None
-        if tool == "bash" and d.reason == "forge CLI" and asklist.forge_read_only(cmd):
+        member = not approval_policy.current().admin
+        if tool == "bash" and d.reason in ("network tool", "network/package via python"):
+            if member:
+                # a member: ONE structured curl GET (exact flags, literal http(s) URLs to a host the owner knows), never wget
+                known = self._known_hosts(sess) + list(asklist.REGISTRIES) + list(asklist.FORGES)
+                if allowlist.curl_get(cmd, hosts_ok=lambda h: asklist.known_host(h, known), hardened=False):
+                    return asklist.NET_READ, None
+            elif asklist.net_read_only(cmd, self._known_hosts(sess)):
+                return asklist.NET_READ, None
+        if tool == "bash" and d.reason == "forge CLI" and (allowlist.gh_read(cmd) if member else asklist.forge_read_only(cmd)):
             return asklist.FORGE_READ, None
         return asklist.SANDBOX, None
 
@@ -270,9 +307,9 @@ class DecideMixin:
         safety: Dict[str, Any] = {}
         if cat == asklist.GIT_REWRITE:
             try:
-                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, cmd[:120])
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, "a history rewrite in the session worktree")
             except Exception as e:  # noqa: BLE001
-                log.warning("session %s: snapshot before %r failed: %s", sess.id, cmd[:80], e)
+                log.warning("session %s: snapshot before a history rewrite failed (%s)", sess.id, type(e).__name__)
                 if how == "auto":
                     return None
         if how == "auto":
@@ -285,7 +322,15 @@ class DecideMixin:
         if d.runner == "git_push":
             return await self._runner_push(sess, target)
         self._note_private(sess, tool, args)
+        await self._mcp_grant(sess, tool, args)
         return {"allow": True}
+
+    async def _mcp_grant(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
+        """Egress MCP guard: the call the gate just let through gets a one-time proof the proxy will honour
+        (a script in the sandbox cannot mint one). No-op when the guard is off."""
+        sid = getattr(sess, "mcp_sid", "")
+        if sid and mcp_ctl.active(self.s):
+            await mcp_ctl.grant(self.s, sid, self.policy, tool, args)
 
     def _risky(self, sess: Session, cat: str, tool: str, what: str, how: str,
                safety: Optional[Dict[str, Any]] = None) -> None:
@@ -301,6 +346,13 @@ class DecideMixin:
             run.append(row)
             del run[:-100]
         log.info("session %s: risky action %s (%s, %s): %s", sess.id, cat, tool, how, _clip(what, 160))
+
+    def _note_taint(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
+        """A call that read text written by strangers has just been let through: the session is tainted for good (see `taint.py`)."""
+        cls = taint.tool_class(self.policy, tool, args)
+        if cls and taint.mark(sess.meta, cls, time.time()):
+            self.save(sess)
+            log.info("session %s: tainted by a read of untrusted content (%s)", sess.id, cls)
 
     def _note_private(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
         """Full access: the session read the owner's private data — from now

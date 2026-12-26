@@ -1,0 +1,12 @@
+# Nothing measured and nothing personal in the repo: results, the shadow's generated state, the built binary.
+results/
+.tmp/
+__pycache__/
+bench.local.env
+shadow/.env
+shadow/brain-assist.env
+shadow/secrets/
+shadow/docker-compose.yml
+shadow/docker-compose.core.yml
+axum-floor/target/
+axum-floor/eri-bench-floor

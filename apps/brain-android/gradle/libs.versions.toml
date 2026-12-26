@@ -19,6 +19,8 @@ compose-multiplatform = "1.11.1"
 activity-compose = "1.13.0"
 lifecycle = "2.10.0"
 core-ktx = "1.18.0"
+# Blocco biometrico di ERI Finance: BiometricPrompt con il codice del telefono come ripiego (Apache-2.0, nessun GMS)
+biometric = "1.1.0"
 # Notifiche UnifiedPush (niente Firebase/GMS, SPEC §4.A) e scansione QR con ZXing
 # (Apache-2.0, niente ML Kit/GMS).
 unifiedpush = "3.3.5"
@@ -75,6 +77,7 @@ ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
+androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }

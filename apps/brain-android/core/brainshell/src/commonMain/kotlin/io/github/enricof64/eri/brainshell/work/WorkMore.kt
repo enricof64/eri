@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +108,7 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, screens: WorkScreens) 
         }
         if (screens.memories != null) item {
             BrainCard(onClick = { sub = MoreSub.MEMORIES }) {
-                MoreRow(stringResource(Res.string.work_more_memories), stringResource(Res.string.work_more_memories_hint, space.name))
+                MoreRow(stringResource(Res.string.work_more_memories), stringResource(Res.string.work_more_memories_hint, space.name, assistantLabel()))
             }
         }
         if (screens.journal != null) item {

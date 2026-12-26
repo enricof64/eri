@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-import-fetch"
+description = "Pull contacts and calendars from an external source (CardDAV/CalDAV server, personal-CRM REST) into a private bundle file, read-only. The writer (eri-pim import) has no network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-import-fetch"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-connect-http.workspace = true
+eri-pim-import.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -27,10 +27,11 @@ import logging
 import math
 import os
 import sqlite3
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import datadir
@@ -50,6 +51,11 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_profile (
   user_id TEXT PRIMARY KEY, enc TEXT NOT NULL, model_id TEXT NOT NULL,
   centroids INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
+# One counter per person for the whole voice profile (speaker half here, wake-word half in wake_profile.py): the
+# devices poll it to know when to fetch again (docs/dev/voice-profile.md). Holds no biometric data.
+_META = """
+CREATE TABLE IF NOT EXISTS voice_meta (
+  user_id TEXT PRIMARY KEY, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
 
 
 def path() -> str:
@@ -63,7 +69,31 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA secure_delete=ON")
     c.execute(_SCHEMA)
+    c.execute(_META)
     return c
+
+
+def version(user_id: str) -> int:
+    """The person's profile counter (0 = never written)."""
+    c = _db()
+    try:
+        r = c.execute("SELECT version FROM voice_meta WHERE user_id=?", (user_id,)).fetchone()
+        return int(r["version"]) if r else 0
+    finally:
+        c.close()
+
+
+def bump(user_id: str) -> int:
+    """Count one change of the person's voice profile; returns the new version."""
+    c = _db()
+    try:
+        with c:
+            c.execute("INSERT INTO voice_meta (user_id, version, updated_at) VALUES (?,1,?) "
+                      "ON CONFLICT(user_id) DO UPDATE SET version=version+1, updated_at=excluded.updated_at",
+                      (user_id, int(time.time() * 1000)))
+        return int(c.execute("SELECT version FROM voice_meta WHERE user_id=?", (user_id,)).fetchone()["version"])
+    finally:
+        c.close()
 
 
 def _aad(user_id: str) -> str:
@@ -94,6 +124,9 @@ class PutBody(BaseModel):
 
 
 def _check(p: Profile) -> None:
+    # opt-in is recorded with every write (a stored row of an older version may still hold 0: reading never fails on it)
+    if p.consentAt <= 0:
+        raise ApiError(422, "voice_profile.consent", "a voice profile needs the person's consent (consentAt)")
     dims = {len(c.vector) for c in p.centroids}
     if len(dims) > 1:
         raise ApiError(422, "voice_profile.dim", "all vectors of a profile have the same length")
@@ -153,7 +186,7 @@ def _updated(user_id: str) -> int:
         c.close()
 
 
-def save(user_id: str, prof: Profile) -> int:
+def save(user_id: str, prof: Profile, count: bool = True) -> int:
     try:
         enc = crypto.encrypt_bound(prof.model_dump_json(), _aad(user_id))
     except crypto.SecretError as e:
@@ -169,10 +202,12 @@ def save(user_id: str, prof: Profile) -> int:
     finally:
         c.close()
     audit.info("VOICE_PROFILE put user=%s centroids=%d", user_id, len(prof.centroids))
+    if count:
+        bump(user_id)
     return now
 
 
-def remove(user_id: str) -> bool:
+def remove(user_id: str, count: bool = True) -> bool:
     c = _db()
     try:
         with c:
@@ -181,6 +216,8 @@ def remove(user_id: str) -> bool:
     finally:
         c.close()
     audit.info("VOICE_PROFILE delete user=%s existed=%s", user_id, bool(n))
+    if n and count:
+        bump(user_id)
     return bool(n)
 
 
@@ -191,13 +228,29 @@ def _owner(p: Principal) -> str:
     return p.user_id
 
 
+def device_owner(p: Principal) -> str:
+    """Like `_owner`, and only for a DEVICE token: the person's app token (`app-...`) or a phone registered as an
+    approver. The profile carries the voiceprint and the raw wake-word recordings, so a CLI, desktop-agent or
+    automation token of the same person (or a web login, which has no device) does not get them."""
+    uid = _owner(p)
+    from .. import ops_devices
+    name = (p.token_name or "").strip().lower()
+    if p.unrestricted or not name or not (name.startswith("app-") or ops_devices.has(p, "approve")):
+        raise ApiError(403, "voice_profile.device_only", "the voice profile is only available to the person's own app")
+    return uid
+
+
+#: One writer at a time per process for the check-version / merge / save / bump sequence of a profile write.
+WRITE_LOCK = threading.RLock()
+
+
 def _out(user_id: str, prof: Profile) -> Dict[str, Any]:
     return {"profile": json.loads(prof.model_dump_json()), "updatedAt": _updated(user_id)}
 
 
 @router.get("/voice-profile")
 def get_profile(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
-    uid = _owner(p)
+    uid = device_owner(p)
     prof = load(uid)
     if prof is None:
         raise ApiError(404, "voice_profile.none", "no voice profile")
@@ -205,11 +258,17 @@ def get_profile(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
 
 
 @router.put("/voice-profile")
-def put_profile(body: PutBody, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
-    uid = _owner(p)
+def put_profile(body: PutBody, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    uid = device_owner(p)
     _check(body.profile)
-    merged = body.profile if body.replace else merge(load(uid), body.profile)
-    save(uid, merged)
+    with WRITE_LOCK:
+        # `If-Match` is honoured when sent (412 on a stale version); without it the per-language merge below is what
+        # keeps two devices from overwriting each other, and the read-merge-write is one step under the lock
+        im = request.headers.get("if-match", "").strip()
+        if im and im != "*" and im != f'"v{version(uid)}"':
+            raise ApiError(412, "voice_profile.version", "the profile changed on another device: fetch it and retry")
+        merged = body.profile if body.replace else merge(load(uid), body.profile)
+        save(uid, merged)
     return _out(uid, merged)
 
 

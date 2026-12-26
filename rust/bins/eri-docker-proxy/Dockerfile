@@ -12,9 +12,9 @@ WORKDIR /src
 # profiles compiled into the binary (src/platform.rs)
 COPY rust/ rust/
 COPY third-party/ third-party/
-COPY eri-pi/core/policy/platforms.json eri-pi/core/policy/platforms.json
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/rust/target \
+COPY apps/eri-cli/core/policy/platforms.json apps/eri-cli/core/policy/platforms.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/rust/target,sharing=locked \
     cd rust \
  && cargo build --locked --release -p eri-docker-proxy \
  && install -D -m 0755 target/release/eri-docker-proxy /out/eri-docker-proxy \

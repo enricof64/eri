@@ -71,8 +71,8 @@ export function changedFields(before, after) {
 
 /** The sections of the page, in order. `id` keys the label `tab.files.<id>`. */
 export const SECTIONS = ['archive', 'browse', 'review', 'deadlines', 'trash'];
-/** The "Server" section exists only where the owner's read-only helper answers (spec 992). */
-export const sectionsFor = hostro => (hostro ? [...SECTIONS, 'server'] : SECTIONS);
+/** The "Organisation" and "To tidy" sections (SPEC §999) exist only where the filing assistant is on (its settings route answers). The "Server" section exists only where the owner's read-only helper answers (spec 992). */
+export const sectionsFor = (hostro, links = false, organisation = false, tidy = false) => [...SECTIONS, ...(links ? ['links'] : []), ...(organisation ? ['organisation'] : []), ...(tidy ? ['tidy'] : []), ...(hostro ? ['server'] : [])];
 
 // ---- the read-only server view (host-ro, spec 992): its own helper, its own URL prefix ------------------------
 
@@ -168,6 +168,12 @@ export function makeGate() {
  * one (a row that scrolled away); `cancelAll()` does that for everything (navigation). A cancelled key never
  * calls `load` if it had not started, and its promise settles with `undefined`.
  */
+/**
+ * Whether a visible row still needs a thumbnail request: not if it already has one, and not if the last try FAILED
+ * (an unsupported or broken file would otherwise be asked for again at every redraw: each key press and scroll tick).
+ */
+export const thumbWanted = (id, blobs, failed) => !blobs.has(id) && !failed.has(id);
+
 export class FetchQueue {
   constructor(max, load) { this.max = max; this.load = load; this.queue = []; this.running = new Map(); }
   get inFlight() { return this.running.size; }

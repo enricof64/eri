@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.push
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -48,6 +49,7 @@ class ChatApprovalActivity : Activity() {
             .setTitle(getString(R.string.code_unlock_title, title))
             .setSubtitle(getString(
                 if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) R.string.approval_unlock_subtitle else R.string.approval_unlock_pin_subtitle,
+                chatContainer.profiles.assistantSentenceName(),
             ))
             .setAllowedAuthenticators(auths)
             .setConfirmationRequired(true)

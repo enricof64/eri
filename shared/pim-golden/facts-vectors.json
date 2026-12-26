@@ -1,0 +1,1182 @@
+{
+ "cases": [
+  {
+   "body": "",
+   "fn": "parse",
+   "out": null
+  },
+  {
+   "body": "",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "",
+   "fn": "has_marker",
+   "out": false
+  },
+  {
+   "body": "just a note",
+   "fn": "parse",
+   "out": null
+  },
+  {
+   "body": "just a note",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "just a note",
+   "fn": "has_marker",
+   "out": false
+  },
+  {
+   "body": "  padded note  ",
+   "fn": "parse",
+   "out": null
+  },
+  {
+   "body": "  padded note  ",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "  padded note  ",
+   "fn": "has_marker",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-11-04",
+    "fid": "aaaaaaaaaaaa",
+    "manual": false,
+    "source": "chat-1:1",
+    "tags": [
+     "sensibile",
+     "salute"
+    ],
+    "text": "Told me the appointment moved"
+   }
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-11-03",
+    "fid": "bbbbbbbbbbbb",
+    "manual": true,
+    "source": "chat-1:1",
+    "tags": [],
+    "text": "Trip in May"
+   }
+  },
+  {
+   "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-11-04",
+    "fid": "aaaaaaaaaaaa",
+    "manual": false,
+    "source": "chat-1:1",
+    "tags": [
+     "sensibile",
+     "salute"
+    ],
+    "text": "Told me the appointment moved"
+   }
+  },
+  {
+   "body": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-11-04",
+    "fid": "aaaaaaaaaaaa",
+    "manual": false,
+    "source": "chat-1:1",
+    "tags": [
+     "sensibile",
+     "salute"
+    ],
+    "text": "Told me the appointment moved"
+   }
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-01-01",
+    "fid": "cccccccccccc",
+    "manual": false,
+    "source": "x",
+    "tags": [
+     "aa"
+    ],
+    "text": "text"
+   }
+  },
+  {
+   "body": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:zz] broken header\nbody",
+   "fn": "parse",
+   "out": {
+    "broken": true,
+    "date": "",
+    "fid": null,
+    "manual": false,
+    "source": "",
+    "tags": [
+     "sensibile"
+    ],
+    "text": "[eri-fact:zz] broken header\nbody"
+   }
+  },
+  {
+   "body": "[eri-fact:zz] broken header\nbody",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:zz] broken header\nbody",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "fn": "parse",
+   "out": {
+    "broken": true,
+    "date": "",
+    "fid": null,
+    "manual": false,
+    "source": "",
+    "tags": [
+     "sensibile"
+    ],
+    "text": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody"
+   }
+  },
+  {
+   "body": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "fn": "parse",
+   "out": {
+    "broken": true,
+    "date": "",
+    "fid": null,
+    "manual": false,
+    "source": "",
+    "tags": [
+     "sensibile"
+    ],
+    "text": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody"
+   }
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "2026-02-02",
+    "fid": "dddddddddddd",
+    "manual": false,
+    "source": "two",
+    "tags": [
+     "abcdefghijklmnopqrstuvwx",
+     "ok_tag-1"
+    ],
+    "text": "long tags"
+   }
+  },
+  {
+   "body": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "y",
+    "fid": "eeeeeeeeeeee",
+    "manual": true,
+    "source": "x",
+    "tags": [
+     "salute",
+     "denaro"
+    ],
+    "text": "manual flag"
+   }
+  },
+  {
+   "body": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:ffffffffffff]\nno attributes",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "",
+    "fid": "ffffffffffff",
+    "manual": false,
+    "source": "",
+    "tags": [],
+    "text": "no attributes"
+   }
+  },
+  {
+   "body": "[eri-fact:ffffffffffff]\nno attributes",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:ffffffffffff]\nno attributes",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "b",
+    "fid": "ffffffffffff",
+    "manual": true,
+    "source": "a",
+    "tags": [],
+    "text": "unicode blanks"
+   }
+  },
+  {
+   "body": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "parse",
+   "out": null
+  },
+  {
+   "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "has_marker",
+   "out": false
+  },
+  {
+   "body": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "parse",
+   "out": null
+  },
+  {
+   "body": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "is_sensitive",
+   "out": false
+  },
+  {
+   "body": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "fn": "has_marker",
+   "out": false
+  },
+  {
+   "body": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "fn": "parse",
+   "out": {
+    "broken": false,
+    "date": "b",
+    "fid": "aaaaaaaaaaaa",
+    "manual": false,
+    "source": "a",
+    "tags": [
+     "sensibile"
+    ],
+    "text": "indented text"
+   }
+  },
+  {
+   "body": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "fn": "is_sensitive",
+   "out": true
+  },
+  {
+   "body": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "fn": "has_marker",
+   "out": true
+  },
+  {
+   "args": [
+    "aaaaaaaaaaaa",
+    " text ",
+    [],
+    "s",
+    "d",
+    false
+   ],
+   "fn": "format",
+   "out": "[eri-fact:aaaaaaaaaaaa] fonte=s data=d\ntext"
+  },
+  {
+   "args": [
+    "aaaaaaaaaaaa",
+    "t",
+    [
+     "salute"
+    ],
+    "s",
+    "d",
+    false
+   ],
+   "fn": "format",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=s data=d\nt"
+  },
+  {
+   "args": [
+    "aaaaaaaaaaaa",
+    "t",
+    [
+     "sensibile",
+     "salute",
+     "salute",
+     ""
+    ],
+    "s",
+    "d",
+    true
+   ],
+   "fn": "format",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=s data=d manual\nt"
+  },
+  {
+   "args": [
+    "aaaaaaaaaaaa",
+    "t",
+    [
+     "x1",
+     "x1"
+    ],
+    "a:b",
+    "2026-01-01",
+    true
+   ],
+   "fn": "format",
+   "out": "[eri-fact:aaaaaaaaaaaa] #x1 fonte=a:b data=2026-01-01 manual\nt"
+  },
+  {
+   "fn": "edit",
+   "old": "",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "",
+   "out": "",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "",
+   "out": "",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "just a note",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "just a note",
+   "out": "just a note",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "just a note",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "just a note",
+   "out": "just a note",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "just a note",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "  padded note  ",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "  padded note  ",
+   "out": "padded note",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "  padded note  ",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "  padded note  ",
+   "out": "padded note",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "  padded note  ",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #famiglia fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute #x fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "out": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "out": "[eri-fact:bbbbbbbbbbbb] #sensibile #famiglia fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "out": "[eri-fact:bbbbbbbbbbbb] #sensibile #salute #x fonte=chat-1:1 data=2026-11-03 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "out": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\nTrip in May",
+   "out": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #famiglia fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute #x fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "out": "[eri-fact:aaaaaaaaaaaa] fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "<p>[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04</p><p>Told me the appointment moved</p>",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #famiglia fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute #x fonte=chat-1:1 data=2026-11-04 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] fonte=chat-1:1 data=2026-11-04 manual\nTold me the appointment moved",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04<br>Told me the appointment moved",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "out": "[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "out": "[eri-fact:cccccccccccc] #sensibile #famiglia fonte=x data=2026-01-01 manual\ntext",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "out": "[eri-fact:cccccccccccc] #sensibile #salute #x fonte=x data=2026-01-01 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "out": "[eri-fact:cccccccccccc] fonte=x data=2026-01-01 manual\ntext",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+   "out": "[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:zz] broken header\nbody",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:zz] broken header\nbody",
+   "out": "[eri-fact:zz] broken header\nbody",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:zz] broken header\nbody",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:zz] broken header\nbody",
+   "out": "[eri-fact:zz] broken header\nbody",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:zz] broken header\nbody",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "out": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "out": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:AAAAAAAAAAAA] upper hex\nbody",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "out": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "out": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "out": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwx #ok_tag-1 fonte=two data=2026-02-02 manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "out": "[eri-fact:dddddddddddd] #sensibile #famiglia fonte=two data=2026-02-02 manual\nlong tags",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "out": "[eri-fact:dddddddddddd] #sensibile #salute #x fonte=two data=2026-02-02 manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "out": "[eri-fact:dddddddddddd] fonte=two data=2026-02-02 manual\nlong tags",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+   "out": "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwx #ok_tag-1 fonte=two data=2026-02-02 manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "out": "[eri-fact:eeeeeeeeeeee] #sensibile #salute #denaro fonte=x data=y manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "out": "[eri-fact:eeeeeeeeeeee] #sensibile #famiglia fonte=x data=y manual\nmanual flag",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "out": "[eri-fact:eeeeeeeeeeee] #sensibile #salute #x fonte=x data=y manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "out": "[eri-fact:eeeeeeeeeeee] fonte=x data=y manual\nmanual flag",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+   "out": "[eri-fact:eeeeeeeeeeee] #sensibile #salute #denaro fonte=x data=y manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff]\nno attributes",
+   "out": "[eri-fact:ffffffffffff] fonte=manuale data= manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff]\nno attributes",
+   "out": "[eri-fact:ffffffffffff] #sensibile #famiglia fonte=manuale data= manual\nno attributes",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff]\nno attributes",
+   "out": "[eri-fact:ffffffffffff] #sensibile #salute #x fonte=manuale data= manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff]\nno attributes",
+   "out": "[eri-fact:ffffffffffff] fonte=manuale data= manual\nno attributes",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff]\nno attributes",
+   "out": "[eri-fact:ffffffffffff] fonte=manuale data= manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "out": "[eri-fact:ffffffffffff] fonte=a data=b manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "out": "[eri-fact:ffffffffffff] #sensibile #famiglia fonte=a data=b manual\nunicode blanks",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "out": "[eri-fact:ffffffffffff] #sensibile #salute #x fonte=a data=b manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "out": "[eri-fact:ffffffffffff] fonte=a data=b manual\nunicode blanks",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "[eri-fact:ffffffffffff] fonte=a\tdata=b manual\nunicode blanks",
+   "out": "[eri-fact:ffffffffffff] fonte=a data=b manual\n",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "new text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "new text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+   "out": "",
+   "tags": null,
+   "text": "  "
+  },
+  {
+   "fn": "edit",
+   "old": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b manual\nnew text",
+   "tags": null,
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #famiglia fonte=a data=b manual\nindented text",
+   "tags": [
+    "famiglia"
+   ],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute #x fonte=a data=b manual\nnew text",
+   "tags": [
+    "#Salute ",
+    "x"
+   ],
+   "text": "new text"
+  },
+  {
+   "fn": "edit",
+   "old": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "out": "[eri-fact:aaaaaaaaaaaa] fonte=a data=b manual\nindented text",
+   "tags": [],
+   "text": null
+  },
+  {
+   "fn": "edit",
+   "old": "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+   "out": "[eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b manual\n",
+   "tags": null,
+   "text": "  "
+  }
+ ],
+ "version": 1
+}

@@ -9,6 +9,7 @@ Crates (`rust/crates/`):
 | Crate | What it is |
 |---|---|
 | `eri-sync-core` | the **pure planner** (`plan.rs`), the **engine** (`engine.rs`: one round over three seams), the seams (`transport.rs`: `Transport` = the server, `LocalFs` = the folder; `state.rs`: `StateStore` = the client database) and the **simulation** (`sim/`: model server, in-memory folder with faults, scenario driver, invariants). std + serde + blake3 + unicode-normalization only, no async runtime |
+| `eri-sync-watch` | a wake-up from the system's file events (FSEvents on macOS; `Err` elsewhere, so the caller polls). The only crate of the sync client with `unsafe` |
 | `eri-sync-fs` | the real seams: `DirFs` (a directory), `SqliteState` (the database), `HttpTransport` (the `/v1/files` API, std TCP) and the `eri-sync` command |
 
 ## Invariants (the contract every change is judged against)
@@ -74,8 +75,41 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
   from absence; `eri-sync release PATH` lets a person decide.
 * Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
-  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written (mtime newer than
-  2 s) is not read yet; a share revoked mid-way ends the sync and deletes nothing.
+  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`), and so does a slow trickle: the files this client deleted without a confirmation in the last 24 hours (logged in its state, `deleted_log`) count with this pass's, and more than 10 together and more than 20% stops and asks, which also covers a small folder (a confirmed batch is not logged, so it is not held against the next ones); a file still being written is not read yet
+  (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
+  earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
+  sync and deletes nothing.
+* **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
+  the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
+  quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.
+  An ignored name on the server is reported as `blocked: ignored`. `eri-sync-fs` applies `DEFAULT_IGNORE` unless the folder's
+  configuration says otherwise (`init --ignore a,b`, `--ignore-add a,b`, `--no-ignore`); the core's default is no rule, so the
+  simulation is unchanged. The engine's own names (`.eri-part`, the state folder, `.eri-swap-*`) are not in the list.
+* **State outside the folder** (`--state-dir S` on every command). The database, status, lock, trash, uploads and observations
+  live in `S`; the folder holds nothing of ours (no `.eri-root`, no `.eri-sync`; only a staged `name.eri-part` during a
+  download). The folder is recognised by an identity record in `S` (`identity.json`: volume and inode): a deleted and
+  recreated folder, or a card mounted under the same name, is `root_missing` (a guard against mount and replace mishaps: a file system may hand a folder made right after the deletion of another the same inode, which looks like the same folder) (exit 3, nothing deleted or uploaded) until a
+  person runs `eri-sync rebind --dir D --state-dir S`. Rebind means "the folder as it is now is the truth": what is missing in it
+  is then an ordinary local deletion. The trash is moved with a copy, a hash check and an unlink when `S` is on another volume.
+  Without `--state-dir` the layout is exactly the old one (the Mac app reads `<folder>/.eri-sync/status.json`).
+* **A folder inside a space** (`init --folder "Inbox/Downloads"`). The configuration keeps the folder's id (looked up by path at
+  `init`) and its last known path; each session asks the server for the folder's current path (so a rename or a move of the folder
+  is followed; offline the last path serves) and wraps the HTTP transport in `Rooted`. This is the owner's view (a token with the
+  whole space). A person who sees only granted folders addresses everything by `root=<uid>` and has sealed cursors: not built
+  here, see the open list in `eri-files-shared-folders.md`.
+* **Direction** (`init --direction two-way|upload-only|download-only`, shown as `direction` in `status.json`). `upload-only` is a
+  mirror (a Desktop folder): new files, edits, renames and deletions here go to the server; nothing the server holds is brought
+  here and nothing here is changed or deleted because of the server. `download-only` is a read-only copy: server changes come
+  down (deletions through the sync trash); nothing is sent, a local edit stays local and a file deleted here stays deleted
+  here. The planner drops the operations the direction does not allow before the mass-delete guard, so the folder can still
+  be `idle`. Assumption of the mirror: others do not edit the same names on the server (a clash is not resolved, it is left).
+* **Left is not deleted.** A client may sync one folder of a space (`rooted::Rooted`: the folder is the session's root, mutation
+  paths get the folder's path in front). When the journal names an item whose ancestry no longer reaches the folder but which
+  still exists, the item **left**: it is removed from the remote view with a `Delta::Left` marker, its local copy goes to the sync
+  trash (hash-checked, as for any server-side deletion) and it does **not** count toward the mass-delete guard; a real delete
+  still does. A file edited here meanwhile is kept and uploaded again (edit beats delete). Through a folder-only token the server
+  answers 404 for an item that left (the same as a deletion, on purpose): there the client cannot tell the two apart and the
+  guard applies as before.
 
 ## Running the tests
 
@@ -261,9 +295,6 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
 ## Not done in this phase
 
 * The Tauri/`eri-desktop` UI, UniFFI/Swift/Kotlin, File Provider (F5) and the migration (F3), as agreed.
-* Resumable chunked uploads (`/uploads` + `PATCH`): the client uses `PUT /content`, which the server stages and commits
-  atomically; a cut upload restarts. The state machine has no `Uploading(offset)` yet.
-* TLS (`https://`): the client speaks plain HTTP like `eri_files_core::httpc`; see the Mac checklist.
 * A real full-disk test (`mount -t tmpfs -o size=64k`) needs CAP_SYS_ADMIN; the dev container has none. `tests/dirfs.rs`
   injects ENOSPC and the simulation fills the disk; the tmpfs test is item 9 of the Mac checklist (it also runs on any
   Linux box with root).
@@ -272,11 +303,55 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
 * Clock skew and sleep are not simulated: the engine never compares clocks for correctness (revisions and hashes decide);
   the only clocks are "settled for 2 s" and the stamp in a conflict name.
 
+## The Mac client contract (2026-12-23)
+
+What a UI (the Mac shell, or any other) may rely on. All of it is verified on an Apple M3 (macOS 26): the whole Rust suite of
+`eri-sync-core`, `eri-sync-fs` and `eri-files-sync` is green there (APFS, the real server binary built for `aarch64-apple-darwin`).
+
+* **The folder is the primary.** The watched local folder tree is the truth of what the person has; the database in `.eri-sync/`
+  is an index that can be lost (a lost index is a resync that quarantines instead of guessing: see "model in one page").
+* **`.eri-sync/status.json`** (`eri-sync status --dir D --json` prints it; `state: "never"` before the first pass). The shell reads
+  this file, never the database. Written atomically before and after every pass. Fields: `version` (1), `state`, `updated`,
+  `last_in_step`, `space`, `device`, `rounds`, `quarantined[{path,why}]`, `blocked[{path,why}]`, `pending_ops`, `parked`, `message`.
+  `state` is one of `never`, `syncing`, `idle` (in step), `waiting` (work left), `offline` (server unreachable: nothing is lost,
+  the same operation ids are retried), `revoked`, `root_missing`, `needs_confirmation` (a mass delete waits for
+  `--confirm-mass-delete`), `disk_full`. Adding a field is compatible; removing or renaming one raises `version`.
+* **Offline** is a state, not an error: a pass that cannot reach the server ends `offline`, the folder keeps being edited,
+  `last_in_step` keeps the last good time, and the next pass finishes the same work (test
+  `the_status_file_tells_the_shell_what_is_going_on_and_offline_work_is_kept`).
+* **Resumable uploads.** A file of 8 MiB or more goes through `POST /uploads`, `PATCH` in 4 MiB pieces (`Upload-Offset`), `POST commit`.
+  The session (upload id, path, hash, size) is kept per operation id in `.eri-sync/uploads/<op>.json`: after a cut, a retry (even
+  from a restarted process) asks the server for the offset it holds and sends only the rest. Other bytes under the same operation
+  id start a new upload. A refusal (412/409/400) discards the session. Conditional writes keep working: an etag becomes
+  `base_content_rev` (the etag's first part IS the content revision), `create_only` stays `create_only`.
+* **File events as an accelerator.** `eri-sync watch` wakes on FSEvents (changes outside `.eri-sync/`, one second to settle) and
+  still scans every `--interval` seconds; `--no-events` turns it off. A lost event costs one interval, never a file.
+* **One pass at a time per folder, across processes.** A pass (and `release`) holds an advisory lock on `.eri-sync/lock`; a second
+  `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
+  working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
+  `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
+* **TLS.** `https://` addresses work (rustls with the `ring` provider, the Mozilla roots built in, no system OpenSSL; the name in the
+  certificate is always checked). A server behind a private authority: `eri-sync init ... --ca-file ca.pem` (a PEM with one or more
+  certificates, read at each start; an unreadable file is an error, never a silent fallback). Tests: the real server behind a TLS front
+  with a throwaway certificate: a trusted private authority works (listing, download, resumable upload); an unknown authority and a
+  certificate for another name are refused at the handshake. The macOS Keychain's own trust (a root added in Keychain Access) is NOT
+  read: use `--ca-file`.
+* **Token in the Keychain (2026-12-25).** `eri-sync init --token-keychain-account A [--token-keychain-service S]` (instead of
+  `--token-file`) keeps the device token out of `.eri-sync/config.json`: the file holds `"token": ""` and
+  `"token_keychain": {service, account}`, and the engine reads the item at each start through `/usr/bin/security find-generic-password -w`
+  (the token is never on a command line; `save_config` never writes it back). `ERI_SYNC_SECURITY_BIN` replaces the binary in tests.
+  A file with the token in it still works (Linux, a Mac without the shell). **Not yet tried on a real Mac** (the Mac was not reachable): that a
+  LaunchAgent in the GUI session can read the item without a prompt is expected, since the reader is `security` itself.
+* **Plain `http://` only to this machine.** `http://` is accepted for `localhost`, `127.0.0.0/8` and `::1`; any other host is refused by
+  `init` and by `HttpTransport::new` (the device token would cross the network in the clear). Use `https://` (`--ca-file` for a private authority).
+* **Not in the client yet:** packages as opaque units, Finder tags. The Mac shell starts and stops
+  `eri-sync` as a child process, or installs a LaunchAgent for a folder.
+
 ## The Mac checklist (what needs the owner's Mac, in order)
 
 `DirFs` uses only POSIX calls (`std::os::unix`), so it should build on macOS, but that was **not** checked here (no Darwin target in the dev image): item 1 is the first thing to do. What follows is behaviour only a real Mac shows.
 
-1. **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
+1. **(done 2026-12-23, green)** **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
    server binary, so build `eri-files-server` for `aarch64-apple-darwin` first. Expect failures only in the items below.
 2. **APFS case-insensitivity** (`case_insensitive: true` is the default on macOS in `eri-sync init`): `a.txt` -> `A.txt` is
    a rename of the same inode (`DirFs::rename` allows it by comparing dev/ino); two server names with one key must show up
@@ -286,7 +361,7 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
    upload/delete loop.
 4. **File ids**: `st_ino` on APFS is stable across renames and **reused after delete**; confirm a delete-then-create does not
    make the planner see a move+edit (it is safe, but check the op log).
-5. **FSEvents** as an accelerator only: wake `once` when a scan is due; the periodic scan stays the truth (do not add the
+5. **(done 2026-12-23: `eri-sync-watch`, test on the Mac)** **FSEvents** as an accelerator only: wake `once` when a scan is due; the periodic scan stays the truth (do not add the
    `notify` crate; a 20-line `FSEventStreamCreate` binding behind `cfg(target_os = "macos")` is enough).
 6. **Packages and bundles** (`.app`, `.pages`, `.numbers`, `.key`, `.photoslibrary`): they are folders that apps rewrite
    non-atomically and in place. Decide: sync them as opaque units (scan a package as one entry whose hash is the tree hash,
@@ -300,9 +375,9 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
    no `.eri-part` left, local files intact (the Linux twin is `mount -t tmpfs -o size=64k`).
 10. **Sleep and wake**, VPN changes, Wi-Fi roaming: run `eri-sync watch --interval 10`, close the lid mid-upload, reopen:
     the retry must reuse the operation id (`state.sqlite`, table `kv`, kind `opid`) and end quiet with nothing doubled.
-11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (today
-    the token sits in `.eri-sync/config.json`, mode 0600).
-12. **TLS**: `https://` (rustls or `NSURLSession` behind the same `Transport` trait); the server sits behind Caddy.
+11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (done: the
+    token is in the Keychain and the agent's engine reads it; check on the Mac that the agent starts at login with no prompt).
+12. **(implemented 2026-12-23: rustls, `--ca-file`; still to try)** **TLS**: check against the real server behind Caddy with its real certificate (a public one needs nothing; a private one needs `--ca-file`).
 13. **Time Machine / iCloud Drive / Spotlight**: exclude `.eri-sync/` from Spotlight (`.metadata_never_index`), decide about
     Time Machine; do not put the synced folder inside iCloud Drive.
 14. **Five days of real use** (plan F2 (g)) on one real folder, then decide 10,000-file timings (plan F2 (d)): a first scan

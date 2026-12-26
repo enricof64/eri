@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover - copia isolata di brain_core/auth
     _own = None
     _spaces = None
 
+from . import admin_gate
 from .headers import (
     H_ADMIN_TOKEN,
     H_BRAIN_SPACE,
@@ -53,6 +54,11 @@ except ImportError:  # pragma: no cover
 
 #: Name of the read-only service token (eri-brain-api registers it from BRAIN_REST_TOKEN_RO: tokens.py).
 READ_ONLY_TOKEN_NAME = "internal-services-ro"
+#: docs/dev/mcp-token-scoping.md: the reserved names of the dedicated credentials of the two exposed MCP servers (two slots
+#: each, for rotation). Such a token, unbound and of scope `all`, resolves to the SAME Actor as the bare service token
+#: (so no MCP tool changes behaviour) and is narrowed to its routes at the REST front door, shared/rest_auth.py, which
+#: owns the allowlists; a test keeps the two lists equal. Only the host CLI (`eri-admin mint-token`) creates them.
+MCP_PRESET_NAMES = ("mcp-brain-a", "mcp-brain-b", "mcp-coding-a", "mcp-coding-b", "mcp-combined-a", "mcp-combined-b")
 
 VIA_OIDC = "oidc"
 VIA_ADMIN_TOKEN = "admin-token"
@@ -433,16 +439,17 @@ class ActorResolver:
     # -- API pubblica ---------------------------------------------------------
     def resolve(self, request) -> Actor:
         """Resolve the Actor of a Starlette/FastAPI Request."""
-        return self.resolve_headers(request.headers, request.url.path)
+        client = getattr(request, "client", None)
+        return self.resolve_headers(request.headers, request.url.path, peer=getattr(client, "host", "") or "")
 
-    def resolve_headers(self, headers, path: str = "") -> Actor:
+    def resolve_headers(self, headers, path: str = "", peer: str = "") -> Actor:
         """Resolve from any headers mapping — the whole logic lives here so the
         tests can call it with a plain dict, no ASGI scope involved."""
         h = lower_headers(headers)
 
         act = self._from_identity(h)
         if act is None:
-            act = self._from_admin_token(h)
+            act = self._from_admin_token(h, path, peer)
         if act is None:
             act = self._from_mcp_token(h)
         if act is None:
@@ -592,7 +599,7 @@ class ActorResolver:
                      write_scopes=self.registry.writable_scopes(uid))
 
     # -- 2. token di amministrazione -----------------------------------------
-    def _from_admin_token(self, h: Mapping[str, str]) -> Optional[Actor]:
+    def _from_admin_token(self, h: Mapping[str, str], path: str = "", peer: str = "") -> Optional[Actor]:
         supplied = (h.get(H_ADMIN_TOKEN) or "").strip()
         if not supplied or not self.config.admin_token:
             # Token non configurato = meccanismo spento. Non si solleva 503:
@@ -602,6 +609,11 @@ class ActorResolver:
         # segreta perde byte per byte attraverso il tempo di risposta.
         if not secrets.compare_digest(supplied.encode(), self.config.admin_token.encode()):
             raise HTTPException(403, "invalid administration token")
+        # Hardening (docs/dev/auth-surfaces.md): a correct secret is still refused from a public source.
+        if admin_gate.refuse_source(h, peer):
+            log.warning("admin-token refused path=%s source=public", (path or "")[:80])
+            raise HTTPException(403, "administration token not accepted from this network")
+        admin_gate.log_use(path, admin_gate.source_class(h, peer))
         primary = self.registry.primary or _DEFAULT_USER
         return Actor(user_id=primary, is_admin=True, via=VIA_ADMIN_TOKEN,
                      email="", scopes=[SCOPE_ALL])
@@ -673,6 +685,11 @@ class ActorResolver:
         # SPEC §65: a space token may be narrowed to one project and to some
         # capabilities (absent = as before)
         project = str(data.get("project_id") or "").strip() if bound else ""
+        if (SCOPE_ALL in allowed and not bound and data.get("capabilities") is None
+                and str(data.get("name") or "").strip().lower() in MCP_PRESET_NAMES):
+            # a preset token (see MCP_PRESET_NAMES): the service token's identity, fewer routes
+            return Actor(user_id=primary or self.registry.primary or _DEFAULT_USER, is_admin=False,
+                         via=VIA_SERVICE_TOKEN, email="", scopes=[SCOPE_ALL], service=True)
         # (SPEC §810: an unbound token may carry `code.capture` only; the
         # minting route refuses anything else, and capabilities only narrow)
         caps = data.get("capabilities")

@@ -16,7 +16,8 @@ demo_run() {
     return 1
   fi
   _rc=0
-  compose exec -T "$_svc" python - "$_cmd" "$@" < "$_seed" || _rc=$?
+  # the generator of the invented household goes in front of the seeder (one stream: `python -` reads a single file)
+  { cat "$ROOT/scripts/demo_world.py" 2>/dev/null; cat "$_seed"; } | compose exec -T "$_svc" python - "$_cmd" "$@" || _rc=$?
   [ "$_cmd" = seed ] || return "$_rc"        # reset / ask / status: the seeder's own lines are enough
   case "$_rc" in
     0) return 0 ;;

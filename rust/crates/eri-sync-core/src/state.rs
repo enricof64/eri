@@ -72,11 +72,23 @@ pub struct State {
     pub pending_moves: BTreeMap<Rid, (String, String)>,
     /// The server said we may no longer see this space: nothing is synced and nothing is deleted.
     pub revoked: bool,
+    /// Items that LEFT the synced folder (they were moved out of it, they still exist elsewhere): not deletions. Their local
+    /// copy still goes to the sync trash, but they do not count toward the mass-delete guard (a filing assistant that
+    /// moves a batch out of a Downloads folder is not a mass deletion). Dropped when the item is forgotten or seen again.
+    #[serde(default)]
+    pub left: std::collections::BTreeSet<Rid>,
+    /// Files deleted without a person's confirmation in the last day or so: (unix seconds, how many). The cumulative mass-delete guard
+    /// (`PlanCfg::recent_deletes`) reads it, so a slow trickle of deletions is held to the same percentage as a burst.
+    #[serde(default)]
+    pub deleted_log: Vec<(i64, u32)>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Delta {
-    SetCursor { epoch: i64, cursor: i64 },
+    SetCursor {
+        epoch: i64,
+        cursor: i64,
+    },
     SetRoot(Rid),
     BasePut(BaseEntry),
     BaseDel(Rid),
@@ -96,6 +108,12 @@ pub enum Delta {
     SetRevoked(bool),
     PendMove(Rid, String, String),
     PendDone(Rid),
+    /// The item left the synced folder (see [`State::left`]).
+    Left(Rid),
+    /// This many files were deleted (unconfirmed) at this time.
+    DelLog(i64, u32),
+    /// Forget what was logged before this time.
+    DelLogPrune(i64),
 }
 
 impl State {
@@ -111,10 +129,18 @@ impl State {
             }
             Delta::BaseDel(r) => {
                 self.base.remove(r);
+                self.left.remove(r);
             }
-            Delta::BaseClear => self.base.clear(),
+            Delta::BaseClear => {
+                self.base.clear();
+                self.left.clear();
+            }
             Delta::RemotePut(i) => {
+                self.left.remove(&i.id);
                 self.remote.insert(i.id.clone(), i.clone());
+            }
+            Delta::Left(r) => {
+                self.left.insert(r.clone());
             }
             Delta::RemoteDel(r) => {
                 self.remote.remove(r);
@@ -152,6 +178,8 @@ impl State {
             Delta::PendDone(r) => {
                 self.pending_moves.remove(r);
             }
+            Delta::DelLog(ts, n) => self.deleted_log.push((*ts, *n)),
+            Delta::DelLogPrune(before) => self.deleted_log.retain(|(t, _)| t >= before),
         }
     }
 

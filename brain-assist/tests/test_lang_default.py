@@ -52,7 +52,7 @@ def test_prompt_language_line_is_byte_identical_for_italian():
     # an Italian deployment must not change by a byte
     it = prompt._language_rule("it")
     assert it.startswith("Language: reply in the user's language (default Italian). Keep Italian for the ")
-    assert "«Richieste coperte» and «Rimosso (da approvare)» headings" in it
+    assert "«Richieste coperte» heading" in it and "Rimosso" not in it
     en = prompt._language_rule("en")
     assert "default English" in en and "default Italian" not in en
     assert "«Richieste coperte»" in en                      # the markers stay as written

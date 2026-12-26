@@ -28,6 +28,12 @@ class RateLimited(GmailError):
     code = "gmail.rate_limited"
 
 
+class MessageForbidden(GmailError):
+    """Google refused ONE read with a 403 that is not a throttle (not a missing scope, not a disabled API): a property of
+    that message, not of the mailbox. The caller may skip it and go on."""
+    code = "gmail.message_forbidden"
+
+
 class NotFound(GmailError):
     code = "gmail.not_found"
 

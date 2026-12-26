@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 class PanelRulesTest {
     private val work = Space(id = "ws_01HZZZZZZZZZZZZZZZZZZZZZZZ", kind = "work", name = "Acme")
-    private val personal = Space(id = "personal:enrico", kind = "personal")
+    private val personal = Space(id = "personal:alice", kind = "personal")
 
     @Test fun everywhereOnlyWithAWorkSpace() {
         assertTrue(PanelRules.everywhere(true, listOf(personal, work)))

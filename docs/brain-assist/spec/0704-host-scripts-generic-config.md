@@ -19,7 +19,7 @@ installed and repository copies are byte-identical.
   (placeholders only). Secrets stay in the token file named by `BRAIN_ENV_FILE`.
 - **New variables.** `SB_MAIL_PREFIX` (subject prefix, default `ERI`),
   `BACKUP_KEEP_DAYS` (14), `BACKUP_PG_DUMP` (1), `BACKUP_REQUIRE_MOUNT` (empty = no
-  check), `GRAPHIFY_IMAGE_CONTAINERS` (`eri-coding-mcp`), `GRAPHIFY_LLM_BASE_URL`
+  check), `GRAPHIFY_IMAGE_CONTAINERS` (`eri-mcp-coding`), `GRAPHIFY_LLM_BASE_URL`
   (the address as the throwaway container sees it: `LLM_BASE_URL` would be wrong
   there when it says `localhost`), `SB_IO_REMAP_FROM`/`SB_IO_REMAP_TO` (empty = off).
   Existing ones now also settable from the file: `BRAIN_ENV_FILE`,

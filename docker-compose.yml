@@ -263,6 +263,14 @@ services:
       # URI to register in Google Cloud is that address plus "/".
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-}
+      GOOGLE_MAIL_OAUTH_CLIENT_ID: ${GOOGLE_MAIL_OAUTH_CLIENT_ID:-}
+      GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE:-}
+      # «Connect Microsoft» for ERI Mail (Outlook.com / Microsoft 365, docs/operate/microsoft-mail.md). Off until MICROSOFT_MAIL_ENABLED=1
+      # and an Azure app registration exists. The secret (optional: the code sign-in needs only the client id) goes in a FILE.
+      MICROSOFT_MAIL_ENABLED: ${MICROSOFT_MAIL_ENABLED:-}
+      MICROSOFT_MAIL_OAUTH_CLIENT_ID: ${MICROSOFT_MAIL_OAUTH_CLIENT_ID:-}
+      MICROSOFT_MAIL_OAUTH_CLIENT_SECRET_FILE: ${MICROSOFT_MAIL_OAUTH_CLIENT_SECRET_FILE:-}
+      MICROSOFT_MAIL_OAUTH_TENANT: ${MICROSOFT_MAIL_OAUTH_TENANT:-}
       WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
       # The browser calls the dashboard, which acts as a proxy: the origin to allow
       # is the dashboard's, not the API's.
@@ -773,6 +781,8 @@ services:
       PINGVIN_USER: ${PINGVIN_USER:-}
       PINGVIN_PASSWORD_FILE: ${PINGVIN_PASSWORD_FILE:-}
       SHARE_OWNERS: ${SHARE_OWNERS:-}
+      SHARE_PROVIDER: ${SHARE_PROVIDER:-}
+      SHARE_FILES_URL: ${SHARE_FILES_URL:-}
       SHARE_MAX_EXPIRY_DAYS: ${SHARE_MAX_EXPIRY_DAYS:-}
       SHARE_MAX_FILE_MB: ${SHARE_MAX_FILE_MB:-}
       SHARE_MAX_TOTAL_MB: ${SHARE_MAX_TOTAL_MB:-}
@@ -806,6 +816,99 @@ services:
       # (docs/deploy/tracker-webhooks.md). Never point a proxy at 8790.
       - "${SB_HOOKS_PUBLISH:-127.0.0.1:8791}:8001"
     # healthcheck: in the Dockerfile (python, the slim image has no curl).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  mail-worker: ERI Mail's backfill and real-time sync, a second process (profile `mail-worker`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # The SAME image as brain-assist running `python -m assist.mailclient.worker`: it takes due backfill jobs, retries a mailbox left
+  # in `error`, and with MAIL_WATCH_ENABLED (on here) keeps each synced Inbox current by IMAP IDLE or by polling
+  # (docs/operate/mail-client.md, «The mail worker»). Off unless you ask for it:
+  #   COMPOSE_PROFILES=mail-worker  in .env      and      MAIL_WORKER=external  in brain-assist.env
+  # (the second line stops the chat process running backfills itself; without it both do, which is harmless but wasteful).
+  # It reads brain-assist.env, so it sees the same MAIL_* settings, and it must see the SAME mail store and key file as
+  # brain-assist: whatever your overlay mounts for MAIL_STORE_DIR / MAIL_STORE_KEY_FILE on brain-assist, mount here too.
+  # No port is published and nothing calls it: the job table in each mailbox's own store is its whole contract.
+  mail-worker:
+    logging: *default-logging
+    profiles: ["mail-worker"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/brain-assist:${SB_TAG:-latest}
+    pull_policy: missing
+    command: ["python", "-m", "assist.mailclient.worker"]
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    mem_limit: ${SB_MAIL_WORKER_MEM_LIMIT:-1g}
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    depends_on:
+      brain-assist:
+        condition: service_healthy
+    env_file:
+      - path: ${BRAIN_ASSIST_ENV:-./brain-assist.env}
+        required: false
+    environment:
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
+      RAG_API_URL: http://eri-rag-api:8771
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      ERI_MODULES: ${ERI_MODULES:-}
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}}
+      # The worker is the real-time half: IDLE/polling and the event log are its job. Both stay off in the chat process unless you set them there.
+      MAIL_WATCH_ENABLED: ${MAIL_WATCH_ENABLED:-1}
+      MAIL_EVENTS_ENABLED: ${MAIL_EVENTS_ENABLED:-1}
+      MAIL_WORKER_HEARTBEAT: /tmp/mail-worker.heartbeat
+    volumes:
+      - brain-assist-data:/data
+    # Healthy while the worker's loop is turning: it touches the heartbeat file every sweep and every watcher round (python, no curl in the slim image).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p=os.getenv('MAIL_WORKER_HEARTBEAT','/tmp/mail-worker.heartbeat'); sys.exit(0 if time.time()-os.path.getmtime(p) < 180 else 1)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  eri-mail: the Rust core of ERI Mail (profile `mail-core`), optional, OFF by default
+  # ───────────────────────────────────────────────────────────────────────────
+  # The /v1/mail read side (inbox, conversations, search, sender pins) and the outbox of sending, in a static binary
+  # (rust/bins/eri-mail, docs/dev/eri-mail.md). NOTHING calls it yet: brain-assist's Python mail client is still the live
+  # path, so starting this changes no behaviour. To start it next to a store brain-assist already writes:
+  #   COMPOSE_PROFILES=mail-core  in .env      and      ERI_MAIL_ENABLED=1  in .env
+  #   ERI_MAIL_ACTOR_SECRET (openssl rand -hex 32)       the secret the caller signs its actor with (eri-actorsig)
+  #   ERI_MAIL_STORE_HOST_DIR / ERI_MAIL_KEY_HOST_FILE / ERI_MAIL_MAILBOXES_HOST_FILE   the SAME store, key and chips file
+  #   that brain-assist uses (host paths, never a docker volume; key mode 0600 for uid 10001)
+  # Without ERI_MAIL_ENABLED the container serves only /health and `404 mail.disabled`, and reads no store or key.
+  # With it, every /v1/mail request needs a signed actor: there is no unsigned path, so the port is safe on the compose
+  # network; it still has NO published port and must never be put behind a reverse proxy that is reachable from outside.
+  # Sending is a second switch (ERI_MAIL_SEND_DIR + ERI_MAIL_SEND_KEY_FILE + ERI_MAIL_SEND_MAILBOXES_FILE, mode off|dry_run|live)
+  # and stays off here: add those variables and their mounts in an overlay when you mean to send.
+  eri-mail:
+    logging: *default-logging
+    profiles: ["mail-core"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-mail:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-mail/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_MAIL_CORE_MEM_LIMIT:-256m}
+    pids_limit: 128
+    environment:
+      ERI_MAIL_LISTEN: 0.0.0.0:8799
+      ERI_MAIL_ENABLED: ${ERI_MAIL_ENABLED:-0}
+      ERI_MAIL_PIN_WRITES: ${ERI_MAIL_PIN_WRITES:-0}
+      ERI_MAIL_ACTOR_SECRET: ${ERI_MAIL_ACTOR_SECRET:-}
+      ERI_MAIL_STORE_DIR: /store
+      ERI_MAIL_KEY_FILE: /run/secrets/mail-store.key
+      ERI_MAIL_MAILBOXES_FILE: /run/mailboxes.json
+    volumes:
+      - ${ERI_MAIL_STORE_HOST_DIR:-./mail/store}:/store
+      - ${ERI_MAIL_KEY_HOST_FILE:-./mail/store.key}:/run/secrets/mail-store.key:ro
+      - ${ERI_MAIL_MAILBOXES_HOST_FILE:-./mail/mailboxes.json}:/run/mailboxes.json:ro
+    # healthcheck: in the Dockerfile (`/eri-mail health`: the image is `scratch`, no shell, no curl).
 
   # ───────────────────────────────────────────────────────────────────────────
   #  eri-brain-dashboard: web interface and reverse proxy in front of the APIs
@@ -877,6 +980,9 @@ services:
       # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
       # the DNS rebinding guard of nginx.conf (#380).
       DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+      # Peer addresses (regex) allowed on the internal port 8770, i.e. the sign-in proxies. Empty = any
+      # container on the network (legacy); set it to the range of a dedicated network, docs/deploy/reverse-proxy.md.
+      DASHBOARD_LOGIN_PEERS: ${DASHBOARD_LOGIN_PEERS:-}
       # The publish spec of port 8769 (informational): the container logs a warning at start when it is
       # open beyond loopback, because that port has no login: whoever reaches it acts as the primary person (SPEC §788, §321).
       ERI_PUBLISHED: ${SB_DASHBOARD_PORT:-127.0.0.1:8769}
@@ -1232,6 +1338,16 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # No `user:` here on purpose (tests/test_compose_hardening.py): the image already ends with USER 65534:65534.
+    # Read-only root: the service writes nowhere on its own filesystem. The only scratch file is the market
+    # cache (FINANCE_MARKET_CACHE, default /tmp/finance-market-cache.sqlite), a cache that may vanish on restart.
+    # Files the host jobs write through a mounted folder (FINANCE_PORTFOLIO_PARITY_STATE_FILE, boundary files)
+    # need that folder mounted read-write on purpose; nothing else does. docs/operate/finance-container-hardening.md
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    mem_limit: ${SB_FINANCE_MEM_LIMIT:-384m}   # idle use is far below it; raise it for a very large history
+    pids_limit: 128
     env_file:
       - path: ${FINANCE_AGENT_ENV:-./finance-agent.env}
         required: false
@@ -1248,10 +1364,50 @@ services:
       FINANCE_BROKER_JWKS: ${FINANCE_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}
       FINANCE_BROKER_AUDIENCE: ${FINANCE_BROKER_AUDIENCE:-http://finance-agent:8000}
       FINANCE_ALLOW_UNSIGNED_IDENTITY: ${FINANCE_ALLOW_UNSIGNED_IDENTITY:-}
+      # Empty = no numeric engine: the forecast has no bands and the tax estimate says it is unavailable. To use them start the
+      # `finance-engine` profile below and set this to http://127.0.0.1:8802 (docs/operate/finance-engine.md).
+      FINANCE_ENGINE_URL: ${FINANCE_ENGINE_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${FINANCE_SECRETS_DIR:-./secrets/finance}:/run/secrets/finance:ro
     # healthcheck: in the Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  finance-engine — the Rust numeric engine of ERI Finance (forecast bands, ERI Fiscale)
+  # ───────────────────────────────────────────────────────────────────────────
+  # NOT started by default and NOT needed unless FINANCE_ENGINE_URL is set on finance-agent: without it the cash forecast is the
+  # deterministic line (`bands: false`) and the tax estimate answers «not available». It shares the NETWORK NAMESPACE of finance-agent
+  # (`network_mode: service:`), so it listens on that container's 127.0.0.1 only (the server refuses any other address) and nothing else,
+  # on any network, can reach it. No port, no volume, no secret, no outgoing connection. The image is a static binary on `scratch`
+  # (user 10001) built by the Publish workflow (.github/images.json: eri-finance-engine).
+  #    docker compose --profile finance --profile finance-engine up -d finance-agent finance-engine
+  # Recreating finance-agent recreates the namespace: bring the sidecar up with it (same command). docs/operate/finance-engine.md
+  finance-engine:
+    logging: *default-logging
+    profiles: ["finance-engine"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-finance-engine:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-finance-engine-server/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    network_mode: "service:finance-agent"
+    depends_on:
+      - finance-agent
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: ${SB_FINANCE_ENGINE_MEM_LIMIT:-1g}
+    cpus: 4
+    pids_limit: 128
+    environment:
+      FINANCE_ENGINE_LISTEN: "127.0.0.1:8802"
+      FINANCE_ENGINE_THREADS: ${FINANCE_ENGINE_THREADS:-4}
+      FINANCE_ENGINE_CONCURRENCY: ${FINANCE_ENGINE_CONCURRENCY:-2}
+      FINANCE_ENGINE_TIMEOUT_SECS: ${FINANCE_ENGINE_TIMEOUT_SECS:-20}
+    # healthcheck: in the Dockerfile (`/eri-finance-engine --health`, no shell in the image).
 
   # ───────────────────────────────────────────────────────────────────────────
   #  health-agent — ERI Health: wristband, tests, medications, manual, triage
@@ -1457,6 +1613,132 @@ services:
       start_period: 30s
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  eri-search — the web-search gateway (profile `search-gateway`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # One endpoint in front of the search providers: a SearXNG-compatible `/search`, the typed `/v1/search`, per-provider caps,
+  # a result cache, client tokens and an admin API for the settings page. Off by default; nothing uses it until you set
+  # WEB_SEARCH_PROVIDER=eri-search in brain-assist.env (docs/operate/eri-search.md).
+  #   docker compose --profile search-gateway up -d eri-search
+  # Keys are read from the environment BY NAME (BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY); a provider without a key is skipped.
+  # No published port: brain-assist reaches it as http://eri-search:8811 on the compose network. To publish it, put a reverse proxy
+  # in front (never the port itself on a public address) and use client tokens.
+  eri-search:
+    logging: *default-logging
+    profiles: ["search-gateway"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-search:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-search/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: ${SB_SEARCH_GATEWAY_MEM_LIMIT:-128m}
+    pids_limit: 128
+    environment:
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+      # Opens the admin API (settings page). Empty = no admin API at all. openssl rand -hex 32
+      ERI_SEARCH_ADMIN_TOKEN: ${ERI_SEARCH_ADMIN_TOKEN:-}
+      ERI_LOG_LEVEL: ${ERI_LOG_LEVEL:-info}
+    configs:
+      - source: eri-search-config
+        target: /etc/eri-search/config.toml
+    volumes:
+      - eri-search-data:/data
+    # healthcheck comes from the image (`/eri-search health`: no shell, no curl)
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  eri-pim — native contacts and calendars (profile `pim`), optional, OFF by default
+  # ───────────────────────────────────────────────────────────────────────────
+  # The single writer of schema `pim` in the Brain's Postgres, the /v1/crm and /v1/calendar routes, the CardDAV/CalDAV listener and
+  # the plain-file mirror (docs/dev/eri-pim.md, docs/operate/pim-migration.md). Nothing calls it until brain-api is switched with
+  # CRM_BACKEND=pim / CALENDAR_BACKEND=pim. To start it (after migration 0033 and the role `eri_pim`, docs/operate/pim-migration.md):
+  #   docker compose --profile pim up -d eri-pim
+  # Both flags stay off: without ERI_PIM_ENABLED=1 (and brain_settings pim.enabled) it serves only /health and `404 pim.disabled`.
+  # The two secrets are FILES, read through ERI_PIM_DATABASE_URL_FILE and ERI_PIM_ACTOR_SECRET_FILE, in ERI_PIM_SECRETS_HOST_DIR
+  # (default ./pim/secrets, mode 0640 owner root group 10006 or readable by uid 10006): database-url (postgres://eri_pim:...@postgres/...)
+  # and actor-secret (openssl rand -hex 32; brain-api holds the same value). The mirror and the state live in the volume eri-pim-data.
+  # No published port: the API (8800) is reached on the compose network as http://eri-pim:8800. The DAV listener (8801) is for phones
+  # and Macs: publish it only behind a reverse proxy (docs/dev/eri-pim-dav-devices.md), with ERI_PIM_DAV_ALLOW / ERI_PIM_TRUSTED_PROXIES set.
+  eri-pim:
+    logging: *default-logging
+    profiles: ["pim"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-pim:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: rust/bins/eri-pim/Dockerfile
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_PIM_MEM_LIMIT:-256m}
+    pids_limit: 128
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ERI_PIM_API_LISTEN: 0.0.0.0:8800
+      ERI_PIM_DAV_LISTEN: 0.0.0.0:8801
+      ERI_PIM_DATABASE_URL_FILE: /run/secrets/pim/database-url
+      ERI_PIM_ACTOR_SECRET_FILE: /run/secrets/pim/actor-secret
+      ERI_PIM_EXPORT_DIR: /data/export
+      ERI_PIM_ENABLED: ${ERI_PIM_ENABLED:-0}
+      ERI_PIM_SPECIAL_DATES: ${ERI_PIM_SPECIAL_DATES:-0}
+      ERI_PIM_SCHED_MODE: ${ERI_PIM_SCHED_MODE:-off}
+      ERI_PIM_TZ: ${ERI_PIM_TZ:-UTC}
+      ERI_PIM_DEFAULT_CC: ${ERI_PIM_DEFAULT_CC:-}
+      ERI_PIM_DAV_ALLOW: ${ERI_PIM_DAV_ALLOW:-}
+      ERI_PIM_TRUSTED_PROXIES: ${ERI_PIM_TRUSTED_PROXIES:-}
+      ERI_LOG_LEVEL: ${ERI_LOG_LEVEL:-info}
+    volumes:
+      - eri-pim-data:/data
+      - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
+    # healthcheck comes from the image (`/eri-pim health`: no shell, no curl)
+
+  # eri-pim-sync — the two-way sync runner for external calendars (profile `pim-sync`), optional, OFF by default
+  # The same image, another program (docs/operate/pim-calendar-sync.md). Three more switches must be on before it writes anywhere:
+  # brain_settings pim.sync, ERI_PIM_SYNC_WRITE=1 and, per link, enabled + direction. Needs eri-pim running with ERI_PIM_ENABLED=1:
+  #   docker compose --profile pim --profile pim-sync up -d eri-pim eri-pim-sync
+  eri-pim-sync:
+    logging: *default-logging
+    profiles: ["pim-sync"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-pim:${SB_TAG:-latest}
+    pull_policy: missing
+    entrypoint: ["/eri-pim-sync-run"]
+    command: []
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SB_PIM_SYNC_MEM_LIMIT:-128m}
+    pids_limit: 64
+    depends_on:
+      - eri-pim
+    environment:
+      ERI_PIM_URL: http://eri-pim:8800
+      ERI_PIM_ACTOR_SECRET_FILE: /run/secrets/pim/actor-secret
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
+      ERI_BRAIN_SERVICE_TOKEN_FILE: /run/secrets/pim/brain-service-token
+      ERI_PIM_SYNC_WRITE: ${ERI_PIM_SYNC_WRITE:-0}
+      ERI_PIM_SYNC_KILL: ${ERI_PIM_SYNC_KILL:-0}
+      ERI_PIM_SYNC_TICK: ${ERI_PIM_SYNC_TICK:-30}
+    volumes:
+      - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
+    # the image's HEALTHCHECK probes the eri-pim API listener, which this program does not open
+    healthcheck:
+      disable: true
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  browser-agent + browser-egress — ERI's browser (SPEC §157), optional
   # ───────────────────────────────────────────────────────────────────────────
   # A headless Chromium that ERI's agents drive with the browser_* tools: open
@@ -1590,7 +1872,10 @@ services:
       # av_only (default): a trusted sender's file is virus-scanned but not opened in the sandbox; sandbox: strangers' rules for everyone
       ATTACH_TRUSTED_MODE: ${ATTACH_TRUSTED_MODE:-av_only}
       ATTACH_MAX_BYTES: ${ATTACH_MAX_BYTES:-10485760}
-      ATTACH_SHARE_MAX_BYTES: ${ATTACH_SHARE_MAX_BYTES:-104857600}
+      # The gate's "maxscan": the largest file of the `share` channel it streams to clamd (default 2000 MiB: ClamAV cannot scan a
+      # file above 2 GB). Keep it at or below clamd's StreamMaxLength and MaxFileSize (attachment-clamav/clamd.conf). Bigger files are refused with 413, never loaded in RAM.
+      ATTACH_MAXSCAN_BYTES: ${ATTACH_MAXSCAN_BYTES:-${ATTACH_SHARE_MAX_BYTES:-2097152000}}
+      ATTACH_AV_MIN_MB_S: ${ATTACH_AV_MIN_MB_S:-2}
       ATTACH_MAX_TEXT_CHARS: ${ATTACH_MAX_TEXT_CHARS:-20000}
       ATTACH_MAX_PDF_PAGES: ${ATTACH_MAX_PDF_PAGES:-50}
       ATTACH_MAX_IMAGE_PIXELS: ${ATTACH_MAX_IMAGE_PIXELS:-24000000}
@@ -1653,6 +1938,12 @@ services:
     volumes:
       # read-write: the entrypoint expects to own it and a :ro mount made it exit (verified)
       - clamav-db:/var/lib/clamav
+      # Big files (docs/operate/share-gateway.md section 9): clamd's limits. A file, because the image's CLAMD_CONF_* variables are
+      # applied by its root entrypoint only (verified: this container runs as uid 100, which ignores them).
+      - ./attachment-clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      # clamd's temporary directory (TemporaryDirectory in that file): the body of every scan, and what it unpacks. A volume of its own,
+      # created with the image's 1777 /var/tmp. On a host whose Docker data sits on a small disk, make it a bind mount elsewhere.
+      - attachment-clamav-tmp:/var/tmp
     mem_limit: 3g
     pids_limit: 128
     security_opt:
@@ -1771,6 +2062,10 @@ services:
 # =============================================================================
 
 configs:
+  # ERI Search (profile `search-gateway`): the shipped default; ERI_SEARCH_CONFIG=/path/to/config.toml in .env replaces it
+  # (kiwix, other URLs, caps).
+  eri-search-config:
+    file: ${ERI_SEARCH_CONFIG:-./install/eri-search.toml}
   # Radicale for the `calendar` profile. `htpasswd` + `owner_only`: each person
   # sees only their own /<id>/ tree. The users file is written by install.sh.
   # `bcrypt`, not `autodetect`: Radicale 3.9.1 wires the bcrypt check only when the
@@ -1862,12 +2157,15 @@ volumes:
   health-agent-data:  # ERI Health: per-person encrypted files + manual (only with --profile health)
   brain-assist-data:  # brain-assist: chats, agents, schedules, approvals, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (only with --profile chef)
+  eri-pim-data:    # ERI PIM: the plain-file mirror (only with --profile pim)
+  eri-search-data: # ERI Search: its SQLite file (caps, tokens, cache) and the saved settings (only with --profile search-gateway)
   browser-agent-data: # ERI's browser: saved logins, encrypted (only with --profile browser)
   radicale-data:      # CalDAV accounts + calendars (only with --profile calendar)
   wa-bridge-data:     # wa-bridge: session.db of the linked device (only with --profile whatsapp)
   attachment-state:   # attachment-gate: quarantine + audit log (only with --profile attachments); originals expire after ATTACH_RETENTION_DAYS
   attachment-docker-sock:  # unix socket of attachment-docker-proxy, shared with attachment-gate only
   clamav-db:          # ClamAV signatures, written by attachment-freshclam, read by attachment-clamav
+  attachment-clamav-tmp:  # clamd's TemporaryDirectory: the body of the scan in progress and what it unpacks (several GB for a big file)
 
 networks:
   # attachment-gate <-> clamd: no route out of it (internal), nothing else is attached.

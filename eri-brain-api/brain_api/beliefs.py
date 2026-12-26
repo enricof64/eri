@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from .safelog import safe_trace
 from . import memories as _memories
 from . import memory_review as _review
-from .identity import _guard_memory, _guard_scope, merge_scopes, norm_user
+from .identity import _guard_memory, _guard_scope, clamp_in_request, merge_scopes, norm_user
 from .models import AddRequest
 from .store import get_pg_conn, memory
 
@@ -56,7 +56,7 @@ def list_beliefs(user_id: str = "", state: str = "live", act=Depends(any_actor))
                         "AND payload->>'kind' = 'belief' AND " + ("" if rejected else "NOT ")
                         + "COALESCE(payload->'tags' ? 'belief-rejected', false) "
                         + ("" if rejected else "AND NOT COALESCE(payload->'tags' ?| array['archived','superseded'], false) ")
-                        + "ORDER BY id LIMIT 500", (merge_scopes(user),))
+                        + "ORDER BY id LIMIT 500", (clamp_in_request(merge_scopes(user)),))
             rows = cur.fetchall()
             items: List[Dict[str, Any]] = []
             for mid, p in rows:

@@ -1,0 +1,200 @@
+{
+ "scenario": "apple-contacts",
+ "client_family": "macOS/26.5 (25F71) dataaccessd/1.0",
+ "reconstructed": true,
+ "world": "provisioned person with default calendar, tasks and contacts, empty",
+ "steps": [
+  {
+   "name": "unauthenticated_propfind_gets_401",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/",
+    "auth": false,
+    "headers": {
+     "Depth": "0",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:current-user-principal/></D:prop></D:propfind>"
+   },
+   "response": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "Basic realm=\"ERI\", charset=\"UTF-8\""
+    }
+   }
+  },
+  {
+   "name": "well_known_carddav",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/.well-known/carddav",
+    "auth": false,
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "response": {
+    "status": 301,
+    "headers": {
+     "location": "/dav/"
+    }
+   }
+  },
+  {
+   "name": "addressbook_home",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/tester/",
+    "auth": true,
+    "headers": {
+     "Depth": "0",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><C:addressbook-home-set/><D:current-user-principal/></D:prop></D:propfind>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/principals/tester/</D:href><D:propstat><D:prop><C:addressbook-home-set><D:href>/dav/addressbooks/tester/</D:href></C:addressbook-home-set><D:current-user-principal><D:href>/dav/principals/tester/</D:href></D:current-user-principal></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "books_listed",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/tester/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:resourcetype/><D:displayname/><CS:getctag/><D:sync-token/></D:prop></D:propfind>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/addressbooks/tester/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype><D:displayname>tester</D:displayname></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop><CS:getctag/><D:sync-token/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>\n<D:response><D:href>/dav/addressbooks/tester/contacts/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><C:addressbook/></D:resourcetype><D:displayname>Contacts</D:displayname><CS:getctag>{{ctag:1}}</CS:getctag><D:sync-token>{{sync:1}}</D:sync-token></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "first_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/tester/contacts/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:sync-token></D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:sync-token>{{sync:1}}</D:sync-token>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "create_card_3_0",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf",
+    "auth": true,
+    "headers": {
+     "If-None-Match": "*",
+     "Content-Type": "text/vcard; charset=utf-8"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:dev-transcript-card-1\r\nFN:Test One\r\nN:One;Test;;;\r\nTEL;TYPE=CELL:+1 555 0100\r\nEND:VCARD\r\n"
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "etag": "\"429e95383714e1f4be0e5bee4b042df122bafad445390a75811fcc0a47e55c4a\""
+    }
+   }
+  },
+  {
+   "name": "edit_number_keeps_the_uid",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf",
+    "auth": true,
+    "headers": {
+     "If-Match": "{{etag:k1}}",
+     "Content-Type": "text/vcard; charset=utf-8"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:dev-transcript-card-1\r\nFN:Test One\r\nN:One;Test;;;\r\nTEL;TYPE=CELL:+1 555 0101\r\nEND:VCARD\r\n"
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "etag": "\"f29ca38d0e9a281cfd330088a161c68a0a4fb94e59b914733ae712558f3108f4\""
+    }
+   }
+  },
+  {
+   "name": "multiget_asks_for_3_0",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/tester/contacts/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:addressbook-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/><C:address-data content-type=\"text/vcard\" version=\"3.0\"/></D:prop><D:href>/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf</D:href></C:addressbook-multiget>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf</D:href><D:propstat><D:prop><D:getetag>{{etag:1}}</D:getetag><C:address-data>BEGIN:VCARD\r\nVERSION:3.0\r\nUID:dev-transcript-card-1\r\nFN:Test One\r\nN:One;Test;;;\r\nTEL;TYPE=CELL:+1 555 0101\r\nEND:VCARD\r\n</C:address-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "incremental_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/tester/contacts/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:sync-token>{{sync:c0}}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf</D:href><D:propstat><D:prop><D:getetag>{{etag:1}}</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n<D:sync-token>{{sync:2}}</D:sync-token>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "delete_card",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/addressbooks/tester/contacts/dev-transcript-card-1.vcf",
+    "auth": true,
+    "headers": {}
+   },
+   "response": {
+    "status": 204,
+    "headers": {}
+   }
+  }
+ ]
+}

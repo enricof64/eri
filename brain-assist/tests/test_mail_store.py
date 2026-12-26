@@ -206,3 +206,108 @@ def test_usage_reports_sizes_and_counts_but_no_content(env):
     for marker in (MARK_SUBJECT, MARK_ADDR, MARK_SNIPPET):
         assert marker not in out
     assert s.usage()["messages"] == 1
+
+
+def test_a_new_store_is_incremental_and_an_old_one_converts_only_on_request(env):
+    from assist.mailclient import maint
+    st = S.MailStore("erin", "box")
+    st.upsert(env_())
+    modes = lambda d: {n: maint.mode_of(os.path.join(d, n)) for n in maint.DBS}   # noqa: E731
+    assert set(modes(st.dir).values()) == {2}
+    st.meta.commit()
+    del st
+    for n in maint.DBS:                                      # an older store: auto_vacuum off
+        c = sqlite3.connect(os.path.join(S.MailStore("erin", "box").dir, n), isolation_level=None)
+        c.execute("PRAGMA auto_vacuum=NONE")
+        c.execute("VACUUM")
+        c.close()
+    st2 = S.MailStore("erin", "box")
+    d = st2.dir
+    assert set(modes(d).values()) == {0}                     # opening it does not convert it
+    rows = maint.vacuum_store(d)                             # dry run writes nothing
+    assert {r["action"] for r in rows} == {"convert"} and set(modes(d).values()) == {0}
+    maint.vacuum_store(d, apply=True)
+    assert set(modes(d).values()) == {2}
+    assert S.MailStore("erin", "box").meta.execute("SELECT COUNT(*) FROM message").fetchone()[0] == 1
+
+
+def test_the_index_state_is_visible_for_an_old_index_and_clears_after_reindex(env):
+    st = S.MailStore("erin", "box")
+    assert st.index_state() == {"state": "ready", "schema": S.FTS_SCHEMA}      # a fresh, empty store; the plain form has no counts
+    st.upsert(env_())
+    assert st.index_state(detail=True) == {"state": "ready", "schema": S.FTS_SCHEMA, "missing": 0}
+    st.set_state(fts_rcpt="0")                                       # what opening an index from before the recipients column does
+    assert st.index_state()["state"] == "rebuilding"
+    st.fts.execute("DELETE FROM fts")
+    st.fts.commit()
+    assert st.index_state(detail=True) == {"state": "rebuilding", "schema": S.FTS_SCHEMA, "missing": 1}
+    assert st.index_state() == {"state": "rebuilding", "schema": S.FTS_SCHEMA, "done": 0, "total": 1}   # the plain form carries the progress while rebuilding
+    st.reindex()
+    assert st.index_state()["state"] == "ready" and st.index_state(detail=True)["missing"] == 0 and st.get_state("fts_schema") == str(S.FTS_SCHEMA)
+
+
+def _free_pages(st):
+    return sum(c.execute("PRAGMA freelist_count").fetchone()[0] for c in (st.meta, st.fts) if c is not None)
+
+
+def test_deleting_messages_gives_free_pages_back_only_when_the_flag_is_on_and_in_bounded_steps(env, monkeypatch):
+    st = S.MailStore("erin", "box")
+    ids = []
+    for i in range(400):
+        st.upsert(env_(f"g:{i}", subject=f"Subject {i} " + "x" * 400, snippet="y" * 400, message_id=f"<m{i}@example.com>", thread_id=f"t{i}"))
+        ids.append(f"g:{i}")
+    st.meta.commit()
+    monkeypatch.delenv("MAIL_STORE_RECLAIM_PAGES", raising=False)
+    st.remove(ids[:200])
+    off = _free_pages(st)
+    assert off > 0 and st.reclaim() == 0                                       # off by default: the pages stay on the free list
+    monkeypatch.setenv("MAIL_STORE_RECLAIM_PAGES", "5")
+    st.remove(ids[200:300])
+    assert _free_pages(st) <= off + 100 and st.reclaim() > 0                   # a call frees at most 5 pages per database, never everything
+    before = _free_pages(st)
+    st.reclaim()
+    assert before - _free_pages(st) <= 10
+    monkeypatch.setenv("MAIL_STORE_RECLAIM_PAGES", "20000")
+    st.remove(ids[300:])
+    assert _free_pages(st) == 0                                                # a big enough bound takes it all
+    assert st.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0] == 0
+    monkeypatch.setenv("MAIL_STORE_RECLAIM_PAGES", "banana")
+    assert S.reclaim_pages() == 0
+
+
+def test_reclaim_is_a_no_op_on_an_old_store_and_inside_a_bulk_write(env, monkeypatch):
+    from assist.mailclient import maint
+    monkeypatch.setenv("MAIL_STORE_RECLAIM_PAGES", "100")
+    st = S.MailStore("erin", "box")
+    for i in range(50):
+        st.upsert(env_(f"g:{i}", subject="s" * 500, message_id=f"<m{i}@example.com>", thread_id=f"t{i}"))
+    st.meta.commit()
+    with st.bulk():
+        assert st.reclaim() == 0                                               # inside a bulk write nothing is rewritten
+    d = st.dir
+    st.close()
+    for n in maint.DBS:                                                        # an older store: auto_vacuum off
+        c = sqlite3.connect(os.path.join(d, n), isolation_level=None)
+        c.execute("PRAGMA auto_vacuum=NONE")
+        c.execute("VACUUM")
+        c.close()
+    old = S.MailStore("erin", "box")
+    old.remove([f"g:{i}" for i in range(50)])
+    assert old.reclaim() == 0 and _free_pages(old) > 0                         # it keeps its free pages until `maint` converts it
+
+
+def test_the_maint_reclaim_really_frees_every_page(env):
+    from assist.mailclient import maint
+    st = S.MailStore("erin", "box")
+    for i in range(300):
+        st.upsert(env_(f"g:{i}", subject="s" * 500, message_id=f"<m{i}@example.com>", thread_id=f"t{i}"))
+    st.meta.commit()
+    st.remove([f"g:{i}" for i in range(300)])
+    assert _free_pages(st) > 5
+    d = st.dir
+    st.close()
+    maint.vacuum_store(d, apply=True, reclaim_only=True)
+    for n in maint.DBS:
+        c = sqlite3.connect(os.path.join(d, n))
+        assert c.execute("PRAGMA freelist_count").fetchone()[0] == 0, n
+        c.close()

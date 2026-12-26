@@ -3,7 +3,7 @@
  * Lifecycle of the Chat page: init(), opening from another page, boot, work spaces (SPEC §54.2–§54.3, §56) and project choice for new chats.
  */
 import { readStudioLink } from '../../settings-link.js';
-import { t, lang } from '../../i18n.js';
+import { t, lang, setAssistantName } from '../../i18n.js';
 import { escHtml, toast, modal } from '../../ui.js';
 import { BASE } from '../client.js';
 import { api } from '../../api.js';
@@ -63,7 +63,7 @@ export async function init(el) {
   setStudioLink(readStudioLink() || studioLink);
   setArt(createArtifactPanel({
     state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
-    assist, base: BASE, t, escHtml, toast, copyText, lang: () => lang,
+    assist, base: BASE, t, escHtml, toast, copyText, modal, lang: () => lang,
     // #354: a follow-up tapped in an OpenUI card goes into the chat as typed
     onFollowup: text => { if (!S.turn || S.turn.done) send(text); },
     // #354: an action tapped in a card: the server makes it an approval
@@ -135,16 +135,42 @@ export function refresh() {
   if (S.me) { refreshLists(); loadModels(); }      // a key added meanwhile brings its models (SPEC §197)
 }
 
+let nameHooked = false;
+let nameCheckedAt = 0;
+/** The assistant can be renamed on another device or on the web while this tab is in the background: look again when
+ *  the tab comes back (at most every 20 s) and redraw only when the name really changed. */
+function hookNameRefresh() {
+  if (nameHooked || typeof document === 'undefined') return;
+  nameHooked = true;
+  const look = async () => {
+    const now = Date.now();
+    if (now - nameCheckedAt < 20000 || !S.me) return;
+    nameCheckedAt = now;
+    try {
+      const me = await assist('/v1/me');
+      if (me && me.assistant_name !== S.me.assistant_name) {
+        S.me = { ...S.me, assistant_name: me.assistant_name, assistant_name_source: me.assistant_name_source };
+        setAssistantName(S.me.assistant_name);
+        renderAll();
+      }
+    } catch { /* keep what is on screen */ }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  window.addEventListener('focus', look);
+}
+
 export async function boot() {
   S.error = null;
   try {
     S.me = await assist('/v1/me');
+    setAssistantName(S.me && S.me.assistant_name); // `{assistantName}` in the catalog strings
   } catch (e) {
     S.error = e;
     renderAll();
     return;
   }
   renderAll();
+  hookNameRefresh();
   await refreshLists();
   // Code is owner only: the entry disappears for anyone the server refuses
   codeUi.probe().then(() => { if (alive()) renderSideChrome(); });

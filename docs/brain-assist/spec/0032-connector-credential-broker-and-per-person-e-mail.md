@@ -3,16 +3,16 @@
 ERI is the hub: every agent (ERI Chef, a media agent, a future e-mail manager, an MCP
 server…) works on **the caller's own accounts**, linked once in *Settings → Connected modules*
 and never configured per agent. brain-assist is the broker; this section is the contract.
-It generalises §30.6 (#115) and stays backward compatible with it.
+It generalises §30.6 (old PR 115) and stays backward compatible with it.
 
 ### 32.1 What a tool server receives (OpenAPI and MCP alike)
 
 | Header | When | Content |
 |---|---|---|
-| `X-Brain-User` | identity sent | caller's user id (unsigned, informational; #115 servers read it) |
+| `X-Brain-User` | identity sent | caller's user id (unsigned, informational; old PR 115 servers read it) |
 | `X-Brain-Identity` | identity sent | compact JWS, `alg: EdDSA` (Ed25519), `typ: sb-broker+jwt`, `kid`; claims `iss: "second-brain"`, `sub` (user), `aud` (the server's base URL as registered, no trailing slash), `iat`, `exp` (= `iat` + `MCP_BROKER_TTL_S`, default 120 s, max 900), `jti`, `conns` (connectors whose credentials travel with this call), `cred` (base64url SHA-256 of the `X-Brain-Connectors` value, when present) |
 | `X-Brain-Connectors` | trusted server, caller has ≥ 1 of its connectors | base64url(JSON `{connector: config}`): the caller's OWN configuration of each connector, all fields, secrets in clear; a multi-account connector (`email`) as `{"instances": {id: config}}` with the *resolved* config (provider presets applied, §32.4). A connector the caller has not linked is absent — which operation needs which service is the server's business |
-| `X-Connector-Token` / `X-Connector-Url` | #115 single-connector rule (`mealie=http://chef-agent:8000`) | unchanged: the caller's token/url; caller without it → tool error, server not called, no approval asked |
+| `X-Connector-Token` / `X-Connector-Url` | old PR 115 single-connector rule (`mealie=http://chef-agent:8000`) | unchanged: the caller's token/url; caller without it → tool error, server not called, no approval asked |
 
 - Public keys: `GET /v1/broker/jwks` on brain-assist (no auth; JWKS with one OKP/Ed25519 key).
   The private key is `MCP_BROKER_KEY_FILE` or `broker_ed25519.pem` next to `MCP_STORE`, created
@@ -130,7 +130,7 @@ Tests: `packages/brain_core/test_broker.py`, `packages/brain_core/connectors/tes
 
 ### 32.7 Tools that do not need the connector (2026-10-12, branch `feat/chef-video`)
 
-A server under a #115 single-connector rule refuses, inside brain-assist, every call of a person
+A server under a old PR 115 single-connector rule refuses, inside brain-assist, every call of a person
 without that connector (§30.6). Some of its tools may need only WHO is calling (ERI Chef's
 cooking manual, calculator, video reader). A tool declares it:
 

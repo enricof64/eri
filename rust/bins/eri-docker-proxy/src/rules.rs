@@ -185,6 +185,8 @@ fn container_op_query(method: &str, suffix: &str) -> Option<&'static [&'static s
         ("POST", "/wait") => &["condition"],
         ("POST", "/kill") => &["signal"],
         ("POST", "/resize") => &["h", "w"],
+        ("POST", "/pause") => &[], // the runner freezes a sandbox while it reads its git state
+        ("POST", "/unpause") => &[],
         ("GET", "/json") => &["size"],
         ("GET", "/logs") => &[
             "stdout",
@@ -693,6 +695,14 @@ pub fn check_bind(spec: &Value, cfg: &Config) -> Result<()> {
             format!("a repository's .git may only be mounted read-only: {src}"),
         );
     }
+    // the destination counts too: a writable bind laid over a `.git` path inside the container would replace the
+    // repository's metadata there, whatever the source is called
+    if dst.split('/').any(|x| py::lower_eq(x, ".git")) && !readonly && !is_git_admin(dst) {
+        return deny(
+            "bind_git_rw",
+            format!("a writable bind may not be placed on a .git path: {dst}"),
+        );
+    }
     Ok(())
 }
 
@@ -804,6 +814,12 @@ fn check_host_config(hc: &Value, cfg: &Config) -> Result<()> {
                     .is_some_and(|s| s == "none" || cfg.networks.iter().any(|n| n == s)),
                 "network",
                 format!("network not allowed: {}", v.py_str()),
+            )?,
+            "Dns" if !cfg.dns.is_empty() => need(
+                matches!(v, Value::List(l) if l.len() == 1
+                    && l[0].as_str().is_some_and(|s| cfg.dns.iter().any(|d| d == s))),
+                "dns",
+                "Dns must be exactly one configured address",
             )?,
             "CapDrop" | "SecurityOpt" | "ReadonlyRootfs" | "Memory" | "MemorySwap" | "NanoCpus"
             | "PidsLimit" | "ContainerIDFile" => {}

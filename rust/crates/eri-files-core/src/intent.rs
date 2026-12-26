@@ -61,6 +61,10 @@ pub(crate) enum Point {
     DirSynced,
     /// Inside the finalize transaction, before COMMIT.
     Finalize,
+    /// `space-move`: before one file of the copy is installed.
+    MoveCopy,
+    /// `space-move`: inside the switch transaction, before COMMIT.
+    MoveCommit,
 }
 
 #[cfg(test)]
@@ -778,7 +782,7 @@ impl Store {
             && t.exists()
             && !dst.exists()
         {
-            fsops::rename_noreplace(t, &dst)?;
+            fsops::rename_beneath(None, t, Some(&space.root), &dst, true)?;
         }
         if moved {
             let parent = Self::lookup_in(conn, space.id, to_parent_rel)?.filter(|m| m.is_dir);

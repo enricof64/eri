@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -28,8 +30,14 @@ import kotlin.test.assertTrue
 /** SPEC 681.6: the scripted Work server feeds the REAL view model with every shape the Lavoro screens read. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkFixtureTest {
+    private val scopes = mutableListOf<CoroutineScope>()
     @BeforeTest fun before() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
-    @AfterTest fun after() { Dispatchers.resetMain() }
+    @AfterTest fun after() {
+        // The view model's loads run on Dispatchers.Default and hop back to Main when they finish. Stop them BEFORE Main is reset:
+        // one that finished later hit the real (Looper) Main and runTest of the NEXT test reported it as its own failure.
+        kotlinx.coroutines.runBlocking { scopes.forEach { sc -> sc.coroutineContext[Job]?.cancelAndJoin() } }; scopes.clear()
+        Dispatchers.resetMain()
+    }
 
     private suspend fun services(): SharedBrainServices {
         val kv = InMemoryKeyValueStorage()
@@ -37,8 +45,9 @@ class WorkFixtureTest {
         profiles.save(Profile("p1", "Dev", "https://work-fixture.example", userId = WorkFixture.USER), "fixture")
         val spaces = SpaceStore(kv, profiles)
         val http = brainHttpClient(WorkFixture.engine())
+        val scope = CoroutineScope(Job()).also { scopes += it }
         return SharedBrainServices(profiles, spaces, http, BrainRepository(profiles, http, spaces),
-            SectionsRepository(profiles, http), CoroutineScope(Job()))
+            SectionsRepository(profiles, http), scope)
     }
 
     @Test fun spacesComeFromTheFixture() = runTest {
@@ -51,6 +60,7 @@ class WorkFixtureTest {
     @Test fun todayProjectsTicketsAndTheTicketSheetLoad() = runTest {
         val s = services()
         val vm = WorkViewModel(s, WorkFixture.WS)
+        scopes += vm.viewModelScope
         vm.refreshToday(); vm.refreshProjects(); vm.refreshAllOpen(); vm.loadHeld(); vm.openProject(WorkFixture.PR); vm.openTicket("APP-12")
         // the calls run on Dispatchers.Default inside; give them a moment
         for (i in 0 until 200) {

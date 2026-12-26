@@ -197,3 +197,18 @@ def test_commit_without_the_boundary_file_writes_nothing(monkeypatch):
 
 def test_the_alias_system_matches_what_the_feed_reads():
     assert H.SYSTEM == "wealthfolio" and "ref, person, account_id" in H.SQL_ALIAS_LIST
+
+
+def test_cross_provider_twins_are_reported_doubtful_and_not_imported():
+    rows = [
+        lrow("L-1", date(2026, 6, 2), -1250, "e1", "ZEBRA CAFE", provider="bankfeed"),
+        lrow("L-1", date(2026, 6, 2), -1250, "w1", "ZEBRA CAFE", provider="wealthfolio_backfill"),   # same movement, second provider
+        lrow("L-1", date(2026, 6, 3), 1250, "w2", "ZEBRA CAFE", provider="wealthfolio_backfill"),    # opposite sign: not a twin
+        lrow("L-1", date(2026, 6, 4), -300, "e2", "ZEBRA CAFE", provider="bankfeed"),
+        lrow("L-1", date(2026, 6, 4), -300, "e3", "ZEBRA CAFE", provider="bankfeed"),                # one provider, two rows: both stay
+    ]
+    src, store, aliases = run(setup(rows))
+    p = plan_of(src, store, aliases)
+    assert (p.new, p.doubtful, p.accounts[0].cross_provider_twins) == (4, 1, 1)
+    res = run(H.commit(store, p, p.new, p.doubtful))
+    assert res["added"] == 4

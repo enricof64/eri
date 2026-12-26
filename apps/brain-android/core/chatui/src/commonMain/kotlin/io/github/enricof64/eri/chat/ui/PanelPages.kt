@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -269,7 +270,7 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
                   onOpen: (ArtifactSummary) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { onRefresh() }
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
-        PageTopBar(stringResource(Res.string.nav_artifacts), onClose, subtitle = stringResource(Res.string.artifacts_sub))
+        PageTopBar(stringResource(Res.string.nav_artifacts), onClose, subtitle = stringResource(Res.string.artifacts_sub, assistantLabel()))
         when {
             state.loading && state.items.isEmpty() -> Loading()
             state.error != null && state.items.isEmpty() -> ErrorBox(state.error, onRefresh)

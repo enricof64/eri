@@ -1,0 +1,320 @@
+# ERI Contacts: from an address book to the people side of a CRM (roadmap)
+
+Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations), C2 (interactions and commitments), C3 (proposals about people) and C4 (photos together) are built**, each behind its own setting that is off by default. Names in the examples are invented.
+
+## What the contacts page becomes
+
+One page per person that answers: who is this to me, how are we related to each other people I know, what have we done together, what
+is open between us, and what should I do next. It stays a normal address book underneath (the cards are standard vCards, readable by
+any phone); the extra knowledge lives in the Brain's data beside the cards and is exported with them as plain files.
+
+## The model (migration 0036, flag `pim.relations` off)
+
+- **Relationships.** `pim.relationship` keeps its row and its free `kind` text (the external CRM's word, still printed as
+  `relationship.name`). New: `type_code` (a row of `pim.relation_type`), `side` (`maternal` | `paternal`, only for the types that have
+  one), `term_gender` (see below) and `source` (`manual` | `import` | `proposed`).
+  - A row `(A, B, T)` reads "A is T of B". The inverse (B is the `child` of A) is **derived**, never stored twice; kinship that can be
+    computed (a parent's parent) is never stored at all. The view `pim.relation_edge` shows every edge once, canonical (a stored `child`
+    row appears as the `parent` row it implies; a symmetric pair with the smaller id first), so an import that wrote both directions of
+    every pair collapses to one; `pim.relation_edge_both` gives both readings for walking the tree.
+  - Types: partner, spouse, parent/child, sibling, grandparent/grandchild, uncle-aunt/nibling, cousin, parent-in-law/child-in-law,
+    sibling-in-law, friend, colleague, neighbour, acquaintance, other. Every type has an inverse (a symmetric one is its own); `side`
+    is meaningful for grandparent, uncle-aunt and cousin and refused elsewhere (the service enforces it: a CHECK cannot look across tables).
+  - **Kinship is relative to the person asking.** In a shared scope one member's grandmother is another's nobody. A request is resolved
+    only along edges that end at the caller's own `self` person.
+- **Aliases.** `pim.person_alias`: nicknames, former names and labels ("grandma Dora"). A label belongs to the person who uses it
+  (`seen_by_person_id`); a nickname anyone would use has none.
+- **Kinship words are locale data**, not a table: `data/kinship/<locale>.json` in `eri-pim-core` (Italian and English ship; Italian is
+  the first-class one), each with the words (nonna, nonno, zio, zia, cugino, grandma, aunt...), their relation, their side
+  (nonna materna) and their grammatical gender. ERI keeps no gender for a person, and kinship words in several languages carry one, so
+  an edge may carry `term_gender` (`f`/`m`) for the *word for the elder party* of an asymmetric type; no word on the edge means "either".
+- **"Who do you mean?"** `eri_pim_core::relations::resolve` returns `Unique`, `Ask(candidates)` or `NotFound`. "Call grandma" with two
+  grandmothers asks; so does "grandpa" when one candidate's edge has no gendered word (it could be either); "grandma Dora" or "Dora"
+  answers the question (`follow_up`); a side ("maternal grandma") narrows only when the edge has one.
+- **Interactions.** `pim.interaction` gains `source` (`manual`, `call_note`, `call_transcript`, `messaging`, `mail`, `photo`, `import`),
+  `occurred_at` (the exact instant when the source knows it; `happened_at`, a date, stays what `/v1/crm` reads), `external_ref` (a pointer
+  into the source, never its text; unique per person and source, so a re-run of an ingest never doubles) and `recording_consent`.
+- **Commitments.** `pim.commitment`: what somebody asked or what was promised, `owed_by_me` / `owed_to_me`, a due date, a status born
+  `proposed`. An agent may only insert `proposed`; only a person moves one to `open`, `done` or `dismissed`. (The service's rule; the
+  table cannot know who is asking.)
+- **Photo link.** `pim.photo_link`: the id of a person in a photo service, inside that service's account (two family members have two
+  id spaces). The link and nothing else: no photo, thumbnail or face data is stored here, and photos are shown from the service.
+- **Heatmap.** `pim.interaction_day (person, day, kind, n)`: a derived aggregate of things that happened together, by kind (call,
+  message, mail, meeting, event, note, photo), rebuildable from the interactions, the linked events and the photo days. Pure functions in
+  `eri_pim_core::heatmap` give a year of days with a weight and a level (0..4), a kind filter, the last contact, and the current and
+  longest streak (a day that is not over yet does not break a streak; a future event is not contact yet).
+- **Linked people (no invitation).** An event can name a person in two ways: `ATTENDEE`, an invitation (phase 6: iTIP, iMIP, the gate),
+  or a **link** ("lunch with Dora"), which can never produce a message. The link is the private property
+  `X-ERI-LINKED-PERSON:urn:eri:person:<card uid>`: not an address, not an `ATTENDEE`, and `SCHEDULE-AGENT=CLIENT` is not what keeps it
+  quiet (the scheduling code never reads it, never copies it into a message, and a test sends an event that carries both). The bytes
+  of the event are the truth and the mirror files carry them; `pim.event_person_link` is a derived index (kept by every write,
+  remade by `rebuild` and by a re-index) that feeds the contact's **micro calendar** (the events linked to the person, at the bottom of
+  the card) and the heatmap. A value that is an address, not a person reference, is ignored: it is not a link and not an attendee.
+  What a foreign client does with an unknown `X-` property is not guaranteed: most keep it, some drop it when they edit an event. If one
+  drops it, the next bytes no longer carry the link and the index follows (the link is gone); nothing is sent either way. One that
+  rewrites the link into an `ATTENDEE` has made an invitation of its own, which the gate treats like any other write.
+  Limits: a link resolves only against the cards of the calendar owner's own address books (an event of a shared calendar that names
+  a personal card links nobody until the card is in that scope); the heatmap counts an event on the UTC date of its start (an event
+  just after local midnight counts on the previous day; the service zone is a later refinement).
+
+## The plain files and the card
+
+- `brain-data/<scope>.json` is the **authority** for relations, aliases, commitments, photo links and the source of an interaction (the
+  typed fields travel as small sidecar lists keyed by the existing ids, empty and omitted when there is nothing, so a mirror written before
+  this phase is byte-identical and still loads). `rebuild(export(t)) == t` holds with them (tested with a sided, termed, aliased tree).
+- A mirror written by this version is refused by an older binary (unknown fields), and this version refuses to restore it into a database
+  without migration 0036 rather than drop the tree silently. Rolling back the migration therefore means exporting first and rebuilding
+  with the same version.
+- **vCard `RELATED`.** `related_lines` can write `RELATED;TYPE=<standard type or kin>;X-ERI-RELATION=<code>[;X-ERI-SIDE=..][;X-ERI-TERM=f]:urn:eri:person:<card uid>`
+  for a combined export or a client that wants them (the standard has no grandparent: it travels as `kin` plus the exact relation).
+  The stored bytes and ETags of a card are never rewritten, and `rebuild` **does not read `RELATED` back as relations**: otherwise
+  an export would double the tree. `from_related` exists for an import, and returns **proposals** for a person to confirm.
+
+## Phases
+
+| Phase | Content |
+|---|---|
+| C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
+| **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
+| **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; no ingest from the messaging bridge, mail or the photo service is part of it) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
+| **C3 Proactive signals** (Python / AI side; built, behind a per-person setting, off by default, see below) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
+| **C4 Photo link** (built, behind `pim.photos`, off by default, see below) | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
+| **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. **The contract and the plumbing are in [eri-contacts-c5-outbound.md](eri-contacts-c5-outbound.md) (crate `eri-wa-outbound`): unreachable and off until a person flips it in a later reviewed PR.** |
+
+## C3: proposals about people (brain-assist, `people-proactive` job)
+
+Off for everybody until a person turns it on (`PUT /v1/people-proactive/prefs`, `enabled: true`), and a contact produces nothing until
+the person has opted **that contact** in. **ERI proposes, a person decides, nothing is ever sent**: there is no route, tool or code path
+in this feature that writes to a contact, to a messaging account or to a mailbox. A proposal is a notification (the existing `notify()`
+path, category `reminder`, source `people:proactive`) whose body is the reason and a **draft** the person may copy, edit and send
+themselves.
+
+| Kind | When | Draft |
+|---|---|---|
+| `silence` | the last contact the heatmap knows is at least the contact's `cadence_days` old (7 to 365, default 60); never heard from at all is not silence | a light check-in |
+| `birthday` | the birthday is 1 to `birthday_lead_days` days away (default 3, at most 14). **The day itself is the birthday job's** (`compleanni`), so the two never both speak on the day | wishes, using what the card says the person likes |
+| `commitment` | an **open** commitment owed by the person (`owed_by_me`, status `open`: a `proposed` one has not been accepted yet, so it is never nagged about) that is overdue, due within two days, or has no date | a message that updates the contact, without promising a date that is not in the data |
+
+- **Rules** (`assist.people_proactive.rules`, pure: no I/O, no clock, no model). Quiet hours **21:00 to 08:00** in the person's zone
+  (`NOTIFY_TZ`; own setting, not the digest's), at most **two a day for everything together** (counted on the local date; a setting can
+  lower it, nothing raises it), at most one proposal per person per run, fixed priority birthday, commitment, silence, then the earliest
+  due date, the most overdue silence. During quiet hours a run reads nothing and sends nothing: the signals are still there at 08:00,
+  so a proposal is held, not dropped. Held to `shared/people-proactive-golden/cases.json`.
+- **Cost.** The model is asked only for the proposals that survived the ceiling (two calls a day at most, no tools), on the existing
+  `birthdays` background-job model setting. The contact is read **without sensitive notes** and wrapped as untrusted data. If the model
+  is down the draft is a fixed sentence: a proposal is never lost because of it.
+- **It remembers a dismissal.** `proposals` and `suppress` in `PEOPLE_PROACTIVE_STORE` (sqlite, `/data/people-proactive.sqlite`) hold ids,
+  kinds, keys and dates, **never a name or a text**. A sent proposal quiets its key (silence: one cadence; commitment: 7 days; birthday:
+  the year). `POST /v1/people-proactive/proposals/{id}/dismiss` quiets it much longer (silence: two cadences; commitment: 30 days;
+  birthday: the year); `.../snooze {days}` for the days asked (1 to 90). Both are a person's: a service token, an agent token or a work
+  space gets `403`, and another person's proposal is `404`.
+- **Where the signals come from.** `POST /v1/people/signals` on eri-brain-api (read only: the heatmap summary, the open commitments owed
+  by the person, the card's birthday; for the named contacts only, at most 100) because brain-assist does not hold the signed identity
+  eri-pim wants. It answers `503 people.pim_required` unless `CRM_BACKEND=pim` (the job then reports `inert`, not an alarm), treats
+  `pim.interactions_disabled` as "no heatmap" and leaves out a contact that is not there. The contact is keyed on the pim person id, the
+  same id `/v1/crm/contacts/{id}` uses once the pim backend serves the CRM.
+- **Known limit.** The birthday comes from the card's birthdate; a birthday with no year is not exposed by the card route today, so
+  those cards give no birthday signal until it is.
+- **Wiring, not deployed.** `POST /v1/internal/jobs/people-proactive` (optional body `{users, dry_run}`) through `run-job.sh`; a cron
+  line such as `30 9,13,18 * * *` is enough (quiet hours and the ceiling make extra runs harmless). Status in the job outcome:
+  `ok`, `held` (quiet, ceiling), `inert`, `error`, `undelivered`.
+- **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
+  error path.
+
+## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
+
+Its own switch, next to the others: a row `pim.photos` in `brain_settings` with `{"enabled": true}` (no migration seeds it; read on every
+request). Off answers `404 pim.photos_disabled`. No new table or column: it uses `pim.photo_link` and the heatmap's `photo` rows from
+migration 0036.
+
+**Who talks to the photo service.** Not eri-pim: it has no HTTP client and never sees a photo service. eri-brain-api does, **read-only**,
+with the connector's own address and key (the connection the ingest uses, behind the same SSRF guard as every connector address; the
+address is configuration, never a request value). The calls are `GET /api/people`, `GET /api/people/{id}` and `POST /api/search/metadata`
+(a search, not a write). An asset is kept in a result only if the service itself says the wanted people are in it (`withPeople`), so a
+service that ignored the filter could never hand us anybody's photos.
+
+| Route | What it does |
+|---|---|
+| `GET /v1/people/photos/candidates?name=` (brain-api) | the named people of the person's photo service, `{id, name}` and nothing else, to pick from |
+| `POST /v1/people/{id}/photo-link` (brain-api) | `{provider_person_id}`: the service must know that person, then eri-pim stores the link; the account is the person's own |
+| `GET/POST /v1/pim/people/{id}/photo-links`, `GET /v1/pim/photo-links?provider_person_id=`, `DELETE /v1/pim/photo-links/{id}` | the link, in the person's scope. `POST` and `DELETE` are **a person's** (`403 pim.person_required` for an agent, a service or an impersonation). The same photo-service person under another contact is `409 pim.photo_person_taken`; the same link again returns the row (`created: false`) and writes nothing. An id that is not 1 to 64 of letters, digits, `-`, `_`, `.` is `422 pim.bad_photo_id` (it ends up in a URL on the other side) |
+| `GET /v1/people/{id}/photos?limit=&with_person=` (brain-api) | the most recent photos with the contact, and with `with_person` also with that other contact: **asset ids and dates only**, no bytes, no thumbnail, no caption, no path; `linked: false` when there is no link |
+| `POST /v1/people/{id}/photos/sync` (brain-api) | counts the photos a day with the contact and hands the counts to eri-pim; more than 50 000 photos of one person is `413 people.photos_too_many`, never a silent cut |
+| `PUT /v1/pim/people/{id}/photo-days` | `{days: [{day, n}]}` replaces the person's `photo` days (at most 4000 days; `409 pim.no_photo_link` without a link). Counts only |
+
+- **Through the pass-through.** `/v1/pim/people/{id}/photo-links` (list, link, with the same person-only rule) is reachable through the Brain's `/v1/pim` pass-through like the other phases; `photo-days` (a `PUT`) and `/v1/pim/photo-links` are not: the counts are written only by the sync above.
+- **Only the link is stored.** `photo_link` holds the service's person id inside the account of the person whose library it is (two family
+  members have two id spaces), who linked it, and when. The heatmap holds a count per day. **No asset id, photo, thumbnail, face data or
+  caption is ever written**; a test reads the table's columns. The link travels in the plain-file mirror (`rebuild(export(t)) == t`
+  holds with links made through these routes), and every link or unlink wakes it.
+- **Photo days and the interaction contract, reconciled.** C2 says a `source=photo` interaction is a timeline pointer (summary plus the
+  asset id in `external_ref`) and **does not count** in the heatmap: otherwise the same photo would be counted by the pointer and by the
+  service. The days from photos therefore enter the heatmap only through `photo-days` (counts from the service, replaced as a whole at
+  every sync, so a photo that left the service stops counting); a pointer written with the C2 route stays a pointer. Unlinking the last
+  link of a contact removes its photo days.
+- **A contact linked to several people of the service** (the same human, split in two) is searched through the oldest link for the
+  recent photos; the sync counts the union, an asset once.
+- **Scope and visibility.** Everything goes through the contact's `owner_scope`: another scope is `404`/`403 pim.scope_not_allowed`; a
+  caller in a **work space** is refused on every route (`403 pim.space_not_allowed`). Only the contact's owner's own library is read: a
+  link whose account is somebody else's is not searched with this person's key.
+- **No face data, no new recognition.** Recognising people is the photo service's job; this only remembers which contact a recognised
+  person is.
+- **Logs.** Codes and counts, never an id, a name, an address or a key; a failure of the photo service is a code
+  (`people.photos_unreachable`, `people.photos_error`, `people.photos_not_connected`), never the service's own words. The HTTP client's own
+  request log (which carries the path) is kept off in the module. Canaries (a service person id, an account, a refused id, the key, a
+  path and a caption of a photo) are in `log_redaction.rs` and `test_people_photos.py`, on the good and the refused paths.
+- **Not done here:** a client that shows any of it, the same link for other photo services (`provider` is checked against a list of one),
+  a periodic sync (the sync is a call; a cron line can make it nightly).
+
+## Merging two people (`POST /v1/pim/people/merge`, off until `pim.relations` is on)
+
+Two cards of one human become one. `{winner_id, loser_id, confirm?, user_id?}`: **without `confirm: true` it is a preview** (`dry_run: true`):
+the whole merge is run in one transaction and rolled back, so what it counts is exactly what a real one does. With `confirm: true` it is
+done, once, in one transaction. A person's act (`403 pim.person_required` for an agent, a service or an impersonation; a work space is
+`403 pim.space_not_allowed`). Both people must be live people of the scope (`404 pim.person_not_found`), different (`422 pim.merge_same_person`);
+the account's own person and the members of a shared scope can be the survivor, never the merged one (`409 pim.merge_protected`).
+Through the Brain it is the pass-through `POST /v1/pim/people/merge`.
+
+- **Re-pointed to the survivor:** notes, interactions, commitments, reminders, tags, special dates, aliases (the merged person's name
+  becomes a `former_name` alias, unless it is a kinship word), relations (both ends), the photo-service link, the events linked to the
+  person. The merged person is **soft-deleted** (`deleted_at`), never dropped, so nothing that was missed can cascade away.
+- **Collisions are counted in `dropped`, never hidden:** a relation between the two people (it would be a loop), an edge, tag, alias, photo
+  link, event link or special date the survivor already has, and an interaction with the same source pointer (`source`, `external_ref`).
+- **The card.** A card of the merged person in a book where the survivor has one is deleted through the DAV path (a `delete` row in the change
+  log: a phone sees the tombstone); one in a book where the survivor has none moves over. The survivor's card gets
+  `X-ERI-MERGED-UID:<old card uid>` (the **redirect**) and the e-mail addresses and numbers it lacked. An event that names the old card in
+  `X-ERI-LINKED-PERSON` keeps resolving to the survivor, also after a rebuild or a re-index: the bytes of an event are never rewritten.
+- **The heatmap** of the survivor is made again from its interactions and linked events (an event linked to both people is one meeting);
+  photo days take the larger count per day and the next photo sync makes them exact.
+- **No undo.** The store keeps no copy of the deleted card and no record of the moved rows, and this phase adds no table for it: the
+  answer says `undo: {supported: false}`. A re-import of the external CRM may bring the old card back; remove it at the source first.
+- **Plain files.** `rebuild(export(t)) == t` holds after a merge (tested).
+
+## C1 routes (`/v1/pim/...`, off until `pim.relations` is on)
+
+| Route | What it does |
+|---|---|
+| `GET /v1/pim/relations` | every fact once, canonical, with the id of the oldest row that says it; each row says `scope` (`mine` or `others`); `?scope=mine\|others` filters |
+| `POST /v1/pim/relations` | `{person_id, other_id, type, side?, term_gender?}` reads "person is `type` of other"; written in the canonical orientation; `409 pim.relation_exists` for the same fact written either way round, `409 pim.relation_side_conflict` for the same pair and type with another side |
+| `PATCH /v1/pim/relations/{id}` | change type, side or word; an empty body by a person confirms a proposal |
+| `DELETE /v1/pim/relations/{id}` | deletes every row that says the same fact (an import may have written both directions) |
+| `GET /v1/pim/people/{id}/tree` | who is what to this person, both readings, for **any** person of the scope; each entry has `scope` and a `link` to the other person's card; `among_others` lists how the people around them relate to each other |
+| `GET /v1/pim/relations/suggestions` | what the accepted relations imply and nobody has said (read only; `?person_id=` keeps the ones that name that person) |
+| `POST /v1/pim/relations/suggestions` | writes those suggestions as `proposed` rows, for any caller; returns `{proposed, relations}` |
+| `GET/POST /v1/pim/people/{id}/aliases`, `DELETE /v1/pim/aliases/{id}` | nicknames and labels; a label is the caller's own; an alias equal to a kinship word is refused (`pim.alias_reserved`) |
+| `GET /v1/pim/relations/resolve?q=chiama%20nonna&lang=it,en` | `unique`, `ask` (with candidates: name, relation, side, the caller's aliases) or `not_found` |
+| `POST /v1/pim/relations/resolve/choose` | `{answer, choices}`: "nonna Dora", "Dora", "nonna paterna" narrows the question |
+
+- Both people must be in the scope; the caller's own person (`self`, or the `member` that is them in a shared scope) is the "I" of kinship, and
+  no `self` is `409 pim.no_self`.
+- A person at a keyboard or on a device writes `manual`; an agent, a service or an impersonation writes `proposed`: shown in the tree, never an
+  answer to "who do you mean?" until a person confirms it.
+- Leading verbs of a request ("chiama", "call") are locale data (`verbs` in `data/kinship/<locale>.json`), like the filler words.
+- Every write wakes the plain-file mirror; no request value is logged (a canary for alias, question and refused type is in `log_redaction.rs`).
+
+## C2 routes (`/v1/pim/...`, off until `pim.interactions` is on)
+
+Its own switch, next to `pim.relations`: a row `pim.interactions` in `brain_settings` with `{"enabled": true}` (no migration seeds it: a
+missing row is off, and turning it on is an upsert, read on every request so it needs no restart). Off answers `404 pim.interactions_disabled`.
+No new table or column: it uses what migration 0036 made.
+
+| Route | What it does |
+|---|---|
+| `GET /v1/pim/people/{id}/interactions` | the timeline of a person, newest first; `?source=&kind=&from=&to=&limit=` |
+| `POST /v1/pim/people/{id}/interactions` | `{summary, description?, kind?, source?, date?, occurred_at?, external_ref?, recording_consent?}`; a second write of the same `(person, source, external_ref)` returns the row that is there (`created: false`) and writes nothing |
+| `GET/PATCH/DELETE /v1/pim/interactions/{id}` | `PATCH` changes summary, description, kind, date, instant, or moves it to another person of the scope; `source`, `external_ref` and `recording_consent` are never edited (`422 pim.immutable_field`) |
+| `GET /v1/pim/people/{id}/heatmap?year=&kind=` | days with their counts per kind, weight and level (0..4), and the summary (last contact, days since, current and longest streak). **Counts only: no summary, description or pointer** |
+| `GET/POST /v1/pim/people/{id}/commitments`, `GET /v1/pim/commitments` | what is owed: `{text, direction: owed_by_me\|owed_to_me, due?, interaction_id?, status?, source?}`; `?status=&direction=&person_id=` |
+| `GET/PATCH/DELETE /v1/pim/commitments/{id}` | |
+
+- **Sources.** An interaction's `source` is its channel: `manual`, `call_note`, `call_transcript`, `messaging`, `mail`, `photo`, `import`
+  (the CHECK of the table). Who wrote a **commitment** is its `source`: `manual`, `import` or `agent` (stored in `proposed_by`; the `person` of
+  an older row reads as `manual`). Nothing stores who wrote an interaction: it is a fact the person can see and edit, not a proposal.
+- **A pointer, not a payload.** `messaging` and `photo` need an `external_ref` (a message id, an asset id); it is at most 200 characters, so
+  a message does not fit in it. Summary at most 500 characters, description 20 000.
+- **Commitments from agents are proposals.** Whatever an agent, a service or an impersonation writes is `proposed` with source `agent`; asking
+  for `open` is `403 pim.person_required`. An agent may refine its own proposal (text, due date) and delete it, never confirm, close or dismiss
+  one, and never touch a commitment a person already accepted (`403 pim.proposals_only`). **Only a person** (a keyboard or their own device)
+  moves a commitment to `open`, `done` or `dismissed`; nobody moves one back to `proposed` (`409 pim.bad_transition`). A person writes `open`
+  directly. The rules are `eri_pim_core::interactions_ops`, held to `shared/pim-golden/interactions/rules.json` without a database.
+- **Calls.** A transcript (`source: call_transcript`) needs `recording_consent: person_declares` and only a person can declare it
+  (`422 pim.recording_consent_required`, `403 pim.recording_consent_person_only`); a declaration on anything else is refused. Nothing is
+  recorded by default, and the declaration records that the person said they may, not that anybody checked. A transcript is deleted only by a person.
+- **Scope and visibility.** Everything goes through the person's `owner_scope`: a person of another scope is `404`, another scope is
+  `403 pim.scope_not_allowed`. A caller in a **work space** is refused on every route (`403 pim.space_not_allowed`): this is data about other
+  people, for the personal space. A commitment can name only an interaction of the same person; moving an interaction to another person
+  drops that link.
+- **The heatmap is computed at read time.** `pim.interaction_day` is remade from the interactions on every read, so rows written by an
+  import, a restore or this API are counted the same way. A photo-source interaction is a timeline reference and **does not count**: photo days
+  come only from the photo service (C4). Linked events count as `event` days. The summary spans all years; the year only limits `days`.
+- **The plain files.** `brain-data/<scope>.json` is the authority and already carries the interaction's source, instant, pointer and consent,
+  and every commitment with its status and source; every write wakes the mirror, a duplicate ingest does not (nothing changed). There is
+  no per-person file: a derived file would be a second thing to keep equal, and `rebuild(export(t)) == t` is tested with these routes.
+- **Logs.** Route templates and codes only. Canaries for a note, its description, a pointer (also a duplicate one), a refused date and a
+  commitment, on good and refused paths, are in `log_redaction.rs`; `/health` is checked too.
+
+## Relations between other people
+
+Kinship is not only "me and somebody". The model links **any two people** of a scope (`pim.relationship.person_id` / `other_id`): "Gino
+is the partner of Dora", "Bea is the child of Gino". What differs is whose relation it is, and that is a mark on the answer, not another table.
+
+- **`scope`: `mine` or `others`.** An edge is `mine` when the caller's own person (`self`, or the `member` that is them in a shared scope) is
+  one of its two ends, whichever direction it is written; otherwise it is `others`. A caller with no own person has nothing that is `mine`.
+  The field is on every relation the routes return (list, add, change, the tree and its `among_others`); `GET /v1/pim/relations?scope=` filters.
+- **A card for any person.** `GET /v1/pim/people/{id}/tree` starts from whoever `{id}` is (`is_me` says whether it is the caller). Its
+  `relations` are who is what to that person, each with `scope` and a `link` to the card of the other person; `among_others` are the
+  relations between the people around them (both ends related to the person, neither being them), each with the two ids, the two names and
+  `links` for both, so a client can walk from Gino's card to Dora's and see that she is his partner and Bea's other parent.
+- **The resolver only reads what is mine.** "Call grandma" is resolved along edges that end at the caller's own person; an edge between two
+  other people is dropped before the resolver (`relations_ops::mine_only`), so Dora being Gino's mother-in-law, or Rosa being Gino's
+  grandmother, never answers "call grandma" or "call mum" for the caller. Names still resolve (that is not kinship).
+- **Suggestions are proposals, never facts.** From two relations a person has accepted, "A is the partner (or spouse) of B" and "B is a parent
+  of C", the service suggests "A is a parent of C" (`relations_ops::suggest_parentage`). Premises are `manual` or `import` rows only, so a
+  proposal never breeds a proposal; what already exists in either orientation, proposals included, is not suggested twice; nobody is
+  suggested as their own parent. A step-parent, a new partner and an adoption look the same in the data, which is why it is only ever a question.
+  - `GET .../suggestions` computes and writes nothing. `POST .../suggestions` writes the missing ones as `source = proposed`, for **any**
+    caller, a person included: nothing on this path can write `manual`.
+  - A proposal shows in the tree (marked `proposed`) and answers nothing. **Only a person confirms it**, with `PATCH /v1/pim/relations/{id}`
+    and an empty body from a person at a keyboard or on their own device; the same call from an agent, a service or an impersonation leaves it
+    `proposed`. Saying no is `DELETE`. Limit, stated: nothing remembers a dismissal, so asking for suggestions again proposes it again.
+- Not done here: other inferences (siblings from shared parents, in-laws), a card read from the shared-scope point of view of another member,
+  and a client that shows any of this.
+
+## Migration from the external CRM
+
+Its people, relationships, notes and activities map into this model: a relationship with a known word becomes a typed edge
+(`source = import`; the original word stays in `kind`), one it cannot place stays untyped (`type_code` empty) for a person to confirm;
+both directions of a pair collapse to one canonical edge; notes and activities become interactions with `source = import` and the
+source's id in `external_ref`. Rows that exist before this migration, and anything written without setting a source, read as `manual`: an importer must write `source = 'import'` and, for interactions, an `external_ref`. Reports give **counts only** (how many edges typed, left untyped, collapsed), never contents.
+
+## Privacy
+
+- Relationships, aliases, commitments and the timeline are data about **other people**. They stay in the person's own scope, are
+  exported with it, and are never shown to a work space or to an agent that is not allowed the person's contacts.
+- A timeline entry holds a **summary and a pointer**, not a copy of a message, a mail or a photo. Photos are never copied; a link is
+  an id in the photo service.
+- **Call recording.** Nothing is recorded by default. A transcript exists only if the person decides to record, and the person is
+  responsible for the consent of the other party where the law asks for it: the field `recording_consent` records that they declared it,
+  not that anybody checked. A call note typed after a call needs none.
+- **Proactivity is a proposal.** Quiet hours, a ceiling per day, and every draft needs the person's approval; nothing leaves from an
+  account by itself.
+- Agents may propose a commitment or an invitation; a person approves.
+- Logs carry route templates, codes and counts, never a name, a nickname, a relation or a text.
+
+## Tests and fixtures (phase C0)
+
+`shared/pim-golden/relations/`: the types and their inverses (kept equal to the migration seed by a test), a reciprocal import
+collapsing to one edge each (and the refusals), a tree with the cases that must ask (two grandmothers, a grandfather, an edge with no
+gendered word), kinship relative to the caller, aliases seen by one person only, follow-ups, and an event with linked people. Round
+trip of the whole model through the export and a rebuild, a linked event indexed, listed, counted in the heatmap and kept through the
+mirror, a card's `RELATED` line not read back, and the no-mass-invite coverage for the link property (`tests/sched_safety.rs`).
+
+## Web client (contacts tab)
+
+The contacts tab of the dashboard (`js/tabs/crm.js`, panels in `js/people/`) shows the PIM side when `/v1/pim` answers (`PIM_API=on`): on a person's page the relations
+(family and others, the proposals to confirm, what is between other people, suggestions that are only written when asked), the timeline, the open commitments (a proposal
+counts only after a person confirms it), the photo references and the coming dates; in the list the filters (company, open commitments, things to confirm, recent) and the
+possible duplicates. A part the server has not switched on, or a person the store does not hold, simply does not appear. People and card still come from `/v1/crm/...`.
+
+Gaps in the API that the screens already allow for: **merging two cards** has no route (the dialog explains it and is disabled outside the demo) and `/v1/calendar` events carry no attendee or linked-person field yet.
+A demo with invented people runs on localhost with `?people-demo=1`.

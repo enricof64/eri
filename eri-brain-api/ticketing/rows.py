@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 
-from .common import BOARD, GOALS, TRASH, _iso
+from .common import BOARD, GOALS, QUARANTINE, TRASH, _iso
 
 
 # ── Storage ──────────────────────────────────────────────────────────────────
@@ -32,6 +32,7 @@ def _select() -> str:
            ", p.space_id, p.key, p.slug" + (", t.deleted_at, t.deleted_by" if TRASH["on"] else "") +
            ("" if not GOALS["on"] else ", t.goal_id") +
            ("" if not BOARD["on"] else ", t.rank, t.agent_prompt") +
+           ("" if not QUARANTINE["on"] else ", t.quarantine") +
            " FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id ")
     return sel
 
@@ -57,13 +58,21 @@ def _ticket(r) -> Dict[str, Any]:
         d.pop("goal_id", None)
     if BOARD["on"]:
         d["rank"], d["agent_prompt"] = r[idx], r[idx + 1]
+        idx += 2
+    if QUARANTINE["on"]:
+        d["quarantine"] = r[idx] if idx < len(r) else None
     return d
 
 
 _COMMENT_COLS = "id, ticket_id, author, author_external, body, origin, trust, created_at, edited_at"
 
 
+def _comment_cols() -> str:
+    """The comment columns; with the quarantine on, also its state."""
+    return _COMMENT_COLS + (", quarantine" if QUARANTINE["on"] else "")
+
+
 def _comment(r) -> Dict[str, Any]:
-    d = dict(zip([c.strip() for c in _COMMENT_COLS.split(",")], r))
+    d = dict(zip([c.strip() for c in _comment_cols().split(",")], r))
     d["created_at"], d["edited_at"] = _iso(d["created_at"]), _iso(d["edited_at"])
     return d

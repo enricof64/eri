@@ -45,6 +45,13 @@ installed and paired, another ERI app (Chat, Note...) can take its profile inste
 **Use the ERI Brain profile**. Only apps signed with the same key can ask, and ERI Brain shows a dialog naming the
 app each time before it shares the server and the token.
 
+**Signing out.** A token the app got by itself (QR pairing, a pasted token, provider sign-in) is revoked on the server
+when you sign out. A profile taken from ERI Brain is ERI Brain's own token, shared with the other apps, so signing out
+of the app only **forgets it on this phone** (and deletes that app's local data and its push registration). To revoke
+it, sign out of ERI Brain. Limit: an app installed before this rule cannot tell how an older profile was obtained, so
+the first sign-out of a profile that was taken from ERI Brain by an earlier build still revokes the token; take the
+profile again once, or sign out of ERI Brain afterwards.
+
 The code is valid for 5 minutes and works only once. The device token lasts up to 365 days. The apps can also
 sign in with a provider, if the server has one: see [OIDC](oidc.md).
 

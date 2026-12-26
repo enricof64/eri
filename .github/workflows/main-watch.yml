@@ -1,0 +1,40 @@
+# Loud failure for the heavy workflows that run on main (Publish: tests and images; Android apps).
+# Their red used to be visible only to whoever opened the Actions tab. When one of them ends red
+# on main, this opens or updates the `main-red` issue and pushes the optional notification
+# (same script as main-guard.yml). It checks out and runs the script from the default branch only.
+name: Main watch
+
+on:
+  workflow_run:
+    workflows: ["Publish", "📱 Android apps (main)"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-watch-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  tell:
+    name: Tell the owner
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_GUARD_NOTIFY_URL: ${{ secrets.MAIN_GUARD_NOTIFY_URL }}
+          GITHUB_SHA: ${{ github.event.workflow_run.head_sha }}
+          NAME: ${{ github.event.workflow_run.name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: .github/scripts/main-red-notify.sh red "workflow '$NAME' failed on main" "$RUN_URL"

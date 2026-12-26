@@ -1,0 +1,35 @@
+{
+  "dest": "/srv/eri-export",
+  "keep": 4,
+  "modules": {
+    "files-alice": {
+      "kind": "python", "path": "/opt/eri-export/files.py", "opaque": ["spaces"], "scope": {"owner": "alice"},
+      "options": {"volume": "/srv/eri-files", "person": "alice", "spaces": ["alice", "family"]},
+      "restore": ["python3", "-I", "/opt/eri-export/files.py", "restore", "--target", "/srv/restore/spaces"]
+    },
+    "contacts-calendar-alice": {
+      "kind": "python", "path": "/opt/eri-export/pim.py",
+      "options": {"mirror_dir": "/srv/eri-pim/export", "owner": "alice"},
+      "restore": ["python3", "-I", "/opt/eri-export/pim.py", "restore", "--pim-bin", "/usr/local/bin/eri-pim"]
+    },
+    "finance-alice": {
+      "kind": "python", "path": "/opt/eri-export/finance.py", "scope": {"owner": "alice"},
+      "options": {"url": "http://finance.internal.test:8000/app/view/v1/native/portfolio/export", "person": "alice",
+                  "headers_file": "/etc/eri-export/finance-headers.json",
+                  "age_recipients_file": "/etc/eri-export/recipients.txt"},
+      "restore": ["python3", "-I", "/opt/eri-export/finance.py", "restore", "--importer", "/opt/eri-export/import-portfolio.sh"]
+    },
+    "mail-alice": {
+      "kind": "python", "path": "/opt/eri-export/mail.py", "opaque": ["mailboxes"], "scope": {"owner": "alice"},
+      "options": {"base_url": "http://brain-assist:8790", "token_file": "/etc/eri-export/alice.token", "person": "alice",
+                  "format": "mbox", "dry_run": false},
+      "restore": ["python3", "-I", "/opt/eri-export/mail.py", "restore", "--base-url", "http://brain-assist:8790",
+                  "--token-file", "/etc/eri-export/alice.token"]
+    },
+    "brain-alice": {
+      "kind": "python", "path": "/opt/eri-export/brain.py",
+      "options": {"base_url": "http://eri-brain-api:8000", "token_file": "/etc/eri-export/brain-admin.token",
+                  "kind": "user", "id": "alice"}
+    }
+  }
+}

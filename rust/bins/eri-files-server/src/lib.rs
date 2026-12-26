@@ -7,17 +7,25 @@
 //! "one binary per trust level").
 
 pub mod api;
+pub mod ask;
 pub mod auth;
 pub mod browse;
 pub mod config;
 pub mod corpus;
 pub mod dav;
 pub mod golden;
+pub mod identity_import;
+pub mod lockcap;
 pub mod media;
+pub mod notify;
 pub mod preview;
 pub mod runner;
 pub mod scope;
+pub mod session;
 pub mod share;
+pub mod sharelinks;
+pub mod sharesettings;
+pub mod uploads;
 
 use auth::{Auth, Cred, Principal};
 use axum::body::Body;
@@ -39,6 +47,8 @@ pub struct App {
     pub store: Arc<Store>,
     pub auth: Arc<Auth>,
     pub cfg: Config,
+    /// Public-link settings stored by the administrator, over the environment values in `cfg` (`sharesettings.rs`).
+    pub share_settings: sharesettings::ShareSettings,
     pub bridge: Bridge,
     pub dav_native: DavHandler<Ctx>,
     pub dav_compat: DavHandler<Ctx>,
@@ -47,6 +57,7 @@ pub struct App {
     /// Searches and folder pages that run at once (each is a short read; the bound is for a flood).
     pub queries: tokio::sync::Semaphore,
     pub media: Arc<media::Media>,
+    pub uploads: Arc<uploads::UploadGate>,
 }
 
 impl App {
@@ -66,7 +77,17 @@ impl App {
                 cfg.identity_header.clone(),
                 cfg.identity_shared_scopes.clone(),
             )
-            .with_identity_map(map),
+            .with_identity_map(map)
+            .with_session(
+                session::SessionVerifier::new(
+                    cfg.session_jwks_url.clone(),
+                    cfg.session_audience.clone(),
+                    cfg.session_max_ttl,
+                )
+                .min_gap(std::time::Duration::from_secs(cfg.session_jwks_min_gap))
+                .persist_denylist_in(&store),
+                cfg.accept_eri_tokens,
+            ),
         );
         let bridge = Bridge {
             store: store.clone(),
@@ -78,11 +99,16 @@ impl App {
                 .filesystem(
                     Box::new(bridge.clone()) as Box<dyn dav_server::fs::GuardedFileSystem<Ctx>>
                 )
-                .locksystem(MemLs::new())
+                .locksystem(lockcap::CappedLs::new(MemLs::new()))
                 .strip_prefix(prefix)
                 .build_handler()
         };
         store.set_folder_sharing(cfg.folder_sharing);
+        let share_settings = sharesettings::ShareSettings::load(
+            store
+                .meta_dir(&cfg.share_volume)
+                .map(|d| d.join("share-settings.json")),
+        );
         let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
         App {
             dav_native: mk("/dav"),
@@ -90,11 +116,13 @@ impl App {
             store,
             auth,
             cfg,
+            share_settings,
             bridge,
             started: Instant::now(),
             shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             queries: tokio::sync::Semaphore::new(16),
             media: Arc::new(media::Media::new(cfg_thumb_workers, cfg_thumb_cache)),
+            uploads: Arc::default(),
         }
     }
 }
@@ -106,13 +134,50 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .route("/metrics", get(api::metrics))
         .merge(api::routes())
         .merge(browse::routes())
+        .merge(ask::routes())
         .merge(share::routes())
+        .merge(sharelinks::routes())
         .fallback(dav_entry)
         .layer(axum::middleware::from_fn_with_state(
             (app.clone(), trusted_identity),
             authenticate,
         ))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), limits))
         .with_state(app)
+}
+
+/// Request limits that need no body: a request that carries no upload is cut after `request_timeout_secs` (503), and the body of
+/// every request that has one is aborted after `body_idle_secs` without a byte. Downloads are not cut: the handler answers
+/// at once and the body streams after it. The time to send the request HEADERS is the reverse proxy's to bound.
+async fn limits(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    use axum::http::Method;
+    use futures_util::StreamExt;
+    let idle = std::time::Duration::from_secs(app.cfg.body_idle_secs);
+    let total = std::time::Duration::from_secs(app.cfg.request_timeout_secs);
+    let upload = matches!(*req.method(), Method::PUT | Method::PATCH | Method::POST);
+    let (parts, body) = req.into_parts();
+    let stream = futures_util::stream::unfold(body.into_data_stream(), move |mut s| async move {
+        match tokio::time::timeout(idle, s.next()).await {
+            Ok(Some(Ok(b))) => Some((Ok(b), s)),
+            Ok(Some(Err(e))) => Some((Err(std::io::Error::other(e)), s)),
+            Ok(None) => None,
+            Err(_) => Some((
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "request body idle",
+                )),
+                s,
+            )),
+        }
+    });
+    let req = Request::from_parts(parts, Body::from_stream(stream));
+    if upload {
+        return next.run(req).await;
+    }
+    match tokio::time::timeout(total, next.run(req)).await {
+        Ok(r) => r,
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "request took too long").into_response(),
+    }
 }
 
 fn unauthorized(basic: bool) -> Response {
@@ -180,8 +245,63 @@ async fn authenticate(
         let a = app.auth.clone();
         tokio::task::spawn_blocking(move || a.touch_device(&t));
     }
+    if let Some(f) = &p.filer
+        && let Err(why) = delegated_route_ok(req.method(), req.uri().path(), f)
+    {
+        eri_obs::tracing::debug!(event = "delegated_refused", why);
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({"error": {"code": "forbidden", "message": "this delegated session may not do that"}})),
+        )
+            .into_response();
+    }
     req.extensions_mut().insert(Arc::new(p));
     next.run(req).await
+}
+
+/// The routes a delegated filing session may call at all, and the space it addresses (SPEC §999.7). Everything else is refused here,
+/// before a handler runs: WebDAV, members, devices, invitations, share links, search across spaces, `docs` writes, versions, scan.
+/// The handlers then check the operation itself (`ops`, uploads, trash).
+pub fn delegated_route_ok(
+    method: &axum::http::Method,
+    path: &str,
+    f: &auth::Filer,
+) -> Result<(), &'static str> {
+    use axum::http::Method;
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let (Some(&"v1"), Some(&"files")) = (seg.first(), seg.get(1)) else {
+        return Err("not_files_api");
+    };
+    if seg.len() == 3 && seg[2] == "spaces" {
+        return if method == Method::GET {
+            Ok(())
+        } else {
+            Err("method")
+        };
+    }
+    let Some(space) = seg.get(2) else {
+        return Err("no_space");
+    };
+    if !f.in_space(space) {
+        return Err("space");
+    }
+    let tail = &seg[3..];
+    let read = method == Method::GET || method == Method::HEAD;
+    let need = |op: &str| if f.may(op) { Ok(()) } else { Err("op") };
+    match (read, tail) {
+        (true, ["tree" | "changes" | "docs" | "content" | "trash" | "search"]) => need("read"),
+        (true, ["uploads", _]) => need("put_create_only"),
+        (
+            true,
+            ["items", _] | ["items", _, "content" | "thumb" | "preview"] | ["docs", _] | ["ops", _],
+        ) => need("read"),
+        (false, ["ops"]) if method == Method::POST => Ok(()), // each operation is judged by the handler
+        (false, ["content"]) if method == Method::PUT => need("put_create_only"),
+        (false, ["uploads"]) if method == Method::POST => need("put_create_only"),
+        (false, ["uploads", _, ..]) => need("put_create_only"),
+        (false, ["trash", _, "restore"]) if method == Method::POST => need("trash_own"),
+        _ => Err("route"),
+    }
 }
 
 /// Everything that is not the JSON API is WebDAV.

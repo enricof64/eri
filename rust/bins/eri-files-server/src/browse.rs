@@ -238,6 +238,7 @@ async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
 
 pub(crate) struct Located {
     pub(crate) meta: Meta,
+    pub(crate) root: std::path::PathBuf,
     pub(crate) path: std::path::PathBuf,
     pub(crate) meta_dir: std::path::PathBuf,
 }
@@ -264,6 +265,7 @@ async fn locate(app: &Arc<App>, pr: &Principal, space: &str, uid: &str) -> Resul
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such volume"))?;
         Ok(Located {
             meta: m,
+            root: sp.root.clone(),
             path,
             meta_dir,
         })
@@ -313,6 +315,7 @@ async fn jpeg_of(app: &Arc<App>, l: &Located, edge: u32) -> Result<Vec<u8>, ApiE
     tokio::time::timeout(
         Duration::from_secs(20),
         app.media.jpeg(
+            l.root.clone(),
             l.path.clone(),
             l.meta_dir.clone(),
             l.meta.hash.clone(),
@@ -409,11 +412,12 @@ async fn preview(
                 .await
                 .map_err(|_| busy())?
                 .map_err(|_| busy())?;
-            let path = l.path.clone();
+            let (root, path) = (l.root.clone(), l.path.clone());
             let read = tokio::time::timeout(
                 Duration::from_secs(5),
                 blocking(move || {
-                    media::read_text(&path)
+                    eri_files_core::fsops::open_under(&root, &path)
+                        .and_then(media::read_text)
                         .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))
                 }),
             )

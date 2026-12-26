@@ -6,6 +6,8 @@ on the person's own machine (Mac, the server over ssh, Termux). Architecture and
 
 ### 93.1 Layout
 
+> Since 2026-12-26 the directory `eri-pi/` is `apps/eri-cli/` (npm package names unchanged); the paths below are the historical ones.
+
 | Path | npm | What |
 |---|---|---|
 | `eri-pi/core` | `@enricof64/eri-pi` | The shared ERI layer, a Pi package/extension: QuERI header, `eri` provider (M0). Loaded by the CLI in-process; by the runner with `pi -e` from M1 (with `gate.ts` and the mode prompts moved here). |

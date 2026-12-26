@@ -45,6 +45,7 @@ APPS = {  # glyph in the file name -> (kit folder, Gradle module)
     "chat": ("eri-chat", "app-chat"),
     "note": ("eri-note", "app-notes"),
     "task": ("eri-task", "app-tasks"),
+    "messaggi": ("eri-messaggi", "app-messaggi"),  # ERI Messaggi: outlined message bubble on the orb
 }
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 TILE = 1024
@@ -285,13 +286,15 @@ def monochrome(items):
     what is already there (the glyph on the orb) or a shape painted with the tile colour
     is cut out, so the glyph reads as a hole in the themed icon."""
     mono = Polygon()
+    holes = Polygon()  # what earlier glyph elements already cut out: a later solid shape that overlaps them is still "on top"
     for it in items:
         if it["layer"] != "fg" or it["filtered"]:  # drop shadows are not part of the silhouette
             continue
         g = shape(it)
         paint = it["fill"] if it["fill"] != "none" else it["stroke"]
-        if paint == "url(#bg)" or (not paint.startswith("url(") and not mono.is_empty and g.within(mono)):
+        if paint == "url(#bg)" or (not paint.startswith("url(") and not mono.is_empty and g.within(mono.union(holes))):
             mono = mono.difference(g)
+            holes = holes.union(g)
         else:
             mono = mono.union(g)
     mono = mono.simplify(0.25)
@@ -430,12 +433,13 @@ ADAPTIVE = ('<?xml version="1.0" encoding="utf-8"?>\n' + HEADER +
             '</adaptive-icon>\n')
 
 
-def build_app(repo, option, variant, glyph, fmt_mode):
+def build_app(repo, option, variant, glyph, fmt_mode, res=None):
+    """`res` overrides the module's src/main/res (used by build_files_finance_icons.py to stage layers under design/icons)."""
     kit, module = APPS[glyph]
     name = f"{option}-{glyph}-{variant}.svg"
     src = f"{repo}/design/icons/options/svg/{name}"
     root, grads, items = load(src)
-    res = f"{repo}/apps/brain-android/{module}/src/main/res"
+    res = res or f"{repo}/apps/brain-android/{module}/src/main/res"
     bg_items = [it for it in items if it["layer"] == "bg"]
     fg_items = [it for it in items if it["layer"] == "fg"]
     bg_xml = vector(name, "".join(vd_path(it, grads, full_canvas=(it["tag"] == "rect")) for it in bg_items))
@@ -525,7 +529,7 @@ def previews(icons, out, label):
     # home-screen-sized row on a wallpaper-ish background, the way you'd actually see them
     W = 96
     for bgname, bgc in (("dark", (0x1B, 0x1D, 0x22)), ("light", (0xEC, 0xEA, 0xE6))):
-        row = Image.new("RGB", (G + 4 * (W + G), 2 * (W + G) + G), bgc)
+        row = Image.new("RGB", (G + len(icons) * (W + G), 2 * (W + G) + G), bgc)
         for i, ic in enumerate(icons):
             comp = ic["bg"].copy()
             comp.alpha_composite(ic["fg"])
@@ -544,19 +548,23 @@ def contact_sheet(repo, out):
     # The SVGs are the source; only the active option keeps PNGs in the repo, the others are rendered here.
     opts = sorted({os.path.basename(f).rsplit("-", 2)[0] for f in glob.glob(f"{repo}/design/icons/options/svg/*.svg")})
     S, G = 160, 20
-    sheet = Image.new("RGB", (G + 8 * (S + G), G + len(opts) * (S + G)), (0x80, 0x80, 0x80))
+    sheet = Image.new("RGB", (G + 2 * len(APPS) * (S + G), G + len(opts) * (S + G)), (0x80, 0x80, 0x80))
     for r, opt in enumerate(opts):
         c = 0
         for variant in ("dark", "light"):
             for glyph in APPS:
                 png = f"{repo}/design/icons/options/png/{opt}-{glyph}-{variant}.png"
+                svg = f"{repo}/design/icons/options/svg/{opt}-{glyph}-{variant}.svg"
+                if not os.path.exists(png) and not os.path.exists(svg):
+                    continue  # not every app has every option/variant (ERI Messaggi only has B-orb dark)
                 if os.path.exists(png):
                     im = Image.open(png).convert("RGBA")
                 else:
-                    im = render(open(f"{repo}/design/icons/options/svg/{opt}-{glyph}-{variant}.svg", encoding="utf-8").read(), 1024)
+                    im = render(open(svg, encoding="utf-8").read(), 1024)
                 t = rounded(im, S)
                 sheet.paste(t, (G + c * (S + G), G + r * (S + G)), t)
                 c += 1
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     sheet.save(out)
 
 
@@ -571,6 +579,9 @@ def main():
     args = ap.parse_args()
     icons = []
     for glyph in APPS:
+        if not os.path.exists(f"{args.repo}/design/icons/options/svg/{args.option}-{glyph}-{args.variant}.svg"):
+            print(f"{glyph}: no {args.option}-{args.variant} artwork, left as is")
+            continue
         ic = build_app(args.repo, args.option, args.variant, glyph, args.format)
         print(f"{ic['name']}: foreground {'vector' if ic['vector'] else 'png'}")
         icons.append(ic)

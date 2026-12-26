@@ -1,0 +1,42 @@
+# ERI Search, default configuration (docs/operate/eri-search.md). Replace the whole file with ERI_SEARCH_CONFIG=/path in .env.
+# The settings page (admin API) saves its changes next to the database and merges them over this file at the next start.
+# Secrets are NOT here: BRAVE_API_KEY, TAVILY_API_KEY and EXA_API_KEY come from the environment, by name.
+
+[server]
+listen = "0.0.0.0:8811"       # inside the container; the compose file publishes nothing
+data_dir = "/data"
+kill_switch_file = "/data/KILL"
+
+[routing]
+policy = "api_first"          # the hosted APIs in order, the self-hosted metasearch last
+
+# Every caller needs a client token (admin API: POST /v1/admin/tokens). To admit the compose network without one, add its
+# subnet here, for example allow_cidrs = ["172.16.0.0/12"].
+[clients]
+allow_cidrs = []
+
+# The caps below are placeholders: take the real free-tier figures from each provider's own dashboard. A hosted provider with
+# no cap is never asked.
+[providers.brave]
+daily_cap = 30
+monthly_cap = 900
+
+[providers.tavily]
+daily_cap = 30
+monthly_cap = 900
+
+[providers.exa]
+daily_cap = 30
+monthly_cap = 300
+
+# The self-hosted metasearch (compose profile `search`). Remove this table if you do not run it.
+[providers.searxng]
+base_url = "http://searxng:8080"
+rate_per_sec = 2.0
+burst = 4
+
+# The offline library, for encyclopedic queries (kiwix-serve). Add it to your own file:
+# [providers.kiwix]
+# base_url = "http://kiwix:8080"
+# public_url = "https://library.example.org"
+# content = "wikipedia_en_all_maxi_2026-02"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_new_mail">New mail</string>
+    <string name="channel_new_mail_desc">A short alert with the number of new mails. The sender and the subject are never shown.</string>
+    <string name="notif_new_mail_title">New mail</string>
+    <string name="notif_new_mail_generic">You have new mail.</string>
+    <plurals name="notif_new_mail_count">
+        <item quantity="one">%d new mail</item>
+        <item quantity="other">%d new mails</item>
+    </plurals>
+</resources>

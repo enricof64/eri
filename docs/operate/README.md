@@ -17,14 +17,26 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-profiles.md](mail-profiles.md) | Several assistant addresses, each with a profile: prompt, read-only tools, reply mode, trusted/blocked lists, triage actions, project scope. |
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
+| [mail-secretary-switch-on.md](mail-secretary-switch-on.md) | Checklist to hand an assistant mailbox to the stranger-facing secretary: server header check, aliases, per-call dry run, ceilings, baseline, 14-day watch, rollback. |
+| [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
+| [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
+| [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
+| [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
+| [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
+| [eri-share.md](eri-share.md) | ERI Share in one page: the parts, the settings you decide, abuse and holds, checks, rollback. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |
+| [demo-server.md](demo-server.md) | The demo server for store review: an isolated stack with invented data, one door, no egress, the review account, the nightly reset, a generic VPS runbook. |
+| [share-gateway.md](share-gateway.md) | ERI Share: the public gateway for links to files, with a password and an expiry: compose, edge block, isolation, first test. |
+| [share-abuse.md](share-abuse.md) | ERI Share: what stands behind the abuse address (fixed reply, owner copy, notify-only agent). |
 | [booking.md](booking.md) | The public booking link: what a person sets up, reaching the page behind Caddy or a Cloudflare tunnel (base URL, trusted client-address header, dedicated host), anti-bot, visitor mail and its caps, retention, rollback. |
 | [mail-client.md](mail-client.md) | ERI Mail, the mail client in ERI Brain (design stub, SPEC §941): per-mailbox `live`/`index`/`full` storage, where the store lives, the key file, what is never allowed. |
+| [mail-web-client.md](mail-web-client.md) | The new ERI Mail web client: embedded in the Brain's Posta section or on its own tailnet-only host (Caddy and nginx blocks with an example host), what it keeps in the URL and the browser, remote content and links, the demo mode, rollback. |
 | [google-gmail.md](google-gmail.md) | Letting ERI read a person's Gmail (read only) through «Connect Google»: the Google Cloud steps, the 7-day Testing trap, restricted scope and the 100-user limit, rollback. |
+| [microsoft-mail.md](microsoft-mail.md) | ERI Mail on Outlook.com and Microsoft 365: OAuth only (no passwords), browser and device code sign-in, scopes, sealed tokens, what disconnect can and cannot revoke, the variables. |
 | [google-drive.md](google-drive.md) | Letting ERI read a person's Google Drive folders (read only) through «Connect Google»: the Google Cloud steps (Drive API, `drive.readonly`), restricted-scope notes, what the person does. |
 | [apns-setup.md](apns-setup.md) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. |
 | [notifications.md](notifications.md) | Which app shows which notification, what the lock screen shows, the three switches and how to roll each back, what to check on a phone. |
-| [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. |
+| [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `scripts/graphify/`): the one local configuration file, what to put in it, how the drift check works. |
 | [publish-eri-cli.md](publish-eri-cli.md) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. |
 | [voices.md](voices.md) | How ERI speaks, giving it a voice of your own (reference audio, cloning profiles), and building and shipping the voice-cue pack («Good morning.», «One moment.») to the phones in any language; what the design cannot do yet. |
 | [image-generation.md](image-generation.md) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. |
@@ -38,7 +50,8 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [browser-crawler-cdp.md](browser-crawler-cdp.md) | The optional, off-by-default Chromium for an external crawler that speaks CDP: isolated from ERI's browser, egress through `browser-egress`, token, networks, limits, rollback. |
 | [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
 | [privacy.md](privacy.md) | Where your private data goes. |
-| [finance-native.md](finance-native.md) | ERI Finance in native mode, with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |
+| [finance-native.md](finance-native.md) | ERI Finance in native mode (and the service's [log policy](finance-native.md#logs-no-query-string-no-body): no query string in any access line), with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [books](finance-books.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |
+| [finance-app-login.md](finance-app-login.md) | Signing in from the ERI Finance phone app: the one redirect address to add at the identity provider, deploy order, check, failures, rollback. |
 | [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
 | [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |
 | [web-messages.md](web-messages.md) | Web Messages (Matrix): host steps. |

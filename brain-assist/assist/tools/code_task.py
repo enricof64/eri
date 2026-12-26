@@ -267,7 +267,7 @@ async def _not_started(row: Dict[str, Any], status: str, error: str = "") -> boo
     from ..code import service as csvc
     from ..code.texts import t as tt
     name = (_meta(row).get("project") or {}).get("name") or ""
-    text = tt("ct_not_started", assistant=csvc.assistant(), project=name, why=_why(status, error))
+    text = tt("ct_not_started", assistant=csvc.assistant(row.get("owner")), project=name, why=_why(status, error))
     return await _finish(row, "failed", text, error=status if status in ("denied", "expired", "cancelled")
                          else (error or "failed")[:200])
 
@@ -343,7 +343,7 @@ async def _handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
         res = await approvals.create_custom(
             p, {**(ctx.channel or {}), **approvals.origin(ctx)}, getattr(ctx.session, "id", None), KIND,
             "start", c["name"], tt("ct_label", project=c["name"]), {"task_id": row["id"]},
-            tt("ct_approval_title", assistant=csvc.assistant(), project=c["name"]),
+            tt("ct_approval_title", assistant=csvc.assistant(p.user_id), project=c["name"]),
             tt("ct_approval_body", task=short, mode=mode_name, mins=mins), "eri-code",
             params={"progetto": c["name"], "compito": short, "modalità": mode_name})
     except Exception as e:  # noqa: BLE001 - the row must not stay waiting
@@ -421,12 +421,12 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
     except ApiError as e:
         log.warning("code_task %s: session not started (%s)", tid, e.code)
         await _not_started(row, "failed", e.message)
-        return False, tt("ct_not_started", assistant=csvc.assistant(), project=c.get("name") or "",
+        return False, tt("ct_not_started", assistant=csvc.assistant(ar.get("owner")), project=c.get("name") or "",
                          why=_why("failed", e.message)), e.message
     sid = str(out.get("id") or "")
     bgtasks.update_followed(tid, expect="waiting", status="running", started=time.time(), ref=sid,
                             meta={**meta, "session_id": sid})
-    title = tt("ct_started", assistant=csvc.assistant(), project=c.get("name") or "")
+    title = tt("ct_started", assistant=csvc.assistant(ar.get("owner")), project=c.get("name") or "")
     await _note(bgtasks.get(tid) or row, title)
     return True, title, str(out.get("title") or "")
 
@@ -480,7 +480,7 @@ async def on_run_done(r: Dict[str, Any], ev: Dict[str, Any], check: Optional[Dic
         meta = _meta(row)
         name = (meta.get("project") or {}).get("name") or ""
         pr = str(ev.get("pr_url") or r.get("pr_url") or meta.get("pr_url") or "") or None
-        text = tt("ct_report", assistant=csvc.assistant(), project=name) + "\n\n" + eri_work._summary(ev, pr)
+        text = tt("ct_report", assistant=csvc.assistant(r.get("owner")), project=name) + "\n\n" + eri_work._summary(ev, pr)
         status = "done" if str(ev.get("status") or "") == "ok" else "failed"
         extra = {"pr_url": pr} if pr else {}
         if not bgtasks.update_followed(row["id"], expect="running", status=status, finished=time.time(),
@@ -522,7 +522,7 @@ async def on_approval(r: Dict[str, Any], reason: str, args: str) -> None:
         from ..code import service as csvc
         from ..code.texts import t as tt
         what = " ".join(f"{reason}: {(args.splitlines() or [''])[0]}".split()).rstrip(": ")[:200]
-        await _note(row, tt("ct_needs_approval", assistant=csvc.assistant(),
+        await _note(row, tt("ct_needs_approval", assistant=csvc.assistant(r.get("owner")),
                             project=(meta.get("project") or {}).get("name") or "", what=what))
     except Exception as e:  # noqa: BLE001
         log.warning("code_task: approval note of %s failed (%s)", r.get("id"), type(e).__name__)
@@ -543,7 +543,7 @@ async def on_pr(r: Dict[str, Any], url: str) -> None:
         bgtasks.update_followed(row["id"], meta={**meta, "pr_url": url})
         from ..code import service as csvc
         from ..code.texts import t as tt
-        await _note(bgtasks.get(row["id"]) or row, tt("ct_pr", assistant=csvc.assistant(),
+        await _note(bgtasks.get(row["id"]) or row, tt("ct_pr", assistant=csvc.assistant(r.get("owner")),
                                                      project=(meta.get("project") or {}).get("name") or "",
                                                      url=url))
     except Exception as e:  # noqa: BLE001

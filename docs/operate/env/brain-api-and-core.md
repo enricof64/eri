@@ -70,16 +70,53 @@ know must be checked in the database; these limits stop a flood of invalid token
 These are security limits. Lowering them can lock out a legitimate client behind a shared address; raising them weakens
 the flood protection described in [`hardening.md`](../hardening.md).
 
+## Token lifetime (MCP tokens, `sbmcp_`)
+
+How long a token lives, when it dies unused, who is told when it first connects, and when a wide token asks for a fresh
+authentication. Design: [`docs/dev/mcp-token-model.md`](../../dev/mcp-token-model.md). All of them are read by `eri-brain-api`;
+the two idle switches are also read by every service that looks a token up (`eri-rag-api`, the REST front door).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_TOKEN_DEFAULT_DAYS` | `90` | Lifetime of a token whose creation request names no `expires_days`. `0` = never. A request may still ask for another value (`0` = never, at most 36500). |
+| `ERI_TOKEN_IDLE_DAYS` | `90` | Idle timeout given to a NEW token: it stops working when it has not been used for that many days (a token never used counts from its creation). `0` = new tokens get none. A request may set its own `idle_days`. Tokens that existed before migration 0037, and the stack's own `internal-services*` tokens, have none and never idle. |
+| `TOKEN_POLICY_STRICT` | off | `1` turns on the stricter token lifecycle, for every service that looks a token up. Tokens with no idle timeout (those that predate migration 0037) idle out after `ERI_TOKEN_IDLE_DAYS` like new ones; a token of scope `all` needs an owner and stops working while that owner is deactivated (the row is kept); a non-administrator cannot mint a token that never expires or has no idle timeout. The stack's own `internal-services*` tokens are exempt. Run the dry run first: `scripts/token-policy-report.py` (or `GET /v1/mcp-tokens/policy-report`, administrator only) lists, by name and last use, what it would refuse. `ERI_TOKEN_IDLE_CHECK=0` switches the idle part off again. |
+| `ERI_TOKEN_IDLE_CHECK` | `1` | **Break-glass.** `0` makes every service ignore idle timeouts at lookup, so a token that idled out works again (the rows are untouched; set it back to `1` once you have re-issued or reset them). Does not affect `expires_at`. |
+| `ERI_TOKEN_FIRST_USE_NOTIFY` | `all` | One push to the token's owner the first time it is used ("token X connected", never its content). `agents` skips the phone apps' own `app-*` tokens; `off` sends nothing. Never sent for `internal-*` or system-created tokens. |
+| `ERI_TOKEN_REAUTH` | `log` | Minting a token wider than a person's default (today: scope `all`) needs a fresh, person-only authentication. `log` only writes a warning when it is missing, `enforce` answers 403 `token.reauth_required`, `off` does not check. Move to `enforce` once your identity proxy forwards the authentication time (below). |
+| `ERI_TOKEN_REAUTH_WINDOW_S` | `300` | How recent the authentication must be (30 to 86400 seconds). It is read from the header `X-Forwarded-Auth-Time` (epoch seconds), which the identity proxy must set on an OIDC session; a missing, stale or future value counts as not fresh. The admin secret (`X-Admin-Token`) counts as fresh (break-glass) only while `ERI_REQUIRE_2FA` is `off`. |
+| `ERI_TRUST_AUTH_TIME_HEADER` | off | `1` makes `eri-brain-api` believe `X-Forwarded-Auth-Time` (and with it `X-Forwarded-Amr`) for the re-authentication and second-factor checks. Off by default: a client can send that header itself unless the edge strips it, so it is ignored and those checks count the authentication as unknown. Turn it on only when your identity proxy sets both headers from the verified token **and** removes any value sent by the client. |
+| `BRAIN_ADMIN_TOKEN_ALLOW_PUBLIC` | `0` | The admin secret is refused (403) when the request comes from a public address: the TCP peer or any hop in `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`. Private, loopback, link-local, unique-local and 100.64.0.0/10 sources pass; so does a caller whose address is unknown. `1` lifts the refusal (not recommended on a public host). Each use is logged as one INFO line per minute: path and source class, never the secret. |
+| `ERI_REQUIRE_2FA` | unset | `off`, `admins` or `all`. When set it pins the second-factor policy and wins over the value stored by the administrator (`docs/operate/second-factor.md`). Unset: the stored policy (default `off`). It also decides that the admin secret no longer counts as a fresh strong authentication. |
+| `ERI_2FA_ENFORCE` | unset | `0` forces the second-factor policy off whatever is stored or pinned: the break-glass switch (restart `eri-brain-api` and `brain-assist`). |
+| `ERI_2FA_STEPUP_S` | `300` | How long a verified second-factor code counts as a recent strong authentication (30 to 3600 seconds). |
+| `ERI_2FA_TRUSTED_AMR` | `mfa,otp,hwk,fido,pop,sc` | `amr` values of the identity provider that count as a proven second factor at the app / CLI sign-in (comma separated). A missing claim never counts. |
+| `ERI_2FA_TRUSTED_ACR` | unset | `acr` values that count as a proven second factor at the app / CLI sign-in (comma separated). |
+
+**Rollout without locking anyone out.** The migration adds two nullable columns and gives no existing token an idle timeout;
+`first_used_at` is backfilled so nothing announces itself on the day of the upgrade; re-authentication starts in `log`. If a
+token you need is refused after the upgrade: set `ERI_TOKEN_IDLE_CHECK=0` and restart the services (the owner's own access
+never depends on a token: the admin secret and the OIDC login keep working), then
+`UPDATE mcp_tokens SET idle_days = NULL WHERE name = '<name>';` and set the switch back. Rolling the schema back is
+`packages/brain_core/db/rollback/0037_token_idle.sql`.
+
 ## Connector secrets, Google client and wiki
 
 | Variable | Default | What it does |
 |---|---|---|
 | `CONNECTOR_KEY` | unset: no inline key | Inline form of the connector-encryption keyring: one `kid:base64key` line per key (32 bytes, standard or URL-safe base64; commas or literal `\n` also separate keys). The first key encrypts, every key decrypts. Meant for tests; real installs use `CONNECTOR_KEY_FILE` (a mode 600 file mounted read-only). Without any key, and unless `CONNECTOR_ENCRYPTION=required`, connector secrets stay in clear text. See `docs/deploy/backup-restore.md`. |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | unset | OAuth client secret of your own Google Cloud project, used by the Google connectors in `eri-brain-api`. `GOOGLE_OAUTH_CLIENT_SECRET_FILE` is read first when set, and the compose file only passes the `_FILE` form. See [`google-calendar-mirror.md`](../google-calendar-mirror.md). |
+| `MICROSOFT_MAIL_ENABLED` | unset: off | `1` switches on «Connect Microsoft» for ERI Mail (Outlook.com / Microsoft 365) in `eri-brain-api`. Needs the three variables below and an Azure app registration: see [`microsoft-mail.md`](../microsoft-mail.md). |
+| `MICROSOFT_MAIL_OAUTH_CLIENT_ID` | unset | Application (client) id of your own Azure app registration. No default and none in the repository. |
+| `MICROSOFT_MAIL_OAUTH_CLIENT_SECRET` | unset | Client secret of that app, needed only for the browser sign-in (the code sign-in works with the client id alone). `MICROSOFT_MAIL_OAUTH_CLIENT_SECRET_FILE` is read first when set, and the compose file only passes the `_FILE` form. |
+| `MICROSOFT_MAIL_OAUTH_TENANT` | `common` | Which Microsoft directory signs people in: `common` (personal and work), `consumers` (Outlook.com only), `organizations` (work only) or one tenant id/domain. Device sign-in can need a specific value: see [`microsoft-mail.md`](../microsoft-mail.md). |
 | `WIKI_SCAN_S` | `300` | Seconds between scans of the wiki vault for files edited outside ERI (an editor, a `git pull`). Values below 60 are raised to 60. The scan runs only when the wiki is enabled. |
 | `WIKI_NIGHT_HOUR` | `03` | Hour of day, two digits `00` to `23`, in the container's local time (`TZ`), at which the scan also does a full resync and the optional mirror. The value is compared as text, so write `03`, not `3`. |
 | `WIKI_MIRROR_DIR` | unset: mirror off | Folder (inside the container, on a real filesystem, never a FUSE share) that a wiki is mirrored with, two-way and conservatively. Unset means the mirror is not configured and the mirror route answers 404. Mount the folder into `eri-brain-api` yourself. |
 | `WIKI_MIRROR_APPLY` | `0` | Set to `1` to let the nightly pass actually write to `WIKI_MIRROR_DIR`. With `0` the mirror is a dry run that you trigger on demand. Needs `WIKI_MIRROR_DIR`. |
+| `WIKI_FILES_URL` | unset | Base URL of the ERI Files server that the wiki move tool (`wikilib/move_to_files.py`) copies a wiki into. Unset: the tool refuses to run. |
+| `WIKI_FILES_TOKEN` | unset | The owner's ERI Files session token used by the wiki move tool. A secret: pass it in the environment of the one run, never in a file of the repository. |
+| `WIKI_FILES_SPACE` | `wiki` | Name of the ERI Files space the wiki move tool writes into. |
 
 Never commit `CONNECTOR_KEY` or `GOOGLE_OAUTH_CLIENT_SECRET`: use a `*_FILE` mount or a secret store, keep the key
 outside the database dump, and back it up separately. A lost connector key makes the stored connector secrets unreadable.
@@ -144,11 +181,11 @@ those, keeps working.
 | `AI_AGENT` | set by the program | The `eri` executable sets it to `eri` at start-up so that tools running under the agent can detect that an AI agent is driving them. Internal: do not change. |
 | `PI_CODING_AGENT` | set by the program | The `eri` executable sets it to `true` at start-up, as Pi's own launcher does for the `pi` binary. Internal: do not change. |
 | `ERI_PROJECT_SECRETS` | unset | `1` makes the in-sandbox gate send every tool result through the runner's scrubber, which replaces project secret values with `[REDACTED]`. Set by `code-runner` (to `1`) when the session has project secrets enabled, which is controlled by `CODE_PROJECT_SECRETS`. Internal: do not set it by hand. |
-| `ERI_UPDATE_SIGNING_KEY` | required | Release-time only (`eri-pi/scripts/pack.mjs`): path of the PEM Ed25519 private key that signs `latest.json` for `eri update`. `pack` refuses to build without it, and `eri update` refuses any release not signed by a pinned key ([update-signing.md](../update-signing.md)). Keep the key outside the repository, never commit it. |
+| `ERI_UPDATE_SIGNING_KEY` | required | Release-time only (`apps/eri-cli/scripts/pack.mjs`): path of the PEM Ed25519 private key that signs `latest.json` for `eri update`. `pack` refuses to build without it, and `eri update` refuses any release not signed by a pinned key ([update-signing.md](../update-signing.md)). Keep the key outside the repository, never commit it. |
 
 ## Repository graph tooling
 
-The scripts at the repository root (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`) rebuild the code knowledge
+The scripts in `scripts/graphify/` (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`, `graphify-refresh-queue.sh`) rebuild the code knowledge
 graphs for the coding MCP at night, inside a container, with a budgeted model. They run on the host, not in the compose stack.
 
 | Variable | Default | What it does |
@@ -169,3 +206,19 @@ The nightly budgets are tuned with other `GRAPHIFY_*` variables that `update-gra
 | Variable | Default | What it does |
 |---|---|---|
 | none | | Every variable in this page has a reader in the code. |
+
+## The native contacts and calendar service (eri-pim)
+
+`/v1/crm` and `/v1/calendar` can be served by the native service instead of the external contacts and calendar connectors. Both
+switches are off by default and are read at every call, so setting one back to `external` is the rollback. Design and rollout:
+[`eri-pim.md`](../../dev/eri-pim.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CRM_BACKEND` | `external` | `external` or `pim`: where `/v1/crm/*` reads and writes, and where `/v1/ask` looks up contacts. A request goes to exactly one of them. |
+| `CALENDAR_BACKEND` | `external` | `external` or `pim`: the same for `/v1/calendar/*`, `/v1/today`, the timeline and the calendar layer of `/v1/ask`. |
+| `PIM_API` | `off` | `on` opens `/v1/pim/{people,relations,aliases,interactions,commitments,sched}/...`: a direct pass-through to the service (relations, the heatmap, interactions, commitments), signed like `/v1/crm`. Off, the routes answer 404 `pim.api_off`. The service keeps its own switches (`pim.relations`, `pim.interactions`). |
+| `ERI_PIM_URL` | `http://eri-pim:8800` | Address of the service's internal API (never publish it). Used only when a backend is `pim`. |
+| `ERI_PIM_ACTOR_SECRET` | none | The secret the Brain signs the caller with (at least 32 bytes), the same value as the service's `ERI_PIM_ACTOR_SECRET`. With a backend on `pim` and no secret, calls answer 503. |
+| `PROJECT_STORAGE_REFS` | `0` | `1` lets a project link where its files, notes and wiki live in ERI Files (link kinds `files_ref`, `notes_ref`, `wiki_ref`, SPEC 1001). Off, adding such a link answers 422 `project.storage_refs_off`; existing links and everything else are untouched. |
+| `JOURNAL_AUDIO_MAX_BYTES` | `26214400` (25 MB) | Largest diary audio (decoded) the journal route accepts; judged on the base64 text before decoding. |

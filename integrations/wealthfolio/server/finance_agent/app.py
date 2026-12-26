@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
+from . import accesslog, cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
 from .cashflow import Tx
 from .identity import Caller
 from .native import wfexport
@@ -62,6 +62,8 @@ async def _bind_scopes(request: Request) -> None:
 app = FastAPI(title="ERI Finance", version="1.0.0", dependencies=[Depends(_bind_scopes)],
               description="ERI's financial analyst: net worth and investments (Wealthfolio), cash flows from bank accounts, simulations.",
               docs_url=None, redoc_url=None)
+accesslog.install()                                                 # no query string, no body in any access log line (docs/operate/finance-native.md)
+app.add_middleware(accesslog.AccessLogMiddleware)
 
 
 def _tz() -> ZoneInfo:
@@ -212,20 +214,25 @@ def _conti(who: Caller) -> Tuple[scopes.Scopes, List[scopes.Conto]]:
     return sc, mine
 
 
-async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple[List[Tx], Dict[str, int], Dict]:
+async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay: bool = True, pairs: bool = True, force_pairs: bool = False) -> Tuple[List[Tx], Dict[str, int], Dict]:
     sc, mine = _conti(who)
     conti = {c.id: c for c in mine}
     rows = await _source(request).transactions(list(conti), dal, al)
     from .plan import runtime as plan_runtime
     plan_on = await plan_runtime.is_on(request, who.user, "TRANSFERS")      # SPEC 943: master flag + FINANCE_PLAN_TRANSFERS + the person's switch
     txs, stats = cashflow.normalize(rows, conti, _rules(), sc.nomi_di(who.user), _sec_rx(), pair=not plan_on)
-    if plan_on:
+    if plan_on and overlay:
         from .plan import loaders, transfer_service
         try:
-            txs = await transfer_service.overlay(await loaders.link_store(request), who.user, txs)
+            from .books import allocated_cents
+            txs = await transfer_service.overlay(await loaders.link_store(request), who.user, txs, await allocated_cents(request, who.user))
             stats["trasferimenti_abbinati"] = sum(1 for t in txs if t.categoria == cashflow.TRANSFER_CAT) // 2
         except native_store_error:                      # the overlay store is down: fall back to the greedy pairing, never a broken screen
             txs, stats["trasferimenti_abbinati"] = cashflow.pair_transfers(txs)
+    # CF1b (cashflow 24.1): own-to-own transfers are neither spend nor income. `force_pairs` is for a cash-flow read route that is already gated (CF3 occurrences,
+    # CF4 reserves): it must leave internal transfers out of its totals even when only its own part of the layer is on, not the ROLES one.
+    if overlay and pairs and (force_pairs or await plan_runtime.cashflow_on(request, who.user, "ROLES")):
+        txs = await _own_pairs_overlay(request, who, txs, dal, al, plan_on)
     if await plan_runtime.is_on(request, who.user, "RULES"):          # SPEC 943.6: own category > rules > merchant definition
         from .plan import category_overlay, ops_rules, registry
         try:
@@ -237,11 +244,32 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple
     return txs, stats, conti
 
 
+async def _own_pairs_overlay(request: Request, who: Caller, txs: List[Tx], dal: date, al: date, links_applied: bool) -> List[Tx]:
+    """With the cash-flow layer on: the person's CONFIRMED links reach every number even while the transfers feature is off (the one filter), and the
+    unambiguous own-to-own pairs are retagged the same way. The pairs are proposed on a WIDER raw range (the other leg and any competitor are a few days
+    away, maybe in the next month), so a pair is neutral in every window that shows one of its legs and a candidate set is ambiguous the same way in a
+    month view and in a year view. A store that is down leaves the rows as they are, never a broken screen."""
+    from datetime import timedelta
+    from .plan import cashflow_pairs, loaders, registry, runtime
+    from .plan.cashflow_period import PAIR_MAX_WINDOW
+    from .plan.types import tx_ids
+    try:
+        links, roles = await loaders.link_store(request), await runtime.store(request, "roles", registry.FACTORIES["roles"])
+        if not links_applied:
+            from .plan import filters
+            txs = filters.exclude_transfers(txs, await links.links(who.user, ("auto", "confirmed")), tx_ids(txs))
+        pad = timedelta(days=2 * PAIR_MAX_WINDOW)
+        wide, _s, _c = await _load_txs(request, who, dal - pad, al + pad, overlay=False)
+        return await cashflow_pairs.overlay(links, roles, who.user, txs, await loaders.accounts_of(request, who.user), oggi(), wide=wide)
+    except native_store_error:
+        return txs
+
+
 def _month_start(d: date, back: int = 0) -> date:
-    y, m = d.year, d.month - back
-    while m <= 0:
-        y, m = y - 1, m + 12
-    return date(y, m, 1)
+    y, m0 = divmod(d.year * 12 + d.month - 1 - back, 12)         # divmod wraps the year both ways: December + 1 is January
+    if not 1 <= y <= 9999:
+        raise ValueError("month out of range")
+    return date(y, m0 + 1, 1)
 
 
 def _parse_day(s: str, end: bool = False) -> Optional[date]:
@@ -1704,7 +1732,11 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="YYY
                          conto: str = Query(""), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, conto)
+    from .plan import income_review_read as _ir
+    txs, waiting = await _ir.review_txs(request, who.user, txs)       # large unexplained credits are not income until reviewed (FINANCE_PLAN_CASHFLOW_INCOME)
     ms = cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m"))
     rows, prev = [], None
     for m in ms:
@@ -1725,7 +1757,8 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="YYY
                  f"risparmio {fmt.pct((inc - out) / inc if inc else 0, 0)}.")
     return _text(fmt.lines(head, "", fmt.table(["Mese", "Entrate", "Uscite", "Netto", "Investito", "Risparmio",
                                                 "Δ uscite", "Mov."], rows), "", _note(stats, txs),
-                           "Il mese corrente è parziale." if a >= oggi().replace(day=1) else ""))
+                           "Il mese corrente è parziale." if a >= oggi().replace(day=1) else "",
+                           _ir.note(waiting)))
 
 
 @app.get("/flussi/categorie", operation_id="spese_per_categoria", **P,
@@ -1737,6 +1770,8 @@ async def spese_per_categoria(request: Request, dal: str = Query("", description
     span = (a - d).days + 1
     pd, pa = d - timedelta(days=span), d - timedelta(days=1)
     txs, stats, conti_ = await _load_txs(request, who, pd, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, conto)
     now = cashflow.by_category(t for t in txs if t.date >= d)
     before = cashflow.by_category(t for t in txs if t.date < d)
@@ -1759,6 +1794,8 @@ async def top_esercenti(request: Request, dal: str = Query("", description="empt
                         limite: int = Query(15, ge=1, le=40), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
     top = cashflow.top_merchants(txs, limite, entrate)
     if not top:
@@ -1801,6 +1838,8 @@ async def spese_anomale(request: Request, giorni: int = Query(60, ge=7, le=365),
     t = oggi()
     dal = t - timedelta(days=giorni)
     txs, stats, conti_ = await _load_txs(request, who, _month_start(dal, 12), t)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
     an = cashflow.anomalies(txs, dal, soglia)
     if not an:
@@ -1952,7 +1991,11 @@ async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1,
     a = t.replace(day=1) - timedelta(days=1)
     d = _month_start(a, 11)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
+    from .plan import income_review_read as _ir
+    txs, _w = await _ir.review_txs(request, who.user, txs)
     ms = [m for m in cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m")) if m["n"]]
     if not ms:
         return _text("Nessun movimento negli ultimi 12 mesi completi: impossibile stimare la spesa.")

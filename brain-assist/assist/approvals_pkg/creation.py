@@ -25,16 +25,31 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
     verb, arg = _ap.validate(verb, arg)
     text = _ap.describe(verb, arg)
     mins = max(1, round(_ap.ttl_s() / 60))
-    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name()
+    who = str((channel or {}).get("agent") or "").strip() or _ap.assistant_name(p.user_id)
     tail = (f"Sul server: «{verb} {arg}». "
             f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
-            + ("Proposta da ERI dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
+            + (f"Proposta da {who} dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
                else "Se non l'hai chiesto tu, nega."))
     # SPEC §164: proactive ERI's diagnosis is the card's text (one notification)
     return await _create(p, channel, session_id, verb, arg, "ops", None, None,
                          title or f"{who} vuole {text}",
                          (f"{body.strip()[:780]}\n\n{tail}" if body.strip() else tail),
                          "proactive" if body else "azione_server")
+
+
+# an ERI Code card shows the WHOLE command the owner is asked to approve (the tail is where a payload sits); the push
+# notification still carries only its first 1000 characters (notify._clean_payload)
+CODE_BODY_MAX = 6000
+
+
+_HIDDEN = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad\u180e\u2028\u2029\U000e0000-\U000e007f]")
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def clean_card_text(s: Any) -> str:
+    """The text of an approval card without bidi controls, zero-width and other invisible or control characters (a newline and a tab
+    stay). Text that is shown to a person who decides must read the way it is: no hidden part, no reordered part."""
+    return _CONTROL.sub("", _HIDDEN.sub("", str(s if s is not None else "")))
 
 
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
@@ -76,13 +91,20 @@ def _fast_approved(r: Dict[str, Any]) -> bool:
             and float(r["decided_at"]) - float(r["created"]) <= _ap.FAST_APPROVAL_S)
 
 
-def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any]]:
+def window_limit(who_w: str, who_a: tuple, now: float, cat: str = "", cap: Optional[int] = None,
+                 hard_only: bool = False) -> Optional[Dict[str, Any]]:
     """None when one more request fits the window, else the `too_many` result
     with `limit: "window"`, `max`, `window_s` and `retry_after_s` (when the
     oldest request that counts leaves the window). SPEC §171."""
-    # approved by the policy (SPEC §225) = not a question: never counts
+    # approved by the policy (SPEC §225) = not a question: never counts. A request of ERI Code names its category of action
+    # (`payload.cat`): its cap counts only that category (the person's own step, `approval_policy_settings.rate_cap`), so a
+    # loop of one kind of request does not block the others; the global window stays for requests without a category
+    extra, args = "", ()
+    if cat:
+        extra, args = " AND payload LIKE ?", (f'%"cat": "{cat}"%',)
     rows = _ap._rows(f"SELECT created, status, decided_at, group_id FROM approvals WHERE {who_w} AND created>? "
-                 "AND COALESCE(decided_by,'') NOT LIKE 'policy:%' ORDER BY created", (*who_a, now - _ap.WINDOW_S))
+                 f"AND COALESCE(decided_by,'') NOT LIKE 'policy:%'{extra} ORDER BY created", (*who_a, now - _ap.WINDOW_S, *args))
+    limit = int(cap or _ap.MAX_PER_WINDOW)
     seen_groups: set = set()
     kept = []
     for r in rows:                         # a group is one question: its first row only
@@ -94,13 +116,14 @@ def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any
         kept.append(r)
     rows = kept
     counted = [r for r in rows if not _fast_approved(r)]
-    if len(counted) >= _ap.MAX_PER_WINDOW:
-        oldest = float(counted[len(counted) - _ap.MAX_PER_WINDOW]["created"])
-    elif len(rows) >= _ap.HARD_MAX_PER_WINDOW:
-        oldest = float(rows[len(rows) - _ap.HARD_MAX_PER_WINDOW]["created"])
+    hard = max(_ap.HARD_MAX_PER_WINDOW, limit)
+    if len(counted) >= limit and not hard_only:
+        oldest = float(counted[len(counted) - limit]["created"])
+    elif len(rows) >= hard:
+        oldest = float(rows[len(rows) - hard]["created"])
     else:
         return None
-    return {"status": "too_many", "limit": "window", "max": _ap.MAX_PER_WINDOW, "window_s": _ap.WINDOW_S,
+    return {"status": "too_many", "limit": "window", "max": limit, "window_s": _ap.WINDOW_S,
             "retry_after_s": max(1.0, oldest + _ap.WINDOW_S - now)}
 
 
@@ -157,6 +180,10 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
                   hold_for: Optional[Principal] = None) -> Dict[str, Any]:
     now = time.time()
     _ap.expire_old(now)
+    # one place for every card: no direction-override, zero-width or control character in what the person reads and decides on
+    title, body = clean_card_text(title), clean_card_text(body)
+    label = clean_card_text(label) if label else label
+    arg = clean_card_text(arg)
     from .. import spaces
     sid = spaces.space_id(p)
     who_w, who_a = _ap._mine_sql(p)
@@ -196,7 +223,15 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
               "AND status='pending'", who_a)
     if not joined and n and n[0]["n"] >= _ap.MAX_PENDING:
         return {"status": "too_many", "limit": "pending", "max": _ap.MAX_PENDING}
-    lim = None if joined else window_limit(who_w, who_a, now)
+    cat = str(_ap._payload_dict(payload).get("cat") or "") if (kind == "code" and payload) else ""
+    if cat:
+        from .. import approval_policy_settings, spaces as _sp
+        cap = approval_policy_settings.rate_cap(str(_sp.person(p) or p.user_id), cat)
+    else:
+        cap = None
+    lim = None if joined else window_limit(who_w, who_a, now, cat, cap)
+    if lim is None and cat and not joined:
+        lim = window_limit(who_w, who_a, now, hard_only=True)     # one global brake across every category stays: the hard cap
     if lim is not None:
         log.warning("APPROVAZIONI: troppe richieste per %s in %d s", p.user_id, int(_ap.WINDOW_S))
         return lim
@@ -233,7 +268,7 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
            (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
             kind, label, payload, app, conv, agent,
             json.dumps({"params": _ap.redact_params(params or {}), **meta}, ensure_ascii=False),
-            title[:200], body[:1000],
+            title[:200], body[:(CODE_BODY_MAX if source == "eri-code" else 1000)],
             (grp or {}).get("group_id"), (grp or {}).get("batch_key"), (grp or {}).get("risk"),
             _ap._fp(kind, verb, arg, payload, label)))
     if sid is not None:

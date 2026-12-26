@@ -142,9 +142,10 @@ def jwks() -> Dict[str, Any]:
                       "use": "sig", "alg": "EdDSA"}]}
 
 
-def sign(claims: Dict[str, Any]) -> str:
+def sign(claims: Dict[str, Any], typ: str = TYP) -> str:
+    """Sign `claims` with the broker key. `typ` is part of the signed header: a token of one kind is never accepted as another."""
     priv = _load()
-    head = {"alg": "EdDSA", "typ": TYP, "kid": _KEY["kid"]}
+    head = {"alg": "EdDSA", "typ": typ, "kid": _KEY["kid"]}
     seg = (_b64(json.dumps(head, separators=(",", ":")).encode()) + "." +
            _b64(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode()))
     return seg + "." + _b64(priv.sign(seg.encode()))

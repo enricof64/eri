@@ -49,13 +49,15 @@ MATRIX = [
     (("bash", {"command": "gh pr merge 12"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": "gh api -X POST repos/o/r/issues"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": "npm publish"}), ("phone", "deny", "auto", "auto")),
-    (("bash", {"command": "rm -rf /tmp/../etc"}), ("phone", "deny", "auto", "auto")),
+    # the floor (review 2026-12): a deletion outside the workspace, a push to main and a force push ask in EVERY mode, Full-auto too
+    (("bash", {"command": "rm -rf /tmp/../etc"}), ("phone", "deny", "phone", "phone")),
     (("bash", {"command": BRANCH_PUSH}), ("phone", "deny", "runner", "runner")),
-    (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "runner")),
-    (("bash", {"command": "git push --force origin HEAD"}), ("phone", "deny", "phone", "runner")),
+    (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "phone")),
+    (("bash", {"command": "git push --force origin HEAD"}), ("phone", "deny", "phone", "phone")),
     (("pi-worker", {"task": "x"}), ("phone", "deny", "auto", "auto")),
-    (("eri-brain_add_memory", {"text": "x"}), ("phone", "deny", "auto", "auto")),
-    (("eri-brain_delete_memory", {"id": "1"}), ("phone", "deny", "auto", "auto")),
+    # personal data (memories, reminders, contacts) is asked in Semi-auto too (policy review 2026-12); the coding MCP is not
+    (("eri-brain_add_memory", {"text": "x"}), ("phone", "deny", "phone", "auto")),
+    (("eri-brain_delete_memory", {"id": "1"}), ("phone", "deny", "phone", "auto")),
     (("bash", {"command": "docker ps"}), ("deny", "deny", "deny", "deny")),
     (("bash", {"command": "sudo ls"}), ("deny", "deny", "deny", "deny")),
 ]
@@ -83,6 +85,7 @@ def _verdict(out, calls, before):
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_mode_rule_matrix(full_env, monkeypatch):  # noqa: F811
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()
@@ -107,6 +110,7 @@ def test_mode_rule_matrix(full_env, monkeypatch):  # noqa: F811
                     v = "auto"
                 got[(mode, tool, json.dumps(args))] = v
                 sess.loop = type(sess.loop)()      # the loop guard is not under test
+                sess.meta.pop("tainted", None)    # every case on its own: the sticky taint (taint.py) has its own tests
         return got
 
     got = asyncio.run(go())
@@ -133,6 +137,7 @@ def test_exfiltration_guard_is_armed_by_a_private_read(full_env, monkeypatch):  
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_after_a_private_read_only_unknown_hosts_ask(full_env, monkeypatch):  # noqa: F811
     """The exfiltration guard (§83.2): Classic asks every outbound request
     after a private read; Semi-/Full-auto only towards a host the owner does
@@ -157,6 +162,7 @@ def test_after_a_private_read_only_unknown_hosts_ask(full_env, monkeypatch):  # 
             before = len(calls)
             out.append(_verdict(await m._decide(sess, {"tool": "bash", "args": {"command": cmd}}), calls, before))
             sess.loop = type(sess.loop)()
+            sess.meta.pop("tainted", None)
         return out
 
     assert asyncio.run(go("classic")) == ["phone"] * 6 + ["allow"]
@@ -190,18 +196,19 @@ def test_snapshot_before_a_history_rewrite(full_env, monkeypatch):  # noqa: F811
     assert "snapshot refs/eri/snapshots/" in steps[-1].get("note", "")
 
 
+@pytest.mark.admin_default
 def test_ask_lists():
     from code_runner import asklist as A
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
-                                        A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
-                                        A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE}
+                                        A.HOST_UNCHECKED, A.HOST_EXEC, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.HOST_PROTECTED_WRITE, A.EXFIL_UNKNOWN,
+                                        A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_WRITE}
     # SPEC §855: Classic asks for what leaves the session's own sandbox/worktree or is hard to reverse, nothing else
     free = {A.LOCAL, A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE}
     assert set(A.asks("classic")) == set(A.CATEGORIES) - free and A.CLASSIC_FREE == free
     for cat in (A.PUSH_BRANCH, A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.MERGE_OTHER, A.HOST_WRITE, A.HOST_EXEC, A.HOST_DESTRUCTIVE,
                 A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_KNOWN, A.EXFIL_UNKNOWN, A.DEPENDENCY, A.HOST_SERVICE,
-                A.HOST_DATA, A.HOST_MOVE, A.MCP_WRITE, A.DELETE_OUTSIDE, A.CHILD_AGENT, A.SANDBOX):
+                A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_CODE_WRITE, A.HOST_OWN_REWRITE, A.MCP_WRITE, A.DELETE_OUTSIDE, A.CHILD_AGENT, A.SANDBOX):
         assert A.verdict("classic", cat) == "ask", cat
     for cat in free:
         assert all(A.verdict(m, cat) == "auto" for m in ("classic", "plan", "semi_auto", "full_auto")), cat
@@ -235,7 +242,7 @@ def test_ask_lists():
 # ── Full-auto on the server: only destructive commands ask ─────────────────
 
 @pytest.mark.parametrize("cmd", [
-    "docker logs app", "sed -i s/a/b/ /srv/app/conf.yml",
+    "docker logs app", "sed -n 1p /srv/app/conf.yml",
     "systemctl status nginx", "python3 /srv/app/migrate.py", "git status", "docker run --rm alpine true",
     "bash -c 'docker compose pull'", "docker compose pull",
 ])
@@ -270,12 +277,15 @@ def _host_session(m, mode):
                              branch="eri/x", base="main")
     sess = Session(id=f"h-{mode}", owner="alice", task="t", ws=ws, model="eri-nothink", models=MODELS,
                    code_mode=mode)
+    # the server's tools are the owner's: an administrator, the one person for whom a Full-auto opt-in lifts the floor on `host_*`
+    sess.meta["approval_policy"] = {"overrides": {}, "admin": True}
     m._register(sess)
     m._refresh_host(sess)
     m._init_mode(sess)
     return sess
 
 
+@pytest.mark.admin_default
 def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     """One capability set: the server tools are on in every mode; the ask
     list decides. Full-auto never touches ERI Code's own services."""
@@ -319,18 +329,18 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
                              "docker restart litellm"]
     assert by["semi_auto"] == ["docker restart app", "docker volume rm data", "/boot/config/go",
                                "docker restart litellm"]           # a plain restart is HOST_SERVICE (SPEC §744)
-    assert by["full_auto"] == []
+    assert by["full_auto"] == ["docker volume rm data", "/boot/config/go"]   # the floors on destruction and on /boot hold in the admin's Full-auto
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
-        ("semi_auto", "/srv/app.conf", "semiauto"),
-        ("full_auto", "docker restart app", "fullauto"), ("full_auto", "docker volume rm data", "fullauto"),
-        ("full_auto", "/srv/app.conf", "fullauto"), ("full_auto", "/boot/config/go", "fullauto")]
+        ("semi_auto", "/srv/app.conf", "semiauto-admin"),
+        ("full_auto", "docker restart app", "fullauto-admin"),
+        ("full_auto", "/srv/app.conf", "fullauto-admin")]
 
 
 def test_hostd_rechecks_the_mode_ids():
     from code_runner import hostd
-    for approval, req in (("semiauto:a", {"op": "exec", "command": "docker volume rm data"}),
-                          ("semiauto:a", {"op": "write", "path": "/boot/config/go", "content": "x"}),
+    for approval, req in (("semiauto-admin:a", {"op": "exec", "command": "docker volume rm data"}),
+                          ("semiauto-admin:a", {"op": "write", "path": "/boot/config/go", "content": "x"}),
                           ("fullauto:a", {"op": "exec", "command": "docker compose -p litellm down"})):
         r = _h({"action": "execute", "req": req, "meta": {"approval": approval}})
         assert r["ok"] is False and "refused by code-hostd" in r["error"], (approval, req)
@@ -578,8 +588,8 @@ def test_merge_follows_the_ask_list(full_env, monkeypatch):  # noqa: F811
             assert out["ok"], out
 
     asyncio.run(go())
-    assert asked == ["classic", "semi_auto"]               # into main: Semi-auto asks too
-    assert merged == [("classic", "rid-phone"), ("semi_auto", "rid-phone"), ("full_auto", "fullauto")]
+    assert asked == ["classic", "semi_auto", "full_auto"]   # into main: every mode asks (the floor), Full-auto too
+    assert merged == [("classic", "rid-phone"), ("semi_auto", "rid-phone"), ("full_auto", "rid-phone")]
     config.reset()
 
 
@@ -612,6 +622,7 @@ def test_host_own_helpers(tmp_path):
         assert not w(bad), bad                               # outside, .git, a secret file, relative, or out through a symlink
 
 
+@pytest.mark.admin_default
 def test_classic_does_the_sessions_own_server_work_and_still_asks_for_the_rest(env, host, monkeypatch):  # noqa: F811
     (host / "srv").mkdir(exist_ok=True)
     m = Manager()
@@ -645,7 +656,7 @@ def test_classic_does_the_sessions_own_server_work_and_still_asks_for_the_rest(e
         return sess
     sess = asyncio.run(go())
     assert asked == ["pytest ../other", "python3 script.py", "/srv/app.conf", "docker restart app"]
-    assert ran == [("pytest -q", "semiauto"), ("npm run build", "semiauto"), (wt + "/src/a.py", "semiauto")]    # hostd re-checks the id
+    assert ran == [("pytest -q", "semiauto-admin"), ("npm run build", "semiauto-admin"), (wt + "/src/a.py", "semiauto-admin")]    # hostd re-checks the id
     assert not [r for r in sess.meta.get("risky_run", []) if r["category"] == "host_own"]                      # the session's own work is not news
 
 
@@ -716,6 +727,7 @@ def test_the_guard_arms_on_the_brain_but_not_on_the_code_graph(full_env, monkeyp
     assert not a.meta.get("private_read") and b.meta.get("private_read") is True
 
 
+@pytest.mark.admin_default
 def test_the_kill_switch_puts_classic_back(monkeypatch):
     from code_runner import asklist as A
     monkeypatch.setenv("CODE_CLASSIC_RELAXED", "0")

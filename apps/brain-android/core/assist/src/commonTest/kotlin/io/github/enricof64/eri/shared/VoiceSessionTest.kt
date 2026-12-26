@@ -136,6 +136,7 @@ private class Rig(
     voiceConfirm: VoiceConfirmPort? = null,
     speakerGate: SpeakerGate? = null,
 ) {
+    val logLines = mutableListOf<String>()
     val transport = FakeTransport()
     val playback = FakePlayback()
     val mic = ScriptedMic { speech(test.testScheduler.currentTime) }
@@ -155,6 +156,7 @@ private class Rig(
         turnOptions = turnOptions,
         voiceConfirm = voiceConfirm,
         speakerGate = speakerGate,
+        log = { logLines += it },
     )
     val events = mutableListOf<VoiceEvent>()
     init { test.backgroundScope.launch { session.events.collect { events += it } } }
@@ -1236,5 +1238,94 @@ class VoiceSessionTest {
         advanceTimeBy(6_000)
         assertEquals(1, r.transport.all<ClientMessage.AudioEnd>().size, "closed although the neighbour is still talking")
         assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty(), "the owner did speak: the turn is real, not discarded")
+    }
+
+    @Test fun audioEndCarriesTheSpeakerCheckVerdict() = runTest {
+        val gate = SpeakerGate(SpeakerGateConfig(), GATE_PROFILE, FakeVerifier(), submit = { it() })
+        val r = Rig(this, { true }, frames = ::ownerThenNeighbour, speakerGate = gate)
+        r.session.start()
+        runCurrent()
+        advanceTimeBy(6_000)
+        assertEquals("user", r.transport.all<ClientMessage.AudioEnd>().single().speaker)
+    }
+
+    @Test fun audioEndSaysNothingWithoutAVoiceProfile() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        advanceTimeBy(3_000)
+        assertEquals(null, r.transport.all<ClientMessage.AudioEnd>().single().speaker)
+    }
+
+    // ── SPEC §82 + voice recognition: who answers a confirmation ────────────
+
+    private fun confirmFrames(answer: ShortArray): (Long) -> ShortArray = { t ->
+        when {
+            t in 500..1500 -> OWNER_FRAME
+            t in 3000..3800 -> answer
+            else -> SILENCE
+        }
+    }
+
+    private fun smsRig(scope: TestScope, answer: ShortArray, port: FakeConfirmPort, sms: Tool) =
+        Rig(scope, { true }, DeviceAgent(listOf(sms)), voiceConfirm = port, frames = confirmFrames(answer),
+            speakerGate = SpeakerGate(SpeakerGateConfig(), GATE_PROFILE, FakeVerifier(), submit = { it() }))
+
+    private suspend fun TestScope.openConfirmation(r: Rig) {
+        r.session.start()
+        advanceTimeBy(2400)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        r.transport.server(ServerMessage.DeviceActionRequest("a1", id, "send_sms", smsArgs(), Risk.HIGH))
+    }
+
+    @Test fun anotherVoiceSayingYesDoesNotConfirm() = runTest {
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("sì"))
+        val r = smsRig(this, NEIGHBOUR_FRAME, port, sms)
+        openConfirmation(r)
+        advanceTimeBy(4000)
+        assertEquals(0, sms.runs)
+        assertEquals(0, port.heardWavs, "the answer of another voice is not even transcribed")
+        assertEquals(VoicePhase.CONFIRMING, r.phase)       // the buttons still decide
+        r.session.resolveConfirmation(true)
+        runCurrent()
+        assertEquals(1, sms.runs)
+    }
+
+    @Test fun theOwnersYesStillConfirmsWithVoiceRecognition() = runTest {
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("sì"))
+        val r = smsRig(this, OWNER_FRAME, port, sms)
+        openConfirmation(r)
+        advanceTimeBy(4000)
+        assertEquals(1, sms.runs)
+    }
+
+    @Test fun aSpokenEditNeedsTheOwnersVoice() = runTest {
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("cambia il testo in arrivo tra 5 minuti"))
+        val r = smsRig(this, NEIGHBOUR_FRAME, port, sms)
+        openConfirmation(r)
+        advanceTimeBy(4000)
+        assertEquals("arrivo", (r.session.state.value.pendingAction?.args?.get("text") as? JsonPrimitive)?.content)
+        assertEquals(0, sms.runs)
+    }
+
+    @Test fun theOwnerMayStillEditTheText() = runTest {
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("cambia il testo in arrivo tra 5 minuti"), listOf("manda"))
+        val r = smsRig(this, OWNER_FRAME, port, sms)
+        openConfirmation(r)
+        advanceTimeBy(4000)
+        assertEquals("arrivo tra 5 minuti", (r.session.state.value.pendingAction?.args?.get("text") as? JsonPrimitive)?.content)
+    }
+
+    @Test fun theConfirmationLogNeverContainsTheHeardWords() = runTest {
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("cambia il testo in parola segreta"), listOf("manda"))
+        val r = smsRig(this, OWNER_FRAME, port, sms)
+        openConfirmation(r)
+        advanceTimeBy(6000)
+        assertTrue(r.logLines.any { it.startsWith("conferma a voce") })
+        assertTrue(r.logLines.none { it.contains("segreta") }, r.logLines.toString())
     }
 }

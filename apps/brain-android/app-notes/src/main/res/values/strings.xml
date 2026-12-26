@@ -62,6 +62,7 @@
     <string name="channel_notes_desc">Notifications about your notes</string>
     <string name="notif_settings_title">Notifications</string>
     <string name="notif_settings_toggle">Notes notifications in ERI Note</string>
+    <!-- eri-ok: platform (ERI and the server) -->
     <string name="notif_settings_body">What ERI and the server tell you about your notes. Off: they arrive in ERI Brain.</string>
     <string name="notif_settings_no_distributor">Install a UnifiedPush distributor (the ntfy app) to receive notifications.</string>
     <string name="notif_settings_error">Registration failed: %1$s</string>
@@ -78,6 +79,7 @@
     <!-- SPEC brain-assist §188.2: «Ricordamelo» -->
     <string name="remind_me">Remind me</string>
     <string name="remind_offline">Reminders are set on the server: connect to set one.</string>
+    <!-- eri-ok: platform notification channel -->
     <string name="remind_body">ERI sends a notification at that time, on the channel chosen for reminders.</string>
     <string name="remind_in_an_hour">In an hour</string>
     <string name="remind_this_evening">This evening at 18:00</string>

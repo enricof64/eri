@@ -563,10 +563,10 @@ async def _ask(p: Principal, key: str, pl: Dict[str, Any]) -> Dict[str, Any]:
     tg = pl["target"]
     where = f"{pl['provider']} {tg['full']}"
     if pl["kind"] == "fork":
-        verb, title = "fork", t("approval_fork_title", assistant=svc.assistant(), source=pl["source"]["full"])
+        verb, title = "fork", t("approval_fork_title", assistant=svc.assistant(p.user_id), source=pl["source"]["full"])
         body = t("approval_fork_body", source=pl["source"]["full"], repo=where)
     else:
-        verb, title = "create_repo", t("approval_publish_title", assistant=svc.assistant(), provider=pl["provider"])
+        verb, title = "create_repo", t("approval_publish_title", assistant=svc.assistant(p.user_id), provider=pl["provider"])
         body = t("approval_new_repo_body", repo=where, visibility=t("private" if pl["private"] else "public"))
     res = await approvals.create_custom(
         p, {"channel": "code"}, None, KIND, verb, where, t("label_new_project", repo=where), {"key": key},

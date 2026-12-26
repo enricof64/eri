@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from typing import Any, Dict, Optional
 from .config import MONICA_URL, RAG_API, SIYUAN_URL, conn_catalog
 from .store import get_pg_conn
-from .identity import merge_scopes, require_known_user, require_owner
+from .identity import clamp_in_request, merge_scopes, require_known_user, require_owner
 from .tasks import ASSIST_URL, _assist_internal_token, _own_tasks, _task_overdue
 from . import swr as _swr_mod
 from .swr import swr
@@ -205,7 +205,7 @@ async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
     # an error, which is the worst way to get a KPI
     # wrong: it looks like data.
     user = require_known_user(user_id)
-    scopes = merge_scopes(user)
+    scopes = clamp_in_request(merge_scopes(user))
     # The key also carries `user`: `tasks` is per person, scopes are not.
     return await swr(_stats_key(user, scopes), 60.0, lambda: _stats_compute(user, scopes))
 
@@ -357,7 +357,7 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
     a computation.
     """
     user = require_known_user(user_id)   # vedi la nota in /v1/stats
-    scopes = merge_scopes(user)
+    scopes = clamp_in_request(merge_scopes(user))
     limit = max(1, min(limit, 20))
 
     def _produce():

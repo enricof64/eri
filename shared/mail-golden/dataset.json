@@ -1,0 +1,188 @@
+{
+ "description": "Invented dataset for the ERI Mail core golden fixtures. Two persons, four mailboxes. Every address is at example.test. Message ids are provider ids; `minutes` is the offset from 2026-12-01T08:00:00Z. All mailboxes are in index mode with a complete search index and recipients indexed.",
+ "own": {
+  "home": "erin@example.test",
+  "work": "erin@work.example.test",
+  "old": "erin@old.example.test",
+  "fbox": "frank@example.test"
+ },
+ "persons": {
+  "erin": [
+   "home",
+   "work",
+   "old"
+  ],
+  "frank": [
+   "fbox"
+  ]
+ },
+ "messages": [
+  {
+   "person": "erin",
+   "mailbox": "home",
+   "id": "i:h1",
+   "minutes": 10,
+   "subject": "Dinner on Friday",
+   "snippet": "table for four",
+   "seen": false,
+   "from": "Ann <ann@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "home",
+   "id": "i:h2",
+   "minutes": 50,
+   "subject": "Newsletter weekly",
+   "list_id": "<weekly.example.test>",
+   "from": "News <news@example.test>",
+   "verdict": [
+    "newsletter",
+    0.9,
+    "list_id",
+    2
+   ]
+  },
+  {
+   "person": "erin",
+   "mailbox": "work",
+   "id": "i:k1",
+   "minutes": 30,
+   "subject": "Quarterly report",
+   "snippet": "the invoice is attached",
+   "att": true,
+   "seen": false,
+   "from": "Boss <boss@work.example.test>",
+   "flagged": true
+  },
+  {
+   "person": "erin",
+   "mailbox": "work",
+   "id": "i:k2",
+   "minutes": 40,
+   "subject": "Re: Quarterly report",
+   "from": "Erin <erin@work.example.test>",
+   "to": [
+    "boss@work.example.test"
+   ],
+   "containers": [
+    "SENT"
+   ],
+   "in_reply_to": "<i-k1@example.test>",
+   "references": [
+    "<i-k1@example.test>"
+   ]
+  },
+  {
+   "person": "erin",
+   "mailbox": "old",
+   "id": "i:o1",
+   "minutes": 5,
+   "subject": "Old invoice 2019",
+   "snippet": "paid",
+   "from": "Shop <shop@example.test>",
+   "containers": [
+    "INBOX",
+    "Receipts"
+   ]
+  },
+  {
+   "person": "erin",
+   "mailbox": "old",
+   "id": "i:o2",
+   "minutes": 60,
+   "subject": "Invoice reminder",
+   "snippet": "invoice due",
+   "seen": false,
+   "from": "Shop <shop@example.test>"
+  },
+  {
+   "person": "frank",
+   "mailbox": "fbox",
+   "id": "i:f1",
+   "minutes": 1,
+   "subject": "Frank only invoice",
+   "from": "Gus <gus@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "home",
+   "id": "i:p00",
+   "minutes": 100,
+   "subject": "Page filler 00",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "work",
+   "id": "i:p01",
+   "minutes": 107,
+   "subject": "Page filler 01",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "old",
+   "id": "i:p02",
+   "minutes": 114,
+   "subject": "Page filler 02",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "home",
+   "id": "i:p03",
+   "minutes": 121,
+   "subject": "Page filler 03",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "work",
+   "id": "i:p04",
+   "minutes": 128,
+   "subject": "Page filler 04",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "old",
+   "id": "i:p05",
+   "minutes": 135,
+   "subject": "Page filler 05",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "home",
+   "id": "i:p06",
+   "minutes": 142,
+   "subject": "Page filler 06",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "work",
+   "id": "i:p07",
+   "minutes": 149,
+   "subject": "Page filler 07",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "erin",
+   "mailbox": "old",
+   "id": "i:p08",
+   "minutes": 156,
+   "subject": "Page filler 08",
+   "snippet": "filler",
+   "from": "Pat <pat@example.test>"
+  }
+ ]
+}

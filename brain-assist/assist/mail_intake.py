@@ -31,9 +31,10 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
+from . import approvals, himalaya, job_models, mail_bot_cap, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
+from .speaker import speaker_name
 from .untrusted import wrap_untrusted
 from . import instance as _inst
 
@@ -47,8 +48,8 @@ _SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9.\-=^]{0,19}$")
 _CCY = re.compile(r"^[A-Z]{3}$")
 
 TEXTS: Dict[str, Dict[str, str]] = {
-    "sig": {"en": "—\nERI, AI assistant — automated reply", "it": "—\nERI, assistente AI — risposta automatica",
-            "fr": "—\nERI, assistante IA — réponse automatique"},
+    "sig": {"en": "—\n{assistant}, AI assistant — automated reply", "it": "—\n{assistant}, assistente AI — risposta automatica",
+            "fr": "—\n{assistant}, assistante IA — réponse automatique"},
     "filed": {"en": "Filed in Paperless: {names}.", "it": "Archiviato in Paperless: {names}.",
               "fr": "Classé dans Paperless : {names}."},
     "processing": {"en": "Sent to Paperless, still being processed: {names}.", "it": "Inviato a Paperless, ancora in elaborazione: {names}.",
@@ -175,10 +176,15 @@ def owner_addresses() -> Tuple[Dict[str, str], Optional[str]]:
             if out.get(a, person) != person:
                 return {}, "an address is listed for two persons"
             out[a] = person
-    own = set(himalaya.own_addresses())
-    if any(a in own for a in out):
-        return {}, "an owner address is one of the assistant's own mailboxes"
+    # An owner address that is ALSO a mailbox account of the assistant (the owner's personal mailbox) is allowed: owner addresses are left out
+    # of the own-address set (`own_without_owners`), as the rest of this module does. The authentication still has to pass.
     return out, None
+
+
+def own_without_owners() -> Tuple[str, ...]:
+    """The assistant's own mailbox addresses minus the owners' addresses: the set `automated_reason` must treat as «sent by us»."""
+    owners = owner_addresses()[0]
+    return tuple(a for a in himalaya.own_addresses() if a not in owners)
 
 
 def enabled() -> bool:
@@ -194,7 +200,73 @@ def match_owner(headers: Dict[str, str], env_from: str) -> Optional[str]:
     addr = mail_rules.addr_of(headers.get("from") or env_from)
     if not addr or (env_from and addr != env_from.strip().lower()):
         return None
-    return owner_addresses()[0].get(addr)
+    owners, err = owner_addresses()
+    if err:
+        report_config_error(err)          # fail closed (no owner), but never silently
+        return None
+    return owners.get(addr)
+
+
+# ── health: a dead intake must be visible (audit 26/12: it was silently dead for two weeks) ─────────────────────────
+_ERR_AUDIT_AT = 0.0
+
+
+def _health_update(fn) -> Dict[str, Any]:
+    path = cfg()["state"]
+    st = _load(path)
+    h = st.setdefault("health", {})
+    fn(h)
+    try:
+        _save(path, st)
+    except OSError:
+        log.warning("mail-intake: health state not writable")
+    return h
+
+
+def report_config_error(err: str) -> None:
+    """Count it (state file, shown by `health()`), log it, and write an audit row at most once an hour."""
+    global _ERR_AUDIT_AT
+    now = time.time()
+
+    def bump(h: Dict[str, Any]) -> None:
+        h["config_errors"] = int(h.get("config_errors", 0)) + 1
+        h["last_config_error"], h["last_config_error_ts"] = err[:120], int(now)
+    _health_update(bump)
+    if now - _ERR_AUDIT_AT >= 3600:
+        _ERR_AUDIT_AT = now
+        log.warning("mail-intake: configuration error, intake is disabled: %s", err)
+        mail_profiles.audit("mail-intake", "config.error", error=err)
+
+
+def idle_days() -> int:
+    try:
+        return max(1, int(_env("IDLE_WARN_DAYS", "7")))
+    except ValueError:
+        return 7
+
+
+def health(now: Optional[float] = None) -> Dict[str, Any]:
+    """Counters and warnings for `/health/deep`: no addresses, no content. `warnings` is empty when all is well or intake is not live."""
+    now = time.time() if now is None else now
+    out: Dict[str, Any] = {"mode": mode(), "enabled": enabled(), "warnings": []}
+    if not enabled():
+        return out
+    err = owner_addresses()[1]
+    h: Dict[str, Any] = {}
+    if mode() == "live":
+        h = _health_update(lambda x: x.setdefault("live_since", int(now)))
+    else:
+        h = _load(cfg()["state"]).get("health") or {}
+    out.update(handled=int(h.get("handled", 0)), config_errors=int(h.get("config_errors", 0)), last_handled_ts=h.get("last_handled_ts"))
+    if err:
+        out["warnings"].append(f"config:{err}")
+    if mode() == "live" and not out["handled"] and now - float(h.get("live_since", now)) > idle_days() * 86400:
+        out["warnings"].append(f"idle:live for more than {idle_days()} days and no owner mail was ever handled")
+    if out["warnings"] and now - float(h.get("warned_ts", 0)) > 86400 and mode() == "live":
+        _health_update(lambda x: x.__setitem__("warned_ts", int(now)))
+        log.warning("mail-intake health: %s", "; ".join(out["warnings"]))
+        mail_profiles.audit("mail-intake", "health.warning", warnings=";".join(out["warnings"])[:150])
+    return out
 
 
 # ── state ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -430,7 +502,9 @@ def validate_order(o: Dict[str, Any], evidence: str, today: Optional[date] = Non
 
 def fingerprint(person: str, a: Dict[str, Any]) -> str:
     amount = round((a.get("quantita") or 0) * (a.get("prezzo") or 0), 2) if a["tipo"] in ("BUY", "SELL") else round(a.get("importo") or 0, 2)
-    raw = f"{person}|{a['data']}|{a['tipo']}|{a.get('simbolo', '')}|{amount:.2f}"
+    # quantity and price are part of it: 10 at 400 and 20 at 200 are two orders with the same total
+    qp = f"{a.get('quantita') or 0:.6g}@{a.get('prezzo') or 0:.6g}" if a["tipo"] in ("BUY", "SELL") else ""
+    raw = f"{person}|{a['data']}|{a['tipo']}|{a.get('simbolo', '')}|{amount:.2f}|{qp}"
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -462,7 +536,13 @@ async def classify(person: str, body: str, outcomes: List[att.Outcome], attachme
     except ApiError as e:
         log.warning("mail-intake: model unavailable (%s)", e.code)
         return None
-    return parse_verdict((r.get("message") or {}).get("content") or "")
+    # an answer that is not the fixed JSON is a poison mail, not an outage: it is answered once (never retried every run, never counted
+    # against the per-run cap again); only an unavailable model (ApiError above) defers
+    content = (r.get("message") or {}).get("content") or ""
+    if not content.strip():
+        return None                                  # empty (a reasoning model out of tokens, a hiccup): looked at again next run
+    return parse_verdict(content) or {"kind": "unreadable", "title": "", "correspondent": "",
+                                                                         "question": "", "order": {}}
 
 
 def job_model() -> str:
@@ -497,8 +577,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     # the same fail-closed authentication as the autoreply; it can NEVER be switched off for intake
     if not authserv or os.environ.get("MAIL_AUTOREPLY_REQUIRE_AUTH", "1").strip().lower() in ("0", "false", "no", "off"):
         return "deferred", "intake needs MAIL_AUTOREPLY_AUTHSERV_ID and MAIL_AUTOREPLY_REQUIRE_AUTH on"
-    why = mail_rules.automated_reason(h, tuple(a for a in himalaya.own_addresses() if a not in owner_addresses()[0])
-                                      + (acc.email.lower(),)) or mail_rules.auth_reason(h, True, authserv)
+    why = mail_rules.automated_reason(h, own_without_owners() + tuple(a for a in (acc.email.lower(),) if a not in owner_addresses()[0])) or mail_rules.auth_reason(h, True, authserv)
     if why:
         return "discard", f"owner address, {why}"
     live = not dry and c["mode"] == "live"
@@ -585,7 +664,10 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
         else:
             fp = fingerprint(person, args)
             what = describe(args)
-            if fp in fp_state:
+            prev = fp_state.get(fp)
+            # a proposal blocks a re-forward only while its card can still be answered; after that (denied or lapsed) the owner may
+            # forward again, and Wealthfolio's own duplicate check (dry run below) is what stops an order that WAS recorded
+            if prev is not None and now - float(prev.get("ts", 0) if isinstance(prev, dict) else prev) < approvals.ttl_s():
                 lines.append(tx("duplicate", lang, what=what))
             else:
                 ok, text = await (sinks.get("finance") or RegistryFinance()).call(person, dict(args, conferma=False))
@@ -615,6 +697,8 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
                         lines.append(tx("no_finance", lang))
                     else:
                         lines.append(tx("approval_failed", lang, why=str(st or "?")[:40]))
+    elif kind == "unreadable":
+        lines.append(tx("unreadable", lang))
     elif kind == "unclear":
         lines.append(tx("ask_kind", lang, q=verdict["question"]))
     else:
@@ -626,21 +710,27 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     item["reply"] = text
     if not live:
         return "deferred", "dry run"
+    if not mail_bot_cap.allow("intake"):
+        return "deferred", "daily ceiling for all unattended mail reached"
     # one reply, only to the verified From address, signed; the uncertain outcome is never retried (the caller marks it)
     subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
     subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
     try:
-        m = himalaya.build_message(acc, [sender], subj, text + "\n\n" + tx("sig", lang),
+        m = himalaya.build_message(acc, [sender], subj, text + "\n\n" + tx("sig", lang, assistant=speaker_name(person)),
                                    in_reply_to=h.get("message-id", "")[:300], references=h.get("references", "")[:600], auto_reply=True)
         await (sinks.get("send") or himalaya.send_raw)(acc, m, autoreply_job=True)
         item["replied"], item["reply_text"] = True, text
         out["replied"] = out.get("replied", 0) + 1
+        mail_bot_cap.record("intake")
     except himalaya.SentButNotSaved:
         item["warning"] = "copy not saved in Sent"
         out["replied"] = out.get("replied", 0) + 1
-    except himalaya.MailError as e:
-        item["error"] = str(e)[:120]
+        mail_bot_cap.record("intake")
+    except Exception as e:  # noqa: BLE001 - MailError or a ValueError from a sender-written header: the owner's other mail goes on
+        item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]
     sent.setdefault("sent", {}).setdefault(person, []).append(now)
+    hh = sent.setdefault("health", {})
+    hh["handled"], hh["last_handled_ts"] = int(hh.get("handled", 0)) + 1, int(now)
     _save(c["state"], sent)
     mail_profiles.audit("mail-intake", "handled", person=person, kind=kind, dom=sender.rpartition("@")[2], rejected=len(bad))
     try:

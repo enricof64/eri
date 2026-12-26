@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-share-core"
+description = "ERI Share: the contract between the producers of published bundles (the Files server) and the public gateway: manifest, event line, ids, password hashing, names"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# Deliberately small and with NO dependency on eri-files-core: the public gateway links this crate and must not link
+# anything that knows the Files index (docs/dev/eri-files-share-links.md).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+argon2.workspace = true
+
+[lints]
+workspace = true

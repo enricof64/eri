@@ -14,7 +14,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Dict, List, Optional, Sequence, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from .model import FeedBalance, FeedTransaction, with_fingerprints
 
@@ -190,12 +190,47 @@ def _ofx_day(s: str) -> Optional[date]:
     return parse_date(s.strip()[:8], "%Y%m%d")
 
 
+_STMTTRN = re.compile(r"<STMTTRN>", re.I)
+_CURDEF = re.compile(r"<CURDEF>\s*([A-Z]{3})", re.I)
+BALANCE_WINDOW = 400          # the ledger balance block is a few tags long: only this much text after `<LEDGERBAL>` is looked at
+
+
+def _ofx_blocks(text: str) -> List[str]:
+    """The text of every `<STMTTRN>` block, in ONE pass: a block ends at its closing tag, the next block or the end of the list, whichever
+    comes first. Each search is bounded by the next block's start, so the work is linear in the text (no pattern backtracks across it)."""
+    starts = [m.end() for m in _STMTTRN.finditer(text)]
+    if len(starts) > MAX_ROWS:
+        raise ImportError_(f"more than {MAX_ROWS} rows")
+    up = text.upper()
+    out: List[str] = []
+    for i, s in enumerate(starts):
+        limit = starts[i + 1] - len("<STMTTRN>") if i + 1 < len(starts) else len(text)
+        end = limit
+        for closer in ("</STMTTRN>", "</BANKTRANLIST>"):
+            j = up.find(closer, s, limit)
+            if j != -1 and j < end:
+                end = j
+        out.append(text[s:end])
+    return out
+
+
+def _ofx_balance(text: str) -> Optional[Tuple[str, str]]:
+    """(amount text, date text) of the ledger balance: the tags inside `<LEDGERBAL>`, looked at in a short window, never a search across the file."""
+    i = text.upper().find("<LEDGERBAL>")
+    if i == -1:
+        return None
+    seg = text[i:i + BALANCE_WINDOW]
+    end = seg.upper().find("</LEDGERBAL>")
+    tags = {k.upper(): v.strip() for k, v in _TAG.findall(seg if end == -1 else seg[:end])}
+    amt, day = tags.get("BALAMT", ""), tags.get("DTASOF", "")
+    return (amt, day) if amt and day else None
+
+
 def parse_ofx(text: str, account_uid: str) -> ImportResult:
     res = ImportResult(format="ofx")
-    cur = (re.search(r"<CURDEF>\s*([A-Z]{3})", text) or [None, "EUR"])[1]
-    blocks = re.findall(r"<STMTTRN>(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>)|\Z)", text, re.S | re.I)
-    if len(blocks) > MAX_ROWS:
-        raise ImportError_(f"more than {MAX_ROWS} rows")
+    m = _CURDEF.search(text)
+    cur = m.group(1).upper() if m else "EUR"
+    blocks = _ofx_blocks(text)
     for i, b in enumerate(blocks, start=1):
         f = {k.upper(): v.strip() for k, v in _TAG.findall(b)}
         d = _ofx_day(f.get("DTPOSTED", ""))
@@ -207,11 +242,11 @@ def parse_ofx(text: str, account_uid: str) -> ImportResult:
                                         counterparty=f.get("NAME", ""), description=" ".join(
                                             x for x in (f.get("NAME", ""), f.get("MEMO", "")) if x)[:300],
                                         uid=f.get("FITID", "")))
-    bal = re.search(r"<LEDGERBAL>.*?<BALAMT>\s*([-+0-9.,]+).*?<DTASOF>\s*([0-9]{8})", text, re.S | re.I)
+    bal = _ofx_balance(text)
     if bal:
-        v = parse_amount(bal.group(1))
+        v = parse_amount(bal[0])
         if v is not None:
-            res.balance = FeedBalance(account_uid=account_uid, amount=round(v, 2), currency=cur, as_of=_ofx_day(bal.group(2)))
+            res.balance = FeedBalance(account_uid=account_uid, amount=round(v, 2), currency=cur, as_of=_ofx_day(bal[1]))
     return res
 
 

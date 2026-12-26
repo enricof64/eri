@@ -360,6 +360,16 @@ class TestHybridFusion(_SearchCase):
         self.assertEqual({r["doc_id"]: r["user_id"] for r in out["results"]},
                          {"a": "alice", "b": "family"})
 
+    def test_ogni_hit_porta_l_hash_del_contenuto_indicizzato(self):
+        """ERI Files `ask` scarta il passaggio di una versione piu' vecchia del
+        file: gli serve l'hash che era stato indicizzato (additivo)."""
+        r = row("a", "t", 0.6)
+        r["payload"]["content_hash"] = "ab" * 32
+        out = self.search(FakeConn(vec_rows=[r, row("b", "t", 0.5)]), limit=5)
+        by = {x["doc_id"]: x for x in out["results"]}
+        self.assertEqual(by["a"]["content_hash"], "ab" * 32)
+        self.assertIsNone(by["b"]["content_hash"])
+
 
 # ── 3. Scope e filtri: una query sola, autorizzata scope per scope ─────────
 

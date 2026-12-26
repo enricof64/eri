@@ -6,6 +6,7 @@
 //! back, the document metadata.
 
 use crate::fsops::reflink_or_copy;
+use crate::intent::OpCtx;
 use crate::model::{Actor, Error, Result, SpaceInfo, hex};
 use crate::scan::{ScanOpts, ScanReport};
 use crate::store::{Store, StoreConfig, hash_file};
@@ -39,6 +40,30 @@ pub fn retention_keep(versions: &[(i64, i64)], now: i64) -> HashSet<i64> {
         }
     }
     keep
+}
+
+/// The bytes of a lower-case hex string (a cached text is named after its content hash).
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if s.is_empty() || !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
+}
+
+/// How long the versions of a DELETED item (in the trash) stay: the trash's own 30 days. After a purge none stay at all.
+pub const DELETED_VERSION_DAYS: i64 = 30;
+
+/// `retention_keep` for the versions of an item that is in the trash: the newest 10 are kept ONLY while they are younger than
+/// `DELETED_VERSION_DAYS` (a deleted file does not keep ten old versions for ever).
+pub fn retention_keep_deleted(versions: &[(i64, i64)], now: i64) -> HashSet<i64> {
+    let ts: HashMap<i64, i64> = versions.iter().copied().collect();
+    retention_keep(versions, now)
+        .into_iter()
+        .filter(|id| now - ts.get(id).copied().unwrap_or(0) <= DELETED_VERSION_DAYS * 86_400)
+        .collect()
 }
 
 /// How long operation results are kept (`purge_op_results`), in days. Reported by the lookup so a
@@ -98,6 +123,15 @@ pub struct VerifyReport {
     pub missing: Vec<String>,
 }
 
+/// What a purge of trash entries on request did.
+#[derive(Debug, Default, Clone)]
+pub struct TrashPurge {
+    pub removed: u64,
+    pub bytes: u64,
+    /// The stored result of an earlier call with the same operation id.
+    pub replayed: bool,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RebuildReport {
     pub spaces: u64,
@@ -110,27 +144,40 @@ pub struct RebuildReport {
 impl Store {
     pub fn prune_versions(&self, space: &SpaceInfo) -> Result<PruneReport> {
         let mut rep = PruneReport::default();
-        let rows: Vec<(i64, i64, i64, String, i64)> = self.read(|c| {
-            let mut st = c.prepare("SELECT id,item,ts,rel,size FROM version WHERE space=?1")?;
+        // (version id, item, ts, rel, size, item.deleted). A version whose item row is gone is treated as live (as before).
+        let rows: Vec<(i64, i64, i64, String, i64, i64)> = self.read(|c| {
+            let mut st = c.prepare(
+                "SELECT v.id,v.item,v.ts,v.rel,v.size,COALESCE(i.deleted,0) FROM version v LEFT JOIN item i ON i.id=v.item WHERE v.space=?1",
+            )?;
             let v = st
                 .query_map([space.id], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })?;
-        let mut by_item: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
-        for (id, item, ts, _, _) in &rows {
-            by_item.entry(*item).or_default().push((*id, *ts));
+        let mut by_item: HashMap<i64, (i64, Vec<(i64, i64)>)> = HashMap::new();
+        for (id, item, ts, _, _, deleted) in &rows {
+            by_item
+                .entry(*item)
+                .or_insert((*deleted, Vec::new()))
+                .1
+                .push((*id, *ts));
         }
         let info: HashMap<i64, (&String, i64)> = rows
             .iter()
-            .map(|(id, _, _, rel, size)| (*id, (rel, *size)))
+            .map(|(id, _, _, rel, size, _)| (*id, (rel, *size)))
             .collect();
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let now = now_secs();
-        for vs in by_item.values() {
-            let keep = retention_keep(vs, now);
+        for (deleted, vs) in by_item.values() {
+            let keep = match *deleted {
+                0 => retention_keep(vs, now),
+                // purged for good (`-2`): nothing of it stays
+                -2 => HashSet::new(),
+                // in the trash: only what is younger than the trash itself
+                _ => retention_keep_deleted(vs, now),
+            };
             for (id, _) in vs {
                 if keep.contains(id) {
                     continue;
@@ -145,7 +192,106 @@ impl Store {
                 rep.version_bytes += u64::try_from(size).unwrap_or(0);
             }
         }
+        self.sweep_text_cache(&space.volume)?;
         Ok(rep)
+    }
+
+    /// The versions of the items a trash entry held, removed from the index (the files are returned for `finish_purge`), plus the content
+    /// hashes those items had. Runs inside the caller's transaction, before the items are marked gone.
+    fn purge_leftovers(c: &Connection, trash_id: i64) -> Result<(Vec<String>, Vec<Vec<u8>>)> {
+        let rels = {
+            let mut st = c.prepare(
+                "SELECT rel FROM version WHERE item IN (SELECT id FROM item WHERE deleted=?1)",
+            )?;
+            st.query_map([trash_id], |r| r.get::<_, String>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        let hashes = {
+            let mut st =
+                c.prepare("SELECT DISTINCT hash FROM item WHERE deleted=?1 AND hash IS NOT NULL")?;
+            st.query_map([trash_id], |r| r.get::<_, Vec<u8>>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        c.execute(
+            "DELETE FROM version WHERE item IN (SELECT id FROM item WHERE deleted=?1)",
+            [trash_id],
+        )?;
+        Ok((rels, hashes))
+    }
+
+    /// After a purge committed: remove the version files, and the cached text of every content hash that no item (live or in the
+    /// trash) uses any more. A file that is still a live item's content never loses a byte here.
+    fn finish_purge(&self, space: &SpaceInfo, rels: &[String], hashes: &[Vec<u8>]) {
+        let Some(meta) = self.meta_dir(&space.volume) else {
+            return;
+        };
+        let vroot = meta.join("versions");
+        for rel in rels {
+            if Path::new(rel)
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                continue;
+            }
+            let p = vroot.join(rel);
+            let _ = fs::remove_file(&p);
+            prune_empty_parents(&p, &vroot);
+        }
+        if hashes.is_empty() {
+            return;
+        }
+        let Ok(used) = self.hashes_in_use() else {
+            return;
+        };
+        for h in hashes.iter().filter(|h| !used.contains(*h)) {
+            self.drop_text(&space.volume, h);
+        }
+    }
+
+    /// Content hashes of every item that still exists (live or in the trash). Tombstones (`deleted = -2`) do not count.
+    fn hashes_in_use(&self) -> Result<HashSet<Vec<u8>>> {
+        self.read(|c| {
+            let mut st =
+                c.prepare("SELECT DISTINCT hash FROM item WHERE deleted>=0 AND hash IS NOT NULL")?;
+            Ok(st
+                .query_map([], |r| r.get::<_, Vec<u8>>(0))?
+                .collect::<std::result::Result<HashSet<_>, _>>()?)
+        })
+    }
+
+    /// Remove one cached extraction: the file under `.eri/text` and its `text_cache` row.
+    fn drop_text(&self, volume: &str, hash: &[u8]) {
+        if let Some(p) = self.text_path(volume, hash) {
+            let _ = fs::remove_file(p);
+        }
+        if let Ok(c) = self.writer() {
+            let _ = c.execute("DELETE FROM text_cache WHERE hash=?1", [hash]);
+        }
+    }
+
+    /// Nightly: cached text whose content no item uses any more (the leftover of a purge made before this existed, or of a crash
+    /// between the purge and the removal). Only files named like a content hash are touched.
+    pub fn sweep_text_cache(&self, volume: &str) -> Result<u64> {
+        let Some(meta) = self.meta_dir(volume) else {
+            return Ok(0);
+        };
+        let Ok(rd) = fs::read_dir(meta.join("text")) else {
+            return Ok(0);
+        };
+        let used = self.hashes_in_use()?;
+        let mut n = 0;
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Some(stem) = name.strip_suffix(".txt") else {
+                continue;
+            };
+            let Some(h) = unhex(stem) else { continue };
+            if !used.contains(&h) {
+                self.drop_text(volume, &h);
+                n += 1;
+            }
+        }
+        Ok(n)
     }
 
     /// Remove trash older than `trash_days` (`0` = everything): files first, then rows.
@@ -170,13 +316,140 @@ impl Store {
                 let _ = fs::remove_file(&p);
             }
             prune_empty_parents(&p, &meta.join("trash"));
-            let c = self.writer()?;
-            c.execute("DELETE FROM item WHERE deleted=?1", [id])?;
-            c.execute("DELETE FROM trash WHERE id=?1", [id])?;
+            let (rels, hashes) = {
+                let c = self.writer()?;
+                let left = Self::purge_leftovers(&c, id)?;
+                c.execute("DELETE FROM item WHERE deleted=?1", [id])?;
+                c.execute("DELETE FROM trash WHERE id=?1", [id])?;
+                left
+            };
+            self.finish_purge(space, &rels, &hashes);
             rep.trash_removed += 1;
             rep.trash_bytes += u64::try_from(size).unwrap_or(0);
         }
         Ok(rep)
+    }
+
+    /// The stored result of a purge with this operation id, if any (`OpIdReused` when the id was used for another request).
+    pub fn purge_replay(&self, space: &SpaceInfo, op: &OpCtx) -> Result<Option<TrashPurge>> {
+        let conn = self.writer()?;
+        Self::purge_replay_in(&conn, space.id, op)
+    }
+
+    fn purge_replay_in(conn: &Connection, space: i64, op: &OpCtx) -> Result<Option<TrashPurge>> {
+        let row: Option<(String, String)> = conn
+            .query_row(
+                "SELECT fingerprint,result FROM op_result WHERE space=?1 AND op_id=?2",
+                params![space, op.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((fp, result)) = row else {
+            return Ok(None);
+        };
+        if fp != op.fingerprint {
+            return Err(Error::OpIdReused);
+        }
+        let v: serde_json::Value = serde_json::from_str(&result).unwrap_or_default();
+        Ok(Some(TrashPurge {
+            removed: v["removed"].as_u64().unwrap_or(0),
+            bytes: v["bytes"].as_u64().unwrap_or(0),
+            replayed: true,
+        }))
+    }
+
+    /// Delete trash entries for good, on the person's request (the nightly `purge_trash` is the age-based sibling).
+    ///
+    /// * Rows first, in ONE transaction with the operation result: the trash row goes, the items it held become `deleted = -2` ("gone
+    ///   from the tree, nothing in the trash") and KEEP their uid and hash. A client that is behind therefore still reads the delete
+    ///   in the feed, and `reconcile` still finds the hash as deletion evidence, so a stale copy is quarantined and not brought back.
+    ///   Only then are the files removed: a crash in between leaves an orphan file in `.eri/trash` (never a row that points at nothing).
+    /// * Only the entry's own files go: versions live in their own files (reflinks with their own inode), so a version of a live item
+    ///   never loses a byte. The versions of the purged items go with them, and so does the cached text of a content hash no other item uses.
+    /// * `strict` (one entry asked by id): an unknown id is `NotFound`. Otherwise ids that are gone are skipped.
+    /// * With `op`, a retry returns the stored result (`replayed`); the same id for another request is `OpIdReused`.
+    pub fn purge_trash_entries(
+        &self,
+        space: &SpaceInfo,
+        ids: &[i64],
+        strict: bool,
+        op: Option<&OpCtx>,
+    ) -> Result<TrashPurge> {
+        let mut conn = self.writer()?;
+        let kind = if strict { "purge_trash" } else { "empty_trash" };
+        if let Some(op) = op
+            && let Some(r) = Self::purge_replay_in(&conn, space.id, op)?
+        {
+            return Ok(r);
+        }
+        let mut out = TrashPurge::default();
+        let mut files: Vec<String> = Vec::new();
+        let (mut version_files, mut hashes): (Vec<String>, Vec<Vec<u8>>) = (Vec::new(), Vec::new());
+        let tx = conn.transaction()?;
+        for id in ids {
+            let row: Option<(String, i64)> = tx
+                .query_row(
+                    "SELECT rel,size FROM trash WHERE id=?1 AND space=?2",
+                    params![id, space.id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((rel, size)) = row else {
+                if strict {
+                    return Err(Error::NotFound);
+                }
+                continue;
+            };
+            tx.execute(
+                "DELETE FROM file_lock WHERE item IN (SELECT id FROM item WHERE deleted=?1)",
+                [id],
+            )?;
+            // "delete for good" takes the old versions of those items with it (rows now, files after the commit)
+            let (r, h) = Self::purge_leftovers(&tx, *id)?;
+            version_files.extend(r);
+            hashes.extend(h);
+            tx.execute("UPDATE item SET deleted=-2 WHERE deleted=?1", [id])?;
+            tx.execute("DELETE FROM trash WHERE id=?1", [id])?;
+            out.removed += 1;
+            out.bytes += u64::try_from(size).unwrap_or(0);
+            files.push(rel);
+        }
+        if let Some(op) = op {
+            tx.execute(
+                "INSERT OR REPLACE INTO op_result(space,op_id,fingerprint,kind,item,result,ts) VALUES(?1,?2,?3,?4,NULL,?5,?6)",
+                params![
+                    space.id,
+                    op.id,
+                    op.fingerprint,
+                    kind,
+                    format!("{{\"removed\":{},\"bytes\":{}}}", out.removed, out.bytes),
+                    now_secs()
+                ],
+            )?;
+        }
+        tx.commit()?;
+        drop(conn);
+        self.finish_purge(space, &version_files, &hashes);
+        if let Some(meta) = self.meta_dir(&space.volume) {
+            let root = meta.join("trash");
+            for rel in files {
+                // a path that is not plain names (`..`, absolute) is never followed out of the trash
+                if Path::new(&rel)
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                {
+                    continue;
+                }
+                let p = root.join(&rel);
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(&p);
+                } else {
+                    let _ = fs::remove_file(&p);
+                }
+                prune_empty_parents(&p, &root);
+            }
+        }
+        Ok(out)
     }
 
     /// Forget journal entries older than `days` and push the horizon: a client behind it resyncs.
@@ -979,6 +1252,55 @@ mod tests {
     }
 
     #[test]
+    fn trash_pages_do_not_overlap_and_end() {
+        let (_base, s, sp) = mk();
+        for i in 0..5 {
+            let n = format!("f{i}.txt");
+            put(&s, &sp, &n, b"1", &Base::Any).unwrap();
+            s.commit_delete(&sp, &[n], &Base::Any, &Actor::new("t"))
+                .unwrap();
+        }
+        let all = s.trash_list(sp.id).unwrap();
+        assert_eq!(all.len(), 5);
+        let a = s.trash_page(sp.id, 2, 0).unwrap();
+        let b = s.trash_page(sp.id, 2, 2).unwrap();
+        let c = s.trash_page(sp.id, 2, 4).unwrap();
+        assert_eq!((a.len(), b.len(), c.len()), (2, 2, 1));
+        let ids: Vec<i64> = a.iter().chain(&b).chain(&c).map(|r| r.0).collect();
+        assert_eq!(ids, all.iter().map(|r| r.0).collect::<Vec<_>>());
+        assert!(s.trash_page(sp.id, 2, 99).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dead_properties_are_bounded_per_item() {
+        use crate::store::{DEAD_PROP_MAX_COUNT, DEAD_PROP_MAX_VALUE};
+        let (_base, s, sp) = mk();
+        let m = put(&s, &sp, "p.txt", b"1", &Base::Any).unwrap();
+        // one value over the limit is refused, one at the limit is not
+        let big = "x".repeat(DEAD_PROP_MAX_VALUE + 1);
+        assert!(s.set_dead_prop(m.id, "urn:t", "big", Some(&big)).is_err());
+        // the total of one item is capped well before count x value size
+        let v = "y".repeat(DEAD_PROP_MAX_VALUE);
+        let mut ok = 0;
+        for i in 0..DEAD_PROP_MAX_COUNT + 5 {
+            if s.set_dead_prop(m.id, "urn:t", &format!("p{i}"), Some(&v))
+                .is_ok()
+            {
+                ok += 1;
+            }
+        }
+        assert!(
+            ok < DEAD_PROP_MAX_COUNT,
+            "total size cap bites first, got {ok}"
+        );
+        assert!(ok >= 1);
+        // replacing an existing property still works when the item is full
+        assert!(s.set_dead_prop(m.id, "urn:t", "p0", Some("small")).is_ok());
+        // and removing is always allowed
+        assert!(s.set_dead_prop(m.id, "urn:t", "p0", None).is_ok());
+    }
+
+    #[test]
     fn trash_purge_and_journal_compaction() {
         let (base, s, sp) = mk();
         put(&s, &sp, "x", b"1", &Base::Any).unwrap();
@@ -1001,5 +1323,290 @@ mod tests {
             s.changes(sp.id, sp.epoch, 0, 10),
             Err(Error::Resync)
         ));
+    }
+
+    fn files_under(d: &Path) -> usize {
+        fs::read_dir(d).map_or(0, |rd| {
+            rd.flatten()
+                .map(|e| {
+                    if e.path().is_dir() {
+                        files_under(&e.path())
+                    } else {
+                        1
+                    }
+                })
+                .sum()
+        })
+    }
+
+    #[test]
+    fn a_purge_on_request_removes_the_entry_and_spares_the_versions_of_live_items() {
+        let (base, s, sp) = mk();
+        let a = Actor::new("t");
+        put(&s, &sp, "keep", b"one", &Base::Any).unwrap();
+        put(&s, &sp, "keep", b"two", &Base::Any).unwrap();
+        put(&s, &sp, "x", b"one", &Base::Any).unwrap();
+        s.commit_delete(&sp, &["x".into()], &Base::Any, &a).unwrap();
+        let keep = s.lookup(sp.id, &["keep".into()]).unwrap().unwrap();
+        assert_eq!(s.versions(keep.id).unwrap().len(), 1);
+        let (tid, ..) = s.trash_list(sp.id).unwrap().remove(0);
+        let r = s.purge_trash_entries(&sp, &[tid], true, None).unwrap();
+        assert_eq!((r.removed, r.bytes, r.replayed), (1, 3, false));
+        assert!(s.trash_list(sp.id).unwrap().is_empty());
+        assert_eq!(files_under(&base.join(".eri/trash")), 0);
+        // the version of the live item is untouched, and still restorable
+        let v = s.versions(keep.id).unwrap();
+        assert_eq!(v.len(), 1);
+        s.restore_version(&sp, v[0].0, &a).unwrap();
+        assert_eq!(
+            fs::read(s.phys(&sp, &["keep".into()]).unwrap()).unwrap(),
+            b"one"
+        );
+        // the entry cannot come back, and asking for it again is a plain not found
+        assert!(matches!(
+            s.restore_trash(&sp, tid, &a),
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            s.purge_trash_entries(&sp, &[tid], true, None),
+            Err(Error::NotFound)
+        ));
+        // a client that is behind still reads the delete, and a stale copy of the bytes is still recognised as deleted
+        let (rows, _) = s.changes(sp.id, sp.epoch, 0, 100).unwrap();
+        assert!(rows.iter().any(|c| c.op == "delete" && c.name == "x"));
+        let lf = crate::sync::LocalFile {
+            path: "x".into(),
+            hash: blake3::hash(b"one").as_bytes().to_vec(),
+            mtime_ns: i64::MAX,
+        };
+        let v = s.reconcile(&sp, &[lf], Some(1)).unwrap();
+        assert!(matches!(v[0], crate::sync::Verdict::Quarantine(_)));
+    }
+
+    #[test]
+    fn a_purge_on_request_is_idempotent_with_an_operation_id() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        for n in ["p", "q", "r"] {
+            put(&s, &sp, n, b"zz", &Base::Any).unwrap();
+            s.commit_delete(&sp, &[n.into()], &Base::Any, &a).unwrap();
+        }
+        let ids: Vec<i64> = s.trash_list(sp.id).unwrap().iter().map(|t| t.0).collect();
+        let op = OpCtx {
+            id: "0b0b0b0b-0000-4000-8000-000000000001".into(),
+            fingerprint: "purge:1".into(),
+        };
+        let r = s
+            .purge_trash_entries(&sp, &ids[..1], true, Some(&op))
+            .unwrap();
+        assert!(!r.replayed);
+        let again = s.purge_replay(&sp, &op).unwrap().unwrap();
+        assert!((again.replayed, again.removed) == (true, 1));
+        let other = OpCtx {
+            fingerprint: "empty".into(),
+            ..op.clone()
+        };
+        assert!(matches!(
+            s.purge_replay(&sp, &other),
+            Err(Error::OpIdReused)
+        ));
+        assert!(matches!(
+            s.purge_trash_entries(&sp, &ids[1..], false, Some(&other)),
+            Err(Error::OpIdReused)
+        ));
+        assert_eq!(s.trash_list(sp.id).unwrap().len(), 2);
+        // empty, with ids that are already gone skipped
+        let op2 = OpCtx {
+            id: "0b0b0b0b-0000-4000-8000-000000000002".into(),
+            fingerprint: "empty".into(),
+        };
+        let r = s.purge_trash_entries(&sp, &ids, false, Some(&op2)).unwrap();
+        assert_eq!((r.removed, r.bytes), (2, 4));
+        assert!(s.trash_list(sp.id).unwrap().is_empty());
+        let r = s.purge_replay(&sp, &op2).unwrap().unwrap();
+        assert_eq!((r.replayed, r.removed), (true, 2));
+        // the operation lookup reads it as applied
+        assert!(matches!(
+            s.op_lookup(sp.id, &op2.id).unwrap(),
+            OpLookup::Applied(_)
+        ));
+    }
+
+    #[test]
+    fn purging_a_trashed_folder_removes_its_tree_and_keeps_live_content_with_the_same_bytes() {
+        let (base, s, sp) = mk();
+        let a = Actor::new("t");
+        s.commit_mkdir(&sp, &["d".into()], &a).unwrap();
+        put(&s, &sp, "d/f", b"same", &Base::Any).unwrap();
+        put(&s, &sp, "live", b"same", &Base::Any).unwrap();
+        s.commit_delete(&sp, &["d".into()], &Base::Any, &a).unwrap();
+        let (tid, ..) = s.trash_list(sp.id).unwrap().remove(0);
+        s.purge_trash_entries(&sp, &[tid], true, None).unwrap();
+        assert_eq!(files_under(&base.join(".eri/trash")), 0);
+        assert_eq!(
+            fs::read(s.phys(&sp, &["live".into()]).unwrap()).unwrap(),
+            b"same"
+        );
+        assert!(s.lookup(sp.id, &["d".into()]).unwrap().is_none());
+    }
+
+    fn count(s: &Store, sql: &str) -> i64 {
+        s.read(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
+    }
+
+    #[test]
+    fn deleting_for_good_takes_the_versions_and_the_unshared_text_with_it() {
+        let (base, s, sp) = mk();
+        let a = Actor::new("t");
+        let rel = |p: &str| vec![p.to_owned()];
+        // a.txt has an old version; b.txt has the same final content as a.txt and stays; c.txt is unique and has a version too
+        put(&s, &sp, "a.txt", b"one", &Base::Any).unwrap();
+        let ma = put(&s, &sp, "a.txt", b"shared", &Base::Any).unwrap();
+        let mb = put(&s, &sp, "b.txt", b"shared", &Base::Any).unwrap();
+        put(&s, &sp, "b.txt", b"b-new", &Base::Any).unwrap();
+        put(&s, &sp, "b.txt", b"shared", &Base::Any).unwrap();
+        put(&s, &sp, "c.txt", b"c-old", &Base::Any).unwrap();
+        let mc = put(&s, &sp, "c.txt", b"c-new", &Base::Any).unwrap();
+        let (ha, hc) = (ma.hash.clone().unwrap(), mc.hash.clone().unwrap());
+        assert_eq!(ma.hash, mb.hash);
+        s.put_text("main", &ha, "text of shared", "t", 1.0).unwrap();
+        s.put_text("main", &hc, "text of c", "t", 1.0).unwrap();
+        let (va, vb, vc) = (
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", ma.id),
+            ),
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", mb.id),
+            ),
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", mc.id),
+            ),
+        );
+        assert!(va >= 1 && vb >= 1 && vc >= 1);
+        s.commit_delete(&sp, &rel("a.txt"), &Base::Any, &a).unwrap();
+        s.commit_delete(&sp, &rel("c.txt"), &Base::Any, &a).unwrap();
+        let ids: Vec<i64> = s.trash_list(sp.id).unwrap().iter().map(|t| t.0).collect();
+        // in the trash nothing is lost yet: it can still be restored with its history
+        assert_eq!(
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", ma.id)
+            ),
+            va
+        );
+        s.purge_trash_entries(&sp, &ids, false, None).unwrap();
+        for it in [ma.id, mc.id] {
+            assert_eq!(
+                count(&s, &format!("SELECT count(*) FROM version WHERE item={it}")),
+                0,
+                "the versions of a purged item go"
+            );
+        }
+        assert_eq!(
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", mb.id)
+            ),
+            vb,
+            "a live item keeps its history"
+        );
+        let vdir = base.join(".eri/versions");
+        let left: usize = walk_files(&vdir);
+        assert_eq!(
+            left as i64, vb,
+            "no version file of the purged items stays on disk"
+        );
+        // the text of the content b.txt still has stays; the text nobody uses goes, row and file
+        assert!(s.cached_text("main", &ha).is_some());
+        assert!(s.cached_text("main", &hc).is_none());
+        assert_eq!(count(&s, "SELECT count(*) FROM text_cache"), 1);
+        // the tombstone keeps the hash: a stale copy is still recognised
+        assert_eq!(count(&s, "SELECT count(*) FROM item WHERE deleted=-2"), 2);
+    }
+
+    fn walk_files(p: &Path) -> usize {
+        fs::read_dir(p).map_or(0, |rd| {
+            rd.flatten()
+                .map(|e| {
+                    if e.path().is_dir() {
+                        walk_files(&e.path())
+                    } else {
+                        1
+                    }
+                })
+                .sum()
+        })
+    }
+
+    #[test]
+    fn the_nightly_purge_and_the_sweep_leave_nothing_of_a_gone_item() {
+        let (_base, s, sp) = mk();
+        let a = Actor::new("t");
+        put(&s, &sp, "x.txt", b"x1", &Base::Any).unwrap();
+        let m = put(&s, &sp, "x.txt", b"x2", &Base::Any).unwrap();
+        let h = m.hash.clone().unwrap();
+        s.put_text("main", &h, "x", "t", 1.0).unwrap();
+        s.commit_delete(&sp, &["x.txt".into()], &Base::Any, &a)
+            .unwrap();
+        s.purge_trash(&sp, 0).unwrap();
+        assert_eq!(count(&s, "SELECT count(*) FROM version"), 0);
+        assert!(s.cached_text("main", &h).is_none());
+        // an orphan text (a purge from before) is swept, a used one is not
+        let m2 = put(&s, &sp, "y.txt", b"y", &Base::Any).unwrap();
+        s.put_text("main", &m2.hash.clone().unwrap(), "y", "t", 1.0)
+            .unwrap();
+        s.put_text("main", &[7_u8; 32], "orphan", "t", 1.0).unwrap();
+        assert_eq!(s.sweep_text_cache("main").unwrap(), 1);
+        assert!(s.cached_text("main", &m2.hash.unwrap()).is_some());
+        assert!(s.cached_text("main", &[7_u8; 32]).is_none());
+    }
+
+    #[test]
+    fn retention_of_a_deleted_item_is_bounded_by_age() {
+        let now = 400 * 86_400;
+        let v = vec![
+            (1, now - 2 * 86_400),
+            (2, now - 40 * 86_400),
+            (3, now - 200 * 86_400),
+        ];
+        // a live item keeps all three (newest 10); a deleted one only what is younger than the trash
+        assert_eq!(retention_keep(&v, now).len(), 3);
+        let keep = retention_keep_deleted(&v, now);
+        assert!(keep.contains(&1) && !keep.contains(&2) && !keep.contains(&3));
+    }
+
+    #[test]
+    fn prune_removes_every_version_of_an_old_tombstone_and_the_old_ones_in_the_trash() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        put(&s, &sp, "t.txt", b"1", &Base::Any).unwrap();
+        let mt = put(&s, &sp, "t.txt", b"2", &Base::Any).unwrap();
+        put(&s, &sp, "l.txt", b"1", &Base::Any).unwrap();
+        let ml = put(&s, &sp, "l.txt", b"2", &Base::Any).unwrap();
+        s.commit_delete(&sp, &["t.txt".into()], &Base::Any, &a)
+            .unwrap();
+        {
+            // as a purge from before this fix left it: gone from the tree, versions still there
+            let c = s.writer().unwrap();
+            c.execute("UPDATE item SET deleted=-2 WHERE id=?1", [mt.id])
+                .unwrap();
+        }
+        s.prune_versions(&sp).unwrap();
+        assert_eq!(
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", mt.id)
+            ),
+            0
+        );
+        assert!(
+            count(
+                &s,
+                &format!("SELECT count(*) FROM version WHERE item={}", ml.id)
+            ) >= 1
+        );
     }
 }

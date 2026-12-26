@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-import"
+description = "ERI PIM import: connector framework, reconciliation, reports and verification. No network and no mail code: sources are read through a read-only Transport that the fetch binary provides"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# The structural guarantee of ERI PIM holds here too (tests/no_send_paths.rs of eri-pim-core scans this crate): there is no
+# socket, no HTTP client and no mail crate in this manifest. The only way to reach a source is the `Transport` trait, whose
+# method type has three read verbs and nothing else.
+[dependencies]
+eri-pim-core.workspace = true
+eri-pim-store.workspace = true
+chrono.workspace = true
+quick-xml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

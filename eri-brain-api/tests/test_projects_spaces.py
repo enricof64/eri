@@ -391,6 +391,37 @@ def test_folder_links_are_normalised():
         assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_link"
 
 
+def test_storage_refs_are_off_by_default_and_validated_when_on(monkeypatch):
+    """SPEC 1001: files_ref / notes_ref / wiki_ref link a project to ERI Files storage, behind PROJECT_STORAGE_REFS."""
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    sid = "personal:alice"
+    pid = c.post(f"/v1/spaces/{sid}/projects", headers=hx.H("alice"), json={"name": "Kitchen"}).json()["id"]
+    url = f"/v1/spaces/{sid}/projects/{pid}/links"
+    uid = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+    off = c.post(url, headers=hx.H("alice"), json={"kind": "notes_ref", "ref": "notes"})
+    assert off.status_code == 422 and off.headers["X-Error-Code"] == "project.storage_refs_off"
+    monkeypatch.setenv("PROJECT_STORAGE_REFS", "1")
+    for body in ({"kind": "files_ref", "ref": "acme"}, {"kind": "notes_ref", "ref": f"notes:{uid}"},
+                 {"kind": "wiki_ref", "ref": f"wiki:{uid}"}, {"kind": "wiki_ref", "ref": "wiki"}):
+        assert c.post(url, headers=hx.H("alice"), json=body).status_code == 201
+    for bad in ("Notes", "notes:", "notes:/Projects/kitchen", "notes:XYZ", "a/b", "notes:" + "f" * 65):
+        r = c.post(url, headers=hx.H("alice"), json={"kind": "notes_ref", "ref": bad})
+        assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_link", bad
+    # one notes folder per project; several wikis are fine
+    dup = c.post(url, headers=hx.H("alice"), json={"kind": "notes_ref", "ref": "other"})
+    assert dup.status_code == 409 and dup.headers["X-Error-Code"] == "project.storage_ref_exists"
+    again = c.post(url, headers=hx.H("alice"), json={"kind": "notes_ref", "ref": f"notes:{uid}"})
+    assert again.status_code == 201                                   # the same link again is a replace, not a duplicate
+    proj = c.get(f"/v1/spaces/{sid}/projects/{pid}", headers=hx.H("alice")).json()
+    assert proj["capabilities"]["notes_space"] and proj["capabilities"]["wiki_space"] and proj["capabilities"]["files_space"]
+    # unlinking works with the flag off again (cleanup is never blocked)
+    monkeypatch.delenv("PROJECT_STORAGE_REFS")
+    assert c.delete(url, headers=hx.H("alice"), params={"kind": "files_ref", "ref": "acme"}).status_code == 200
+
+
 # ── Project color (migration 0012) ────────────────────────────────────────
 
 def test_project_color_create_and_view(monkeypatch):

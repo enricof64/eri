@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from finance_agent.native import dedup, rawcrypto
-from finance_agent.native.rawledger import BatchSpec, PgRawStore, RawInput, RawSink, SCHEMA_RAW_FILE, ROLLBACK_RAW_FILE
+from finance_agent.native.rawledger import BatchSpec, Decision, PgRawStore, RawInput, RawSink, SCHEMA_RAW_FILE, ROLLBACK_RAW_FILE
 
 UP = SCHEMA_RAW_FILE.read_text(encoding="utf-8")
 DOWN = ROLLBACK_RAW_FILE.read_text(encoding="utf-8")
@@ -236,3 +236,33 @@ def test_live_feed_window_follows_the_feed_not_a_file_and_widens_for_pending(pg)
     assert run(sink.feed_window("alice", "ar1_x", "enable_banking", date(2026, 10, 30))) == date(2026, 10, 5)
     assert run(sink.feed_window("alice", "ar1_x", "enable_banking", date(2026, 10, 12))) == date(2026, 9, 28)   # pending: at least 14 days
     assert run(sink.feed_window("bob", "ar1_x", "enable_banking", today)) == date(2026, 7, 22)               # another person: nothing
+
+
+@live
+def test_live_statement_preview_commit_decisions_feed_windows_and_audit(pg):
+    """R4 on a real database: the four statements the statement import added (`feed_windows`, `ref_for_uid`, the decision insert,
+    the audit row), and that a preview writes nothing. NOT run in CI (no database there); run by hand on a throw-away one."""
+    from datetime import timedelta
+    sink, _ = pg
+    run(sql(NATIVE))                                                                  # `finance.audit` belongs to the native schema
+    ref = run(sink.account_ref("alice", "eri-account:acc-1"))
+    feed = RawInput(dedup.Row(ref, D1, -20.0, "EUR", "GROCERY MARKET NORD", provider="fake", txn_id="n1", id_stability="session"),
+                    payload={"n": 1}, provider_account_uid="uid-1", connection_id="conn-1")
+    run(sink.append("alice", BatchSpec("fake", "sync", "conn-1", D1 - timedelta(days=5), D1 + timedelta(days=1)), [feed]))
+    assert run(sink.known_account_ref("alice", "uid-1", "conn-1")) == ref and run(sink.known_account_ref("alice", "uid-9", "x")) is None
+    file_row = RawInput(dedup.Row(ref, D1 + timedelta(days=1), -20.0, "EUR", "GROCERY MARKET", provider="import:csv", id_stability="none"),
+                        payload={"d": 1})
+    before = [run(sql(f"SELECT count(*) FROM finance.{t}", fetch=True))[0][0] for t in ("raw_batch", "raw_transaction", "raw_source", "raw_match_decision", "audit")]
+    ip = run(sink.preview("alice", [file_row], bind="b"))
+    assert (ip.counts["doubtful"], ip.covered) == (1, True)
+    assert before == [run(sql(f"SELECT count(*) FROM finance.{t}", fetch=True))[0][0] for t in ("raw_batch", "raw_transaction", "raw_source", "raw_match_decision", "audit")]
+    it = ip.plan.doubtful()[0]
+    dec = [Decision(it.incoming_key, it.candidates[0], "same")]
+    ip2 = run(sink.preview("alice", [file_row], decisions=dec, bind="b"))
+    spec = BatchSpec("import:csv", "file", None, D1, D1, "f" * 64)
+    res = run(sink.commit("alice", spec, [file_row], expect=ip2.digest, decisions=dec, bind="b", actor="alice"))
+    assert (res.decided, res.stats["sightings_added"], res.nothing_to_write) == (1, 1, False)
+    assert run(sql("SELECT count(*) FROM finance.raw_match_decision", fetch=True))[0][0] == 1
+    assert run(sql("SELECT action FROM finance.audit WHERE scope = 'finance.raw.import'", fetch=True))[0][0].startswith("commit batch=")
+    again = run(sink.commit("alice", spec, [file_row], expect=ip2.digest, bind="b", actor="alice"))
+    assert again.nothing_to_write is True and run(sql("SELECT count(*) FROM finance.raw_source", fetch=True))[0][0] == 2

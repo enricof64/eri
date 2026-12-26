@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -207,7 +208,7 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(t.title, style = BrainType.screenTitle.copy(fontSize = BrainType.screenTitle.fontSize * 0.8f), color = c.t1)
-            if (t.trust == "external") Text(stringResource(Res.string.work_ticket_external), style = BrainType.meta, color = c.amber)
+            if (t.trust == "external") Text(stringResource(Res.string.work_ticket_external, assistantLabel()), style = BrainType.meta, color = c.amber)
             StatusSelector(t, wf, enabled = canEdit, canClose = canClose) { s ->
                 // SPEC §85: closing a ticket of a project with a repository offers its PR
                 if (s.category == "done" && ui.eri?.repo != null && t.open) closing = s
@@ -334,7 +335,7 @@ private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolea
         // SPEC §85: ERI next to the people, when it may work on the ticket; picking it prepares a plan
         val eri = if (ui.eri?.available == true || WorkRules.isEri(t.assignee)) listOf(WorkRules.ERI to ERI_NAME) else emptyList()
         val people = listOf("" to nobody) + eri + ui.members.map { it.userId to (it.displayName ?: it.userId) }
-        val planning = stringResource(Res.string.work_eri_plan_started)
+        val planning = stringResource(Res.string.work_eri_plan_started, assistantLabel())
         PickerRow(
             stringResource(Res.string.work_f_assignee), assignee ?: nobody, canEdit,
             people, selected = t.assignee.orEmpty(), label = { id -> people.firstOrNull { it.first == id }?.second ?: id },
@@ -435,8 +436,8 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
     val onIt = s != null && s.status !in ERI_ENDED
     if (!onIt && !t.open) return
     val missing = stringResource(Res.string.work_chat_app_missing)
-    val planStarted = stringResource(Res.string.work_eri_plan_started)
-    val workStarted = stringResource(Res.string.work_eri_work_started)
+    val planStarted = stringResource(Res.string.work_eri_plan_started, assistantLabel())
+    val workStarted = stringResource(Res.string.work_eri_work_started, assistantLabel())
     val executed = stringResource(Res.string.work_eri_executed)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.tile)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(Radii.tile))
@@ -453,7 +454,7 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DataDot(if (s.working) c.lilac else c.t3, size = 8.dp)
-                Text(stringResource(line), style = BrainType.bodySmall, color = c.t1)
+                Text(stringResource(line, assistantLabel()), style = BrainType.bodySmall, color = c.t1)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (s.canExecute) BrainButton(stringResource(Res.string.work_eri_execute), { vm.executePlan(ref, executed) }, enabled = !ui.eriBusy, height = 44.dp)
@@ -467,14 +468,14 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
             return@Column
         }
         if (!e.available) {
-            Text(stringResource(eriReason(e.reason)), style = BrainType.meta, color = c.t3)
+            Text(stringResource(eriReason(e.reason), assistantLabel()), style = BrainType.meta, color = c.t3)
         } else {
-            Text(stringResource(Res.string.work_eri_hint), style = BrainType.meta, color = c.t2)
+            Text(stringResource(Res.string.work_eri_hint, assistantLabel()), style = BrainType.meta, color = c.t2)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BrainButton(stringResource(Res.string.work_eri_plan), { vm.startEri(ref, plan = true, done = planStarted) },
                 enabled = e.available && !ui.eriBusy, height = 44.dp)
-            BrainButton(stringResource(Res.string.work_eri_work), { vm.startEri(ref, plan = false, done = workStarted) },
+            BrainButton(stringResource(Res.string.work_eri_work, assistantLabel()), { vm.startEri(ref, plan = false, done = workStarted) },
                 filled = false, enabled = e.available && !ui.eriBusy, height = 44.dp)
         }
     }

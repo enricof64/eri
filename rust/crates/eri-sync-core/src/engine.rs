@@ -187,6 +187,21 @@ impl Engine {
         pc.stamp = cx.env.stamp();
         pc.unknown_outcome = unknown_outcome;
         pc.parked = self.st.parked.keys().cloned().collect();
+        // what this client already deleted without a confirmation in the last 24 hours counts toward the mass-delete guard
+        let now = cx.env.now_secs();
+        if let Some(now) = now {
+            let since = now - 86_400;
+            pc.recent_deletes = self
+                .st
+                .deleted_log
+                .iter()
+                .filter(|(t, _)| *t >= since)
+                .map(|(_, n)| *n as usize)
+                .sum();
+            if self.st.deleted_log.iter().any(|(t, _)| *t < since) {
+                self.commit(cx.store, vec![Delta::DelLogPrune(since)])?;
+            }
+        }
         // bytes the folder has that this client never synced: has the server deleted them on purpose?
         {
             let known: std::collections::BTreeSet<_> = self
@@ -256,10 +271,14 @@ impl Engine {
             .filter(|q| q.why != crate::plan::WHY_RELEASED)
             .count();
         // 4. execute
-        for op in &p.ops {
+        let mut deleted_now = 0_usize;
+        for (idx, op) in p.ops.iter().enumerate() {
             cp!(cx, "before_op");
             match self.exec(op, &mut cx)? {
-                Out::Done => rep.done += 1,
+                Out::Done => {
+                    rep.done += 1;
+                    deleted_now += p.del_weights.get(idx).copied().unwrap_or(0);
+                }
                 Out::Replan => {
                     rep.replanned += 1;
                     if self.cfg.debug {
@@ -273,6 +292,19 @@ impl Engine {
                 }
                 Out::Full => rep.disk_full = true,
             }
+        }
+        // deletions a person confirmed (`confirm_mass`) are theirs: only the unconfirmed ones are logged for the 24-hour window
+        if deleted_now > 0
+            && !pc.confirm_mass
+            && let Some(now) = now
+        {
+            self.commit(
+                cx.store,
+                vec![Delta::DelLog(
+                    now,
+                    u32::try_from(deleted_now).unwrap_or(u32::MAX),
+                )],
+            )?;
         }
         if p.resync_done && !rep.net_error && rep.replanned == 0 && !rep.disk_full {
             self.commit(cx.store, vec![Delta::SetResync(None)])?;
@@ -602,6 +634,22 @@ impl Engine {
         Ok(Refresh::Ok)
     }
 
+    /// `id` and everything below it in `known`.
+    fn known_subtree(known: &BTreeMap<Rid, RItem>, id: &Rid) -> Vec<Rid> {
+        let mut gone = vec![id.clone()];
+        let mut i = 0;
+        while i < gone.len() {
+            let cur = gone[i].clone();
+            for (k, v) in known {
+                if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
+                    gone.push(k.clone());
+                }
+            }
+            i += 1;
+        }
+        gone
+    }
+
     fn apply_touched(
         &mut self,
         cx: &mut Cx,
@@ -612,29 +660,27 @@ impl Engine {
         let mut known: BTreeMap<Rid, RItem> = self.st.remote.clone();
         let root = self.st.root.clone();
         let mut seen = BTreeSet::new();
+        // folders met on the way up that are above or beside the synced folder (so a busy space is not stat-ed twice)
+        let mut outside: BTreeSet<Rid> = BTreeSet::new();
         for id in touched {
             if !seen.insert(id.clone()) {
                 continue;
             }
             match cx.tr.stat(id)? {
                 None => {
-                    // gone: it and everything below it
-                    let mut gone = vec![id.clone()];
-                    let mut i = 0;
-                    while i < gone.len() {
-                        let cur = gone[i].clone();
-                        for (k, v) in &known {
-                            if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
-                                gone.push(k.clone());
-                            }
-                        }
-                        i += 1;
+                    if root.as_ref() == Some(id) {
+                        // the folder this client syncs is gone: that ends the sync (nothing is deleted here for it)
+                        return Err(TErr::NotFound);
                     }
-                    for g in gone {
+                    // gone: it and everything below it
+                    for g in Self::known_subtree(&known, id) {
                         if known.remove(&g).is_some() {
                             d.push(Delta::RemoteDel(g));
                         }
                     }
+                }
+                Some(it) if root.as_ref() == Some(id) && it.parent.is_some() => {
+                    // the folder this client syncs, inside a larger space: where it stands is not our business
                 }
                 Some(it) => {
                     // ancestors first
@@ -642,8 +688,12 @@ impl Engine {
                     let mut cur = it.parent.clone();
                     let mut ok = true;
                     for _ in 0..4096 {
-                        match cur {
-                            Some(p) if Some(&p) != root.as_ref() && !known.contains_key(&p) => {
+                        match cur.clone() {
+                            Some(p)
+                                if Some(&p) != root.as_ref()
+                                    && !known.contains_key(&p)
+                                    && !outside.contains(&p) =>
+                            {
                                 match cx.tr.stat(&p)? {
                                     Some(pi) => {
                                         cur = pi.parent.clone();
@@ -659,6 +709,26 @@ impl Engine {
                         }
                     }
                     if !ok {
+                        continue;
+                    }
+                    // The chain ran out above the folder without meeting it: the item is OUTSIDE the synced folder (this
+                    // client syncs a folder inside a space). One we knew has LEFT: it still exists, elsewhere, so it is
+                    // marked as left (not a deletion for the mass-delete guard); one we never knew is none of our business.
+                    if root.as_ref().is_some_and(|r| *r != it.id)
+                        && cur.as_ref().is_none_or(|p| outside.contains(p))
+                    {
+                        outside.extend(chain.iter().map(|c| c.id.clone()));
+                        if it.is_dir {
+                            outside.insert(it.id.clone());
+                        }
+                        for g in Self::known_subtree(&known, &it.id) {
+                            if known.remove(&g).is_some() {
+                                d.push(Delta::RemoteDel(g.clone()));
+                                if self.st.base.contains_key(&g) {
+                                    d.push(Delta::Left(g)); // (what was never here has nothing to protect)
+                                }
+                            }
+                        }
                         continue;
                     }
                     for pi in chain.into_iter().rev() {

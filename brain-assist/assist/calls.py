@@ -77,6 +77,8 @@ def _cfg() -> Dict[str, Any]:
         "default_cc": re.sub(r"\D", "", e.get("CALLS_DEFAULT_CC", "33")) or "33",
         "max_bytes": int(num("CALLS_MAX_BYTES", 150 * 1024 * 1024)),
         "chunk_s": num("CALLS_CHUNK_S", 300),
+        # longest recording that is decoded (a small file of low-bitrate audio can last for days): over it, refused
+        "max_s": num("CALLS_MAX_DURATION_S", 3 * 3600),
         "stt_timeout": num("CALLS_STT_TIMEOUT_S", 180),
         "index_ttl": num("CALLS_INDEX_TTL_S", 1800),
         "monica": e.get("CALLS_MONICA", "1") not in ("0", "false", "no"),
@@ -663,6 +665,10 @@ _MIME = {"ogg": "audio/ogg", "opus": "audio/ogg", "m4a": "audio/mp4", "mp4": "au
          "3gp": "audio/3gpp", "webm": "audio/webm", "flac": "audio/flac"}
 
 
+class CallTooLong(RuntimeError):
+    """The recording lasts longer than CALLS_MAX_DURATION_S: it is not decoded (the decoder runs in this process)."""
+
+
 def _split_audio(path: str, chunk_s: float) -> Tuple[Optional[float], Optional[List[bytes]]]:
     """Decodes (PyAV) to 16 kHz mono PCM and cuts into WAVs of `chunk_s`.
 
@@ -674,16 +680,25 @@ def _split_audio(path: str, chunk_s: float) -> Tuple[Optional[float], Optional[L
         return None, None
     rate = 16000
     per_chunk = int(chunk_s * rate) * 2
+    max_s = _cfg()["max_s"]
+    max_bytes = int(max_s * rate) * 2
     pcm = bytearray()
     try:
         with av.open(path) as cont:
             stream = next(s for s in cont.streams if s.type == "audio")
+            declared = (cont.duration or 0) / 1_000_000          # AV_TIME_BASE: what the container says, before any decoding
+            if declared > max_s:
+                raise CallTooLong("recording too long")
             res = av.AudioResampler(format="s16", layout="mono", rate=rate)
             for frame in cont.decode(stream):
                 for out in res.resample(frame):
                     pcm += bytes(out.planes[0])[:out.samples * 2]
+                if len(pcm) > max_bytes:                         # a container that lied about its length
+                    raise CallTooLong("recording too long")
             for out in res.resample(None):
                 pcm += bytes(out.planes[0])[:out.samples * 2]
+    except CallTooLong:
+        raise
     except Exception:  # noqa: BLE001 — odd format: send the whole file
         log.warning("audio non decodificabile con PyAV: mando il file intero", exc_info=True)
         return None, None

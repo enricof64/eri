@@ -283,6 +283,7 @@ fn poll_once(app: &AppHandle) -> Result<(), Poll> {
         req = req.header("Cookie", &c);
     }
     let mut resp = req.call().map_err(|_| Poll::Failed)?;
+    crate::auth::absorb_renewal(app, &server, resp.headers());
     match resp.status().as_u16() {
         200 => {}
         301 | 302 | 303 | 307 | 308 | 401 | 403 => return Err(Poll::NoSession),
@@ -355,7 +356,12 @@ fn post_json(app: &AppHandle, path: &str, body: &str) -> bool {
     if let Some(c) = crate::auth::session_cookie_header(app, &server) {
         req = req.header("Cookie", &c);
     }
-    req.send(body).map(|r| r.status().as_u16() / 100 == 2).unwrap_or(false)
+    req.send(body)
+        .map(|r| {
+            crate::auth::absorb_renewal(app, &server, r.headers());
+            r.status().as_u16() / 100 == 2
+        })
+        .unwrap_or(false)
 }
 
 /// A button of a check-in notification (macOS): «yes» or «snooze» goes to the server, then the row is read and gone.
@@ -432,7 +438,9 @@ fn mark_read(app: &AppHandle, id: &str) {
     if let Some(c) = crate::auth::session_cookie_header(app, &server) {
         req = req.header("Cookie", &c);
     }
-    let _ = req.send_empty();
+    if let Ok(r) = req.send_empty() {
+        crate::auth::absorb_renewal(app, &server, r.headers());
+    }
 }
 
 /// «Mark all as read» (tray and menu): the server marks every unread row; the next poll removes the notifications and zeroes the badge,
@@ -447,7 +455,14 @@ pub fn mark_all_read(app: &AppHandle) {
         if let Some(c) = crate::auth::session_cookie_header(&app, &server) {
             req = req.header("Cookie", &c);
         }
-        if req.send_empty().map(|r| r.status().as_u16() == 200).unwrap_or(false) {
+        if req
+            .send_empty()
+            .map(|r| {
+                crate::auth::absorb_renewal(&app, &server, r.headers());
+                r.status().as_u16() == 200
+            })
+            .unwrap_or(false)
+        {
             let snap = Snapshot { results: vec![], unread: 0 };
             let plan = TRACKER.lock().unwrap().get_or_insert_with(Tracker::default).plan(&snap, now_s(), true);
             apply(&app, &plan);

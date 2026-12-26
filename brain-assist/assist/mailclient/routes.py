@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import attachment_files as af
+from .. import attachment_files as af, mailboxes
 from .. import attachment_gate, mail_attachments, mail_card, share_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
@@ -26,8 +26,12 @@ from . import audience as A
 from . import backend as B
 from . import crypto, discovery, enabled, service as V
 from . import settings as cfg
+from .send import switch as _sw
 from .write import actions as W
 from .routes_common import _STATUS, _MSG, _person, _rate, _err, _box, _check_ref, _guard  # noqa: F401
+from . import contacts as _contacts
+from . import templates as _templates
+from . import unsub as _unsub
 from . import store as S
 
 log = logging.getLogger("brain-assist.mailclient")
@@ -41,6 +45,8 @@ _RISKY = {"exe", "scr", "bat", "cmd", "com", "msi", "js", "jse", "vbs", "vbe", "
 
 def copy_modes(box: V.Box) -> List[str]:
     """The copy modes this mailbox can be switched to now: only a personal mailbox connected in Settings, and only with a usable store."""
+    if box.is_file:
+        return ["full"]
     if not box.supported or box.kind != "personal" or box.is_agent or V.store_ready() is not None:
         return ["live"]
     return ["live", "index", "full"]
@@ -51,17 +57,20 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
     sett = cfg.get(box.user, box.id)
     wr = {"operator": W.operator_released(), "enabled": sett["write_enabled"], "supported": bool(box.supported and not box.is_agent),
           "available": bool(W.operator_released() and box.supported and not box.is_agent)}
+    send = {"operator": W.operator_released(), "enabled": sett["send_enabled"], "mode": _sw.mode(box.acc),
+            "signature": sett["signature"], "aliases": sett["aliases"], "undo_s": sett["undo_s"],
+            "available": bool(box.acc.source not in ("google", "microsoft") or (W.operator_released() and sett["send_enabled"] and (box.acc.source == "google" or "send" in mailboxes.microsoft_can(box.user, box.acc.ref)))) and not box.is_agent and not box.is_file}
     aud = box.audience
     out: Dict[str, Any] = {
-        "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": box.kind,
+        "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": "file" if box.is_file else box.kind,
         "owner_kind": "agent" if box.is_agent else "person", "mode": mode, "mode_note": why,
         "depth": "organize" if wr["available"] and wr["enabled"] else "connect",
         "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())
                                              | ({"write"} if wr["available"] else set())),
-        "write_enabled": wr["enabled"], "write": wr, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
+        "write_enabled": wr["enabled"], "write": wr, "send": send, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
         "audience": {"chat": aud["chat"], "agents": sorted(aud["agents"]), "ai_cloud": aud["ai_cloud"], "legacy": aud["legacy"],
                      "label": A.label_key(box.acc.audience)},
-        "consent": None, "supported": box.supported, "status": {"state": "live" if mode == "live" else "idle"},
+        "consent": None, "supported": box.supported or box.is_file, "status": {"state": "live" if mode == "live" else "idle"},
         "usage": {"messages": 0}}
     if box.is_agent:
         out["agent"] = {"label": box.label}
@@ -75,12 +84,18 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
     out = []
     for box in await V.boxes_of(uid):
         j = _box_json(box)
+        if box.is_agent:                                                                      # additive and read only: the agents page shows it
+            n = await V.agent_unread(box)
+            if n is not None:
+                j["unread"] = n
         st = V._STORES.get((uid, box.id)) if j["mode"] in ("index", "full") else None     # never opens (or creates) a store just to list
         if st is not None:
             j["status"] = V.status_of(st)
             j["usage"] = {"messages": await asyncio.to_thread(lambda: st.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])}
             from . import jobs
             j["job"] = await asyncio.to_thread(jobs.latest, st)
+            from . import atext_run
+            j["attachment_text"] = await asyncio.to_thread(atext_run.view, st, box)
         out.append(j)
     return {"mailboxes": out}
 
@@ -135,6 +150,25 @@ async def message_html(mailbox: str, mid: str, p: Principal = Depends(require_pr
     return Response(content=d["html"], media_type="text/html; charset=utf-8", headers={
         "Content-Security-Policy": d["csp"] + "; frame-ancestors 'self'", "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Eri-Images-Blocked": str(d["images_blocked"])})
+
+
+@router.get("/features")
+async def features(p: Principal = Depends(require_principal)):
+    """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
+    uid = _person(p)
+    _rate(uid, "features", 60)
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled()}
+
+
+@router.get("/mailboxes/{mailbox}/messages/{mid}/invite")
+async def message_invite(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
+    """The calendar invitation of a message, to show it (M9). Read-only: it answers nothing and saves nothing. OFF (404
+    `mail.invites_disabled`) unless `MAIL_INVITES_ENABLED` is on next to `MAIL_CLIENT_ENABLED`."""
+    uid = _person(p)
+    if not V.invites_enabled():
+        raise ApiError(404, "mail.invites_disabled", "calendar invitations in mail are not enabled on this server")
+    _rate(uid, "invite", 240)
+    return await _guard(V.invite_view(await _box(uid, mailbox), _check_ref(mid)))
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/source")
@@ -244,9 +278,20 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_copy, routes_rules, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_contacts, routes_copy, routes_events, routes_filing, routes_import, routes_rules, routes_signals, routes_templates, routes_unified, routes_unsub, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
+router.include_router(routes_filing.router)      # attachments into ERI Files: proposals the person approves (SPEC §941.3.8)
+router.include_router(routes_atext.router)       # attachment text in the search index (opt-in, SPEC §941.3.6)
 router.include_router(routes_write.router)
+router.include_router(routes_unified.router)      # M2a: unified inbox, global search
+router.include_router(routes_contacts.router)     # M9: sender card and recipient suggestions from the address book (off unless MAIL_CONTACTS_ENABLED)
+router.include_router(routes_unsub.router)         # M9: the unsubscribe assistant (off unless MAIL_UNSUBSCRIBE_ENABLED)
+router.include_router(routes_templates.router)    # M9: reply templates with a closed set of variables (off unless MAIL_TEMPLATES_ENABLED)
+router.include_router(routes_signals.router)      # M9: the safety signals of a message (off unless MAIL_SIGNALS_ENABLED)
+router.include_router(routes_import.router)       # mail from a file: upload, check, confirm, run (off unless MAIL_IMPORT_ENABLED)
 router.include_router(routes_rules.router)
+router.include_router(routes_ai.router)         # M6: proposals only (docs/dev/eri-mail-ai-api.md)
+router.include_router(routes_ai_agents.router)  # M6: the agents page and Explain, both behind switches that are off by default
+router.include_router(routes_events.router)      # M3: the person's event stream (SSE), off unless MAIL_EVENTS_ENABLED
 router.include_router(routes_agents.router)      # SPEC §941.5F: read-only, three GETs

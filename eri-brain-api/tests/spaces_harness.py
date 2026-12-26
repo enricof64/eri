@@ -294,7 +294,7 @@ def build_client(store, get_registry: Callable[[], Mapping[str, Any]],
                  env: Optional[Dict[str, str]] = None,
                  memories: Optional[Dict[str, List[Dict[str, Any]]]] = None,
                  refresh: Callable[[], None] = lambda: None,
-                 require_service=None) -> TestClient:
+                 require_service=None, members_changed=None) -> TestClient:
     env = {"SPACES_ENABLED": "1"} if env is None else env
 
     def any_actor(request: Request) -> Actor:
@@ -315,7 +315,7 @@ def build_client(store, get_registry: Callable[[], Mapping[str, Any]],
         get_store=lambda: store, any_actor=any_actor, admin_only=admin_only,
         get_registry=get_registry, refresh=refresh,
         list_memories=lambda scope, limit: list((memories or {}).get(scope, []))[:limit],
-        env=env, require_service=require_service)
+        env=env, require_service=require_service, members_changed=members_changed)
     app.include_router(spaces_router)
     app.include_router(projects_api.make_router(
         get_store=lambda: store, any_actor=any_actor, get_registry=get_registry,

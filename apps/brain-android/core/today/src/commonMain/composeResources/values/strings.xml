@@ -65,7 +65,7 @@
     <string name="today_refresh_failed">Refresh failed: %1$s</string>
     <string name="today_task_failed">Task not updated. %1$s</string>
     <string name="err_offline">You seem to be offline. Check your connection and try again.</string>
-    <string name="err_timeout">ERI is taking too long to answer. Try again in a moment.</string>
+    <string name="err_timeout">%1$s is taking too long to answer. Try again in a moment.</string>
     <string name="err_auth">The token is no longer accepted. Open Settings to change it.</string>
     <string name="err_server">The server had a problem. Try again later.</string>
     <string name="err_other">Something went wrong. Try again.</string>

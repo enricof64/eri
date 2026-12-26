@@ -619,7 +619,7 @@ def test_every_executable_script_stops_on_error():
     first 60 lines of each script that has a bash/sh shebang."""
     allow = {
         "scripts/deploy-when-idle.sh",   # `set -u` only: a failed probe is data, handled case by case
-        "update-graphs.sh",              # `set -e` after the optional host file
+        "scripts/graphify/update-graphs.sh",  # `set -e` after the optional host file
         "vdirsyncer/entrypoint.sh",      # one line: `exec python3 /syncer.py`
     }
     missing = []

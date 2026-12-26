@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist.voice.offline
 
+import io.github.enricof64.eri.shared.profile.assistantName
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -222,7 +223,7 @@ class WakeWordService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(io.github.enricof64.eri.core.designsystem.R.drawable.ic_stat_eri_orb)
             .setColor(io.github.enricof64.eri.push.Notifier.ORB_ACCENT)
-            .setContentTitle(getString(io.github.enricof64.eri.R.string.wake_notif_title, container.offlineVoice.wakeWordSpec().label))
+            .setContentTitle(getString(io.github.enricof64.eri.R.string.wake_notif_title, container.offlineVoice.wakeWordSpec().label, container.profiles.assistantName()))
             .setContentText("Il microfono resta aperto sul telefono (niente va in rete). Consuma batteria.")
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)

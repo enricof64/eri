@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * The data SOURCE of the people screens: one interface, two backends.
+ *
+ *   · live: `/v1/pim/...` through the Brain's pass-through (off, 404 `pim.api_off`, unless the server has `PIM_API=on`), and the
+ *     photo routes `/v1/people/...`. The people list and the card stay on `/v1/crm/...` (the tab reads them itself).
+ *   · demo: invented people, in memory, only on localhost with `?people-demo=1` (never in production).
+ *
+ * Every method is async. The live calls go through `call(path, {method, body})`, injected so tests need no network.
+ */
+import * as D from './demo-data.js';
+import { addDays, localToday } from './dates.js';
+import { INVERSE, REL_TYPES } from './model.js';
+import { parseIso, isoOf } from '../tabs/crm-heat-model.js';
+
+export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
+  if (!loc) return false;
+  return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(loc.hostname) && /[?&]people-demo=1\b/.test(loc.search || '');
+}
+
+const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v)); const s = p.toString(); return s ? `?${s}` : ''; };
+
+// ── live ─────────────────────────────────────────────────────────────────────
+
+export function liveSource({ call, user }) {
+  const pim = (path, params, opts) => call(`/v1/pim${path}${qs({ ...params, user_id: user() })}`, opts || {});
+  const body = (b) => ({ ...b, user_id: user() });
+  return {
+    mode: 'live',
+    capabilities: { merge: false, eventPeople: false },
+    /** True when the service answers at all (flag on): the one probe, a read. */
+    async available() { try { await pim('/relations', {}); return true; } catch { return false; } },
+    tree: (id) => pim(`/people/${id}/tree`),
+    relations: (scope) => pim('/relations', { scope }),
+    suggestions: (id) => pim('/relations/suggestions', { person_id: id }),
+    propose: () => pim('/relations/suggestions', {}, { method: 'POST', body: body({}) }),
+    addRelation: (b) => pim('/relations', {}, { method: 'POST', body: body(b) }),
+    confirmRelation: (id) => pim(`/relations/${id}`, {}, { method: 'PATCH', body: body({}) }),
+    removeRelation: (id) => pim(`/relations/${id}`, {}, { method: 'DELETE' }),
+    interactions: (id, f = {}) => pim(`/people/${id}/interactions`, { source: f.source, kind: f.kind, limit: 100 }),
+    addInteraction: (id, b) => pim(`/people/${id}/interactions`, {}, { method: 'POST', body: body(b) }),
+    commitments: (id) => pim(`/people/${id}/commitments`),
+    allCommitments: (status) => pim('/commitments', { status }),
+    addCommitment: (id, b) => pim(`/people/${id}/commitments`, {}, { method: 'POST', body: body(b) }),
+    setCommitment: (id, patch) => pim(`/commitments/${id}`, {}, { method: 'PATCH', body: body(patch) }),
+    heat: (id, year, kinds) => pim(`/people/${id}/heatmap`, { year, kind: (kinds || []).join(',') }),
+    photoLinks: (id) => pim(`/people/${id}/photo-links`),
+    photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
+    async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
+  };
+}
+
+// ── demo ─────────────────────────────────────────────────────────────────────
+
+const nope = (status, message) => Object.assign(new Error(message), { status });
+
+export function demoSource({ today = localToday() } = {}) {
+  let people = D.people(today);
+  let rels = D.relations();
+  let ix = D.interactions(today);
+  let cm = D.commitments(today);
+  const links = D.PHOTO_LINKS.map((x) => ({ ...x }));
+  let seq = 1000;
+  const person = (id) => people.find((p) => p.id === Number(id));
+  const nameOf = (id) => (person(id) || {}).name || '';
+  const ego = D.ME;
+  const edge = (r) => ({ id: r.id, person_id: r.person_id, other_id: r.other_id, type: r.type, inverse: INVERSE[r.type], side: r.side, term_gender: null,
+    source: r.source, scope: (r.person_id === ego || r.other_id === ego) ? 'mine' : 'others', person_name: nameOf(r.person_id), other_name: nameOf(r.other_id) });
+  const need = (id) => { if (!person(id)) throw nope(404, 'not found'); };
+
+  /** «A is parent of C» proposals from «A partner of B» and «B parent of C» (accepted rows only), not already there. */
+  function suggest() {
+    const acc = rels.filter((r) => r.source !== 'proposed');
+    const parents = []; // [parent, child]
+    for (const r of acc) { if (r.type === 'parent') parents.push([r.person_id, r.other_id]); if (r.type === 'child') parents.push([r.other_id, r.person_id]); }
+    const out = [];
+    for (const r of acc.filter((x) => x.type === 'partner' || x.type === 'spouse')) {
+      for (const [a, b] of [[r.person_id, r.other_id], [r.other_id, r.person_id]]) {
+        for (const [par, child] of parents) {
+          if (par !== b || child === a) continue;
+          const exists = rels.some((x) => (x.type === 'parent' && x.person_id === a && x.other_id === child) || (x.type === 'child' && x.person_id === child && x.other_id === a));
+          if (!exists && !out.some((o) => o.person_id === a && o.other_id === child)) out.push({ id: null, person_id: a, other_id: child, type: 'parent', side: null, source: 'proposed', why: 'partner_of_a_parent', via_person_id: b });
+        }
+      }
+    }
+    return out.map((o) => ({ ...edge({ ...o, id: null }), source: 'proposed', why: o.why, via_person_id: o.via_person_id }));
+  }
+
+  function treeOf(id) {
+    need(id);
+    const x = Number(id);
+    const readings = [];
+    for (const r of rels) { readings.push({ ...r, from: r.person_id, to: r.other_id, code: r.type }); readings.push({ ...r, from: r.other_id, to: r.person_id, code: INVERSE[r.type] }); }
+    const relations = readings.filter((r) => r.to === x).map((r) => ({ person_id: r.from, name: nameOf(r.from), is: r.code, of: x, side: r.side, term_gender: null,
+      source: r.source, scope: (r.from === ego || r.to === ego) ? 'mine' : 'others', link: `/v1/pim/people/${r.from}/tree` }))
+      .sort((a, b) => a.person_id - b.person_id);
+    const near = new Set(relations.map((r) => r.person_id));
+    const seen = new Set();
+    const among = rels.filter((r) => r.person_id !== x && r.other_id !== x && near.has(r.person_id) && near.has(r.other_id)).filter((r) => { const k = `${r.person_id}-${r.other_id}-${r.type}`; if (seen.has(k)) return false; seen.add(k); return true; }).map(edge);
+    return { person_id: x, is_me: x === ego, relations, among_others: among };
+  }
+
+  function heatOf(id, year, kinds) {
+    need(id);
+    const want = new Set(kinds || []);
+    const byDay = new Map();
+    const bump = (day, kind) => { if (want.size && !want.has(kind)) return; const m = byDay.get(day) || {}; m[kind] = (m[kind] || 0) + 1; byDay.set(day, m); };
+    for (const r of ix.filter((i) => i.person_id === Number(id) && i.source !== 'photo')) bump(r.date, r.kind);
+    if (links.some((l) => l.person_id === Number(id))) for (const p of D.photos(today)) bump(p.taken_at.slice(0, 10), 'photo');
+    const all = [...byDay.entries()].map(([day, counts]) => { const w = Object.values(counts).reduce((a, b) => a + b, 0); return { day, counts, weight: w, level: w >= 5 ? 4 : w >= 3 ? 3 : w >= 2 ? 2 : 1 }; })
+      .sort((a, b) => a.day.localeCompare(b.day));
+    const set = new Set(all.map((d) => d.day));
+    let streak = 0; let cur = set.has(today) ? today : addDays(today, -1);
+    while (set.has(cur)) { streak++; cur = addDays(cur, -1); }
+    let longest = 0, run = 0, prev = '';
+    for (const d of all) { run = prev && addDays(prev, 1) === d.day ? run + 1 : 1; longest = Math.max(longest, run); prev = d.day; }
+    const past = all.filter((d) => d.day <= today);
+    const last = past.length ? past[past.length - 1].day : null;
+    return { person_id: Number(id), year, kinds: [...want], days: all.filter((d) => d.day.startsWith(`${year}-`)),
+      summary: { last_contact: last, days_since: last ? Math.round((parseIso(today) - parseIso(last)) / 86400000) : null, current_streak: streak, longest_streak: longest, days_with_contact: past.length, total: past.reduce((a, d) => a + d.weight, 0) } };
+  }
+
+  const contactDetail = (id) => {
+    need(id);
+    const p = person(id);
+    return { contact: { id: p.id, first_name: p.first_name, last_name: p.last_name, complete_name: p.name, description: p.description, nickname: null,
+      information: { dates: { birthdate: { date: p.birthdate || null } }, career: { job: p.job, company: p.company } } },
+    fields: [], addresses: [], activities: [], notes: [], notes_error: false, reminders: p.id === 4 ? D.reminders(today) : [], tags: [] };
+  };
+
+  return {
+    mode: 'demo',
+    today,
+    capabilities: { merge: true, eventPeople: true },
+    async available() { return true; },
+    async contacts() { return { contacts: people.map(({ birthdate, ...p }) => p), total: people.length }; },
+    async contact(id) { return contactDetail(id); },
+    async tree(id) { return treeOf(id); },
+    async relations(scope) { return { ego, relations: rels.map(edge).filter((e) => !scope || scope === 'all' || e.scope === scope) }; },
+    async suggestions(id) { const x = Number(id); return { suggestions: suggest().filter((s) => !x || s.person_id === x || s.other_id === x) }; },
+    async propose() {
+      const list = suggest();
+      for (const s of list) rels.push({ id: ++seq, person_id: s.person_id, other_id: s.other_id, type: s.type, side: null, source: 'proposed' });
+      return { proposed: list.length, relations: list };
+    },
+    async addRelation(b) {
+      if (!REL_TYPES.includes(b.type)) throw nope(422, 'pim.unknown_relation_type');
+      if (b.person_id === b.other_id) throw nope(422, 'pim.relation_to_self');
+      const dup = rels.some((r) => (r.person_id === b.person_id && r.other_id === b.other_id && r.type === b.type) || (r.person_id === b.other_id && r.other_id === b.person_id && r.type === INVERSE[b.type]));
+      if (dup) throw nope(409, 'pim.relation_exists');
+      const row = { id: ++seq, person_id: b.person_id, other_id: b.other_id, type: b.type, side: b.side || null, source: 'manual' };
+      rels.push(row);
+      return edge(row);
+    },
+    async confirmRelation(id) { const r = rels.find((x) => x.id === Number(id)); if (!r) throw nope(404, 'not found'); r.source = 'manual'; return edge(r); },
+    async removeRelation(id) { const n = rels.length; rels = rels.filter((x) => x.id !== Number(id)); if (n === rels.length) throw nope(404, 'not found'); return { deleted: 1 }; },
+    async interactions(id, f = {}) { need(id); return { person_id: Number(id), interactions: ix.filter((i) => i.person_id === Number(id) && (!f.source || i.source === f.source) && (!f.kind || i.kind === f.kind)) }; },
+    async addInteraction(id, b) { need(id); const row = { id: ++seq, person_id: Number(id), summary: b.summary, description: b.description || '', date: b.date || today, occurred_at: null, kind: b.kind || 'note', source: b.source || 'manual', external_ref: null, recording_consent: null }; ix.push(row); return { ...row, created: true }; },
+    async commitments(id) { need(id); return { commitments: cm.filter((c) => c.person_id === Number(id)) }; },
+    async allCommitments(status) { return { commitments: cm.filter((c) => !status || c.status === status) }; },
+    async addCommitment(id, b) { need(id); const row = { id: ++seq, person_id: Number(id), interaction_id: null, text: b.text, direction: b.direction, due: b.due || null, status: b.status || 'open', source: 'manual', needs_confirmation: false }; cm.push(row); return row; },
+    async setCommitment(id, patch) {
+      const c = cm.find((x) => x.id === Number(id));
+      if (!c) throw nope(404, 'not found');
+      if (patch.status === 'proposed') throw nope(409, 'pim.bad_transition');
+      Object.assign(c, patch.status ? { status: patch.status, needs_confirmation: false } : {}, patch.text ? { text: patch.text } : {}, 'due' in patch ? { due: patch.due } : {});
+      return c;
+    },
+    heat: async (id, year, kinds) => heatOf(id, year, kinds),
+    async photoLinks(id) { return { links: links.filter((l) => l.person_id === Number(id)) }; },
+    async photos(id) {
+      const linked = links.some((l) => l.person_id === Number(id));
+      return { person_id: Number(id), with: null, linked, assets: linked ? D.photos(today) : [], more: false };
+    },
+    /** Folds `drop` into `keep`: its timeline, commitments and relations move, then the card goes. Demo only: no such route yet. */
+    async merge(keepId, dropId) {
+      need(keepId); need(dropId);
+      if (Number(keepId) === Number(dropId)) throw nope(422, 'merge.same');
+      const k = Number(keepId), x = Number(dropId);
+      ix.forEach((i) => { if (i.person_id === x) i.person_id = k; });
+      cm.forEach((c) => { if (c.person_id === x) c.person_id = k; });
+      rels = rels.map((r) => ({ ...r, person_id: r.person_id === x ? k : r.person_id, other_id: r.other_id === x ? k : r.other_id })).filter((r) => r.person_id !== r.other_id)
+        .filter((r, i, a) => a.findIndex((y) => y.person_id === r.person_id && y.other_id === r.other_id && y.type === r.type) === i);
+      people = people.filter((p) => p.id !== x);
+      return { merged: k, dropped: x };
+    },
+  };
+}
+
+export function createSource({ demo = false, call, user = () => '' } = {}) {
+  return demo ? demoSource() : liveSource({ call, user });
+}
+export { isoOf };

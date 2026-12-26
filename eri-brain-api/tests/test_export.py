@@ -27,6 +27,8 @@ def world(monkeypatch):
                         ("j1", {"type": "journal", "user_id": "bob", "data": "invented diary"}),
                         ("s1", {"type": "coding_session", "user_id": "bob", "data": "invented session"})]
             return [("a1", {"type": "memory", "user_id": "alice", "data": "alice only"})]
+        if s.startswith("SELECT user_id, display_name, kind, emails, persona_prompt, assistant_name, created_at FROM brain_users"):
+            return [("bob", "Bob", "human", [], None, "Nova", None)]
         if s.startswith("SELECT row_to_json(t) FROM brain_notes"):
             return [({"id": 1, "owner": params[0][0], "title": "invented note"},)]
         return None
@@ -61,6 +63,7 @@ def test_a_person_exports_only_their_own_data(client, world):
     man = json.loads(z.read("MANIFEST.json"))
     assert man["errors"] == {} and man["files"]["memories.jsonl"] == 1
     assert "embedding" in z.read("README.txt").decode().lower()
+    assert json.loads(z.read("profile.json"))[0]["assistant_name"] == "Nova"      # the person's own name is theirs to take
 
 
 def test_the_export_is_audited_without_content(client, world):

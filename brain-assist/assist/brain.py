@@ -104,16 +104,41 @@ def _m(path: str) -> str:
 
 
 # ── Registro utenti (nomi visualizzati, tipo) ───────────────────────────────
-_REG: Dict[str, Any] = {"exp": 0.0, "users": {}, "primary": ""}
+_REG: Dict[str, Any] = {"exp": 0.0, "users": {}, "primary": "", "stamp": None, "chk": 0.0}
+_STAMP_EVERY = 5.0   # seconds between cheap "did the registry change?" probes
+
+
+async def _registry_stamp() -> Optional[str]:
+    """eri-brain-api's fingerprint of the names in the registry (None when it cannot be had: old server, down)."""
+    try:
+        d = await _req("GET", _m("/v1/internal/users/stamp"), timeout=3)
+        s = d.get("stamp") if isinstance(d, dict) else None
+        return str(s) if s else None
+    except Exception:
+        return None
 
 
 async def registry() -> Dict[str, Any]:
-    if _REG["exp"] > time.time():
-        return _REG
+    now = time.time()
+    if _REG["exp"] > now:
+        # A rename made elsewhere (admin edit in eri-brain-api) must show at once, not after the 600 s TTL: probe a cheap
+        # stamp at most every few seconds and re-read when it moved.
+        if now >= _REG.get("chk", 0.0):
+            _REG["chk"] = now + _STAMP_EVERY
+            st = await _registry_stamp()
+            if st is None or _REG.get("stamp") in (None, st):
+                if _REG.get("stamp") is None:
+                    _REG["stamp"] = st
+                return _REG
+        else:
+            return _REG
     try:
+        st = await _registry_stamp()
         d = await _req("GET", _m("/v1/users/"), timeout=5)
         _REG["users"] = {u["user_id"]: u for u in d.get("results", [])}
         _REG["primary"] = d.get("primary") or ""
+        _REG["stamp"] = st
+        _REG["chk"] = time.time() + _STAMP_EVERY
         _REG["exp"] = time.time() + 600
     except ApiError:
         _REG["exp"] = time.time() + 30   # keep the old one, retry shortly
@@ -132,7 +157,7 @@ async def group_members(group: str) -> Optional[set]:
 
 
 def reset_cache() -> None:
-    _REG.update({"exp": 0.0, "users": {}, "primary": ""})
+    _REG.update({"exp": 0.0, "users": {}, "primary": "", "stamp": None, "chk": 0.0})
     _PERSONA.clear()
     _INTEG.clear()
     _CONNECTORS.update(exp=0.0, data={})

@@ -54,9 +54,9 @@ _T: Dict[str, Dict[str, str]] = {
                     "it": "Un breve messaggio il giorno del compleanno di un contatto.",
                     "fr": "Un court message le jour de l'anniversaire d'un contact."},
     "review": {"en": "Weekly self-review", "it": "Revisione settimanale", "fr": "Revue hebdomadaire"},
-    "review_d": {"en": "How ERI did this week and what to fix.",
-                 "it": "Come è andata ERI questa settimana e cosa correggere.",
-                 "fr": "Comment ERI s'est comporté cette semaine et quoi corriger."},
+    "review_d": {"en": "How {name} did this week and what to fix.",
+                 "it": "Come è andata {name} questa settimana e cosa correggere.",
+                 "fr": "Comment {name} s'est comporté cette semaine et quoi corriger."},
     "autoreply": {"en": "Mail auto-reply", "it": "Risposta automatica alla posta", "fr": "Réponse automatique au courrier"},
     "autoreply_d": {"en": "Install-wide: answers mail sent to the assistant mailbox.",
                     "it": "Per l'intera installazione: risponde alla posta della casella dell'assistente.",
@@ -235,10 +235,11 @@ def _birthdays(person: str, lang: str) -> Optional[Dict[str, Any]]:
 
 
 def _self_review(person: str, tz: ZoneInfo, lang: str) -> Dict[str, Any]:
+    from ..speaker import speaker_name
     from ..selfreview import review
     s = review.public_settings(person)
     on = s["mode"] != "off"
-    return _system("self-review", _tx("review", lang), _tx("review_d", lang), enabled=on,
+    return _system("self-review", _tx("review", lang), _tx("review_d", lang).replace("{name}", speaker_name(person)), enabled=on,
                    cadence="every 15 minutes (host cron); runs once a week at the person's day and time",
                    cadence_source="documented", next_run=s["next"], next_run_local=_iso(s["next"], tz),
                    next_run_precision="tick_15min" if on else None, delivery=["push"],

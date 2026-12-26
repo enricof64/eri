@@ -958,7 +958,7 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .code-approval { display: flex; flex-direction: column; gap: 6px; padding: var(--s-3); border-radius: var(--radius-l);
   border: 1px solid color-mix(in srgb, var(--amber) 50%, transparent); background: color-mix(in srgb, var(--amber) 8%, var(--surface)); }
 .code-approval strong { color: var(--amber); }
-.code-approval code { overflow-x: auto; white-space: pre; font-size: var(--f-s); color: var(--text-strong); }
+.code-approval code { overflow: auto; white-space: pre; max-height: 16rem; display: block; font-size: var(--f-s); color: var(--text-strong); }
 .code-approval small { color: var(--text-muted); }
 .code-approval-state { color: var(--text-strong); }
 .code-pulse::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber);

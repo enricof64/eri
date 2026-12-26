@@ -99,6 +99,8 @@ class Pipeline:
         if res.status == "infected":
             return done("blocked", "malware")
         if res.status != "clean":
+            if getattr(res, "limit", False):                     # clamd's own limits: not scanned, not malware, not "down"
+                return done("rejected", policy.R_AV_LIMIT)
             return done("blocked", "av_unavailable")
 
         if plan.mode == channels.MODE_AV_ONLY:

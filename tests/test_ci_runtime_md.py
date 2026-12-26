@@ -11,7 +11,7 @@ WF = ROOT / ".github/workflows"
 RUNTIME_MD = [
     "brain-assist/assist/prompt_blocks/openui-v1.md",
     "brain-assist/assist/skills/builtin/adhd-focus.md",
-    "eri-pi/core/prompts/working.md",
+    "apps/eri-cli/core/prompts/working.md",
 ]
 
 

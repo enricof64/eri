@@ -3,7 +3,7 @@
 import importlib.util, json, os, tempfile, unittest
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location('guard', Path(__file__).parent.parent / 'graphify_guard.py')
+spec = importlib.util.spec_from_file_location('guard', Path(__file__).parent.parent / 'scripts' / 'graphify' / 'graphify_guard.py')
 g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
 g.time.sleep = lambda s: None
 

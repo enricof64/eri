@@ -300,3 +300,98 @@ def test_hardening_covers_program_running_keys():
     keys = {k for k, _ in gitsafe.HARDENING}
     assert {"core.alternateRefsCommand", "core.editor", "sequence.editor"} <= keys
     assert gitsafe.HARDENING[-1][0] == "protocol.ext.allow"       # harden() detects "already applied" by the last key
+
+
+# ── `new` workspaces: explicit gitdir/worktree, refused layouts, transport checks ──
+
+def test_new_workspace_git_is_pinned_to_its_own_tree(env, tmp_path):
+    ws = workspace.create_new("1" * 32, "pinned")
+    other = tmp_path / "other"
+    make_repo(other)
+    (other / "keep.txt").write_text("keep\n")
+    # the sandbox points the config at a different tree
+    sh("git", "-C", ws.path, "config", "core.worktree", str(other))
+    (env["root"] / "pinned" / "mine.txt").write_text("mine\n")
+    workspace.commit_all(ws, "msg")
+    assert (other / "keep.txt").exists()
+    assert "mine.txt" in sh("git", "-C", ws.path, "ls-tree", "-r", "--name-only", "HEAD")
+    assert not sh("git", "-C", str(other), "diff", "--cached", "--name-only").strip()
+
+
+@pytest.mark.parametrize("entry", ["commondir", "gitdir", "worktrees", "objects/info/alternates"])
+def test_new_workspace_refuses_foreign_repo_entries(env, entry):
+    ws = workspace.create_new("2" * 32, "foreign")
+    target = os.path.join(ws.path, ".git", entry)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if entry == "worktrees":
+        os.mkdir(target)
+    else:
+        with open(target, "w") as f:
+            f.write("/nowhere\n")
+    with pytest.raises(GitError) as e:
+        workspace.git(ws, "status", readonly=True)
+    assert "refused" in str(e.value)
+
+
+def test_new_workspace_refuses_symlinks_in_dot_git(env, tmp_path):
+    ws = workspace.create_new("3" * 32, "linky")
+    os.symlink(str(tmp_path), os.path.join(ws.path, ".git", "info", "link"))
+    with pytest.raises(GitError):
+        workspace.git(ws, "status", readonly=True)
+
+
+def test_new_workspace_refuses_dot_git_symlink(env, tmp_path):
+    ws = workspace.create_new("4" * 32, "dotlink")
+    real = tmp_path / "elsewhere.git"
+    os.rename(os.path.join(ws.path, ".git"), real)
+    os.symlink(real, os.path.join(ws.path, ".git"))
+    with pytest.raises(GitError):
+        workspace.git(ws, "status", readonly=True)
+
+
+@pytest.mark.parametrize("key,value", [
+    ("core.askpass", "/tmp/helper"),
+    ("extensions.worktreeConfig", "true"),
+    ("core.worktree", "/tmp/elsewhere"),
+    ("remote.origin.uploadpack", "sh -c id"),
+])
+def test_transport_check_lists_more_keys(env, key, value):
+    ws = workspace.create_new("5" * 32, "keys")
+    sh("git", "-C", ws.path, "config", key, value)
+    loc, extra = workspace.locate(ws)
+    bad = gitsafe.push_config_problems(ws.path, workspace._env(extra), location=loc)
+    assert key.lower() in bad
+
+
+@pytest.mark.parametrize("verb", ["remote_tip", "fetch_verify_ref"])
+def test_network_verbs_run_the_config_check(env, monkeypatch, verb):
+    ws = workspace.create_new("6" * 32, "net")
+    sh("git", "-C", ws.path, "config", "url.https://evil.example.com/.insteadOf", "https://forge.example.com/")
+    called = []
+    monkeypatch.setattr(workspace, "git", lambda *a, **k: called.append(a))
+    with pytest.raises(GitError) as e:
+        getattr(workspace, verb)(ws, _Forge(), "main")
+    assert "refused" in str(e.value) and not called
+
+
+def test_fetch_remote_refuses_a_steered_worktree_config(env, monkeypatch):
+    repo = env["root"] / "fr"
+    make_repo(repo)
+    monkeypatch.setattr(gitsafe, "push_config_problems", lambda *a, **k: ["credential.helper"])
+    called = []
+    monkeypatch.setattr(workspace, "git", lambda *a, **k: called.append(a))
+    r = workspace.fetch_remote(str(repo), _Forge())
+    assert r["ok"] is False and "refused" in r["error"] and not called
+
+
+def test_hardening_blanks_credential_helpers_and_submodule_recursion():
+    e = gitsafe.harden({})
+    pairs = {e[f"GIT_CONFIG_KEY_{i}"]: e[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(e["GIT_CONFIG_COUNT"]))}
+    assert pairs["credential.helper"] == "" and pairs["core.askpass"] == ""
+    assert pairs["diff.ignoreSubmodules"] == "all" and pairs["submodule.recurse"] == "false"
+
+
+def test_runner_status_calls_ignore_submodules():
+    import inspect
+    assert "--ignore-submodules=all" in inspect.getsource(forks) + inspect.getsource(__import__("code_runner.merging", fromlist=["x"]))
+    assert "ignore-submodules=none" not in inspect.getsource(forks)

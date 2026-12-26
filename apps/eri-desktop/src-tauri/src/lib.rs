@@ -135,6 +135,8 @@ struct ConfigView {
     #[serde(flatten)]
     cfg: Config,
     product: &'static str,
+    /// `chat` | `brain` | `note` | `task`: which icon the page shows.
+    product_key: &'static str,
     /// Does this app have a quick chat (and so a shortcut to set)?
     quick: bool,
     /// SPEC §518: launch at login (the OS's own record, not the config file).
@@ -163,6 +165,7 @@ fn get_config(app: AppHandle, state: tauri::State<State>) -> ConfigView {
     ConfigView {
         cfg: c,
         product: state.product.name,
+        product_key: state.product.key,
         quick: state.product.quick,
         autostart: state.product.quick && app.autolaunch().is_enabled().unwrap_or(false),
         shortcut_error: state.pill.shortcut_error.lock().unwrap().clone(),
@@ -241,6 +244,7 @@ async fn save_config(
         computer_use: old.computer_use,
         computer_level: old.computer_level,
         auto_update: old.auto_update,
+        skipped_update: old.skipped_update.clone(),
         notifications: old.notifications,
         notify_poll_seconds: old.notify_poll_seconds,
         native_look: old.native_look,
@@ -305,11 +309,19 @@ fn show_setup(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
+    // Debug builds only: `ERI_SETUP_ADV=1` opens the page with the Advanced section unfolded (to look at it without clicking).
+    let page = if cfg!(debug_assertions) && std::env::var("ERI_SETUP_ADV").is_ok_and(|v| !v.is_empty()) { "index.html#advanced" } else { "index.html" };
+    let tall = if page.ends_with("#advanced") { 1060.0 } else { 700.0 }; // the debug look at the unfolded page needs the room
+    #[allow(unused_mut)]
+    let mut b = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App(page.into()))
         .title(product(app).name)
-        .inner_size(460.0, 760.0)
-        .resizable(false)
-        .build();
+        .inner_size(480.0, tall)
+        .min_inner_size(420.0, 520.0);
+    #[cfg(debug_assertions)]
+    if std::env::var("ERI_THEME").as_deref() == Ok("dark") {
+        b = b.theme(Some(tauri::Theme::Dark)); // debug only
+    }
+    let built = b.build();
     if let Err(e) = built {
         eprintln!("setup window: {e}");
     }
@@ -996,7 +1008,7 @@ pub fn run() {
         .plugin(notifier::plugin())
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["quick", "setup", "approve", "indicator"])
+                .with_denylist(&["quick", "setup", "approve", "indicator", "update"])
                 .with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED | tauri_plugin_window_state::StateFlags::FULLSCREEN)
                 .build(),
         )
@@ -1004,11 +1016,19 @@ pub fn run() {
         // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
         // an app started that way gets `--autostart` and stays in the tray
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry, local_model::local_state, local_model::local_detect, local_model::local_save_source, local_model::local_remove_source, local_model::local_consent, local_model::local_set_last, local_model::local_chat, local_model::local_stop, local_model::local_open_server, local_model::local_open, local_model::local_set_budget, local_model::local_launch_state, local_model::local_launch_set, local_model::local_launch_start, local_model::local_launch_stop, local_model::local_check_model])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, updater::update_state, updater::update_answer, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry, local_model::local_state, local_model::local_detect, local_model::local_save_source, local_model::local_remove_source, local_model::local_consent, local_model::local_set_last, local_model::local_chat, local_model::local_stop, local_model::local_open_server, local_model::local_open, local_model::local_set_budget, local_model::local_launch_state, local_model::local_launch_set, local_model::local_launch_start, local_model::local_launch_stop, local_model::local_check_model])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);
-            let product = Product::from_identifier(&app.config().identifier);
+            #[allow(unused_mut)]
+            let mut product = Product::from_identifier(&app.config().identifier);
+            // Debug builds only: `ERI_PRODUCT=chat|brain|note|task` runs a throwaway build (own identifier) with another product's behaviour.
+            #[cfg(debug_assertions)]
+            if let Ok(k) = std::env::var("ERI_PRODUCT") {
+                if let Some(p) = product::ALL.iter().copied().find(|p| p.key == k) {
+                    product = p;
+                }
+            }
             let menu_bar_only = cfg.menu_bar_only;
             app.manage(State { cfg: Mutex::new(cfg), path, product, pill: PillState::default() });
             #[cfg(target_os = "macos")]
@@ -1053,7 +1073,11 @@ pub fn run() {
         // for the shortcut; only «Quit» ends it.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() != "setup" {
+                if window.label() == "update" {
+                    if !updater::may_close() {
+                        api.prevent_close();
+                    }
+                } else if window.label() != "setup" {
                     api.prevent_close();
                     let _ = window.hide();
                 }

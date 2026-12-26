@@ -10,7 +10,7 @@ import itertools
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from .types import Link, PlanAccount, PlanTx, business_days_between
@@ -145,7 +145,8 @@ def _amount_case(o: PlanTx, i: PlanTx, p: Params) -> Optional[Tuple[float, int, 
     bo, bi = ao * ro, ai * ri
     if bo <= 0:
         return None
-    weekend = any((min(o.day, i.day).toordinal() + k) % 7 in (5, 6) for k in range(abs((o.day - i.day).days) + 1))   # Sat/Sun inside
+    first = min(o.day, i.day)
+    weekend = any((first + timedelta(days=k)).weekday() >= 5 for k in range(abs((o.day - i.day).days) + 1))   # a Saturday or Sunday inside
     tol = p.fx_tol_weekend if weekend else p.fx_tol
     if abs(bo - bi) / bo > tol:
         return None

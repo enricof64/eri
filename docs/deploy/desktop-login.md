@@ -25,7 +25,7 @@ app says «the server redirected the claim: the reverse proxy does not route /as
 `:80` Cloudflare-tunnel ingress block. `handoff` + `claim` let any script running on the dashboard origin mint a
 ticket with its own challenge and read the HttpOnly session cookie, so the route is kept off the internet path (the
 strict CSP of the dashboard is the other line of defence). Consequence: the first sign-in from outside the home
-network without Tailscale does not work; once signed in the session lasts 30 days.
+network without Tailscale does not work; once signed in the session lasts as long as the proxy can renew it (30 days with a session store that survives token rotation, see `docs/deploy/oidc.md`).
 
 Put this before the host's oauth2-proxy `reverse_proxy`, on **every** host the desktop app is pointed at (the
 dashboard host and the chat host, whose proxies have different cookies). The `handle` blocks are mutually exclusive
@@ -97,7 +97,7 @@ Other things to set in brain-assist's environment:
 | Variable | Default | Meaning |
 |---|---|---|
 | `DESKTOP_COOKIE_PREFIXES` | `_oauth2_proxy,_oauth2_chat` | Session cookies handed to the app: a name equal to a prefix or `<prefix>_<n>` (oauth2-proxy splits big sessions in `_0`, `_1`…). Must start with `_oauth2` for the app to recognise them. |
-| `DESKTOP_COOKIE_MAX_AGE_HOURS` | `720` | Lifetime given to the cookies in the app. The browser's `Cookie` header carries no expiry, so this is oauth2-proxy's `--cookie-expire` (720 h by default): set the same value. The proxy then refreshes the cookie on use, and the web view keeps the refresh. |
+| `DESKTOP_COOKIE_MAX_AGE_HOURS` | `720` | Lifetime given to the cookies in the app. The browser's `Cookie` header carries no expiry, so this is oauth2-proxy's `--cookie-expire` (720 h by default): set the same value. The proxy then refreshes the cookie on use, and the app keeps the refresh: the web view's own requests natively, the app's background requests (notifications, offline copy, sign-in check) by reading the `Set-Cookie` of the answer into the web view and the credential store. |
 | `FORWARDED_ALLOW_IPS` | leave it **unset** | Rate limiting is per source address (10 claims a minute each, 60 in all). Behind Caddy the address brain-assist sees is Caddy's, so the per-address limit is effectively global: 10 claims a minute in total, plenty for a couple of people. To count the real client instead, set `ASSIST_TRUSTED_PROXIES` to the proxy's address or CIDR (default empty = trust nothing): only for a peer inside that list is `X-Forwarded-For` read (right-most address that is not itself a trusted proxy), and only the login, pairing and desktop-claim limits use it (`assist/clientip.py`). Setting this variable makes brain-assist believe `X-Forwarded-For` from that address for **every** route, and `pairing.py` and `auth_exchange.py` also rate-limit on `request.client.host`, so their buckets would change too: set it only if you accept that. |
 
 ## Rate limit

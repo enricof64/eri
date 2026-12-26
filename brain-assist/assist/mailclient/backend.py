@@ -74,6 +74,7 @@ class Envelope:
     message_id: str = ""
     in_reply_to: str = ""
     list_id: str = ""
+    references: List[str] = field(default_factory=list)   # the `<id>`s of the References header (conversation grouping)
     # The headers triage reads (lower-cased names), never stored. `msg` is the `mail_triage.Msg` built from them
     # (+ Gmail's own labels): the input of the smart views (SPEC §820).
     msg: Any = field(default=None, repr=False, compare=False)
@@ -107,6 +108,9 @@ class Scope:
 class Page:
     items: List[Envelope]
     next_cursor: Optional[str] = None
+    # messages the provider listed but whose read failed one by one: (id, stable code). Empty for every adapter that
+    # never isolates (IMAP); a caller that forgets old ids on a full listing must count these as seen.
+    failed: List[Tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass

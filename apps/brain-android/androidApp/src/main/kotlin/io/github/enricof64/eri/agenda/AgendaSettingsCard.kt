@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.agenda
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
 import org.jetbrains.compose.resources.getString
@@ -250,7 +251,7 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     if (all.isEmpty()) Text(stringResource(Res.string.agenda_none_visible))
                     Text(
-                        stringResource(Res.string.agenda_only_these),
+                        stringResource(Res.string.agenda_only_these, assistantLabel()),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     all.forEach { c ->

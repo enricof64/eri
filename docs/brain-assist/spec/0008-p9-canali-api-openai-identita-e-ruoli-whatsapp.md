@@ -108,7 +108,7 @@ Regole:
 - **Solo gli strumenti offerti si eseguono** (vale anche per l'app): una
   chiamata del modello a uno strumento fuori dal profilo riceve «strumento non
   disponibile» senza esecuzione.
-- **Solo ciò che è collegato si offre e si dichiara** (#377): gli strumenti
+- **Solo ciò che è collegato si offre e si dichiara** (old PR 377): gli strumenti
   con una funzione (`ServerTool.feature`: `web`, `research`, `home`,
   `weather`) escono da turno, prewarm, task in background e pianificazioni
   quando l'installazione o il profilo non la collega (`SEARXNG_URL` /
@@ -171,7 +171,7 @@ tranne `/health`):
 | `POST /send` | `{chat, text, mentions?}` → `{id, mentions}`; `503 wa.not_connected` se scollegato. `mentions` (JID) vale solo nei gruppi: il bridge tiene i JID che sono partecipanti del gruppo e il cui `@<utente>` compare nel testo, scarta gli altri e risponde con quelli usati |
 | `GET /groups/participants?chat=` | `{participants: [{jid, phone?, lid?, name?, self?}]}`; `jid` è la forma che il gruppo usa (LID o numero). brain-assist la usa per trasformare «@Nome» in menzioni vere |
 | `POST /send-audio` | `{chat, audio_b64, mime, seconds}` → nota vocale (PTT); tutto ciò che non è `audio/ogg` passa da ffmpeg → Ogg/Opus 48 kHz |
-| `POST /send-image` | `{chat, image_b64, caption?}` → `{id}`; solo PNG o JPEG (deciso dai byte), al massimo 5 MB, didascalia tagliata a 1024 caratteri. Le card OpenUI di ERI (#354) |
+| `POST /send-image` | `{chat, image_b64, caption?}` → `{id}`; solo PNG o JPEG (deciso dai byte), al massimo 5 MB, didascalia tagliata a 1024 caratteri. Le card OpenUI di ERI (old PR 354) |
 | `POST /typing` | `{chat, on, audio}` |
 | `POST /read` | `{chat, sender, ids[]}` |
 | `POST /pair/start`, `POST /pair/code {phone}`, `GET /pair/qr` | associazione (vedi guida) |

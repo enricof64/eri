@@ -228,7 +228,13 @@ def env_file_target(worktree: str, filename: str) -> str:
 
 
 def is_git_ignored(worktree: str, path: str) -> bool:
-    r = subprocess.run(["git", "-C", worktree, "check-ignore", "-q", "--no-index", path], capture_output=True, timeout=10)
+    # through the runner's hardened git (gitsafe): the worktree's config is writable from the sandbox
+    from . import workspace
+    try:
+        r = workspace.run(["git", "-C", worktree, "check-ignore", "-q", "--no-index", path], cwd=worktree,
+                          check=False, timeout=10)
+    except (workspace.GitError, OSError, subprocess.SubprocessError):
+        return False                       # unreadable / refused layout: treated as not ignored (nothing written)
     return r.returncode == 0
 
 

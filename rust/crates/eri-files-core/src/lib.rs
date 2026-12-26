@@ -37,7 +37,10 @@ pub mod nchref;
 pub mod pipeline;
 pub mod scan;
 pub mod scoped;
+pub mod sharelink;
+pub mod spacemove;
 
+pub mod offers;
 pub mod store;
 pub mod sync;
 pub mod time;
@@ -47,6 +50,7 @@ pub(crate) mod testutil;
 
 pub use commit::{DirGuard, Put};
 pub use intent::{OpCtx, Resolution};
-pub use maint::{OP_RESULT_DAYS, OpLookup, OpRecord};
+pub use maint::{OP_RESULT_DAYS, OpLookup, OpRecord, TrashPurge};
 pub use model::{Actor, Base, Change, Error, Meta, Result, SpaceInfo};
-pub use store::{Store, StoreConfig};
+pub use spacemove::{MoveOpts, MoveReport};
+pub use store::{Device, Store, StoreConfig};

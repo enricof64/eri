@@ -1,0 +1,25 @@
+{
+  "cases": [
+    {"query": "ultime notizie sul clima", "type": "news", "rule": "news_word"},
+    {"query": "anything", "categories": "news", "type": "news", "rule": "news_category"},
+    {"query": "something recent about a long topic", "freshness": "week", "type": "news", "rule": "freshness"},
+    {"query": "meteo Parigi domani", "type": "local", "rule": "local_word"},
+    {"query": "farmacia aperta vicino a Torino", "type": "local", "rule": "local_word"},
+    {"query": "tokio spawn_blocking error handling", "type": "code", "rule": "code_word"},
+    {"query": "what is a mutex in rust", "type": "code", "rule": "code_word"},
+    {"query": "who was Napoleon III", "type": "encyclopedic", "rule": "lookup_phrase"},
+    {"query": "che cos'è la fotosintesi", "type": "encyclopedic", "rule": "lookup_phrase"},
+    {"query": "definition of entropy", "type": "encyclopedic", "rule": "lookup_phrase"},
+    {"query": "Treaty of Versailles", "type": "encyclopedic", "rule": "short_name"},
+    {"query": "Napoleon", "type": "encyclopedic", "rule": "short_name"},
+    {"query": "migliori idee per un weekend lungo sul lago di Como", "type": "general", "rule": "default"},
+    {"query": "best laptop 2026 under 1000 euros", "type": "general", "rule": "default"}
+  ],
+  "default_order": {
+    "encyclopedic": ["kiwix", "brave", "tavily", "exa", "searxng"],
+    "news": ["brave", "tavily", "exa", "searxng"],
+    "code": ["brave", "tavily", "exa", "searxng"],
+    "local": ["brave", "tavily", "exa", "searxng"],
+    "general": ["brave", "tavily", "exa", "searxng"]
+  }
+}

@@ -15,11 +15,11 @@ from .lang import default_lang
 TEXTS = {
     # SPEC §73/§200: the model exists in the registry but LiteLLM refuses it (403/404). Never the provider's JSON.
     "model_unavailable": {
-        "it": "Questo modello non è abilitato per ERI in questo momento. Riprova o scegline un altro; se "
+        "it": "Questo modello non è abilitato per ERI in questo momento. Riprova o scegline un altro; se "  # speaker-name:allow (ERI = the installation)
               "resta così, chi gestisce ERI può controllare Impostazioni → Modelli.",
-        "en": "This model is not enabled for ERI right now. Try again or pick another one; if it stays "
+        "en": "This model is not enabled for ERI right now. Try again or pick another one; if it stays "  # speaker-name:allow (ERI = the installation)
               "like this, whoever manages ERI can check Settings → Models.",
-        "fr": "Ce modèle n'est pas activé pour ERI pour le moment. Réessayez ou choisissez-en un autre ; "
+        "fr": "Ce modèle n'est pas activé pour ERI pour le moment. Réessayez ou choisissez-en un autre ; "  # speaker-name:allow (ERI = the installation)
               "si cela persiste, la personne qui gère ERI peut vérifier Réglages → Modèles.",
     },
     # SPEC §374: OpenRouter has no endpoint for this model that satisfies the key's data policy
@@ -129,9 +129,9 @@ TEXTS = {
     },
     # SPEC §435: `content` of a created Word/Excel/PowerPoint file
     "office_summary": {
-        "it": "{kind} ({size}{detail}) creato da ERI.",
-        "en": "{kind} ({size}{detail}) created by ERI.",
-        "fr": "{kind} ({size}{detail}) créé par ERI.",
+        "it": "{kind} ({size}{detail}) creato da {who}.",
+        "en": "{kind} ({size}{detail}) created by {who}.",
+        "fr": "{kind} ({size}{detail}) créé par {who}.",
     },
     "one_sheet": {"it": "1 foglio", "en": "1 sheet", "fr": "1 feuille"},
     "one_slide": {"it": "1 diapositiva", "en": "1 slide", "fr": "1 diapositive"},

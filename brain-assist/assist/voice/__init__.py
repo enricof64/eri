@@ -12,7 +12,7 @@ This is the PUBLIC API of the area. The rest of `assist` imports `voice` and use
 - Text to speech: `speakable`, `OUT_RATE`, `WavStripper`; barge-in: `interrupted_text` (SPEC §161).
 - Health and erase: `COUNTERS`, `erase_test_files`, `purge_test_files`.
 - What `main.py` mounts: `assist_ws`, `dictation_ws`, and the routers `live_router`, `earcons_router`,
-  `profile_router`, `test_router`.
+  `profile_router`, `me_voice_router`, `test_router`.
 
 Every function resolves its module when it is CALLED, not when it is imported, so a test that patches
 `assist.voice.<module>.<name>` still reaches the caller, and importing this package loads nothing: the modules
@@ -34,6 +34,7 @@ __all__ = [
     "speakable", "OUT_RATE", "WavStripper", "interrupted_text",
     "COUNTERS", "erase_test_files", "purge_test_files",
     "assist_ws", "dictation_ws", "live_router", "earcons_router", "profile_router", "test_router",
+    "me_voice_router",
 ]
 
 # public name -> (module of this package, attribute). Looked up at access time, never cached.
@@ -50,6 +51,7 @@ _EXPORTS = {
     "assist_ws": ("ws", "assist_ws"), "dictation_ws": ("dictation", "dictation_ws"),
     "live_router": ("live_routes", "router"), "earcons_router": ("earcons", "router"),
     "profile_router": ("profile", "router"), "test_router": ("testfiles", "router"),
+    "me_voice_router": ("wake_profile", "router"),
 }
 
 

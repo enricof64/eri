@@ -40,7 +40,7 @@ def offer(p: Any, allowed_tools: Any) -> List[str]:
         from ..code import github_users as gu
         if sp is not None:
             return list(NAMES) if gu.space_installations(sp.id) else []
-        if gu.oauth() is None:
+        if not gu.available():
             return []
         r = gu.user_row(p.user_id)
         if r is not None and not r.get("broken"):

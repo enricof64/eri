@@ -58,6 +58,21 @@ def _generic_platform(use_platform):
     use_platform("generic")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "member: the test is about someone who is NOT an administrator (the positive allowlist, SPEC 998.4)")
+    config.addinivalue_line("markers", "admin_default: a test of the system defaults, which are the administrator's: the missing policy is an administrator's")
+
+
+@pytest.fixture(autouse=True)
+def _admin_default(request, monkeypatch):
+    """A session or a call with NO policy is a member in production (fail closed, SPEC §998.4). The tests that describe the
+    SYSTEM DEFAULTS (what the administrator has had since §998.2, and nothing changed for them) are marked `admin_default` and
+    stand an administrator in for the missing policy."""
+    if request.node.get_closest_marker("admin_default"):
+        from code_runner import approval_policy
+        monkeypatch.setattr(approval_policy, "NONE", approval_policy.Policy({}, True))
+
+
 def sh(*args, cwd=None):
     return subprocess.run(list(args), cwd=cwd, check=True, capture_output=True, text=True).stdout
 

@@ -128,6 +128,12 @@ ROWS = [
     ("space_unknown", ("bob-x", SC, "ws_01JUNKNOWNUNKNOWNUNKNOWNUN0", "bob", None, None)),
     ("space_owner_deactivated", ("carol-work", SC, WS, "carol", None, None)),
     ("space_four_columns", ("bob-work", SC, WS, "bob")),
+    # Migration 0037: a touch lookup returns a 7th column (first use), a reader may carry the idle columns. The verdict
+    # reads columns 0-5 only; idleness itself is decided by the SQL (idle_days / last_used_at), like expires_at.
+    ("bob_first_use", ("app-bob", "bob", None, "bob", None, None, True)),
+    ("bob_later_use", ("app-bob", "bob", None, "bob", None, None, False)),
+    ("bob_with_idle_columns", ("app-bob", "bob", None, "bob", None, None, False, 90, "2026-12-01T00:00:00+00:00")),
+    ("space_owner_first_use", ("bob-work", f"{SC}+{SC}-agents", WS, "bob", None, None, True)),
 ]
 
 
@@ -203,9 +209,11 @@ def _render(rows):
 def files():
     import authz_harness as harness
     import authz_matrix as matrix
+    import actorsig_gen
     out = {"verdicts.jsonl": _render(verdict_cases()), "actors.jsonl": _render(actor_cases())}
     # §7.1 matrix (authz_matrix.py): one file per layer, every answer produced by harness.run_case()
     world, cases = matrix.extra_files(registry(), ROWS, no_primary(registry()))
+    out["actorsig.jsonl"] = actorsig_gen.render()
     out["registries.json"] = json.dumps(world, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
     for name, rows in cases.items():
         out[name] = _render([{**c, **harness.run_case(world, c)} for c in rows])

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-finance-match-server"
+description = "ERI Finance matching cores behind a loopback HTTP endpoint and a stdin/stdout command (contract eri.finance.match/v1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-finance-match"
+path = "src/main.rs"
+
+# No database, no network client, no file access: JSON in, JSON out. Only the listener is shared with
+# the other services (loopback only).
+[dependencies]
+eri-config.workspace = true
+eri-finance-match = { path = "../../crates/eri-finance-match" }
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

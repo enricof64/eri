@@ -1,4 +1,4 @@
-# integrations/hermes — ERI memory for Hermes (optional add-on)
+# integrations/hermes — ERI as a memory layer for Hermes (optional add-on)
 
 A native **memory provider** plugin for
 [Hermes Agent](https://github.com/NousResearch/hermes-agent): plug your Second
@@ -15,6 +15,9 @@ voice, WhatsApp, OpenAI-compatible API, scheduled jobs, end-of-conversation
 memory): it already does what this plugin does, without Hermes. Use this
 integration only if you run Hermes and want it to read and write your Second
 Brain. Its tests stay in CI (`.github/workflows/tests.yml`) so it keeps working.
+
+The end-to-end walk-through (memory-profile install, network, token, plugin, scope map, verification, privacy) is
+[Hermes as a memory layer](../../docs/install/hermes-memory-layer.md); this file is the reference for the plugin.
 
 Proactive notifications: scripts and jobs post to the push webhook configured
 by `ERI_PUSH_URL` / `ERI_PUSH_SECRET` (legacy names `HERMES_PUSH_URL` /
@@ -99,7 +102,9 @@ shown (the location layer needs a Dawarich token for that person in the brain).
 **Token and scopes.** The plugin calls `GET/POST /v1/memories/`, `POST /v1/ask`,
 `GET /v1/location/current` and `POST /v1/sessions/`; every scope named in the
 map (and the soul scope) must be inside the token's scope, or eri-brain-api answers
-403. Use a personal token, not the service `BRAIN_REST_TOKEN`:
+403. Use a personal token, not the service `BRAIN_REST_TOKEN`. Two ways to get one: the dashboard (*Settings → Memory,
+access & spaces → MCP tokens*, scope *me and my groups*) or the REST call below
+([step 3 of the walk-through](../../docs/install/hermes-memory-layer.md#3-create-a-personal-token)):
 
 ```bash
 # as the person whose memories Hermes should use (dashboard session or token)
@@ -117,7 +122,9 @@ person's data — avoid it.
 **Network.** `eri-brain-api` must be reachable from Hermes but not from the
 internet (see [`docs/deploy/reverse-proxy.md`](../../docs/deploy/reverse-proxy.md)):
 attach Hermes to ERI's Docker network and use
-`http://eri-brain-api:8050`, or bind port 8050 to a private interface (LAN/VPN).
+`http://eri-brain-api:8050`, or add a mapping of port 8050 on a private interface (LAN/VPN). In the memory profile
+the API is published on `127.0.0.1:8050` only (`docker-compose.core.yml`), so another host needs one of those; examples in
+[the walk-through](../../docs/install/hermes-memory-layer.md#2-let-hermes-reach-the-rest-api).
 The public `/api` path is behind the OIDC login and does not accept the plugin.
 
 ## Data kept locally

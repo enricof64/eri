@@ -24,9 +24,10 @@ mailbox; anyone else keeps the secretary reply.
   2. `order`: strict validation (type in the eight Wealthfolio types, ISO date not in the future, positive finite numbers, symbol pattern, fixed
      note «forwarded e-mail»). The account must appear in the mail's own text (never guessed by the model) and Wealthfolio must resolve it
      unambiguously. Then `registra_operazione` with `conferma:false` (dry run, as that person) and a local fingerprint (person, date, type, symbol,
-     amount) against double proposals; Wealthfolio's own duplicate check is the second layer. Only then an **approval card** (kind `mail_intake_tx`, frozen payload, never batched).
+     total, quantity and price) against double proposals, which holds only while the card can still be answered (a denied or lapsed card may be forwarded again); Wealthfolio's own duplicate check is the second layer. Only then an **approval card** (kind `mail_intake_tx`, frozen payload, never batched).
      Nothing is written until the owner approves; the executor re-checks person, payload and a fresh dry run (duplicate at approval time) before the real call.
-  Ambiguity (kind, missing field, account) gets ONE precise question by reply; nothing is proposed.
+  Ambiguity (kind, missing field, account) gets ONE precise question by reply; nothing is proposed. A model answer that is not the fixed JSON is answered once («could not read») and marked, never retried every run.
+  First real trial: [docs/operate/finance-orders-by-mail.md](../../operate/finance-orders-by-mail.md); end-to-end matrix: `tests/test_mail_intake_orders_matrix.py`.
 - **Reply, caps, state.** One reply per mail, only to the verified From address, `Auto-Submitted`, AI signature, in the person's language (`TEXTS`
   en/it/fr). Per-person caps `MAIL_INTAKE_MAX_PER_DAY/HOUR/RUN`; a capped mail is deferred (not marked). State `MAIL_INTAKE_STATE` holds person ids,
   hashes and times only. `MAIL_INTAKE_MODE` = `off` | `dry_run` (default) | `live`, and live also needs `MAIL_AUTOREPLY_MODE=live`; a dry run

@@ -612,3 +612,31 @@ def test_short_transcript_is_not_counted_as_clipped(client, fake, monkeypatch):
     sweep(time.time() + IDLE + 1)
     assert memory_end.STATS["transcripts"] == 1 and memory_end.STATS["transcripts_clipped"] == 0
     assert memory_end.STATS["transcript_chars_dropped"] == 0
+
+
+# ── voice turns: the person's words only when the speaker check said so ───────
+
+def _turns(voice=False, speaker=""):
+    return [memory_end._record_of("io odio il coriandolo", "Lo tolgo.", [], [], [], voice=voice, speaker=speaker)]
+
+
+@pytest.mark.parametrize("voice,speaker,said_by", [
+    (False, "", "person"),            # typed
+    (True, "user", "person"),         # spoken, the speaker check said it was the person
+    (True, "other", None),            # spoken by someone else (TV, guest)
+    (True, "unknown", None),          # spoken, no verdict: waits in «Da rivedere»
+    (True, "", None),                 # an older client that sends nothing
+])
+def test_said_by_person_in_a_voice_turn_needs_the_speaker_check(voice, speaker, said_by):
+    fact = {"text": "Erin odia il coriandolo", "category": "personal", "evidence": "io odio il coriandolo"}
+    assert memory_end.grounding(fact, _turns(voice, speaker)) is None      # still written ...
+    assert fact["said_by"] == said_by                                       # ... but only «stated» when verified
+    body = memory_end.fact_payload(fact, "erin", "app")
+    assert body["metadata"]["provenance"]["said_by"] == said_by
+
+
+def test_one_verified_turn_is_enough_when_the_same_words_appear_twice():
+    turns = _turns(True, "other") + _turns(True, "user")
+    fact = {"text": "Erin odia il coriandolo", "category": "personal", "evidence": "io odio il coriandolo"}
+    memory_end.grounding(fact, turns)
+    assert fact["said_by"] == "person"

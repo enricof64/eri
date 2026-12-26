@@ -2,9 +2,11 @@
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.model.Me
+import kotlinx.coroutines.CancellationException
 import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.AgentsApi
 import io.github.enricof64.eri.shared.net.CrewsApi
+import io.github.enricof64.eri.shared.net.FilingApi
 import io.github.enricof64.eri.shared.net.SafetyApi
 import io.github.enricof64.eri.shared.net.AssistSocket
 import io.github.enricof64.eri.shared.net.AutomationApi
@@ -216,6 +218,15 @@ class BrainRepository(
         return SafetyApi(p.serverUrl, token, http)
     }
 
+    /** The filing assistant's decision cards and weekly session (brain-assist SPEC §999.5) of the active profile. */
+    suspend fun filing(): FilingApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return FilingApi(p.serverUrl, token, http)
+    }
+
     /** Crews (brain-assist SPEC §854) of the active profile. */
     suspend fun crews(): CrewsApi {
         val p = profiles.state.value.active
@@ -330,8 +341,42 @@ class BrainRepository(
      */
     fun authApi(): io.github.enricof64.eri.shared.auth.AuthApi = io.github.enricof64.eri.shared.auth.AuthApi(http)
 
+    /**
+     * Re-reads `/v1/me` for [profileId] and caches the assistant's name in the profile (session bootstrap, and after a change).
+     * Returns the name now cached (null = the server has none / not reachable: callers keep their fallback). Never throws on network.
+     */
+    suspend fun refreshAssistantName(profileId: String? = null): String? {
+        val id = profileId ?: profiles.state.value.active?.id ?: return null
+        val p = profiles.state.value.profiles.firstOrNull { it.id == id } ?: return null
+        val me = try { apiFor(id).me() } catch (e: CancellationException) { throw e } catch (_: Exception) { return p.assistantName }
+        return applyMe(id, me)
+    }
+
+    /** `PUT /v1/me/assistant-name` (null = back to the default), then re-read and cache. 422 comes back as [BrainApiException] with the server's stable code. */
+    suspend fun setAssistantName(name: String?, profileId: String? = null): String? {
+        val id = profileId ?: profiles.state.value.active?.id ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val api = apiFor(id)
+        api.putAssistantName(name)
+        return applyMe(id, api.me())
+    }
+
+    /** Caches what a `/v1/me` answer says about the assistant's name in the profile (for callers that already read `me`). Returns the name. */
+    suspend fun applyMe(profileId: String, me: Me): String? {
+        val p = profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return null
+        // an older server sends no name: keep what is cached (a reset to the default still comes back as a name)
+        val name = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me.assistantName) ?: return p.assistantName
+        val src = me.assistantNameSource ?: p.assistantNameSource
+        if (name != p.assistantName || src != p.assistantNameSource) {
+            // a profile removed meanwhile must not come back
+            if (profiles.state.value.profiles.any { it.id == p.id }) {
+                profiles.save(p.copy(assistantName = name, assistantNameSource = src), null)
+            }
+        }
+        return name
+    }
+
     /** Salva un profilo (verificato o no) e lo rende attivo. */
-    suspend fun addProfile(name: String, serverUrl: String, token: String, me: Me?): Profile {
+    suspend fun addProfile(name: String, serverUrl: String, token: String, me: Me?, shared: Boolean = false): Profile {
         val p = Profile(
             id = Profile.newId(),
             name = name.trim().ifBlank { me?.displayName ?: me?.userId ?: "Profilo" },
@@ -339,6 +384,9 @@ class BrainRepository(
             userId = me?.userId,
             displayName = me?.displayName,
             scope = me?.scopeUsers.orEmpty(),
+            assistantName = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me?.assistantName),
+            assistantNameSource = me?.assistantNameSource,
+            shared = shared,
         )
         profiles.save(p, token.trim())
         profiles.setActive(p.id)

@@ -22,6 +22,7 @@ import hashlib
 from datetime import datetime
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from brain_core.auth import token_policy as _policy
 from brain_core.scopes import ownership as _own
 from brain_core.scopes import spaces as _sp
 
@@ -31,21 +32,49 @@ INVALID: Dict[str, Any] = {"valid": False, "name": None, "user_scope": None}
 SCOPE_ALL = "all"
 
 _LIVE = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
+#: Migration 0037: a token with `idle_days` set dies when it has not been used for that many days (a token never used counts
+#: from `created_at`). `idle_days IS NULL` (every token that existed before the migration, the services' own tokens) never idles.
+_LIVE_IDLE = (_LIVE + " AND (idle_days IS NULL OR COALESCE(last_used_at, created_at) + make_interval(days => idle_days) > now())")
 
-#: Newest schema first: 0009 (project, capabilities), 0006 (space), then the original columns.
-#: `touch=True` also stamps last_used_at (eri-brain-api, the table's owner); the readers that
-#: are not the owner (eri-rag-api) only SELECT.
-TOUCH_SQL: Sequence[str] = (
-    "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE
-    + " RETURNING name, user_scope, space_id, created_by, project_id, capabilities",
-    "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE + " RETURNING name, user_scope, space_id, created_by",
-    "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE + " RETURNING name, user_scope",
-)
-READ_SQL: Sequence[str] = (
-    "SELECT name, user_scope, space_id, created_by, project_id, capabilities FROM mcp_tokens " + _LIVE,
-    "SELECT name, user_scope, space_id, created_by FROM mcp_tokens " + _LIVE,
-    "SELECT name, user_scope FROM mcp_tokens " + _LIVE,
-)
+_COLS6 = "name, user_scope, space_id, created_by, project_id, capabilities"
+
+
+def idle_check_enabled(environ=None) -> bool:
+    """`ERI_TOKEN_IDLE_CHECK=0` is the break-glass switch: the idle predicate is left out of the lookup, so a token that
+    idled out answers again (docs/operate/env/brain-api-and-core.md, "Token lifetime")."""
+    import os
+    return str((environ if environ is not None else os.environ).get("ERI_TOKEN_IDLE_CHECK", "1")).strip().lower() not in (
+        "0", "false", "no", "off")
+
+
+def _ladder(touch: bool, idle: bool) -> Sequence[str]:
+    """Newest schema first: 0037 (idle_days, first_used_at), 0009 (project, capabilities), 0006 (space), then the original
+    columns. `touch=True` also stamps last_used_at (eri-brain-api, the table's owner); the readers that are not the owner
+    (eri-rag-api) only SELECT. The 0037 touch rung also stamps `first_used_at` and returns, as a 7th column, whether this
+    was the first use (the service sends the owner one notification); the verdict ignores columns it does not know."""
+    live = (_LIVE_IDLE + _policy.sql_fragment()) if idle else _LIVE      # strict policy (default off) adds nothing
+    if touch:
+        # one atomic statement: first_used_at and last_used_at both get this statement's now() on the first use only
+        top = (
+            "UPDATE mcp_tokens SET last_used_at=now(), first_used_at=COALESCE(first_used_at, now()) " + live
+            + " RETURNING " + _COLS6 + ", (first_used_at = last_used_at)",
+        )
+        return top + (
+            "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE + " RETURNING " + _COLS6,
+            "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE + " RETURNING name, user_scope, space_id, created_by",
+            "UPDATE mcp_tokens SET last_used_at=now() " + _LIVE + " RETURNING name, user_scope",
+        )
+    top = ("SELECT " + _COLS6 + " FROM mcp_tokens " + live,)
+    return top + (
+        "SELECT " + _COLS6 + " FROM mcp_tokens " + _LIVE,
+        "SELECT name, user_scope, space_id, created_by FROM mcp_tokens " + _LIVE,
+        "SELECT name, user_scope FROM mcp_tokens " + _LIVE,
+    )
+
+
+# The statement lists as they were before 0037 plus the new top rung, with the idle check on (the default).
+TOUCH_SQL: Sequence[str] = _ladder(True, True)
+READ_SQL: Sequence[str] = _ladder(False, True)
 
 
 def hash_token(token: Optional[str]) -> str:
@@ -58,12 +87,13 @@ def invalid() -> Dict[str, Any]:
 
 
 def fetch_row(conn, token_hash: str, *, touch: bool) -> Optional[tuple]:
-    """The token's row (name, user_scope[, space_id, created_by[, project_id, capabilities]]) or None.
+    """The token's row (name, user_scope[, space_id, created_by[, project_id, capabilities[, first_use]]]) or None.
+    `first_use` (touch only, schema 0037) is True when this call is the token's first use.
 
     Tries the newest column list first and falls back, statement by statement, on a database
     without 0009 / 0006 (any error rolls back and tries the next; the last one raises). Does not
     commit: a caller with `touch=True` commits (eri-brain-api runs it under `with conn`)."""
-    statements = TOUCH_SQL if touch else READ_SQL
+    statements = _ladder(touch, idle_check_enabled())
     cur = conn.cursor()
     try:
         for i, sql in enumerate(statements):
@@ -134,6 +164,8 @@ def verdict(row: Optional[Sequence[Any]], reg: Mapping[str, Any], *, spaces_enab
         return {"valid": True, "name": name, "user_scope": one[0], "allowed_scopes": one,
                 "writable_scopes": one, "primary": one[0], "person": one[0], **ub_caps}
     if scope == SCOPE_ALL:
+        if _policy.strict() and _policy.owner_problem(str(name or ""), scope, str(_col(row, 3) or ""), reg):
+            return invalid()        # TOKEN_POLICY_STRICT: an `all` token needs an active owner (docs/operate/token-policy.md)
         # the installation's service / owner credential: its person is the registry primary
         return {"valid": True, "name": name, "user_scope": scope, "allowed_scopes": ["all"],
                 "primary": str(reg.get("primary") or "") or default_primary, **ub_caps}

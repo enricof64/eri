@@ -18,7 +18,9 @@ bypass) matrix.
   unreadable server commands, `/boot`, protected server paths, data towards
   an unknown host after a private read, ERI Code's own services.
 - `full_auto` — asks nothing but data towards an unknown host after a private
-  read; never stops / recreates / deletes ERI Code's own services (it proposes
+  read, and (even for an administrator) a read the secrets denylist protects, data
+  leaving or published from the server and a deletion; it has no web or third-party
+  MCP tools while the server's tools are on; never stops / recreates / deletes ERI Code's own services (it proposes
   them). Operator opt-in (CODE_PERMISSION_BYPASS), never in a work space or on
   a direct folder; entering it needs one phone approval.
 
@@ -99,14 +101,19 @@ PLAN_PERM_REASON = ("Plan mode: read-only. Explore and propose a plan; the owner
 PERM_NOTES = {
     "ask": "[Mode: Classic. You may change files in the workspace; actions outside it need the "
            "owner's approval.]",
-    "auto": "[Mode: Semi-auto. Most actions are approved automatically; a push to the default branch, a "
-            "force push, a merge into the default branch and destructive server commands still need the "
-            "owner's approval.]",
+    "auto": "[Mode: Semi-auto. Reading, searching and inspecting never needs approval, and neither does work that can be "
+            "undone inside your own worktree (edits, tests, builds, local git, removing files there: a snapshot is taken "
+            "first). It asks for what is serious or cannot be taken back: a push to the default branch, a force push, a "
+            "merge into the default branch, deleting or moving things outside your worktree, restarting or removing "
+            "services, databases, /boot, secrets files, sending data out (a POST, scp, a publish, a request to an unknown "
+            "host, a global install), and writes to personal data. Prefer a plain read command to a clever one: a "
+            "SQLite database is opened as file:/abs/path?mode=ro with uri=True (or `sqlite3 -readonly`).]",
     "plan": "[Mode: Plan (read-only). Explore with read-only tools and answer with a concrete "
             "plan: files, changes, commands. Do not edit files or run commands that change anything: they "
             "are refused. The owner switches the mode when the plan is approved.]",
-    "full_auto": "[Mode: Full-auto. Work to the end without waiting for the owner: nothing needs approval "
-                 "(snapshots, backups and the audit are automatic). Never stop, recreate or delete the "
+    "full_auto": "[Mode: Full-auto. Work to the end without waiting for the owner: ordinary work needs no approval "
+                 "(snapshots, backups and the audit are automatic); reading protected files, sending or publishing data "
+                 "from the server and deleting still ask. Never stop, recreate or delete the "
                  "services ERI Code runs on: propose that to the owner. The deny list still applies.]",
 }
 
@@ -267,14 +274,14 @@ def plan_decide(tool: str, args: Dict[str, Any], change: str) -> Tuple[bool, str
 
 def _prompts_dir() -> str:
     """The mode prompts live in the layer shared with the `eri` CLI
-    (`eri-pi/core/prompts`, ADR 0006). The image copies them next to this
+    (`apps/eri-cli/core/prompts`, ADR 0006). The image copies them next to this
     module; a checkout of the repository reads them in place."""
     here = os.path.dirname(os.path.abspath(__file__))
     for d in (os.environ.get("CODE_PROMPTS_DIR", ""), os.path.join(here, "prompts"),
-              os.path.join(os.path.dirname(os.path.dirname(here)), "eri-pi", "core", "prompts")):
+              os.path.join(os.path.dirname(os.path.dirname(here)), "apps", "eri-cli", "core", "prompts")):
         if d and os.path.isdir(d):
             return d
-    raise FileNotFoundError("ERI Code mode prompts not found (eri-pi/core/prompts)")
+    raise FileNotFoundError("ERI Code mode prompts not found (apps/eri-cli/core/prompts)")
 
 
 _PROMPTS_DIR = _prompts_dir()

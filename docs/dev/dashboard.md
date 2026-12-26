@@ -182,3 +182,38 @@ effect.
   side (`envsubst` whitelist in the `Dockerfile`).
 - **Port 8769 has no identity** (it acts as the primary person; an administrator only with `BRAIN_LAN_NARROW=0`). Do not add per-person behaviour that relies on it.
   Identity exists only on port 8770.
+
+## ERI Finance page (`finance.html`)
+
+The new Finance UI is a page of its own, like `files.html`: `finance.html` + `js/finance-app/*` + `css/finance-app.css`.
+Still plain ES modules, **no build step** (same reasons as above: what is in the repo is what the browser loads, the CSP
+stays `script-src 'self'`, the tests are `node --test`). It reads the same `/v1/finance/view/*` contract as the Finance tab
+(`js/finance/contract.js`, `client.js`), and the classic views stay reachable under `#/legacy`.
+
+- `fmt.js` is the one place every amount is formatted: with "hide amounts" on it returns a mask, so no value is left in
+  the DOM text, an `aria-label` or a chart axis (the blur class is only the look). Pure modules (`router`, `palette`,
+  `prefs`, `fmt`, `states`, `shell` builders, and from the next step `chart`, `model`) have node tests; `interact.js`,
+  `app.js` and the palette's DOM part are covered by the browser smoke test.
+- Colours are CSS classes backed by the `--fa-*` tokens of `finance-app.css` (light, dark, high contrast); never a
+  literal in JS. Nothing sensitive is stored: three words (`hidden`, `person`, `range`) in session/local storage.
+- Smoke test, on the demo fixtures only (invented data, `?finance-demo=1` on localhost): `scripts/finance-ui-smoke.py`
+  (header of the file has the `docker run` line; Playwright is in the `browser-agent` image). It checks no console
+  errors, no horizontal scroll, no amount in the DOM while hidden, the palette by keyboard, and, when you mount an
+  `axe.min.js`, no serious axe violation. axe-core (MPL-2.0) is test tooling you mount, never vendored here.
+
+## ERI Mail page (`mail.html`)
+
+The new Mail client is a page of its own, like `finance.html`: `mail.html` + `js/mail-app/*` + `css/mail-app.css` (prefix `ma-`).
+Plain ES modules, no build step. It talks to the same `/assist/v1/mail/…` contract as the classic Posta section
+(`js/mail/client.js`); the classic page stays reachable under `#/legacy` until the new client covers every item of the
+«nothing removed» map. The mail core behind the contract may change language: the page depends only on the HTTP contract.
+
+- `source.js` is the ONE data interface the screens call. The live backend fans the existing per-mailbox routes out into a
+  unified inbox with a composite cursor; the demo backend (`fixtures.js`, invented mail, localhost + `?mail-demo=1` only)
+  is what the tests and the smoke test use. When the core publishes cross-mailbox list/search routes, only `list` and
+  `search` of `source.js` change.
+- Privacy: the hash holds a destination and two opaque ids, never a search text or a filter; storage holds look words only
+  (density, split, shortcuts on/off); «hide» masks sender and subject in the DOM text, not only with a blur.
+- Single-key shortcuts have an off switch (WCAG 2.1.4); Ctrl/Cmd+K and Esc always work; nothing fires while typing in a field.
+- Writes follow the account: a read-only account (or the operator switch off) shows the reason instead of a broken button.
+- Smoke test: `scripts/mail-ui-smoke.py` (the `docker run` line is in its header; same image and conventions as the Finance one).

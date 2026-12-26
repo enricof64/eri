@@ -16,7 +16,7 @@ const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const flat = (o, p = '', out = {}) => { for (const [k, v] of Object.entries(o)) { const key = p ? `${p}.${k}` : k; if (v && typeof v === 'object') flat(v, key, out); else out[key] = v; } return out; };
 const EN = flat(JSON.parse(read('../locales/en.json')));
 const IT = flat(JSON.parse(read('../locales/it.json')));
-const tt = (key, vars) => { if (!(key in EN)) throw new Error('missing i18n key ' + key); return String(EN[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : `{${k}}`)); };
+const tt = (key, vars) => { if (!(key in EN)) throw new Error('missing i18n key ' + key); return String(EN[key]).replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : k === 'assistantName' ? 'ERI' : `{${k}}`)); };
 
 const item = (id, o = {}) => ({ id, thread_id: 't' + id, from: { name: 'Anna Rossi', addr: 'anna@example.com' }, to: ['erin@example.com'], cc: [], subject: 'Hello ' + id,
   snippet: 'snippet', date: '2026-12-01T10:00:00+00:00', flags: [], has_att: false, attachments: [], triage: { label: 'unknown' }, ...o });

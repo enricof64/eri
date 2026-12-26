@@ -159,8 +159,10 @@ class PgLegacySource:
         self.dsn = dsn
         self._checked = False
 
+    allowed = STATEMENTS                                # a subclass adds ITS vetted statements here, nothing else
+
     async def _run(self, sql: str, params: Dict[str, Any], check: bool = True) -> List[Dict[str, Any]]:
-        if sql not in STATEMENTS:                       # nothing but the vetted statements
+        if sql not in self.allowed:                     # nothing but the vetted statements
             raise SourceError("statement not allowed")
         if not self.dsn:
             raise SourceError("FINANCE_PG_DSN_FILE is not set: the legacy table is not available")

@@ -30,6 +30,9 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `core:assist` | Assistant logic: text turns and device actions, voice, screen context, local routing, car |
 | `core:designsystem` | `BrainTheme`, components, `MarkdownText` |
 | `core:kanban` | ERI Board (SPEC §778): the shared Kanban contract (rank, move, delta) read by `shared/board-golden/board.jsonl` in Python, JS and Kotlin, and its Compose renderer; used by Progetti in ERI Brain and ERI Task |
+| `core:files` | ERI Files app contract (S0, `docs/dev/eri-files-app.md`): server models, `FilesBackend` + `Capabilities`, name rules, repository, restart-safe upload queue, `FakeBackend`; no UI and no HTTP client yet |
+| `core:financeui`, `app-finance` | ERI Finance app (`docs/dev/eri-finance-app.md`): standalone screens over `core:finance`, demo mode, FLAG_SECURE host; release off |
+| `core:mail`, `core:mailui`, `app-mail` | ERI Mail on the phones (M4a, `docs/dev/eri-mail-app.md`): the unified-inbox client, the sealed offline cache with its size setting, the outbox of archive / star / read, the device snooze, the screens, the app lock; release off |
 | `core:onboarding` | Token/QR onboarding, profile sharing between apps |
 | `androidApp` | ERI Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
 | `app-chat`, `app-notes`, `app-tasks` | ERI Chat, ERI Note (Nextcloud Notes, offline-first), ERI Task (CalDAV via `/v1/tasks`, offline-first) |
@@ -57,7 +60,7 @@ Rules:
   The assistant's name also comes from the server (`/v1/me` →
   `assistant_name`). A fork sets these values; it does not edit the code.
 - **Package names** are `io.github.enricof64.eri.shared.*` (the name predates the
-  module split). Moving code between modules did not rename packages. Since #384
+  module split). Moving code between modules did not rename packages. Since old PR 384
   application ids and packages are `io.github.enricof64.eri[.chat|.notes|.tasks]`; do not change them again, installed apps only
   upgrade while the id stays the same.
 - **Read server responses tolerantly.** Use `ignoreUnknownKeys`, accept ids as
@@ -275,10 +278,10 @@ gh workflow run android-release.yml -f apps=all
    `BRAIN_ASSISTANT_NAME` are not applied.
 
 **One Release per app.** Tag `<app>-v<version>` (`chat-v1.1.24`; prefixes `brain`, `chat`, `note`,
-`task`, `phone`, `messaggi`), title `ERI Chat 1.1.24`, assets `eri-chat-1.1.24.apk`, its R8 mapping
+`task`, `phone`, `messaggi`, `files`, `finance`, `mail`), title `ERI Chat 1.1.24`, assets `eri-chat-1.1.24.apk`, its R8 mapping
 and a `SHA256SUMS`. The plain `v1.1.N` tag is not created (the old `v1.1.x` releases stay as they
 are and are not read by the plan). Every tag is checked before the first is created.
-`apps` also takes `all` or a comma list of `brain,chat,note,task,phone,messaggi`; those apps are
+`apps` also takes `all` or a comma list of `brain,chat,note,task,phone,messaggi,files,finance,mail`; those apps are
 released whether or not they changed. The planner is reusable for other platforms:
 `release-plan.py --platform android|ios --apps-json FILE --tag-scheme '{prefix}-v{version}'`
 prints the JSON plan (`.github/scripts/release-plan.py --help`). Tests:
@@ -303,11 +306,11 @@ Every release published before channels existed is stable.
 **Obtainium (per app, once).** User-facing guide: [docs/guide/obtainium.md](../guide/obtainium.md). Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
 the update test is «installed versionName differs from that string», and nothing is read
-from the APK. So set, for each of the six entries:
+from the APK. So set, for each of the nine entries:
 
 | Setting | Value |
 |---|---|
-| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`, `files`, `finance`, `mail`) |
 | Fallback to older releases | on (the newest release is often another app's) |
 | Version regex (older builds: Trim version string with RegEx) | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |

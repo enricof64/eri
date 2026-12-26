@@ -43,6 +43,7 @@ from .calendar import _cal_local_tz, _cal_only, _caldav_creds_for, _calendar_eve
 from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
 from . import connector_guard as _cg
 from .crm import _monica_headers, _monica_token_for
+from . import pim_client as _pim
 from . import legacy_feeds as _legacy
 from .feeds import _eur, _wealthfolio_cookie, _wealthfolio_password_for, _wealthfolio_url_for
 from .graph import (
@@ -345,11 +346,23 @@ async def _collect_tasks(query: str, layers: Dict[str, List[Dict]], user: str) -
 async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
     qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
     async with httpx.AsyncClient(timeout=15) as c:
-        r = await c.get(f"{MONICA_URL}/api/contacts",
-                        params={"query": query, "limit": 8},
-                        headers=_monica_headers(user))
-        r.raise_for_status()
-        for x in (r.json().get("data", []) or []):
+        if _pim.on("crm"):
+            # the same question to the native address book: its list has the same names (`complete_name`, `description`)
+            try:
+                found = (await _pim.call(_actor(), "GET", "/v1/crm/contacts",
+                                         params={"query": query, "limit": 8, "user_id": user})).get("contacts", [])
+            except HTTPException as e:
+                if e.status_code == 503:     # no address book for this scope: nothing to say, as an unconfigured CRM did
+                    return
+                raise
+            found = [{**x, "updated_at": x.get("last_updated")} for x in found]
+        else:
+            r = await c.get(f"{MONICA_URL}/api/contacts",
+                            params={"query": query, "limit": 8},
+                            headers=_monica_headers(user))
+            r.raise_for_status()
+            found = r.json().get("data", []) or []
+        for x in found:
             name = (x.get("complete_name") or "").strip()
             desc = (x.get("description") or "").strip()
             text = (name + (" — " + desc if desc else "")).strip()
@@ -512,8 +525,19 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
 async def _collect_calendar(cal_win: Dict[str, Any], cal_raw: List[Dict[str, Any]], owner: str, creds: tuple, win) -> None:
     d0, d1 = window_iso(win.start, win.end, _cal_local_tz())
     # `_calendar_events` is sync (python-caldav is): off the loop.
-    r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
-                                only=_cal_only(owner))
+    if _pim.on("calendar"):
+        # one scope's calendars in the native store; a scope without one has nothing to say (503), as an unconfigured agenda did
+        try:
+            r = await _pim.call(_actor(), "GET", "/v1/calendar/events", params={"start": d0, "end": d1, "user_id": owner})
+        except HTTPException as e:
+            if e.status_code == 503:
+                return
+            # the others are the layer's errors, reported with the answer like a calendar that failed
+            cal_win.setdefault("errors", []).append(f"{owner}: {e.detail}")
+            return
+    else:
+        r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
+                                    only=_cal_only(owner))
     # An unreachable calendar must not pass for «you have nothing
     # this week»: it is a wrong answer given with confidence, and
     # `_calendar_events` collects errors per calendar instead of
@@ -553,7 +577,7 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     # may WRITE their scope (the same rule as the task store). Memories, journal and
     # documents of a readable scope stay in the fan-out above.
     _act = _actor()
-    if _monica_token_for(user) and _act.can_write(user):
+    if (_pim.on("crm") or _monica_token_for(user)) and _act.can_write(user):
         jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
     # Legacy core feed: served only while ERI_LEGACY_FEEDS allows it (see legacy_feeds.py);
     # otherwise the layer stays an empty list and no Wealthfolio call is made.
@@ -572,7 +596,11 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     # answered with three future RDVs, only turned backwards.
     _cal_terms = content_terms(query) if (_win is not None and _win.retrospective) else []
     if _win is not None:
-        _cal_sources = calendar_sources([u for u in users if _act.can_write(u)], _caldav_creds_for)
+        if _pim.on("calendar"):
+            # the scopes the caller may use; whether each has a calendar is the service's answer
+            _cal_sources = [(u, None) for u in users if _act.can_write(u)]
+        else:
+            _cal_sources = calendar_sources([u for u in users if _act.can_write(u)], _caldav_creds_for)
         for _owner, _creds in _cal_sources:
             jobs.append(_timed(timings, f"calendar:{_owner}", _collect_calendar(cal_win, cal_raw, _owner, _creds, _win)))
         # The window is declared only if someone is really querying it:

@@ -6,4 +6,4 @@ from assist.agents import consult
 def test_specialist_note_forbids_naming_the_person_in_the_third_person():
     note = consult.SPECIALIST_NOTE
     assert "third person" in note and "the user" in note
-    assert "Your answer goes back to ERI" in note   # the privacy rule it extends stays
+    assert "Your answer goes back to the main assistant" in note   # the privacy rule it extends stays

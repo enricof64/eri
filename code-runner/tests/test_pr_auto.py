@@ -81,6 +81,7 @@ def _gh_repo(root):
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_auto_full_access_fewer_taps(fa, monkeypatch):
     monkeypatch.setenv("CODE_AUTO_REGISTRY_EGRESS", "1")
     config.reset()
@@ -128,6 +129,7 @@ def test_auto_full_access_fewer_taps(fa, monkeypatch):
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_after_a_private_read_semi_auto_asks_only_unknown_destinations(fa):
     """Semi-auto (SPEC §25.22): installs run (registries are known
     destinations); after a private read inline code (destination unknown)

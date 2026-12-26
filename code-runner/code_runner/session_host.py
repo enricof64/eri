@@ -6,14 +6,15 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import posixpath
 import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import asklist, autorules, classic_params
+from . import allowlist, approval_policy, asklist, autorules, classic_params
 from . import engine as engines
-from . import fullauto, hostd, hostops, modes, readonly
+from . import fullauto, hostd, hostops, modes, protectedwrite, readonly, taint, workspace
 from . import approvalguard
 from .session_common import (
     HOST_ENABLE_MAX_DENIALS,
@@ -49,9 +50,29 @@ class HostMixin:
         every mode — from the start in every personal session of a person who
         may use them (each action then follows the mode's ask list)."""
         meta = getattr(sess, "meta", None) or {}
+        if not self.host_person_ok(sess):
+            return False          # the person comes FIRST: a project, a grant or the default never gives the server to a member
         return (self.host_always(sess) or self._grant_applies(sess)
                 or (self.s.host_default_on and not meta.get("space_id") and not meta.get("host_off")
                     and not self.host_request_problem(sess)))
+
+    def host_person_ok(self, sess: Any, person: Optional[str] = None) -> bool:
+        """May THIS person use the server's tools at all, whatever the project, the grant or the defaults say (server-side, not
+        a client's word). `CODE_HOST_OWNERS`, when set, is the list. When it is empty that does NOT mean «everybody»: only an
+        administrator (the `admin` the session was created with, `meta.approval_policy`, set by brain-assist from its own
+        roles) or the full-access owner. Fail closed: no valid policy in the session, no host tools."""
+        who = (person if person is not None else self.host_person(sess)).strip().lower()
+        if not who:
+            return False
+        meta = getattr(sess, "meta", None) or {}
+        if self.s.host_owners:
+            return who in self.s.host_owners
+        if self.s.full_access and self.s.full_access_owner and who == self.s.full_access_owner.strip().lower():
+            return True
+        if meta.get("space_id"):
+            return False          # a work space: only the owners above (SPEC §143)
+        pol = approval_policy.from_meta(meta)
+        return bool(pol.admin and not pol.invalid and who == self.host_person(sess))
 
     @staticmethod
     def _grant_applies(sess: Any) -> bool:
@@ -97,6 +118,10 @@ class HostMixin:
         `manager`: in a work space, whether `person` is an owner/admin of the
         space (brain-assist says so; None = the session's driver's, as last
         reported in `meta.space_manager`)."""
+        who0 = (person if person is not None else self.host_person(sess)).strip().lower()
+        if not self.host_person_ok(sess, who0):
+            return ("the server's tools are for the server's owners and administrators "
+                    "(CODE_HOST_OWNERS, or an administrator account)")
         if self.host_always(sess):
             return ""
         if not self.s.host_on_request:
@@ -328,6 +353,15 @@ class HostMixin:
                 pass
         return tuple(dict.fromkeys(out))
 
+    def _own_root(self, sess: Session, path: str) -> str:
+        """The own worktree path (runner or Docker-host view) that contains `path`, '' when none does."""
+        n = posixpath.normpath(str(path or "/"))
+        for o in self._own_paths(sess):
+            o = posixpath.normpath(o)
+            if len(o) > 1 and (n == o or n.startswith(o.rstrip("/") + "/")):
+                return o
+        return ""
+
     @staticmethod
     def _repo_slug(sess: Session) -> str:
         """`owner/repo` of the session's origin, "" when unknown."""
@@ -338,11 +372,19 @@ class HostMixin:
                     return f"{m.group(1)}/{m.group(2)}"
         return ""
 
+    def _taint_exec(self, sess: Session, req: Dict[str, Any]) -> None:
+        """A server command that fetches what strangers wrote (a forge CLI, an HTTP client) taints the session (see `taint.py`)."""
+        prog = taint.command_fetches(str(req.get("command") or ""))
+        if prog and taint.mark(sess.meta, "forge" if prog in ("gh", "glab", "tea", "hub") else "net", time.time()):
+            self.save(sess)
+
     async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
         try:
             return await self._host_inner(sess, ev)
         finally:
+            approval_policy.restore(ptok)
             classic_params.restore(tok)
 
     async def _host_inner(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
@@ -390,7 +432,7 @@ class HostMixin:
                 self._risky(sess, asklist.HOST_PROTECTED_READ, f"host_{op}", what, "auto")
                 return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
             approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", prev["reason"],
-                                                          prev.get("args") or "")
+                                                          prev.get("args") or "", category=asklist.HOST_PROTECTED_READ)
             if not approved:
                 self._host_refused(sess, prev["reason"], str(req.get("path") or ""))
                 return {"ok": False, "error": self.refused_text(
@@ -398,11 +440,18 @@ class HostMixin:
                             "find another way or stop and explain.")}
             return await self._host_call("execute", req, {**meta, "approval": rid}, signed=True)
         if op == "exec":
+            admin = bool(approval_policy.current().admin)
+            # a member gets the STRICT classifier (form (a), SPEC §998.4): no `$(…)`, `$?`, here-document, inline interpreter or
+            # curl; an administrator keeps the wider one, under a signed id the broker checks with the wider one
             v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
-                                  untrusted=self.untrusted_roots())
+                                  untrusted=self.untrusted_roots(), strict=not admin)
             if v.readonly:
+                self._taint_exec(sess, req)
                 summary = summarize_args("host_exec", req)
                 await self._auto_approved(sess, "host_exec", summary, "read-only", read_only=True, note=v.note)
+                if admin:
+                    return await self._host_call("execute", {**req, "command": v.command},
+                                                 {**meta, "approval": f"adminread:{uuid.uuid4().hex[:12]}"}, signed=True)
                 return await self._host_call("execute", {**req, "command": v.command},
                                              {**meta, "approval": f"auto:readonly:{uuid.uuid4().hex[:12]}"})
         if op in ("write", "exec") and perm == "plan":
@@ -420,39 +469,103 @@ class HostMixin:
         if op == "exec" and hostops.forbidden_reason(str(req.get("command") or "")):
             return {"ok": False, "error": f"refused: {hostops.forbidden_reason(str(req.get('command') or ''))}. "
                                           "Do not retry it; tell the owner."}
+        if op == "exec":
+            # curl never reads ~/.curlrc and never leaves http(s): the hardened text is what is previewed, signed and checked again
+            req = {**req, "command": fullauto.harden_curl(str(req.get("command") or ""))}
         # the card shows what will change: a write's diff, an exec's whole command
         prev = await self._host_call("preview", req, meta)
         if "reason" not in prev:          # broker down / error: fail closed, no card
             return {"ok": False, "error": prev.get("error") or "host preview failed"}
         reason = prev["reason"]
         mode = modes.code_mode_of(sess)
+        own_exec = False
         if op == "exec":
             cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
                                                 session=meta["session"], cwd=str(req.get("cwd") or ""))
-            if cat == asklist.HOST_EXEC and autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
-                                                                    self._own_paths(sess)):
-                cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855)
+            root = self._own_root(sess, str(req.get("cwd") or ""))
+            own = allowlist.own_roots(root, meta["session"])
+            if approval_policy.current().admin and cat in (asklist.HOST_EXEC, asklist.HOST_FILE_WRITE, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+                # SPEC §998.5: the forms the allowlist POSITIVELY recognises (the session's own tools, installs, cp/mv, fetch, a
+                # structured curl GET) are not asked for an administrator either; the broker re-judges them with the signed root.
+                # What no form recognises keeps the category the classifier gave it.
+                cat2, _form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""), own)
+                if cat2 in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ):
+                    cat = cat2
+                    if cat2 != asklist.NET_READ:
+                        req["_own_root"] = root
+            if not approval_policy.current().admin:
+                # a member: nothing runs by itself unless a form of the positive allowlist recognises the whole command
+                # (SPEC §998.4); the broker calls the same function with the same root. What no form matched asks.
+                cat0 = cat
+                cat, form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""), own)
+                if cat in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE):
+                    req["_own_root"] = root
+                elif cat == asklist.HOST_UNCHECKED and cat0 != asklist.HOST_UNCHECKED:
+                    why = "a command that is not one of the forms ERI Code runs by itself for a member"
+            elif cat == asklist.HOST_EXEC and (autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
+                                                                     self._own_paths(sess))
+                                             or fullauto.plain_read(str(req.get("command") or ""))):
+                cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855), a plain read
+                own_exec = True                 # signed as `:own:` so code-hostd judges it the same way (an unclassified command asks)
+            elif cat == asklist.HOST_FILE_WRITE and autorules.host_own_file_write(
+                    str(req.get("command") or ""), str(req.get("cwd") or ""), self._own_paths(sess)):
+                cat = asklist.HOST_OWN          # `sed -i` / `tee` / `>` on files of the session's own worktree
+            elif cat == asklist.HOST_DESTRUCTIVE and autorules.host_own_rewrite(
+                    str(req.get("command") or ""), str(req.get("cwd") or ""), self._own_paths(sess)):
+                cat = asklist.HOST_OWN_REWRITE  # rm / git reset --hard … inside the own worktree: snapshot first, then no tap
         else:
             why = (fullauto.host_write_risk(str(req.get("path") or ""))
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
             cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
-            if cat == asklist.HOST_WRITE and autorules.host_own_write(
-                    hostops._server_path(str(prev.get("target") or req.get("path") or "")), self._own_paths(sess)):
+            target = hostops._server_path(str(prev.get("target") or req.get("path") or ""))
+            pw = protectedwrite.write_reason(str(req.get("path") or ""), str(prev.get("target") or ""),
+                                             protected=self.s.protected_containers) or str(prev.get("protected") or "")
+            if pw and cat == asklist.HOST_WRITE:
+                cat, why = asklist.HOST_PROTECTED_WRITE, f"a protected file: {pw}"
+            if cat == asklist.HOST_WRITE and autorules.host_own_write(target, self._own_paths(sess)):
                 cat = asklist.HOST_OWN          # a file of the session's own worktree (SPEC §855)
+                req["_own_root"] = self._own_root(sess, target)      # signed: the broker re-judges a member's write against it
         what = prev.get("args") or summarize_args(f"host_{op}", req)
-        v = asklist.verdict(mode, cat)
+        v = taint.verdict(asklist.verdict(mode, cat), mode, cat, sess.meta)
+        if op == "exec":
+            self._taint_exec(sess, req)       # from the NEXT call on: a read of strangers' text is what taints
         if v == "block":
             return {"ok": False, "error": f"refused in {modes.CODE_MODE_LABELS[mode]}: {why}. Do not run it: "
                                           "propose the command to the owner instead (they run it or switch "
                                           "the mode)."}
         if op == "write" and prev.get("target"):
             req["_approved_target"] = prev["target"]
+        approval = self._mode_approval(mode)
+        if v == "auto" and own_exec:
+            approval = approval.replace(":", ":own:", 1)
+        if v == "auto" and asklist.verdict_default(mode, cat) != "auto":
+            approval = self._mode_approval(mode, policy=True)   # the person's own policy lets it through: code-hostd checks the floor
+        safety: Dict[str, Any] = {}
+        if v == "auto" and cat == asklist.HOST_OWN_REWRITE:
+            # the net first: the worktree (tracked, changed and untracked files) as a commit under refs/eri/snapshots
+            try:
+                # category only: the command (a file name may be personal or secret) never goes into a git commit or a log
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, "a cleanup in the session worktree")
+            except Exception as e:  # noqa: BLE001
+                log.warning("session %s: snapshot before a worktree cleanup failed (%s)", sess.id, type(e).__name__)
+                safety = {}
+            if safety.get("ref"):
+                approval = approval.replace(":", ":ownrw:", 1)   # code-hostd re-checks the command is confined to the cwd (`hostd.handle`)
+                why = f"{why or 'inside the session worktree'}; snapshot {safety['ref']}"
+            else:
+                # No snapshot, no automatic cleanup. Nobody was asked and nobody will be: the command (a file name may be personal or
+                # secret) goes into no approval card, activity, event or log, only this category-only refusal to the agent
+                return {"ok": False, "error": "refused: a cleanup in the session worktree needs a safety snapshot first, and it could "
+                                              "not be taken. Do not retry it; tell the owner (they can run it themselves)."}
         if v == "auto":
+            if cat == asklist.HOST_OWN_REWRITE:
+                # nobody was asked, so the record carries the category, not the file names (they may be personal or secret)
+                what = reason = "cleanup in the session worktree"
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
             if cat in asklist.RISKY and not (cat == asklist.HOST_EXEC and op == "exec"
                                              and fullauto.plain_read(str(req.get("command") or ""))):
-                self._risky(sess, cat, f"host_{op}", what, "auto")
-            out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
+                self._risky(sess, cat, f"host_{op}", what, "auto", safety)
+            out = await self._host_call("execute", req, {**meta, "approval": approval}, signed=True)
             if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):
                 # nobody approved it: the owner hears about it at once (brain-assist pushes)
                 await self.emit(sess, {"type": "risky_action", "category": cat, "tool": f"host_{op}",
@@ -461,7 +574,7 @@ class HostMixin:
         if why:
             reason = _clip(f"{reason} — {why}", hostops.REASON_CHARS + 120)
         key = None
-        if op == "write" and prev.get("target"):
+        if op == "write" and prev.get("target") and cat != asklist.HOST_PROTECTED_WRITE:
             req["_approved_target"] = prev["target"]
             # N writes in the same server folder: «approva per questa sessione» (SPEC §97.5)
             key = self._rule_key("host_write", reason, os.path.dirname(str(prev["target"])))
@@ -481,7 +594,7 @@ class HostMixin:
                 return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"}, signed=True)
         approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", reason,
                                                       prev.get("args") or summarize_args(f"host_{op}", req),
-                                                      remember_key=key)
+                                                      remember_key=key, category=cat)
         if not approved:
             self._host_refused(sess, reason, self._host_text(req))
             return {"ok": False, "error": self.refused_text(

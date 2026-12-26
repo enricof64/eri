@@ -50,7 +50,7 @@ class CarVoiceConfirmer(private val context: Context) {
             speak(if (attempt == 0) question else "Non ho capito. Sì o no?")
             val heard = listen()
             val r = VoiceConfirmation.parseBest(heard)
-            Log.i(CAR_TAG, "conferma a voce, tentativo ${attempt + 1}: $heard → $r")
+            Log.i(CAR_TAG, "conferma a voce, tentativo ${attempt + 1}: $r")
             if (r != YesNo.UNKNOWN) return@withContext r
         }
         YesNo.UNKNOWN

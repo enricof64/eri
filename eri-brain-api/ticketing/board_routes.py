@@ -182,7 +182,7 @@ def register(router, ns) -> None:
         def ident(r: Optional[str]) -> Optional[str]:
             if not r:
                 return None
-            o = ticket(s, ms, r)
+            o = ticket(s, ms, r, act)
             if o["project_id"] != pid or o["id"] == t["id"]:
                 raise _err(422, "board.rank", "the neighbours must be other cards of the project")
             return o["id"]

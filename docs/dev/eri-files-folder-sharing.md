@@ -87,6 +87,28 @@ exists; until then the app reads it from the presence of `GET /v1/files/shared`)
 People are still **scopes** (GAP 2): the sheet picks from the scopes the owner can name. A directory of people is a separate
 decision and is not part of this plan.
 
+## The route list, as built
+
+Everything below sits behind `ERI_FILES_FOLDER_SHARING` except the space routes and locks. With the switch off the folder routes and `GET /v1/files/shared` answer 404. "Owner" is the owner of the space (or a platform admin); a folder **admin** (PR "folder admin") is also allowed where the table says so. Statuses: 404 for what the person does not see, 403 for what they see and may not do.
+
+| Route | Who | Notes |
+|---|---|---|
+| `GET /v1/files/shared` | anyone signed in | `{"with_me":[{kind,space,item,name,role,owner}],"by_me":[...]}`; `kind` is `space` or `folder` (`item` is null for a space); only the topmost grant of a nested set is listed, its `role` is the person's effective role there; a folder in the trash is in neither list; empty lists, never 404, when nothing is shared |
+| `GET /v1/files/spaces` | anyone | a folder-only person's entry has `shared_roots` and no `root`, `used_bytes` or `head` |
+| `GET /v1/files/{space}/members` | owner | space-level members |
+| `PUT`, `DELETE /v1/files/{space}/members/{member}` | owner | `read` or `write` only |
+| `GET /v1/files/{space}/items/{uid}/members` | owner, folder admin | direct grants and `inherited` ones (`from`: `"space"` or `{id,name}`) |
+| `PUT /v1/files/{space}/items/{uid}/members/{member}` | owner, folder admin | `{"role":"read"\|"write"\|"admin"}` (`admin` needs the admin PR); the item must be a folder, not the space root; idempotent |
+| `DELETE /v1/files/{space}/items/{uid}/members/{member}` | owner, folder admin | 204, or 404 when there was no such grant |
+| `GET`, `POST /v1/files/{space}/locks`, `PUT`, `DELETE /v1/files/{space}/locks/{token}` | write where the file is | advisory; a lock outside a person's folders does not exist for them |
+| `DELETE /v1/files/{space}/trash/{id}`, `DELETE /v1/files/{space}/trash` | write (see "Trash: delete for good") | one entry, or the whole trash; `?op_id=` makes a retry safe |
+| `PUT /v1/files/{space}/items/{uid}/service-members/{member}` | installation owner credential only | `{"role","granted_by":"kind:id"}` (SPEC 1001 F2); works on a folder or one file; writes a grant tagged with the service tag, e.g. `project:<id>`, and **never replaces a row carrying another tag** (409 `held_by_other` with that tag), so a manual share is never clobbered |
+| `DELETE /v1/files/{space}/items/{uid}/service-members/{member}?granted_by=` | same | removes the row only if it carries that tag: 204, 404 (no row), 409 (somebody else's) |
+| `GET /v1/files/{space}/service-members?granted_by=` | same | every live grant of the space with that tag, `{item,member,role}`; lets a reconciler find the rows it wrote on a folder that is no longer linked |
+| `POST /v1/files/{space}/visible` | anyone who sees the space or a folder in it | `{"uids":[...<=100]}` -> `{"visible":[...]}` (SPEC 1001 F3): the items the CALLER may read, same grants as everywhere; unknown, trashed, foreign and hidden uids are simply absent |
+
+The routes converted to a `Scope` (see "What the server does") are the ones a folder-only person may use; every other route answers them 404.
+
 ## Tests to write with the server change
 
 - A golden authz matrix (principal x route x item position: inside, at, above, beside the granted folder; read, write, none),
@@ -99,6 +121,17 @@ decision and is not part of this plan.
 - `changes` never carries an id, a name or a sequence gap that belongs to the outside of the subtree (property test over random
   trees and random moves).
 - Search, trash and `ops` answers of a folder-only member contain no path outside the subtree.
+
+## Folder admin (a grant above `write`)
+
+A folder grant can be `read`, `write` or `admin`. **Admin is write, plus the right to manage who else has that folder** (and every folder below it): the three members routes above, which until now were the owner's alone.
+
+* **Effective role = the MAXIMUM over the space role and ALL grants on the folder and its ancestors.** An admin grant on `A` makes the person admin on `A/B` whatever lower grants say; an admin grant on `A/B` gives nothing on `A`. A read-only token never gains write or admin through a grant (the scope must be writable).
+* **Who may call the members routes:** the owner of the space, or an admin on the folder's chain. A person who sees the space but is not an admin there gets 403, as before. A person who holds only folders and is not an admin of the folder gets 404 (the route does not exist for them); so does a folder they do not see. The space-level routes (`/members`) stay the owner's alone, and a space role is never `admin` (400).
+* **Limits of an admin.** They cannot change or remove their own grant (403: no lock-out, no promotion through a second scope of theirs), cannot hand out write or admin without holding write themselves, and see in the sheet only what reaches the folder from their own grant downward (no parent above it, no space-level members).
+* **Wire.** `PUT .../members/{member}` takes `{"role":"read"|"write"|"admin"}`; lists and `GET /v1/files/shared` report `admin` (the `role` of a folder in `with_me` is the person's effective role at the shared root).
+* **Storage (schema v7, additive, one-way like v6).** One column, `folder_member.admin INTEGER NOT NULL DEFAULT 0`; an admin grant is `role='write'` with `admin=1`, so the v6 CHECK on `role` is untouched and every existing row stays valid. An older build refuses a v7 database.
+* **Tests.** `shared/authz-golden/files-folder-manage.jsonl` (principal-by-position table of who may manage, over the same trees as the rights table) and `files-folder-admin-routes.jsonl` (status of the three routes, 8 principals by 5 positions); `tests/folder_admin.rs`.
 
 ## Order
 
@@ -144,3 +177,17 @@ a directory of people.
   numbers), so they are the same class of side channel as a sequence number and are not sealed. `ops/{id}` for an unknown id still
   carries the epoch and the retention floor. A write is authorised on a resolved path and then committed by path: if the owner moves
   and recreates the folder in the same instant, one write can land in the new folder; the member cannot trigger it.
+
+## Trash: delete for good
+
+Two routes, on top of the nightly age-based purge. Both need **write** (a reader of the space gets 403; so does a folder-only person on an entry whose former place is read-only). Both take an optional `?op_id=<uuid>`.
+
+| Route | What |
+|---|---|
+| `DELETE /v1/files/{space}/trash/{id}` | removes one entry; answers `{"removed":1,"bytes":n}`; an unknown id, or one whose former place is outside what the person sees, is 404 |
+| `DELETE /v1/files/{space}/trash` | empties the trash; a person who can write only in some folders empties just the entries that used to be inside them. An empty trash is `{"removed":0}`, not an error |
+
+* **Idempotent.** With `op_id` the result is stored in the same transaction as the removal; a retry returns it (`removed` and `bytes` of the first call), the same id for another request is 409 `op_id_reused`. Without an id a second call on the same entry is 404.
+* **Order.** Rows and the stored result first (one transaction), files after: a crash leaves an orphan file in `.eri/trash`, never a row that points at nothing. The items of the entry become `deleted = -2` and keep their uid and hash, so a client that is behind still reads the delete in the feed and `reconcile` still treats a stale copy of the bytes as deleted on purpose.
+* **Versions are never touched.** They are separate files (own inode), so the version of a live item loses nothing; the versions of the purged items are left to the retention pass. Files are removed only inside `.eri/trash`, by names taken from the entry's own row.
+* **Not journaled in the feed.** The delete already is (when the item went to the trash); a purge adds no row a client would have to interpret.

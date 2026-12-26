@@ -45,12 +45,16 @@ def _month(m: str) -> str:
     return m or R._A().oggi().strftime("%Y-%m")
 
 
-async def _txs(request: Request, who: Caller, month: str, back: int = 14) -> List[PlanTx]:
+async def _txs(request: Request, who: Caller, month: str, back: int = 14, attributed: bool = True) -> List[PlanTx]:
     A = R._A()
     t = A.oggi()
     start = ev._shift(month, -back) + "-01"
     txs, _, _ = await A._load_txs(request, who, date.fromisoformat(start), t if month <= t.strftime("%Y-%m") else date(int(month[:4]), int(month[5:7]), 28))
-    return to_plan_txs(txs, native_currency())
+    out = to_plan_txs(txs, native_currency())
+    if attributed:                                       # docs/dev/eri-finance-settings.md 3.4: the person's part of their joint accounts, flag off = today
+        from ..books import attribution
+        out = await attribution.apply_for(request, who.user, out, "plan")
+    return out
 
 
 def native_currency() -> str:
@@ -120,6 +124,8 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
     rows = ev.month_view(defs, txs, month, t, ov)
     env_id = next((d.id for d in defs if category and (d.name.lower() == category.lower() or category in d.category_ids)), "")
     accts, bal, last = await _accounts(request, who)
+    from ..books import attribution
+    bal = await attribution.scale_balances(request, who.user, bal, t)        # cash on a joint account at the person's share, like their spending
     due = list(getattr(request.app.state, "plan_due_items", None) or [])
     if not due and flags.feature("SUBSCRIPTIONS") and (await runtime.person_setting(request, who.user)).enabled:
         due = await _due_items(request, who, txs, t)
@@ -130,7 +136,29 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
 
 @router.get("/envelopes", dependencies=[Depends(_gate("ENVELOPES"))])
 async def envelopes(request: Request, month: str = Query("", pattern=f"^({_MONTH[1:-1]})?$"), who: Caller = Depends(_caller)):
-    return await _status(request, who, _month(month))
+    out = await _status(request, who, _month(month))
+    sp = await _spendable_block(request, who, out)
+    if sp is not None:                      # CF5: ONLY with the cash-flow plan part on; with it off the answer is byte-identical to before
+        out = {**out, "spendable": sp}
+    return out
+
+
+async def _spendable_block(request: Request, who: Caller, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The budget consumes the spendable month (docs/dev/eri-finance-cashflow.md 0.1, 12): the pool, what the flexible limits already hold and the remainder. It is the
+    pool of `cashflow/spendable`, never recomputed here. Only for the current month, and only with the cash-flow PLAN part on for this person; any failure leaves the status as it was."""
+    if status.get("month") != R._A().oggi().strftime("%Y-%m") or not await runtime.cashflow_on(request, who.user, "PLAN"):
+        return None
+    try:
+        from . import cashflow_routes as CF
+        got = (await CF.spendable_for(request, who, await runtime.person_setting(request, who.user))).get("month")
+    except Exception as e:  # noqa: BLE001 - the envelope screen never breaks because of the cash-flow layer
+        log.warning("spendable block unavailable (%s)", type(e).__name__)
+        return None
+    if not got:
+        return None
+    held = sum(cents(e["target"] or 0) for e in status["envelopes"] if e["kind"] == "flexible")
+    pool = got["spendable_month_cents"]
+    return {"spendable_month_cents": pool, "allocated_flexible_cents": held, "remainder_cents": pool - held, "source": "cashflow/spendable", "estimate": True}
 
 
 @router.get("/daily-spend", dependencies=[Depends(_gate("CHARTS"))])
@@ -145,7 +173,7 @@ async def daily_spend_day(request: Request, day: str = Query(..., pattern=r"^\d{
     """The movements behind one heatmap cell. Same transactions, same single transfer filter as `daily-spend`."""
     m = day[:7]
     accts, _, _ = await _accounts(request, who)
-    return charts.day_movements(await _txs(request, who, m, 1), day, {a.id: a.name for a in accts})
+    return charts.day_movements(await _txs(request, who, m, 1, attributed=False), day, {a.id: a.name for a in accts})
 
 
 @router.get("/waterfall", dependencies=[Depends(_gate("CHARTS"))])

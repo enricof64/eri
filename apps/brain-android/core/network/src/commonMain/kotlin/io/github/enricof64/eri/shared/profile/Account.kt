@@ -104,6 +104,11 @@ class AccountManager(
     val watch: SessionWatch? = null,
     /** Runs BEFORE the profile and its token are removed on [logout] (unregister the push token while the server still accepts it). */
     private val beforeLogout: suspend (Profile) -> Unit = {},
+    /**
+     * Asks the server to revoke THIS device's token (`POST /v1/auth/logout`), after [beforeLogout] and before the token leaves the phone.
+     * Best effort and time-bounded: false or an exception (server unreachable) never holds the logout back; null = the app does not revoke.
+     */
+    private val revokeToken: (suspend (server: String, token: String) -> Boolean)? = null,
     /** One-time QR code → token (`POST /v1/app/pair`); null = this app cannot redeem codes. Last on purpose: the apps pass it as a trailing lambda. */
     private val redeemPairing: (suspend (server: String, code: String) -> String)? = null,
 ) {
@@ -112,7 +117,7 @@ class AccountManager(
      * one-time code, exchanged here for the token; an old one carries the token.
      */
     suspend fun replaceFromInvite(profileId: String, invite: ProfileInvite): ReplaceResult {
-        val code = invite.pairingCode ?: return replaceToken(profileId, invite.token, invite.server)
+        val code = invite.pairingCode ?: return replaceToken(profileId, invite.token, invite.server, invite.shared)
         val redeem = redeemPairing ?: return ReplaceResult.Failed(ReplaceError.SERVER, "pairing_unsupported")
         val token = try {
             redeem(invite.server, code)
@@ -123,7 +128,7 @@ class AccountManager(
         } catch (e: IllegalArgumentException) {
             return ReplaceResult.Failed(ReplaceError.BAD_SERVER, e.message)
         }
-        return replaceToken(profileId, token, invite.server)
+        return replaceToken(profileId, token, invite.server, shared = false)
     }
 
     /** The token's prefix of [profileId] for display; null when it has none. */
@@ -135,7 +140,7 @@ class AccountManager(
      * when [newServer] is given, e.g. from a QR code). On any failure the old
      * token stays exactly as it was.
      */
-    suspend fun replaceToken(profileId: String, newToken: String, newServer: String? = null): ReplaceResult {
+    suspend fun replaceToken(profileId: String, newToken: String, newServer: String? = null, shared: Boolean = false): ReplaceResult {
         val token = newToken.trim()
         if (token.isEmpty()) return ReplaceResult.Failed(ReplaceError.BLANK)
         val profile = profiles.state.value.profiles.firstOrNull { it.id == profileId }
@@ -172,6 +177,9 @@ class AccountManager(
             userId = me.userId,
             displayName = me.displayName ?: profile.displayName,
             scope = me.scopeUsers.ifEmpty { profile.scope },
+            assistantName = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me.assistantName) ?: profile.assistantName,
+            assistantNameSource = me.assistantNameSource ?: profile.assistantNameSource,
+            shared = shared,
         )
         profiles.save(updated, token)
         watch?.tokenReplaced(profileId)
@@ -192,6 +200,18 @@ class AccountManager(
             throw e
         } catch (_: Exception) {
             // best effort: a logout is never held back by a server that does not answer
+        }
+        // A token taken from ERI Brain is ERI Brain's own: revoking it would sign ERI Brain and the other apps out. Forget it here only.
+        val revoke = revokeToken.takeUnless { profile.shared }
+        if (revoke != null) {
+            try {
+                val token = profiles.token(profileId)
+                if (!token.isNullOrBlank()) kotlinx.coroutines.withTimeoutOrNull(5_000) { revoke(profile.serverUrl, token) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // same rule: an unreachable server leaves the token valid there; the person can revoke it from the web list
+            }
         }
         profiles.remove(profileId)
         watch?.forget(profileId)

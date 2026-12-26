@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.auto.car
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.auto.autoContainer
 import android.Manifest
 import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
@@ -60,10 +63,10 @@ class AutoCarScreen(carContext: CarContext, private val call: AutoCarCall) : Scr
 
     override fun onGetTemplate(): Template {
         val pane = Pane.Builder()
-            .addRow(Row.Builder().setTitle("ERI").addText(view.status).build())
+            .addRow(Row.Builder().setTitle(carContext.autoContainer.profiles.assistantName()).addText(view.status).build())
             .addRow(Row.Builder().setTitle(carContext.getString(R.string.car_last_exchange)).addText(view.lastExchange.ifBlank { "—" }).build())
             .addAction(
-                Action.Builder().setTitle(carContext.getString(R.string.car_talk)).setFlags(Action.FLAG_PRIMARY)
+                Action.Builder().setTitle(carContext.getString(R.string.car_talk, carContext.autoContainer.profiles.assistantSentenceName())).setFlags(Action.FLAG_PRIMARY)
                     .setOnClickListener { onTalk() }.build(),
             )
             .addAction(Action.Builder().setTitle(carContext.getString(R.string.car_end)).setOnClickListener { call.end() }.build())
@@ -135,7 +138,7 @@ class CarApprovalScreen(
     }
 
     override fun onGetTemplate(): Template =
-        MessageTemplate.Builder(CarDisplay.shorten(approvalText(card, carContext.getString(R.string.car_approval_fallback)), 120))
+        MessageTemplate.Builder(CarDisplay.shorten(approvalText(card, carContext.getString(R.string.car_approval_fallback, carContext.autoContainer.profiles.assistantSentenceName())), 120))
             .setTitle(carContext.getString(R.string.car_confirm_title))
             .setHeaderAction(Action.APP_ICON)
             .addAction(Action.Builder().setTitle(carContext.getString(R.string.car_approve)).setFlags(Action.FLAG_PRIMARY).setOnClickListener { answer(true) }.build())

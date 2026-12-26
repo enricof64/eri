@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.auto.car
 
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.content.Intent
 import android.util.Log
 import androidx.car.app.CarAppService
@@ -18,6 +19,7 @@ import io.github.enricof64.eri.auto.BuildConfig
 import io.github.enricof64.eri.auto.AutoSetup
 import io.github.enricof64.eri.auto.R
 import io.github.enricof64.eri.auto.autoContainer
+import io.github.enricof64.eri.shared.assist.car.CarCall
 import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.assist.car.YesNo
 import io.github.enricof64.eri.shared.model.ApprovalCard
@@ -96,9 +98,11 @@ class AutoCarSession : Session() {
     private fun showApproval(call: AutoCarCall, confirmer: CarVoiceConfirmer, card: ApprovalCard) {
         if (card.status != "pending" || approvalScreen?.card?.id == card.id) return
         val nonce = card.nonce
-        if (!card.canApprove || nonce == null) {
-            // this token cannot approve (or the card has no nonce): the phone decides
-            CarToast.makeText(carContext, carContext.getString(R.string.car_approval_on_phone), CarToast.LENGTH_LONG).show()
+        if (nonce == null || !CarCall.spokenApprovalAllowed(card.kind, card.canApprove, nonce)) {
+            // SPEC §170.3: not a kind a voice may approve (or no nonce): the phone decides, the car never listens for a yes
+            val text = carContext.getString(R.string.car_approval_on_phone)
+            CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
+            lifecycleScope.launch { confirmer.say(text) }
             return
         }
         endApproval()
@@ -122,7 +126,7 @@ class AutoCarSession : Session() {
         sm.push(screen)
         approvalJob = lifecycleScope.launch {
             val answer = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) {
-                when (confirmer.ask(CarApprovalScreen.approvalText(card, carContext.getString(R.string.car_approval_fallback)).trimEnd('.', '?') + ". " + carContext.getString(R.string.car_approve_ask))) {
+                when (confirmer.ask(CarApprovalScreen.approvalText(card, carContext.getString(R.string.car_approval_fallback, carContext.autoContainer.profiles.assistantSentenceName())).trimEnd('.', '?') + ". " + carContext.getString(R.string.car_approve_ask))) {
                     YesNo.YES -> true
                     YesNo.NO -> false
                     // not understood: the buttons stay, until the timeout

@@ -185,6 +185,17 @@ class SpeakerGate(
         return !(otherFrames >= config.minOtherFrames && userFrames == 0)
     }
 
+    /**
+     * Who spoke since [beginTurn], from the frames counted by [frameIsUser]: USER as soon as any frame was
+     * judged the owner's; OTHER when enough voice was judged someone else's and none the owner's; otherwise
+     * UNKNOWN (no verdict in time). Used for spoken answers to a confirmation (SPEC §82).
+     */
+    fun turnVerdict(): SpeakerVerdict = when {
+        userFrames > 0 -> SpeakerVerdict.USER
+        otherFrames >= config.minOtherFrames -> SpeakerVerdict.OTHER
+        else -> SpeakerVerdict.UNKNOWN
+    }
+
     /** Barge-in: voices judged "somebody else" never interrupt ERI; unknown passes (as before). */
     fun allowsBargeIn(): Boolean = !config.useForBarge || verdict() != SpeakerVerdict.OTHER
 

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-page="second-factor">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>ERI second factor</title>
+<!-- docs/operate/second-factor.md: enrol, verify and manage the second factor (TOTP + recovery codes). Behind the normal
+     web login. The QR is drawn here from the otpauth address the server returns once; nothing is stored or logged by
+     this page. No inline script (CSP). -->
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/second-factor.css">
+</head>
+<body>
+<main class="sf-card">
+  <h1 data-i18n="secondfactor.title">Second factor</h1>
+  <p id="sf-state" role="status"></p>
+  <p id="sf-error" class="sf-error" role="alert" hidden></p>
+
+  <section id="sf-off" hidden>
+    <p data-i18n="secondfactor.intro">Protect your account with a code from an authenticator app. If your sign-in provider already asked for a passkey or a second step, ERI will not ask again.</p>
+    <button id="sf-start" type="button" data-i18n="secondfactor.start">Set up</button>
+  </section>
+
+  <section id="sf-enrol" hidden>
+    <p data-i18n="secondfactor.scan">Scan the square with your authenticator app, or type the key, then enter the 6-digit code.</p>
+    <div id="sf-qr" class="sf-qr" role="img"></div>
+    <p><code id="sf-key" class="sf-key"></code></p>
+    <label for="sf-code-new" data-i18n="secondfactor.code">Code</label>
+    <input id="sf-code-new" inputmode="numeric" autocomplete="one-time-code" maxlength="8" spellcheck="false">
+    <button id="sf-confirm" type="button" data-i18n="secondfactor.confirm">Confirm</button>
+  </section>
+
+  <section id="sf-codes" hidden>
+    <h2 data-i18n="secondfactor.recovery_title">Recovery codes</h2>
+    <p data-i18n="secondfactor.recovery_note">Keep these somewhere safe. Each works once, and they are shown only now.</p>
+    <pre id="sf-recovery" class="sf-recovery"></pre>
+  </section>
+
+  <section id="sf-on" hidden>
+    <label for="sf-code" data-i18n="secondfactor.code">Code</label>
+    <input id="sf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" spellcheck="false">
+    <div class="sf-row">
+      <button id="sf-verify" type="button" data-i18n="secondfactor.verify">Verify now</button>
+      <button id="sf-regen" type="button" class="sf-quiet" data-i18n="secondfactor.regen">New recovery codes</button>
+      <button id="sf-disable" type="button" class="sf-quiet" data-i18n="secondfactor.disable">Turn off</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/second-factor.js"></script>
+</body>
+</html>

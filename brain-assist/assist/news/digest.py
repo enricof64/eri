@@ -25,11 +25,11 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from .. import brain, job_models, jobs, llm, notify
+from .. import assistant_identity, brain, job_models, jobs, llm, notify
 from ..config import settings
 from ..errors import ApiError
 from ..lang import person_language
-from . import edition, prefs, rank, store, stream
+from . import audio, edition, prefs, rank, store, stream
 
 log = logging.getLogger("brain-assist.news")
 
@@ -116,7 +116,8 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
     spoken = None
     try:
         msgs = edition.messages(stories, name=name, label=LABEL[ed], framing=FRAMING[ed],
-                                day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid))
+                                day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid),
+                                assistant=assistant_identity.name_for(uid))
         with llm.background():
             r = await job_models.chat("news_digest", _model(), msgs, 2500)
         text = ((r.get("message") or {}).get("content") or "").strip() or None
@@ -158,6 +159,8 @@ async def post(uid: str, title: str, text: str, edition: str, day: str,
         meta: Dict[str, Any] = {"kind": "news_digest", "edition": edition, "date": day, "title": title}
         if spoken is not None:
             meta["spoken_script"] = spoken
+            if audio.enabled():
+                meta["spoken_audio"] = True      # the clients may fetch GET /v1/news/spoken/{message_id}
         st.add_message(conv["id"], "assistant", text, conv.get("current_leaf_id"), channel=CHANNEL,
                        meta=meta)
     except Exception:  # noqa: BLE001 - the notification still goes out

@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# ERI Files import: copy a WebDAV tree into ERI Files spaces (dry run by default, read-only on the source).
+#   scripts/eri-files-migrate run --mapping map.json --state state.jsonl            # inventory, nothing written
+#   scripts/eri-files-migrate run --mapping map.json --state state.jsonl --apply    # copy
+#   scripts/eri-files-migrate verify --mapping map.json --state state.jsonl --sample 50
+# Runs the `eri-files-migrate` binary: a copy next to this script's repo (rust/target) or the one on PATH.
+# Secrets only through the environment or files: see `--help` and docs/operate/files-migration.md.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+for c in "${ERI_FILES_MIGRATE_BIN:-}" "$here/../rust/target/release/eri-files-migrate" "$here/../rust/target/debug/eri-files-migrate"; do
+  if [ -n "$c" ] && [ -x "$c" ]; then exec "$c" "$@"; fi
+done
+if command -v eri-files-migrate >/dev/null 2>&1; then exec eri-files-migrate "$@"; fi
+echo "eri-files-migrate: binary not found; build it with: cargo build --release -p eri-files-migrate (in rust/)" >&2
+exit 127

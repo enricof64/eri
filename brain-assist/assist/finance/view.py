@@ -29,7 +29,8 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 
 from .. import http
-from ..auth import Principal, require_principal
+from ..auth import Principal
+from .guard import require_finance_principal
 from ..errors import ApiError
 from ..mcp_client import broker, registry, store, userconn
 
@@ -41,10 +42,10 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|native/plan/setting|transfers|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|assets/[A-Za-z0-9_.\-]{1,100}/(valuations|profitability|transactions|documents|stake|shareholder-loans)|entities|entities/[A-Za-z0-9_.\-]{1,100}|entities/[A-Za-z0-9_.\-]{1,100}/(register|accounts)|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|household/split|native/institutions|native/connections|native/portfolio/status|native/plan/setting|transfers|cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report|activities|role-report)|cashflow/activities/[0-9]{1,9}/(ledger|plan)|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|books/(accounts|securities|security-links|sale-matches|categories|classification|attribution)|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|assets/[A-Za-z0-9_.\-]{1,100}/(valuations|profitability|transactions|documents|stake|shareholder-loans)|entities|entities/[A-Za-z0-9_.\-]{1,100}|entities/[A-Za-z0-9_.\-]{1,100}/(register|accounts)|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("status", "period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "day", "top", "country", "amount", "date", "with_income", "envelope", "state", "from", "to", "confirmed", "asset",
-              "tolerance", "window", "ids")
+              "tolerance", "window", "ids", "days", "months")
 
 
 def enabled() -> bool:
@@ -158,7 +159,7 @@ def _params(request: Request) -> Dict[str, str]:
 
 
 @router.get("/status")
-async def status(p: Principal = Depends(require_principal)):
+async def status(p: Principal = Depends(require_finance_principal)):
     """Whether the screens apply to this person. `{available, reason, contract_version?, provider?, capabilities?}`."""
     if not enabled():
         return {"available": False, "reason": "finance.view_disabled"}
@@ -166,13 +167,14 @@ async def status(p: Principal = Depends(require_principal)):
         d = await _call(p, "status", {})
     except ApiError as e:
         return {"available": False, "reason": e.code}
-    from . import writes as finance_writes  # SPEC §919: imported here, it imports this module
+    from . import screen_writes, writes as finance_writes  # SPEC §919, §949: imported here, they import this module
     return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
-            "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled()}}
+            "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled(),
+                                                         **({"app_screen_writes": True} if screen_writes.enabled() else {})}}
 
 
 @router.put("/household/consent")
-async def household_consent(request: Request, p: Principal = Depends(require_principal)):
+async def household_consent(request: Request, p: Principal = Depends(require_finance_principal)):
     """The caller turns their own sharing for the household view on or off. The identity is the signed one: the body
     names nobody, and a body with anything but `include` is refused by the finance service (422)."""
     if not enabled():
@@ -197,7 +199,7 @@ HOUSEHOLD_WRITES = (
 
 
 @router.api_route("/household/{path:path}", methods=["PUT", "POST", "DELETE"])
-async def household_write(path: str, request: Request, p: Principal = Depends(require_principal)):
+async def household_write(path: str, request: Request, p: Principal = Depends(require_finance_principal)):
     if not enabled():
         raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")
     full = "household/" + path.strip("/")
@@ -218,7 +220,7 @@ async def household_write(path: str, request: Request, p: Principal = Depends(re
 
 
 @router.get("/{path:path}")
-async def view(path: str, request: Request, p: Principal = Depends(require_principal)):
+async def view(path: str, request: Request, p: Principal = Depends(require_finance_principal)):
     """One read of the contract (`/net-worth?period=1M`, `/accounts/<id>/bank?q=...`, `/sankey?...`)."""
     if not enabled():
         raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")

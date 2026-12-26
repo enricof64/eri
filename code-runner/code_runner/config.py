@@ -141,11 +141,37 @@ class Settings:
     # (GitHub, MCP) are personal, so a session of another profile must not
     # inherit them (SPEC §83.3)
     full_access_owner: str = "owner"
+    # Egress gateway (docs/dev/eri-code-egress-gateway.md), OFF unless CODE_GATEWAY=1 and only meaningful in
+    # full access: the sandboxes then run on `gateway_network` (INTERNAL, peers: the gateway and the egress proxy)
+    # and reach the internet only through the gateway. `gateway_ip`: the gateway's address on that network (proxy
+    # and DNS of the sandboxes); `gateway_egress_url`: the egress proxy by ADDRESS on the same network (the
+    # sandbox's DNS is the gateway, which answers allowlisted names only); `gateway_health_url`: how the runner
+    # asks the gateway whether it is up (its own control network).
+    gateway: bool = False
+    gateway_network: str = "code-sandbox-gw"
+    gateway_ip: str = ""
+    gateway_port: int = 3128
+    gateway_egress_url: str = ""
+    gateway_health_url: str = "http://code-gateway:3128/health"
+    gateway_key: str = ""
+    # a gateway token is tied to the first peer (the sandbox address) that uses it; and may be shorter-lived than the run
+    gateway_bind_peer: bool = False
+    gateway_token_ttl_s: float = 0.0           # 0 = as long as the run (a running container cannot be handed a new token)
+    gateway_probe: str = "github.com:443"      # self-test: a host that must be tunnelable
     # remote MCP servers wired in a full-access session: set = wired. The
     # sandbox reaches them ONLY through the egress proxy, which holds their
     # bearer (CODE_MCP_TOKEN_FILE on the proxy, never on the runner side)
     mcp_brain_url: str = ""
     mcp_coding_url: str = ""
+    # Brain MCP in sandbox sessions (docs/operate/code-brain-mcp.md). True = as always; False = only the sessions of
+    # the host projects (CODE_HOST_PROJECTS) get it, every other session is written the Coding MCP alone
+    brain_mcp_in_sandbox: bool = True
+    # Coding MCP scoped to the session's own project (docs/operate/code-coding-scope.md): the project goes into the token
+    coding_scope: bool = False
+    # egress MCP guard (docs/operate/mcp-guard.md): off | audit | enforce; the proof key signs per-call grants
+    mcp_guard: str = "off"
+    mcp_proof_key: str = field(default="", repr=False)
+    mcp_token_ttl_s: int = 0         # >0: the MCP token of a run lives at most this long
     pi_extra_dir: str = ""
     # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
     auto_max_wall_s: float = 0.0        # total agent time per session
@@ -208,8 +234,8 @@ class Settings:
     # SPEC §25.22: the server tools are on from the start in every personal
     # session of a person who may turn them on (0 = the §27.9 on-request flow)
     host_default_on: bool = True
-    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-docker-proxy",
-                                             "brain-assist", "llama-swap", "litellm")
+    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-gateway",
+                                             "code-docker-proxy", "brain-assist", "llama-swap", "litellm")
     # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
     # in it (mounted at the same path in the runner); the age of an
     # «abbandonato» fork; the wait after the last activity before a git-only
@@ -345,8 +371,24 @@ class Settings:
             context_chars=_int("CODE_CONTEXT_CHARS", 6000),
             full_access=e.get("CODE_FULL_ACCESS", "") in ("1", "true", "yes"),
             full_access_owner=e.get("CODE_FULL_ACCESS_OWNER", "owner").strip() or "owner",
+            gateway=e.get("CODE_GATEWAY", "") in ("1", "true", "yes"),
+            gateway_network=e.get("CODE_GATEWAY_NETWORK", "code-sandbox-gw").strip() or "code-sandbox-gw",
+            gateway_ip=e.get("CODE_GATEWAY_IP", "").strip(),
+            gateway_port=_int("CODE_GATEWAY_PORT", 3128),
+            gateway_egress_url=e.get("CODE_GATEWAY_EGRESS_URL", "").strip().rstrip("/"),
+            gateway_health_url=e.get("CODE_GATEWAY_HEALTH_URL", "http://code-gateway:3128/health").strip(),
+            gateway_probe=e.get("CODE_GATEWAY_PROBE", "github.com:443").strip() or "github.com:443",
+            gateway_key=read_secret(e.get("CODE_GATEWAY_KEY_FILE", "")) or e.get("CODE_GATEWAY_KEY", ""),
+            gateway_bind_peer=e.get("CODE_GATEWAY_BIND_PEER", "") in ("1", "true", "yes"),
+            gateway_token_ttl_s=max(0.0, float(_num("CODE_GATEWAY_TOKEN_TTL_S", 0))),
             mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
+            coding_scope=e.get("CODE_CODING_MCP_SCOPE", "") in ("1", "true", "yes"),
+            brain_mcp_in_sandbox=e.get("CODE_BRAIN_MCP_IN_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off"),
+            mcp_guard=(e.get("CODE_MCP_GUARD", "off").strip().lower()
+                       if e.get("CODE_MCP_GUARD", "off").strip().lower() in ("off", "audit", "enforce") else "off"),
+            mcp_proof_key=read_secret(e.get("CODE_MCP_PROOF_KEY_FILE", "")) or e.get("CODE_MCP_PROOF_KEY", ""),
+            mcp_token_ttl_s=_int("CODE_MCP_TOKEN_TTL_S", 0),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
             auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
             auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 0),
@@ -381,7 +423,7 @@ class Settings:
             known_hosts=tuple(x.strip().lower() for x in e.get("CODE_KNOWN_HOSTS", "").split(",") if x.strip()),
             exfil_download_hosts=netguard.parse_hosts(e.get("CODE_EXFIL_DOWNLOAD_HOSTS")),
             protected_containers=tuple(x.strip() for x in e.get(
-                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-docker-proxy,brain-assist,"
+                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-gateway,code-docker-proxy,brain-assist,"
                 "llama-swap,litellm").split(",") if x.strip()),
             forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
                                     if x.strip().startswith("/")),

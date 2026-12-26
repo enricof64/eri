@@ -28,7 +28,9 @@ import io.github.enricof64.eri.brainshell.sections.MemoriesScreen as SharedMemor
  */
 class MemoriesViewModel(app: AppContainer, space: String? = null) : SectionViewModel(app) {
     val controller = MemoriesController(
-        ApiMemoriesBackend(api = { repo.api(space) }, scopeUsersOf = { repo.scopeUsers() }, space = space),
+        ApiMemoriesBackend(api = { repo.api(space) }, scopeUsersOf = { repo.scopeUsers() }, space = space)
+            // the copy on the phone answers when the server does not (personal memories only: a work space has its own scope)
+            .let { b -> if (space == null) app.offlinePack?.wrap(b) ?: b else b },
         viewModelScope,
     )
 

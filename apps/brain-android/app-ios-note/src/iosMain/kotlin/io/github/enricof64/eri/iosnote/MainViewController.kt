@@ -72,7 +72,7 @@ fun MainViewController(): UIViewController {
         deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
         locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
     )
-    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }, revokeToken = { server, token -> repository.authApi().logout(server, token) }) { server, code -> repository.redeemPairing(server, code).token }
     if (dev == null) {
         IosApns.start(
             CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = null,

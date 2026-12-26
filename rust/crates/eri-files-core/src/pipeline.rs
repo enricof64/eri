@@ -16,7 +16,7 @@
 use crate::httpc;
 use crate::jobs::{Job, next_stage};
 use crate::model::{Error, Meta, Result, hex};
-use crate::store::{Store, hash_file};
+use crate::store::Store;
 use crate::time::{date, days_from_civil, now_secs, parse_date};
 use rusqlite::{OptionalExtension, params};
 use std::fs;
@@ -123,6 +123,12 @@ pub enum Kind {
     Unsupported,
 }
 
+/// Names starting with `.eri-` are ERI's own control files (the filing policy `.eri-filing.json`): ordinary files for sync and
+/// WebDAV, but never read, classified, indexed or offered to the Brain by the pipeline (SPEC §999.2).
+pub fn is_reserved(name: &str) -> bool {
+    name.starts_with(".eri-")
+}
+
 pub fn kind_of(name: &str) -> Kind {
     let ext = name
         .rsplit_once('.')
@@ -139,7 +145,7 @@ pub fn kind_of(name: &str) -> Kind {
 }
 
 impl Store {
-    fn text_path(&self, volume: &str, hash: &[u8]) -> Option<PathBuf> {
+    pub(crate) fn text_path(&self, volume: &str, hash: &[u8]) -> Option<PathBuf> {
         self.meta_dir(volume)
             .map(|m| m.join("text").join(format!("{}.txt", hex(hash))))
     }
@@ -150,7 +156,7 @@ impl Store {
         fs::read_to_string(p).ok()
     }
 
-    fn put_text(
+    pub(crate) fn put_text(
         &self,
         volume: &str,
         hash: &[u8],
@@ -206,8 +212,12 @@ impl Store {
         })
     }
 
-    /// Whether an item is outside the index by policy: it, an ancestor or a sibling `.nobrain` says so.
+    /// Whether an item is outside the index by policy: it, an ancestor or a sibling `.nobrain` says so, or it lives in (or is) a
+    /// reserved `.eri-*` place (`in_reserved`).
     pub fn is_nobrain(&self, item: &Meta) -> Result<bool> {
+        if self.in_reserved(item)? {
+            return Ok(true);
+        }
         self.read(|c| {
             if item.index_policy == "nobrain" {
                 return Ok(true);
@@ -240,11 +250,171 @@ impl Store {
             Ok(false)
         })
     }
+
+    /// Is this item named `.eri-*`, or below a folder that is? ERI's own folders (the notes provider keeps deleted notes in
+    /// `.eri-trash/<id>.md`, whose name is an ordinary one) are never read, classified, indexed or offered to the Brain: the rule is
+    /// about the place, not only the file's own name.
+    pub fn in_reserved(&self, item: &Meta) -> Result<bool> {
+        if is_reserved(&item.name) {
+            return Ok(true);
+        }
+        self.read(|c| {
+            let mut cur = item.parent;
+            let mut guard = 0;
+            while cur > 0 && guard < 4096 {
+                let (name, parent): (String, i64) =
+                    c.query_row("SELECT name,parent FROM item WHERE id=?1", [cur], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?;
+                if is_reserved(&name) {
+                    return Ok(true);
+                }
+                cur = parent;
+                guard += 1;
+            }
+            Ok(false)
+        })
+    }
 }
 
 // ---- the stages ----------------------------------------------------------------------------
 
 impl Pipeline {
+    /// The id a file is written under in the RAG: it carries the path, so a file that moves needs a new one.
+    fn doc_id_for(&self, scope: &str, path: &[String]) -> String {
+        format!(
+            "{}/{}/{}",
+            self.cfg.doc_id_prefix,
+            scope,
+            crate::nchref::encode_path(path.join("/").as_bytes())
+        )
+    }
+
+    /// Stage 6, the other direction: take out of the RAG every document whose file was deleted, or now sits under a `.nobrain`
+    /// (a marker next to it or above it, or the policy on the file itself). What the RAG holds is read from the ledger that
+    /// `stage_index` keeps (`job` rows with stage `indexed`, the doc id in `hash`). A removal that fails stays in the ledger and
+    /// is tried again at the next call. Returns how many documents were removed. Without an indexer it does nothing.
+    pub fn reconcile_index(&self, store: &Store) -> Result<usize> {
+        let Some(ix) = &self.indexer else {
+            return Ok(0);
+        };
+        let due: Vec<(i64, Vec<u8>)> = store.read(|c| {
+            let mut st = c.prepare(
+                "WITH RECURSIVE nb(id) AS (
+                    SELECT parent FROM item WHERE name_key='.nobrain' AND deleted=0
+                    UNION SELECT id FROM item WHERE index_policy='nobrain' AND deleted=0
+                    UNION SELECT id FROM item WHERE substr(name,1,5)='.eri-' AND deleted=0
+                    UNION SELECT i.id FROM item i JOIN nb ON i.parent=nb.id WHERE i.deleted=0)
+                 SELECT j.id, j.hash FROM job j WHERE j.stage='indexed' AND j.state='done'
+                   AND (j.item IN (SELECT id FROM item WHERE deleted<>0)
+                        OR j.item IN (SELECT id FROM nb)
+                        OR NOT EXISTS (SELECT 1 FROM item WHERE id=j.item))
+                 LIMIT 500",
+            )?;
+            let v = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })?;
+        let mut removed = 0;
+        for (id, doc) in due {
+            let Ok(doc_id) = String::from_utf8(doc) else {
+                continue;
+            };
+            if ix.remove(&doc_id).is_ok() {
+                let c = store.writer()?;
+                c.execute(
+                    "UPDATE job SET state='removed',updated=?1 WHERE id=?2",
+                    params![crate::time::now_secs(), id],
+                )?;
+                removed += 1;
+            }
+        }
+        Ok(removed + self.retire_moved(store, ix.as_ref())?)
+    }
+
+    /// A moved or renamed file (or one inside a moved folder): its RAG id carries the old path, so the document is removed under that id
+    /// and the file is queued for the `index` stage again, which writes it under its new one (or skips it, if the new place is out of
+    /// the index). Found with the journal: a `move` of the item or of a folder above it that is NEWER than the ledger row. A row whose
+    /// id is still the right one is only stamped, so it is not looked at again. Returns how many documents were retired.
+    fn retire_moved(&self, store: &Store, ix: &dyn Indexer) -> Result<usize> {
+        // Only moves since the last COMPLETE pass are looked at (a watermark in `meta`): the walk down a moved folder is not repeated every
+        // minute for as long as the journal remembers the move. A move in the same second as the mark is looked at again, harmlessly.
+        let (mark, newest): (i64, i64) = store.read(|c| {
+            let mark = c
+                .query_row(
+                    "SELECT v FROM meta WHERE k='reconcile_move_mark'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let newest = c.query_row(
+                "SELECT COALESCE(max(ts),0) FROM journal WHERE op='move'",
+                [],
+                |r| r.get(0),
+            )?;
+            Ok((mark, newest))
+        })?;
+        let rows: Vec<(i64, i64, Vec<u8>)> = store.read(|c| {
+            let mut st = c.prepare(
+                "WITH RECURSIVE mv(id,ts) AS (
+                    SELECT item, max(ts) FROM journal WHERE op='move' AND ts>=?1 GROUP BY item
+                    UNION SELECT i.id, mv.ts FROM item i JOIN mv ON i.parent=mv.id WHERE i.deleted=0)
+                 SELECT j.id, j.item, j.hash FROM job j JOIN mv ON mv.id=j.item
+                  WHERE j.stage='indexed' AND j.state='done' AND mv.ts>=j.updated LIMIT 500",
+            )?;
+            let v = st
+                .query_map([mark], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })?;
+        let complete = rows.len() < 500;
+        let mut failed = false;
+        let mut retired = 0;
+        for (id, item, old) in rows {
+            let Ok(old_id) = String::from_utf8(old) else {
+                continue;
+            };
+            let current = store.get(item)?.filter(|m| !m.is_dir).and_then(|m| {
+                let sp = store.space_by_id(m.space)?;
+                let path = store.path_of(m.id).ok()?;
+                Some(self.doc_id_for(&sp.scope, &path))
+            });
+            let now = crate::time::now_secs();
+            if current.as_deref() == Some(old_id.as_str()) || current.is_none() {
+                // nothing moved for the RAG's purposes (or the item is gone: the first pass handles that): do not look again
+                store
+                    .writer()?
+                    .execute("UPDATE job SET updated=?1 WHERE id=?2", params![now, id])?;
+                continue;
+            }
+            if ix.remove(&old_id).is_ok() {
+                let c = store.writer()?;
+                c.execute(
+                    "UPDATE job SET state='removed',updated=?1 WHERE id=?2",
+                    params![now, id],
+                )?;
+                // the `index` job of the current content runs again (it is skipped if the new place is `.nobrain` or reserved)
+                c.execute(
+                    "UPDATE job SET state='pending',attempts=0,not_before=0,updated=?1 WHERE item=?2 AND stage='index'",
+                    params![now, item],
+                )?;
+                retired += 1;
+            } else {
+                failed = true;
+            }
+        }
+        if complete && !failed && newest > mark {
+            store.writer()?.execute(
+                "INSERT OR REPLACE INTO meta(k,v) VALUES('reconcile_move_mark',?1)",
+                [newest.to_string()],
+            )?;
+        }
+        Ok(retired)
+    }
+
     /// Take one ready job and run it. `Ok(true)` if there was one.
     pub fn run_one(&self, store: &Store) -> Result<bool> {
         let Some(job) = store.claim_job()? else {
@@ -314,7 +484,9 @@ impl Pipeline {
             let space = store.space_by_id(item.space).ok_or("space gone")?;
             let path = store.path_of(item.id).map_err(|e| e.to_string())?;
             let p = store.phys(&space, &path).ok_or("bad path")?;
-            let (h, n) = hash_file(&p).map_err(|e| e.to_string())?;
+            let (h, n) = crate::fsops::open_under(&space.root, &p)
+                .and_then(|mut f| crate::store::hash_reader(&mut f))
+                .map_err(|e| e.to_string())?;
             let c = store.writer().map_err(|e| e.to_string())?;
             c.execute(
                 "UPDATE item SET hash=?1,size=?2 WHERE id=?3 AND hash IS NULL",
@@ -325,7 +497,10 @@ impl Pipeline {
             item.hash = Some(h);
         }
         let hash = item.hash.clone().ok_or("no hash")?;
-        if item.name == ".nobrain" || kind_of(&item.name) == Kind::Unsupported {
+        if item.name == ".nobrain"
+            || store.in_reserved(&item).map_err(|e| e.to_string())?
+            || kind_of(&item.name) == Kind::Unsupported
+        {
             store
                 .set_status(item.id, "unsupported")
                 .map_err(|e| e.to_string())?;
@@ -366,8 +541,17 @@ impl Pipeline {
             Kind::Text => {
                 let path = store.path_of(item.id).map_err(|e| e.to_string())?;
                 let p = store.phys(space, &path).ok_or("bad path")?;
-                let raw = fs::read(&p).map_err(|e| e.to_string())?;
-                let raw = &raw[..raw.len().min(4 * 1024 * 1024)];
+                // opened without following a link: a file swapped for one never sends host bytes to the index
+                let mut raw = Vec::new();
+                crate::fsops::open_under(&space.root, &p)
+                    .and_then(|f| {
+                        std::io::Read::read_to_end(
+                            &mut std::io::Read::take(f, 4 * 1024 * 1024),
+                            &mut raw,
+                        )
+                    })
+                    .map_err(|e| e.to_string())?;
+                let raw = &raw[..];
                 let text = String::from_utf8_lossy(raw).into_owned();
                 let text: String = text.chars().take(self.cfg.max_text_chars).collect();
                 if text.trim().chars().count() < 20 {
@@ -415,7 +599,21 @@ impl Pipeline {
         }
         let path = store.path_of(item.id).map_err(|e| e.to_string())?;
         let p = store.phys(space, &path).ok_or("bad path")?;
-        let bytes = fs::read(&p).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        crate::fsops::open_under(&space.root, &p)
+            .and_then(|f| {
+                std::io::Read::read_to_end(
+                    &mut std::io::Read::take(f, self.cfg.max_ocr_bytes.saturating_add(1)),
+                    &mut bytes,
+                )
+            })
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > self.cfg.max_ocr_bytes {
+            store
+                .set_status(item.id, "too_large")
+                .map_err(|e| e.to_string())?;
+            return Ok(("skipped", None));
+        }
         let out = ocr.ocr(&item.name, &bytes)?;
         let text: String = out.text.chars().take(self.cfg.max_text_chars).collect();
         if text.trim().chars().count() < 40 {
@@ -556,6 +754,8 @@ impl Pipeline {
         let Some(ix) = &self.indexer else {
             return Ok(("skipped", None));
         };
+        // a job queued before the name was reserved (or by a bug) must not index a control file either
+        // (`is_nobrain` includes the reserved `.eri-*` places)
         if store.is_nobrain(item).map_err(|e| e.to_string())? {
             return Ok(("skipped", None));
         }
@@ -579,9 +779,9 @@ impl Pipeline {
                 Ok((t, cat, tags))
             })
             .map_err(|e| e.to_string())?;
-        let enc = crate::nchref::encode_path(path.join("/").as_bytes());
+        let did = self.doc_id_for(&space.scope, &path);
         ix.upsert(&IndexDoc {
-            doc_id: format!("{}/{}/{}", self.cfg.doc_id_prefix, space.scope, enc),
+            doc_id: did.clone(),
             owner_scope: space.scope.clone(),
             title: title.unwrap_or_else(|| item.name.clone()),
             text,
@@ -594,6 +794,16 @@ impl Pipeline {
             tags,
             category: cat,
         })?;
+        // the ledger of what the RAG holds: the doc id this file was written under, kept so that a later delete or `.nobrain` can
+        // remove exactly that document (the path it had then is not recoverable afterwards)
+        let now = crate::time::now_secs();
+        let c = store.writer().map_err(|e| e.to_string())?;
+        c.execute(
+            "INSERT INTO job(item,stage,hash,state,created,updated) VALUES(?1,'indexed',?2,'done',?3,?3)
+             ON CONFLICT(item,stage,hash) DO UPDATE SET state='done',updated=?3",
+            params![item.id, did.as_bytes(), now],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(("done", None))
     }
 }
@@ -1378,13 +1588,14 @@ mod tests {
             Ok(OcrOut { text: "Fattura n. 42 di Acme Energy. Importo dovuto 120 euro. Scadenza 31/01/2027. IVA inclusa.".into(), engine: "fake".into(), confidence: 0.9 })
         }
     }
-    struct FakeIndexer(Mutex<Vec<String>>);
+    struct FakeIndexer(Mutex<Vec<String>>, Mutex<Vec<String>>);
     impl Indexer for FakeIndexer {
         fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
             self.0.lock().unwrap().push(d.doc_id.clone());
             Ok(())
         }
-        fn remove(&self, _d: &str) -> std::result::Result<(), String> {
+        fn remove(&self, d: &str) -> std::result::Result<(), String> {
+            self.1.lock().unwrap().push(d.to_owned());
             Ok(())
         }
     }
@@ -1482,6 +1693,50 @@ mod tests {
     }
 
     #[test]
+    fn eri_control_files_are_never_read_or_indexed() {
+        let (_b, s, sp) = mk();
+        let p = pipeline(None);
+        let m = put(
+            &s,
+            &sp,
+            ".eri-filing.json",
+            b"{\"schema\":1} Invoice 7 from Acme Energy. Amount due 90 EUR. Due date: 2027-02-01. VAT included.",
+            &Base::Any,
+        )
+        .unwrap();
+        s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        p.run_all(&s, 50).unwrap();
+        let st: String = s
+            .read(
+                |c| Ok(c.query_row("SELECT status FROM doc WHERE item=?1", [m.id], |r| r.get(0))?),
+            )
+            .unwrap();
+        assert_eq!(st, "unsupported");
+        let ty: Option<String> = s
+            .read(|c| {
+                Ok(
+                    c.query_row("SELECT doc_type FROM doc WHERE item=?1", [m.id], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
+            .unwrap();
+        assert!(ty.is_none(), "nothing classified it");
+        assert!(
+            s.job_counts()
+                .unwrap()
+                .iter()
+                .all(|(stage, _, _)| stage != "extract" && stage != "index"),
+            "no later stage was queued"
+        );
+        assert!(
+            is_reserved(".eri-anything")
+                && !is_reserved("eri-notes.txt")
+                && !is_reserved(".erinote")
+        );
+    }
+
+    #[test]
     fn ocr_runs_once_per_content_and_duplicates_are_flagged_not_reprocessed() {
         let (_b, s, sp) = mk();
         let p = pipeline(None);
@@ -1530,7 +1785,7 @@ mod tests {
     #[test]
     fn stage_six_runs_only_with_an_indexer_and_never_for_nobrain() {
         let (_b, s, sp) = mk();
-        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new())));
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
         struct Shared(std::sync::Arc<FakeIndexer>);
         impl Indexer for Shared {
             fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
@@ -1570,6 +1825,269 @@ mod tests {
             vec!["/files/alice/pub.txt".to_string()],
             "only the public file, with the compat-style doc_id"
         );
+    }
+
+    fn rel(p: &str) -> Vec<String> {
+        p.split('/').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn stage_six_removes_what_was_deleted_or_became_nobrain_and_nothing_else() {
+        let (_b, s, sp) = mk();
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
+        struct Shared(std::sync::Arc<FakeIndexer>);
+        impl Indexer for Shared {
+            fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
+                self.0.upsert(d)
+            }
+            fn remove(&self, d: &str) -> std::result::Result<(), String> {
+                self.0.remove(d)
+            }
+        }
+        let p = pipeline(Some(Box::new(Shared(ix.clone()))));
+        let a = crate::model::Actor::new("t");
+        s.commit_mkdir(&sp, &["Docs".into()], &a).unwrap();
+        s.commit_mkdir(&sp, &["Later".into()], &a).unwrap();
+        s.commit_mkdir(&sp, &["Moved".into()], &a).unwrap();
+        let text = |n: u32| {
+            format!(
+                "Invoice {n} from Acme. Amount due 9{n} EUR. VAT included. Due date 2027-02-01."
+            )
+        };
+        let mut ms = Vec::new();
+        for (path, n) in [
+            ("keep.txt", 1),
+            ("gone.txt", 2),
+            ("Later/mark.txt", 3),
+            ("Docs/inner.txt", 4),
+            ("Moved/in.txt", 5),
+        ] {
+            let m = put(&s, &sp, path, text(n).as_bytes(), &Base::Any).unwrap();
+            s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+            ms.push(m);
+        }
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(ix.0.lock().unwrap().len(), 5);
+        // nothing changed yet: nothing is removed
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
+        // 1. a deleted file
+        s.commit_delete(&sp, &rel("gone.txt"), &Base::Any, &a)
+            .unwrap();
+        // 2. a folder that gets a `.nobrain` marker AFTER its files were indexed
+        put(&s, &sp, "Later/.nobrain", b"", &Base::Any).unwrap();
+        // 3. a file moved under a folder that already has the marker
+        s.commit_mkdir(&sp, &["Private".into()], &a).unwrap();
+        put(&s, &sp, "Private/.nobrain", b"", &Base::Any).unwrap();
+        s.commit_move(
+            &sp,
+            &rel("Moved/in.txt"),
+            &rel("Private/in.txt"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 3);
+        let mut got = ix.1.lock().unwrap().clone();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                "/files/alice/Later/mark.txt".to_string(),
+                "/files/alice/Moved/in.txt".to_string(),
+                "/files/alice/gone.txt".to_string()
+            ],
+            "the doc ids are those the files were INDEXED under, not the path they have now"
+        );
+        // once is enough, and the files that stayed are still in the index
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
+        assert_eq!(ix.1.lock().unwrap().len(), 3);
+    }
+
+    struct SharedIx(std::sync::Arc<FakeIndexer>);
+    impl Indexer for SharedIx {
+        fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
+            self.0.upsert(d)
+        }
+        fn remove(&self, d: &str) -> std::result::Result<(), String> {
+            self.0.remove(d)
+        }
+    }
+    fn invoice(n: u32) -> String {
+        format!("Invoice {n} from Acme. Amount due 9{n} EUR. VAT included. Due date 2027-02-01.")
+    }
+
+    #[test]
+    fn a_moved_file_is_retired_under_its_old_id_and_indexed_under_the_new_one() {
+        let (_b, s, sp) = mk();
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
+        let p = pipeline(Some(Box::new(SharedIx(ix.clone()))));
+        let a = crate::model::Actor::new("t");
+        s.commit_mkdir(&sp, &["Docs".into()], &a).unwrap();
+        for (path, n) in [("keep.txt", 1), ("Docs/inner.txt", 2), ("stay.txt", 3)] {
+            let m = put(&s, &sp, path, invoice(n).as_bytes(), &Base::Any).unwrap();
+            s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        }
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(ix.0.lock().unwrap().len(), 3);
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0, "nothing moved yet");
+        // a rename, and a folder with a file in it
+        s.commit_move(
+            &sp,
+            &rel("keep.txt"),
+            &rel("renamed.txt"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        s.commit_move(&sp, &rel("Docs"), &rel("Papers"), false, &Base::Any, &a)
+            .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 2);
+        let mut gone = ix.1.lock().unwrap().clone();
+        gone.sort();
+        assert_eq!(
+            gone,
+            vec![
+                "/files/alice/Docs/inner.txt".to_string(),
+                "/files/alice/keep.txt".to_string()
+            ],
+            "retired under the ids they were written with"
+        );
+        p.run_all(&s, 200).unwrap();
+        let mut put_ids = ix.0.lock().unwrap().clone();
+        put_ids.sort();
+        assert!(put_ids.contains(&"/files/alice/renamed.txt".to_string()));
+        assert!(put_ids.contains(&"/files/alice/Papers/inner.txt".to_string()));
+        assert_eq!(
+            put_ids.len(),
+            5,
+            "the file that stayed was not written again: {put_ids:?}"
+        );
+        // settled: a second look finds nothing, and moving back retires the new ids again
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
+        s.commit_move(
+            &sp,
+            &rel("renamed.txt"),
+            &rel("keep.txt"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 1);
+        assert!(
+            ix.1.lock()
+                .unwrap()
+                .contains(&"/files/alice/renamed.txt".to_string())
+        );
+    }
+
+    #[test]
+    fn a_file_in_an_eri_folder_is_never_read_or_indexed_and_a_move_into_one_retires_it() {
+        let (_b, s, sp) = mk();
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
+        let p = pipeline(Some(Box::new(SharedIx(ix.clone()))));
+        let a = crate::model::Actor::new("t");
+        for d in [
+            ".eri-trash",
+            ".eri-notes",
+            ".eri-notes/a",
+            ".eri-notes/a/b",
+            "Notes",
+        ] {
+            s.commit_mkdir(&sp, &rel(d), &a).unwrap();
+        }
+        // a deleted note in the notes provider's trash folder has an ordinary name
+        let n = put(
+            &s,
+            &sp,
+            ".eri-trash/n1.md",
+            invoice(1).as_bytes(),
+            &Base::Any,
+        )
+        .unwrap();
+        let deep = put(
+            &s,
+            &sp,
+            ".eri-notes/a/b/n2.md",
+            invoice(2).as_bytes(),
+            &Base::Any,
+        )
+        .unwrap();
+        let live = put(&s, &sp, "Notes/n3.md", invoice(3).as_bytes(), &Base::Any).unwrap();
+        for m in [&n, &deep, &live] {
+            s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        }
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(
+            *ix.0.lock().unwrap(),
+            vec!["/files/alice/Notes/n3.md".to_string()]
+        );
+        for m in [&n, &deep] {
+            assert!(s.is_nobrain(&s.get(m.id).unwrap().unwrap()).unwrap());
+            assert!(s.in_reserved(&s.get(m.id).unwrap().unwrap()).unwrap());
+        }
+        assert!(!s.in_reserved(&s.get(live.id).unwrap().unwrap()).unwrap());
+        // the note is "deleted" by moving it into the reserved folder: its document leaves the index
+        s.commit_move(
+            &sp,
+            &rel("Notes/n3.md"),
+            &rel(".eri-trash/n3.md"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 1);
+        assert_eq!(
+            *ix.1.lock().unwrap(),
+            vec!["/files/alice/Notes/n3.md".to_string()]
+        );
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(
+            ix.0.lock().unwrap().len(),
+            1,
+            "and it is not written again under the reserved path"
+        );
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_failed_removal_stays_in_the_ledger_and_is_retried() {
+        struct Flaky(Mutex<u32>);
+        impl Indexer for Flaky {
+            fn upsert(&self, _d: &IndexDoc) -> std::result::Result<(), String> {
+                Ok(())
+            }
+            fn remove(&self, _d: &str) -> std::result::Result<(), String> {
+                let mut n = self.0.lock().unwrap();
+                *n += 1;
+                if *n == 1 { Err("down".into()) } else { Ok(()) }
+            }
+        }
+        let (_b, s, sp) = mk();
+        let p = pipeline(Some(Box::new(Flaky(Mutex::new(0)))));
+        let m = put(
+            &s,
+            &sp,
+            "f.txt",
+            b"Invoice 7 from Acme. Amount due 90 EUR. VAT included. Due date 2027-02-01.",
+            &Base::Any,
+        )
+        .unwrap();
+        s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        p.run_all(&s, 50).unwrap();
+        s.commit_delete(
+            &sp,
+            &rel("f.txt"),
+            &Base::Any,
+            &crate::model::Actor::new("t"),
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0, "the index was down");
+        assert_eq!(p.reconcile_index(&s).unwrap(), 1, "tried again");
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
     }
 
     fn reply(body: &str) -> Vec<u8> {

@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
-from . import dedup
+from . import dedup, rawmap
 from .model import Connection, StoredAccount
 from .providers import BankFeedProvider, RawFeedRow
 from .rawledger import AppendResult, BatchSpec, RawInput, RawSink
@@ -33,7 +33,8 @@ class RawFeed:
         key = (conn.id, acct.source_uid)
         if key not in self._refs:
             number = await provider.account_number(conn, acct.source_uid)
-            ref = await self.sink.account_ref(person, number if number else f"eri-account:{acct.id}")
+            # a confirmed mapping first (a re-link, another provider, a migrated account), then the number, then ERI's own id
+            ref = await rawmap.resolve_ref(self.sink, person, provider.id, acct.source_uid, number, f"eri-account:{acct.id}")
             self._refs[key] = (ref, number)
         return self._refs[key]
 

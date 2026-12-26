@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Voice chat: closing the overlay while the mic permission prompt is still
 // pending must not leave the microphone open (report-2 #8).
+import './_i18n-stub.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

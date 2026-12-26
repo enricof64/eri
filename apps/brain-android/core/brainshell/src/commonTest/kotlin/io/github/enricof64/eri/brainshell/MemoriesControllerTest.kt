@@ -145,7 +145,7 @@ class MemoriesControllerTest {
 
     /** What Android's screen reads: filters, facets, «about», the source document. */
     private class Port : MemoriesBackend {
-        override val scopeUsers = listOf("enrico", "carol", "assistant", "jarvis")
+        override val scopeUsers = listOf("alice", "carol", "assistant", "jarvis")
         val seen = mutableListOf<String>()
         override suspend fun memories(q: MemoryQuery): List<MemoryItem> { seen += "list:${q.text}|${q.userId}|${q.category}|${q.tag}"; return listOf(MemoryItem("p1", memory = "listed")) }
         override suspend fun about(text: String, userId: String?, limit: Int): List<MemoryItem> { seen += "about:$text|$limit"; return listOf(MemoryItem("p2", memory = "about")) }
@@ -175,7 +175,7 @@ class MemoriesControllerTest {
     }
 
     @Test fun theAgentsAreNotPeopleToChoose() = runTest(StandardTestDispatcher()) {
-        assertEquals(listOf("enrico", "carol"), port().second.scopeUsers)
+        assertEquals(listOf("alice", "carol"), port().second.scopeUsers)
     }
 
     @Test fun aTextAloneAsksWhatIsKnownAboutItAFilterAsksTheList() = runTest(StandardTestDispatcher()) {

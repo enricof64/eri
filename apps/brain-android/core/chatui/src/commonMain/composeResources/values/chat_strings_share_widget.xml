@@ -2,7 +2,7 @@
 <resources>
     <string name="share_add_task">Add as a task</string>
     <string name="share_agents">Or an agent</string>
-    <string name="share_ask_eri">Ask ERI</string>
+    <string name="share_ask_eri">Ask %1$s</string>
     <string name="share_no_profile">No profile configured.</string>
     <string name="share_close">Close</string>
     <string name="share_confirm_default">Go ahead?</string>
@@ -16,6 +16,6 @@
     <string name="share_quick">Quick actions</string>
     <string name="share_rejected">Left out «%1$s»: %2$s</string>
     <string name="share_save_brain">Save to ERI Brain</string>
-    <string name="share_title">Share with ERI</string>
+    <string name="share_title">Share with %1$s</string>
     <string name="share_untitled_chat">the last one</string>
 </resources>

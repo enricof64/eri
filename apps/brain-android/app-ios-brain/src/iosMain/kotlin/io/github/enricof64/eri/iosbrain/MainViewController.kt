@@ -70,7 +70,7 @@ fun MainViewController(): UIViewController {
         deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
         locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
     )
-    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }, revokeToken = { server, token -> repository.authApi().logout(server, token) }) { server, code -> repository.redeemPairing(server, code).token }
     if (dev == null) {
         IosApns.start(
             CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = { link -> router.onLink(link) },
@@ -129,6 +129,8 @@ fun MainViewController(): UIViewController {
         // SPEC §472: the voice Diario entry and the Agenda's local reminders (a fixture run has neither: no microphone, no notification centre)
         journalRecorder = if (dev?.fixture == true || dev?.workFixture == true) null else IosJournalRecorder(),
         agendaReminderPlatform = if (dev?.fixture == true || dev?.workFixture == true) null else IosAgendaReminders(),
+        // SPEC 898, OFF until tried on a device (see OfflinePackIos.kt)
+        offlinePack = if (dev != null) null else offlinePackHost(repository),
     )
     return ComposeUIViewController { BrainShell(env, router) }
 }

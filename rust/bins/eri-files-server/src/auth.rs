@@ -32,6 +32,32 @@ pub struct Principal {
     pub writable: Vec<String>,
     /// The installation's owner credential (`all`).
     pub admin: bool,
+    /// A delegated session (SPEC §999.7): the person's access narrowed to some spaces and operations, stamped `filing:<person>`.
+    pub filer: Option<Filer>,
+    /// A short-lived session without the `devices` step-up claim: it may not mint a long-lived device credential (`devices_new`).
+    pub devices_blocked: bool,
+}
+
+/// What a delegated filing session may do (its signed claims `agt`, `sp`, `ops`). Checked on every request by `lib::authenticate`
+/// (a route allowlist and the space) and by the handlers that name an operation (`ops`, uploads, trash).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Filer {
+    pub person: String,
+    pub spaces: Vec<String>,
+    pub ops: Vec<String>,
+}
+
+impl Filer {
+    /// The actor written in the journal for everything this session does.
+    pub fn actor(&self) -> String {
+        format!("filing:{}", self.person)
+    }
+    pub fn may(&self, op: &str) -> bool {
+        self.ops.iter().any(|o| o == op)
+    }
+    pub fn in_space(&self, name: &str) -> bool {
+        self.spaces.iter().any(|s| s == name)
+    }
 }
 
 /// What a principal may do in one space (spec 992.13).
@@ -46,6 +72,14 @@ pub struct Access {
 impl Principal {
     /// Access to a space: the owning scope first (no query), then the membership table, read live (never cached).
     pub fn access(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
+        let mut a = self.access_raw(store, sp);
+        if self.filer.is_some() {
+            a.manage = false; // a delegated session never manages a space: no `.eri-*` writes, no members
+        }
+        a
+    }
+
+    fn access_raw(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
         let (own_r, own_w) = (self.can_read(&sp.scope), self.can_write(&sp.scope));
         if self.admin || (own_r && own_w) {
             return Access {
@@ -174,6 +208,10 @@ pub struct Auth {
     denials: Mutex<Bounded<()>>,
     touched: Mutex<HashMap<String, Instant>>,
     pub failures: FailureWindow,
+    /// The short-lived session tokens of the apps (see `session.rs`): a credential family of its own, verified offline.
+    pub session: crate::session::SessionVerifier,
+    /// May a long-lived ERI token (`sbmcp_`) be presented to this host at all? Off when session tokens are the way in.
+    pub accept_eri_tokens: bool,
 }
 
 pub fn sha256_hex(s: &str) -> String {
@@ -262,7 +300,31 @@ impl Auth {
             denials: Mutex::new(Bounded::new(4096)),
             touched: Mutex::new(HashMap::new()),
             failures: FailureWindow::new(60),
+            session: crate::session::SessionVerifier::new(
+                None,
+                crate::session::DEFAULT_AUDIENCE.to_owned(),
+                crate::session::DEFAULT_MAX_TTL,
+            ),
+            accept_eri_tokens: true,
         }
+    }
+
+    /// Is `person` still someone who may manage `scope` (the `owner` basis of an offer, checked again when it is accepted)? The person
+    /// owning the scope, a person of the identity map for a shared scope, or an owner of a live writable device that reaches it. Short-lived
+    /// sessions are verified offline and leave no record here: when they are the way in, a person this server cannot tell about is given the
+    /// benefit of the doubt; without them it is a no.
+    pub fn may_manage_scope(&self, person: &str, scope: &str) -> bool {
+        if person == scope {
+            return true;
+        }
+        if self.shared.iter().any(|s| s == scope) && self.identity_map.values().any(|v| v == person)
+        {
+            return true;
+        }
+        if self.store.person_has_writable_device(person, scope) {
+            return true;
+        }
+        self.session.enabled()
     }
 
     /// What the identity header (an e-mail) means: `{"person@example.org": "alice"}`.
@@ -271,6 +333,17 @@ impl Auth {
             .into_iter()
             .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
             .collect();
+        self
+    }
+
+    /// Turn on the session-token family (and, usually, turn the long-lived ERI token off).
+    pub fn with_session(
+        mut self,
+        v: crate::session::SessionVerifier,
+        accept_eri_tokens: bool,
+    ) -> Auth {
+        self.session = v;
+        self.accept_eri_tokens = accept_eri_tokens;
         self
     }
 
@@ -297,16 +370,64 @@ impl Auth {
                     readable: scopes.clone(),
                     writable: scopes,
                     admin: false,
+                    filer: None,
+                    devices_blocked: false,
                 })
             }
             Cred::Token(t) => {
-                if t.is_empty() || t.len() > MAX_TOKEN_LEN {
+                // a signed session carries scopes (and, delegated, spaces and operations), so it has its own, larger bound
+                let limit = if crate::session::looks_like_session(&t) {
+                    crate::session::MAX_TOKEN
+                } else {
+                    MAX_TOKEN_LEN
+                };
+                if t.is_empty() || t.len() > limit {
                     return Outcome::Denied;
                 }
+                // three credential families, told apart by shape and never tried one as another:
+                // `erif_...` a device token of this server; `eyJ...` a short-lived session token (offline); `sbmcp_...` the long-lived ERI token
                 if t.starts_with(TOKEN_PREFIX) {
                     return self.device(&t).map_or(Outcome::Denied, Outcome::Granted);
                 }
+                if crate::session::looks_like_session(&t) {
+                    return self
+                        .session_principal(&t)
+                        .map_or(Outcome::Denied, Outcome::Granted);
+                }
+                if !self.accept_eri_tokens {
+                    return Outcome::Denied;
+                }
                 self.brain_verdict(&t, throttled)
+            }
+        }
+    }
+
+    /// A session token: person, readable and writable scopes straight from the signed claims. Never the owner credential.
+    fn session_principal(&self, token: &str) -> Option<Principal> {
+        if !self.session.enabled() {
+            return None;
+        }
+        match self.session.check(token, eri_files_core::time::now_secs()) {
+            Ok(c) => {
+                let person = c.sub.clone();
+                let devices_blocked = !c.devices;
+                Some(Principal {
+                    name: "session".into(),
+                    subject: c.sub,
+                    readable: c.rd,
+                    writable: c.wr,
+                    admin: false,
+                    devices_blocked,
+                    filer: c.delegation.map(|d| Filer {
+                        person,
+                        spaces: d.spaces,
+                        ops: d.ops,
+                    }),
+                })
+            }
+            Err(code) => {
+                eri_obs::tracing::debug!(event = "session_refused", code);
+                None
             }
         }
     }
@@ -317,27 +438,37 @@ impl Auth {
             .read(|c| {
                 use rusqlite::OptionalExtension;
                 Ok(c.query_row(
-                    "SELECT name,scope FROM device WHERE token_hash=?1 AND revoked=0",
-                    [h.as_bytes().as_slice()],
-                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                    "SELECT name,scope,readonly FROM device WHERE token_hash=?1 AND revoked=0 AND (expires IS NULL OR expires>?2)",
+                    rusqlite::params![h.as_bytes().as_slice(), eri_files_core::time::now_secs()],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(2)? != 0,
+                        ))
+                    },
                 )
                 .optional()?)
             })
             .ok()
             .flatten()
-            .map(|(name, scope)| {
+            .map(|(name, scope, readonly)| {
                 let scopes: Vec<String> = scope
                     .split('+')
                     .map(|s| s.trim().to_owned())
                     .filter(|s| !s.is_empty())
                     .collect();
-                let admin = scopes.iter().any(|s| s == "all");
+                // a read-only device (an invitation of that kind) has no writable scope and is never the owner credential:
+                // every write path asks `can_write` / `access`, so this one line is the whole enforcement
+                let admin = !readonly && scopes.iter().any(|s| s == "all");
                 Principal {
                     subject: scopes.first().cloned().unwrap_or_else(|| name.clone()),
                     name,
                     readable: scopes.clone(),
-                    writable: scopes,
+                    writable: if readonly { Vec::new() } else { scopes },
                     admin,
+                    filer: None,
+                    devices_blocked: false,
                 }
             })
     }
@@ -471,7 +602,8 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
         return None;
     }
     let admin = readable.iter().any(|s| s == "all");
-    let mut writable = strs("writable_scopes").unwrap_or_else(|| readable.clone());
+    // a verdict that omits `writable_scopes` grants NO write (fail closed)
+    let mut writable = strs("writable_scopes").unwrap_or_default();
     if let Some(caps) = strs("capabilities") {
         let has = |c: &str| caps.iter().any(|x| x == c);
         if !(has("files") || has("files.read") || has("files.write")) {
@@ -498,6 +630,8 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
         readable,
         writable,
         admin,
+        filer: None,
+        devices_blocked: false,
     })
 }
 
@@ -551,6 +685,8 @@ mod tests {
             readable: vec!["alice".into()],
             writable: vec![],
             admin: false,
+            filer: None,
+            devices_blocked: false,
         };
         for k in ["aa", "bb"] {
             a.grants
@@ -595,6 +731,8 @@ mod tests {
             readable: vec!["bob".into()],
             writable: vec!["bob".into()],
             admin: false,
+            filer: None,
+            devices_blocked: false,
         };
         let ro = Principal {
             name: "t".into(),
@@ -602,6 +740,8 @@ mod tests {
             readable: vec!["bob".into()],
             writable: vec![],
             admin: false,
+            filer: None,
+            devices_blocked: false,
         };
         let other = Principal {
             name: "t".into(),
@@ -609,6 +749,8 @@ mod tests {
             readable: vec!["carol".into()],
             writable: vec!["carol".into()],
             admin: false,
+            filer: None,
+            devices_blocked: false,
         };
         assert_eq!(
             rw.access(&a.store, &sp),
@@ -640,6 +782,8 @@ mod tests {
             readable: vec!["alice".into()],
             writable: vec!["alice".into()],
             admin: false,
+            filer: None,
+            devices_blocked: false,
         };
         assert!(owner.access(&a.store, &sp).manage);
         let _ = std::fs::remove_dir_all(d);
@@ -665,6 +809,48 @@ mod tests {
         )
         .unwrap();
         assert!(ro.can_read("alice") && !ro.can_write("alice"));
+    }
+
+    #[test]
+    fn a_verdict_without_writable_scopes_grants_no_write() {
+        let p = verdict_to_principal(&json!({"valid":true,"name":"t","allowed_scopes":["alice"]}))
+            .unwrap();
+        assert!(p.can_read("alice") && !p.can_write("alice") && p.writable.is_empty());
+        let w = verdict_to_principal(&json!({"valid":true,"name":"t","allowed_scopes":["alice"],"writable_scopes":["alice"]})).unwrap();
+        assert!(w.can_write("alice"));
+    }
+
+    #[test]
+    fn an_expired_device_is_refused_and_the_report_lists_what_runs_out() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-exp-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let (t1, t2) = (new_token().unwrap(), new_token().unwrap());
+        let (i1, i2) = (
+            s.add_device("phone", "alice", &t1).unwrap(),
+            s.add_device("owner", "all", &t2).unwrap(),
+        );
+        let a = Auth::new(s.clone(), None, "x-eri-user".into(), vec![]);
+        assert!(matches!(
+            a.resolve(Cred::Token(t1.clone()), false),
+            Outcome::Granted(_)
+        ));
+        // only the owner credential (30 days) shows up in a 30-day report; the person's device (a year) does not
+        let soon = s.devices_expiring(30 * 86_400 + 60).unwrap();
+        assert_eq!(soon.len(), 1);
+        assert_eq!(soon[0].2, "all");
+        assert_eq!(s.devices_expiring(366 * 86_400).unwrap().len(), 2);
+        s.set_device_expires(i1, 1).unwrap();
+        s.set_device_expires(i2, 1).unwrap();
+        assert!(
+            a.resolve(Cred::Token(t1), false) == Outcome::Denied,
+            "expired"
+        );
+        assert!(
+            a.resolve(Cred::Token(t2), false) == Outcome::Denied,
+            "expired"
+        );
     }
 
     #[test]

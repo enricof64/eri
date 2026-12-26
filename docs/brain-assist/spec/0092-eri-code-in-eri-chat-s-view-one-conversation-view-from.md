@@ -46,7 +46,7 @@ accents (banner, mono project/model, status line, terminal pane).
 
 ### 92.3 No spinner forever
 
-- `code-runner`: `wait_events` waits for an event newer than `after`, not for `seq > after` (#330): after a restart
+- `code-runner`: `wait_events` waits for an event newer than `after`, not for `seq > after` (old PR 330): after a restart
   `seq` jumps `ACTIVITY_SEQ_GAP` past the log, and a client inside that gap made the SSE loop spin without yielding,
   freezing the whole runner (every Code screen stayed on its spinner).
 - Clients give opening a session (session + event snapshot) **30 s**; then the view says the session did not load

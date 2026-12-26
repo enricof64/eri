@@ -4,14 +4,14 @@
     <string name="qr_camera_denied">Niente fotocamera: incolla il contenuto del QR o il token nel campo token.</string>
     <string name="qr_invalid">Non è il QR di un profilo: %1$s</string>
 
-    <string name="setup_intro">In Android Auto, nella chiamata con ERI, puoi chiederle di telefonare, portarti a una destinazione, far partire la musica, cambiare il volume e impostare un timer. Al volante i permessi non si possono concedere: abilitali qui, una volta sola. Prima di chiamare qualcuno ERI chiede sempre «Confermi?».</string>
+    <string name="setup_intro">In Android Auto, nella chiamata con %1$s, puoi telefonare, farti portare a una destinazione, far partire la musica, cambiare il volume e impostare un timer, tutto a voce. Al volante i permessi non si possono concedere: abilitali qui, una volta sola. Prima di chiamare qualcuno %1$s chiede sempre «Confermi?».</string>
     <string name="setup_signed_in">Accesso a %1$s</string>
     <string name="setup_enable_all">Abilita tutto</string>
     <string name="setup_all_ok">Tutto attivo: ERI Auto può fare tutto.</string>
     <string name="setup_limits">ERI Auto non chiede altro: niente SMS, niente accesso alle notifiche, niente registro chiamate, niente calendario, niente posizione. Per quelli usa ERI Chat sul telefono.</string>
     <string name="setup_sign_out">Esci</string>
     <string name="perm_mic">Microfono</string>
-    <string name="perm_mic_why">Per parlare con ERI dal microfono dell\'auto.</string>
+    <string name="perm_mic_why">Per parlare con %1$s dal microfono dell\'auto.</string>
     <string name="perm_phone">Telefono</string>
     <string name="perm_phone_why">Per far partire le chiamate che chiedi, in vivavoce sull\'auto. Ogni chiamata la confermi prima a voce; ERI resta in pausa finché telefoni.</string>
     <string name="perm_contacts">Contatti</string>
@@ -29,7 +29,7 @@
     <string name="places_save">Salva</string>
     <string name="places_saved">Salvato</string>
 
-    <string name="car_talk">Parla con ERI</string>
+    <string name="car_talk">Parla con %1$s</string>
     <string name="car_end">Fine</string>
     <string name="car_last_exchange">Ultimo scambio</string>
     <string name="car_mic_needed">Serve il microfono: concedilo sul telefono</string>
@@ -41,7 +41,7 @@
     <string name="car_deny">Nega</string>
     <string name="car_approve_ask">Approvi?</string>
     <string name="car_cancelled">Annullato.</string>
-    <string name="car_approval_fallback">ERI chiede di procedere</string>
+    <string name="car_approval_fallback">%1$s chiede di procedere</string>
     <string name="car_approval_on_phone">Approvazione da dare sul telefono</string>
     <string name="car_timer_end">Il timer è finito.</string>
     <string name="car_timer_end_named">Il timer «%1$s» è finito.</string>

@@ -403,12 +403,11 @@ private fun Skeleton() {
 
 /** The one short sentence for an [ErrorKind] (localized): what the screens show instead of an exception's text. */
 @Composable
-fun errorMessage(kind: ErrorKind): String = stringResource(
-    when (kind) {
-        ErrorKind.OFFLINE -> Res.string.err_offline
-        ErrorKind.TIMEOUT -> Res.string.err_timeout
-        ErrorKind.AUTH -> Res.string.err_auth
-        ErrorKind.SERVER -> Res.string.err_server
-        ErrorKind.OTHER -> Res.string.err_other
-    },
-)
+fun errorMessage(kind: ErrorKind): String = when (kind) {
+    // the one sentence in which the assistant speaks: it takes the person's own name for it
+    ErrorKind.TIMEOUT -> stringResource(Res.string.err_timeout, io.github.enricof64.eri.ui.theme.assistantLabel())
+    ErrorKind.OFFLINE -> stringResource(Res.string.err_offline)
+    ErrorKind.AUTH -> stringResource(Res.string.err_auth)
+    ErrorKind.SERVER -> stringResource(Res.string.err_server)
+    ErrorKind.OTHER -> stringResource(Res.string.err_other)
+}

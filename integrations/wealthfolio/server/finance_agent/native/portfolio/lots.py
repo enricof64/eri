@@ -28,7 +28,7 @@ cost relieved plus cost remaining equals cost before to far below a cent (laws t
 from __future__ import annotations
 
 from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -54,6 +54,7 @@ NO_QUOTE = "finance.portfolio_transfer_no_quote"
 FX_MISSING = "finance.portfolio_fx_missing"
 DUST_COST = "finance.portfolio_dust_cost"
 PAIR_UNPAIRED = "finance.portfolio_pair_unpaired"
+MATCH_UNUSABLE = "finance.portfolio_match_unusable"
 
 
 def sort_key(a: Activity) -> Tuple:
@@ -62,6 +63,20 @@ def sort_key(a: Activity) -> Tuple:
     if internal:
         return (a.day, _RANK[T.TRANSFER_OUT], 0 if a.type == T.TRANSFER_OUT else 1, a.seq, a.id)
     return (a.day, _RANK[a.type], 0, a.seq, a.id)
+
+
+def root_map(acts: Iterable[Activity]) -> Dict[str, str]:
+    """Id of every row -> the first row of its correction chain (the id the person first knew). Reads ALL rows, voided and superseded ones too."""
+    rows = list(acts)
+    by_id = {a.id: a for a in rows}
+    out: Dict[str, str] = {}
+    for a in rows:
+        cur, seen = a.id, set()
+        while cur in by_id and by_id[cur].supersedes and by_id[cur].supersedes in by_id and cur not in seen:
+            seen.add(cur)
+            cur = by_id[cur].supersedes
+        out[a.id] = cur
+    return out
 
 
 def effective(acts: Iterable[Activity]) -> List[Activity]:
@@ -78,6 +93,10 @@ class EngineConfig:
     account_methods: Mapping[str, CostMethod] = field(default_factory=dict)
     fx: Optional[FxSource] = None
     prices: Optional[PriceSource] = None    # only for an external transfer in without a declared cost
+    # Manual lot matching of a SELL (docs/dev/eri-finance-settings.md 3.2.1): {root id of the sell: ((root id of the buy, units, day the lot opened), ...)}.
+    # Facts the person confirmed, read by the replay; EMPTY by default, and then every output is byte-identical to a replay without the feature.
+    lot_matches: Mapping[str, Tuple[Tuple[str, Decimal, date], ...]] = field(default_factory=dict)
+    roots: Mapping[str, str] = field(default_factory=dict)   # activity id -> first row of its correction chain (filled by `replay`)
 
     def method(self, account_id: str) -> CostMethod:
         return self.account_methods.get(account_id, self.cost_method)
@@ -398,32 +417,73 @@ class Ledger:
             return sorted(lots, key=lambda l: (-l.unit(), l.opened_on, l.order))
         return lots
 
-    def _relieve(self, ac: _Acct, pos: _Pos, qty: Decimal, side: Side) -> List[Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]]:
-        """Take `qty` units out of the lots by the account's method; returns (lot, units, cost, cost_base) pieces."""
+    def _cut(self, lot: _Lot, need: Decimal) -> Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]:
+        """Take up to `need` units out of ONE lot; returns (lot, units, cost, cost_base). The caller retires an emptied lot."""
+        take = min(lot.q, need)
+        if lot.q - take < DUST:
+            take = lot.q
+        if take == lot.q:
+            cost, base = lot.cost, lot.base
+            lot.q = ZERO
+            lot.cost = ZERO
+            lot.base = ZERO if base is not None else None
+        else:
+            cost = lot.cost * take / lot.q
+            base = None if lot.base is None else lot.base * take / lot.q
+            lot.q -= take
+            lot.cost -= cost
+            lot.base = _opt_sub(lot.base, base)
+        return lot, take, cost, base
+
+    def _matched(self, pos: _Pos, side: Side, a: Activity, qty: Decimal) -> List[Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]]:
+        """The lots the person matched to this SELL, relieved first (3.2.1 of the settings design). A match that cannot be used (the lot is not open
+        that day, is used up, holds fewer units, or the sale is smaller) is reported as an issue and the method relieves those units instead: the
+        sale is never refused because of it."""
+        want = self.cfg.lot_matches.get(self.cfg.roots.get(a.id, a.id))
+        if not want:
+            return []
+        if self.cfg.method(a.account_id) == CostMethod.AVERAGE:
+            self._issue(MATCH_UNUSABLE, a, "the account uses the average method: matches are not applied")
+            return []
+        roots = self.cfg.roots
+        pieces: List[Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]] = []
+        left = qty
+        for lot_root, units, opened in want:
+            ask = min(units, left)
+            if ask < units - DUST:
+                self._issue(MATCH_UNUSABLE, a, "the matched units exceed the sale")
+            got = ZERO
+            for lot in [l for l in pos.lots if l.side == side and l.opened_on == opened and roots.get(l.origin, l.origin) == lot_root]:
+                if ask - got <= DUST:
+                    break
+                piece = self._cut(lot, ask - got)
+                pieces.append(piece)
+                got += piece[1]
+            if got < ask - DUST:
+                self._issue(MATCH_UNUSABLE, a, "a matched lot holds fewer units than matched on that day")
+            left -= got
+        return pieces
+
+    def _relieve(self, ac: _Acct, pos: _Pos, qty: Decimal, side: Side, sell: Optional[Activity] = None
+                 ) -> List[Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]]:
+        """Take `qty` units out of the lots by the account's method; returns (lot, units, cost, cost_base) pieces. A SELL with confirmed matches
+        relieves those lots first (`sell` is given only by `_sell`; transfers and adjustments never read matches)."""
         method = self.cfg.method(ac.id)
         if method == CostMethod.AVERAGE:
             self._normalise(pos)
         pieces: List[Tuple[_Lot, Decimal, Decimal, Optional[Decimal]]] = []
         need = qty
+        if sell is not None and self.cfg.lot_matches:
+            pieces = self._matched(pos, side, sell, qty)
+            need = qty - sum((p[1] for p in pieces), ZERO)
         for lot in self._pick(pos, side, method):
             if need <= DUST:
                 break
-            take = min(lot.q, need)
-            if lot.q - take < DUST:
-                take = lot.q
-            if take == lot.q:
-                cost, base = lot.cost, lot.base
-                lot.q = ZERO
-                lot.cost = ZERO
-                lot.base = ZERO if base is not None else None
-            else:
-                cost = lot.cost * take / lot.q
-                base = None if lot.base is None else lot.base * take / lot.q
-                lot.q -= take
-                lot.cost -= cost
-                lot.base = _opt_sub(lot.base, base)
-            pieces.append((lot, take, cost, base))
-            need -= take
+            if lot.q <= 0:
+                continue
+            piece = self._cut(lot, need)
+            pieces.append(piece)
+            need -= piece[1]
         for lot, _, _, _ in pieces:
             if lot.q == 0 and lot in pos.lots:
                 pos.lots.remove(lot)
@@ -570,7 +630,7 @@ class Ledger:
         long_proceeds = proceeds if sell_q >= q - DUST else proceeds * sell_q / q
         if sell_q > DUST:
             alt_total, alt_total_base = self._alt_relieve(pos, sell_q)
-            pieces = self._relieve(ac, pos, sell_q, Side.LONG)
+            pieces = self._relieve(ac, pos, sell_q, Side.LONG, a)
             units = [p[1] for p in pieces]
             props = _split_pieces(long_proceeds, units)
             alts = _split_pieces(alt_total, units)
@@ -842,8 +902,11 @@ def replay(activities: Iterable[Activity], config: Optional[EngineConfig] = None
            ) -> LedgerResult:
     """From scratch: effective activities (no voided or superseded rows), sorted, applied. `until` replays facts up to
     that day only (no look-ahead: a result depends only on facts up to its day)."""
+    rows = list(activities)
+    if config is not None and config.lot_matches and not config.roots:
+        config = replace(config, roots=root_map(rows))
     led = Ledger(config)
-    for a in sorted(effective(activities), key=sort_key):
+    for a in sorted(effective(rows), key=sort_key):
         if until is not None and a.day > until:
             break
         led.apply(a)

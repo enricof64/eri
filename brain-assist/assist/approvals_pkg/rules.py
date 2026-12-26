@@ -182,6 +182,21 @@ def web_approver(p: Optional[Principal]) -> bool:
     return authz.is_owner(p, "OPS_OWNERS")
 
 
+# ERI Finance cards (`finance_write`, `finance_source_switch`, `finance_portfolio_switch`: link, adopt, remove, import, writes) are
+# decided ONLY on the phone app, with the unlock / biometric the app asks for. Never from the web login or a dashboard.
+PHONE_ONLY_PREFIX = "finance_"
+
+
+def phone_only_kind(kind: Optional[str]) -> bool:
+    return str(kind or "").startswith(PHONE_ONLY_PREFIX)
+
+
+def phone_approver(p: Optional[Principal]) -> bool:
+    """An app client allowed to approve: the person's own token (names in OPS_APPROVER_TOKENS or a phone registered as approver),
+    never `all`, never the web login, whatever else that principal may be."""
+    return is_approver_token(p) and not web_approver(p)
+
+
 def can_approve(p: Optional[Principal]) -> bool:
     """Only the owner's app token (names in OPS_APPROVER_TOKENS) or the owner's
     web chat with a real login (`web_approver`, SPEC §26.3). Never an `all`

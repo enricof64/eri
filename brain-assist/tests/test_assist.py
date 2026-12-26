@@ -25,7 +25,7 @@ def test_plain_answer_one_llm_call(client, fake):
     assert req["model"] == "eri-tastiera"
     assert req["messages"][0]["role"] == "system"
     # niente ora nel prompt di sistema (prefisso stabile per la cache)
-    assert "ore " not in req["messages"][0]["content"].split("You are ERI")[0]
+    assert "[Context:" not in req["messages"][0]["content"]
 
 
 def test_server_tool_is_executed_and_fed_back(client, fake, mem_tasks):

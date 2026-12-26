@@ -26,7 +26,7 @@
     <string name="wiki_no_backlinks">No page links here yet.</string>
     <string name="wiki_links_in_page">Links in this page</string>
     <string name="wiki_unresolved">Pages to create</string>
-    <string name="wiki_ask_eri">Ask ERI about this page</string>
+    <string name="wiki_ask_eri">Ask %1$s about this page</string>
     <string name="wiki_create_title">Create “%1$s”?</string>
     <string name="wiki_create_body">No page with that name exists yet.</string>
     <string name="wiki_create">Create</string>

@@ -1,0 +1,100 @@
+{
+ "note": "an import that wrote both directions of every pair; the model keeps one canonical edge each",
+ "written": [
+  {
+   "from": 1,
+   "to": 3,
+   "code": "grandchild",
+   "side": "maternal"
+  },
+  {
+   "from": 3,
+   "to": 1,
+   "code": "grandparent",
+   "side": "maternal",
+   "term_gender": "f"
+  },
+  {
+   "from": 1,
+   "to": 2,
+   "code": "spouse"
+  },
+  {
+   "from": 2,
+   "to": 1,
+   "code": "spouse"
+  },
+  {
+   "from": 5,
+   "to": 1,
+   "code": "sibling"
+  },
+  {
+   "from": 1,
+   "to": 5,
+   "code": "sibling"
+  },
+  {
+   "from": 7,
+   "to": 8,
+   "code": "parent"
+  },
+  {
+   "from": 8,
+   "to": 7,
+   "code": "child"
+  }
+ ],
+ "canonical": [
+  {
+   "from": 3,
+   "to": 1,
+   "code": "grandparent",
+   "side": "maternal",
+   "term_gender": "f"
+  },
+  {
+   "from": 1,
+   "to": 2,
+   "code": "spouse"
+  },
+  {
+   "from": 1,
+   "to": 5,
+   "code": "sibling"
+  },
+  {
+   "from": 7,
+   "to": 8,
+   "code": "parent"
+  }
+ ],
+ "refused": [
+  {
+   "from": 1,
+   "to": 2,
+   "code": "friend",
+   "side": "maternal",
+   "why": "a side on a type that has none"
+  },
+  {
+   "from": 1,
+   "to": 2,
+   "code": "sibling",
+   "term_gender": "f",
+   "why": "a gendered word on a symmetric type"
+  },
+  {
+   "from": 1,
+   "to": 1,
+   "code": "friend",
+   "why": "nobody is their own friend"
+  },
+  {
+   "from": 1,
+   "to": 2,
+   "code": "cousin-twice-removed",
+   "why": "unknown type"
+  }
+ ]
+}

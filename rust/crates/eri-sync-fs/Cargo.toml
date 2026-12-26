@@ -15,12 +15,15 @@ path = "src/main.rs"
 
 [dependencies]
 eri-sync-core.workspace = true
+eri-sync-watch.workspace = true
 blake3.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 percent-encoding.workspace = true
 uuid.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
 
 [lints]
 workspace = true

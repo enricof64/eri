@@ -45,4 +45,13 @@
     </plurals>
     <string name="voice_route_to_earpiece">Passa all'auricolare (telefono all'orecchio)</string>
     <string name="voice_route_to_speaker">Passa al vivavoce</string>
+    <string name="settings_assistant_name_title">Nome dell'assistente</string>
+    <string name="settings_assistant_name_body">Come chiami il tuo assistente. ERI resta il nome dell'app.</string>
+    <string name="settings_assistant_name_save">Salva</string>
+    <string name="settings_assistant_name_reset">Usa quello predefinito</string>
+    <string name="settings_assistant_name_too_long">Al massimo %1$d caratteri.</string>
+    <string name="settings_assistant_name_no_letter">Usa almeno una lettera.</string>
+    <string name="settings_assistant_name_bad_char">Solo lettere, numeri, spazi, trattini e apostrofi.</string>
+    <string name="settings_assistant_name_refused">Questo nome non si può usare. Provane un altro.</string>
+    <string name="empty_intro">Sono %1$s.</string>
 </resources>

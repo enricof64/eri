@@ -153,7 +153,7 @@ class WikiLogicTest {
         assertEquals(40, WikiLogic.slugify("x".repeat(100)).length)
         assertEquals("a", WikiLogic.uniqueSlug("a", setOf("b")))
         assertEquals("a-3", WikiLogic.uniqueSlug("a", setOf("a", "a-2")))
-        assertEquals("personal", WikiLogic.spaceKind("personal:enrico"))
+        assertEquals("personal", WikiLogic.spaceKind("personal:alice"))
         assertEquals("work", WikiLogic.spaceKind("ws_01H"))
         assertEquals("family", WikiLogic.spaceName("shared:family"))
         val tree = listOf(TreeNode(id = id, title = "Disk", path = "disk", children = listOf(TreeNode(id = "01JABCDEFGHJKMNPQRSTVWXYZ1", title = "Child", path = "disk/child"))),

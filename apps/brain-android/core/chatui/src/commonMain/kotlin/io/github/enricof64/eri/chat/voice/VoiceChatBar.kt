@@ -74,7 +74,7 @@ fun VoiceChatBar(
             VoicePhase.LISTENING -> stringResource(Res.string.voice_chat_listening)
             VoicePhase.HEARING -> stringResource(Res.string.voice_chat_hearing)
             VoicePhase.THINKING -> v.status ?: stringResource(Res.string.voice_chat_thinking)
-            VoicePhase.SPEAKING -> stringResource(Res.string.voice_chat_speaking, assistantName)
+            VoicePhase.SPEAKING -> stringResource(Res.string.voice_chat_speaking, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))
             VoicePhase.CONFIRMING -> stringResource(Res.string.voice_chat_thinking)
             VoicePhase.IDLE -> stringResource(Res.string.voice_chat_idle)
             VoicePhase.ERROR -> v.error ?: stringResource(Res.string.voice_chat_idle)

@@ -6,10 +6,12 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+import uuid
 from typing import Any, Dict, List, Optional
 
 from . import engine as engines
-from . import maps_auto, modes, sandbox, tokens, toolchains, workspace
+from . import freeze
+from . import gateway, maps_auto, mcp_ctl, modes, sandbox, tokens, toolchains, workspace
 from . import openspec as ospec
 from .session_common import (
     CONTEXT_HEAD,
@@ -131,6 +133,40 @@ class RunMixin:
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
+    def _gateway_token(self, sid: str, ttl: float, kid: bool) -> str:
+        """The run's token for the egress gateway ('' when the regime is off, for a board child, or without a key).
+        `CODE_GATEWAY_TOKEN_TTL_S` shortens it (a token cannot be replaced in a running container: keep it at least
+        as long as the longest run you allow); `CODE_GATEWAY_BIND_PEER` ties it to the first address that uses it."""
+        if kid or not sandbox.gateway_on(self.s) or len(self.s.gateway_key) < 32:
+            return ""
+        short = self.s.gateway_token_ttl_s
+        return gateway.mint_token(self.s.gateway_key, sid, min(ttl, short) if short > 0 else ttl,
+                                  bind=self.s.gateway_bind_peer)
+
+    @staticmethod
+    def is_untrusted(sess: Session) -> bool:
+        """An `untrusted` session (meta flag set by whoever creates it, e.g. a run that reproduces an issue written
+        by a stranger): it gets NO `mcp` claim, no `brain` claim, no `scope` and no MCP config, so neither the Coding
+        MCP nor the Brain MCP can be reached from its sandbox, whatever the global settings say."""
+        return bool((sess.meta or {}).get("untrusted"))
+
+    def _sandbox_brain(self, sess: Session, kid: bool) -> bool:
+        """May this run's sandbox use the Brain MCP (personal data)? Never a board child; else the default (flag on) or
+        a session of a host project, which is outside the sandbox by design."""
+        if kid or not self.s.mcp_brain_url:
+            return False
+        return bool(self.s.brain_mcp_in_sandbox or self.host_always(sess))
+
+    def _coding_scope(self, sess: Session, kid: bool) -> Optional[List[str]]:
+        """Project slugs the Coding MCP may be asked about in this run (None = the claim is not written). A host
+        project's session is outside the sandbox by design: `*`. Without a known project nothing is allowed."""
+        if not self.s.coding_scope:
+            return None
+        if not kid and self.host_always(sess):
+            return ["*"]
+        name = self.project_of(sess)
+        return [name] if name else []
+
     # ── the run loop ────────────────────────────────────────────────────────
     async def _docker_engine(self, sess: Session, run_no: int, model: str):
         cls = engines.engine_class(sess.engine)
@@ -145,15 +181,34 @@ class RunMixin:
             ttl += self.s.wall_s * min(self.s.plan_max_tasks, 30)
         registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress and not kid
         full_access = bool(self.s.full_access) and not kid
-        remote_mcp = full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
+        untrusted = self.is_untrusted(sess)
+        remote_mcp = full_access and not untrusted and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
         # SPEC §193: the advisor's API model is one more model of THIS run (the egress lets it through, Pi
         # lists it); the session's own list — executor, planner — is untouched
         adv = None if kid else advisor_of(sess)
         run_models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
         if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
             run_models.append(adv["spec"])
+        # the Brain MCP holds personal data: a sandbox session gets it only if CODE_BRAIN_MCP_IN_SANDBOX (default) or
+        # it is a session of a host project; otherwise neither the config nor the token carries it
+        brain = self._sandbox_brain(sess, bool(kid) or untrusted)
+        cscope = self._coding_scope(sess, bool(kid)) if remote_mcp else None
+        guarded = remote_mcp and mcp_ctl.active(self.s)
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
-                          registries=registries, mcp=remote_mcp, routes=model_routes(run_models))
+                          registries=registries, mcp=remote_mcp and not guarded, brain=brain and remote_mcp and not guarded,
+                          scope=None if guarded else cscope, routes=model_routes(run_models))
+        mcp_tok = tok
+        sess.mcp_sid = ""
+        if guarded:
+            # egress MCP guard: the MCP token is its own, tied to this run, short-lived if configured, bound to one
+            # network peer and revoked when the run ends; the LLM token carries no MCP right
+            sess.mcp_sid = f"{sess.id}.m{uuid.uuid4().hex[:8]}"
+            mcp_ttl = min(ttl, self.s.mcp_token_ttl_s) if self.s.mcp_token_ttl_s > 0 else ttl
+            mcp_tok = tokens.mint(self.s.egress_key, sess.mcp_sid, [], mcp_ttl, mcp=True, bind=True,
+                                  brain=brain, scope=cscope)
+        # egress gateway regime: the session's token for the gateway (its own key; none for children, which get no
+        # internet at all on that network)
+        gw_tok = self._gateway_token(sess.id, ttl, bool(kid))
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
@@ -163,8 +218,9 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, self.s.egress_url, tok)
-        files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
+            if not untrusted:
+                mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), mcp_tok, brain=brain)
+        files = dict(cls.config_files(run_models, sandbox.egress_url_for(self.s), tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval
                                        offer_timeout_s=self.s.approval_timeout_s + 20))
@@ -173,7 +229,7 @@ class RunMixin:
             if os.path.exists(stale):
                 os.remove(stale)
         if registries:
-            files.update(registry_config(self.s.egress_url, tok))
+            files.update(registry_config(sandbox.egress_url_for(self.s), tok))
         for name, content in files.items():
             p = os.path.join(agent_dir, name)
             with open(p, "w", encoding="utf-8") as f:
@@ -205,9 +261,12 @@ class RunMixin:
                                   + engines.secret_tools(self.s.project_secrets))
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir, command,
                                    registries=registries, full_access=full_access,
-                                   toolchains=tc_args)
-        pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
+                                   toolchains=tc_args, gateway_token=gw_tok)
+        cname = sandbox.container_name(sess.id, run_no)
+        pipe = sandbox.Pipe(argv, cname)
         await pipe.start()
+        # host-side git calls during the turn freeze this container (see freeze.py)
+        freeze.register(cname, [sess.ws.path, sess.ws.repo, sess.ws.admin_dir])
         return cls(pipe)
 
     async def _toolchain_misses(self, sess: Session, command: str, output: str) -> None:
@@ -285,6 +344,11 @@ class RunMixin:
         if self.s.engine == "pi" and self.engine_factory == self._docker_engine:
             ok = await sandbox.network_ok(self.s)
             if ok is not True:
+                if sandbox.gateway_on(self.s):
+                    # fail closed: never fall back to the open network
+                    sess.error_code = "sandbox.network"      # the apps' existing «sandbox network» message
+                    raise RuntimeError(f"egress gateway regime: network {self.s.gateway_network!r} must exist and "
+                                       "be internal, the gateway must be healthy and its key set: refusing to start")
                 sess.error_code = "sandbox.network"
                 want = "internal" if not self.s.full_access else "not internal"
                 raise RuntimeError(f"sandbox network {self.s.sandbox_network!r} is not {want} "
@@ -376,6 +440,9 @@ class RunMixin:
                     stop = getattr(getattr(eng, "pipe", None), "stop", None)
                     if stop is not None:
                         await stop(self.s)
+                    if sess.mcp_sid:
+                        await mcp_ctl.revoke(self.s, sess.mcp_sid)
+                        sess.mcp_sid = ""
             finally:
                 await self.slot.release(sess.id)
         except asyncio.CancelledError:

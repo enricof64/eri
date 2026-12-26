@@ -260,3 +260,59 @@ def test_lan_break_glass_identity_cannot_approve(client, fake, env, proxied, mon
                     json={"decision": "approve", "nonce": approvals.get(aid)["nonce"]})
     assert r.status_code == 403
     assert approvals.get(aid)["status"] == "pending"
+
+
+# ── Android Auto: a spoken yes never approves most kinds (SPEC §170.3) ─────
+
+class CarConn(FakeConn):
+    def __init__(self, p, conversation_id=None, mode="car"):
+        super().__init__(p, conversation_id)
+        self.context = {"mode": mode} if mode else {}
+
+
+def test_car_connection_gets_no_nonce_for_risky_kinds(env):
+    approvals.register_executor("demo", _demo_executor)
+    phone = FakeConn(ALICE, "c-20")
+    car = CarConn(ALICE, "c-20")
+    turns.add_conn(phone)
+    turns.add_conn(car)
+    aid = _create(env, "c-20")
+    row = approvals.get(aid)
+    c = [e for e in car.sent if e["type"] == "approval_request"][-1]["approval"]
+    assert c["can_approve"] is False and "nonce" not in c
+    p = [e for e in phone.sent if e["type"] == "approval_request"][-1]["approval"]
+    assert p["can_approve"] is True and len(p["nonce"]) == 32
+    assert approvals.conn_can_approve(row, car) is False
+    assert approvals.conn_can_approve(row, phone) is True
+    turns.drop_conn(phone)
+    turns.drop_conn(car)
+
+
+def test_only_the_car_in_the_chat_means_a_push(env):
+    approvals.register_executor("demo", _demo_executor)
+    regs(env["tmp"], reg(None, ep="upCar"))
+    car = CarConn(ALICE, "c-21")
+    turns.add_conn(car)
+    _create(env, "c-21")
+    assert env["notify"].sent and env["notify"].sent[-1]["payload"]["type"] == "approval"
+    turns.drop_conn(car)
+
+
+def test_car_replay_has_no_nonce_and_outcome_card_too(env):
+    approvals.register_executor("demo", _demo_executor)
+    car = CarConn(ALICE, "c-22")
+    turns.add_conn(car)
+    aid = _create(env, "c-22")
+    car.sent.clear()
+    run(approvals.replay_pending(car, "c-22"))
+    assert car.sent and all(not e["approval"]["can_approve"] and "nonce" not in e["approval"] for e in car.sent)
+    assert aid == car.sent[-1]["approval"]["id"]
+    turns.drop_conn(car)
+
+
+def test_car_voice_kinds_are_read_only_and_exclude_the_risky_ones():
+    for k in ("ops", "credential", "mcp", "finance_write", "mail_intake_tx", "code", "browser"):
+        assert k not in approvals.CAR_VOICE_KINDS
+    assert approvals.conn_is_car(CarConn(ALICE)) is True
+    assert approvals.conn_is_car(CarConn(ALICE, mode="app")) is False
+    assert approvals.conn_is_car(FakeConn(ALICE)) is False

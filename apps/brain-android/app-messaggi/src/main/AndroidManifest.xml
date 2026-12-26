@@ -8,12 +8,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional (P3 punch list point 4): resolves a bridge ghost's phone-shaped name against
-         the owner's own address book. The app degrades gracefully with no permission (keeps
+         the owner's own address book. Asked in context when "New message" first opens (PermissionAsk). The app degrades gracefully with no permission (keeps
          whatever name the bridge gave) — see AndroidContactNameResolver. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Real push notifications (Matrix pusher -> ntfy): required from Android 13 to show the
-         notification a push triggers. Runtime prompt requested from MainActivity (routing work,
-         this PR) alongside READ_CONTACTS/READ_PHONE_STATE below — without the grant, pushes
+         notification a push triggers. Runtime prompt asked in context, with a one-line reason, when the
+         chat list first opens (PermissionAsk) — without the grant, pushes
          still register and arrive, `AppNotifications.canNotify` just skips showing them. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Media round (P1): send a recorded voice note and the current location. Both are
@@ -50,7 +50,7 @@
     <!-- Obj 2 (native-SMS bypass of mautrix-gmessages, to pick a SIM explicitly): SEND_SMS is
          the actual send, READ_PHONE_STATE is what SubscriptionManager.getActiveSubscriptionInfoList
          needs to list SIMs/their country at all — see NativeSmsSims. READ_PHONE_STATE is
-         requested at startup (see MainActivity, same low-stakes reasoning as READ_CONTACTS);
+         asked in context when "New message" first opens (PermissionAsk), never at startup;
          SEND_SMS is requested lazily the first time the "SMS IT (solo SMS)" chip is picked
          (a real "send a text message" grant, not something to ask for before there is anything
          to explain it with). -->

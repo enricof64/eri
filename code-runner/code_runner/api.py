@@ -55,6 +55,9 @@
     POST /forks/commit                {project, sha} one commit: message, author, date, files
     POST /python/run                  {code, scope?, inputs?: [{name, data}], timeout_s?} ERI Chat's
                                       `python` tool: one network-less run (SPEC §158)
+    POST /python/bridge/start         {code, prelude, tools, timeout_s?, max_calls?} Code Mode (brain-assist SPEC §997):
+    POST /python/bridge/<id>/reply    {ok, text}   a program that asks brain-assist for read-only tool calls,
+    POST /python/bridge/<id>/abort                 step by step; every connection is brain-assist's
     GET  /python/status               package environment, warm pool, limits, counters
 """
 from __future__ import annotations
@@ -74,7 +77,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pyexec, sandbox, tokens, workspace
+from . import __version__, gateway, browse, forkgraph, forks, hostd, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .board import BoardError
 from .forges import ForgeError
@@ -98,11 +101,13 @@ def manager() -> Manager:
 @asynccontextmanager
 async def _lifespan(_app):
     m = manager()
+    hostd.warn_if_key_in_environment(log)
     try:
         n = m.load_all()
         if n:
             log.info("sessions loaded: %d", n)
         if settings().engine == "pi" and m.engine_factory == m._docker_engine:
+            await sandbox.unpause_labelled()      # left paused by a crash during a runner git call
             k = await sandbox.kill_labelled()
             if k:
                 log.warning("leftover sandboxes killed: %d", k)
@@ -135,6 +140,7 @@ async def _lifespan(_app):
         loop_task.cancel()
     maps_auto.reset()
     await pyexec.pool().shutdown()
+    await pybridge.shutdown()
 
 
 # SPEC §788: no interactive docs unless ERI_API_DOCS=1 (the runner is only reachable inside the compose network).
@@ -922,11 +928,12 @@ async def selftest(req: SelftestIn):
     s = settings()
     ok_posture = await sandbox.network_ok(s)
     tok = tokens.mint(s.egress_key, "selftest", [], 120)
+    gw_tok = gateway.mint_token(s.gateway_key, "selftest", 120) if sandbox.gateway_on(s) and len(s.gateway_key) >= 32 else ""
     m = manager()
     m.selftest_running = True
     try:
         r = await sandbox.exec_cmd(sandbox.selftest_argv(s, tok, req.blocked,
-                                                         expect_blocked=not s.full_access),
+                                                         expect_blocked=not s.full_access, gateway_token=gw_tok),
                                    timeout=90)
     finally:
         m.selftest_running = False
@@ -934,12 +941,17 @@ async def selftest(req: SelftestIn):
         res = json.loads(r["out"].strip().splitlines()[-1])
     except (ValueError, IndexError):
         res = {"error": (r["err"] or r["out"])[-400:]}
-    if s.full_access:
+    if sandbox.gateway_on(s):
+        # direct internet blocked, a tunnel to an allowlisted host opens, an unlisted host and a private address are refused
+        net_ok = (all(str(res.get(u, "")).startswith("blocked") for u in req.blocked)
+                  and " 200" in str(res.get("gw_allowed", ""))
+                  and " 403" in str(res.get("gw_unlisted", "")) and " 403" in str(res.get("gw_private", "")))
+    elif s.full_access:
         net_ok = all(str(res.get(u, "")).startswith("REACHABLE") for u in req.blocked)
     else:
         net_ok = all(str(res.get(u, "")).startswith("blocked") for u in req.blocked)
     ok = (ok_posture is True and res.get("egress") == 200 and net_ok)
-    return {"ok": ok, "network_ok": ok_posture, "full_access": s.full_access,
+    return {"ok": ok, "network_ok": ok_posture, "full_access": s.full_access, "gateway": sandbox.gateway_on(s),
             "results": res}
 
 
@@ -1000,6 +1012,42 @@ async def python_run(req: PythonRunIn):
         return await pyexec.pool().run(job, scope=req.scope)
     except pyexec.PyError as e:
         return _err(e.status, e.code, str(e))
+
+
+class BridgeStartIn(BaseModel):
+    code: str = Field(min_length=1, max_length=pyexec.MAX_CODE_CHARS)
+    prelude: str = Field("", max_length=pybridge.MAX_PRELUDE)
+    tools: List[str] = Field(default_factory=list, max_length=pybridge.MAX_TOOLS)
+    timeout_s: Optional[float] = None
+    max_calls: Optional[int] = None
+
+
+class BridgeReplyIn(BaseModel):
+    ok: bool = True
+    text: str = Field("", max_length=200_000)
+
+
+@app.post("/python/bridge/start", dependencies=[Depends(_auth)])
+async def python_bridge_start(req: BridgeStartIn):
+    """Code Mode (brain-assist SPEC §997): a program that asks brain-assist for read-only tool calls, step by step.
+    Every connection is brain-assist's; `/python/run` is unchanged."""
+    try:
+        return await pybridge.start(req.model_dump())
+    except pyexec.PyError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.post("/python/bridge/{rid}/reply", dependencies=[Depends(_auth)])
+async def python_bridge_reply(rid: str, req: BridgeReplyIn):
+    try:
+        return await pybridge.reply(rid, req.ok, req.text)
+    except pyexec.PyError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.post("/python/bridge/{rid}/abort", dependencies=[Depends(_auth)])
+async def python_bridge_abort(rid: str):
+    return await pybridge.abort(rid)
 
 
 @app.get("/python/status", dependencies=[Depends(_auth)])

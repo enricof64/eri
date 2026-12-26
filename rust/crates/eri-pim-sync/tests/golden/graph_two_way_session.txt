@@ -1,0 +1,25 @@
+## first sync: reads only
+GET /me/calendars/AAMkcal-work/calendarView/delta?endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/events/AAMkev0001?$expand=ext
+GET /me/events/AAMkev0002?$expand=ext
+GET /me/events/AAMkev0002/instances?endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/events/AAMkev0003?$expand=ext
+## a local edit and a local create
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D4&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/calendars/AAMkcal-work
+GET /me/events/AAMkev0001?$expand=ext
+PATCH /me/events/AAMkev0001 if-match=W/"1" grant=lnk-1
+GET /me/events/AAMkev0001?$expand=ext
+POST /me/calendars/AAMkcal-work/events grant=lnk-1
+GET /me/events/AAMkev0004?$expand=ext
+## quiet: our own writes come back as echoes
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D4&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+## a remote delete
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D6&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+## a local delete of a series
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D7&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/calendars/AAMkcal-work
+DELETE /me/events/AAMkev0002 if-match=W/"4" grant=lnk-1
+## the delta state is gone: a full read
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D7&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/calendars/AAMkcal-work/calendarView/delta?endDateTime=2028-12-23T15:00:00Z&startDateTime=2026-11-24T15:00:00Z

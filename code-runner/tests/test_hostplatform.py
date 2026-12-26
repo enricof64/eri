@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Host platform profiles (ERI_HOST_PLATFORM, eri-pi/core/policy/platforms.json).
+"""Host platform profiles (ERI_HOST_PLATFORM, apps/eri-cli/core/policy/platforms.json).
 
 The `unraid` profile is the reference installation: its effective rules must
 be EXACTLY the rules that were hard-coded before the split (#378), so the
@@ -13,7 +13,7 @@ import pytest
 
 from code_runner import hostplatform, readonly
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "platforms.json"
+DATA_FILE = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "platforms.json"
 
 # The rules as they were hard-coded before #378 (hostops.DENY_TREES,
 # readonly.BROAD_ROOTS_RX, config.FORBIDDEN_ROOTS, the /mnt/*/ share views).
@@ -42,7 +42,8 @@ def test_unset_or_empty_is_generic():
 
 def test_unraid_profile_is_exactly_the_rules_before_the_split():
     p = hostplatform.resolve("unraid")
-    assert set(p.read_deny_trees) == set(BEFORE_DENY_TREES)
+    # the rules before the split, plus the Unraid keys the docs promise ask (WireGuard, the Unraid connect API key; 2026-12-24)
+    assert set(p.read_deny_trees) == set(BEFORE_DENY_TREES) | {"/boot/config/wireguard", "/boot/config/plugins/dynamix.my.servers"}
     assert p.workspace_forbidden_roots == BEFORE_WORKSPACE_FORBIDDEN
     assert readonly.share_views(p) == ("/mnt",)
     rx = readonly.broad_roots_rx(p)

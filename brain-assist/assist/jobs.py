@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
-from . import brain, job_models, llm, notify, owner
+from . import assistant_identity, brain, job_models, llm, notify, owner
 from .lang import localize, person_language
 from .server_texts import t
 from .config import settings
@@ -133,7 +133,7 @@ def _users(params: Dict[str, Any], env: str, default: str) -> List[str]:
 # ── compleanni ──────────────────────────────────────────────────────────────
 
 BIRTHDAY_SYSTEM = (
-    "You are ERI, {name}'s assistant. For each person celebrating, write a block like this "
+    "You are {assistant}, {name}'s assistant. For each person celebrating, write a block like this "
     "(the fixed line in <<language>>, exactly as shown):\n"
     "Oggi compie gli anni <name><if the age is known: (N anni)>\n"
     "«<wishes ready to send>»\n\n"
@@ -190,7 +190,7 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
         reg = await brain.registry()
         name = ((reg.get("users") or {}).get(uid) or {}).get("display_name") or uid.capitalize()
         plang = person_language(uid)
-        text = await _one_llm_call(localize(BIRTHDAY_SYSTEM, plang).format(name=name),
+        text = await _one_llm_call(localize(BIRTHDAY_SYSTEM, plang).format(name=name, assistant=assistant_identity.name_for(uid)),
                                    "Festeggiati di oggi:\n"
                                    + wrap_untrusted("rubrica (contatti)", "\n\n".join(facts)), 500,
                                    job="birthdays")
@@ -221,7 +221,7 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
 # ── morning briefing ────────────────────────────────────────────────────────
 
 BRIEFING_SYSTEM = (
-    "You are ERI. Compose {name}'s morning briefing for a notification: in <<language>>, at most 8 "
+    "You are {assistant}. Compose {name}'s morning briefing for a notification: in <<language>>, at most 8 "
     "short lines, no preamble, no closing greetings, no heavy markdown (dashes at most). "
     "Use ONLY the data provided, do not invent; omit empty or missing sections; put first "
     "what needs an action today (appointments with a time, including the work ones in "
@@ -423,7 +423,7 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
     plang = person_language(uid)          # the brief is written in the person's language (SPEC «Language policy»)
     day = day_label(now, plang)
     title = f"{BRIEF_WORDS.get(plang, BRIEF_WORDS['en'])['greeting']} — {day}"
-    text = await _one_llm_call(localize(BRIEFING_SYSTEM.format(name=name) + brief_hint, plang),
+    text = await _one_llm_call(localize(BRIEFING_SYSTEM.format(name=name, assistant=assistant_identity.name_for(uid)) + brief_hint, plang),
                                f"{BRIEF_WORDS.get(plang, BRIEF_WORDS['en'])['today']} {day} {now.year}.\nFacts:\n"
                                # calendar invites, mail, tasks: data (SPEC §39)
                                + wrap_untrusted("dati del briefing (calendario, task, posta)",
@@ -610,8 +610,37 @@ async def job_notify_digest(params: Dict[str, Any]) -> Dict[str, Any]:
     return {"status": "ok", "delivered": sum(1 for v in res.values() if v.get("sent")), "detail": f"{len(res)} persone", "users": res}
 
 
+async def job_people_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Roadmap C3: proposals about people (a while since, a birthday coming, an open commitment), with a draft; nothing is sent.
+    Off for everybody until a person turns it on, and inert unless the pim backend serves the contacts."""
+    from .people_proactive import runner
+    return await runner.job(params)
+
+
+async def job_filing_scan(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999: look at each person's filing inbox and make decision cards. Nothing is moved; off while FILING_MODE is off."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_scan(params)
+
+
+async def job_filing_digest(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999.5: the one daily line (push only, counts only), the weekly «sistemiamo» invitation and the circuit breaker. FILING_DIGEST=1."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_digest(params)
+
+
+async def job_filing_audit(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §999.8: the weekly read-only audit; ONE batch for the next session."""
+    from .filing import jobs as filing_jobs
+    return await filing_jobs.job_audit(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
+    "filing-scan": job_filing_scan,
+    "filing-digest": job_filing_digest,
+    "filing-audit": job_filing_audit,
     "compleanni": job_compleanni,
+    "people-proactive": job_people_proactive,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
     "mail-triage": job_mail_triage,

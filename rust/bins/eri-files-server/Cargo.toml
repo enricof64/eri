@@ -17,12 +17,14 @@ path = "src/main.rs"
 eri-config.workspace = true
 eri-obs.workspace = true
 eri-files-core.workspace = true
+eri-share-core.workspace = true
 dav-server.workspace = true
 axum.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "net"] }
 bytes.workspace = true
 futures-util.workspace = true
 sha2.workspace = true
+ed25519-compact.workspace = true
 xmltree.workspace = true
 rusqlite.workspace = true
 blake3.workspace = true
@@ -30,6 +32,7 @@ image.workspace = true
 zip.workspace = true
 quick-xml.workspace = true
 percent-encoding.workspace = true
+rustix.workspace = true
 serde_json.workspace = true
 
 [lints]

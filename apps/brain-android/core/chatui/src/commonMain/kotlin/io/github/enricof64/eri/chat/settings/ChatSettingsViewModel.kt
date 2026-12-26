@@ -7,6 +7,8 @@ import io.github.enricof64.eri.chat.data.HistorySource
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.model.AssistantNameInfo
+import io.github.enricof64.eri.shared.model.AssistantNames
 import io.github.enricof64.eri.shared.model.Integrations
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CancellationException
@@ -20,6 +22,10 @@ interface ChatSettingsSource {
     suspend fun setPrefs(p: ChatPrefs): ChatPrefs
     suspend fun integrations(): Integrations
     suspend fun chatModels(): CodeModelList
+    /** The person's assistant name (`/v1/me`); null = this client cannot show it. */
+    suspend fun assistantName(): AssistantNameInfo? = null
+    /** `PUT /v1/me/assistant-name`; null name = back to the default. Returns the name now in force. */
+    suspend fun setAssistantName(name: String?): AssistantNameInfo? = null
 }
 
 data class ChatSettingsState(
@@ -29,7 +35,14 @@ data class ChatSettingsState(
     val integrationsError: String? = null,
     val models: CodeModelList? = null,
     val saving: Boolean = false,
+    val assistantName: AssistantNameInfo? = null,
+    /** Why the last attempt to change the name failed (null = fine). */
+    val assistantNameError: AssistantNameError? = null,
+    val assistantNameSaving: Boolean = false,
 )
+
+/** A refused assistant name: caught on the phone ([problem]) or by the server (422, [serverCode]), or any other failure ([message]). */
+data class AssistantNameError(val problem: AssistantNames.Problem? = null, val serverCode: String? = null, val message: String? = null)
 
 class ChatSettingsViewModel(
     private val source: ChatSettingsSource,
@@ -64,6 +77,16 @@ class ChatSettingsViewModel(
 
         viewModelScope.launch {
             try {
+                source.assistantName()?.let { _state.value = _state.value.copy(assistantName = it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // the name is an extra: without it the page still shows the rest
+            }
+        }
+
+        viewModelScope.launch {
+            try {
                 val models = source.chatModels()
                 _state.value = _state.value.copy(models = models)
             } catch (e: CancellationException) {
@@ -73,6 +96,32 @@ class ChatSettingsViewModel(
             }
         }
     }
+
+    /**
+     * Saves the assistant's name ([raw] null or blank = back to the default). Checked on the phone first so the answer is
+     * instant; the server validates again (422) and is the authority.
+     */
+    fun setAssistantName(raw: String?) {
+        val wanted = raw?.trim()?.takeIf { it.isNotEmpty() }
+        wanted?.let { n -> AssistantNames.precheck(n)?.let { _state.value = _state.value.copy(assistantNameError = AssistantNameError(problem = it)); return } }
+        _state.value = _state.value.copy(assistantNameSaving = true, assistantNameError = null)
+        viewModelScope.launch {
+            try {
+                val now = source.setAssistantName(wanted)
+                _state.value = _state.value.copy(assistantName = now ?: _state.value.assistantName, assistantNameSaving = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val refused = e is BrainApiException && e.status == 422
+                _state.value = _state.value.copy(
+                    assistantNameSaving = false,
+                    assistantNameError = AssistantNameError(serverCode = if (refused) (e as BrainApiException).code else null, message = if (refused) null else describe(e)),
+                )
+            }
+        }
+    }
+
+    fun dismissAssistantNameError() { _state.value = _state.value.copy(assistantNameError = null) }
 
     fun setIronic(on: Boolean) = save { it.copy(ironicTone = on) to ChatPrefs(it.showThinking, ironicTone = on) }
     fun setShowThinking(on: Boolean) = save { it.copy(showThinking = on) to ChatPrefs(showThinking = on) }
@@ -117,7 +166,11 @@ class ApiChatSettingsSource(
     private val history: HistorySource,
     private val sections: suspend () -> io.github.enricof64.eri.shared.net.SectionsApi?,
     private val models: io.github.enricof64.eri.chat.conversation.ChatModelSource?,
+    private val names: AssistantNameBackend? = null,
 ) : ChatSettingsSource {
+    override suspend fun assistantName(): AssistantNameInfo? = names?.current()
+    override suspend fun setAssistantName(name: String?): AssistantNameInfo? = names?.set(name)
+
     override suspend fun prefs(): ChatPrefs = history.chatPrefs()
 
     override suspend fun setPrefs(p: ChatPrefs): ChatPrefs = history.setChatPrefs(p)
@@ -130,6 +183,12 @@ class ApiChatSettingsSource(
     override suspend fun chatModels(): CodeModelList {
         return models?.chatModelList() ?: CodeModelList()
     }
+}
+
+/** What the settings need to read and change the assistant's name (the app wires it to its repository, which also caches the name). */
+interface AssistantNameBackend {
+    suspend fun current(): AssistantNameInfo?
+    suspend fun set(name: String?): AssistantNameInfo?
 }
 
 /** The languages ERI writes in (Language policy): the server refuses any other, so the apps normalise first. */

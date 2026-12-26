@@ -27,7 +27,7 @@ later phase (F3).
 - A **volume** is a direct disk path on **one** filesystem. Never `/mnt/user` (FUSE): there `RENAME_NOREPLACE` and
   reflinks fail, and the server **refuses to start** on a volume that cannot do the no-replace rename.
 - By default the files live on the volume of the archive (an HDD is fine); a space can sit on another volume
-  (`space-add --volume`) or at an explicit directory on the same filesystem (`--dir`).
+  (`space-add --volume`, or later `space-move`) or at an explicit directory on the same filesystem (`--dir`).
 - Versions are reflinks where the filesystem has them (independent inode: an in-place write by a shell or `rsync
   --inplace` never alters a version) and full copies otherwise. Restoring a trashed or versioned file needs the same
   space on the volume as the file itself.
@@ -46,6 +46,11 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 
 - **Operation ids.** `X-Op-Id` (PUT `/content`) or `op_id` (uploads, each entry of `ops`): a retry returns the stored
   result; the same id with another request is 409 `op_id_reused`.
+- **Resumable uploads keep a time.** `POST /v1/files/{space}/uploads` takes `path`, `size`, optional `hash` (BLAKE3, hex),
+  `op_id`, `create_only` or `base_content_rev`, and optional `mtime_ns` (nanoseconds since the epoch, 0 to one day ahead,
+  else 400): the committed file keeps that modification time. The import tool (`eri-files-migrate`,
+  [operate/files-migration.md](../operate/files-migration.md)) uses it so a copied tree keeps the dates of the source.
+  The parent folder must exist (409 `parent_missing`).
 - **Was it applied?** `GET /v1/files/{space}/ops/{op_id}` reads the stored result (`item`, `content_rev`, `place_rev`,
   `hash`, `deleted`) or answers 404 `unknown_op` with the retention floor (`op_result_floor`, `X-Op-Floor`; results are kept
   30 days, `?sent=<ts>` turns an older-than-retention 404 into `op_expired`). Entries of `ops` that address a path accept
@@ -67,8 +72,15 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **ETag = revision.** Files: `<content_rev>-<hash16>`; folders: `d<dir_rev>` (the last journal `seq` that touched the
   subtree). An identical write is a no-op: the revision does not move. `If-Match`/`If-None-Match: *` mean what they say.
 - **Names** are unique per folder by `casefold(NFC(name))` and are never rewritten. `A.txt` over `a.txt` is a 409.
+- **The write side stays inside the tree.** Reads open every directory with `O_NOFOLLOW`; so do the writes now: `mkdir`, the rename of a commit, a move, a delete to the trash and a restore go through `openat`/`mkdirat`/`renameat2` from the space root (`fsops::rename_beneath`, `mkdir_beneath`, `create_dir_all_durable`), so a directory of the tree replaced by a link to elsewhere makes the operation fail instead of landing outside.
 - **Delete** is a move to the trash. **Modification beats deletion** in the sync model. A write without a base
   revision (a file manager, `rclone`) is last-writer-wins, and the replaced content stays as a version.
+- **Deleting for good** (emptying the trash, one entry, or the nightly age purge) takes the old versions of those items with it, and the
+  cached text (`.eri/text/<hash>.txt` and its `text_cache` row) of every content hash that no remaining item (live or in the trash) uses.
+  The nightly pass also sweeps what an older purge left behind. Versions of an item that is still in the trash are kept only for the trash's
+  own 30 days. A public link made from the file is a copy and stays until it expires or is revoked: a delete tells a manager of the space which
+  active links (made since schema 11 recorded their items) hold the file (`public_links` in the answer of the `delete` operation). Deleted files
+  stay in the backups for as long as the backup retention keeps them.
 - **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
   reserve (`ERI_FILES_RESERVE_MB`, default 10 GiB free).
 - The **scanner** finds what changed outside the server (periodic, `ERI_FILES_SCAN_INTERVAL`), detects moves by inode
@@ -89,11 +101,17 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_PIPELINE` | `on` runs the document pipeline on every new content (default off) |
 | `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
 | `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
+| `ERI_FILES_ASK` | `1` turns on `POST /v1/files/ask` (questions answered from file contents, docs/dev/eri-files-ask.md). Off by default (404); needs `ERI_FILES_RAG_URL` and an index written by stage 6 |
 | `ERI_FILES_EXTERNAL_WRITES` | `report` (default) or `accept`: what the periodic scan does with a changed hash written outside ERI Files |
 | `ERI_FILES_FOLDER_SHARING` | `1` turns on sharing of a single folder (docs/dev/eri-files-folder-sharing.md). Off by default: folder grants are stored but never read as access, and the folder-sharing routes answer 404. |
+| `ERI_FILES_PUBLIC_LINKS` | `1` turns on the owner routes `/v1/share-links` (public links for people outside, published by the separate `eri-share` gateway: docs/dev/eri-files-share-links.md). Off by default: the routes answer 404 and nothing is written. Related: `ERI_FILES_SHARE_VOLUME`, `ERI_FILES_SHARE_EVENTS_DIR`, `ERI_FILES_SHARE_PUBLIC_URL` (the gateway's address, adds `url` to every link), `ERI_FILES_SHARE_SCAN` (on: a link whose scan fails is refused), `ERI_FILES_SHARE_SCAN_OVER_LIMIT` (`allow_unscanned` | `block`: a file above the scanner's limit), `ERI_FILES_SHARE_SCAN_MAX_MB` (2000), `ERI_FILES_SHARE_SCAN_URL`/`_TOKEN`, `ERI_FILES_SHARE_MAX_LIFE_DAYS` (90, the ceiling), and the optional limits `ERI_FILES_SHARE_MAX_MB`, `ERI_FILES_SHARE_MAX_ACTIVE`, `ERI_FILES_SHARE_QUOTA_MB` (all 0 = none) and `ERI_FILES_SHARE_PERSON_LIMITS` (per person). |
 | `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
+| `ERI_FILES_REQUEST_TIMEOUT_SECS` (120), `ERI_FILES_BODY_IDLE_SECS` (60) | a request without an upload is answered 503 after the first; an upload body that sends nothing for the second is aborted. The time to send the request headers is the reverse proxy's to bound (keep a read timeout there) |
+| `ERI_FILES_RUNTIME_THREADS` (CPUs, 2 to 64), `ERI_FILES_BLOCKING_THREADS` (32) | async workers and the blocking pool (SQLite, file system) |
+| `ERI_FILES_SESSION_MAX_TTL` (900, clamped 60 to 3600) | longest life of an app session token; a revoked token lives at most this long (+30 s). Denials by device or `jti` are kept in `.eri/session-denylist` and survive a restart |
+| `ERI_FILES_MAX_OPEN_UPLOADS_PER_PERSON` (16), `ERI_FILES_MAX_OPEN_UPLOADS` (128) | resumable uploads that may be open at once; each reserves its declared size against quota and free space, and answers 429 `too_many_uploads` past the cap |
 
 The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the installation network and refuses
 `https://` on purpose: the URLs are operator configuration, never user input.
@@ -105,6 +123,10 @@ The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the
   tables; a client that sends too many bad credentials gets 429 without any lookup. Fail closed: no answer, no access. A
   token with a `capabilities` list needs `files` (or `files.read` for read-only).
 - `erif_...` device tokens: `eri-files device-add --name N --scope S`, stored hashed (BLAKE3), shown once, revocable.
+  A device expires (schema 10): one year after it is made, 30 days for the owner scope `all`; devices that predate it get the same lifetime
+  counted from their creation but never less than 30 days from the migration, so the upgrade locks nobody out. `eri-files devices-expiring
+  [--days 30]` lists the live devices that run out soon (id, scope, expiry; never a token). A short-lived app session cannot mint a device
+  unless it carries the explicit step-up claim `devices: true` (a boolean; the issuer decides who gets it).
   WebDAV clients send them as the Basic password (any user name).
 - The identity header, **only** on the internal listener. The dashboard proxies `/files-api/` there on the identity
   port and answers 403 on the LAN port.
@@ -139,13 +161,71 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 - **Stage 6 is not even queued unless an indexer is configured**, and `nobrain` (a `.nobrain` file in a folder, or an
   item policy) keeps a subtree out of it. The compat root shows the policy as `nc:system-tags` so the ingest in use
   skips it too.
+- **`.eri-*` names are ERI's own control files** (the filing policy `.eri-filing.json`, SPEC §999): ordinary files for sync and
+  WebDAV, but no stage reads, classifies or indexes them, and at the root of a space only whoever manages the space writes them.
+
+- **Delegated sessions** (SPEC §999.7): a session token with `agt`, `sp` and `ops` claims acts for a person narrowed to some spaces and operations
+  (the filing assistant). Only an allowlist of routes works, content writes are create-only, the journal actor is `filing:<person>`, and it never
+  manages a space. A delegated `move` is also refused when it would change where a file stands against a boundary the person owns: the
+  `.nobrain` state inherited from the folders above (either direction), or the folder-grant audience (the set of members granted on the
+  destination folder and above, against the source's); the `.nobrain` marker itself is never its to move. `GET .../items/{uid}` answers
+  `nobrain` (inherited, as it applies now) and the filing assistant passes it on, so a move out of a `.nobrain` place is always a question
+  to the person. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`, `brain-assist/tests/test_filing_cards.py`.
 
 ## Commands
 
-`serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
+`serve`, `health`, `space-add`, `space-move` (below), `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
 index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
-(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
+(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `identity-import`, `golden-check`, `gen-corpus`, `eval-classify`. See the
 header of `bins/eri-files-server/src/main.rs`.
+
+### `space-move`: re-home a space on another volume
+
+```
+eri-files space-move --space N --to-volume V [--dry-run] [--verify]
+```
+
+Use: all the bytes of the archive on an array-disk volume while `meta.sqlite` stays on the first (cache) volume. The
+volumes are the ones in `ERI_FILES_VOLUMES`; the target must be configured there. **Offline**: stop the server first, as for
+`space-add`. It prints counts only (no names, no paths).
+
+What is copied, per space: the tree (`<volume>/spaces/<name>`, or the explicit `root_path`), `.eri/versions/<name>`,
+`.eri/trash/<name>`, and the content-addressed caches of the hashes the space holds (`.eri/text/<hash>.txt`,
+`.eri/thumbs/ab/<hash>-<edge>.jpg`; other spaces' caches are not touched). `version.rel` and `trash.rel` are relative to
+those folders and the layout is kept, so no row of them changes.
+
+Order of the steps, each safe to interrupt:
+
+1. Refused if: the target volume is unknown or is where the space already is; the destination folders hold data that is not
+   from an interrupted move; the space has an unfinished operation (`pending`: start the server once so it recovers, stop it,
+   retry).
+2. A marker `<target>/.eri/tmp/space-move-<name>.marker` says the destination folders are ours.
+3. Every file goes to `.eri-space-move.part` next to its final name, the source stream is hashed while it is written, the
+   copy is `fsync`ed and read back (size + BLAKE3 must match), then mode, owner (best effort) and mtime are set and it is
+   renamed over the final name. Directories get their times last and their parent `fsync`. No hard-link or reflink is assumed:
+   a file is always a new, independent inode. Symlinks are recreated; sockets and devices are skipped and counted.
+4. `--verify` then compares both trees entry by entry, re-hashing every file on both sides (a re-run trusts a file already
+   copied only by size + mtime).
+5. **One** SQLite transaction (`BEGIN IMMEDIATE`): it first checks that nothing changed since the start (volume, journal head,
+   item count and highest id: else it aborts and nothing is switched, "is the server running?"), refreshes `item.dev` and
+   `item.ino` of every live item from the copy, sets `space.volume = <target>` and clears `space.root_path`.
+   Shares, journal, identities, members, docs, jobs, versions and trash rows are not touched (they point at item ids).
+6. The old tree and the old `.eri` slice are **left where they are**. A scan after the move finds nothing to change.
+
+A crash before step 5 leaves the database exactly as it was (the copy is inert: nothing reads it). Re-running resumes: files
+already there with the same size and mtime are skipped (`resumed`), debris and entries the source no longer has are pruned
+(`pruned`). `--dry-run` walks the source, counts, and creates nothing on the target. A run after success is refused ("already
+on volume").
+
+**Rollback** (before the old tree is deleted by hand): stop the server and put the old location back, e.g.
+`UPDATE space SET volume='<old volume>', root_path=<old root_path or NULL> WHERE name='<space>';` on
+`meta.sqlite` (note the old values and take a `snapshot` before the move). Writes made after the move are only in the new
+tree: copy them back first if there were any. `dev`/`ino` of the old tree are then re-read by one `scan --space N`. After a few
+quiet days remove the old `spaces/<name>` and `.eri/{versions,trash}/<name>` by hand; nothing deletes them for you.
+
+Known limits: the whole tree is copied (no reflink shortcut), so the time is the size over the slowest disk; a file that
+changes in the source during the copy is not detected until `--verify` or the final check of the journal head (offline use
+only); the explicit-directory (`--dir`) spaces end up under `<target>/spaces/<name>`.
 
 ### The href test of the cutover (`golden-check`)
 
@@ -184,11 +264,12 @@ against the real binary).
 Native OIDC code flow in the server (the dashboard's proxy does the login), the one-hour PROPFIND fuzz, reading the text
 layer of PDFs natively and Office formats (the shared extractors), search through the RAG, publishing the image in the
 release workflow and the compose service, manual checks with the Finder and Explorer, the sync client (F2) and the
-cutover (F3).
+cutover (F3). The document-manager import (originals + metadata) is described in [eri-files-docmanager-import.md](eri-files-docmanager-import.md).
 
 
 ## F2: browsing (filename search, folder pages, thumbnails, previews)
 
+- **Stage 6 also takes documents out.** Each document it writes is recorded (a `job` row with stage `indexed`, the RAG doc id in `hash`); about once a minute an idle worker removes from the RAG the documents whose file was deleted, or now sits under a `.nobrain` (a marker beside it or above it, or the policy on the file). A removal that fails is retried. A move or rename is handled by retiring the old document and indexing the file again under its new path: the doc id carries the path, so the pass finds files (or files inside a moved folder) with a `move` in the journal newer than their ledger row, removes the document under the id it was written with, and queues the `index` stage again. Anything named `.eri-*`, or below a folder with such a name (the notes provider's `.eri-trash/`, for instance), is never read, classified or indexed, and a file moved into one is taken out of the RAG.
 - **Filename search.** `item.search_key` (schema v3) is `names::search_key(name)`: NFKD, combining marks dropped,
   lower-cased, `ß` -> `ss`. It is written by every statement that writes `name_key`, in the same transaction as the
   journal row, so it cannot drift; rows from before v3 are filled at start (and `eri-files reindex-names` recomputes
@@ -237,7 +318,7 @@ Contract: spec 992 (`docs/brain-assist/spec/0992-...`). Nothing here is deployed
   `{"token_sha256":"<64 hex>"}` or `{"all":true}`) drops at once. **Nothing calls it yet**: for a Second Brain token the
   ceiling is still 60 s.
 - Quota counts against the **space's owner** whoever writes. `507` carries `used_bytes`, `quota_bytes`, `incoming_bytes`.
-  Trash and versions do not count; a trash restore does (and can answer 507).
+  Live files, versions and trash all count (a delete frees room only when the trash is purged); a trash restore moves bytes between counted places and never answers 507. Open resumable uploads reserve their declared size.
 - **Advisory locks** (`/v1/files/{space}/locks`, TTL 1 min to 24 h, default 1 h): `409 locked` for a second holder;
   `item_get` shows `locked_by`. A lock never blocks a write, move or delete. WebDAV `LOCK` is still the in-memory one.
 
@@ -310,3 +391,14 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   audit, a run as uid 65534) and `cargo test -p eri-files-server --test f4` (the exclusion proof next to a Files server).
 
 The sync client (F2: planner, engine, simulation, `eri-sync`) is documented in [eri-files-sync.md](eri-files-sync.md).
+
+### Public links in `files.html`
+
+Where the Files server has public links on (`GET /files-api/v1/share-links` answers 200, 404 while its switch is off), `files.html` gets a
+"Public links" tab (my links: state, expiry, downloads, scan label; extend, new password, revoke, copy) and, in a space the person
+**manages**, a "Share with link" button in "Browse" (the selected row, or the open folder). Rules, routes and errors:
+[`eri-files-share-links.md`](eri-files-share-links.md). The code is in `eri-brain-dashboard/js/files/share-model.js` (pure, tested) and
+`share.js` (the DOM). The public address of the share page is paired with this page's host (`files.<domain>` to `share.<domain>`) or typed
+once and kept in the browser's local storage (a per-viewer convenience, never a secret); without it the link cannot be copied.
+The password shown on creation or regeneration lives only in the dialog: it is not stored anywhere. The same
+`/files-api/` route as the rest of the page reaches the share routes: nothing new in `nginx.conf`.

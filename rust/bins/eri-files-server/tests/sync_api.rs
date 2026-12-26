@@ -416,3 +416,29 @@ fn a_file_then_a_folder_of_the_same_name_trash_in_a_row_over_the_api() {
     let t = json_of(&get(&s, &s.alice, "/v1/files/personal-alice/trash"));
     assert_eq!(t["items"].as_array().map_or(3, Vec::len), 3, "{t}");
 }
+
+#[test]
+fn the_trash_list_is_paged_and_says_when_more_follows() {
+    let s = start();
+    for i in 0..5 {
+        put_file(&s, "personal-alice", &format!("t{i}.txt"), b"x");
+    }
+    let dels: Vec<Value> = (0..5)
+        .map(|i| json!({"op": "delete", "path": format!("t{i}.txt"), "base_dir_rev": null}))
+        .collect();
+    let r = ops(&s, &s.alice, json!({ "ops": dels }));
+    assert_eq!(r["results"][4]["ok"], true, "{r}");
+    let base = "/v1/files/personal-alice/trash";
+    let a = json_of(&get(&s, &s.alice, &format!("{base}?limit=2")));
+    assert_eq!(a["trash"].as_array().unwrap().len(), 2, "{a}");
+    assert_eq!(a["next_offset"], 2);
+    let b = json_of(&get(&s, &s.alice, &format!("{base}?limit=2&offset=2")));
+    assert_eq!(b["next_offset"], 4);
+    let c = json_of(&get(&s, &s.alice, &format!("{base}?limit=2&offset=4")));
+    assert_eq!(c["trash"].as_array().unwrap().len(), 1, "{c}");
+    assert!(c.get("next_offset").is_none(), "last page has no next: {c}");
+    // no parameters: the whole (small) list, no next
+    let all = json_of(&get(&s, &s.alice, base));
+    assert_eq!(all["trash"].as_array().unwrap().len(), 5);
+    assert!(all.get("next_offset").is_none());
+}

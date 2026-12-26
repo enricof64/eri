@@ -15,6 +15,8 @@ use rusqlite::{OptionalExtension, params};
 pub enum Role {
     Read,
     Write,
+    /// A FOLDER grant only: write, plus the right to manage who else has the folder. Never a space role.
+    Admin,
 }
 
 impl Role {
@@ -25,10 +27,18 @@ impl Role {
             _ => None,
         }
     }
+    /// The roles a folder grant can carry (`admin` too).
+    pub fn parse_folder(s: &str) -> Option<Role> {
+        match s {
+            "admin" => Some(Role::Admin),
+            other => Role::parse(other),
+        }
+    }
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Read => "read",
             Role::Write => "write",
+            Role::Admin => "admin",
         }
     }
 }
@@ -89,7 +99,7 @@ impl Store {
         role: Role,
         by: &str,
     ) -> Result<()> {
-        if !valid_member(member) || member == owner_scope {
+        if !valid_member(member) || member == owner_scope || role == Role::Admin {
             return Err(Error::InvalidName);
         }
         let c = self.writer()?;
@@ -156,7 +166,8 @@ impl Store {
                     match Role::parse(&role) {
                         Some(Role::Write) => return Ok(Some(Role::Write)),
                         Some(Role::Read) => best = Some(Role::Read),
-                        None => {}
+                        // a space role is never admin (the table cannot hold it)
+                        Some(Role::Admin) | None => {}
                     }
                 }
             }

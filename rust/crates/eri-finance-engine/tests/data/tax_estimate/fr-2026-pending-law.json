@@ -1,0 +1,29 @@
+{
+  "name": "FR 2026: the finance bill is not yet law, so the rules that rest on it are named as at risk",
+  "params": {
+    "packs": [
+      "@tax-packs/FR/2026-v1.json"
+    ],
+    "country": "FR",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "household": {
+      "situation": "single"
+    },
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 3000000
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 150479,
+    "/at_risk_rules": [
+      "ir_brackets",
+      "household_parts_single",
+      "decote_single"
+    ],
+    "/schedule/0/estimated": true
+  }
+}

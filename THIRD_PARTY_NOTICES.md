@@ -32,10 +32,10 @@ Python licence fails the check until someone decides about it.
 | Where | Upstream | Licence | What was taken | Notice |
 |---|---|---|---|---|
 | `brain-assist/assist/skills/builtin/adhd-focus.md` | [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayoub Ghriss | MIT | The behaviour rules of the skill, translated into Italian and adapted to ERI's tools (timers, tasks, agenda) | `brain-assist/assist/skills/builtin/NOTICE` (full MIT text) |
-| `eri-pi/core/prompts/*.md` (also copied into the `code-runner` image) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 1.14.1, OpenSpec Contributors | MIT | A compact translation of the `opsx-{propose,apply,verify,archive}` workflow prompts, rewritten for a runner-driven flow | `eri-pi/core/prompts/NOTICE` (full MIT text) |
-| `eri-pi/core/src/checkpoints.ts` | [Pi](https://github.com/earendil-works/pi) example `git-checkpoint.ts` | MIT | The idea of a git snapshot per turn to restore code state; the implementation is rewritten on a temporary index and private refs | the Pi licence text already shipped (`eri-pi/cli/third-party/pi-LICENSE`) |
-| `eri-pi/core/src/worktools.ts` | Pi (`@earendil-works/pi-coding-agent`) examples `todo.ts` and `question.ts`, earendil-works | MIT | The shape of a todo tool whose state lives in tool-result details (restored on resume) and of a question tool with options, rewritten for ERI (JSON-schema parameters, widget, no-terminal behaviour, ERI texts) | Pi's MIT text in `eri-pi/cli/third-party/pi-LICENSE`, shown by `eri about --license` |
-| `eri-pi/core/src/subagents.ts`, `eri-pi/core/agents/*.md` | [Pi](https://github.com/earendil-works/pi) (`examples/extensions/subagent`) by Mario Zechner, Earendil Works | MIT | The design of the `subagent` extension (child process in JSON mode, agents as markdown with frontmatter) and the role texts of scout/planner/reviewer, rewritten around ERI's permissions | `eri-pi/cli/third-party/pi-LICENSE` (also `eri about --license`) |
+| `apps/eri-cli/core/prompts/*.md` (also copied into the `code-runner` image) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 1.14.1, OpenSpec Contributors | MIT | A compact translation of the `opsx-{propose,apply,verify,archive}` workflow prompts, rewritten for a runner-driven flow | `apps/eri-cli/core/prompts/NOTICE` (full MIT text) |
+| `apps/eri-cli/core/src/checkpoints.ts` | [Pi](https://github.com/earendil-works/pi) example `git-checkpoint.ts` | MIT | The idea of a git snapshot per turn to restore code state; the implementation is rewritten on a temporary index and private refs | the Pi licence text already shipped (`apps/eri-cli/cli/third-party/pi-LICENSE`) |
+| `apps/eri-cli/core/src/worktools.ts` | Pi (`@earendil-works/pi-coding-agent`) examples `todo.ts` and `question.ts`, earendil-works | MIT | The shape of a todo tool whose state lives in tool-result details (restored on resume) and of a question tool with options, rewritten for ERI (JSON-schema parameters, widget, no-terminal behaviour, ERI texts) | Pi's MIT text in `apps/eri-cli/cli/third-party/pi-LICENSE`, shown by `eri about --license` |
+| `apps/eri-cli/core/src/subagents.ts`, `apps/eri-cli/core/agents/*.md` | [Pi](https://github.com/earendil-works/pi) (`examples/extensions/subagent`) by Mario Zechner, Earendil Works | MIT | The design of the `subagent` extension (child process in JSON mode, agents as markdown with frontmatter) and the role texts of scout/planner/reviewer, rewritten around ERI's permissions | `apps/eri-cli/cli/third-party/pi-LICENSE` (also `eri about --license`) |
 
 Checked and **not** derived from upstream code (so no notice is required; the
 projects are credited in [CREDITS.md](CREDITS.md)):
@@ -123,7 +123,7 @@ themselves stay under the OFL and may not be sold on their own.
   artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
-- **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
+- **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `apps/eri-cli/core/src/queri-pixels.ts`,
   `eri-brain-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
   same pixel rows, approved by the owner. The owner's artwork, MPL-2.0 like the rest
   of the repository.
@@ -201,7 +201,7 @@ with ERI code in a way that conflicts):
 
 **Transitive scan (2026-10-22).** Every requirements file was installed in a
 clean container and read with `pip-licenses`; `code-sandbox/tools` and
-`eri-pi` were installed with `npm ci --omit=dev` and read with
+`apps/eri-cli` were installed with `npm ci --omit=dev` and read with
 `license-checker`; for `wa-bridge`, `go list -deps` gives the modules that are
 actually linked (all in §2.3; the other `go.sum` entries are test and build
 tools). 474 Python rows (180 distinct packages), 347 npm packages in
@@ -316,7 +316,19 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `tracing` (with `tracing-core`, `pin-project-lite`) | MIT (`pin-project-lite`: Apache-2.0 OR MIT) | `eri-obs`: the log facade; the JSON subscriber is ours |
 | `tokio` (with `mio`, `socket2`, `bytes`, `libc`, `errno`, `signal-hook-registry`; build time: `tokio-macros`, `syn`, `quote`, `proc-macro2`, `unicode-ident`) | MIT (`socket2`, `libc`, `errno`, `signal-hook-registry`, `syn`, `quote`, `proc-macro2`: MIT OR Apache-2.0; `unicode-ident`: (MIT OR Apache-2.0) AND Unicode-3.0) | `eri-docker-proxy`: the async runtime (one thread), unix and TCP sockets, timers, signals |
 | `rusqlite` (with `libsqlite3-sys`, bundled SQLite; build time: `cc`, `pkg-config`, `vcpkg`) | MIT (SQLite itself: public domain) | `eri-files-core`: the index of ERI Files, a private SQLite file; `eri-sync-fs`: the sync client's own state database |
+| `rustls` (with `rustls-webpki`, `rustls-pki-types`, `ring`, `untrusted`, `subtle`, `zeroize`; the `ring` provider) | Apache-2.0 OR ISC OR MIT (rustls); ISC (rustls-webpki, untrusted); Apache-2.0 AND ISC (ring) | `eri-sync-fs`: TLS of the sync client (`https://`), no system OpenSSL; `eri-files-sync` tests: the TLS front of the tests |
+| `webpki-roots` | CDLA-Permissive-2.0 | `eri-sync-fs`: the Mozilla root certificates (data) the sync client trusts for `https://` |
+| `jni` 0.21.1 (with `jni-sys`, `cesu8`, `combine`, `thiserror`) | MIT OR Apache-2.0 | `eri-sync-ffi` (feature `jni`): the JNI entry points of the sync library that ERI Archive loads on Android |
+| `rcgen` (with `pem`, `yasna`, `x509-parser` and their dependencies; dev only) | MIT OR Apache-2.0 | `eri-files-sync` tests: a throwaway certificate for the TLS test front; never in a built binary |
 | `blake3` (with `arrayref`, `arrayvec`, `cfg-if`, `constant_time_eq`, `cpufeatures`) | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | `eri-files-core`: content hash of every file; `eri-sync-core`, `eri-sync-fs`: the same hash on the client |
+| `chrono` (with `iana-time-zone`, `num-traits`) | MIT OR Apache-2.0 | `eri-mail-send`: time stamps and send-later arithmetic |
+| `chrono-tz` (with `phf`, `phf_shared`, `siphasher`) | MIT OR Apache-2.0 | `eri-mail-send`: the IANA zone rules (DST-correct send later) |
+| `rustls` (with `ring`, `rustls-webpki`, `rustls-pki-types`, `untrusted`) | Apache-2.0 OR ISC OR MIT (`ring`: Apache-2.0 AND ISC; `rustls-webpki`: ISC) | `eri-mail-send`: TLS for SMTP submission (STARTTLS and implicit TLS) |
+| `tokio-rustls` | MIT OR Apache-2.0 | `eri-mail-send`: the async TLS stream around the SMTP connection |
+| `webpki-roots` | CDLA-Permissive-2.0 | `eri-mail-send`: the web PKI trust anchors for SMTP over TLS |
+| `rcgen` (with `x509-parser`, `yasna`, `pem`; TEST ONLY) | MIT OR Apache-2.0 | `eri-mail-send` tests: a private CA and a server certificate for the TLS cases |
+| `hkdf` (with `hmac`) | MIT OR Apache-2.0 | `eri-mail-core`: the store key wrap; `eri-mail-send`: subkeys for sealing, opaque references and Message-IDs |
+| `base64` | MIT OR Apache-2.0 | `eri-mail-core`: row and key encoding; `eri-mail-send`: message bodies, attachments, SMTP AUTH |
 | `unicode-normalization` (with `tinyvec`) | (MIT OR Apache-2.0) AND Unicode-3.0 | `eri-files-core`: the NFC form of names for the folder uniqueness key; `eri-sync-core`: the same key on the client (a test keeps the two equal) |
 | `percent-encoding` | MIT OR Apache-2.0 | `eri-files-core`: decoding of hrefs and the compat href encoding; `eri-sync-fs`: encoding of query values |
 | `rustix` (with `linux-raw-sys`, `bitflags`) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `eri-files-core`: safe `FICLONE`, `renameat2(NOREPLACE)`, `statvfs` (the workspace forbids `unsafe`) |
@@ -325,17 +337,32 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `serde` (with `derive`: `serde_derive`, `syn`, `quote`, `proc-macro2`, `unicode-ident`) | MIT OR Apache-2.0 | `eri-sync-core`, `eri-sync-fs`: the client state types (a build-time derive, nothing at run time beyond the traits) |
 | `axum` (with `matchit`, `http`, `http-body`, `hyper`, `tower`, `serde_urlencoded`) | MIT (the others: MIT or Apache-2.0) | `eri-files-server`: HTTP server and router |
 | `bytes`, `futures-util` | MIT; MIT OR Apache-2.0 | `eri-files-server`: bodies and streams |
+| `hyper-util` (with `hyper`) | MIT | `eri-share`: the public gateway's own accept loop (header and write timeouts) |
 | `sha2` (with `digest`, `crypto-common`, `block-buffer`) | MIT OR Apache-2.0 | `eri-files-server`: SHA-256 of a Second Brain token before it is sent for verification |
+| `rayon` (with `rayon-core`, `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils`, `either`) | MIT OR Apache-2.0 | `eri-finance-engine`: the Monte Carlo runs its paths on a thread pool (a default-on feature; without it there is no thread dependency); `eri-finance-engine-server`: sizes the pool |
 | `proptest` (with `rand`, `bit-set`, `regex-syntax`, ...; dev only) | MIT OR Apache-2.0 | property tests of names, hrefs and rules (not in the binary) |
+| `criterion` (with `criterion-plot`, `ciborium`, `clap`, `itertools`, `oorandom`, `walkdir`, `cast`, `anes`, `tinytemplate` and their trees; default features off) | Apache-2.0 OR MIT | benchmarks of `eri-finance-engine` (dev only: not in the library, not in the binary) |
 | `dav-server` 0.12.1, **vendored with 3 patches** in `third-party/dav-server/` (`LICENSE`, `NOTICE`, `PATCHES.md`) | Apache-2.0 (compatible with MPL-2.0; the file headers and the notice stay as upstream) | `eri-files-server`: the WebDAV protocol engine of the bridge |
 | `xmltree` 0.12.0 (with `xml-rs`) | MIT | `eri-files-server`: namespace-aware parsing of the WebDAV PROPFIND bodies (F1b; also a dependency of the vendored `dav-server`) |
-| `zip` 9.10.0 (`deflate-flate2` only; with `typed-path`, `zeroize`, `crc32fast`, `flate2`) | MIT | `eri-files-server`: reads Office documents (docx, xlsx, pptx, odt, ods, odp) for the read-only viewer, behind our own zip-bomb limits (F2b); writes nothing |
+| `zip` 9.10.0 (`deflate-flate2` only; with `typed-path`, `zeroize`, `crc32fast`, `flate2`) | MIT | `eri-files-server`: reads Office documents (docx, xlsx, pptx, odt, ods, odp) for the read-only viewer, behind our own zip-bomb limits (F2b); `eri-share`: writes the streamed, uncompressed ("stored") ZIP of a public link, never reads one |
 | `quick-xml` 0.42.0 | MIT | `eri-files-server`: streaming XML reader of the Office viewer: no DTD, no custom entities, event and size budgets (F2b) |
 | `image` features `gif`, `tiff`, `bmp` (with `gif`, `tiff`, `weezl`, `fax`, `half`, `color_quant`) | MIT OR Apache-2.0 (`weezl`, `half`: MIT OR Apache-2.0; `fax`: MIT) | `eri-files-server`: thumbnails of GIF (first frame), TIFF (first page) and BMP, pure Rust (F2b) |
+| `argon2` 0.6.0 (`alloc`, `password-hash`; with `password-hash`, `phc`, `base64ct`, `blake2`) | MIT OR Apache-2.0 (`base64ct`: Apache-2.0 OR MIT) | `eri-share-core`: argon2id (19 MiB, 2 passes, 1 lane) hash and check of the password of every public link; pure Rust, salts come from the operating system |
+| `chrono` 0.4.46 (`std` only: no `clock`, nothing reads the system clock or zone) | MIT OR Apache-2.0 | `eri-pim-core`: the instants behind the calendar indexes (start, end, last occurrence) |
+| `chrono-tz` 0.10.4 (`std`; with `phf`, `phf_shared`, `siphasher`) | MIT OR Apache-2.0 | `eri-pim-core`: IANA zone rules to turn a `TZID` wall time into an instant (DST gaps and overlaps handled) |
+| `rrule` 0.14.0 (default features off; with `log`, `thiserror`, `regex`) | MIT OR Apache-2.0 | `eri-pim-core`: expansion of `RRULE` / `RDATE` / `EXDATE` for the calendar (wall-time recurrence across DST, leap days, counts); see docs/dev/eri-pim.md, "Recurrence" for what was and was not compared |
+| Unicode CLDR `windowsZones.xml` (data, territory 001 mapping; commit c4bb2c199c5385088f52011c4d4c813f2c36db1e) | Unicode-3.0 | `eri-pim-core` (`winzones.rs`): the Windows to IANA time-zone names that Outlook and Exchange write in `TZID` |
+| `flate2` 1.1.11 (default pure-Rust backend) | MIT OR Apache-2.0 | `eri-pim-core`: the deflate backend of the plain-file export zip (`zip` does not choose one by itself) |
 | `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
 | `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |
+| `ed25519-compact` 2.1.1 (`std`; no dependencies) | MIT | `eri-files-server`: offline Ed25519 verification of the short-lived ERI Files session token (see docs/dev/eri-files-identity-and-invites.md) |
 | `tokio-postgres` 0.7.19 (with `postgres-protocol`, `postgres-types`, `fallible-iterator`) | MIT OR Apache-2.0 | `eri-pg`: the Postgres client of the authz store (D1) |
 | `deadpool-postgres` 0.15.0 (with `deadpool`, `deadpool-runtime`) | MIT OR Apache-2.0 | `eri-pg`: the connection pool of the authz store (D1) |
+| `aes-gcm` 0.10.3 (`aes`, `alloc`; with `aes`, `aead`, `cipher`, `ctr`, `ghash`, `polyval`, `universal-hash`, `inout`, `opaque-debug`) | Apache-2.0 OR MIT | `eri-mail-core`: AES-256-GCM seal of the rows of the per-mailbox store |
+| `hkdf` 0.12.4 | MIT OR Apache-2.0 | `eri-mail-core`: the wrap key and the per-purpose subkeys of the mail store |
+| `hmac` 0.12.1 | MIT OR Apache-2.0 | `eri-mail-core`: keyed hashes of senders, subjects and directory names of the mail store |
+| `toml` 1.2.3 (`std`, `serde`, `parse`; with `toml_parser`, `toml_datetime`, `serde_spanned`, `winnow`, `serde_core`) | MIT OR Apache-2.0 | `eri-search`: the configuration file |
+| `http-body-util` 0.1.5 | MIT | `eri-search`: reads the answer body of a provider with a size cap (the outgoing client is hyper's connection API over tokio-rustls) |
 
 ### 2.4 Android (the four APKs)
 
@@ -343,8 +370,9 @@ All Apache-2.0 unless noted.
 
 | Library | Licence |
 |---|---|
-| AndroidX: `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-runtime-compose`, `androidx.lifecycle:lifecycle-viewmodel`, `androidx.lifecycle:lifecycle-viewmodel-compose`, `androidx.lifecycle:lifecycle-service`, `androidx.work:work-runtime-ktx`, `androidx.glance:glance-appwidget`, `androidx.glance:glance-material3`, `androidx.browser:browser`, `androidx.car.app:app`, `androidx.car.app:app-projected`, `androidx.camera:camera-camera2`, `androidx.camera:camera-lifecycle`, `androidx.camera:camera-view`, `androidx.sqlite:sqlite-framework` (iOS only: the SQLite driver of `:core:store`, which uses the system SQLite; nothing is added to the Android apps) | Apache-2.0 |
+| AndroidX: `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-runtime-compose`, `androidx.lifecycle:lifecycle-viewmodel`, `androidx.lifecycle:lifecycle-viewmodel-compose`, `androidx.lifecycle:lifecycle-service`, `androidx.work:work-runtime-ktx`, `androidx.glance:glance-appwidget`, `androidx.glance:glance-material3`, `androidx.browser:browser`, `androidx.car.app:app`, `androidx.car.app:app-projected`, `androidx.camera:camera-camera2`, `androidx.camera:camera-lifecycle`, `androidx.camera:camera-view`, `androidx.biometric:biometric` (ERI Finance, Android: the app lock's BiometricPrompt, with the device credential as the fallback), `androidx.sqlite:sqlite-framework` (iOS only: the SQLite driver of `:core:store`, which uses the system SQLite; nothing is added to the Android apps) | Apache-2.0 |
 | Jetpack Compose / Compose Multiplatform (JetBrains, Apache-2.0): `org.jetbrains.compose.material:material-icons-extended`, `org.jetbrains.compose.components:components-resources`, `androidx.compose:compose-bom`, `androidx.compose.ui:ui`, `androidx.compose.ui:ui-graphics`, `androidx.compose.ui:ui-tooling`, `androidx.compose.ui:ui-tooling-preview`, `androidx.compose.foundation:foundation`, `androidx.compose.material3:material3`, `androidx.compose.material:material-icons-extended` | Apache-2.0 |
+| ERI Files for the Mac (`apps/eri-desktop-files`, a Mac-only Gradle build): Compose Multiplatform for Desktop (`org.jetbrains.compose.desktop:desktop-jvm-*`, Skiko `org.jetbrains.skiko:*`, `org.jetbrains.compose.ui:ui-test*`), `org.jetbrains.kotlinx:kotlinx-coroutines-swing`, `androidx.sqlite:sqlite-bundled` (the SQLite driver of the offline cache; SQLite itself is public domain) | Apache-2.0 |
 | Kotlin: `org.jetbrains.kotlinx:kotlinx-coroutines-*`, `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin standard library | Apache-2.0 |
 | Robolectric: `org.robolectric:robolectric` (JVM tests: `:core:store`, and the Android reference screenshots of the four apps; not in any APK) | MIT |
 | Roborazzi: `io.github.takahirom.roborazzi:roborazzi`, `io.github.takahirom.roborazzi:roborazzi-compose` and `androidx.compose.ui:ui-test-junit4` (the Android reference screenshot tests only, not in any APK) | Apache-2.0 |
@@ -365,13 +393,13 @@ yet: see *Follow-ups* in the PR that introduced this file.
 
 ### 2.5 npm packages installed in images and by the `eri` CLI
 
-`eri-pi/` also builds with `typescript` (Apache-2.0) and `@types/node` (MIT):
+`apps/eri-cli/` also builds with `typescript` (Apache-2.0) and `@types/node` (MIT):
 build tools only, not shipped.
 
 | Package | Image | Licence |
 |---|---|---|
 | `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
-| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
+| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`apps/eri-cli/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
 | `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
 | `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |

@@ -431,3 +431,31 @@ def test_warm_uses_the_home_timezone_day(on, monkeypatch):
         await asyncio.sleep(0.01)
     _run(go())
     assert any('"start": "2026-11-16"' in a and '"end": "2026-11-18"' in a for a in seen)
+
+
+# ── ws: who the phone's speaker check said spoke (read by the end-of-conversation memory) ──
+
+def _speaker_of_user_message(answer_id):
+    st = history.store()
+    return (st.get_message(st.get_message(answer_id)["parent_id"])["meta"] or {}).get("speaker")
+
+
+def _turn_with_speaker(client, fake, tid, speaker):
+    with _open(client, fake) as ws:
+        _hello(ws, tts=False)
+        fake.stt_text = "quali luci sono accese"
+        fake.llm_reply("Nessuna.")
+        ws.send_text(json.dumps({"type": "audio_start", "turn_id": tid}))
+        ws.send_bytes(_pcm(6000, 6000, 6000, 6000, 20, 20))
+        msg = {"type": "audio_end", "turn_id": tid}
+        if speaker is not None:
+            msg["speaker"] = speaker
+        ws.send_text(json.dumps(msg))
+        msgs, _ = _until_done(ws)
+    return msgs[-1]["message_id"]
+
+
+@pytest.mark.parametrize("sent,stored", [("user", "user"), ("other", "other"), ("USER", "user"),
+                                         ("unknown", "unknown"), (None, "unknown"), ("root", "unknown")])
+def test_speaker_verdict_is_stored_on_the_user_message(client, fake, sent, stored):
+    assert _speaker_of_user_message(_turn_with_speaker(client, fake, "v1", sent)) == stored

@@ -33,6 +33,7 @@ internal fun BrainApiException.humanMessageRes(): Pair<StringResource, List<Any>
     code == "no_profile" -> Res.string.onboarding_err_no_profile to emptyList()
     // «Accedi con <provider>» (SPEC §94): before isAuth/isNetwork, their status says little.
     code == "auth.identity_unknown" -> Res.string.onboarding_err_identity_unknown to emptyList()
+    code == "auth.bad_request" -> Res.string.onboarding_err_auth_bad_request to emptyList()
     code == "auth.group_denied" -> Res.string.onboarding_err_group_denied to emptyList()
     code == "auth.idp_token_invalid" -> Res.string.onboarding_err_idp_invalid to emptyList()
     code == "auth.provider_unknown" -> Res.string.onboarding_err_provider_unknown to emptyList()
@@ -45,6 +46,8 @@ internal fun BrainApiException.humanMessageRes(): Pair<StringResource, List<Any>
     code == "oidc.no_browser" -> Res.string.onboarding_err_oidc_no_browser to emptyList()
     code.startsWith("oidc.") -> Res.string.onboarding_err_oidc_other to listOf(message)
     isAuth -> Res.string.onboarding_err_token_rejected to emptyList()
+    // Android refuses plain http before the request leaves the phone: "CLEARTEXT communication to ... not permitted". "Are you on the LAN?" would mislead: it needs https.
+    isNetwork && message.contains("CLEARTEXT", ignoreCase = true) -> Res.string.onboarding_err_cleartext to emptyList()
     isNetwork -> Res.string.onboarding_err_network to listOf(message)
     code == "pairing.invalid" -> Res.string.onboarding_err_pairing_invalid to emptyList()
     code == "pairing.rate_limited" -> Res.string.onboarding_err_rate_limited to emptyList()
@@ -94,13 +97,13 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
     private val _state = MutableStateFlow(OnboardingUi())
     val state: StateFlow<OnboardingUi> = _state.asStateFlow()
 
-    fun connect(name: String, server: String, token: String) {
+    fun connect(name: String, server: String, token: String, shared: Boolean = false) {
         if (token.isBlank()) { _state.update { it.copy(error = resolveString(Res.string.onboarding_err_paste_token)) }; return }
         _state.value = OnboardingUi(verifying = true)
         viewModelScope.launch {
             try {
                 val me = repository.verify(server, token)
-                repository.addProfile(name, server, token, me)
+                repository.addProfile(name, server, token, me, shared)
                 _state.value = OnboardingUi(verified = me, done = true)
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage(), canSaveAnyway = !e.isAuth)
@@ -231,10 +234,10 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
         }
     }
 
-    fun saveAnyway(name: String, server: String, token: String) {
+    fun saveAnyway(name: String, server: String, token: String, shared: Boolean = false) {
         viewModelScope.launch {
             try {
-                repository.addProfile(name, server, token, null)
+                repository.addProfile(name, server, token, null, shared)
                 _state.value = OnboardingUi(done = true)
             } catch (e: IllegalArgumentException) {
                 _state.value = OnboardingUi(error = badUrl(server))

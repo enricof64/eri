@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.finance.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.fragment.app.FragmentActivity
+import io.github.enricof64.eri.financeui.FinanceApp
+import io.github.enricof64.eri.financeui.FinanceAppEnv
+import io.github.enricof64.eri.ui.oidc.OidcRedirects
+import io.github.enricof64.eri.ui.theme.BrainAppTheme
+
+/** A [FragmentActivity] (a [androidx.activity.ComponentActivity]) because `BiometricPrompt` attaches to one. */
+class MainActivity : FragmentActivity() {
+    private val container get() = (application as FinanceApplication).container
+
+    override fun onStart() {
+        super.onStart()
+        container.foreground.set(this)
+        container.lock.onForeground()
+    }
+
+    override fun onStop() {
+        container.lock.onBackground()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        // the task was swiped away (finishing, not a rotation): the next launch in this same process must ask again
+        if (isFinishing && !isChangingConfigurations) container.lock.lockNow()
+        if (container.foreground.get() === this) container.foreground.set(null)
+        super.onDestroy()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Balances never go to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
+        // of this single-activity app (the gate, the demo and the real data alike).
+        window.markSecure()
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        val env = FinanceAppEnv(
+            repository = container.repository,
+            cacheFor = container::cacheFor,
+            nowMs = { System.currentTimeMillis() },
+            // BiometricPrompt with the device credential as the fallback; the gate draws nothing but the lock screen until it opens
+            appLock = container.lock,
+            onSignedOut = container::forget,
+            backHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
+            // `adb shell am start -n <id>/.MainActivity --ez demo true`: screenshots and the App Review build open in the demo.
+            // It only picks WHAT the gate shows after the lock; it never touches the lock (the demo is behind it like everything else).
+            startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
+            version = BuildConfig.VERSION_NAME,
+            sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
+        )
+        setContent {
+            BrainAppTheme {
+                Surface(color = MaterialTheme.colorScheme.background) { FinanceApp(env) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** Back from «Accedi con <provider>» (SPEC §94.6): the shared onboarding finishes the sign-in. Nothing else is read from an intent. */
+    private fun handle(intent: Intent?) {
+        OidcRedirects.offer(intent?.dataString)
+    }
+
+    companion object {
+        const val EXTRA_DEMO = "demo"
+    }
+}
+
+/** FLAG_SECURE: no screenshot, no screen recording, a blank recents thumbnail. Called before `setContent`, so no frame is ever unprotected. */
+internal fun Window.markSecure() = setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)

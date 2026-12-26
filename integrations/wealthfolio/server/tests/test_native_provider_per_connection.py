@@ -13,6 +13,7 @@ from native_fixtures import CAROL, NOW, TODAY, seed
 
 from finance_agent import scopes
 from finance_agent.native import service
+from finance_agent.native.budget import MemoryLedger
 from finance_agent.native.model import Connection, ConsentStart, FeedAccount, FeedTransaction, Institution, StoredAccount
 from finance_agent.native.powens import MemoryVault, PowensProvider
 from finance_agent.native.providers import BankFeedProvider, ProviderError
@@ -70,10 +71,12 @@ def w(client, monkeypatch):
     monkeypatch.delenv("FINANCE_BANK_PROVIDER", raising=False)
     vault, fake = MemoryVault(), tp.Fake()
     appmod.app.state.native_store = store
+    appmod.app.state.call_ledger = MemoryLedger()
     appmod.app.state.bank_providers = {"enable_banking": Eb, "powens": powens_factory(vault, fake)}
     Eb.asked = []
     yield client, store, vault, fake
     appmod.app.state.native_store = None
+    appmod.app.state.call_ledger = None
     appmod.app.state.bank_providers = None
     appmod.app.state.session_adopter = None
     scopes.bind({})
@@ -177,7 +180,7 @@ def test_complete_uses_the_provider_the_request_started_with_not_the_default(w, 
 
 def test_a_provider_cannot_finish_a_request_started_with_another():
     st = MemoryStore()
-    run(service.start_link(st, Eb(), "carol", "XX:Bank A", "XX", "https://eri.example/cb"))
+    run(service.start_link(st, Eb(), "carol", "XX:Bank A", "XX", "https://eri.example/cb", ledger=MemoryLedger()))
     other = tp.PowensProvider("demo", "cid-1", "csecret-1", MemoryVault(),
                               client=httpx.AsyncClient(transport=httpx.MockTransport(tp.Fake().handler)))
     state = run(st.connections("carol"))[0].id.split(":", 1)[1]

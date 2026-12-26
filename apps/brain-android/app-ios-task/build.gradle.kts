@@ -23,6 +23,7 @@ kotlin {
             implementation(project(":core:tasks"))
             implementation(project(":core:onboarding"))
             implementation(project(":core:designsystem"))
+            implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(project(":core:network"))
             implementation(project(":core:store"))
             implementation(project(":core:sync"))

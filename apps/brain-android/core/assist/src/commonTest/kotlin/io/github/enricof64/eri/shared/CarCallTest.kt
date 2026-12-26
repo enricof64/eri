@@ -136,4 +136,14 @@ class CarCallTest {
         assertEquals(-3, e.code)
         assertTrue(rec.stopped)
     }
+
+    @Test
+    fun `a spoken yes never approves risky kinds in the car`() {
+        listOf("ops", "credential", "mcp", "finance_write", "mail_intake_tx", "code", "browser").forEach {
+            assertFalse(CarCall.spokenApprovalAllowed(it, true, "n0nce"), it)
+        }
+        assertTrue(CarCall.spokenApprovalAllowed("graph_refresh", true, "n0nce"))
+        assertFalse(CarCall.spokenApprovalAllowed("graph_refresh", false, "n0nce"))
+        assertFalse(CarCall.spokenApprovalAllowed("graph_refresh", true, null))
+    }
 }

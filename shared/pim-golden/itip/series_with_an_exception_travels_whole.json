@@ -1,0 +1,21 @@
+{
+ "absent": [
+  "VALARM"
+ ],
+ "contains": [
+  "METHOD:REQUEST",
+  "RRULE:FREQ=WEEKLY;COUNT=3",
+  "RECURRENCE-ID:20270317T100000Z",
+  "Weekly (moved)"
+ ],
+ "expect": [
+  {
+   "attendee": "a@example.test",
+   "method": "REQUEST",
+   "sequence": 1
+  }
+ ],
+ "name": "series_with_an_exception_travels_whole",
+ "new": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:itip-s\r\nDTSTAMP:20270101T090000Z\r\nCREATED:20270101T090000Z\r\nDTSTART:20270310T100000Z\r\nDTEND:20270310T110000Z\r\nSUMMARY:Weekly\r\nSEQUENCE:0\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:a@example.test\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:x\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:itip-s\r\nDTSTAMP:20270101T090000Z\r\nRECURRENCE-ID:20270317T100000Z\r\nDTSTART:20270317T130000Z\r\nDTEND:20270317T140000Z\r\nSUMMARY:Weekly (moved)\r\nSEQUENCE:1\r\nORGANIZER:mailto:org@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:a@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+ "old": null
+}

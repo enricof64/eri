@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict
 
 from .. import attachments, user_texts
+from ..speaker import speaker_name
 from ..artifacts import spec
 from ..artifacts import tool as artifact_tool
 from ..artifacts.store import store
@@ -106,7 +107,7 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
         key = "sheet" if fmt == "xlsx" else "slide"
         detail = ", " + (user_texts.t(f"one_{key}") if n == 1 else user_texts.t(f"n_{key}s", n=n))
     summary = user_texts.t("office_summary", kind=fmt.upper(), size=attachments.human_size(len(data)),
-                           detail=detail)
+                           detail=detail, who=speaker_name(owner))
     out = await artifact_tool._store_new(ctx, cid, owner, fmt, title, summary, None, data=data,
                                          note=f" — {fmt.upper()} file{detail}")
     if "ALREADY" not in out:

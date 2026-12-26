@@ -1,0 +1,537 @@
+{
+ "client": "Apple Calendar and Reminders (macOS, iOS)",
+ "reconstructed": true,
+ "note": "Patterns written from the documented behaviour of the Apple clients' account setup and sync; to be validated on real devices (docs/dev/eri-pim-dav-devices.md). Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "discovery_starts_at_well_known_caldav",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/.well-known/caldav",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 301,
+    "headers": {
+     "location": "/dav/"
+    }
+   }
+  },
+  {
+   "name": "principal_has_the_calendar_home",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><C:calendar-home-set/><D:current-user-principal/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<CAL:calendar-home-set><D:href>/dav/calendars/alice/</D:href>"
+    ]
+   }
+  },
+  {
+   "name": "principal_has_no_scheduling_address",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><C:calendar-user-address-set/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "HTTP/1.1 404 Not Found"
+    ],
+    "body_lacks": [
+     "HTTP/1.1 200 OK"
+    ]
+   },
+   "note": "`calendar-user-address-set` belongs to scheduling: it is an unknown property here (a 404 propstat), and the suite checks every answer for any scheduling name"
+  },
+  {
+   "name": "home_lists_calendars_and_task_lists",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:resourcetype/><D:displayname/><C:supported-calendar-component-set/><CS:getctag/><D:sync-token/><A:calendar-color/><A:calendar-order/><D:current-user-privilege-set/><D:supported-report-set/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<CAL:calendar/>",
+     "<CAL:comp name=\"VEVENT\"/>",
+     "<CAL:comp name=\"VTODO\"/>",
+     "/dav/calendars/alice/calendar/",
+     "/dav/calendars/alice/tasks/",
+     "/dav/calendars/alice/family~household/",
+     "<CAL:calendar-query/>",
+     "<CAL:free-busy-query/>",
+     "<D:sync-collection/>",
+     "<A:calendar-order>"
+    ]
+   }
+  },
+  {
+   "name": "a_window_of_the_calendar",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:calendar-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name=\"VCALENDAR\"><C:comp-filter name=\"VEVENT\"><C:time-range start=\"20261224T000000Z\" end=\"20261225T000000Z\"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "/dav/calendars/alice/calendar/ev-0001.ics",
+     "/dav/calendars/alice/calendar/ev-0009.ics",
+     "/dav/calendars/alice/calendar/ev-0002.ics",
+     "SUMMARY:Planning\\, with commas",
+     "BEGIN:VCALENDAR"
+    ],
+    "body_lacks": [
+     "ev-0004.ics",
+     "ev-0005.ics"
+    ]
+   }
+  },
+  {
+   "name": "a_series_with_exceptions_is_found_through_its_moved_occurrence",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:calendar-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name=\"VCALENDAR\"><C:comp-filter name=\"VEVENT\"><C:time-range start=\"20261228T000000Z\" end=\"20261231T000000Z\"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "ev-0004.ics"
+    ],
+    "body_lacks": [
+     "ev-0001.ics"
+    ]
+   },
+   "note": "the 28 December occurrence was moved to the 30th: the object matches the window of the 30th, not the window the rule alone would give"
+  },
+  {
+   "name": "no_event_in_a_quiet_window",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:calendar-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name=\"VCALENDAR\"><C:comp-filter name=\"VEVENT\"><C:time-range start=\"20290101T000000Z\" end=\"20290102T000000Z\"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_lacks": [
+     "<D:href>"
+    ]
+   }
+  },
+  {
+   "name": "multiget",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><C:calendar-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>/dav/calendars/alice/calendar/ev-0001.ics</D:href><D:href>/dav/calendars/alice/calendar/nothing.ics</D:href></C:calendar-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "UID:ev-0001@example.test",
+     "HTTP/1.1 404 Not Found"
+    ]
+   }
+  },
+  {
+   "name": "initial_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:sync-token/><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "ev-0004.ics",
+     "<D:sync-token>urn:eri-pim:cal"
+    ]
+   },
+   "capture": {
+    "sync": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "create_an_event",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/new-1.ics",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*",
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:new-1@example.test\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261230T090000Z\r\nDTEND:20261230T093000Z\r\nSUMMARY:Coffee\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Coffee\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201,
+    "headers": {
+     "etag": "\""
+    }
+   },
+   "capture": {
+    "e1": "header:etag"
+   }
+  },
+  {
+   "name": "update_it",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/new-1.ics",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:new-1@example.test\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261230T100000Z\r\nDTEND:20261230T103000Z\r\nSUMMARY:Coffee (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 204
+   },
+   "capture": {
+    "e2": "header:etag"
+   }
+  },
+  {
+   "name": "a_stale_update_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/new-1.ics",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:new-1@example.test\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261230T110000Z\r\nDTEND:20261230T113000Z\r\nSUMMARY:Lost\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 412
+   }
+  },
+  {
+   "name": "an_invitation_to_someone_outside_is_only_stored",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/invite-1.ics",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:invite-1@example.test\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261231T190000Z\r\nDTEND:20261231T210000Z\r\nSUMMARY:Dinner\r\nORGANIZER;CN=Alice Example:mailto:alice@example.invalid\r\nATTENDEE;CN=Outside Person;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:outside@example.invalid\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201,
+    "body_lacks": [
+     "schedule"
+    ]
+   },
+   "note": "nothing is sent to the attendee: there is no code that could"
+  },
+  {
+   "name": "the_attendee_is_still_there_unchanged",
+   "request": {
+    "method": "GET",
+    "path": "/dav/calendars/alice/calendar/invite-1.ics",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "ATTENDEE;CN=Outside Person;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:outside@example.invalid",
+     "ORGANIZER;CN=Alice Example:mailto:alice@example.invalid"
+    ],
+    "body_lacks": [
+     "SCHEDULE-STATUS"
+    ]
+   }
+  },
+  {
+   "name": "a_scheduling_message_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/itip.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:itip-1\r\nDTSTART:20261231T190000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<CAL:valid-calendar-data/>"
+    ]
+   }
+  },
+  {
+   "name": "a_task_does_not_go_into_an_event_calendar",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/t.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VTODO\r\nUID:t-1\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Wrong place\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<CAL:supported-calendar-component/>"
+    ]
+   }
+  },
+  {
+   "name": "a_binary_attachment_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/att.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:att-1\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261231T190000Z\r\nDTEND:20261231T200000Z\r\nSUMMARY:With file\r\nATTACH;ENCODING=BASE64;VALUE=BINARY:QUJDRA==\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<CAL:valid-calendar-object-resource/>"
+    ]
+   }
+  },
+  {
+   "name": "a_reference_attachment_is_kept",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/att2.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VEVENT\r\nUID:att-2\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261231T190000Z\r\nDTEND:20261231T200000Z\r\nSUMMARY:With link\r\nATTACH;FMTTYPE=application/pdf:https://files.example.test/menu.pdf\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "incremental_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:sync-token>{{sync:sync}}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "new-1.ics",
+     "invite-1.ics",
+     "att2.ics",
+     "{{etag:e2}}"
+    ],
+    "body_lacks": [
+     "ev-0004.ics",
+     "att.ics</D:href>"
+    ]
+   }
+  },
+  {
+   "name": "delete_the_event",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/calendars/alice/calendar/new-1.ics",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:e2}}"
+    }
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "a_reminder_list_with_a_task",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/tasks/buy.ics",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VTODO\r\nUID:buy-1\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Buy flowers\r\nDUE;VALUE=DATE:20261231\r\nSTATUS:NEEDS-ACTION\r\nPRIORITY:5\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "tasks_are_queried_as_tasks",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:calendar-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name=\"VCALENDAR\"><C:comp-filter name=\"VTODO\"/></C:comp-filter></C:filter></C:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "buy.ics",
+     "todo-0001.ics",
+     "BEGIN:VTODO"
+    ]
+   }
+  },
+  {
+   "name": "a_completed_task_is_an_update",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/tasks/buy.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Client//EN\r\nBEGIN:VTODO\r\nUID:buy-1\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Buy flowers\r\nDUE;VALUE=DATE:20261231\r\nSTATUS:COMPLETED\r\nCOMPLETED:20261230T100000Z\r\nPERCENT-COMPLETE:100\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "make_a_new_reminder_list",
+   "request": {
+    "method": "MKCALENDAR",
+    "path": "/dav/calendars/alice/shopping/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:mkcalendar xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:set><D:prop><D:displayname>Shopping</D:displayname><A:calendar-color>#FF2968FF</A:calendar-color><C:supported-calendar-component-set><C:comp name=\"VTODO\"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "the_new_list_is_listed",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/alice/shopping/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:displayname/><A:calendar-color/><C:supported-calendar-component-set/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:displayname>Shopping</D:displayname>",
+     "<A:calendar-color>#FF2968FF</A:calendar-color>",
+     "<CAL:comp name=\"VTODO\"/>"
+    ]
+   }
+  },
+  {
+   "name": "recolour_it",
+   "request": {
+    "method": "PROPPATCH",
+    "path": "/dav/calendars/alice/shopping/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><D:propertyupdate xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:set><D:prop><A:calendar-color>#00FF00FF</A:calendar-color><D:displayname>Groceries</D:displayname></D:prop></D:set></D:propertyupdate>"
+   },
+   "expect": {
+    "status": 207
+   }
+  },
+  {
+   "name": "the_same_name_again_is_refused",
+   "request": {
+    "method": "MKCALENDAR",
+    "path": "/dav/calendars/alice/shopping/",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 405
+   }
+  },
+  {
+   "name": "someone_elses_home_is_closed",
+   "request": {
+    "method": "MKCALENDAR",
+    "path": "/dav/calendars/bob/mine/",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 403
+   }
+  },
+  {
+   "name": "free_busy",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><C:free-busy-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><C:time-range start=\"20261224T000000Z\" end=\"20261225T000000Z\"/></C:free-busy-query>"
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "BEGIN:VFREEBUSY",
+     "FREEBUSY;FBTYPE=BUSY:20261224T083000Z/20261224T093000Z",
+     "END:VCALENDAR"
+    ],
+    "headers": {
+     "content-type": "text/calendar"
+    }
+   },
+   "note": "read only: it answers the client that asked and publishes nothing"
+  }
+ ]
+}

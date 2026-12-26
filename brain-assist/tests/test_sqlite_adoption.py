@@ -125,4 +125,4 @@ def test_mail_card_v1_file_gets_the_attachment_columns(tmp_path, monkeypatch):
     c.close()
     monkeypatch.setenv("MAIL_CARD_STORE", p)
     mail_card._db().close()
-    assert _ver(p) == 2 and {"attach_json", "session_id"} <= _cols(p, "mail_cards")
+    assert _ver(p) == len(mail_card.MIGRATIONS) and {"attach_json", "session_id", "thread_id", "from_addr", "due_utc", "draft_id"} <= _cols(p, "mail_cards")

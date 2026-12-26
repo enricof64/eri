@@ -74,7 +74,7 @@ avoid finding a Pocket ID UUID in the logs.
 This line is what makes the whole scheme meaningful: 8770 is not published
 on the host, so nginx knows that whatever arrives there went through authentication.
 Residual trust boundary: any container on the network
-`second_brain_second-brain-internal` can talk to 8770 and forge the
+`second_brain_default` (the `default` network of the compose project) can talk to 8770 and forge the
 identity. It is the same level of trust that `BRAIN_ADMIN_TOKEN` and
 `BRAIN_REST_TOKEN` have today, which live in the environment of those containers, so it does not
 make anything worse, but it must be known.

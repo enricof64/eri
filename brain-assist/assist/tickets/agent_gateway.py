@@ -371,7 +371,13 @@ async def agent_get(ref: str, agent: Agent = Depends(agent_caller)):
     _need(agent, "tickets.read")
     if get_policy(agent.space_id)["read"] == "deny":
         raise ApiError(403, "agent.denied", "the space's policy does not let agents read tickets")
-    return await _ticket(agent, ref)
+    try:
+        return await _ticket(agent, ref)
+    except ApiError as e:
+        if e.code == "tickets.quarantined":
+            # a stub, not an error: the agent learns it exists and that a person decides
+            return {"quarantined": True, "key": ref, "message": e.message}
+        raise
 
 
 @router.post("/v1/work/agent/tickets", status_code=201)

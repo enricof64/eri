@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.push
 
+import io.github.enricof64.eri.shared.profile.assistantName
+import io.github.enricof64.eri.chat.chatContainerOrNull
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -126,7 +128,7 @@ object ChatNotifier {
             .setContentTitle(msg.title.ifBlank { context.getString(R.string.app_name) })
             .setContentText(msg.body)
             .setStyle(
-                if (link.startsWith("brain://chat/")) conversationStyle(context, msg)
+                if (link.startsWith("brain://chat/")) conversationStyle(context, msg, profileId)
                 else NotificationCompat.BigTextStyle().bigText(msg.body),
             )
             .setLargeIcon(orbIcon(context).toIcon(context))
@@ -145,8 +147,8 @@ object ChatNotifier {
     }
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
-    private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
-        val eri = androidx.core.app.Person.Builder().setName("ERI").setIcon(orbIcon(context)).setBot(true).build()
+    private fun conversationStyle(context: Context, msg: PushMessage, profileId: String?): NotificationCompat.MessagingStyle {
+        val eri = androidx.core.app.Person.Builder().setName(context.chatContainerOrNull?.profiles?.assistantName(profileId) ?: "ERI").setIcon(orbIcon(context)).setBot(true).build()
         val me = androidx.core.app.Person.Builder().setName(context.getString(R.string.notif_you)).build()
         return NotificationCompat.MessagingStyle(me)
             .setConversationTitle(msg.title.ifBlank { null })
@@ -191,8 +193,11 @@ object ChatNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(false)
-            .addAction(0, context.getString(R.string.code_deny), deny)
-            .addAction(0, context.getString(R.string.code_approve), approve)
+        // a truncated card has no nonce in the push (the server leaves it out): no Approve/Deny from the notification, only «Open»
+        if (a.actionable) {
+            b.addAction(0, context.getString(R.string.code_deny), deny)
+            b.addAction(0, context.getString(R.string.code_approve), approve)
+        }
         open?.let { b.addAction(0, context.getString(R.string.approval_open), it) }
         if (leftMs > 0) b.setTimeoutAfter(leftMs)
         AppNotifications.postLocked(context, nid, b, TAG, io.github.enricof64.eri.core.push.LockScreen.Kind.APPROVAL)

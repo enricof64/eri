@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional
 from .store import get_pg_conn
-from .identity import _actor, merge_scopes, require_known_user
+from .identity import _actor, clamp_in_request, merge_scopes, require_known_user
 from .overview import _SUPPORT_CACHE, _cached
 
 router = APIRouter()
@@ -100,7 +100,7 @@ def list_insights(user_id: str = "", limit: int = 5,
     user = require_known_user(user_id, project_filtered=True)
     act = _actor()
     viewer = act.user_id if act.space is not None else user
-    scopes = [user] if act.space is not None else merge_scopes(user)
+    scopes = [user] if act.space is not None else clamp_in_request(merge_scopes(user))
     pfilter = act.space if act.space is not None and act.space.project_filter is not None else None
     limit = max(1, min(limit, 20))
     if not INSIGHTS_ENABLED:
@@ -193,7 +193,7 @@ def dismiss_insight(insight_id: str, req: InsightDismissRequest,
     user = require_known_user(req.user_id, project_filtered=True)
     act = _actor()
     viewer = act.user_id if act.space is not None else user      # SPEC §60: per person
-    scopes = [user] if act.space is not None else merge_scopes(user)
+    scopes = [user] if act.space is not None else clamp_in_request(merge_scopes(user))
     if not INSIGHTS_ENABLED:
         raise HTTPException(409, "insights are disabled on this deployment",
                             headers={"X-Error-Code": "insight.disabled"})

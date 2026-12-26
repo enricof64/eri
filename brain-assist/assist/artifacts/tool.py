@@ -46,9 +46,13 @@ DESCRIPTION = (
     "edits of the parts that change (call it several times for several changes; everything else "
     "stays as it is). Send the full new content only when the user asks for a rewrite or the "
     "structure changes radically, and then keep every section, point and number of the previous "
-    "version: never drop content silently. Anything you remove goes in a final section "
-    "«Rimosso (da approvare)» listing it (or pass allow_removals=true with removed_reason when the "
-    "user asked for the removal). Several updates in one turn are folded into ONE version. Never "
+    "version: never drop content silently. When the user asks to REMOVE sections or points, "
+    "really remove them: use old_text with new_text empty (or full content plus "
+    "allow_removals=true and removed_reason). NEVER add a section that restates what was removed "
+    "(«Rimosso», «Removed», «Eliminato»…) or move it to the end: the old text stays only in the "
+    "previous version, and the tool refuses such a section. Then tell the user plainly what you "
+    "removed, that the previous version (vN, in the version menu) still has it, and that you can "
+    "restore it (action=restore, version=N). Several updates in one turn are folded into ONE version. Never "
     "create a new artifact to get around a limit or an error of an existing one: keep updating "
     "the same one. action=list shows this conversation's artifacts. "
     "For a FILE THE USER ATTACHED use action=from_attachment with its attachment_id: the "
@@ -61,7 +65,7 @@ PARAMETERS: Dict[str, Any] = {
     "type": "object",
     "properties": {
         "action": {"type": "string",
-                   "enum": ["create", "update", "list", "read", "from_attachment"]},
+                   "enum": ["create", "update", "list", "read", "restore", "from_attachment"]},
         "id": {"type": "string", "description": "artifact id (update/read)"},
         "attachment_id": {"type": "string",
                           "description": "from_attachment: id of a file the user attached"},
@@ -70,11 +74,14 @@ PARAMETERS: Dict[str, Any] = {
         "language": {"type": "string", "description": "for type code: python, kotlin, sql…"},
         "content": {"type": "string", "description": "the whole content"},
         "offset": {"type": "integer", "description": "read: start from this character"},
+        "version": {"type": "integer",
+                    "description": "restore: the version whose content becomes the new latest one"},
         "old_text": {"type": "string", "description": "update: exact text to replace"},
         "new_text": {"type": "string", "description": "update: replacement"},
         "allow_removals": {"type": "boolean",
                            "description": "update with full content: the user asked to remove "
-                                          "parts of the previous version"},
+                                          "parts of the previous version (really remove them; "
+                                          "never list them in a «Rimosso» section)"},
         "removed_reason": {"type": "string",
                            "description": "with allow_removals: what the user asked to remove"},
     },
@@ -348,9 +355,11 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return await _create(ctx, cid, owner, args)
         if action == "update":
             return await _update(ctx, cid, args)
+        if action == "restore":
+            return await _restore(ctx, cid, args)
         if action in ("from_attachment", "attachment"):
             return await _from_attachment(ctx, cid, owner, args)
-        raise spec.ArtifactInvalid("action must be create, update, list, read or from_attachment")
+        raise spec.ArtifactInvalid("action must be create, update, list, read, restore or from_attachment")
     except spec.ArtifactInvalid as e:
         report(source="artifacts", err="invalid")
         return f"Artifact NOT saved: {e}. Fix it and call the tool again."
@@ -594,6 +603,14 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     else:
         raise spec.ArtifactInvalid("update needs content, or old_text and new_text")
     content = _real(spec.validate(type_, content, language))
+    heads = guard.graveyard(type_, latest.get("content", ""), content)
+    if heads:
+        report(source="artifacts", err="graveyard")
+        raise spec.ArtifactInvalid(
+            f"the new content adds a section «{heads[0]}» that restates removed content, so the "
+            "content is still in the document, only moved. A removal must really remove: delete "
+            "the text (old_text with empty new_text, or full content without it). The previous "
+            "version keeps the old text; tell the user which version, and offer action=restore")
     review: Optional[Dict[str, Any]] = None
     regression: Optional[Dict[str, Any]] = None
     if full:
@@ -634,6 +651,11 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     out = head + " Do not repeat its content: say briefly what changed."
     if review is not None and (review.get("coverage") or review.get("review")):
         out += " It was reviewed against the user's requests (the «Richieste coperte» table is updated)."
+    if regression is not None and regression.get("accepted"):
+        out += (f"\nRemoved on the user's request ({regression['reason']}): "
+                f"v{regression['base_version']} still has the old text (version menu). Tell the "
+                "user exactly what was removed and that you can restore it "
+                f"(action=restore, version={regression['base_version']}).")
     if regression is not None and not regression.get("accepted"):
         out += (f"\nWARNING — the new version {_what_lost(regression)} of the previous one "
                 "(recorded)" + (":\n" + guard.listing(regression["dropped"])
@@ -641,6 +663,35 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
                 + "\nTell the user plainly what is missing and offer to restore it with "
                 "old_text/new_text edits.")
     return out
+
+
+async def _restore(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
+    """The content of an older version becomes a new latest version (history is
+    never rewritten: the version being left stays in the menu)."""
+    st = store()
+    art = _resolve(cid, args)
+    if art is None:
+        raise spec.ArtifactInvalid("artifact not found in this conversation (use action=list)")
+    try:
+        n = int(args.get("version"))
+    except (TypeError, ValueError):
+        raise spec.ArtifactInvalid("restore needs version: the number of the version to bring back")
+    old = st.version(art["id"], n)
+    if old is None:
+        raise spec.ArtifactInvalid(f"{art['id']} has no v{n}")
+    if spec.is_binary(old["type"]) or spec.is_mail_view(old.get("content")):
+        raise spec.ArtifactInvalid(f"{art['id']} v{n} cannot be restored")
+    cur = st.version(art["id"]) or {}
+    if cur.get("content") == old["content"] and cur.get("title") == old["title"]:
+        return f"{art['id']} v{cur['version']} already has the content of v{n}: nothing to restore."
+    lim = spec.limits()
+    art = st.add_version(art["id"], old["type"], old["title"], old["content"],
+                         language=old.get("language"), turn_id=ctx.turn_id,
+                         max_versions=lim["max_versions"])
+    await _emit(ctx, ref(art))
+    report(source="artifacts", results=1)
+    return (f"Artifact {art['id']} restored: v{art['latest_version']} now has the content of v{n}. "
+            "Do not repeat its content: say briefly what came back.")
 
 
 def _of_this_turn(ctx: ToolContext, v: Dict[str, Any]) -> bool:
@@ -706,8 +757,9 @@ def _regression(art: Dict[str, Any], type_: str, content: str, args: Dict[str, A
             + (f":\n{guard.listing(drops)}\n" if drops else ".\n") +
             "Do not rewrite the whole document: apply only the requested changes with "
             "action=update + old_text/new_text (one call per change). If you really send the full "
-            f"content, keep these items, or list them under a final section «{guard.REMOVED_TITLE}»; "
-            "if the user asked for these removals, pass allow_removals=true with removed_reason.")
+            "content, keep these items. If the user asked for these removals, remove them for real "
+            "(old_text with empty new_text, or allow_removals=true with removed_reason): never "
+            "move them to a «Rimosso» section.")
         return rec
     return {**rec, "accepted": False}
 

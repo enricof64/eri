@@ -71,6 +71,7 @@ async def _call(ctx: ToolContext, method: str, path: str, **kw) -> Any:
 def _err_text(e: TicketError) -> str:
     known = {
         "tickets.not_found": "Ticket not found (or not visible to this user).",
+        "tickets.quarantined": "Quarantined external ticket: a person must approve it in the dashboard before it can be used.",
         "project.not_found": "Project not found (or not visible to this user).",
         "space.forbidden": "The user is not allowed to do this in this project.",
         "tickets.conflict": "The ticket was changed meanwhile: read it again and prepare a new draft.",

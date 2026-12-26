@@ -1,0 +1,5 @@
+build/
+.gradle/
+.kotlin/
+# the Rust engine copied in by scripts/build-mac-app.sh
+resources/

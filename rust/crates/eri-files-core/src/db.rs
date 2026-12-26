@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 11;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -103,6 +103,11 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (4, MIGRATE_V4),
     (5, MIGRATE_V5),
     (6, MIGRATE_V6),
+    (7, MIGRATE_V7),
+    (8, MIGRATE_V8),
+    (9, MIGRATE_V9),
+    (10, MIGRATE_V10),
+    (11, MIGRATE_V11),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -199,6 +204,69 @@ CREATE TABLE folder_member(
 CREATE INDEX folder_member_member ON folder_member(member);
 ALTER TABLE journal ADD COLUMN from_parent INTEGER;
 CREATE INDEX journal_item ON journal(item, seq);
+";
+
+/// v7 (folder admin): a folder grant can also carry the right to manage who else has the folder. One additive column, so the CHECK on
+/// `role` stays as it is: an admin grant is `role='write'` with `admin=1` (the invariant is kept by `set_folder_member`). One-way, like
+/// v6: an older build refuses this database.
+const MIGRATE_V7: &str = "
+ALTER TABLE folder_member ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
+";
+
+/// v8 (public links, docs/dev/eri-files-share-links.md): the index of the bundles published for people outside, and their
+/// audit trail. The password hash lives only in the bundle's manifest, never here; the items are not listed (a snapshot is a copy).
+/// One-way: an older build refuses this database.
+const MIGRATE_V8: &str = "
+CREATE TABLE share_link(
+  id TEXT PRIMARY KEY, producer TEXT NOT NULL, owner TEXT NOT NULL, space INTEGER, title TEXT NOT NULL,
+  created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('active','revoked','expired')),
+  bytes INTEGER NOT NULL, entries INTEGER NOT NULL, max_downloads INTEGER, mode TEXT NOT NULL, ended INTEGER,
+  scan TEXT NOT NULL DEFAULT 'unscanned') WITHOUT ROWID;
+CREATE INDEX share_link_owner ON share_link(owner, state);
+CREATE INDEX share_link_expiry ON share_link(state, expires);
+CREATE TABLE share_audit(ts INTEGER NOT NULL, id TEXT NOT NULL, actor TEXT NOT NULL, op TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX share_audit_id ON share_audit(id, ts);
+";
+
+/// v9 (invitations): who OWNS a device (so a person lists and revokes their own devices and nobody else's), whether it is read-only,
+/// and `share_invite`: an OFFER of a space or a folder to a person, waiting for an answer. An offer gives NO access: it is not a grant.
+/// Accepting it claims the offer with one UPDATE and then writes the ordinary `space_member` / `folder_member` row, so no access query ever
+/// has to know about "pending". `basis` says what authority the offer was made on: `owner` (the space), or `folder` (an admin grant that can be
+/// lost, so it is checked again when the offer is accepted). Additive; one-way, like v6 and v7: an older build refuses this database. Legacy devices get the first scope as
+/// owner, which is what `Principal::subject` already is for them.
+const MIGRATE_V9: &str = "
+ALTER TABLE device ADD COLUMN owner TEXT;
+ALTER TABLE device ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0;
+UPDATE device SET owner = CASE WHEN instr(scope,'+')>0 THEN substr(scope,1,instr(scope,'+')-1) ELSE scope END;
+CREATE TABLE share_invite(
+  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, item_uid BLOB, member TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('read','write')), admin INTEGER NOT NULL DEFAULT 0,
+  invited_by TEXT NOT NULL, basis TEXT NOT NULL DEFAULT 'owner', created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','revoked')),
+  answered INTEGER);
+CREATE INDEX share_invite_member ON share_invite(member, status);
+CREATE UNIQUE INDEX share_invite_open ON share_invite(space, COALESCE(item_uid, x''), member) WHERE status='pending';
+";
+
+/// v10 (device expiry): a device credential stops working at `expires` (unix seconds; NULL = never, only for a row an older build wrote and
+/// this one has not seen). Additive, one-way like v6..v9. Existing devices get the default lifetime counted from their creation (1 year,
+/// 30 days for scope `all`), but never LESS than 30 days from the moment of the migration: the migration itself must not lock anybody out
+/// (an old `all` device is already past its 30 days). `Store::devices_expiring` is the report of what runs out soon.
+const MIGRATE_V10: &str = "
+ALTER TABLE device ADD COLUMN expires INTEGER;
+UPDATE device SET expires = max(
+  created + CASE WHEN ('+'||scope||'+') LIKE '%+all+%' THEN 2592000 ELSE 31536000 END,
+  CAST(strftime('%s','now') AS INTEGER) + 2592000);
+";
+
+/// v11 (public links): which items a link was made from, by the item's uid (so a rename or a move keeps it). A link is a COPY, so the
+/// index never needed this; it is what lets a delete say "this file is also on N active public links". Links made before this version
+/// have no rows and are not listed. Additive; one-way like v6..v10.
+const MIGRATE_V11: &str = "
+CREATE TABLE share_link_item(
+  id TEXT NOT NULL, item_uid BLOB NOT NULL, PRIMARY KEY(id, item_uid)) WITHOUT ROWID;
+CREATE INDEX share_link_item_uid ON share_link_item(item_uid);
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
@@ -335,6 +403,37 @@ mod tests {
     }
 
     #[test]
+    fn v7_adds_the_admin_column_and_keeps_every_v6_grant_as_it_was() {
+        let mut c = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut c).unwrap();
+        // build a v6 database by hand: drop the column and the v8/v9 tables the way an older build never had them
+        c.execute_batch(
+            "ALTER TABLE folder_member DROP COLUMN admin;
+             DROP TABLE share_audit;
+             DROP TABLE share_link;
+             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+             INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
+             UPDATE meta SET v='6' WHERE k='schema_version';",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        let (role, admin): (String, i64) = c
+            .query_row("SELECT role,admin FROM folder_member", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((role.as_str(), admin), ("write", 0));
+        // the CHECK of v6 still refuses an unknown role: admin is stored as write + the flag
+        assert!(
+            c.execute(
+                "INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'01','bob','admin','a',1)",
+                []
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_fresh_database_reaches_the_same_schema_as_a_migrated_one() {
         let mut fresh = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut fresh).unwrap();
@@ -380,5 +479,62 @@ mod tests {
             )
             .unwrap();
         assert_eq!(cols, 0, "ALTERs rolled back with the failed step");
+    }
+
+    #[test]
+    fn v9_gives_old_devices_their_first_scope_as_owner_and_adds_the_offers_table() {
+        let mut c = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut c).unwrap();
+        c.execute_batch(
+            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+             INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice+family',x'01',1),('b','bob',x'02',1),('c','all',x'03',1);
+             UPDATE meta SET v='8' WHERE k='schema_version';",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        let owners: Vec<(String, i64)> = c
+            .prepare("SELECT owner,readonly FROM device ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            owners,
+            vec![("alice".into(), 0), ("bob".into(), 0), ("all".into(), 0)]
+        );
+        c.execute("INSERT INTO share_invite(space,member,role,invited_by,created,expires) VALUES(1,'bob','read','alice',1,2)", []).unwrap();
+        // one open offer per (space, folder, person)
+        assert!(c.execute("INSERT INTO share_invite(space,member,role,invited_by,created,expires) VALUES(1,'bob','write','alice',1,2)", []).is_err());
+        assert!(c.execute("INSERT INTO share_invite(space,item_uid,member,role,invited_by,created,expires) VALUES(1,x'05','bob','write','alice',1,2)", []).is_ok());
+    }
+
+    #[test]
+    fn v10_gives_old_devices_an_expiry_without_expiring_any_of_them() {
+        let mut c = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut c).unwrap();
+        c.execute_batch(
+            "ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+             INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice',x'01',1),('b','bob+all',x'02',1),('c','alice',x'03',strftime('%s','now'));
+             UPDATE meta SET v='9' WHERE k='schema_version';",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        let now: i64 = c
+            .query_row("SELECT CAST(strftime('%s','now') AS INTEGER)", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let exp: Vec<i64> = c
+            .prepare("SELECT expires FROM device ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // a device from the distant past is NOT expired by the migration: it has at least 30 days
+        assert!(exp[0] >= now + 2_592_000 - 5 && exp[1] >= now + 2_592_000 - 5);
+        // a fresh one gets the full year
+        assert!(exp[2] >= now + 31_536_000 - 5);
     }
 }

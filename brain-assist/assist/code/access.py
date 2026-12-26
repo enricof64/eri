@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 import logging
 import os
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .. import authz
 from ..auth import Principal
@@ -39,9 +39,10 @@ def cfg() -> Dict[str, Any]:
             "watch": e.get("CODE_WATCH", "1") not in ("0", "false", "no")}
 
 
-def assistant() -> str:
-    from ..config import assistant_name
-    return assistant_name()
+def assistant(person: Optional[str] = None) -> str:
+    """The assistant's name in what ERI Code says to `person` (speaker voice; «ERI Code» itself stays)."""
+    from ..speaker import speaker_name
+    return speaker_name(person)
 
 
 def client_patterns(c: Dict[str, Any]) -> Tuple[str, ...]:

@@ -5,7 +5,7 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 45 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 55 synthetic cases in English, Italian and French, 10 of them deliberately messy: typos, run-ons, mixed languages) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
 - Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today
@@ -145,6 +145,10 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
 - **Extraction recall is 38/48 (79%)** in the extraction category, below the 90% overall: the model sometimes writes two facts as one and drops the subject.
 - Matching is mechanical (content stems, exact numbers): a few correct paraphrases count as misses, and the correct values of the negative cases count as "extra" by construction.
 
+
+### Re-run 23/12 (prompt `x4`; same 55 synthetic cases, 3 runs, read-only)
+
+Production showed the batch model (`local-nothink`) sometimes rambling inside the `text` string until `max_tokens`, so the reply never closed (`extraction_error: not parseable as JSON`, nothing stored); with the same code the live gate had drifted to 27/180 recall and 29 parse errors (the model also stopped sending the optional `evidence`, so the quote check dropped the rest). Fix: `x4` schema with bounded strings (`maxLength` 300), `maxItems` 10, `additionalProperties: false` and `evidence`/`text` required (the prompt text is unchanged: adding a "keep it short" rule made the model return fewer operations; a required `id` made it supersede with the old text; `anyOf` branches made it answer NONE), a tolerant `_parse` (first balanced object, complete operations of a truncated reply), one retry (temperature 0.4, cap 1200; metric `memory_extract_retries_total`) and, after that, the existing park in `memory_extract_queue`. A SUPERSEDE/UPDATE without an index is kept as an ADD. Live repro (same prompt as production, 8 invented memories): old schema 3 of 10 replies looped to the token cap; `x4` 0 of 42. Gate: parse errors 29 -> 0; recall 149/180 (baseline 160/180; 11 facts dropped by the quote check, Italian and French quotes not verbatim) - still below "equal or better".
 
 ### Comparison with mem0's own prompt, 21/12 (same model, same 45 synthetic cases, 3 runs each)
 

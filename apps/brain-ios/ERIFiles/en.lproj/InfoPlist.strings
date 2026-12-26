@@ -1,0 +1,3 @@
+/* Permission texts of ERI Files (English variant; the Info.plist / build settings hold the same text as the default). */
+"NSCameraUsageDescription" = "ERI Files scans the QR code of an invitation to pair with your server.";
+"NSLocalNetworkUsageDescription" = "ERI Files connects to your ERI server on your home network.";

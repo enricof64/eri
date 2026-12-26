@@ -30,6 +30,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from .. import owner
+from ..speaker import speaker_name
 from ..untrusted import wrap_untrusted
 from . import store
 
@@ -135,7 +136,7 @@ def seed_text(ev: Dict[str, Any]) -> str:
         f"Severity: {ev.get('severity') or 'info'}",
         f"Arrived {count} time{'s' if count != 1 else ''}",
         f"First seen: {_when(ev.get('created'))}; last: {_when(ev.get('updated'))}",
-        "Already done by ERI: " + ("read-only server checks (below); " if data.get("checks") else "no server checks stored; ")
+        f"Already done by {speaker_name(ev.get('user_id') or None)}: " + ("read-only server checks (below); " if data.get("checks") else "no server checks stored; ")
         + ("a diagnosis (below); " if ev.get("outcome") else "no diagnosis yet; ")
         + _fix_state(ev),
     ]

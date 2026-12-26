@@ -159,6 +159,11 @@ def test_the_operators_app_from_env(client, gh, tmp_path):
 
 def test_unavailable_without_the_oauth_half(client, gh, monkeypatch):
     monkeypatch.delenv("GITHUB_APP_CALLBACK_URL")
+    # the client id alone still offers the device flow (SPEC §996) ...
+    st = client.get("/v1/github", headers=ALICE).json()
+    assert st["available"] is True and st["methods"] == {"web": False, "device": True}
+    # ... and without it nothing is offered
+    monkeypatch.delenv("GITHUB_APP_CLIENT_ID")
     assert client.get("/v1/github", headers=ALICE).json()["available"] is False
     r = client.post("/v1/github/connect", headers=ALICE)
     assert r.status_code == 409 and r.json()["error"]["code"] == "github.unavailable"

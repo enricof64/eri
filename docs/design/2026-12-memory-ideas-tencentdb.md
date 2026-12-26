@@ -15,7 +15,7 @@ Status: investigation and design, 2026-12-13. **Nothing here changes behaviour.*
 - **2. Profilo persona (L3): FARE DOPO, solo il delta.** Esiste già: `scripts/hierarchy.py` + `brain.persona()` + `prompt.persona_text` (settimanale,
   cache 6 h, in coda al prompt di sistema). Mancano: provenienza **per riga**, correzione da parte della persona che congela la rigenerazione,
   trigger a conteggio. In più un difetto vero: se mem0-api non risponde, la persona **vuota** resta in cache 6 ore (piccola correzione, PR a parte).
-- **3. Benchmark pubblico: FARE DOPO** (quando #1106 in shadow ha dati). PersonaMem v1 (MIT, scelta multipla, senza giudice) + un sottoinsieme
+- **3. Benchmark pubblico: FARE DOPO** (quando old PR 1106 in shadow ha dati). PersonaMem v1 (MIT, scelta multipla, senza giudice) + un sottoinsieme
   stratificato di LongMemEval (MIT, ma il giudice ufficiale è GPT-4o: va sostituito). LoCoMo è CC BY-NC. Tutto in inglese: l'italiano resta a §265/§729.
   Circa 10 ore-GPU di notte per due backend su ~50 domande (stima).
 - **4. Cadenza e fail-open: NON FARE come proposto; FARE DOPO un contatore.** Il prefetch è già fail-open con 0,8 s (Tencent: 5 s). Restano 3 buchi
@@ -97,7 +97,7 @@ Phase 1 counters: about one day. Archive and tool: two to three days with tests.
 |---|---|
 | A profile file regenerated from lower layers | `scripts/hierarchy.py` (weekly host script): L2 «scenario» per (person, category) with ≥ 4 memories, and **one L3 «persona» per person** (tag `l3-persona`), upserted in place (§733, `POST /v1/memories/hierarchy`) |
 | Traceable | `provenance.derived_from` = counts by kind, how many the person confirmed, the weakest kind, `source_ids` ≤ 50 (§166, §733). Per **summary**, not per line |
-| Unconfirmed facts not laundered | unconfirmed document facts of the sensitive categories never enter a summary (§733, §731); facts have `valid_from` / supersession (`fact_key`) and the memory layer in #1106 adds `valid_to` / `superseded_by` (referenced only) |
+| Unconfirmed facts not laundered | unconfirmed document facts of the sensitive categories never enter a summary (§733, §731); facts have `valid_from` / supersession (`fact_key`) and the memory layer in old PR 1106 adds `valid_to` / `superseded_by` (referenced only) |
 | Stable prefix for the prompt cache | **Already done.** `brain.persona()` caches 6 h so the text is identical across turns «because it sits in the system prompt (prefix cache)»; `prompt.persona_text` clips to `PERSONA_CHARS` (700) and the tail of the system prompt carries it last, so a change invalidates only the end of the cached prefix (§114) |
 | Inspectable by the person | the dashboard Memorie tab shows L1/L2/L3 (`memorie.js`); the person can edit a memory like any other. A hand edit is overwritten by the next weekly run |
 | Entity-level pages with `generated: false` freeze | designed in §807 M3 and `mem0api/entity_pages.py` (a page edited by a person is never regenerated) — not applied to the persona |
@@ -126,7 +126,7 @@ Also `persona_text` asks up to 3 users **one after the other** with a 5 s timeou
 
 ### 2.5 Verdict
 
-**FARE DOPO** (after #1106 and point 3 give a base to measure on), as three small PRs: line-level provenance, edit-freezes, drill-down in the dashboard. The empty-cache defect (§2.3) is a separate bug fix, to do now.
+**FARE DOPO** (after old PR 1106 and point 3 give a base to measure on), as three small PRs: line-level provenance, edit-freezes, drill-down in the dashboard. The empty-cache defect (§2.3) is a separate bug fix, to do now.
 Benefit: trust and inspectability more than answer accuracy; say so, and do not promise a score.
 
 ## 3. A public personalization benchmark
@@ -148,8 +148,8 @@ None of the three was run here. Languages: English, as far as the pages say (not
 - §265 / `mem0-api/tests/bench/`: 216 invented memories, 66 questions, recall@5, MRR, stale-value rates, leaks (offline, deterministic, no model).
 - §729 `mem0-ingest/eval/`: 49 invented documents, a real model, per-fact precision/recall.
 - §162 / §742 / §790: in-ERI turns (~280 cases) and the model-level A/B (58 cases). No LLM judge on purpose.
-- #1106 (open, referenced only): `MemoryStore`, own extraction with quote verification, `MEMORY_SHADOW=log` comparing it with the library, and `mem0-api/eval/memory_eval.py` (synthetic write path, scripted or `--live`).
-  **Missing today:** an end-to-end «ingest conversations → ask a later question → was the right fact used» test that does not depend on our own corpus. That is what a public set would add: an outside reference, and a way to say «#1106 is not worse than mem0» that is not graded on our homework.
+- old PR 1106 (open, referenced only): `MemoryStore`, own extraction with quote verification, `MEMORY_SHADOW=log` comparing it with the library, and `mem0-api/eval/memory_eval.py` (synthetic write path, scripted or `--live`).
+  **Missing today:** an end-to-end «ingest conversations → ask a later question → was the right fact used» test that does not depend on our own corpus. That is what a public set would add: an outside reference, and a way to say «old PR 1106 is not worse than mem0» that is not graded on our homework.
 
 ### 3.3 Design
 
@@ -157,7 +157,7 @@ None of the three was run here. Languages: English, as far as the pages say (not
 - Subset: ~50 LongMemEval questions weighted to **knowledge-update, temporal and abstention** (what supersession and `valid_to` are for), + a PersonaMem v1 slice of the 32k contexts. Data downloaded at run time into a git-ignored folder, **never committed** (licence, size).
 - Scoring: PersonaMem v1 by option letter (mechanical). LongMemEval by a normalised string/number check where the reference answer is short, and a **local** judge (the batch model) for the rest, whose agreement is first checked on 30 answers read by the owner.
   No external service, nothing leaves the machine.
-- Ingest as a script under `scripts/eval/` that talks to a **throwaway** mem0-api instance (the rehearsal compose of #1106), never the real store.
+- Ingest as a script under `scripts/eval/` that talks to a **throwaway** mem0-api instance (the rehearsal compose of old PR 1106), never the real store.
 
 ### 3.4 Cost (an estimate, to be corrected by a pilot of 5 questions)
 
@@ -166,7 +166,7 @@ Sessions shared between questions of LongMemEval should cut this; unknown until 
 
 ### 3.5 Verdict
 
-**FARE DOPO**: when #1106's shadow log has a week of real comparisons and the 5-question pilot has a cost. It answers a question nothing else answers (is the new layer worse than mem0 on an outside yardstick), but a green shadow log on our own data comes first.
+**FARE DOPO**: when old PR 1106's shadow log has a week of real comparisons and the 5-question pilot has a cost. It answers a question nothing else answers (is the new layer worse than mem0 on an outside yardstick), but a green shadow log on our own data comes first.
 Benefit: a number to put beside «no regression» before the backend flag is flipped; not a quality improvement by itself.
 
 ## 4. Extraction cadence and fail-open recall
@@ -211,7 +211,7 @@ Fail-open: **already done; FARE only the hardening** (§4.1). Cadence: **FARE DO
 
 1. **Hardening and counters, no behaviour change (days):** (a) do not cache an empty persona on failure, bound the prefetch awaits (§2.3, §4.1); (b) `TOOL_ARCHIVE=shadow` counters (§927 phase 1); (c) the clipped-episode counter in `memory_end` (§4.3). They are cheap, they decide the rest.
 2. **Point 1 phase 2** (§927) if the shadow counters and the trace show tool results dominate the prompt at the cliff. Highest value-to-risk: it is the only idea that addresses an observed failure.
-3. **Point 3** (public benchmark pilot) once #1106 has shadow data; it unblocks the decision on the memory backend.
+3. **Point 3** (public benchmark pilot) once old PR 1106 has shadow data; it unblocks the decision on the memory backend.
 4. **Point 2 deltas** (per-line provenance, edits that stick); trust, not accuracy.
 5. **Point 4 chunked episodes** only if the counter says long chats are common.
 

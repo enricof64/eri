@@ -898,13 +898,13 @@ This document is the source of truth and is updated as each PR lands.
 
 | PR | Content | State |
 |---|---|---|
-| 1a #1058 | server: `SECRET_CARD` flag, tool `request_connector_setup`, card store and routes in brain-assist, mem0-api `…/connect` (verify, then save sealed), `probe_summary` (Paperless count), nginx location (no access log, no body spill), SPEC §838, canary tests | built, draft |
-| 1b #1059 | web card in the chat, follow-up turn by `secret_card_id`, en/it, JS tests | built, draft, stacked |
-| 1c #1060 | Settings chat on the temporary chat: closed toolset (`setup_status`, `request_connector_setup`), in-memory card rows, Settings → Connections entry | built, draft, stacked |
-| 2 #1061 | QuERI: `/secret` and `request_secret`, masked prompt read by the CLI itself, CLI route for CLI tokens only (personal connectors, memory-only rows, `CODE_CLI_SECRET`) | built, draft, stacked |
-| 3 #1062 | ERI Code, first slice: `project_secrets.py` in code-runner (names, sealed store, `.env*` target only when git ignores it, scrubber, `run_with_secret`), 43 tests | built, **not wired** into the engine, the card UI or the approval text |
+| 1a old PR 1058 | server: `SECRET_CARD` flag, tool `request_connector_setup`, card store and routes in brain-assist, mem0-api `…/connect` (verify, then save sealed), `probe_summary` (Paperless count), nginx location (no access log, no body spill), SPEC §838, canary tests | built, draft |
+| 1b old PR 1059 | web card in the chat, follow-up turn by `secret_card_id`, en/it, JS tests | built, draft, stacked |
+| 1c old PR 1060 | Settings chat on the temporary chat: closed toolset (`setup_status`, `request_connector_setup`), in-memory card rows, Settings → Connections entry | built, draft, stacked |
+| 2 old PR 1061 | QuERI: `/secret` and `request_secret`, masked prompt read by the CLI itself, CLI route for CLI tokens only (personal connectors, memory-only rows, `CODE_CLI_SECRET`) | built, draft, stacked |
+| 3 old PR 1062 | ERI Code, first slice: `project_secrets.py` in code-runner (names, sealed store, `.env*` target only when git ignores it, scrubber, `run_with_secret`), 43 tests | built, **not wired** into the engine, the card UI or the approval text |
 | 4 (this stack's last PR) | Level 2: `install.sh --discover`, `install/discover.py`, `discovery/1` validator, `setup_discovery`, cloud confirmation, images from the connector files, web «Load discovery file» | built, draft, stacked |
-| 3b #1064 | ERI Code wired: `request_project_secret` and `run_with_secret` in the gate, `secret_pending` card in the web Code page, brain-assist route, owner's phone approval of the command with the names, `docker exec -e NAME`, every tool result scrubbed through the runner | built, draft, stacked; the docker exec path was not run against a live sandbox |
+| 3b old PR 1064 | ERI Code wired: `request_project_secret` and `run_with_secret` in the gate, `secret_pending` card in the web Code page, brain-assist route, owner's phone approval of the command with the names, `docker exec -e NAME`, every tool result scrubbed through the runner | built, draft, stacked; the docker exec path was not run against a live sandbox |
 | 5 (last PR of the stack) | Level 3: typed proposals, `hostchanges.py` allow-list, `install.sh --apply-changes`, Settings chat cards with the exact diff | built, draft, stacked; 4 of the 12 kinds not offered yet |
 | later | Android/iOS cards (connector card and project-secret card), the remaining Level 3 kinds, a banner on every dashboard page | not started |
 

@@ -174,7 +174,7 @@ behaviour change must update its SPEC section "in the same pull request" and CI 
 service and its image, listed in `.github/images.json`; the Android, iOS and desktop apps share one
 Kotlin/Rust core with the contract they call ([`ARCHITECTURE.md`](ARCHITECTURE.md)).
 **Trade-off.** One release train for things that age at different speeds: the per-app release design
-is a design proposal because today every release rebuilds and republishes all six Android apps
+is a design proposal because today every release rebuilds and republishes every Android app
 under one version ([`design/2026-12-05-per-app-releases.md`](design/2026-12-05-per-app-releases.md)). The repository is
 large (more than 500 SPEC files), CI has to decide what a change touches, and a contributor who wants
 one component still clones everything.

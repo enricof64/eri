@@ -46,7 +46,7 @@ async def request_gc(p: Principal, delete_branches: List[str]) -> Dict[str, Any]
     res = await approvals.create_custom(
         p, {"channel": "code"}, None, "code", "gc", f"{len(ids)}", t("label_gc", n=len(ids)),
         {"session_id": ids[0], "action": "gc", "ids": ids},
-        t("approval_gc_title", assistant=assistant(), n=len(ids)),
+        t("approval_gc_title", assistant=assistant(p.user_id), n=len(ids)),
         t("approval_gc_body", branches=branches), "eri-code")
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")

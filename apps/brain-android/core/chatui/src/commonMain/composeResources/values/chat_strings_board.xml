@@ -32,6 +32,8 @@
     <string name="chat_board_expand">Show the cards</string>
     <string name="chat_board_collapse">Hide the cards</string>
     <string name="settings_board_title">Chat board</string>
+    <!-- eri-ok: ERI on the web (platform) -->
     <string name="settings_board_on">On: a message with several independent questions is split into cards. Change it in ERI on the web.</string>
+    <!-- eri-ok: ERI on the web (platform) -->
     <string name="settings_board_off">Off. Turn it on in ERI on the web to split a message with several questions into cards.</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="artifacts_sub">Everything ERI made for you, across chats.</string>
+    <string name="artifacts_sub">Everything %1$s made for you, across chats.</string>
     <string name="artifacts_empty">No artifacts yet. Ask for a page, a chart or a document and it will appear here.</string>
     <string name="artifacts_more">Load more</string>
     <string name="artifacts_search">Search artifacts</string>

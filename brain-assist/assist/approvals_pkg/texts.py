@@ -87,9 +87,10 @@ def summarize(result: Any, limit: int = 300) -> str:
     return out if len(out) <= limit else out[:limit - 1] + "…"
 
 
-def assistant_name() -> str:
-    from ..config import assistant_name as _name
-    return _name()
+def assistant_name(person: Optional[str] = None) -> str:
+    """The assistant's name in a request addressed to `person` (speaker voice)."""
+    from ..speaker import speaker_name
+    return speaker_name(person)
 
 
 def origin(ctx: Any) -> Dict[str, Any]:
@@ -199,4 +200,4 @@ def params_text(params: Any, limit: int = 6) -> str:
 def _requester(p: Principal, channel: Dict[str, Any]) -> Tuple[str, str]:
     ch = str((channel or {}).get("channel") or "app")[:20]
     who = p.display_name or p.user_id.capitalize()
-    return f"ERI per {who} ({ch})", ch
+    return f"{assistant_name(p.user_id)} per {who} ({ch})", ch

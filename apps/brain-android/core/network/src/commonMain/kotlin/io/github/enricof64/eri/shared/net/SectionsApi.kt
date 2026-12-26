@@ -313,6 +313,14 @@ class SectionsApi(
     suspend fun lockedAsk(question: String, categories: List<String>): LockedAskResult =
         send("/v1/app/locked-ask", Verb.POST, LockedAskBody(question, categories), LockedAskBody.serializer(), LockedAskResult.serializer())
 
+    /**
+     * Lock screen: a GENERAL question, no voice proof. The server answers with a fixed read-only tool set and a prompt
+     * with no persona, no owner name and no personal data (`/v1/app/locked-general`); an older server answers 404, which
+     * the caller treats as "unlock".
+     */
+    suspend fun lockedGeneral(question: String): LockedAskResult =
+        send("/v1/app/locked-general", Verb.POST, LockedGeneralBody(question), LockedGeneralBody.serializer(), LockedAskResult.serializer())
+
     // ── Voice test sessions (SPEC §850.7): while the test switch is on ───────────
     /** One recorded test file (`voce-YYYYMMDD-HHMMSS.wav` or `.log.txt`): raw bytes, the name in `X-File-Name`. */
     suspend fun voiceTestUpload(name: String, bytes: ByteArray): VoiceTestUploaded =
@@ -350,6 +358,45 @@ class SectionsApi(
     /** Deletes the profile on the server for good. */
     suspend fun deleteVoiceProfile(): JsonElement =
         decode(call { http.delete("$baseUrl/v1/app/voice-profile") { auth() } }, JsonElement.serializer())
+
+    // ── Voice profile document + wake-word spec (docs/dev/voice-profile.md) ──
+
+    /**
+     * The person's whole voice profile. With [since] (the version the device already has) the server answers
+     * 304 when nothing changed. 404 = nothing stored, with the counter in `X-Voice-Profile-Version`.
+     */
+    suspend fun voiceProfileDoc(since: Long? = null): VoiceProfileRead {
+        val resp = rawCall { http.get("$baseUrl/v1/me/voice-profile") { auth(); if (since != null && since > 0) parameter("since", since) } }
+        return when (resp.status.value) {
+            304 -> VoiceProfileRead.NotModified(since ?: 0)
+            404 -> VoiceProfileRead.None(resp.headers["X-Voice-Profile-Version"]?.toLongOrNull() ?: 0)
+            in 200..299 -> VoiceProfileRead.Doc(decode(resp, VoiceProfileDoc.serializer()))
+            else -> throw failure(resp)
+        }
+    }
+
+    /**
+     * Replaces (or, with null, removes) ONLY the wake-word half; the speaker half is not named in the body,
+     * so it is left alone. [ifMatchVersion] makes the write fail with 412 `voice_profile.version` when another
+     * device wrote first.
+     */
+    suspend fun putWakeWordHalf(wake: WakeWordWire?, ifMatchVersion: Long?): VoiceProfileDoc {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("wakeWord", if (wake == null) kotlinx.serialization.json.JsonNull else BrainJson.encodeToJsonElement(WakeWordWire.serializer(), wake))
+        }
+        return decode(call {
+            http.put("$baseUrl/v1/me/voice-profile") {
+                auth()
+                if (ifMatchVersion != null && ifMatchVersion > 0) header("If-Match", "\"v$ifMatchVersion\"")
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(JsonElement.serializer(), body))
+            }
+        }, VoiceProfileDoc.serializer())
+    }
+
+    /** The keyword spec for the caller's assistant name, or for the candidate [name] (preview). */
+    suspend fun wakeWordSpec(name: String? = null): WakeWordSpecWire =
+        getJson("/v1/me/wake-word", WakeWordSpecWire.serializer()) { if (name != null) parameter("name", name) }
 
     /** Eventi fra `from` e `to` (ISO), ricorrenze già espanse dal server. */
     suspend fun calendar(from: String, to: String): io.github.enricof64.eri.shared.model.CalendarRange =
@@ -647,6 +694,15 @@ class SectionsApi(
         }
     }
 
+    /** Like [call] but hands back any HTTP status (the caller reads 304 and 404 itself). */
+    private suspend fun rawCall(block: suspend () -> HttpResponse): HttpResponse = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "errore di rete", e)
+    }
+
     private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
         val resp = try {
             block()
@@ -678,6 +734,9 @@ class SectionsApi(
         }
     }
 }
+
+@kotlinx.serialization.Serializable
+data class LockedGeneralBody(val question: String)
 
 @kotlinx.serialization.Serializable
 data class LockedAskBody(val question: String, val categories: List<String>)

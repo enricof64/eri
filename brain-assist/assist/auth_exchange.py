@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -39,7 +40,7 @@ WINDOW_S = 60.0
 PER_IP = 10
 GLOBAL = 60
 TOKEN_DAYS = 365
-APPS = ("brain", "chat", "notes", "tasks", "cli")
+APPS = ("brain", "chat", "notes", "tasks", "finance", "mail", "cli")
 
 _by_ip: Dict[str, Deque[float]] = {}
 _all: Deque[float] = deque()
@@ -72,6 +73,8 @@ class ExchangeIn(BaseModel):
     provider: str
     id_token: Optional[str] = None
     nonce: Optional[str] = None
+    #: a TOTP or recovery code, only when the server's second-factor policy asks for one (403 auth.second_factor_required)
+    second_factor: Optional[str] = None
     device: DeviceIn = DeviceIn()
 
 
@@ -102,6 +105,47 @@ async def list_providers():
                         headers={"Cache-Control": "public, max-age=300"})
 
 
+# `amr` values (RFC 8176) that name a second factor or a phishing-resistant method; the same list as
+# brain_core.auth.second_factor.DEFAULT_TRUSTED_AMR (that package is not part of this image)
+DEFAULT_TRUSTED_AMR = frozenset({"mfa", "otp", "hwk", "fido", "pop", "sc"})
+
+
+def idp_second_factor(claims: Dict) -> str:
+    """`strong` when the VERIFIED id_token proves a second factor (amr / acr), else `unknown`. A missing claim is never a pass.
+    ERI_2FA_TRUSTED_AMR / ERI_2FA_TRUSTED_ACR (comma separated) override the defaults."""
+    amr_ok = {x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_AMR") or "").split(",") if x.strip()} or DEFAULT_TRUSTED_AMR
+    acr_ok = {x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_ACR") or "").split(",") if x.strip()}
+    amr = claims.get("amr")
+    amr = [amr] if isinstance(amr, str) else (amr if isinstance(amr, list) else [])
+    acr = str(claims.get("acr") or "")
+    return "strong" if (set(map(str, amr)) & amr_ok) or (acr and acr in acr_ok) else "unknown"
+
+
+async def _second_factor_gate(uid: str, claims: Dict, code: Optional[str], provider: str, tag: str) -> None:
+    """Ask eri-brain-api whether the person's sign-in satisfies the second-factor policy (default off: always yes).
+    A server without the route (older eri-brain-api) answers 404: no policy to apply."""
+    strong = idp_second_factor(claims) == "strong"
+    try:
+        d = await brain._req("POST", brain._m("/v1/internal/2fa/gate"), timeout=10,
+                             json={"user_id": uid, "idp_strong": strong, "code": (code or "").strip() or None})
+    except ApiError as e:
+        if e.status_code in (404, 405, 422) and e.code != "upstream.unreachable":
+            return
+        raise ApiError(503, "auth.unavailable", "the server cannot sign you in right now")
+    if isinstance(d, dict) and d.get("allowed") is False:
+        reason = str(d.get("reason") or "")
+        log.warning("auth.exchange second factor refused provider=%s sub=%s user=%s reason=%s", provider, tag, uid, reason)
+        if reason == "locked":
+            raise ApiError(429, "auth.second_factor_locked", "too many wrong codes: wait and retry")
+        if reason == "bad_code":
+            raise ApiError(403, "auth.second_factor_bad", "wrong code")
+        if d.get("enrolled"):
+            raise ApiError(403, "auth.second_factor_required", "send the code of your second factor as `second_factor`")
+        raise ApiError(403, "auth.second_factor_enrol", "enrol a second factor in the web settings first, then sign in again")
+    if isinstance(d, dict) and d.get("reason") not in (None, "not_required"):
+        log.info("auth.exchange second factor ok provider=%s sub=%s user=%s via=%s", provider, tag, uid, d.get("reason"))
+
+
 @router.post("/v1/auth/exchange")
 async def exchange(body: ExchangeIn, request: Request):
     ip = clientip.client_ip(request)
@@ -113,7 +157,7 @@ async def exchange(body: ExchangeIn, request: Request):
     kind = (body.device.kind or "app").strip().lower()
     app = (body.device.app or ("cli" if kind == "cli" else "brain")).strip().lower()
     if kind not in ("app", "cli") or app not in APPS or len(body.device.name or "") > 120:
-        raise ApiError(400, "auth.bad_request", "device: kind app|cli, app brain|chat|notes|tasks|cli")
+        raise ApiError(400, "auth.bad_request", "device: kind app|cli, app brain|chat|notes|tasks|finance|mail|cli")
     if p.type == "oidc" and not (body.id_token or "").strip():
         raise ApiError(400, "auth.bad_request", "id_token is required")
     claims = await auth_providers.verify(p, body.model_dump())
@@ -123,6 +167,7 @@ async def exchange(body: ExchangeIn, request: Request):
     except ApiError as e:
         log.warning("auth.exchange refused provider=%s sub=%s reason=%s", p.id, tag, e.code)
         raise
+    await _second_factor_gate(uid, claims, body.second_factor, p.id, tag)
     device = (body.device.name or "").strip() or ("terminal" if kind == "cli" else "phone")
     name = token_name(uid, kind, device)
     try:

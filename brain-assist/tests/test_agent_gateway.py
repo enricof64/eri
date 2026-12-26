@@ -224,3 +224,22 @@ def test_decide():
     assert gw.decide(p, ["create", "assign_others"], False) == "approve"
     assert gw.decide(p, ["create"], True) == "approve"
     assert gw.decide({**p, "create": "deny"}, ["create"], True) == "deny"
+
+
+def test_a_quarantined_ticket_is_a_stub_and_cannot_be_claimed_or_written(client, fake, world):
+    """eri-brain-api answers a quarantined external ticket with a stub (0043) and refuses every write:
+    the gateway passes the stub through and the agent can neither read nor work on the ticket."""
+    h = _token(fake, "sbmcp_agent")
+    msg = "quarantined external ticket, approve it in the dashboard"
+    stub = {"quarantined": True, "ref": "ACME-1", "message": msg}
+    fake.routes[f"GET {BASE}/tickets/ACME-1"] = lambda r: httpx.Response(200, json=stub)
+    refuse = lambda r: httpx.Response(403, json={"detail": msg}, headers={"X-Error-Code": "tickets.quarantined"})  # noqa: E731
+    fake.routes[f"PATCH {BASE}/tickets/{TID}"] = refuse
+    got = client.get("/v1/work/agent/tickets/ACME-1", headers=h)
+    assert got.status_code == 200 and got.json() == {"quarantined": True, "key": "ACME-1", "message": msg}
+    assert "title" not in got.json() and "body" not in got.json()
+    r = client.post("/v1/work/agent/tickets/ACME-1/claim", headers=h)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "tickets.quarantined"
+    r = client.post("/v1/work/agent/tickets/ACME-1/comments", headers=h, json={"body": "Visto."})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "tickets.quarantined"
+    assert [c for c in world["calls"] if c[0] in ("PATCH", "POST") and "/tickets/" in c[1]] == []

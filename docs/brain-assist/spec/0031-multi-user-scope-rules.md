@@ -71,7 +71,7 @@ there.
 
 With a person's own token there is **no Second-Brain-side perimeter**: HA enforces (a restricted HA
 user simply does not see/cannot call what is not theirs; a 401/403 is reported as such). The
-#119 partner perimeter (phone/device-tracker sensors hidden, `home_control` only on
+old PR 119 partner perimeter (phone/device-tracker sensors hidden, `home_control` only on
 `HOME_PARTNER_DOMAINS` in shared rooms, `camera_look` only for owners and the couple group's own
 principal) applies only when a non-owner profile runs on the global token — with rule 2 that is
 the couple's WhatsApp group when the primary user writes (unchanged from before). The safety

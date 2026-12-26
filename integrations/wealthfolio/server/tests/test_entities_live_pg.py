@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC 926.2: the schema and the store on a REAL Postgres. Skipped unless `ASSETS_TEST_PG_DSN` points at a throw-away database (never a real one):
 the schema applies twice (and after the assets', in either order), the register sum is enforced inside the write, a non-member reads nothing, a
-stake and its loans and flows round-trip, and the rollback restores the nine-category check. No CI job provides a database: NOT repeated in CI."""
+stake and its loans and flows round-trip, and the rollback restores the nine-category check. CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from datetime import date

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The policy shared with the `eri` CLI (ADR 0006, SPEC §93.7).
 
-`eri-pi/core/policy/rules.json` and `golden.jsonl` are read by the CLI's
+`apps/eri-cli/core/policy/rules.json` and `golden.jsonl` are read by the CLI's
 TypeScript port of this policy; here they must agree with policy.py, so a
 rule changed on one side and not on the other fails on both.
 """
@@ -12,7 +12,7 @@ import pytest
 
 from code_runner import policy as P
 
-ROOT = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy"
+ROOT = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy"
 
 
 def test_rules_json_is_policy_py():

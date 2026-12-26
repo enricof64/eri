@@ -17,6 +17,7 @@ import mailbox as _mailbox
 import os
 import re
 import secrets
+import contextlib
 import shutil
 import time
 from email.utils import format_datetime
@@ -30,7 +31,15 @@ from . import service as V
 
 log = logging.getLogger("brain-assist.mailclient.manage")
 PLAN_TTL_S = 300
-EXPORT_TTL_S = 24 * 3600
+def _ttl() -> int:
+    try:
+        return max(60, min(24 * 3600, int(os.getenv("MAIL_EXPORT_TTL_S") or 3600)))
+    except ValueError:
+        return 3600
+
+
+EXPORT_TTL_S = _ttl()          # a plaintext copy lives an hour at most, and is removed when it has been downloaded
+_TMP_TTL_S = 600
 _RUNS: Dict[tuple, "asyncio.Task[Any]"] = {}
 
 
@@ -48,7 +57,7 @@ def inline_worker() -> bool:
 def _store(box: V.Box) -> S.MailStore:
     if V.store_ready() is not None:
         raise ManageError(503, "mail.store_unavailable", "the mail store is not available")
-    if not box.supported or box.kind != "personal":
+    if not (box.supported or box.is_file) or box.kind != "personal":
         raise ManageError(409, "mail.unsupported", "a copy is kept only for your personal mailboxes connected in Settings")
     return V.store_for(box)
 
@@ -231,6 +240,40 @@ async def job_action(box: V.Box, jid: str, action: str, *, purge: bool = False, 
         raise ManageError(404 if e.code == "mail.job_not_found" else 409, e.code, str(e)) from None
 
 
+# Gmail API quota units per call (Google's quota page of 2026-12-22: messages.list 5, messages.get 20 as the roadmap read it,
+# messages.get with full/raw 60). Kept as constants here, in ONE place, so the estimate follows the page when it changes.
+UNITS_LIST_PAGE, UNITS_GET_METADATA, UNITS_GET_RAW, UNITS_PER_MIN_PER_USER = 5, 20, 60, 6000
+
+
+def units_spent(done: int, skipped: int, full: bool, page: int = backfill.PAGE) -> int:
+    """Estimated Gmail API units a backfill has used: one listing per page plus one read per message listed; a full copy
+    also reads the raw message of each stored one. An ESTIMATE from counters, not a measurement of Google's meter."""
+    listed = done + skipped
+    return (listed + page - 1) // page * UNITS_LIST_PAGE + listed * UNITS_GET_METADATA + (done * UNITS_GET_RAW if full else 0)
+
+
+async def archive_view(box: V.Box) -> Dict[str, Any]:
+    """Where the stored copy of a mailbox stands: counts and dates only (never a subject or an address), search coverage,
+    the last backfill's progress, the pace in Gmail quota units, and whether the search index is in step with the rows."""
+    st = await asyncio.to_thread(_store, box)
+    a = await asyncio.to_thread(st.archive_status)
+    cov = await asyncio.to_thread(V.coverage_of, st)
+    job = await asyncio.to_thread(jobs.latest, st)
+    out: Dict[str, Any] = {"mode": V.mode_of(box)[0], "archive": a, "coverage": cov, "job": None, "search": {"index": a["fts_rows"] is not None,
+                           "in_step": a["fts_missing"] == 0 if a["fts_missing"] is not None else None}}
+    if job:
+        full = job["mode"] == "full"
+        pct = int(100 * (job["done"] + job["skipped"]) / job["total_est"]) if job["total_est"] else None
+        u = units_spent(job["done"], job["skipped"], full) if box.provider == "gmail_api" else None
+        out["job"] = {"id": job["id"], "state": job["state"], "reason": job["reason"], "phase": job["phase"], "mode": job["mode"],
+                      "done": job["done"], "skipped": job["skipped"], "failed": job["failed"], "total_est": job["total_est"], "percent": pct,
+                      "rate_per_s": job["rate_per_s"], "eta_s": job["eta_s"], "throttle": job["throttle"], "updated_at": job["updated_at"],
+                      "units_spent_est": u, "units_per_min_at_rate": int(job["rate_per_s"] * 60 * (UNITS_GET_RAW if full else UNITS_GET_METADATA))
+                      if box.provider == "gmail_api" and job["rate_per_s"] else None,
+                      "units_per_min_limit": UNITS_PER_MIN_PER_USER if box.provider == "gmail_api" else None}
+    return out
+
+
 async def job_view(box: V.Box, jid: str) -> Dict[str, Any]:
     st = await asyncio.to_thread(_store, box)
     try:
@@ -252,16 +295,28 @@ def _mbox_from(raw: bytes, when: str) -> bytes:
 def _export_sync(st: S.MailStore, fmt: str) -> Dict[str, Any]:
     d = os.path.join(st.dir, "exports")
     os.makedirs(d, mode=0o700, exist_ok=True)
-    for f in os.listdir(d):                                          # a file is a download for 24 hours, then it is gone
-        p = os.path.join(d, f)
-        if time.time() - os.path.getmtime(p) > EXPORT_TTL_S:
-            os.remove(p)
+    sweep_exports(d)
+    need = sum(os.path.getsize(os.path.join(b, f)) for b, _ds, fs in os.walk(st.dir) for f in fs if os.path.isfile(os.path.join(b, f)))
+    if shutil.disk_usage(d).free - need < S._min_free_gb() * 1024 ** 3:
+        raise ManageError(507, "mail.export_no_space", "there is not enough free space on the server for this export")
     eid = "x" + secrets.token_hex(8)
     ext = "mbox" if fmt == "mbox" else "ndjson"
     path = os.path.join(d, f"{eid}.{ext}")
     tmp = path + ".tmp"
     n = 0
     mids = [r["mid"] for r in st.meta.execute("SELECT mid FROM message ORDER BY date, row")]
+    try:
+        _write_export(st, fmt, mids, tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)                                          # a crash must not leave a readable half copy
+        raise
+    st.audit("export." + fmt, len(mids))
+    return {"export_id": eid, "format": fmt, "messages": len(mids), "expires_in": EXPORT_TTL_S}
+
+
+def _write_export(st: S.MailStore, fmt: str, mids: List[str], tmp: str, path: str) -> int:
+    n = 0
     with open(tmp, "wb") as fh:
         for mid in mids:
             if fmt == "mbox":
@@ -280,8 +335,49 @@ def _export_sync(st: S.MailStore, fmt: str) -> Dict[str, Any]:
         os.fsync(fh.fileno())
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
-    st.audit("export." + fmt, n)                                     # counts, never content
-    return {"export_id": eid, "format": fmt, "messages": n, "expires_in": EXPORT_TTL_S}
+    return n
+
+
+def sweep_exports(d: str) -> int:
+    """Remove the expired exports and the left-over `.tmp` of a crash in one `exports` directory. Returns how many."""
+    n, now = 0, time.time()
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return 0
+    for f in names:
+        p = os.path.join(d, f)
+        ttl = _TMP_TTL_S if f.endswith(".tmp") else EXPORT_TTL_S
+        try:
+            if now - os.path.getmtime(p) > ttl:
+                os.remove(p)
+                n += 1
+        except OSError:
+            continue
+    return n
+
+
+def sweep_all_exports() -> int:
+    """Every mailbox's `exports` directory under the store root (run by the worker loop: an export nobody downloaded does not wait
+    for the next export of that mailbox)."""
+    root = S.store_dir()
+    n = 0
+    if not root or not os.path.isdir(root):
+        return 0
+    for base, dirs, _files in os.walk(root):
+        if base[len(root):].count(os.sep) > 3:
+            dirs[:] = []
+            continue
+        if "exports" in dirs:
+            n += sweep_exports(os.path.join(base, "exports"))
+            dirs.remove("exports")
+    return n
+
+
+def drop_export(path: str) -> None:
+    """After the download has been sent the plaintext copy is deleted: another copy is another export."""
+    with contextlib.suppress(OSError):
+        os.remove(path)
 
 
 async def export(box: V.Box, fmt: str) -> Dict[str, Any]:
@@ -301,8 +397,10 @@ def export_path(box: V.Box, eid: str) -> Optional[str]:
     d = os.path.join(st.dir, "exports")
     for ext in ("mbox", "ndjson"):
         p = os.path.join(d, f"{eid}.{ext}")
-        if os.path.isfile(p) and time.time() - os.path.getmtime(p) <= EXPORT_TTL_S:
-            return p
+        if os.path.isfile(p):
+            if time.time() - os.path.getmtime(p) <= EXPORT_TTL_S:
+                return p
+            drop_export(p)
     return None
 
 

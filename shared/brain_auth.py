@@ -288,6 +288,20 @@ def _claims() -> dict:
         return {}
 
 
+def caller_label() -> str:
+    """`mcp:<token name>` for the calling MCP client: what a memory written through this server records as its
+    source. It comes from the verified token, never from what the client says about itself (a client that passes
+    `source_ui="app"` must not be read as the person typing in the app)."""
+    import re as _re
+    try:
+        tok = get_access_token()
+        name = str(getattr(tok, "client_id", "") or "").strip().lower()
+    except Exception:
+        name = ""
+    clean = _re.sub(r"[^a-z0-9._-]+", "-", name).strip("-")[:40]
+    return f"mcp:{clean or 'unknown'}"
+
+
 def caller_person() -> str:
     """WHO the caller is, for the owner gates and the personal tools.
 

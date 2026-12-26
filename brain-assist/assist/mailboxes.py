@@ -48,6 +48,8 @@ _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 _HAS: Dict[str, Any] = {"at": 0.0, "users": set(), "gusers": set(), "task": None}
 GOOGLE_NAME_PREFIX = "gmail-"
 G_TTL_S = 30.0
+MICROSOFT_NAME_PREFIX = "outlook-"
+_M: Dict[str, Any] = {"at": 0.0, "users": {}}
 _G: Dict[str, Any] = {"at": 0.0, "users": {}}
 
 
@@ -111,6 +113,35 @@ async def _google_rows(user: str) -> List[Dict[str, Any]]:
         _HAS["gusers"] = {u for u, r in _G["users"].items() if r}
     users = _G["users"]
     return [r for r in users.get(user, []) if isinstance(r, dict) and r.get("id")]
+
+
+async def _microsoft_rows(user: str) -> List[Dict[str, Any]]:
+    """[{id, email, needs_reauth, can}] of `user`'s Microsoft mail accounts (no token: eri-brain-api keeps it). Empty while the
+    feature is off, and [] if eri-brain-api does not answer. Only the ERI Mail client asks for these (`for_user(microsoft=True)`)."""
+    from . import brain
+    from .errors import ApiError
+    if time.time() - float(_M["at"]) > G_TTL_S:
+        try:
+            d = await brain._req("GET", brain._m("/v1/internal/microsoft/mail/accounts"), timeout=10)
+        except ApiError as e:
+            log.warning("mail: microsoft mail registry unavailable (%s)", e.code)
+            _M.update(at=time.time(), users={})
+            return []
+        _M.update(at=time.time(), users={u: r for u, r in ((d or {}).get("users") or {}).items() if isinstance(r, list)})
+    return [r for r in _M["users"].get(user, []) if isinstance(r, dict) and r.get("id")]
+
+
+def microsoft_can(user: str, account_id: str) -> List[str]:
+    """What Microsoft's grant lets the mail client do on this account beyond reading (`["send"]`), from the registry the last
+    `for_user(microsoft=True)` loaded; [] when unknown (the safe answer)."""
+    for r in _M["users"].get(user, []):
+        if isinstance(r, dict) and str(r.get("id")) == account_id:
+            return [str(x) for x in (r.get("can") or [])]
+    return []
+
+
+def microsoft_name(account_id: str) -> str:
+    return MICROSOFT_NAME_PREFIX + hashlib.sha256(account_id.encode()).hexdigest()[:6]
 
 
 def google_name(account_id: str) -> str:
@@ -234,7 +265,22 @@ def merge_same_address(boxes: List[himalaya.Account]) -> List[himalaya.Account]:
     return out
 
 
-async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
+async def _host_refused(c: Dict[str, Any]) -> bool:
+    """The saved IMAP/SMTP host is re-checked every time the accounts are built (= when a mailbox connects), with the
+    policy of the «Test» button: a name that now resolves to a private/loopback/metadata address is dropped, so
+    nothing connects to it and no per-port answer can be read. See `mailclient/hostpolicy.py`."""
+    from .mailclient import hostpolicy
+    for host, port in ((c.get("imap_host"), c.get("imap_port") or 993), (c.get("smtp_host"), c.get("smtp_port") or 465)):
+        try:
+            p = int(port)
+        except (TypeError, ValueError):
+            p = 993
+        if host and await asyncio.to_thread(hostpolicy.refused, str(host), p):
+            return True
+    return False
+
+
+async def for_user(user: str, *, twins: bool = False, microsoft: bool = False) -> List[himalaya.Account]:
     """The mailboxes `user` may use: their connector ones, plus the legacy
     ones when they are the legacy owner. Default first. A mailbox that is linked twice (Google and IMAP, same
     address) is listed ONCE, as the Google one; `twins=True` is the view of the jobs that poll or send through
@@ -249,6 +295,8 @@ async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
         secret = credential_for(c)
         if not (c.get("address") and secret and c.get("imap_host") and c.get("smtp_host")):
             continue                         # incomplete or not usable: the settings page says why
+        if await _host_refused(c):
+            continue                         # a host that leads to the install's own network: never contacted (same as unreachable)
         var = f"SB_MAIL_PW_{i}"
         triples.append((iid, c, var))
         boxes.append(himalaya.Account(name=iid, email=str(c.get("address") or ""),
@@ -267,6 +315,13 @@ async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
         boxes.append(himalaya.Account(name=name, email=str(g.get("email") or ""), default=False,
                                       source="google", label=str(g.get("email") or "Gmail"), owner=user,
                                       ref=str(g["id"]), audience=g.get("audience")))
+    if microsoft:                            # only the ERI Mail client: every other caller assumes a himalaya or Google mailbox
+        for m in await _microsoft_rows(user):
+            name = microsoft_name(str(m["id"]))
+            if name not in {b.name.lower() for b in boxes}:
+                boxes.append(himalaya.Account(name=name, email=str(m.get("email") or ""), default=False, source="microsoft",
+                                              label=str(m.get("email") or "Outlook"), owner=user, ref=str(m["id"]),
+                                              audience=m.get("audience")))
     if user == legacy_owner() and himalaya.configured():
         taken = {b.name.lower() for b in boxes}
         for a in himalaya.accounts():

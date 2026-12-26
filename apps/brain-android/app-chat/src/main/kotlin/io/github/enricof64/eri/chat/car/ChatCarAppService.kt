@@ -17,6 +17,7 @@ import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
 import io.github.enricof64.eri.chat.BuildConfig
 import io.github.enricof64.eri.chat.chatContainer
 import io.github.enricof64.eri.chat.ui.CarSetup
+import io.github.enricof64.eri.shared.assist.car.CarCall
 import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.assist.car.YesNo
 import io.github.enricof64.eri.shared.model.ApprovalCard
@@ -94,9 +95,11 @@ class ChatCarSession : Session() {
     private fun showApproval(call: ChatCarCall, confirmer: CarVoiceConfirmer, card: ApprovalCard) {
         if (card.status != "pending" || approvalScreen?.card?.id == card.id) return
         val nonce = card.nonce
-        if (!card.canApprove || nonce == null) {
-            // this token cannot approve (or the card has no nonce): the phone decides
-            CarToast.makeText(carContext, "Approvazione da dare sul telefono", CarToast.LENGTH_LONG).show()
+        if (nonce == null || !CarCall.spokenApprovalAllowed(card.kind, card.canApprove, nonce)) {
+            // SPEC §170.3: not a kind a voice may approve (or no nonce): the phone decides, the car never listens for a yes
+            val text = "Approvazione da dare sul telefono"
+            CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
+            lifecycleScope.launch { confirmer.say(text) }
             return
         }
         endApproval()

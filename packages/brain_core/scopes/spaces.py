@@ -826,7 +826,28 @@ LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo", "chat_folder",
                                "note_folder",
                                # SPEC 922.2/922.6: a Finance asset («Beni») linked to the project; the ref is the asset id, resolved at read
                                # time through the caller's own identity (a member without access to the asset sees only that a link exists)
-                               "finance_asset")
+                               "finance_asset",
+                               # SPEC 1001: where the project's files, notes and wiki live in ERI Files
+                               # (ref `<files-space>` or `<files-space>:<item_uid>`; see `parse_storage_ref`)
+                               "files_ref", "notes_ref", "wiki_ref")
+#: The storage-ref kinds (SPEC 1001.3), gated by the route layer (`PROJECT_STORAGE_REFS`).
+STORAGE_REF_KINDS: Tuple[str, ...] = ("files_ref", "notes_ref", "wiki_ref")
+#: At most one link of the kind per project (the project's notes live in ONE folder).
+STORAGE_REF_SINGLE: Tuple[str, ...] = ("notes_ref",)
+_STORAGE_SPACE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_STORAGE_UID_RE = re.compile(r"^[0-9a-f]{8,64}$")
+
+
+def parse_storage_ref(ref: str) -> Tuple[str, Optional[str]]:
+    """`<files-space>` or `<files-space>:<item_uid>` -> (space, uid or None). The uid is the Files item uid in
+    lowercase hex, NOT a path, so the link survives renames and moves (SPEC 1001.3). Shape only: whether the
+    space or folder exists and who may see it is resolved at read time through the person's own Files session."""
+    space, sep, uid = str(ref or "").strip().partition(":")
+    if not _STORAGE_SPACE_RE.match(space) or (sep and not _STORAGE_UID_RE.match(uid)):
+        raise SpaceError("ref: <files-space> or <files-space>:<item uid in hex>", "project.bad_link")
+    return space, (uid or None)
+
+
 #: Link kinds that make a project a CODE project (a code base is linked).
 CODE_LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo")
 
@@ -850,6 +871,10 @@ def project_capabilities(links: Optional[Iterable[Mapping[str, Any]]],
     code = bool(kinds & set(CODE_LINK_KINDS)) or "code" in fs
     tickets = code or "tracker" in kinds
     out = {"code": code, "architecture": code, "maps": code, "tickets": tickets, "board": tickets}
+    # SPEC 1001: present ONLY when a storage ref is linked, so a project without one is byte-identical to before
+    for kind in STORAGE_REF_KINDS:
+        if kind in kinds:
+            out[kind.replace("_ref", "_space")] = True
     if fs:
         from .project_templates import face_capabilities
         out.update(face_capabilities(fs))
@@ -886,6 +911,8 @@ def validate_link(kind: str, ref: str, role: Optional[str] = None,
         raise SpaceError("mirror_of needs role 'mirror'", "project.bad_link")
     if k in FOLDER_KINDS:
         r = folder_ref(k, r)
+    if k in STORAGE_REF_KINDS:
+        parse_storage_ref(r)
     return k, r, rl, mo
 
 

@@ -283,6 +283,10 @@ class PushRegistrar(
         }.onFailure { log.log('i', "ack failed: ${it.message}") }
     }
 
+    /** This instance registered Web Push keys with the server: its messages must arrive decrypted. */
+    fun hasKeys(instance: String): Boolean =
+        store.getString("p256dh.$instance") != null && store.getString("auth.$instance") != null
+
     fun profileName(instance: String): String? = profileList().firstOrNull { it.id == instance }?.name
 
     companion object {

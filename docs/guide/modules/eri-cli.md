@@ -3,18 +3,18 @@
 `eri` brings ERI Code to your terminal. It is [Pi](https://github.com/earendil-works/pi) (MIT) with
 the ERI layer on top: QuERI, ERI's models, the approval policy of ERI Code, and the activity line.
 QuERI is the duck in its header. The same engine and rules as ERI Code in the app. Pi stays an unmodified dependency and
-is credited by `eri about` (`eri --help` itself speaks only of `eri`, by design: SPEC §481). Full README: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md).
+is credited by `eri about` (`eri --help` itself speaks only of `eri`, by design: SPEC §481). Full README: [`apps/eri-cli/cli/README.md`](../../../apps/eri-cli/cli/README.md).
 
 ## What you need
 
-- Node.js 22.19 or newer (`engines` in `eri-pi/cli/package.json`). It also runs on Termux.
+- Node.js 22.19 or newer (`engines` in `apps/eri-cli/cli/package.json`). It also runs on Termux.
 - A model, from any of three sources (see «Where the model comes from»): an ERI server and a way to sign in (a
   provider button, see [OIDC](oidc.md), a pairing code, or a token from the dashboard "Link the app"), or a model
   on your own computer, or your own API key. The server is optional.
 
 ## Install
 
-The package is `@enricof64/eri`, version 0.5.0 (`eri-pi/cli/package.json`). The README installs it from a
+The package is `@enricof64/eri`, version 0.5.0 (`apps/eri-cli/cli/package.json`). The README installs it from a
 tarball served by your ERI server, or from a file you have downloaded:
 
     npm install -g https://<your-server>/app/eri/enricof64-eri-0.5.0.tgz

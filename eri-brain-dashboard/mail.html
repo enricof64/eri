@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-page="mail">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0D0F">
+<title>ERI Mail</title>
+<!-- ERI Mail, the new web client: a page of its own (unified inbox, reading, search, settings). It reads the same
+     `/assist/v1/mail/…` contract as the Posta section of the dashboard (same origin, same session); the classic page stays
+     reachable under #/legacy. Plain ES modules, no build step (docs/dev/dashboard.md). -->
+<link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/posta.css">
+<link rel="stylesheet" href="css/mail-app.css">
+</head>
+<body class="ma-body">
+<div id="ma-root"></div>
+<script src="config.js"></script>
+<script type="module" src="js/mail-app/boot.js"></script>
+</body>
+</html>

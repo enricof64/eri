@@ -557,9 +557,9 @@ def match_recipient(profile: Dict[str, Any], headers: Dict[str, str]) -> bool:
     """Does the mail say it was delivered to this profile's address? Only the TOPMOST `Delivered-To` / `X-Original-To`, stamped by
     OUR MX: a `To:` written by the sender is never used to pick a profile."""
     want = profile.get("address") or ""
-    for h in ("x-original-to", "delivered-to"):
-        v = (headers.get(h) or "").strip().lower()
-        first = re.findall(r"[a-z0-9._%+'-]+@[a-z0-9.-]+", v)
-        if first and first[0] == want:
-            return True
+    # `Delivered-To` is the one our MX stamps; `X-Original-To` is only a fallback when it is absent (a sender can write it): never both
+    for h in ("delivered-to", "x-original-to"):
+        first = re.findall(r"[a-z0-9._%+'-]+@[a-z0-9.-]+", (headers.get(h) or "").strip().lower())
+        if first:
+            return first[0] == want
     return False

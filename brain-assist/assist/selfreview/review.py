@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 from . import collect, evalcases, store
 from .. import job_models
 from ..lang import localize
+from ..speaker import speaker_name
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.selfreview")
@@ -290,14 +291,16 @@ def _evidence_line(x: Dict[str, Any]) -> str:
     return f"- Limite del {day}: {x['text']} — {x.get('link')}"
 
 
-def proposal_body(p: Dict[str, Any], week: str) -> str:
-    lines = [f"Proposta della revisione settimanale di ERI ({week}). Problema ricorrente, non un caso isolato: "
+def proposal_body(p: Dict[str, Any], week: str, person: Optional[str] = None) -> str:
+    from ..speaker import speaker_name
+    name = speaker_name(person)
+    lines = [f"Proposta della revisione settimanale di {name} ({week}). Problema ricorrente, non un caso isolato: "
              f"{p['count']} occorrenze in {p['sources']} conversazioni o casi di eval.", "",
              "## Problema", p["problem"], "", "## Ipotesi di correzione generale", p["hypothesis"]]
     if p["kind"] == "skill":
         lines += ["", "Correzione di metodo, non di codice: aggiornare la procedura"
                   + (f" «{p['procedure']}»" if p.get("procedure") else "")
-                  + " in Studio → Skill (procedure imparate da ERI)."]
+                  + f" in Studio → Skill (procedure imparate da {name})."]
     lines += ["", "## Verifica"]
     if p["verify"]:
         lines += ["Comando:", "```"] + p["verify"] + ["```",
@@ -347,7 +350,7 @@ async def _ticket(person: str, p: Dict[str, Any], week: str) -> Dict[str, Any]:
             if e.status_code != 404:
                 log.warning("self-review %s: ticket %s not updated (%s)", person, old["ticket_id"], e.code)
                 return {"skipped": e.code}
-    body = {"title": f"Miglioramento proposto: {p['title']}"[:160], "body": proposal_body(p, week),
+    body = {"title": f"Miglioramento proposto: {p['title']}"[:160], "body": proposal_body(p, week, person),
             "type": "task" if p["kind"] == "skill" else "feature",
             "priority": "high" if p["severity"] == "high" and p["count"] >= 2 * min_evidence() else "medium",
             "labels": [LABEL, p["family"]] + (["procedura"] if p["kind"] == "skill" else [])}
@@ -450,7 +453,7 @@ async def run(person: str, *, mode: str, trigger: str = "schedule",
 async def _notify(person: str, line: str, props: List[Dict[str, Any]]) -> bool:
     from .. import notify
     link, app = _deep_link(props)
-    payload = {"title": "Revisione settimanale di ERI", "body": line, "type": "self_review",
+    payload = {"title": f"Revisione settimanale di {speaker_name(person)}", "body": line, "type": "self_review",
                **({"deep_link": link} if link else {})}
     try:
         res = await notify.notify(person, payload, "push", category="job", source="self_review", app=app)

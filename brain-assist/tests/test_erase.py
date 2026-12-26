@@ -141,3 +141,39 @@ def test_without_the_fts_rebuild_the_words_would_survive(data, monkeypatch):
     monkeypatch.setattr(erase, "_rebuild_fts", lambda c: None)
     erase.erase(["bob"], dry_run=False)
     assert b"xyzzy" in (data / "history.sqlite").read_bytes()
+
+
+def _voice_store(path):
+    c = sqlite3.connect(path)
+    c.executescript("""
+    CREATE TABLE voice_profile (user_id TEXT PRIMARY KEY, enc TEXT NOT NULL, model_id TEXT NOT NULL, centroids INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+    CREATE TABLE wake_enrolment (user_id TEXT PRIMARY KEY, enc TEXT NOT NULL, samples INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+    CREATE TABLE voice_meta (user_id TEXT PRIMARY KEY, version INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+    INSERT INTO voice_profile VALUES ('bob','x','m1',3,1),('carol','y','m1',3,1);
+    INSERT INTO wake_enrolment VALUES ('bob','x',5,1);
+    INSERT INTO voice_meta VALUES ('bob',4,1),('carol',2,1);
+    """)
+    c.commit()
+    c.close()
+
+
+def test_erase_keeps_the_voice_counter_moving_forward(data):
+    """Another device polls the counter: back to 0 would look like «never written», forward means «deleted»."""
+    v = str(data / "voice-profile.sqlite")
+    _voice_store(v)
+    erase.erase(["bob"], dry_run=False)
+    assert _count(v, "SELECT count(*) FROM voice_profile WHERE user_id='bob'") == 0
+    assert _count(v, "SELECT count(*) FROM wake_enrolment WHERE user_id='bob'") == 0
+    assert _count(v, "SELECT version FROM voice_meta WHERE user_id='bob'") == 5
+    assert _count(v, "SELECT version FROM voice_meta WHERE user_id='carol'") == 2       # someone else's: untouched
+    assert _count(v, "SELECT count(*) FROM voice_profile WHERE user_id='carol'") == 1
+    erase.erase(["bob"], dry_run=False)                                                  # idempotent: no second bump
+    assert _count(v, "SELECT version FROM voice_meta WHERE user_id='bob'") == 5
+
+
+def test_dry_run_does_not_report_the_counter_row(data):
+    v = str(data / "voice-profile.sqlite")
+    _voice_store(v)
+    out = erase.erase(["bob"], dry_run=True)
+    assert "voice_meta" not in out["stores"].get("voice-profile.sqlite", {})
+    assert _count(v, "SELECT version FROM voice_meta WHERE user_id='bob'") == 4

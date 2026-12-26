@@ -48,7 +48,7 @@ def svc(world, fake):
 
     def write(r):
         b = json.loads(r.content)
-        seen.append({"path": r.url.path, "user": r.headers.get("x-brain-user"), "body": b})
+        seen.append({"path": r.url.path, "user": r.headers.get("x-brain-user"), "body": b, "proof": r.headers.get("x-finance-card-proof")})
         return httpx.Response(200, json={"ok": True, "message": "The two movements are linked."})
     fake.routes[f"POST {NATIVE}/prepare"] = prepare
     fake.routes[f"POST {NATIVE}/write"] = write
@@ -85,7 +85,8 @@ def test_validation_and_a_plan_that_is_off_ask_nothing(svc):
     assert "Not done" in run("finance_transfer_write", {"op": "transfer_link", "args": PAIR}) and not cards
 
 
-def test_a_card_freezes_the_arguments_and_the_revision_and_executes_only_on_approval(svc):
+def test_a_card_freezes_the_arguments_and_the_revision_and_executes_only_on_approval(svc, monkeypatch):
+    monkeypatch.setenv("FINANCE_CARD_SECRET", "test-card-secret")
     seen, _ = svc
     out = run("finance_transfer_write", {"op": "transfer_link", "args": PAIR})
     assert "needs the person's approval" in out and "NOTHING has been done" in out and "50.00" not in out
@@ -99,6 +100,11 @@ def test_a_card_freezes_the_arguments_and_the_revision_and_executes_only_on_appr
     assert ok and "linked" in text
     last = seen[-1]
     assert last["path"] == "/app/view/v1/native/plan/write" and last["body"] == {"operation": "transfer_link", "args": pl["args"], "via": "card"}
+    # the approved card carries its proof (HMAC over person, operation and frozen args; recipe of the service's plan/cardproof.py)
+    import hashlib, hmac
+    ts, _, mac = last["proof"].partition(".")
+    msg = f"v1\nalice\ntransfer_link\n{ts}\n" + json.dumps(pl["args"], sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    assert hmac.compare_digest(mac, hmac.new(b"test-card-secret", msg.encode(), hashlib.sha256).hexdigest())
 
 
 def test_a_card_of_another_owner_is_refused(svc):
@@ -122,3 +128,13 @@ def test_the_screens_read_the_plan_paths_and_nothing_else():
     for p in ("transfers", "envelopes", "daily-spend", "waterfall", "daily-spend/day", "affordability", "rules", "subscriptions", "native/plan/setting"):
         assert finance_view.PATH_RX.match(p), p
     assert not finance_view.PATH_RX.match("native/plan/write")
+
+
+def test_screens_may_edit_the_cashflow_layer_but_the_card_and_agent_lists_do_not_grow(svc, client):
+    seen, _ = svc
+    assert set(finance_writes.CASHFLOW_OPS).isdisjoint(set(finance_writes.PLAN_OPS))
+    r = client.post("/v1/finance/view/plan/prepare", headers=A, json={"operation": "role_set", "args": {"account": "a1", "roles": ["spending"]}})
+    assert r.status_code == 200 and seen[-1]["body"]["operation"] == "role_set" and seen[-1]["body"]["via"] == "screen"
+    r = client.post("/v1/finance/view/plan/write", headers=A, json={"operation": "occurrence_set", "args": {"sid": "x" * 12, "due": "2027-01-31", "action": "skip", "rev": "r1"}})
+    assert r.status_code == 200 and seen[-1]["body"]["via"] == "screen"
+    assert client.post("/v1/finance/view/plan/write", headers=A, json={"operation": "role_wipe", "args": {}}).status_code == 422

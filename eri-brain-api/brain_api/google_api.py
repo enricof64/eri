@@ -37,12 +37,18 @@ CAL_FULL = "https://www.googleapis.com/auth/calendar"
 # Gmail (SPEC §824). One consent screen asks for every Gmail capability the owner approved (2026-12-02), so the
 # OAuth step is done ONCE; each write capability stays OFF in the server until it is released (GMAIL_WRITE_FEATURES,
 # default empty: no code path uses a write scope today) and the Gmail client keeps only read methods. Never the
-# full-mailbox scope (`https://mail.google.com/`: it adds permanent delete + IMAP; trash is recoverable 30 days).
+# full-mailbox scope (`https://mail.google.com/`: it adds permanent delete + IMAP; trash is recoverable 30 days) EXCEPT
+# through the one separate, opt-in feature `gmail_imap` below (2026-12-23 decision: read Gmail over IMAP + OAuth instead
+# of a long-lived app password). That feature is never part of the consent screen above, never re-asked by a plain
+# reconnect, and behind its own operator flag (GMAIL_IMAP_FEATURES, default empty).
 GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
 GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"        # labels, archive, read/unread, trash/untrash
 GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"      # drafts
 GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"            # send (always behind the confirmation card)
 GMAIL_SETTINGS = "https://www.googleapis.com/auth/gmail.settings.basic"   # filters, labels settings
+# Full mailbox: the ONLY scope Google accepts for IMAP/XOAUTH2. Restricted, and as broad as an app password (read, send,
+# permanently delete). It is requested only by `gmail_imap`, alone, on an account that already reads mail.
+GMAIL_FULL = "https://mail.google.com/"
 # Google Drive (SPEC §862): read only, the RESTRICTED scope `drive.readonly` (every file the person can read).
 # Never `drive` (full) and never `drive.file`: see docs/connectors/google-drive.md.
 DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
@@ -59,6 +65,8 @@ FEATURES: Dict[str, Tuple[str, ...]] = {
     "gmail_compose": (GMAIL_COMPOSE,),
     "gmail_send": (GMAIL_SEND,),
     "gmail_settings": (GMAIL_SETTINGS,),
+    # «Read my Gmail over IMAP» (ERI Mail, read only on ERI's side): the FULL-mailbox scope, nothing else. Opt-in, separate.
+    "gmail_imap": (GMAIL_FULL,),
     # «Read my Google Drive» (read only): files.list/get/export and changes, through the person's own grant.
     "drive_readonly": (DRIVE_READ,),
 }
@@ -74,6 +82,14 @@ def write_enabled(feature: str) -> bool:
         return False
     on = {x.strip() for x in os.getenv("GMAIL_WRITE_FEATURES", "").split(",") if x.strip()}
     return feature in on
+
+
+def imap_enabled() -> bool:
+    """True only when the operator released `gmail_imap` (env GMAIL_IMAP_FEATURES, comma list; default empty)."""
+    on = {x.strip() for x in os.getenv("GMAIL_IMAP_FEATURES", "").split(",") if x.strip()}
+    return "gmail_imap" in on
+
+
 STATE_PREFIX = "gg1."
 
 
@@ -134,19 +150,52 @@ def http_client() -> httpx.AsyncClient:
 
 # ── install configuration ────────────────────────────────────────────────────
 
-def client_id() -> str:
-    return os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+# Two Google OAuth clients may exist. The default one (calendar, Drive and, until the mail client is set, Gmail) and the
+# ERI Mail client (`profile="mail"`): `GOOGLE_MAIL_OAUTH_CLIENT_ID`, `GOOGLE_MAIL_OAUTH_CLIENT_SECRET` or
+# `GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE`. It is dedicated to Gmail (every `gmail_*` feature) so that its consent screen, its
+# 100-user cap and its verification state are independent of the calendar's. A refresh token belongs to ONE client: the mail
+# grant's token is kept apart (`refresh_token_mail`, see google_mail.mail_refresh). With the mail variables unset every
+# function below behaves exactly as before.
+MAIL_PROFILE = "mail"
+MAIL_FEATURE_SET = frozenset(GMAIL_MAIL_FEATURES) | {"gmail_imap"}
 
 
-def client_secret() -> str:
-    path = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET_FILE", "").strip()
+def _env_prefix(profile: str) -> str:
+    return "GOOGLE_MAIL_OAUTH_CLIENT" if profile == MAIL_PROFILE else "GOOGLE_OAUTH_CLIENT"
+
+
+def client_id(profile: str = "") -> str:
+    return os.getenv(_env_prefix(profile) + "_ID", "").strip()
+
+
+def client_secret(profile: str = "") -> str:
+    pre = _env_prefix(profile)
+    path = os.getenv(pre + "_SECRET_FILE", "").strip()
     if path:
         try:
             with open(path, encoding="utf-8") as f:
                 return f.read().strip()
         except OSError:
             return ""
-    return os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+    return os.getenv(pre + "_SECRET", "").strip()
+
+
+def mail_client_configured() -> bool:
+    """The dedicated ERI Mail client is set (id and secret). Unset = everything runs on the default client."""
+    return bool(client_id(MAIL_PROFILE) and client_secret(MAIL_PROFILE))
+
+
+def profile_for(features: List[str]) -> str:
+    """Which client a consent for these features goes through: `mail` for Gmail-only features when the mail client is
+    configured, else the default (''). A mix of Gmail and other features is refused (`google.mixed_clients`, 422): one
+    consent screen belongs to one client."""
+    if not mail_client_configured():
+        return ""
+    fs = [f for f in features if f]
+    mail = [f for f in fs if f in MAIL_FEATURE_SET]
+    if mail and len(mail) != len(fs):
+        raise GoogleError("google.mixed_clients", "ask for mail access on its own, apart from calendar or Drive access", 422)
+    return MAIL_PROFILE if mail else ""
 
 
 def redirect_uri() -> str:
@@ -174,11 +223,15 @@ def setup_state() -> Dict[str, Any]:
     return {"client_id_set": bool(client_id()), "client_secret_set": bool(client_secret()),
             "redirect_uri": ru, "problem": problem,
             "available": bool(client_id() and client_secret() and ru),
-            "scopes": sorted({s for v in FEATURES.values() for s in v} | set(BASE_SCOPES))}
+            # the dedicated ERI Mail client: only whether it is set (no value), and the same redirect URI to register on it
+            "mail_client_id_set": bool(client_id(MAIL_PROFILE)), "mail_client_secret_set": bool(client_secret(MAIL_PROFILE)),
+            "mail_client_available": bool(mail_client_configured() and ru),
+            "scopes": sorted({s for f, v in FEATURES.items() for s in v if f != "gmail_imap" or imap_enabled()} | set(BASE_SCOPES))}
 
 
-def available() -> bool:
-    return setup_state()["available"]
+def available(profile: str = "") -> bool:
+    st = setup_state()
+    return st["mail_client_available"] if profile == MAIL_PROFILE else st["available"]
 
 
 def scopes_for(features: List[str]) -> List[str]:
@@ -209,7 +262,7 @@ def new_flow() -> Tuple[str, str, str]:
 
 
 def authorize_url(state: str, challenge: str, features: List[str], login_hint: str = "") -> str:
-    q = {"client_id": client_id(), "redirect_uri": redirect_uri(), "response_type": "code",
+    q = {"client_id": client_id(profile_for(features)), "redirect_uri": redirect_uri(), "response_type": "code",
          "scope": " ".join(scopes_for(features)), "state": state, "code_challenge": challenge,
          "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
          "include_granted_scopes": "true"}
@@ -229,20 +282,20 @@ def _id_claims(id_token: str) -> Dict[str, Any]:
         return {}
 
 
-async def exchange_code(code: str, verifier: str) -> Dict[str, Any]:
-    """{refresh_token?, access_token, scope, sub, email} or GoogleError."""
+async def exchange_code(code: str, verifier: str, profile: str = "") -> Dict[str, Any]:
+    """{refresh_token?, access_token, scope, sub, email} or GoogleError. `profile` names the client the flow started on."""
     async with http_client() as cl:
         try:
             r = await cl.post(TOKEN_URL, data={
                 "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
-                "client_id": client_id(), "client_secret": client_secret(), "redirect_uri": redirect_uri()})
+                "client_id": client_id(profile), "client_secret": client_secret(profile), "redirect_uri": redirect_uri()})
         except httpx.HTTPError as e:
             raise GoogleError("google.unreachable", f"Google could not be reached ({type(e).__name__})")
     if r.status_code != 200:
         raise GoogleError("google.oauth", "Google refused the sign-in", 409)
     d = r.json()
     claims = _id_claims(str(d.get("id_token") or ""))
-    if claims.get("iss") not in ISSUERS or claims.get("aud") != client_id() or not claims.get("sub"):
+    if claims.get("iss") not in ISSUERS or claims.get("aud") != client_id(profile) or not claims.get("sub"):
         # not the token for OUR client, or no identity: do not trust it, and do not keep the grant
         await revoke(str(d.get("refresh_token") or d.get("access_token") or ""))
         raise GoogleError("google.bad_identity", "Google did not identify the account", 502)
@@ -274,21 +327,29 @@ def forget_access(account_id: str) -> None:
         _ACCESS.pop(k, None)
 
 
-def access_expiry(account_id: str, scope: str = "") -> float:
-    return _ACCESS.get(account_id + ("|" + scope if scope else ""), ("", time.time() + 600))[1]
+def _akey(account_id: str, scope: str, profile: str) -> str:
+    """The cache key: the mail client's tokens never share a slot with the default client's (`forget_access` drops both)."""
+    return account_id + ("|" + profile if profile else "") + ("|" + scope if scope else "")
 
 
-async def access_token(account_id: str, refresh_token: str, scope: str = "") -> str:
+def access_expiry(account_id: str, scope: str = "", profile: str = "") -> float:
+    return _ACCESS.get(_akey(account_id, scope, profile), ("", time.time() + 600))[1]
+
+
+async def access_token(account_id: str, refresh_token: str, scope: str = "", *, strict: bool = False, profile: str = "") -> str:
     """An access token (memory only). With `scope` the refresh asks for THAT subset of the grant (RFC 6749 §6),
     cached under its own key: the Gmail reader gets a token that, where Google honours it, holds only
     `gmail.readonly`, never the calendar write scope. If Google refuses the subset (`invalid_scope`) the
-    normal token is used instead (not verified against a real Google whether it honours the subset)."""
-    key = account_id + ("|" + scope if scope else "")
+    normal token is used instead (not verified against a real Google whether it honours the subset).
+    `strict` never falls back: the full-mailbox token (`gmail_imap`) is either exactly that scope or an error, and a
+    caller that wants a NARROW token passes `strict` too when the account's grant holds the full scope, because an
+    unscoped token would then carry it."""
+    key = _akey(account_id, scope, profile)
     cached = _ACCESS.get(key)
     if cached and cached[1] > time.time() + 60:
         return cached[0]
     form = {"grant_type": "refresh_token", "refresh_token": refresh_token,
-            "client_id": client_id(), "client_secret": client_secret()}
+            "client_id": client_id(profile), "client_secret": client_secret(profile)}
     if scope:
         form["scope"] = scope
     async with http_client() as cl:
@@ -308,7 +369,9 @@ async def access_token(account_id: str, refresh_token: str, scope: str = "") -> 
     except ValueError:
         err = ""
     if scope and r.status_code == 400 and err == "invalid_scope":
-        return await access_token(account_id, refresh_token)
+        if strict:
+            raise GoogleError("google.scope_missing", "Google did not honour the requested scope", 403)
+        return await access_token(account_id, refresh_token, profile=profile)
     if r.status_code in (400, 401) and err in ("invalid_grant", "invalid_client", "unauthorized_client"):
         forget_access(account_id)
         raise NeedsReauth("invalid_grant" if err == "invalid_grant" else err)

@@ -84,7 +84,8 @@ def main() -> int:
 
     # rehearsed before 0011 (SPEC §74): deletes as before 0011, the trash has its own check
     c = hx.build_client(space_store, ticket_store, registry, sync_store=sync_store,
-                        trash=False)
+                        trash=False,
+                        env={"SPACES_ENABLED": "1", "TICKETS_SYNC_EXTERNAL": "accept"})  # rehearsed before 0043
     w = hx.setup_world(c)
     H, SVC, ws, pid = hx.H, hx.SVC, w["ws"], w["Acme Care"]
     links = f"/v1/spaces/{ws}/projects/{pid}/links"

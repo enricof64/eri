@@ -837,7 +837,7 @@ def _research_flow(client, fake, monkeypatch, spy, ephemeral_flag):
     async def resolve(ctx, request, hist, memory_ok=False, pending=False):
         return research_brief.Brief(brief=request, entities=[]) if hasattr(research_brief, "Brief") else None
 
-    async def fake_run(topic, model, out=None, *, entities=(), progress=None, tid="", limits=None):
+    async def fake_run(topic, model, out=None, *, entities=(), progress=None, tid="", limits=None, person=None):
         if progress is not None:
             await progress({"phase": "plan"})
         return f"REPORT about {topic}\n[1] https://example.test/a", 3

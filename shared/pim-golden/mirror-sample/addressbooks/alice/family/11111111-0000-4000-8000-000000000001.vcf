@@ -1,0 +1,18 @@
+BEGIN:VCARD
+VERSION:4.0
+PRODID:-//Example Phone//EN
+N:Rossi;Anna;;;
+FN:Anna Rossi
+ORG:Example Studio;Design
+TITLE:Designer
+item1.TEL;TYPE=cell,voice;PREF=1:+39 345 000 0001
+item1.X-ABLABEL:mobile
+TEL;TYPE=home:0345 000 0002
+item2.EMAIL;TYPE=home:Anna.Rossi@Example.Test
+EMAIL:anna@example.test
+ADR;TYPE=home:;;1 Example Street;Exampleville;;00000;Nowhere
+BDAY:1985-03-14
+NOTE:Not a Brain note\, just what the phone holds
+UID:11111111-0000-4000-8000-000000000001
+X-CUSTOM-FLAG:keep-me
+END:VCARD

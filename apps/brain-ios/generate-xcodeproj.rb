@@ -1,8 +1,9 @@
 #!/usr/bin/env ruby
-# Generates the Xcode projects of the four iOS apps (needs the `xcodeproj` gem, which ships with CocoaPods):
+# Generates the Xcode projects of the iOS apps: ERI Chat, Note, Task, Brain and the not yet released ERI Finance
+# (needs the `xcodeproj` gem, which ships with CocoaPods):
 #   ruby apps/brain-ios/generate-xcodeproj.rb            # every app
 #   ruby apps/brain-ios/generate-xcodeproj.rb ERITask    # only the named ones
-# One project per app (ERIChat, ERINote, ERITask, ERIBrain .xcodeproj), each built on the Kotlin framework of its Gradle module.
+# One project per app (ERIChat, ERINote, ERITask, ERIBrain, ERIFiles .xcodeproj), each built on the Kotlin framework of its Gradle module.
 # Version: apps/brain-ios/VERSION. Only ERIChat.xcodeproj is committed; the others are generated on the Mac (docs/dev/ios-mac-verification.md).
 # ERI_SHORTCUTS=0 leaves ERIBrain's AppShortcuts.swift (App Intents, never compiled before the first Mac run) out of the target.
 require 'xcodeproj'
@@ -39,7 +40,7 @@ abort "marketing version must look like 1.2.3 (apps/brain-ios/VERSION or ERI_MAR
 # location: NSLocationWhenInUseUsageDescription (nil = never asks). strings: en/it .strings files of the app folder, as localized resources.
 APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
-    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
+    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to your assistant in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
     location: 'ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
     strings: %w[Localizable.strings AppShortcuts.strings InfoPlist.strings] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
@@ -55,6 +56,17 @@ APPS = [
     # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)
     location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
     strings: %w[InfoPlist.strings] },
+  # ERI Files: no push (the files server sends none), no widget, no share extension (needs the App Group, i.e. a signed build: not yet).
+  # `push: false` keeps the aps-environment entitlement and the Notification Service Extension out even when ERI_APPLE_TEAM is set.
+  { name: 'ERIFiles', display: 'ERI Files', bundle: 'io.github.enricof64.eri.files.ios', module: 'app-ios-files',
+    framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
+    push: false, strings: %w[InfoPlist.strings] },
+  # ERI Finance (docs/dev/eri-finance-app.md): no microphone, no push (balances never go through a notification or an APNs
+  # payload; `push: false` leaves aps-environment and the Notification Service Extension out), no share extension, no widget.
+  # NSFaceIDUsageDescription lives in ERIFinance/Info.plist: the app lock (IosAppLock, LocalAuthentication) is wired.
+  { name: 'ERIFinance', display: 'ERI Finance', bundle: 'io.github.enricof64.eri.finance.ios', module: 'app-ios-finance',
+    framework: 'ERIFinanceShared', mic: nil, camera: 'ERI Finance scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
+    push: false, strings: %w[InfoPlist.strings] },
 ].freeze
 
 # --- App Group + share extensions (SPEC 470) ---
@@ -295,7 +307,8 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   shared = project.main_group.new_group('Shared', 'Shared')
   target.add_file_references([shared.new_file('EriPush.swift')])
   add_privacy_manifest(project, target)
-  host_ent = host_entitlements(app[:name], push: push, aps_env: aps_env)
+  app_push = push && app.fetch(:push, true)
+  host_ent = host_entitlements(app[:name], push: app_push, aps_env: aps_env)
   host_ent_path = File.join(root, app[:name], "#{app[:name]}.entitlements")
   write_entitlements(host_ent_path, host_ent)
   # editor only; Xcode switches aps-environment to production when it signs for distribution
@@ -386,7 +399,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
   end
   # SPEC 792: with push on, the Notification Service Extension (ERI_NSE=0 leaves it out: one App ID and profile less to create)
-  add_nse_extension(project, target, app, root) if push && ENV['ERI_NSE'] != '0'
+  add_nse_extension(project, target, app, root) if app_push && ENV['ERI_NSE'] != '0'
   # the apps call WidgetBridge from their SwiftUI App: it is compiled in with or without the extensions
   add_widget_bridge(project, target) if WIDGET_KINDS.key?(app[:name])
   project.save

@@ -12,12 +12,14 @@ import { escHtml, mdToHtml, toast } from '../ui.js';
 import * as M from './model.js';
 import { officeToHtml } from './office.js';
 import * as P from './pdf.js';
+import { openCreate } from './share.js';
 
-export function mountBrowse(host, space) {
+export function mountBrowse(host, space, opts = {}) {
   const B = {
     stack: [{ id: '', name: space }], items: [], next: null, loading: false, sel: -1,
     page: new AbortController(), find: null, findGate: M.makeGate(), pageGate: M.makeGate(), preview: null, dead: false,
     blobs: new Map(), // item id -> object URL of its thumbnail
+    failed: new Set(), // item ids whose thumbnail request failed: not asked again
   };
   const thumbs = new M.FetchQueue(M.THUMB_CONCURRENCY, async (u, signal) => {
     const r = await fetch(u, { signal });
@@ -27,7 +29,8 @@ export function mountBrowse(host, space) {
   const pdfThumbs = new M.FetchQueue(1, (u, signal) => P.pdfThumb(u, signal, M.THUMB_EDGE));
 
   host.innerHTML = `<div class="ef-browse">
-    <div class="ef-find"><input id="ef-find" type="search" autocomplete="off" placeholder="${escHtml(t('tab.files.find_ph'))}" aria-label="${escHtml(t('tab.files.find'))}"></div>
+    <div class="ef-find"><input id="ef-find" type="search" autocomplete="off" placeholder="${escHtml(t('tab.files.find_ph'))}" aria-label="${escHtml(t('tab.files.find'))}">
+      ${opts.share ? `<button type="button" id="ef-share" title="${escHtml(t('tab.files.link_share_hint'))}">${escHtml(t('tab.files.link_share'))}</button>` : ''}</div>
     <nav class="ef-crumbs" id="ef-crumbs" aria-label="${escHtml(t('tab.files.path'))}"></nav>
     <div class="ef-scroll" id="ef-scroll" tabindex="0" role="listbox" aria-label="${escHtml(t('tab.files.browse'))}">
       <div class="ef-spacer" id="ef-spacer"></div></div>
@@ -65,10 +68,10 @@ export function mountBrowse(host, space) {
     spacer.innerHTML = html;
     for (const img of spacer.querySelectorAll('img[data-thumb]')) {
       const id = img.dataset.thumb;
-      if (B.blobs.has(id)) continue;
+      if (!M.thumbWanted(id, B.blobs, B.failed)) continue;
       const q = img.dataset.kind === 'pdf' ? pdfThumbs : thumbs;
       q.enqueue(id, img.dataset.kind === 'pdf' ? M.contentUrl(space, id) : M.thumbUrl(space, id)).then(u => {
-        if (!u) return;
+        if (!u) { if (!B.dead && drawn.has(id)) B.failed.add(id); return; }   // still on screen and nothing came back: a failure, not a cancel
         if (B.dead) { URL.revokeObjectURL(u); return; }
         B.blobs.set(id, u);
         const el = spacer.querySelector(`img[data-thumb="${CSS.escape(id)}"]`);
@@ -216,6 +219,13 @@ export function mountBrowse(host, space) {
 
   // ---- wiring ----
   $('ef-find').addEventListener('input', onFind);
+  // "Share with link": the selected row, else the open folder. Offered only to a person who manages this space (the server decides anyway).
+  $('ef-share')?.addEventListener('click', () => {
+    const it = B.items[B.sel];
+    const target = it ? { id: it.id, name: it.name } : B.stack.length > 1 ? { id: cur().id, name: cur().name } : null;
+    if (!target) { toast(t('tab.files.link_pick')); return; }
+    openCreate(space, [target]);
+  });
   crumbs.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(B.stack.slice(0, +b.dataset.i + 1)); });
   scroll.addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
   scroll.addEventListener('click', e => {

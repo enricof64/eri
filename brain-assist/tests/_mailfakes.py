@@ -159,7 +159,8 @@ class FakeGmail:
 def install_gmail(monkeypatch, fake):
     from assist import gmail_api, gmail_token
 
-    async def tok(user, account, fresh=False):
+    async def tok(user, account, fresh=False, use="read"):
+        fake.token_uses = getattr(fake, "token_uses", []) + [use]
         return "test-access-token"
     monkeypatch.setattr(gmail_token, "fetch_token", tok)
     monkeypatch.setattr(gmail_api, "http_client",
@@ -176,13 +177,38 @@ class FakeImap:
         # name -> {"uv": int, "flags": [...], "msgs": {uid: (raw, [flags])}}
         self.folders = folders or {"INBOX": {"uv": 7, "flags": [], "msgs": {}}}
         self.log = []
+        self.arrival = {}               # uid -> an INTERNALDATE ("01-Dec-2026 10:00:00 +0000") different from the Date header
         self.literal = None
         self.selected = None
         self.readonly = None
         self.logged_out = False
+        # "malice knobs": every one is off by default, and a test turns on exactly what it wants to see survived
+        self.fail_uids = {}             # uid -> "NO" (tagged NO answer) | "BAD" (raises, as imaplib does on a tagged BAD)
+        self.drop_on_fetch = 0          # the Nth FETCH (1-based) loses the connection (imaplib.IMAP4.abort)
+        self.truncate_literals = False  # literals come back shorter than announced
+        self.uv_bump_after_status = 0   # after N STATUS calls the folder's UIDVALIDITY changes (renumbered)
+        self.slow_s = 0.0               # seconds each FETCH takes
+        self.fetches = []               # the uid set of every FETCH, to count round trips
+        self._n_fetch = self._n_status = 0
+        # "sync knobs" (M3): what a server may announce and do while a client waits. All off by default, so `capability()`
+        # still says `IMAP4rev1 UIDPLUS` and a client that never asks for more sees the server it always saw.
+        self.caps_extra = ()            # e.g. ("IDLE", "ENABLE", "CONDSTORE", "QRESYNC"): appended to CAPABILITY
+        self.idle_events = []           # what each IDLE answers, in order: True = «something changed», False = quiet timeout
+        self.idle_drop = 0              # the Nth IDLE (1-based) loses the connection (imaplib.IMAP4.abort)
+        self._n_idle = 0
+        self.idle_seconds = []          # the wait each IDLE was asked for
+        self.modseq = 1                 # the server-wide HIGHESTMODSEQ; every flag change or expunge made through the helpers bumps it
+        self.msg_modseq = {}            # (folder, uid) -> modseq of its last change
+        self.vanished_log = []          # (modseq, folder, uid) of expunges made through `expunge_msg`
+        self._pending_vanished = []
+        self.enabled = []               # what the client ENABLEd
 
     def add(self, folder, uid, raw, flags=("\\Seen",)):
         self.folders[folder]["msgs"][uid] = (raw, list(flags))
+
+    def add_duplicate(self, folder, uid, of_uid, other_folder=None):
+        """The same Message-ID again (a copy in another folder, or a second delivery): the raw bytes are shared."""
+        self.folders[folder]["msgs"][uid] = (self.folders[other_folder or folder]["msgs"][of_uid][0], ["\\Seen"])
 
     def login(self, u, p):
         self.log.append("LOGIN")
@@ -190,7 +216,39 @@ class FakeImap:
 
     def capability(self):
         self.log.append("CAPABILITY")
-        return "OK", [b"IMAP4rev1 UIDPLUS"]
+        return "OK", [" ".join(("IMAP4rev1", "UIDPLUS") + tuple(self.caps_extra)).encode()]
+
+    # ── server-side changes made «by someone else» (another client), and the CONDSTORE/QRESYNC/IDLE side of the server ──
+    def change_flags(self, folder, uid, flags):
+        raw, _old = self.folders[folder]["msgs"][uid]
+        self.folders[folder]["msgs"][uid] = (raw, list(flags))
+        self.modseq += 1
+        self.msg_modseq[(folder, uid)] = self.modseq
+
+    def expunge_msg(self, folder, uid):
+        del self.folders[folder]["msgs"][uid]
+        self.modseq += 1
+        self.vanished_log.append((self.modseq, folder, uid))
+
+    def enable(self, cap):
+        self.log.append("ENABLE " + cap)
+        self.enabled.append(cap)
+        return "OK", [b"ENABLED"]
+
+    def response(self, code):
+        if code.upper() == "VANISHED":
+            out, self._pending_vanished = self._pending_vanished, []
+            return code, ([("(EARLIER) " + ",".join(str(u) for u in out)).encode()] if out else [None])
+        return code, [None]
+
+    def idle_wait(self, seconds):
+        self.log.append("IDLE")
+        self._n_idle += 1
+        self.idle_seconds.append(seconds)
+        if self.idle_drop and self._n_idle == self.idle_drop:
+            import imaplib
+            raise imaplib.IMAP4.abort("socket error: EOF")
+        return bool(self.idle_events.pop(0)) if self.idle_events else False
 
     def noop(self):
         self.log.append("NOOP")
@@ -211,10 +269,15 @@ class FakeImap:
     def status(self, name, items):
         self.log.append("STATUS")
         f = self.folders[name.strip('"')]
+        self._n_status += 1
+        if self.uv_bump_after_status and self._n_status > self.uv_bump_after_status:
+            f["uv"] += 1
+            self.uv_bump_after_status = 0
         n = len(f["msgs"])
         un = sum(1 for _r, fl in f["msgs"].values() if "\\Seen" not in fl)
         nxt = (max(f["msgs"]) + 1) if f["msgs"] else 1
-        return "OK", [f'"{name.strip(chr(34))}" (MESSAGES {n} UIDNEXT {nxt} UIDVALIDITY {f["uv"]} UNSEEN {un})'.encode()]
+        ms = f" HIGHESTMODSEQ {self.modseq}" if "HIGHESTMODSEQ" in items.upper() else ""
+        return "OK", [f'"{name.strip(chr(34))}" (MESSAGES {n} UIDNEXT {nxt} UIDVALIDITY {f["uv"]} UNSEEN {un}{ms})'.encode()]
 
     def select(self, name, readonly=False):
         self.log.append("EXAMINE" if readonly else "SELECT")
@@ -279,9 +342,35 @@ class FakeImap:
         if cmd == "SEARCH":
             hits = [str(u) for u, (raw, fl) in sorted(f["msgs"].items()) if self._match(list(args), raw, fl, u)]
             return "OK", [" ".join(hits).encode()]
+        if cmd == "FETCH" and "CHANGEDSINCE" in str(args[1]):
+            since = int(re.search(r"CHANGEDSINCE (\d+)", str(args[1])).group(1))
+            hi = int(str(args[0]).split(":")[-1])
+            self.fetches.append(["changedsince", since])
+            if "VANISHED" in str(args[1]):
+                self._pending_vanished = [u for ms, fo, u in self.vanished_log if fo == self.selected and ms > since]
+            out = []
+            for n, (u, (_raw, fl)) in enumerate(sorted(f["msgs"].items()), 1):
+                m = self.msg_modseq.get((self.selected, u), 0)
+                if u <= hi and m > since:
+                    out.append(f"{n} (UID {u} FLAGS ({' '.join(fl)}) MODSEQ ({m}))".encode())
+            return "OK", out
         if cmd == "FETCH":
             uids = [int(x) for x in str(args[0]).split(",") if x]
             spec = str(args[1])
+            self.fetches.append(list(uids))
+            self._n_fetch += 1
+            if self.slow_s:
+                import time as _t
+                _t.sleep(self.slow_s)
+            if self.drop_on_fetch and self._n_fetch == self.drop_on_fetch:
+                import imaplib
+                raise imaplib.IMAP4.abort("socket error: EOF")
+            for u in uids:
+                if u in self.fail_uids:
+                    if self.fail_uids[u] == "BAD":
+                        import imaplib
+                        raise imaplib.IMAP4.error("UID command error: BAD [CLIENTBUG] cannot parse")
+                    return "NO", [b"[SERVERBUG] temporary failure on this message"]
             out = []
             for n, u in enumerate(uids, 1):
                 if u not in f["msgs"]:
@@ -292,7 +381,8 @@ class FakeImap:
                     head, _, body = raw.partition(b"\n\n")
                 from email import message_from_bytes, policy as _p
                 dt = email_utils.parsedate_to_datetime(str(message_from_bytes(raw, policy=_p.default)["Date"])).astimezone(timezone.utc)
-                attrs = f"UID {u} FLAGS ({' '.join(fl)}) RFC822.SIZE {len(raw)} INTERNALDATE \"{dt.strftime('%d-%b-%Y %H:%M:%S')} +0000\""
+                idate = self.arrival.get(u) or f"{dt.strftime('%d-%b-%Y %H:%M:%S')} +0000"
+                attrs = f"UID {u} FLAGS ({' '.join(fl)}) RFC822.SIZE {len(raw)} INTERNALDATE \"{idate}\""
                 if "HEADER.FIELDS" in spec:
                     out.append((f"{n} ({attrs} BODY[HEADER.FIELDS (FROM)] {{{len(head)}}}".encode(), head + b"\r\n\r\n"))
                     m = re.search(r"BODY\.PEEK\[TEXT\]<0\.(\d+)>", spec)
@@ -305,6 +395,8 @@ class FakeImap:
                     full = raw[: int(m.group(1))] if m else raw
                     out.append((f"{n} ({attrs} BODY[]<0> {{{len(full)}}}".encode(), full))
                     out.append(b")")
+            if self.truncate_literals:
+                out = [(it[0], it[1][: max(1, len(it[1]) // 2)]) if isinstance(it, tuple) else it for it in out]
             return "OK", out
         raise AssertionError("unexpected UID verb " + cmd)
 

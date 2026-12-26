@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.sections
 
+import io.github.enricof64.eri.AppContainer
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -24,7 +25,7 @@ import java.time.LocalDate
  * controller kept alive by a ViewModel, the profile switch, the tablet split, the back gesture and the `geo:` intent.
  */
 class CalendarViewModel(app: BrainServices) : SectionViewModel(app) {
-    val agenda = AgendaController(RepositorySectionsBackend(app.repository), viewModelScope) { LocalDate.now().toString() }
+    val agenda = AgendaController(RepositorySectionsBackend(app.repository).let { b -> (app as? AppContainer)?.offlinePack?.let { io.github.enricof64.eri.brainshell.offline.OfflineSectionsBackend(b, it) } ?: b }, viewModelScope) { LocalDate.now().toString() }
 
     override fun onProfileChanged() = agenda.reset()
 

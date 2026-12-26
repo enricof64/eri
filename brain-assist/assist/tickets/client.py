@@ -25,6 +25,9 @@ class TicketError(ApiError):
         self.upstream_detail = detail
 
 
+QUARANTINED = "quarantined external ticket, approve it in the dashboard"
+
+
 def _q(v: str) -> str:
     return quote(str(v or ""), safe=":")
 
@@ -55,9 +58,14 @@ async def call(method: str, path: str, *, as_user: str, via: str = "eri",
         raise TicketError(502 if r.status_code >= 500 else r.status_code, code,
                           msg or f"HTTP {r.status_code}", detail)
     try:
-        return r.json()
+        out = r.json()
     except ValueError:
         return {}
+    if isinstance(out, dict) and out.get("quarantined") is True and "id" not in out:
+        # eri-brain-api's stub for held external tracker text (0043): one choke point, so no caller
+        # ever reads a quarantined ticket as a normal one
+        raise TicketError(403, "tickets.quarantined", str(out.get("message") or QUARANTINED))
+    return out
 
 
 def space_path(space_id: str, *parts: str) -> str:

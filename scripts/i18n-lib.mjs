@@ -243,3 +243,25 @@ export function pluralCategories(lang) {
   try { return new Intl.PluralRules(lang).resolvedOptions().pluralCategories; }
   catch { return ['one', 'other']; }
 }
+
+// ── assistant name (speaker voice) ───────────────────────────────────────────
+// The assistant (the conversational agent) has a per-user name; ERI is the fixed
+// name of the platform. See docs/dev/i18n-assistant-name.md.
+export const ASSISTANT_NAME_FILE = join(I18N, 'assistant-name.json');
+export const ASSISTANT_PLACEHOLDER = 'assistantName';
+
+export function loadAssistantNameManifest() {
+  const m = existsSync(ASSISTANT_NAME_FILE) ? readJson(ASSISTANT_NAME_FILE) : {};
+  return {
+    modulePatterns: (m.modulePatterns || []).map((p) => new RegExp(p, 'g')),
+    platformKeys: new Set(m.platformKeys || []),
+    speakerKeys: new Set(m.speakerKeys || []),
+  };
+}
+
+/** Number of bare `ERI` words left once product / module names are masked. */
+export function bareEriCount(text, manifest) {
+  let s = String(text);
+  for (const re of manifest.modulePatterns) s = s.replace(re, ' ');
+  return (s.match(/\bERI\b/g) || []).length;
+}

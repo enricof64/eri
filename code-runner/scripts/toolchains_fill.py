@@ -87,6 +87,10 @@ class Manifest:
     rust_components: List[str] = field(default_factory=list)
     rust_targets: List[str] = field(default_factory=list)
     cli: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    swift_version: str = ""
+    swift_platform: str = "debian12"
+    swift_sha256: str = ""
+    xtool_version: str = ""
 
 
 def _strs(v: Any, what: str) -> List[str]:
@@ -174,6 +178,20 @@ def parse_manifest(data: Any) -> Manifest:
     m.rust_channel = str(rust.get("channel") or "")
     m.rust_components = _strs(rust.get("components"), "rust.components")
     m.rust_targets = _strs(rust.get("targets"), "rust.targets")
+    swift = _sec(data, "swift")
+    m.swift_version = str(swift.get("version") or "")
+    m.swift_platform = str(swift.get("platform") or "debian12")
+    m.swift_sha256 = str(swift.get("sha256") or "").lower()
+    if m.swift_version:
+        if not re.fullmatch(r"\d+(\.\d+){1,2}", m.swift_version):
+            raise FillError(f"swift.version: {m.swift_version!r} is not X.Y[.Z] (it must match the Xcode of the iOS SDK)")
+        if not re.fullmatch(r"[0-9a-f]{64}", m.swift_sha256):
+            raise FillError("swift.sha256: the pinned SHA-256 of the tarball is required "
+                            "(swift.org publishes only a GPG signature: verify it once, pin the hash)")
+        if not re.fullmatch(r"[a-z0-9]+", m.swift_platform):
+            raise FillError(f"swift.platform: invalid {m.swift_platform!r}")
+    xtool = _sec(data, "xtool")
+    m.xtool_version = str(xtool.get("version") or "")
     for name, spec in _sec(data, "cli").items():
         if not re.fullmatch(r"[a-z0-9][a-z0-9_.\-]*", str(name)):
             raise FillError(f"cli: invalid name {name!r}")
@@ -286,8 +304,13 @@ class Store:
         return p if p and os.path.isdir(p) else None
 
     def publish(self, links: Dict[str, str], bin_links: Dict[str, str], lock: Dict[str, Any],
-                gen_id: Optional[str] = None) -> str:
+                gen_id: Optional[str] = None,
+                extras: Optional[Any] = None,
+                smoke: Optional[Callable[[str], None]] = None) -> str:
         """Write a new generation and point `current` at it atomically.
+        extras: extra files written INTO the generation (the agent catalog).
+        smoke: called with the new generation's directory BEFORE `current`
+        moves; if it raises, the generation is removed and `current` stays.
         links: view path -> absolute target (a store path, or a view-relative
         `@sibling` link such as jdk/default -> @21); bin_links: bin/<name> ->
         absolute target."""
@@ -321,7 +344,20 @@ class Store:
         lock = {**lock, "schema": 1, "generation": gen_id, "created": now_iso()}
         with open(os.path.join(tmp, "eri-toolchains.json"), "w", encoding="utf-8") as f:
             json.dump(lock, f, indent=1, sort_keys=True)
+        if callable(extras):               # needs the final generation id
+            extras = extras(gen_id)
+        for name, text in sorted((extras or {}).items()):
+            if "/" in name or name.startswith("."):
+                raise FillError(f"bad extra file name {name!r}")
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                f.write(text)
         os.rename(tmp, final)
+        if smoke is not None:
+            try:
+                smoke(final)
+            except BaseException:
+                shutil.rmtree(final, ignore_errors=True)    # `current` still points at the old one
+                raise
         swap_symlink(self.current, os.path.join("gens", gen_id))
         return gen_id
 
@@ -571,6 +607,30 @@ def resolve_rust(channel: str) -> Dict[str, str]:
             "sha256": sha_from_text(http_get(init + ".sha256").decode())}
 
 
+def resolve_swift(version: str, platform: str, sha256: str) -> Dict[str, str]:
+    """swift.org Linux toolchain. The checksum is PINNED in the manifest (swift.org
+    publishes a detached GPG signature, not a hash): whoever bumps the version
+    verifies the .sig once and pins the SHA-256."""
+    name = f"swift-{version}-RELEASE-{platform}.tar.gz"
+    url = f"https://download.swift.org/swift-{version}-release/{platform}/swift-{version}-RELEASE/{name}"
+    return {"version": version, "url": url, "sha256": sha256, "file": name}
+
+
+def resolve_xtool(version: str) -> Dict[str, str]:
+    """xtool-org/xtool GitHub release; the checksum is the asset digest the API reports."""
+    api = "https://api.github.com/repos/xtool-org/xtool/releases/" + (
+        "latest" if version in ("", "latest") else f"tags/{version}")
+    rel = http_json(api)
+    asset = f"xtool-{'x86_64' if ARCH == 'x64' else ARCH}.AppImage"
+    for a in rel.get("assets") or []:
+        if a.get("name") == asset:
+            digest = str(a.get("digest") or "")
+            if not digest.startswith("sha256:"):
+                raise FillError(f"xtool {rel.get('tag_name')}: the release API gives no SHA-256 for {asset}")
+            return {"version": rel["tag_name"], "url": a["browser_download_url"], "sha256": digest[7:]}
+    raise FillError(f"xtool: no {asset} in release {rel.get('tag_name')}")
+
+
 def resolve_cmdline_tools() -> Dict[str, str]:
     xml = http_get(ANDROID_REPO + "repository2-3.xml", timeout=120)
     root = ET.fromstring(xml)
@@ -799,6 +859,60 @@ class Filler:
             raise FillError("rustup installed no toolchain")
         self.links["rust/rustup"] = os.path.join(p, "rustup")
         self.links["rust/toolchain"] = os.path.join(p, "rustup", "toolchains", tcs[0])
+
+    def swift(self, version: str, platform: str, sha256: str) -> None:
+        info = resolve_swift(version, platform, sha256)
+        if self._plan("swift", info):
+            return
+        key = key_of(info["url"], info["sha256"])
+
+        def fill(tmp: str) -> Dict[str, Any]:
+            a = download(info["url"], self._tmpfile(info["file"]), sha256=info["sha256"])
+            extract(a, tmp, strip=1)
+            os.remove(a)
+            return {"version": f"swift-{version}"}
+        p = self._keep("swift", *self.st.build("swift", key, fill))
+        self.links["swift/root"] = p
+
+    def xtool(self, version: str) -> None:
+        info = resolve_xtool(version)
+        if self._plan("xtool", info):
+            return
+        key = key_of(info["url"], info["sha256"])
+
+        def fill(tmp: str) -> Dict[str, Any]:
+            img = download(info["url"], self._tmpfile("xtool.AppImage"), sha256=info["sha256"])
+            os.chmod(img, 0o755)
+            # AppImages need FUSE, which containers lack: unpack once, run the binary directly
+            work = os.path.join(self.work, "xtool-extract")
+            shutil.rmtree(work, ignore_errors=True)
+            os.makedirs(work)
+            run([img, "--appimage-extract"], cwd=work, timeout=600)
+            os.remove(img)
+            root = os.path.join(work, "squashfs-root")
+            if not os.path.isfile(os.path.join(root, "usr", "bin", "xtool")):
+                raise FillError("xtool AppImage: usr/bin/xtool not found after extraction")
+            for n in os.listdir(root):
+                shutil.move(os.path.join(root, n), os.path.join(tmp, n))
+            shutil.rmtree(work, ignore_errors=True)
+            return {"version": info["version"]}
+        p = self._keep("xtool", *self.st.build("xtool", key, fill))
+        self.links["xtool"] = p
+        self.bin["xtool"] = "@../xtool/usr/bin/xtool"      # through the view, like python
+
+    def adopt_ios_sdk(self, src: str, label: str) -> None:
+        """Install an SDK directory built by `xtool sdk build` (Apple content: it
+        lives only in the store, never in a repository) as the item `ios-sdk`."""
+        if not os.path.isdir(src):
+            raise FillError(f"--adopt-ios-sdk: {src} is not a directory")
+        key = key_of("ios-sdk", label, du(src))
+
+        def fill(tmp: str) -> Dict[str, Any]:
+            for n in os.listdir(src):
+                copy_tree(os.path.join(src, n), os.path.join(tmp, n))
+            return {"version": label}
+        p = self._keep("ios-sdk", *self.st.build("ios-sdk", key, fill))
+        self.links["ios-sdk"] = p
 
     # ── warm caches: always a new item, seeded from the previous one ────────
     def _warm(self, name: str, fill: Callable[[str], Optional[Dict[str, Any]]], *inputs: Any) -> str:
@@ -1156,6 +1270,12 @@ def fill(m: Manifest, f: Filler, only: Optional[List[str]] = None,
     if want("rust") and m.rust_channel:
         f.log("Rust")
         f.rust(m.rust_channel, m.rust_components, m.rust_targets)
+    if want("swift") and m.swift_version:
+        f.log(f"Swift {m.swift_version}")
+        f.swift(m.swift_version, m.swift_platform, m.swift_sha256)
+    if want("xtool") and m.xtool_version:
+        f.log("xtool")
+        f.xtool(m.xtool_version)
     if want("cli"):
         for name, spec in m.cli.items():
             f.log(f"CLI {name}")
@@ -1165,7 +1285,8 @@ def fill(m: Manifest, f: Filler, only: Optional[List[str]] = None,
 WARM_LINKS = ("gradle/ro-cache", "node/npm-cache", "python/wheels", "go/proxy")
 SECTIONS = (("jdk/", "jdk"), ("android-sdk", "android"), ("gradle/", "gradle"), ("node/", "node"),
             ("python/", "python"), ("bin/uv", "python"), ("bin/python", "python"), ("go/", "go"),
-            ("rust/", "rust"), ("bin/", "cli"))
+            ("rust/", "rust"), ("swift/", "swift"), ("bin/xtool", "xtool"), ("xtool", "xtool"),
+            ("ios-sdk", "ios-sdk"), ("bin/", "cli"))
 
 
 def section_of(rel: str) -> str:
@@ -1203,6 +1324,84 @@ def lock_links(st: Store, f: Filler) -> Dict[str, str]:
     return out
 
 
+def carry_ios_sdk(st: Store, f: Filler) -> None:
+    """The iOS SDK is installed by a separate script (Apple's content, from a Mac)
+    and is not part of any manifest: every fill carries the current one forward,
+    or prune() would delete it with the next generation."""
+    if "ios-sdk" in f.items:
+        return
+    lock = st.current_lock()
+    it = (lock.get("items") or {}).get("ios-sdk")
+    target = (lock.get("links") or {}).get("ios-sdk")
+    if not it or not target or target.startswith("@"):
+        return
+    absolute = os.path.join(st.root, target)
+    if os.path.isdir(absolute):
+        f.links["ios-sdk"] = absolute
+        f.items["ios-sdk"] = it
+
+
+def _load_catalog():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import toolchains_catalog      # noqa: E402  (next to this file)
+    return toolchains_catalog
+
+
+def smoke_test(gen: str, work: str, log: Callable[[str], None] = print) -> None:
+    """Run every tool of the new generation from its generation path (what a
+    sandbox will run). A broken JDK/Node/Python/Rust/Gradle/Go fails the fill
+    (current stays); Swift and xtool are reported only: their libraries come
+    from the sandbox image."""
+    def p(*a: str) -> str:
+        return os.path.join(gen, *a)
+
+    jdk = p("jdk", "default")
+    gh = os.path.join(work, "smoke-gradle-home")
+    os.makedirs(gh, exist_ok=True)
+    env = {"JAVA_HOME": jdk, "GRADLE_USER_HOME": gh, "RUSTUP_HOME": p("rust", "rustup"),
+           "GOTOOLCHAIN": "local", "HOME": work}
+    hard: List[Tuple[str, List[str]]] = []
+    if os.path.exists(p("jdk", "default", "bin", "java")):
+        hard.append(("java", [p("jdk", "default", "bin", "java"), "-version"]))
+    if os.path.exists(p("node", "default", "bin", "node")):
+        hard.append(("node", [p("node", "default", "bin", "node"), "-v"]))
+    if os.path.isdir(p("bin")):
+        for n in sorted(os.listdir(p("bin"))):
+            if re.fullmatch(r"python3\.\d+", n):
+                hard.append((n, [p("bin", n), "-V"]))
+    if os.path.exists(p("rust", "toolchain", "bin", "rustc")):
+        hard.append(("rustc", [p("rust", "toolchain", "bin", "rustc"), "-V"]))
+    if os.path.exists(p("gradle", "default", "bin", "gradle")):
+        hard.append(("gradle", [p("gradle", "default", "bin", "gradle"), "-v", "--offline"]))
+    if os.path.exists(p("go", "root", "bin", "go")):
+        hard.append(("go", [p("go", "root", "bin", "go"), "version"]))
+    soft: List[Tuple[str, List[str]]] = []
+    if os.path.exists(p("swift", "root", "usr", "bin", "swift")):
+        soft.append(("swift", [p("swift", "root", "usr", "bin", "swift"), "--version"]))
+    if os.path.exists(p("xtool", "usr", "bin", "xtool")):
+        soft.append(("xtool", [p("xtool", "usr", "bin", "xtool"), "--version"]))
+    failed = []
+    for name, argv in hard:
+        r = run(argv, env=env, timeout=300, check=False)
+        out = (r.stdout + r.stderr).strip().splitlines()
+        if r.returncode != 0:
+            failed.append(f"{name}: rc={r.returncode} {out[-1] if out else ''}")
+        else:
+            log(f"  smoke ok  {name}: {next((x for x in out if x.strip()), '')[:80]}")
+    for name, argv in soft:
+        r = run(argv, env=env, timeout=300, check=False)
+        out = (r.stdout + r.stderr).strip().splitlines()
+        if r.returncode != 0:
+            log(f"  smoke WARN {name}: rc={r.returncode} {out[-1] if out else ''} (not blocking)")
+        else:
+            log(f"  smoke ok  {name}: {next((x for x in out if x.strip()), '')[:80]}")
+    shutil.rmtree(gh, ignore_errors=True)
+    if failed:
+        raise FillError("smoke test failed, `current` NOT switched: " + "; ".join(failed))
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="the toolchains directory (CODE_TOOLCHAINS_DIR on the host)")
@@ -1218,6 +1417,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="accept Google's Android SDK licenses (required for the Android SDK)")
     ap.add_argument("--keep", type=int, default=3, help="generations to keep (default 3)")
     ap.add_argument("--dry-run", action="store_true", help="resolve versions and checksums, download nothing")
+    ap.add_argument("--adopt-ios-sdk", default="", metavar="DIR",
+                    help="install DIR (the output of `xtool sdk build`) as the item ios-sdk and publish a "
+                         "generation that keeps everything else (see scripts/toolchains_ios_sdk_from_mac.sh)")
+    ap.add_argument("--ios-sdk-label", default="", help="label of the SDK (e.g. the Xcode version)")
+    ap.add_argument("--no-smoke", action="store_true", help="skip the smoke test before switching `current`")
     a = ap.parse_args(argv)
     os.umask(0o022)
     m = load_manifest(a.manifest)
@@ -1233,16 +1437,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                    warm=not a.no_warm)
         only = [x.strip() for x in a.only.split(",") if x.strip()]
         t0 = time.monotonic()
+        if a.adopt_ios_sdk:
+            only = ["ios-sdk"]          # everything else is carried over from `current`
         try:
-            fill(m, f, only=only, warm_projects=a.warm_project)
+            if a.adopt_ios_sdk:
+                f.adopt_ios_sdk(a.adopt_ios_sdk, a.ios_sdk_label or "ios-sdk")
+            else:
+                fill(m, f, only=only, warm_projects=a.warm_project)
+            if a.dry_run:
+                print("dry run: nothing written")
+                return 0
+            if only or a.no_warm:
+                carry_over(st, f, only, warm=not a.no_warm)
+            carry_ios_sdk(st, f)
+            lock = {"items": f.items, "links": lock_links(st, f)}
+            cat = _load_catalog()
+
+            def extras(gid: str) -> Dict[str, str]:
+                return cat.render({**lock, "generation": gid, "created": now_iso()}, f.links, f.bin, st.root)
+            smoke = None if a.no_smoke else (lambda g: smoke_test(g, work, f.log))
+            gen = st.publish(f.links, f.bin, lock, extras=extras, smoke=smoke)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        if a.dry_run:
-            print("dry run: nothing written")
-            return 0
-        if only or a.no_warm:
-            carry_over(st, f, only, warm=not a.no_warm)
-        gen = st.publish(f.links, f.bin, {"items": f.items, "links": lock_links(st, f)})
         removed = st.prune(a.keep)
         total = sum(int(it.get("size_bytes", 0)) for it in f.items.values())
         print(f"\ngeneration {gen} published ({len(f.items)} items, {human(total)}, "

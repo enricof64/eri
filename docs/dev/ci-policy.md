@@ -44,7 +44,7 @@ On `main`, require exactly these status checks (the names the workflows write):
 - `Privacy guard` (`privacy.yml`).
 
 Do NOT require `Full CI` (a commit status that a fork PR cannot write), nor the
-path-scoped workflows (`Install smoke`, `iOS compile (Linux)`, `migrations`,
+path-scoped workflows (`Install smoke`, `Mail JMAP (real Stalwart)`, `iOS compile (Linux)`, `migrations`,
 `providers`, `dependency-audit`): with path filters they are simply absent when
 the PR does not touch their paths, and a missing required check blocks the merge
 forever. Optionally also require "branches up to date" and keep "Do not allow
@@ -191,6 +191,8 @@ published them (full run), otherwise rebuilt.
 
 ## Concurrency
 
+**Publish (main, tags) is one concurrency group per commit** (`publish-<ref>-<sha>`, `cancel-in-progress: false`). With a group per ref GitHub keeps only one *pending* run and cancels the older pending one when a newer push arrives: 54 of the last 100 main Publish runs ended `cancelled` that way and their commits got no `sha-<main>` image tag. Also, an unrelated red job (tests, lint) no longer skips the images of a main push (tags still need green gates and tests). Every main push re-tags the unchanged services to `sha-<main>` (`scripts/image-for-commit.sh --retag`); see docs/operate/upgrade.md.
+
 All PR workflows use `cancel-in-progress: true` (group per PR number), which is
 what keeps the full-on-every-push policy cheap: a push, a rebase or
 `ready_for_review` cancels the run still in progress for the previous head. Release,
@@ -219,7 +221,7 @@ concurrency group and every job is skipped, so they cannot cancel a full run.
 event may not arrive when the merge or the branch deletion is done with a bot
 token, and after a squash merge the merge ref of the retargeted PR can conflict
 and the checkout fail: in both cases rebase and push. The path-scoped workflows
-outside "Checks result" (`install-smoke`, `ios-compile-linux`, `privacy`,
+outside "Checks result" (`install-smoke`, `mail-jmap-real`, `ios-compile-linux`, `privacy`,
 `migrations`) are not retriggered by a retarget; a push does it.
 
 ## Gradle cache

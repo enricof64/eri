@@ -24,7 +24,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, spaces, suspended, turns, vision, warmcache
+from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, ratelimit, spaces, suspended, turns, vision, warmcache
 from . import earcons, live_stt, livebus, cue as voice_cue, metrics as voice_metrics, rt as voice_rt
 from .. import desktops
 from . import speech_text, style as voice_style
@@ -408,7 +408,8 @@ class Conn:
                 await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
 
         async def stt(pcm: bytes) -> str:
-            return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", default_lang())
+            return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", default_lang(),
+                                                person=spaces.person(self.p) if self.p else None)
 
         self.live = live_stt.LivePartials(self.audio, emit, stt, interval_s=ms / 1000).start()
 
@@ -441,7 +442,8 @@ class Conn:
 
         async def run() -> str:
             ts = time.perf_counter()
-            text = await llm.transcribe_speech(pcm_to_wav(pcm), "turn.wav", default_lang(), "audio/wav")
+            text = await llm.transcribe_speech(pcm_to_wav(pcm), "turn.wav", default_lang(), "audio/wav",
+                                               person=spaces.person(self.p) if self.p else None)
             if self.p is not None:
                 text = earcons.strip_cue_echo(self.p, text)
             ms = round((time.perf_counter() - ts) * 1000)
@@ -704,6 +706,7 @@ class Conn:
         answer (`meta.voice`). Best effort: never touches the turn."""
         try:
             extra = getattr(run, "voice", None) or {}
+            voice_metrics.persist_speaker(getattr(res, "conversation_id", None), run.turn_id, extra.get("speaker"))
             shadow = extra.pop("shadow_obj", None)      # once: a resumed turn comes back here
             if shadow is not None:
                 extra["shadow"] = shadow.finish(run.user_text, extra.get("t0")) or None
@@ -954,6 +957,8 @@ async def assist_ws(websocket: WebSocket):
             # SPEC §53: the apps choose the space in `hello` (the web chat in
             # the header); a work space narrows the connection's principal.
             conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
+        # The assistant speaks under the PERSON's own name for the whole connection (the tasks it starts inherit this).
+        config.use_person(spaces.person(conn.p))
         eph = hello.get("ephemeral") is True
         if eph:
             # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no phone tools. A `space_id`
@@ -1084,6 +1089,17 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         await conn.send({"type": "error", "turn_id": turn_id, "code": "ephemeral.unsupported",
                          "message": "a temporary chat does not support this"})
         return
+    if t in ("text", "audio_end") and conn.p is not None:
+        # SPEC §909: this socket never passes `require_principal`, so the per-person budget is counted here, one hit
+        # per turn (a spoken turn costs a transcription and a model turn)
+        try:
+            ratelimit.check("voice", conn.p.user_id)
+        except ApiError as e:
+            if t == "audio_end":
+                conn.audio = None
+                conn.stop_partials()
+            await conn.send({"type": "error", "turn_id": turn_id, "code": e.code, "message": e.message})
+            return
     if t == "ping":
         await conn.send({"type": "pong"})
     elif t == "context":
@@ -1172,6 +1188,9 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         agent = _turn_agent(msg)
         thinking, reasoning_level = _turn_thinking(msg)
         shadow, conn.shadow = conn.shadow, None
+        # the phone's speaker check on this turn (absent on older clients = unknown)
+        speaker = str(msg.get("speaker") or "").strip().lower()
+        speaker = speaker if speaker in ("user", "other") else "unknown"
 
         async def _voice(run: turns.TurnRun):
             if stopping is not None:
@@ -1194,7 +1213,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                     text = None
                     run.early_stt_ms = None
             if text is None:
-                text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", default_lang(), "audio/wav")
+                text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", default_lang(), "audio/wav",
+                                                   person=spaces.person(conn.p) if conn.p is not None else None)
                 if conn.p is not None:
                     # SPEC §41.3: the phone's own cue heard as the user's words
                     text = earcons.strip_cue_echo(conn.p, text)
@@ -1202,6 +1222,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             run.user_text = text
             await run.emit({"type": "transcript", "turn_id": turn_id, "text": text, "final": True})
             await _voice_extras(conn, run, text, bytes(audio), shadow, t0)
+            run.voice["speaker"] = speaker
             if not text.strip() and img is None and not files:
                 await run.emit({"type": "done", "turn_id": turn_id, "expect_followup": False,
                                 "timings": {"stt": stt_ms, "total": stt_ms}, "empty": True})

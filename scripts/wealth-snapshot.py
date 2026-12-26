@@ -22,7 +22,7 @@ Trasporto verso Wealthfolio (il container a volte perde la porta host):
 La password non è nel codice: env WEALTHFOLIO_PASSWORD, poi il file di
 segreti kuzu/.wealthfolio-password, poi l'env del container wealthfolio-mcp.
 """
-import argparse, calendar, hashlib, hmac, json, os, re, subprocess
+import argparse, calendar, ipaddress, hashlib, hmac, json, os, re, subprocess
 import urllib.request, urllib.error
 from datetime import date, datetime, timedelta
 
@@ -138,6 +138,21 @@ class ExecTransport:
         return status, headers, rbody
 
 
+def container_ip(name):
+    """First valid IPv4 of the container, on any of its networks ("" if none).
+    Addresses are space-separated in the template: without a separator several
+    networks concatenate ("172.25.0.5172.31.0.18")."""
+    out = _docker(["inspect", name, "--format",
+                   "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"])
+    for tok in (out or "").split():
+        try:
+            ipaddress.IPv4Address(tok)
+            return tok
+        except ValueError:
+            continue
+    return ""
+
+
 class WFClient:
     def __init__(self):
         self.pw = wf_password()
@@ -150,8 +165,7 @@ class WFClient:
         candidates = []
         if os.getenv("WEALTHFOLIO_URL"):
             candidates.append(HttpTransport(os.getenv("WEALTHFOLIO_URL")))
-        ip = _docker(["inspect", WF_CONTAINER, "--format",
-                      "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"])
+        ip = container_ip(WF_CONTAINER)
         if ip:
             candidates.append(HttpTransport(f"http://{ip}:8088"))
         for t in candidates:
@@ -353,15 +367,15 @@ def run_weekly(wf):
                       "as_of": as_of}
     # push al massimo una volta per settimana (rilanci idempotenti)
     if state.get("last_push_week") != week_id:
-        msg = f"💰 Patrimonio: €{eur(total)}"
-        if pct is not None:
-            msg += f" ({pct:+.1f}% sett.)".replace(".", ",")
+        # niente cifre nel messaggio: finisce su un telefono bloccato e in un messenger di terzi
+        msg = "💰 Snapshot patrimonio settimanale pronto: i numeri sono nell'app."
         if push_whatsapp(msg):
             state["last_push_week"] = week_id
     else:
         log(f"push già inviato per {week_id}, salto")
     save_state(state)
-    log(f"weekly OK — totale €{eur(total)}")
+    # solo conteggi: l'output dei job finisce nello storico di Healthchecks (ntfy-run), che non e' un archivio finanziario
+    log(f"weekly OK — {week_id}, {len(vals)} conti valorizzati")
 
 
 # ── Modo monthly ───────────────────────────────────────────────────────────
@@ -462,7 +476,7 @@ def run_monthly(wf, month_arg=None):
         *(top_rows or ["- nessun movimento"]),
     ])
     publish(text, title, doc_id)
-    log(f"monthly OK — {ym}: spese €{eur(tot)} in {len(spese)} movimenti")
+    log(f"monthly OK — {ym}: {len(spese)} uscite su {len(acts)} attività")
 
 
 def main():

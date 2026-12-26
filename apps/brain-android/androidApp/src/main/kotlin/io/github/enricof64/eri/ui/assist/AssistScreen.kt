@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.assist
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -346,9 +347,9 @@ private fun EmptyAssist(visuals: io.github.enricof64.eri.ui.components.VoiceVisu
             visuals, size = orbSize,
             style = io.github.enricof64.eri.ui.components.OrbStyle.Hero.copy(bias = tod.bias),
         )
-        Text(stringResource(eriTitle(mode)), style = BrainType.screenTitle.copy(letterSpacing = (-1).sp), color = c.t1, textAlign = TextAlign.Center)
+        Text(stringResource(eriTitle(mode), assistantLabel()), style = BrainType.screenTitle.copy(letterSpacing = (-1).sp), color = c.t1, textAlign = TextAlign.Center)
         Text(
-            stringResource(Res.string.assist_intro),
+            stringResource(Res.string.assist_intro, assistantLabel()),
             style = BrainType.bodySmall, color = c.t2, textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 290.dp),
         )
@@ -557,7 +558,7 @@ private fun Composer(
             AttachMenuButton(onGallery = onGallery, onPhoto = onPhoto)
             TextField(
                 value = value, onValueChange = onValueChange,
-                placeholder = { Text(stringResource(Res.string.assist_write), style = BrainType.body, color = c.t3) },
+                placeholder = { Text(stringResource(Res.string.assist_write, assistantLabel()), style = BrainType.body, color = c.t3) },
                 textStyle = BrainType.body.copy(color = c.t1),
                 maxLines = 5,
                 colors = TextFieldDefaults.colors(
@@ -581,7 +582,7 @@ private fun Composer(
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(micBg).clickable(onClick = onMic),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Mic, stringResource(Res.string.nav_talk_eri), tint = if (voiceOn) c.bg else c.t1, modifier = Modifier.size(21.dp)) }
+            ) { Icon(Icons.Rounded.Mic, stringResource(Res.string.nav_talk_eri, assistantLabel()), tint = if (voiceOn) c.bg else c.t1, modifier = Modifier.size(21.dp)) }
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(sendBg).clickable(enabled = canSend, onClick = onSend),
                 contentAlignment = Alignment.Center,

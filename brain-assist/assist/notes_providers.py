@@ -61,6 +61,8 @@ PROVIDERS: Dict[str, NotesProvider] = {p.slug: p for p in (
     NotesProvider("internal", "ERI (built-in)", NotesCapabilities(), needs="nothing: it is ERI's own store"),
     NotesProvider("nextcloud", "Nextcloud Notes", NotesCapabilities(nobrain="tag"),
                   needs="a Nextcloud account with the Notes app, linked in Settings"),
+    NotesProvider("files", "ERI Files (Markdown files)", NotesCapabilities(work_spaces=False, rag=False, nobrain="folder"),
+                  needs="a notes space in ERI Files; chosen only by `assist.notes_migrate --to files`, never on first use"),
     NotesProvider("webdav-markdown", "Markdown folder (WebDAV)",
                   NotesCapabilities(trash=False, drawings=False, nobrain="marker"), available=False,
                   why_not="a live Markdown folder cannot keep the notes contract safe (a re-sync that drops files "

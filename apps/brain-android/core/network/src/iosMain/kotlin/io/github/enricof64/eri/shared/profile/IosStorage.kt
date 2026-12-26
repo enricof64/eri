@@ -70,6 +70,8 @@ class UserDefaultsKeyValueStorage(appGroup: String? = null) : KeyValueStorage {
 class KeychainSecretStorage(
     private val service: String = "io.github.enricof64.eri",
     private val accessGroup: String? = null,
+    /** When the item is readable (`kSecAttrAccessible…`): the login keeps AfterFirstUnlock (background refresh); the finance cache key is stricter. */
+    private val accessible: CFTypeRef? = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
 ) : SecretStorage {
 
     /**
@@ -118,7 +120,7 @@ class KeychainSecretStorage(
         try {
             val rc = withQuery(key, listOf(
                 kSecValueData to dataRef,
-                kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                kSecAttrAccessible to accessible,
             )) { SecItemAdd(it, null) }
             if (rc != errSecSuccess) NSLog("KeychainSecretStorage.put failed: OSStatus ${rc}")
         } finally {

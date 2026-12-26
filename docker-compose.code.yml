@@ -76,7 +76,9 @@ services:
       ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
       DOCKER_PROXY_LISTEN: unix:///run/docker-proxy/docker.sock
       DOCKER_PROXY_IMAGES: "${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:"
-      DOCKER_PROXY_NETWORKS: code-sandbox,code-maps
+      DOCKER_PROXY_NETWORKS: code-sandbox,code-maps,code-sandbox-gw
+      # `docker run --dns` is allowed for exactly this address (the egress gateway's DNS forwarder), nothing else
+      DOCKER_PROXY_DNS: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
       DOCKER_PROXY_BIND_ROOTS: ${ERI_CODE_ROOT:?host folder of the projects},${ERI_CODE_STATE:?host folder of the runner state}
       # >= the runner's CODE_SANDBOX_* below, or the proxy refuses the sandbox.
       DOCKER_PROXY_MAX_MEMORY: ${CODE_SANDBOX_MEM:-6g}
@@ -98,6 +100,8 @@ services:
       dockerfile: code-runner/Dockerfile
     restart: unless-stopped
     depends_on: [code-docker-proxy]
+    # code-gateway-ctl: the runner asks the gateway's /health there (the sandboxes are not on it)
+    networks: [default, code-gateway-ctl]
     security_opt: [no-new-privileges:true]
     # 2026-11-13: 1g -> 2g. ContainerOOMKilled: a `git` launched by code-runner
     # itself (worktree setup for a new session) exceeded 1g and was killed by
@@ -124,6 +128,15 @@ services:
       CODE_SANDBOX_MEM: ${CODE_SANDBOX_MEM:-6g}
       CODE_SANDBOX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
       CODE_EGRESS_URL: http://code-egress:8080/v1
+      # Egress gateway (docs/operate/code-gateway.md): 0 = unchanged. With 1 (and full access) the sandboxes run on the
+      # INTERNAL code-sandbox-gw network and reach the internet only through code-gateway (--profile code-gateway).
+      CODE_GATEWAY: ${CODE_GATEWAY:-0}
+      CODE_GATEWAY_NETWORK: code-sandbox-gw
+      CODE_GATEWAY_IP: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
+      # the egress proxy by ADDRESS on that network (the sandboxes' DNS is the gateway: allowlisted names only)
+      CODE_GATEWAY_EGRESS_URL: http://${CODE_GATEWAY_EGRESS_IP:-172.29.240.3}:8080/v1   # privacy-guard: allow (example default)
+      CODE_GATEWAY_HEALTH_URL: http://code-gateway:3128/health
+      CODE_GATEWAY_KEY: ${CODE_GATEWAY_KEY:-}
       CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
       CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
       CODE_ASSIST_URL: http://brain-assist:8000
@@ -133,9 +146,15 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_HOST_PROJECTS: ${CODE_HOST_PROJECTS:-}
       # Signs the phone approval of every host_write / host_exec for code-hostd (HMAC, shared ONLY with
-      # code-hostd; openssl rand -hex 32). Empty = code-hostd refuses mutating ops (fail closed).
+      # code-hostd; openssl rand -hex 32). The key is read from a FILE (mode 0400, owned by root), not from the
+      # environment: an environment variable shows in `docker inspect` and in /proc/<pid>/environ. Create it once:
+      #   umask 077; openssl rand -hex 32 > /path/to/code-hostd.key; chmod 0400 /path/to/code-hostd.key
+      # and set CODE_HOSTD_KEY_PATH to that path in .env. Without a file code-hostd refuses mutating ops (fail closed).
+      # CODE_HOSTD_KEY (a value in the environment) still works and takes precedence, but the runner warns about it.
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
       - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}
       - ${ERI_CODE_STATE}:${ERI_CODE_STATE}
       - code-docker-proxy-sock:/run/docker-proxy
@@ -150,7 +169,13 @@ services:
     # code-sandbox: the sandboxes' internal network; code-maps: the maps
     # jobs' one (SPEC §181); default: the model endpoint, brain-assist
     # (priority) and the MCP servers.
-    networks: [code-sandbox, code-maps, default]
+    networks:
+      code-sandbox: {}
+      code-maps: {}
+      default: {}
+      # the gateway regime's sandbox network: the egress proxy sits there at a fixed address
+      code-sandbox-gw:
+        ipv4_address: ${CODE_GATEWAY_EGRESS_IP:-172.29.240.3}   # privacy-guard: allow (example default)
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -168,6 +193,47 @@ services:
       # (CODE_EGRESS_MAX_IMAGE_MB=8) and total-body (CODE_EGRESS_MAX_BODY_MB=32)
       # caps are unchanged and independent, so this only widens the count.
       CODE_EGRESS_MAX_IMAGES: "50"
+      # Per-session budget on the model route (a script can call it without the agent's own counters): calls and
+      # estimated tokens (prompt + requested completion) per minute; over it the answer is 429 + Retry-After.
+      # 0 turns a bucket off. Request bodies are filtered by an allowlist of keys, and Content-Length over the cap
+      # is refused before the body is read.
+      CODE_EGRESS_LLM_CALLS_PER_MIN: ${CODE_EGRESS_LLM_CALLS_PER_MIN:-120}
+      CODE_EGRESS_LLM_TOKENS_PER_MIN: ${CODE_EGRESS_LLM_TOKENS_PER_MIN:-6000000}
+
+  # Egress gateway for the sandboxes (docs/dev/eri-code-egress-gateway.md, operator guide docs/operate/code-gateway.md).
+  # ONLY with `--profile code-gateway`, and used only by a runner started with CODE_GATEWAY=1: the sandboxes then sit
+  # on the INTERNAL code-sandbox-gw network, whose only peers are this service and code-egress. Its own image
+  # (stdlib only), no capability, read-only root. Reaches the internet through its own NAT network (code-gateway-out),
+  # which holds nothing else: no model endpoint, no MCP server, no other service by name.
+  code-gateway:
+    logging: *default-logging
+    profiles: ["code-gateway"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-gateway:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-gateway/Dockerfile
+    restart: unless-stopped
+    networks:
+      code-sandbox-gw:
+        ipv4_address: ${CODE_GATEWAY_IP:-172.29.240.2}   # privacy-guard: allow (example default)
+      code-gateway-out: {}
+      code-gateway-ctl: {}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 256
+    # the DNS forwarder listens on 53/udp as an unprivileged user: a namespaced sysctl, not a capability
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "53"
+    environment:
+      # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without it.
+      # Must differ from CODE_EGRESS_KEY (a different key on purpose: the gateway is reachable from the sandboxes).
+      CODE_GATEWAY_KEY: ${CODE_GATEWAY_KEY:-}
+      CODE_GATEWAY_ALLOW: ${CODE_GATEWAY_ALLOW:-}
+      CODE_GATEWAY_ALERT_UP_MB: ${CODE_GATEWAY_ALERT_UP_MB:-50}
+      CODE_GATEWAY_MAX_UP_MB: ${CODE_GATEWAY_MAX_UP_MB:-200}
 
   # Root broker for ERI Code's server tools (SPEC §27.7). pid host +
   # privileged, NO network, no bind of /: files via /proc/1/root, commands via
@@ -197,9 +263,11 @@ services:
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_PROTECTED_CONTAINERS: ${CODE_PROTECTED_CONTAINERS:-}
       # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without code-host
+      CODE_HOSTD_KEY_FILE: /run/secrets-code/hostd-key      # same file as the runner's (see there); /dev/null = no key
       CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
       - code-hostd-sock:/run/code-hostd
+      - ${CODE_HOSTD_KEY_PATH:-/dev/null}:/run/secrets-code/hostd-key:ro
 
   # Never started: only here so `--profile code-image pull code-sandbox` (or
   # `build code-sandbox`) puts the sandbox image on the host.
@@ -228,3 +296,25 @@ networks:
   code-maps:
     name: code-maps
     internal: true
+  # Egress gateway (profile code-gateway): the sandboxes' network when CODE_GATEWAY=1. Internal: no route out; the
+  # only peers are code-gateway and code-egress. The subnet is fixed because the sandboxes use the gateway's address
+  # as their DNS server; change it with CODE_GATEWAY_SUBNET and CODE_GATEWAY_IP together if it clashes.
+  code-sandbox-gw:
+    name: code-sandbox-gw
+    internal: true
+    # Sandbox-to-sandbox traffic on this network (docs/operate/code-gateway.md, "Sandbox to sandbox"). `true` is
+    # Docker's own default (every sandbox can reach every other one). `false` drops ALL container-to-container traffic
+    # on the bridge, the gateway and the egress proxy too: first run `scripts/code-sandbox-icc.sh apply` (allows exactly
+    # those two addresses) and `check`, then set CODE_GATEWAY_ICC=false and recreate the network.
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "${CODE_GATEWAY_ICC:-true}"
+    ipam:
+      config:
+        - subnet: ${CODE_GATEWAY_SUBNET:-172.29.240.0/24}
+  # Runner <-> gateway control (health): internal, two peers
+  code-gateway-ctl:
+    name: code-gateway-ctl
+    internal: true
+  # The gateway's way out (a normal NAT network that nothing else joins)
+  code-gateway-out:
+    name: code-gateway-out

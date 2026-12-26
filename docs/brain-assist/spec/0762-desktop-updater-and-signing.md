@@ -15,8 +15,8 @@ Both are **secret-driven and degrade quietly**: without the secrets the workflow
   `.app.tar.gz`; Windows signs the `.msi` itself), the bundle and its `.sig` go to the tag's release, and `scripts/latest_json.py` (unit-tested:
   `python3 -m unittest` in `apps/eri-desktop/scripts`) writes the manifest which is uploaded to `desktop-latest`. A step refuses a tag that does not match
   `tauri.conf.json`'s version (the feed would otherwise announce a version the bundle is not).
-- **App**: a quiet check 45 s after start and daily; a newer version asks «Update and restart» / «Later» (never installs unasked; the same version is not
-  offered twice in a run); the app menu has «Check for Updates…» (says «up to date» or why it failed). `config.json`: `"auto_update": false` stops the background
+- **App**: a quiet check 45 s after start and daily; a newer version opens the app's own update window (`ui/update.html`: versions, release notes when the feed has them, «Update and restart» / «Later» / «Skip this version» (`skipped_update`), download progress, error with «Try again»; never installs unasked; the same version is not
+  offered twice in a run); the app menu has «Check for Updates…» (says «up to date» or why it failed, in the same window). `config.json`: `"auto_update": false` stops the background
   checks. Debug builds never check. The remote pages still have no IPC (neither plugin is in any capability).
 
 ### 762.2 Signing and notarization (the Apple Developer account)

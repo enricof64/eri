@@ -49,12 +49,12 @@
     <string name="nav_eri">ERI</string>
     <string name="nav_memories">Memorie</string>
     <string name="nav_more">Altro</string>
-    <string name="nav_open_eri">Apri ERI</string>
+    <string name="nav_open_eri">Apri %1$s</string>
     <string name="nav_profile_settings">Profili e impostazioni</string>
-    <string name="nav_talk_eri">Parla con ERI</string>
+    <string name="nav_talk_eri">Parla con %1$s</string>
     <string name="notif_all">Tutte</string>
     <string name="notif_all_read">Tutto letto</string>
-    <string name="notif_empty">Nessuna notifica negli ultimi 90 giorni.\nQui restano il briefing del mattino, i promemoria e i messaggi di ERI.</string>
+    <string name="notif_empty">Nessuna notifica negli ultimi 90 giorni.\nQui restano il briefing del mattino, i promemoria e i messaggi di %1$s.</string>
     <string name="notif_empty_filter">Niente qui con questo filtro</string>
     <string name="notif_expires_in">%1$s · scade fra %2$s</string>
     <string name="notif_load_older">Carica le precedenti</string>
@@ -62,7 +62,7 @@
     <string name="notif_resume_no_app">ERI Chat non è installata su questo dispositivo.</string>
     <string name="notif_mark_read">Segna lette</string>
     <string name="notif_offline">Server non raggiungibile: le ultime notifiche salvate sul telefono.</string>
-    <string name="notif_permission_title">ERI chiede il permesso</string>
+    <string name="notif_permission_title">%1$s chiede il permesso</string>
     <string name="notif_reply">Rispondi</string>
     <string name="notif_undelivered">Non consegnata</string>
     <string name="notif_unread">Da leggere</string>
@@ -109,7 +109,7 @@
     <string name="section_news">News</string>
     <string name="section_news_blurb">Le notizie dai tuoi feed, filtrate</string>
     <string name="section_notifications">Notifiche</string>
-    <string name="section_notifications_blurb">Avvisi e brief di ERI</string>
+    <string name="section_notifications_blurb">Avvisi e brief di %1$s</string>
     <string name="section_oggi">Oggi</string>
     <string name="section_oggi_blurb">La giornata</string>
     <string name="section_projects">Progetti</string>

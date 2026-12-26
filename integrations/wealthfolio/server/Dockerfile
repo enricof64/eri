@@ -12,6 +12,8 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --disable-pip-version
 COPY packages/brain_core/__init__.py /app/brain_core/__init__.py
 COPY packages/brain_core/broker.py /app/brain_core/broker.py
 COPY integrations/wealthfolio/server/finance_agent /app/finance_agent
+# The tax parameter packs (public law as data): the engine reads no file, so the agent reads them here and sends them in the request (FINANCE_TAX_PACKS_DIR).
+COPY tax-packs /app/tax-packs
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 65534:65534
 EXPOSE 8000

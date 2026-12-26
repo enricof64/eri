@@ -594,6 +594,10 @@ def test_project_capabilities_follow_the_links():
     assert code == {"code": True, "architecture": True, "maps": True, "tickets": True, "board": True}
     assert caps([{"kind": "tracker", "ref": "x"}]) == {**base, "tickets": True, "board": True}
     assert caps([{"kind": "code_path", "ref": "/p"}])["code"] and caps([{"kind": "graph_repo", "ref": "r"}])["maps"]
+    # SPEC 1001: storage refs add their flag ONLY when linked; the base shape is untouched
+    assert caps([{"kind": "notes_ref", "ref": "notes"}]) == {**base, "notes_space": True}
+    assert caps([{"kind": "files_ref", "ref": "acme"}, {"kind": "wiki_ref", "ref": "wiki"}]) == {
+        **base, "files_space": True, "wiki_space": True}
 
 
 # ── Fence-removal plan: «does anybody else read this?» in the turn context ───

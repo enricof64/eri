@@ -10,6 +10,7 @@ route answers when two paths overlap, so more specific paths stay first.
 `uvicorn server:app` is still the entry point, and the names other code and
 the tests read from `server` are re-exported at the bottom.
 """
+import logging
 import os
 
 import brain_api  # noqa: F401  (first: puts /app/packages on sys.path)
@@ -19,6 +20,17 @@ from fastapi.middleware.cors import CORSMiddleware
 import rest_auth
 from brain_core.auth import deps as auth_deps
 from brain_api.config import BRAIN_DISPLAY_NAME
+
+# uvicorn configures only its own loggers: the root logger stays at WARNING with no handler, so the per-extraction INFO line of
+# `brain_api.extract` (counts only, never text) and the queue's never reached `docker logs`. Give these two a level and a handler.
+_LOG_HANDLER = logging.StreamHandler()
+_LOG_HANDLER.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+for _name in ("brain_api.extract", "brain_api.memqueue"):
+    _lg = logging.getLogger(_name)
+    _lg.setLevel(logging.INFO)
+    if not _lg.handlers:
+        _lg.addHandler(_LOG_HANDLER)
+    _lg.propagate = False
 
 # Name the installation presents itself with (OpenAPI title, /v1/about, eri-brain-mcp's
 # OAuth resource). It was hard-wired to the author's server name.
@@ -39,9 +51,9 @@ from brain_api import (  # noqa: E402
     transformations, status, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_drive,
+    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials, microsoft_connect, microsoft_mail,
     impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops, erase, export,
-    capabilities, memory_queue,
+    capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos, second_factor,
 )
 
 # Registration order = the order of the routes in the single-file server.
@@ -50,8 +62,8 @@ ROUTERS = (
     transformations, status, memory_review, proposals, lifecycle, history, factkey_restore, factkey_policies, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, google_connect, google_mail, google_drive, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
-    secret_connect, ops, erase, export, capabilities, memory_queue,
+    calendar, today, feeds, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials, microsoft_connect, microsoft_mail, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
+    secret_connect, ops, erase, export, capabilities, memory_queue, people_signals, pim_routes, pim_sync_calendars, people_photos, second_factor,
 )
 for _module in ROUTERS:
     app.include_router(_module.router)

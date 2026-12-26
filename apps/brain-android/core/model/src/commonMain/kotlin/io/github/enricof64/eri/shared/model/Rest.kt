@@ -34,6 +34,8 @@ data class Me(
      * to its own configured name — never to a name baked into the code.
      */
     @SerialName("assistant_name") val assistantName: String? = null,
+    /** Where [assistantName] comes from: `user` | `instance` | `default` ([AssistantNames.Source]); older servers do not send it. */
+    @SerialName("assistant_name_source") val assistantNameSource: String? = null,
     /** The work space a request was made in; never part of the person's name. */
     val space: MeSpace? = null,
 ) {

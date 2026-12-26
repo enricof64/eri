@@ -27,7 +27,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
-from .. import brain, llm
+from .. import assistant_identity, brain, llm
 from ..errors import ApiError
 from . import fever, prefs, rank, store
 from .. import instance as _inst
@@ -145,7 +145,8 @@ async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
         chunk = todo[k:k + size]
         got = await rank.classify(chunk, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),
                                   interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"],
-                                  subtopics=p.get("subtopics"))
+                                  subtopics=p.get("subtopics"),
+                                  assistant=assistant_identity.name_for(uid))
         for it in chunk:
             c = got.get(it["item_id"])
             if c is None:

@@ -659,7 +659,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
             live = await _live(tid, row, p)
             work = research.run(row["goal"], cfg["model"], extra, tid=tid,
                                 entities=_meta(row).get("entities") or (),
-                                progress=live.progress if live else None)
+                                progress=live.progress if live else None, person=p.user_id)
         elif boarding:
             # SPEC §915: clean card sub-turns, then one synthesis (background lane too)
             work = chatboard.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))

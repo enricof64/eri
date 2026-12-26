@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn the_bundled_pages_never_inject_html() {
         let ui = format!("{}/../ui/", env!("CARGO_MANIFEST_DIR"));
-        for f in ["approve.js", "setup.js"] {
+        for f in ["approve.js", "setup.js", "update.js"] {
             let js = std::fs::read_to_string(format!("{ui}{f}")).unwrap();
             assert!(!js.contains("innerHTML") && !js.contains("insertAdjacentHTML") && !js.contains("eval("), "{f}");
         }

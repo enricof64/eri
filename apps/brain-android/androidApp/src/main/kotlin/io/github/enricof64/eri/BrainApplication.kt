@@ -50,6 +50,8 @@ class AppContainer(context: Context) : BrainServices {
     override val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
     override val http = brainHttpClient()
     override val repository = BrainRepository(profiles, http, spaces)
+    /** The pocket pack (SPEC 898): the person's own data kept on the phone for Memorie, Contatti and Agenda; null while the feature is off. */
+    val offlinePack = io.github.enricof64.eri.offlinepack.offlinePackHost(context, repository)
     /** The sections' client, one per container. */
     override val sections = SectionsRepository(profiles, http)
     /** The tasks of Task (SPEC 605): one local copy and sync per profile, ERI Task's engine. */
@@ -117,6 +119,12 @@ class AppContainer(context: Context) : BrainServices {
         }
     }
     val offlineVoice = OfflineVoice(context, appScope, downloads).also { ov ->
+        // the person's assistant name (cached from /v1/me): the custom wake word is made from it
+        ov.assistantName = { profiles.state.value.active?.assistantName }
+        // the wake-word half of the person's voice-profile document (docs/dev/voice-profile.md)
+        ov.wakeRemote = io.github.enricof64.eri.assist.voice.wake.ServerWakeWordRemote {
+            profiles.state.value.active?.let { p -> profiles.token(p.id)?.let { t -> io.github.enricof64.eri.shared.net.SectionsApi(p.serverUrl, t, http) } }
+        }
         // P4a ↔ P4b: sul telefono rispondono le regole e il modello locale, non più l'eco.
         ov.brain = LocalOfflineBrain(
             agent = { deviceAgent },
@@ -142,6 +150,11 @@ class AppContainer(context: Context) : BrainServices {
         val f = io.github.enricof64.eri.shared.appsettings.AppSettingsFields
         excludedApps.onUserChange = { appSettings.changed(f.SCREEN_EXCLUDED_APPS) }
         offlineVoice.onWakePhraseChanged = { appSettings.changed(f.WAKE_PHRASE) }
+        // start and every login / profile switch: follow the server's wake-word profile and keyword lines
+        appScope.launch {
+            profiles.state.map { it.active?.let { a -> a.id to a.assistantName } }.distinctUntilChanged().collect { offlineVoice.customWake.pull() }
+        }
+        offlineVoice.customWake.startPolling()
         offlineVoice.onVoicePrefChanged = { field -> appSettings.changed(field) }
         io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { appSettings.changed(f.THEME) }
     }
@@ -205,3 +218,6 @@ open class BrainApplication : Application() {
 }
 
 val Context.container: AppContainer get() = (applicationContext as BrainApplication).container
+
+/** The container when this really is ERI Brain's application (a unit test or a preview runs with a plain one). */
+val Context.containerOrNull: AppContainer? get() = (applicationContext as? BrainApplication)?.container

@@ -70,7 +70,7 @@ and web searches**, Siri-style. Nothing changes for the unlocked dialogue, which
 - **Tiers** (`LockedPolicy`, `LockedRouting`, commonMain). Only two categories can ever be "locked ok": `low_risk` (general questions, web search, weather)
   and `personal` (calendar, tasks, contacts, memories; read only). "Acts or sends" (mail, messages, payments, calls, deleting, purchases, home control) and
   "door/security" are **not representable**: no setting allows them from the lock screen, because a voice can be imitated. Phone actions (`azione:*`)
-  always ask to unlock. Unrecognised voice, typed text, a short clip, a missing model or any failure = the usual unlock prompt (**when in doubt, unlock**).
+  ask to unlock, except the harmless ones answered on the phone (timer, alarm, flashlight, volume, media; small talk: `docs/dev/lock-screen-assist.md`). Unrecognised voice, typed text, a short clip, a missing model or any failure = the usual unlock prompt (**when in doubt, unlock**).
 - **Voice check** (`LockedVoiceCheck`, `SpeakerVoice.verifyClipIsOwner`). The speech of the question (one clip) is scored in 1.5 s windows every 0.75 s against the
   profile; the clip score is the mean of the better half; accepted at `max(acceptAt, 0.50)` (stricter than the dialogue gate; "Strict" raises it to 0.55). Clips under
   0.8 s of voice are not verified. It runs **concurrently with the transcription** and only when «Da bloccato» is on, so the time to the answer is unchanged

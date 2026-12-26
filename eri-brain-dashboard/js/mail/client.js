@@ -43,6 +43,25 @@ export function createClient({ transport } = {}) {
     messages: (id, params, opts) => call(`${box(id)}/messages${qs(params)}`, opts),
     thread: (id, tid, open = [], opts) => call(`${box(id)}/threads/${enc(tid)}${qs({ open: open.join(',') })}`, opts),
     /** `quotes: true` keeps the quoted chain the cleaner folds by default («show quoted text»). */
+    features: opts => call('/features', opts),
+    /** M9 2-3: what the person's own address book says about an address, and recipient suggestions from it (off unless the server says so). */
+    senderCard: (address, opts) => call(`/senders/card${qs({ address })}`, opts),
+    suggestContacts: (q, opts) => call(`/contacts/suggest${qs({ q })}`, opts),
+    /** M9 4: what the message's own headers offer for leaving the list, and the person's click on one method. */
+    unsubOffer: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/unsubscribe`, opts),
+    unsubRun: (id, mid, method, opts) => call(`${box(id)}/messages/${enc(mid)}/unsubscribe`, { method: 'POST', body: { method }, ...opts }),
+    /** M9 6: the deterministic safety signals of a message (off unless the server says so). */
+    signals: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/signals`, opts),
+    /** M9 5: reply templates (off unless the server says so): the list, save (create or replace), delete. */
+    templates: opts => call('/templates', opts),
+    templateSave: (body, id, opts) => (id ? call(`/templates/${enc(id)}`, { method: 'PUT', body, ...opts }) : call('/templates', { method: 'POST', body, ...opts })),
+    templateDelete: (id, opts) => call(`/templates/${enc(id)}`, { method: 'DELETE', ...opts }),
+    invite: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/invite`, opts),
+    /** M9 1b: a DRAFT card that answers the invitation (accept | decline | tentative). Sends nothing; `cardSend` is the person's click. */
+    inviteAnswer: (id, mid, response, opts) => call(`${box(id)}/messages/${enc(mid)}/invite/answer`, { method: 'POST', body: { response }, ...opts }),
+    cardSend: (cardId, body, opts) => call(`/cards/${enc(cardId)}/send`, { method: 'POST', body, ...opts }),
+    cardUndo: (cardId, nonce, opts) => call(`/cards/${enc(cardId)}/undo`, { method: 'POST', body: { nonce }, ...opts }),
+    cardDiscard: (cardId, nonce, opts) => call(`/cards/${enc(cardId)}/discard`, { method: 'POST', body: { nonce }, ...opts }),
     message: (id, mid, params, opts) => call(`${box(id)}/messages/${enc(mid)}${qs(params)}`, opts),
     source: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/source`, opts),
     sync: (id, opts) => call(`${box(id)}/sync`, { method: 'POST', body: { force: true }, ...opts }),
@@ -58,6 +77,15 @@ export function createClient({ transport } = {}) {
     jobLimits: (id, jid, limits, opts) => call(`${box(id)}/jobs/${enc(jid)}`, { method: 'PATCH', body: { limits }, ...opts }),
     exportCopy: (id, format, opts) => call(`${box(id)}/export`, { method: 'POST', body: { format }, ...opts }),
     deleteData: (id, confirm, opts) => call(`${box(id)}/data`, { method: 'DELETE', body: { confirm }, ...opts }),
+    // mail from a file (docs/dev/eri-mail-import.md): a resumable chunked upload, the check (dry run), the confirmation, cancel. Off unless the server says so.
+    importOverview: opts => call('/import', opts),
+    importCreate: (filename, size, opts) => call('/import/uploads', { method: 'POST', body: { filename, size }, ...opts }),
+    importGet: (id, opts) => call(`/import/uploads/${enc(id)}`, opts),
+    importChunk: (id, offset, blob, opts) => call(`/import/uploads/${enc(id)}/chunk${qs({ offset: Number(offset) || 0 })}`, { method: 'PUT', body: blob, ...opts }),
+    importPlan: (id, body, opts) => call(`/import/uploads/${enc(id)}/plan`, { method: 'POST', body, ...opts }),
+    importStart: (id, token, label, opts) => call(`/import/uploads/${enc(id)}/start`, { method: 'POST', body: { confirm_token: token, label: label || '' }, ...opts }),
+    importCancel: (id, opts) => call(`/import/uploads/${enc(id)}/cancel`, { method: 'POST', ...opts }),
+    importDiscard: (id, opts) => call(`/import/uploads/${enc(id)}`, { method: 'DELETE', ...opts }),
     // slice 3: organise, compose, assist
     actions: (id, ops, key, opts) => call(`${box(id)}/actions`, { method: 'POST', body: { ops, idempotency_key: key || undefined }, ...opts }),
     undo: (id, undoId, opts) => call(`${box(id)}/actions/${enc(undoId)}/undo`, { method: 'POST', ...opts }),
@@ -77,12 +105,32 @@ export function createClient({ transport } = {}) {
     agentTimeline: (id, params, opts) => call(`/agents/${enc(id)}/timeline${qs(params)}`, opts),
     agentEntry: (id, entryId, opts) => call(`/agents/${enc(id)}/entries/${enc(entryId)}`, opts),
     draftAction: (draftId, action, opts) => call(`/profiles-drafts/${enc(draftId)}/${action === 'approve' ? 'approve' : 'reject'}`, { method: 'POST', ...opts }),
+    // M6: the agents page and Explain (two switches, off by default on the server). Proposals only: the decisions are the person's own answers, ids only.
+    aiFeatures: opts => call('/ai/features', opts),
+    aiProposals: (id, opts) => call(`${box(id)}/ai/proposals`, opts),
+    aiRefresh: (id, ids, opts) => call(`${box(id)}/ai/proposals/refresh`, { method: 'POST', body: { message_ids: ids }, ...opts }),
+    aiDecide: (id, body, opts) => call(`${box(id)}/ai/decisions`, { method: 'POST', body, ...opts }),
+    aiAudit: (id, opts) => call(`${box(id)}/ai/audit`, opts),
+    aiExplain: (id, body, opts) => call(`${box(id)}/ai/explain`, { method: 'POST', body, ...opts }),
+    // SPEC §941.3.7 (attachment text in the search index) and §941.3.8 (file an attachment into ERI Files): the person's own routes
+    attText: (id, opts) => call(`${box(id)}/attachment-text`, opts),
+    attTextSet: (id, body, opts) => call(`${box(id)}/attachment-text`, { method: 'PUT', body, ...opts }),
+    attTextRun: (id, opts) => call(`${box(id)}/attachment-text/run`, { method: 'POST', ...opts }),
+    attTextRetry: (id, opts) => call(`${box(id)}/attachment-text/retry`, { method: 'POST', ...opts }),
+    filingState: opts => call('/filing', opts),
+    filingTree: (refresh, opts) => call(`/filing/tree${qs({ refresh })}`, opts),
+    filingHint: (folder, body, opts) => call(`/filing/hints/${enc(folder)}`, { method: 'PUT', body, ...opts }),
+    filingRules: opts => call('/filing/rules', opts),
+    filingRuleDelete: (rid, opts) => call(`/filing/rules/${enc(rid)}`, { method: 'DELETE', ...opts }),
+    filingGet: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/filing`, opts),
+    filingPropose: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/filing`, { method: 'POST', ...opts }),
+    filingAct: (id, pid, action, body, opts) => call(`${box(id)}/filing/${enc(pid)}/${action === 'approve' ? 'approve' : action === 'undo' ? 'undo' : 'dismiss'}`, { method: 'POST', body, ...opts }),
     providers: opts => call('/providers', opts),
     discover: (address, opts) => call('/discover', { method: 'POST', body: { address }, ...opts }),
   };
 }
 
-/** The URL of a finished export (a download for the same session, kept 24 hours). */
+/** The URL of a finished export (a download for the same session, kept an hour, removed after the download). */
 export function exportUrl(mailbox, exportId, { base = '/assist' } = {}) {
   return `${base}${PREFIX}/mailboxes/${enc(mailbox)}/exports/${enc(exportId)}`;
 }

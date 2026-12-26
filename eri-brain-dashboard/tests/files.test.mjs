@@ -168,3 +168,11 @@ test('the Server view is read-only by construction: no write verbs, no storage, 
   assert.match(src, /function lock\(\) \{ cancelJobs\(\);/);
   assert.match(src, /destroy\(\) \{\s*cancelJobs\(\);/);
 });
+
+test('thumbWanted: a row that has a thumbnail or whose last request failed is not requested again', () => {
+  const blobs = new Map([['a', 'blob:1']]);
+  const failed = new Set(['b']);
+  assert.equal(M.thumbWanted('a', blobs, failed), false);
+  assert.equal(M.thumbWanted('b', blobs, failed), false);
+  assert.equal(M.thumbWanted('c', blobs, failed), true);
+});

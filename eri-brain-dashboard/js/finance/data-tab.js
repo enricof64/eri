@@ -8,6 +8,7 @@
  * after the answer. Pure `renderData` (markup) + `createDataTab` (the flow, with an injected client/clock/navigation for the tests).
  */
 import { escHtml } from './esc.js';
+import { renderConnections } from './connections.js';
 
 const KINDS = ['bank', 'savings', 'cash'];
 const DIS = ' disabled aria-disabled="true"';
@@ -85,8 +86,9 @@ export function renderData(d, st, h) {
           `<button type="button" class="fx-btn" data-fx-bank-pick="${escHtml(b.id)}"${busy ? DIS : ''}>${escHtml(h.t('finance.data.link.pick'))}</button></div>`).join('')
         : `<p class="fx-hint">${escHtml(h.t('finance.data.link.none'))}</p>`) + '</section>'
     : '';
-  const none = !statement && !link ? `<p class="fx-hint">${escHtml(h.t('finance.data.off'))}</p>` : '';
-  return status + err + ret + statement + account + link + none + `<p class="fx-basis">${escHtml(h.t('finance.data.privacy'))}</p>`;
+  const none = !statement && !link && !d.conns ? `<p class="fx-hint">${escHtml(h.t('finance.data.off'))}</p>` : '';
+  const conns = renderConnections(d.conns, h, { writes: !!(st.caps && st.caps.app_writes === true), busy });
+  return status + err + ret + conns + statement + account + link + none + `<p class="fx-basis">${escHtml(h.t('finance.data.privacy'))}</p>`;
 }
 
 /**
@@ -95,7 +97,7 @@ export function renderData(d, st, h) {
  * `paint(html)` draws inside the shell; `navigate(url)` leaves for the bank's page (an https address only).
  */
 export function createDataTab({ client, st, h, paint, navigate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), where = {} }) {
-  const d = { accounts: null, institutions: null, country: '', ret: null, flow: {} };
+  const d = { accounts: null, institutions: null, conns: null, country: '', ret: null, flow: {} };
   let alive = true;
   let run = 0;
 
@@ -135,14 +137,21 @@ export function createDataTab({ client, st, h, paint, navigate = () => {}, sleep
       }
       d.flow = flow;
       if (ok && reload) { try { d.accounts = await client.get('accounts'); } catch { /* the list refreshes next time */ } }
+      if (ok) await loadConnections();
       draw();
     } catch (e) { fail(e); }
+  }
+
+  /** The bank connections' state. Unreadable or off on this server = no section (the rest of the tab is unaffected). */
+  async function loadConnections() {
+    try { d.conns = await client.get('native/connections'); } catch (e) { if (!(e && e.name === 'AbortError')) d.conns = null; }
   }
 
   async function load() {
     try {
       d.accounts = await client.get('accounts');
     } catch (e) { if (!(e && e.kind === 'no_bank')) d.accounts = { accounts: [] }; }
+    await loadConnections();
     d.ret = returnParams(where.search, where.hash);
     draw();
   }
@@ -175,6 +184,23 @@ export function createDataTab({ client, st, h, paint, navigate = () => {}, sleep
       const b = ((d.institutions && d.institutions.institutions) || []).find(x => x.id === id);
       if (!b) return;
       await submit(h.t('finance.data.link.wait', { name: b.name }), () => client.post('link/start', { institution_id: b.id, country: d.country }), { address: true, reload: false });
+    },
+    /** Sync now: one account (its whole bank connection) or, with no argument, every connection. The server's dry run refuses first when no call is left. */
+    async syncNow(account = '') {
+      const c = account && ((d.conns && d.conns.connections) || []).find(x => (x.accounts || []).some(a => a.id === account));
+      await submit(c ? h.t('finance.conn.sync_wait', { name: c.bank }) : h.t('finance.conn.sync_wait_all'), () => client.post('sync', { account }), { reload: false });
+    },
+    /** Renew a consent that is ending or over: the same provider and bank again (link/start), finished by the return page (link/complete). */
+    async renew(ref) {
+      const c = ((d.conns && d.conns.connections) || []).find(x => x.ref === ref);
+      if (!c || !c.country) { d.flow = { error: h.t('finance.conn.renew_manual') }; return draw(); }
+      await submit(h.t('finance.conn.renew_wait', { name: c.bank }), () => client.post('link/start', { institution_id: c.institution_id, country: c.country, provider: c.provider }), { address: true, reload: false });
+    },
+    /** Stop a bank feed (a card first). The accounts and their movements stay. */
+    async remove(ref) {
+      const c = ((d.conns && d.conns.connections) || []).find(x => x.ref === ref);
+      if (!c) return;
+      await submit(h.t('finance.conn.remove_wait', { name: c.bank }), () => client.post('connections/remove', { ref }), { reload: true });
     },
     async finishLink() {
       if (!d.ret) return;

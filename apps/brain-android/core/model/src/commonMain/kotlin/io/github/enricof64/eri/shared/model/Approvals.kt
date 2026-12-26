@@ -298,6 +298,12 @@ object ApprovalLogic {
     fun canDecide(status: String, expiresMillis: Long, nowMillis: Long): Boolean =
         status == "pending" && expiresMillis > nowMillis
 
+    /** The unlock prompt appears by itself only for a request that was fetched from the server and is still pending. */
+    fun autoPrompt(autoApprove: Boolean, fetchedStatus: String?): Boolean = autoApprove && fetchedStatus == "pending"
+
+    /** «Approve» needs the request as the server returned it ([fetched]) and still pending; a push nonce alone never approves. */
+    fun canApprove(fetched: Boolean, status: String?): Boolean = fetched && status == "pending"
+
     /**
      * Language of the user-facing sentences below ("it" or anything else = English). The shared model has no
      * resources, so each app sets this once at start (Android: the app locale); the default is English.

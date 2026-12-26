@@ -51,6 +51,10 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `AGENT_TRIGGERS_PER_DAY` | `60` | Per-person daily budget of runs started by agent triggers (events), counted separately from other jobs. Minimum 1. Related: `AGENT_TRIGGERS_PER_HOUR` (12). |
 | `SEARCH_TURN_CAP` | `8` | Maximum Brain search calls (memories, documents, ask, knowledge, taken together) in one turn before the model is told to answer from what it has. |
 | `TEXT_TOOL_CALLS` | `local` | Whether a tool call written as text in the model's answer may be executed. `local` = only models served by the local llama.cpp, `off` = never, `all` = any model, or a comma list of model-id globs (for example `qwen*, gemma-4*`). Paid cloud models never use it. |
+| `CODE_MODE` | `off` | Code Mode pilot (SPEC §997): `on` offers `run_code`, one tool that chains many READ-ONLY tool calls in a Python program, as a pack (`code_mode`) the model loads only when it expects about 8 calls or more. Needs `TOOL_PACKS=on` and a configured code-runner. `off` = the pack does not exist and nothing the model sees changes. |
+| `CODE_MODE_USERS` | unset: everybody | Comma-separated user ids that get `run_code` when `CODE_MODE=on` (the owner first, as for `TOOL_PACKS_USERS`). |
+| `CODE_MODE_AGENTS` | unset: no agent | Comma-separated names or ids of SCOPED agents that also get `run_code`, over their own connectors only (for example the Finance agent's read-only operations). Needs `CODE_MODE=on` and `AGENT_TOOL_PACKS=on`. |
+| `CODE_MODE_NUDGE_AFTER` | `6` | With `CODE_MODE=on`: after this many tool calls of one turn, once, the result carries a hint to load the `code_mode` pack. `0` = never. |
 | `TOOL_PACKS_PLACEMENT` | `head` | Where the pinned tool-pack block goes in the user message: `head` or `tail`. `tail` is an experiment, changes the cached prompt prefix; leave it unless you are running the evaluation. |
 
 ## Previews, GIFs and project folders
@@ -81,8 +85,20 @@ The camera tool can take a short burst of frames to see what is happening. The v
 | Variable | Default | What it does |
 |---|---|---|
 | `STT_MIN_SPEECH_MS` | `250` | Milliseconds of detected voice below which a voice turn is treated as empty (stops the speech model inventing a "thank you" from a bump or noise). `0` turns the voice check off. |
+| `NEWS_SPOKEN_AUDIO` | unset: off | `1`, `true`, `yes` or `on`: an ERI News edition with a spoken script (setting `edition.spoken_script`) can be played as audio, rendered on request by the instance's TTS voice at `GET /v1/news/spoken/{message_id}`. Nothing is stored. |
 | `LOG_STT_TEXT` | unset: off | `1`, `true`, `yes` or `on` writes what people said into the log, for tuning the hallucination filter. Off by default because it is personal text: the log then only shows the length. Never in a temporary chat. |
 | `STT_MODEL_OVERRIDE` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Test only: read by `brain-assist/scripts/stt-noise-bench/evalstt.py` to choose the Whisper model it benchmarks. The service itself uses `STT_DIRECT_MODEL`. |
+
+## ERI Files session
+
+`POST /v1/files/session` gives the app a short-lived signed token for the ERI Files server, so the long-lived ERI token never reaches that host.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `FILES_SESSION_AUDIENCE` | `eri-files` | The audience written in the session token. It must be equal to the audience the Files server expects (a fixed string, not a URL). |
+| `FILES_SESSION_TTL_S` | `600` | Lifetime of a session token in seconds, kept between 120 and 900. The app renews it before it expires. |
+| `FILES_SESSION_PER_MIN` | `12` | How many sessions one person may ask for per minute (above that: HTTP 429). |
+| `FILES_SESSION_GOLDEN_WRITE` | unset | Test only: `1` rewrites `shared/authz-golden/files-session.jsonl` from `packages/brain_core/test_files_session.py`. |
 
 ## OpenUI cards
 
@@ -108,8 +124,9 @@ The renderer is only given the card's sandboxed page, which cannot load anything
 | `MAIL_READ_PAGE_CHARS` | `8000` | Characters of a message body one `mail_read` call returns, clamped to 1000-30000 (anything unreadable gives 8000). A longer message is read in pages with `offset`. Also editable in Settings, Mail. |
 | `OPS_SSH_BIN` | unset: `ssh` from the `PATH` | Path of the ssh client used by the operations tool. The tool counts as configured only if this binary exists and the key and target are set. Mostly for tests. |
 | `NEVER_REPLY` | unset: none | Read as `MAIL_AUTOREPLY_NEVER_REPLY` (the prefix of the former product name is still read as a fallback). Comma-separated full addresses the mail auto-reply never answers; entries without an `@` are ignored. Addresses are matched lowercased. See [mail profiles](../mail-profiles.md). |
+| `ALIASES` | unset: none | Read as `MAIL_AUTOREPLY_ALIASES`. Comma-separated extra addresses of the assistant mailbox (server-side aliases of the same inbox). A reply is sent FROM the address the person wrote to when it is the primary or a listed alias (matched on Delivered-To, X-Original-To, To, Cc), otherwise from the primary; mail from these addresses is treated as our own (never answered). Invalid entries are ignored. |
 
-The real environment name of `NEVER_REPLY` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
+The real environment name of `NEVER_REPLY` and `ALIASES` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
 
 ## Evaluation scripts
 
@@ -121,3 +138,28 @@ Used only by the evaluation tooling, never by the running service.
 | `EVAL_DRY` | unset | Test only: any non-empty value makes `architect_eval.py` skip the model and use a canned answer, to check the wiring. |
 | `EVAL_POCKET` | `http://pocket-tts-proxy:8000/v1` | Text-to-speech endpoint `scripts/stt-eval/gen_corpus.py` uses to synthesise the voice corpus. |
 | `EVAL_KOKORO` | `http://whisper-gpu:8000/v1` | Second text-to-speech endpoint (Kokoro voices) used by the same corpus script. |
+
+## ERI Mail AI (summaries, triage, drafting)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAIL_AI_DB` | `/data/mail_ai.sqlite` | Path of the sealed store of the mail AI layer (vault, cached summaries, background budget). |
+| `MAIL_AI_FAST_MODEL` | `MAIL_ASSIST_MODEL`, then `MAIL_MODEL`, then the batch model | Model alias for the cheap, fast mail AI calls (triage, summaries). |
+| `MAIL_AI_QUALITY_MODEL` | the fast model | Model alias for the calls where quality matters more than speed (drafting, rewrites). |
+| `MAIL_AI_BG_TOKENS_PER_HOUR` | `300000` | Token budget per hour for background mail AI work; `0` turns the background work off. |
+| `MAIL_AI_CONCURRENCY` | `1` | Parallel background mail AI calls, clamped to 1-4. |
+| `MAIL_AI_LONG_MSGS` | `5` | A thread with at least this many messages counts as a long thread (long_thread() in the summary service). |
+| `MAIL_AI_LONG_CHARS` | `5000` | A thread with at least this many characters counts as a long thread (long_thread() in the summary service). |
+| `MAIL_AI_SUMMARY_TOKENS` | `3000` | Output token cap of a thread summary, clamped to 500-12000. |
+| `MAIL_AI_AGENTS_PAGE` | unset (off) | `1` switches on the suggestions block of the agents page of ERI Mail: triage suggestions, screening proposals, the person's decisions and their ids-only audit trail. The agents' own mailboxes and their timeline need no switch: see [`mail-client.md`](mail-client.md#the-agents-mailboxes-page). |
+| `MAIL_AI_EXPLAIN` | unset (off) | `1` switches on «Explain» (why a message got its label, why a screening rule is proposed). Local models only; quotations are verified against the message. |
+| `MAIL_AI_TRIAGE_LIVE` | unset (off) | `1` is the operator's half of the live smart inbox: triage of NEW mail after each sync becomes proposals the person accepts (a local label and priority, never written to the provider). The mailbox's own `triage_live` setting is the other half; both must be on. Switching the setting off removes the labels. |
+| `MAIL_AI_REPLIES` | unset (off) | `1` switches on smart replies (2-3 one-line suggestions per message; suggestions with an invented figure are dropped). |
+| `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
+| `MAIL_AI_BENCH_LIVE` | unset | Test only: `1` lets `brain-assist/scripts/mail_ai_bench/bench.py --live` run against the live model (a deliberate act, only when inference is idle). |
+| `CALLS_MAX_BYTES` | `157286400` (150 MB) | Largest call recording accepted; the upload is also refused by size before the form is read. |
+| `CALLS_MAX_DURATION_S` | `10800` (3 h) | Longest call recording that is decoded: checked on the declared duration and while decoding (a small file of low-bitrate audio can last for days). |
+| `DICTATION_IDLE_S` | `60` | Seconds the dictation socket waits for the next audio frame or message before it closes with `ws.idle`. |
+| `DICTATION_MAX_PER_USER` | `6` | Open dictation sockets per person. |
+| `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
+| `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |

@@ -1,0 +1,21 @@
+# Read-only GETs of the app gateway (brain-assist), chosen from the 10-day Caddy top list.
+# Excluded on purpose: /v1/app/caller*, /v1/messaging/pending-replies, /v1/agenda/widget,
+# /v1/tasks/sync, /v1/app/speech (external lookups, side effects or LLM/TTS).
+# Token used: a personal sbmcp_ token WITHOUT app-only scopes -> needs-you, news/prefs,
+# proactive/prefs answer 403 (kept out; /v1/news/prefs kept as the "auth+reject floor").
+/v1/app/chat/prefs
+/v1/app/image-models
+/v1/models/registry
+/v1/history/categories
+/v1/app/settings
+/v1/messaging/bridge-status
+/v1/messaging/bridges
+/v1/app/spaces
+/v1/history
+/v1/history/spaces/conversations
+/v1/history/shared-invitations
+/v1/agents
+/v1/me
+/v1/app/notifications
+/v1/models/paid/usage
+/v1/news/prefs

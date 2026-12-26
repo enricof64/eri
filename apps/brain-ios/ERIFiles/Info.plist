@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Only HTTPS/TLS from the OS (URLSession, Keychain): exempt encryption. Without this key every upload stops at the export-compliance question. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Compose Multiplatform refuses to run on iPhone without this: it lets the UI render above 60 Hz. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!-- Plain http to a server on the local network (LAN, Tailscale name): ServerUrlPolicy still refuses http elsewhere. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- The UI strings are Compose resources, not .lproj: without this iOS resolves the app (dates, share sheet) to English on an Italian phone. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>it</string>
+	</array>
+</dict>
+</plist>

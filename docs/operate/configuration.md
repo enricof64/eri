@@ -53,6 +53,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
 | `BRAIN_REST_TOKEN_RO` | no | (empty = off) | Optional second, **read-only** service token (an `sbmcp_` value, e.g. `sbmcp_$(openssl rand -hex 24)`, different from `BRAIN_REST_TOKEN`). eri-brain-api registers it as `internal-services-ro`; eri-brain-api and eri-rag-api refuse every write made with it (403 `token.read_only`); brain-assist uses it for reads and searches. See [service-token narrowing](../dev/service-token-narrowing.md) |
+| `BRAIN_REST_TOKEN_MCP_BRAIN` / `_MCP_CODING` / `_MCP_COMBINED` | no | (empty = `BRAIN_REST_TOKEN`) | Dedicated least-privilege credential of the Brain MCP, the Coding MCP, or the combined `eri-core-mcp`. Minted on the host with `scripts/eri-admin mint-token --preset brain\|coding\|combined`; the compose files map it onto the MCP container's `BRAIN_REST_TOKEN`. See [MCP credentials](mcp-tokens.md) |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on eri-brain-api /v1/internal/* besides BRAIN_REST_TOKEN |
 | `REST_AUTH_MODE` | no | `enforce` (SPEC §788; an explicit value wins; `./install.sh` starts in `log` and switches after probing) | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
 | `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on eri-brain-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
@@ -174,6 +175,12 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `BRAIN_INSIGHTS_ENABLED` | no | `0` | Nightly insights on the home page (off by default) |
 | `SPACES_ENABLED` | no | `0` | Work spaces; off = every request stays in the personal space; change it on eri-brain-api, eri-rag-api and brain-assist together |
 | `TRASH_RETENTION_DAYS` | no | `30` | Days deleted tickets and chats stay in the trash (1 to 3650) |
+| `TICKETS_SYNC_EXTERNAL` | no | `quarantine` | eri-brain-api, tracker sync: what happens to an issue or comment written by someone who is not an OWNER, MEMBER or COLLABORATOR of the repository (and not mapped to a member in the sync identities table). `quarantine`: stored, hidden from every agent-facing route (chat tools, the coding MCP, ERI work, the agents' board, the notifications) until a person signed in to the dashboard approves it (Tickets, Quarantined), who can also dismiss it (with `BRAIN_LAN_NARROW=0` the open LAN door is an administrator, not a person: sign in through the identity provider to review); the digest only counts them. `accept`: stored as before (`trust=external`, still treated as data, never as instructions). `drop`: never stored. A wrong value means `quarantine`; on a database without migration 0043 `quarantine` behaves as `drop`. For a public repository also set the tracker's `direction` to `inbound_only` (see [SECURITY.md](../../SECURITY.md#tracker-sync-public-repos)): nothing a stranger wrote is then ever sent back to the forge |
+| `TICKETS_TRIAGE` | no | `draft` | brain-assist, issue triage ([SPEC §1002](../brain-assist/spec/1002-issue-triage.md), [ADR 0016](../adr/0016-issue-triage-automatic-public-replies.md)): what the assistant does with a stranger's new or edited issue on a synced tracker. `off`: nothing. `draft` (default): it analyses the issue, writes an internal note and labels, and stores the public reply as HELD in the held outbox for a person to publish. `auto`: the template reply is sent without asking. To go live on one repository set the tracker's `meta.triage` to `auto` (it overrides this value for that tracker, and is also what lets a tracker set to `inbound_only` carry triage replies, and only those). A wrong value means `draft`. Sending needs a GitHub App connection (`app:<installation id>`) with `Issues: Read & write`: the reply uses a fresh token for that single repository with `issues: write` only. A tracker's `meta.triage_person` (optional) names the person whose assistant name signs the replies (empty: the instance name) |
+| `TICKETS_TRIAGE_REPRO` | no | `off` | brain-assist, triage: the reproduction stage. Off by default, and even `on` does nothing unless the installed runner declares the dedicated `isolated` profile (none ships): the ordinary ERI Code sandbox never executes a stranger's issue text. With it off, triage only classifies (injection check, missing-information `precheck` replies) and a `reproduced` verdict is impossible |
+| `TICKETS_TRIAGE_DOCS_HOSTS` | no | empty | brain-assist, triage: comma-separated host names a public reply may link to besides `github.com/<owner>/<repo>/...` of the tracked repository (your docs site). Anything else in the reply summary is rejected |
+| `TICKETS_TRIAGE_MAX_PER_ISSUE`, `TICKETS_TRIAGE_MAX_PER_HOUR`, `TICKETS_TRIAGE_MAX_PER_DAY`, `TICKETS_TRIAGE_COOLDOWN_S` | no | `3`, `20`, `100`, `600` | eri-brain-api, triage: public replies per issue over its life (and never twice for the same verdict), per hour and per day over all issues, and the pause between two replies on one issue. Counted from the ticket events, so a restart resets nothing; enforced in the transaction that queues the reply |
+| `TICKETS_TRIAGE_RUN_TIMEOUT_S`, `TICKETS_TRIAGE_QUEUE_MAX` | no | `900`, `50` | brain-assist, triage: wall-clock cap of one sandbox run (at most 3600) and how many issues may wait for the single triage worker (the rest are dropped and counted, the next sync pass offers them again) |
 | `PROJECT_MOVES_STORE` | no | (empty) | File that records project moves; empty = next to CHAT_HISTORY_STORE |
 
 ## Routing (which document belongs to whom)
@@ -251,7 +258,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
 | `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS`; takes `{"preset":"qwen4"}`; the levels it declares are the ones the apps show (SPEC §839) |
-| `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
+| `ASSISTANT_NAME` | no | (empty) | Default name of the assistant (instance setting, up to 24 characters: letters, digits, space, hyphen, apostrophe). Each person may choose their own (Settings, or `PUT /v1/me/assistant-name`); theirs wins, then this one, then `ERI` |
 
 ## Instance settings (dashboard: System, Instance)
 
@@ -447,6 +454,10 @@ Export and import are on by default (`GET /v1/notes/export`, `POST /v1/notes/imp
 |---|---|---|---|
 | `NOTES_MIRROR_ROOTS` | no | (empty = mirror off) | `alice=/srv/alice/notes;bob=/srv/bob/notes`: folders (bind-mounted into brain-assist, writable) that the `notes-mirror` job fills, one way, with each person's notes as an Obsidian-compatible vault. ERI only overwrites files it wrote itself |
 | `NOTES_IMPORT_MAX_MB` | no | `200` | Largest `.zip` the import accepts |
+| `NOTES_FILES_URL` | no | falls back to `SHARE_FILES_URL`, then `MAIL_FILING_FILES_URL` | The ERI Files server's internal address, for people whose notes are on the `files` provider (Markdown files in their notes space). Nobody is on it until `python -m assist.notes_migrate --user <id> --to files --apply` |
+| `NOTES_FILES_SPACES` | no | (empty = `notes`, `notes-<id>`, `<id>-notes`) | `alice=notes-alice,bob=bob-notes`: the name of each person's notes space when it is not the default |
+| `ERI_NOTES_ADOPT_FILES` | no | off | `1`: on the files provider, a `.md` file with no `eri_id` (an editor's file, a copied folder) gets the next id and is rewritten in place with its front matter, so it becomes a note. Off by default: a space that already holds a copy of the old notes would turn into duplicates; the migration adopts what it can match on its own |
+| `ERI_NOTES_STALE_MAX_RATIO`, `ERI_NOTES_STALE_MAX_COUNT` | no | `0.2`, `3` | The deletion breaker of the files provider: a rescan that would drop more than this share of the notes (and more than this many) is not applied; the list fails (502) instead of going empty |
 
 Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror` (body `{"dry_run": true}` shows what it would do).
 
@@ -468,6 +479,15 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_GITHUB_USER_EMAIL` | no | (empty) | Git author e-mail for those commits |
 | `CODE_MCP_BRAIN_URL` | no | (empty) | Brain MCP upstream as seen by code-egress |
 | `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
+| `CODE_BRAIN_MCP_IN_SANDBOX` | no | `1` | `0` = only host-project sessions get the Brain MCP; project sandboxes get the Coding MCP alone ([doc](code-brain-mcp.md)) |
+| `CODE_EGRESS_BRAIN_REQUIRES_CLAIM` | no | off | code-egress: refuse Brain MCP traffic from tokens without the `brain` claim |
+| `CODE_CODING_MCP_SCOPE` | no | off | Runner: scope the Coding MCP to the session's own project ([doc](code-coding-scope.md)) |
+| `CODE_EGRESS_CODING_SCOPE` | no | `off` | code-egress: `off`, `audit` or `enforce` the Coding MCP project scope |
+| `CODE_MCP_GUARD` | no | `off` | Runner and code-egress: `off`, `audit` or `enforce` the MCP guard (method filter, read allowlist, runner-signed grants, usage caps, bound token; [doc](mcp-guard.md)) |
+| `CODE_MCP_PROOF_KEY` / `_FILE` | no | (empty) | Runner and code-egress: key (32+ chars) that signs per-call grants; never in the sandbox |
+| `CODE_MCP_READ_TOOLS` | no | (empty) | code-egress: extra read-only MCP tool names |
+| `CODE_MCP_MAX_CALLS` / `CODE_MCP_MAX_BYTES` | no | `300` / `8388608` | code-egress: per-session cap on MCP calls / bytes returned (0 = none) |
+| `CODE_MCP_TOKEN_TTL_S` | no | `0` | Runner: lifetime cap of a run's MCP token (0 = the run) |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |
@@ -481,6 +501,7 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_SANDBOX_PATH` | no | (Debian default) | The sandbox image's PATH; the toolchains are appended after it |
 | `CODE_PYTHON` | no | `1` | ERI Chat's `python` tool on the runner (SPEC §158); `0` = `/python/run` answers 503 |
 | `CODE_PYTHON_MEM` / `CODE_PYTHON_CPUS` / `CODE_PYTHON_PIDS` | no | `1536m` / `2` / `128` | Limits of one `python` run (memory = swap, no network) |
+| `CODE_BRIDGE_MEM` / `CODE_BRIDGE_WALL_S` | no | `256m` / `30` | Code Mode programs (`/python/bridge/*`, brain-assist SPEC §997): the container's memory (= swap, cold container) and the wall clock in seconds, bridged calls included (cannot be raised above 30) |
 | `CODE_PYTHON_TIMEOUT_S` / `CODE_PYTHON_MAX_TIMEOUT_S` | no | `30` / `120` | Default and maximum time of one run |
 | `CODE_PYTHON_POOL` / `CODE_PYTHON_CONCURRENCY` | no | `1` / `2` | Warm workers kept ready (0–4); runs at once |
 | `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata, scipy, sympy, statsmodels, scikit-learn, networkx, seaborn, pint, tabulate, beautifulsoup4, lxml, pypdf, reportlab, python-docx, python-pptx, xlsxwriter | Installed offline from the toolchains' wheels (only those present) |
@@ -537,8 +558,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
 | `GITHUB_APP_ID` | no | (empty) | Id of the single GitHub App used by everyone |
-| `GITHUB_APP_SLUG` | no | (empty) | URL name of the App (github.com/apps/slug) |
-| `GITHUB_APP_CLIENT_ID` | no | (empty) | Client ID of the App |
+| `GITHUB_APP_SLUG` | no | built-in default | URL name of the App (github.com/apps/slug): the «choose repositories» link |
+| `GITHUB_APP_CLIENT_ID` | no | built-in default (empty until the shared App exists) | Public client ID of the App. **Alone** (with `MCP_SECRET_KEY`) it turns on «Connect GitHub» with the device flow: no secret, no callback (SPEC §996, `docs/operate/github-app.md`) |
 | `GITHUB_APP_PRIVATE_KEY_FILE` | no | (empty) | Mounted .pem private key (or GITHUB_APP_PRIVATE_KEY) |
 | `GITHUB_APP_CLIENT_SECRET_FILE` | no | (empty) | Client secret from a file (or GITHUB_APP_CLIENT_SECRET) |
 | `GITHUB_APP_WEBHOOK_SECRET_FILE` | no | (empty) | Webhook secret from a file (or GITHUB_APP_WEBHOOK_SECRET) |
@@ -631,8 +652,14 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `EARCONS_USERS` | no | (empty) | Users allowed to use the pack; empty = the owner |
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
 | `SEARXNG_URL` | no | (empty) | Search endpoint for `web_search` and deep research. **Unset/empty = web search is off** and the web tools are not offered. `http://searxng:8080` with the `search` profile (`./install.sh --with-search`) |
-| `WEB_SEARCH_FALLBACK` | no | (empty) | Comma-separated providers (`searxng`, `brave`, `tavily`, `exa`) tried **in order** when the primary returns nothing or fails (unavailable, rate limited, quota). Empty = no fallback. Needs a primary: a fallback alone never turns web search on. See [Web search fallback](#web-search-fallback) |
-| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Most calls **per fallback provider** per calendar month (UTC); `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
+| `WEB_SEARCH_FALLBACK` | no | (empty) | Comma-separated providers (`searxng`, `brave`, `tavily`, `exa`, `eri-search`) tried **in order** when the primary returns nothing or fails (unavailable, rate limited, quota). Empty = no fallback. Needs a primary: a fallback alone never turns web search on. See [Web search fallback](#web-search-fallback) |
+| `ERI_SEARCH_URL` | no | (empty) | Base URL of the [ERI Search](eri-search.md) gateway (e.g. `http://eri-search:8811`). Used only when `WEB_SEARCH_PROVIDER=eri-search` (or it is named in `WEB_SEARCH_FALLBACK`); web search stays **off** otherwise, even with this set. Also the address the settings page talks to |
+| `ERI_SEARCH_TOKEN` | no | (empty) | Client token of the gateway (`ers_...`), sent in a header only. Not needed when brain-assist's network is in the gateway's `allow_cidrs` |
+| `ERI_SEARCH_ADMIN_TOKEN` | no | (empty) | Admin token of the gateway: opens Settings → Services → ERI Search for administrators. Empty = no such page. Never returned or logged |
+| `WEB_SEARCH_CHAIN` | no | (empty) | Ordered providers, `brave,tavily,exa,searxng`: the first is the primary, the next ones are asked when it has no key, is at its cap in `WEB_SEARCH_CAPS`, failed in the last minute, returns nothing or fails. `searxng` can stand anywhere (usually last, as the unlimited last resort). When set it **replaces** `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_FALLBACK` (they are ignored, with one warning); `WEB_SEARCH_FALLBACK_MONTHLY_CAP` then is the default cap of every hosted provider. Empty = the old primary + fallback behaviour, unchanged. See [Web search chain](#web-search-chain) |
+| `WEB_SEARCH_CAPS` | no | (empty) | Most calls per calendar month (UTC) **per provider**, `brave:1000,tavily:900,exa:900`. Counts the primary too; `searxng` is never capped; a provider with no entry falls back to `WEB_SEARCH_FALLBACK_MONTHLY_CAP` (fallbacks only). When a provider reaches its cap it is skipped and logged once. Counts are in `GET /health/deep` (`web_search`, names and numbers only). Check your provider dashboard for what your plan allows |
+| `WEB_SEARCH_CACHE_TTL_S` | no | `1800` | Seconds an identical search (same language, query and count, case and spacing ignored) is answered from memory instead of the provider; `0` = off. Only answers with results are kept, never errors; a hit uses no provider call and no cap budget. Stored as a hash of the query plus the public results in `WEB_SEARCH_CACHE_STORE` (default: next to the counter file, `web_search_cache.json`), at most 100 entries |
+| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
 | `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
 | `CRAWL4AI_URL` | no | (empty) | Base URL of a Crawl4AI server (e.g. `http://crawl4ai:11235`), an alternative web reader for research (SPEC §929). Empty = off |
 | `CRAWL4AI_API_TOKEN` | no | (empty) | Bearer token, sent only when set. Crawl4AI 0.9+ refuses to listen without a token on its side, so set the same value on both |
@@ -642,6 +669,8 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `ARCTIC_SHIFT_URL` | no | (empty = `https://arctic-shift.photon-reddit.com`) | Base URL of the archive API, only read when `REDDIT_ARCHIVE=arctic_shift`. Set it to a mirror or a self-hosted instance |
 | `SEARXNG_SECRET` | no | generated by `install.sh --with-search`; set it by hand otherwise | Cookie signing key of the `searxng` container (`search` profile; internal only) |
 | `SB_SEARCH_MEM_LIMIT` | no | `512m` | Memory limit of the `searxng` container |
+| `SB_SEARCH_GATEWAY_MEM_LIMIT` | no | `128m` | Memory limit of the `eri-search` container (`search-gateway` profile; see [ERI Search](eri-search.md)) |
+| `ERI_SEARCH_CONFIG` | no | `./install/eri-search.toml` | Path of the ERI Search configuration file mounted into the gateway |
 | `SB_CALENDAR_PORT` | no | `127.0.0.1:5233` | Where the bundled CalDAV server (`calendar` profile) is published, for phones: `5233` = all interfaces. Read the reverse-proxy guide first: it is the people's calendars |
 | `SB_CALENDAR_MEM_LIMIT` | no | `256m` | Memory limit of the `radicale` container |
 | `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for the offline knowledge tools `cerca_wiki`/`leggi_wiki`; empty = tools not registered |
@@ -793,6 +822,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `APNS_TOPIC_PREFIX` | no | `io.github.enricof64.eri.` | Bundle ids the server accepts for registration; change only if you changed the apps' bundle ids |
 | `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Device-token database, delivery TTL, devices per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
+| `MAIL_AUTOREPLY_ALIASES` | no | (none) | Comma-separated extra addresses of the assistant's mailbox (server-side aliases of the same inbox, not himalaya accounts), for example `assistant-2@example.org`. A reply goes out FROM the address the person wrote to (Delivered-To, X-Original-To, To, Cc) when it is the primary or a listed alias, otherwise from the primary; mail from any of them is never answered (loop guard). Limits and cooldowns count per sender, not per address. The mail server must let the primary login send as the alias |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
 | `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (a courtesy link under MPL-2.0): `/v1/about` of eri-brain-api and the RAG API. Set it to your fork if you modify ERI |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
@@ -812,7 +842,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `HYGIENE_ARCHIVE` | no | (empty) | Host script `memory-hygiene.py`: `1` lets the monthly decay pass really soft-archive obsolete memories (tag `archived`, never deleted, undo at `POST /v1/memories/<id>/unarchive`); unset = it only reports. `MAX_ARCHIVE` (10) caps a run, `ARCHIVE_MONTHS` (6) is the age floor (SPEC §244) |
 | `FULL_MAX_SUPERSEDED` | no | `200` | Host script `full-consolidation.py`: cap on rows marked superseded per weekly run; when hit it stops cleanly and reports «cap reached, N pending» (SPEC §244) |
 | `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Host script `consolidate.py`: it exits 1 and notifies when the nightly input was empty for more than this many consecutive days (SPEC §244) |
-| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (empty) / `eri-mcp eri-coding-mcp` | Image `update-graphs.sh` runs graphify in: the exact image, or else the image of the first running container listed; no image = the job fails |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (empty) / `eri-mcp-coding eri-mcp eri-coding-mcp` | Image `update-graphs.sh` runs graphify in: the exact image, or else the image of the first running container listed; no image = the job fails |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (empty) | SiYuan notebook (by name) for notes written without one; empty = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Install directory shown in Sistema, Automazioni |
 | `BRAIN_COMPOSE_DIR` | no | `/srv/second-brain` | Compose directory shown in Sistema, Automazioni |
@@ -871,9 +901,32 @@ network and privacy.
 | `FINANCE_SEC_USER_AGENT` / `_FILE` | no | (empty) | `Name contact@email` identifying you to the SEC (required by EDGAR) |
 | `FINANCE_MARKET_BACKOFF` | no | `0.6` | Base seconds of the retry back-off |
 
+### Web search chain
+
+An API-first chain with a budget per provider, and your own SearXNG as the last resort that never runs out:
+
+```
+WEB_SEARCH_CHAIN=brave,tavily,exa,searxng
+BRAVE_API_KEY=...    # keys from your providers' dashboards
+TAVILY_API_KEY=...
+EXA_API_KEY=...
+SEARXNG_URL=http://searxng:8080
+WEB_SEARCH_CAPS=brave:1000,tavily:900,exa:900   # calls per calendar month (UTC), counted per provider
+```
+
+Each cap is a number of calls, not credits: check your provider dashboard for what your plan allows and set the cap a little
+below it. Providers are tried in order and skipped, without a call, when they have no key, are at their cap, or failed in the last
+minute; a result ends the walk, an empty answer or a failure moves on to the next one. One user turn spends at most three calls beyond
+the first. Identical searches inside `WEB_SEARCH_CACHE_TTL_S` are answered from memory and cost nothing. If nobody answers, the
+assistant is told which providers were skipped and why (budget reached, no key, failed), by name only. Usage per provider and
+the cache hit rate are in `GET /health/deep` under `web_search`.
+
+**Privacy.** Every hosted provider in the chain can receive the clipped search query and nothing else; keep a provider out of the
+chain to keep queries away from it.
+
 ### Web search fallback
 
-Example: SearXNG as the primary, Tavily (free tier, about 1000 credits a month) as the safety net:
+Example: SearXNG as the primary, Tavily as the safety net:
 
 ```
 SEARXNG_URL=http://searxng:8080
@@ -887,7 +940,7 @@ The fallback is tried only when the primary answers with no results or fails wit
 `web_search` tool and deep research. Unknown names, the primary itself and providers without their key are ignored (one
 warning in the log). A fallback that failed is not asked again for 60 seconds, and one user turn spends at most three fallback
 calls. The cap is counted separately for each fallback: with Tavily at its cap, Exa is still tried (logged once per provider and month).
-Hosted tiers are small (Tavily free credits; Exa trial credits, then pay per use): set the cap below your quota.
+Hosted tiers are limited and change: check your provider dashboard and set the cap below your quota. Use `WEB_SEARCH_CAPS=tavily:900,exa:900` to give each provider its own cap and to count the primary as well.
 
 **Privacy.** A hosted fallback receives the search query (and nothing else: no history, no memory, no URL). Queries leave your
 server only when the primary returned nothing and a fallback is configured. Leave `WEB_SEARCH_FALLBACK` empty to keep every

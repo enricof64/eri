@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.chat.artifacts
 
 import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
+import io.github.enricof64.eri.chatui.artifacts.ArtifactShareModel
 import io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode
 import io.github.enricof64.eri.shared.history.ArtifactContent
 import io.github.enricof64.eri.shared.history.ArtifactSummary
@@ -20,4 +21,6 @@ class ArtifactViewerActions(
     val onCardMessage: ((ArtifactCardChannel.Message) -> Unit)? = null,
     /** SPEC §145: «Manda a ERI Code» (a new session on the chat's project that reads it); null = not offered. */
     val onSendToCode: (() -> Unit)? = null,
+    /** «Share with a link» (ERI Share): the sheet's model; null = not offered here (the iOS overlay has its own). */
+    val share: ArtifactShareModel? = null,
 )

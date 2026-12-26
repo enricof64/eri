@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linkcfg_title">Your limits for public links</string>
+    <string name="linkcfg_max_bytes">Up to %1$s per link</string>
+    <string name="linkcfg_max_active">At most %1$d active links</string>
+    <string name="linkcfg_active_used">%1$d of %2$d active links in use</string>
+    <string name="linkcfg_quota">%1$s of %2$s used by your active links</string>
+    <string name="linkcfg_scan_off">Files in a link are not checked for viruses on this server.</string>
+    <string name="linkcfg_over_limit_block">A file too big to be checked for viruses cannot go in a link.</string>
+    <string name="linkset_open">Link settings</string>
+    <string name="linkset_title">Public link settings</string>
+    <string name="linkset_note">For the administrator of this server. A change applies to every person at once, without a restart.</string>
+    <string name="linkset_default_days">Default life: %1$d days</string>
+    <string name="linkset_max_days">Longest life: %1$d days</string>
+    <string name="linkset_max_mb">Largest link, in MB</string>
+    <string name="linkset_quota_mb">Total size of a person’s active links, in MB</string>
+    <string name="linkset_max_active">Active links per person</string>
+    <string name="linkset_none_hint">Leave empty for no limit</string>
+    <string name="linkset_block">Refuse files too big to scan</string>
+    <string name="linkset_block_on">A link with a file the scanner cannot take is refused.</string>
+    <string name="linkset_block_off">Such a link is made and marked as not scanned.</string>
+    <string name="linkset_scan">Scan files for viruses</string>
+    <string name="linkset_scan_locked">The scan is on. It can only be switched off in the server’s own configuration.</string>
+    <string name="linkset_scan_off_hint">The scan is off. You can switch it on here; switching it off again is done in the server’s own configuration.</string>
+    <string name="linkset_invalid">Some values are out of range. Check the days and the sizes.</string>
+    <string name="linkset_save">Save</string>
+    <string name="linkset_saved">Saved. The new limits apply now.</string>
+</resources>

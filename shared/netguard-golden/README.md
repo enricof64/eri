@@ -25,7 +25,7 @@ python3.14 shared/netguard-golden/gen.py --check  # exit 1 when the file is stal
 | `outbound` (brain-assist import path, same module object) | `brain-assist/assist/mcp_client/netguard.py` | `brain-assist/tests/test_netguard_golden.py` |
 | `mail` | `packages/brain_core/mail_check.py` (`pin`, `default_policy`) | `packages/brain_core/test_netguard_golden.py` |
 | `browser` | `browser-agent/browser_agent/netpolicy.py` | `browser-agent/tests/test_netguard_golden.py` |
-| `eripi` | `eri-pi/core/src/netguard.ts` and `web.ts` `checkUrl` | `eri-pi/core/test/netguard-golden.test.ts` |
+| `eripi` | `apps/eri-cli/core/src/netguard.ts` and `web.ts` `checkUrl` | `apps/eri-cli/core/test/netguard-golden.test.ts` |
 | `download` | `code-runner/code_runner/netguard.py` (`public_url`) | `code-runner/tests/test_netguard_golden.py` |
 | `outbound`, `browser`, `mail` | `rust/crates/eri-netguard` | `cargo test -p eri-netguard` |
 

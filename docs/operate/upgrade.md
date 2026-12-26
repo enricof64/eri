@@ -303,3 +303,25 @@ the first embedding call:
 the old defaults, set the URLs explicitly (in `brain-assist.env`) **before**
 updating, or use the bundled one: `COMPOSE_PROFILES=search` and
 `SEARXNG_URL=http://searxng:8080` (or `./install.sh --with-search`).
+
+## Which image does a deploy use? `scripts/image-for-commit.sh`
+
+CI gives an image the tag `sha-<7>` of the main commit that built or promoted it (`.github/workflows/images.yml`). Since
+2026-12-26 **every** main push also gives that tag to the services it did not touch (the newest identical earlier image is
+re-tagged: same digest, no rebuild), and the Publish queue is one group per commit, so no run is dropped any more. Older
+commits (and any gap that still appears, e.g. a Publish that failed) are covered by the helper:
+
+```
+scripts/image-for-commit.sh brain-assist                 # for origin/main
+scripts/image-for-commit.sh eri-brain-api 3f9a2c1        # for a given commit
+# -> sha-5895873 sha256:8ecd51a6... ghcr.io/<owner>/<repo>/eri-search:sha-5895873@sha256:8ecd51a6...
+```
+
+It prints the exact `sha-<commit>` tag when it exists, otherwise the newest commit before it (first-parent history, plus the
+head of each merged PR, whose image the merge promotes) that has a tag **and** whose service paths are identical
+(`git diff --quiet` over the pathspecs of `.github/images.json` plus the common list in `images.yml`). Deploy the printed
+`image@digest`: no guessing, no manual directory diff. Exit 1 means no identical image exists: run Publish (or build). Exit 2
+means the registry could not be read. With `--retag` it also creates `sha-<commit>` at that digest (what `images.yml` does on
+every main push). Needs `docker` logged in to GHCR when the packages are private, and git history (a shallow clone is deepened).
+
+`dev` is the newest main for the services the last pushes touched; it is not a deployment tag.

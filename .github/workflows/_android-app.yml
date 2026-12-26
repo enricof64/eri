@@ -185,17 +185,20 @@ jobs:
           # modules' tests and lint run once even when four apps need them.
           tasks=$(jq -r --argjson s "$app_json" '
               [ .[] | select(.app as $a | $s | index($a)) |
-                (.tests[], .lint[], ":\(.module):assembleDebug",
+                (.tests[], .lint[],
+                 (if .apk != false then ":\(.module):assembleDebug" else empty end),
                  (if .release then ":\(.module):assembleRelease" else empty end)) ]
               | unique | join(" ")' "$CAT")
           # The same apps with ONLY their debug APK (no tests, lint, R8 release):
           # what main builds when the PR already ran the rest on the same files
           # (step "Already verified on the PR?").
           tasks_apk=$(jq -r --argjson s "$app_json" '
-              [ .[] | select(.app as $a | $s | index($a)) | ":\(.module):assembleDebug" ]
+              [ .[] | select(.apk != false and (.app as $a | $s | index($a))) | ":\(.module):assembleDebug" ]
               | unique | join(" ")' "$CAT")
           {
             echo "apps=${scelte[*]}"
+            # Only the apps with an APK (not the `"apk": false` library contracts).
+            echo "apk_apps=$("$GITHUB_WORKSPACE/.github/scripts/android-apk-apps.sh" "$CAT" "${scelte[@]}")"
             echo "n=${#scelte[@]}"
             echo "tasks=$tasks"
             echo "tasks_apk=$tasks_apk"
@@ -274,11 +277,13 @@ jobs:
           # history before the v1.0 reset published (0.2.<=662). A fresh repo
           # without BRAIN_VERSION_OFFSET would restart at 1 and fail here.
           FLOOR: "663"
+          APK_APPS: ${{ steps.piano.outputs.apk_apps }}
         run: |
           set -euo pipefail
           promuovi=false
           codice=$(git rev-list --count HEAD)
-          if [ "${PROMUOVIBILE:-}" = true ] && [ -n "${TESTA:-}" ]; then
+          # No APK to promote for a library-only selection (`"apk": false`): build normally.
+          if [ "${PROMUOVIBILE:-}" = true ] && [ -n "${TESTA:-}" ] && [ -n "${APK_APPS:-}" ]; then
             if c_testa=$(git rev-list --count "$TESTA" 2>/dev/null) &&
                c_prec=$(git rev-list --count HEAD^1 2>/dev/null); then
               if [ "$c_testa" -gt "$c_prec" ] && [ "$c_testa" -le "$codice" ]; then
@@ -501,6 +506,7 @@ jobs:
           # (step "Already verified on the PR?"): only the debug APKs are built.
           TASKS: ${{ steps.verificato.outputs.promuovibile == 'true' && steps.piano.outputs.tasks_apk || steps.piano.outputs.tasks }}
           APPS: ${{ steps.piano.outputs.apps }}
+          APK_APPS: ${{ steps.piano.outputs.apk_apps }}
           CODICE: ${{ steps.versione.outputs.codice }}
           NOME: ${{ steps.versione.outputs.nome }}
           BRAIN_KEYSTORE_PASSWORD: ${{ secrets.BRAIN_KEYSTORE_PASSWORD }}
@@ -526,7 +532,7 @@ jobs:
           "$GITHUB_WORKSPACE/.github/scripts/android-gradle.sh" $TASKS "${INIT[@]}" --no-daemon --continue --stacktrace --max-workers=4 \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
-          for a in $APPS; do
+          for a in $APK_APPS; do
             mod=$(jq -r --arg a "$a" '.[] | select(.app == $a) | .module' "$GITHUB_WORKSPACE/.github/android-apps.json")
             mkdir -p "$APK_DIR/$a"
             cp "${mod}/build/outputs/apk/debug/${mod}-debug.apk" "$APK_DIR/$a/${a}-${NOME}-debug.apk"
@@ -566,7 +572,7 @@ jobs:
         id: prdrop
         if: github.event_name == 'pull_request' && runner.environment == 'self-hosted' && steps.versione.outputs.costruisci == 'true' && steps.piano.outputs.n == '1'
         env:
-          APPS: ${{ steps.piano.outputs.apps }}
+          APPS: ${{ steps.piano.outputs.apk_apps }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ env.SHA_SORGENTE }}
         run: |
@@ -654,7 +660,7 @@ jobs:
       - name: Drop APK on the runner host
         if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/train/') && runner.environment == 'self-hosted' && steps.piano.outputs.n != '0'
         env:
-          APPS: ${{ steps.piano.outputs.apps }}
+          APPS: ${{ steps.piano.outputs.apk_apps }}
         run: |
           [ -d /apk-drop ] || exit 0
           for a in $APPS; do

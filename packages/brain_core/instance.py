@@ -33,6 +33,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from . import assistant_name as _aname
+
 #: brain_settings key under which eri-brain-api stores the saved values.
 STORE_KEY = "instance"
 
@@ -87,7 +89,7 @@ class Field:
 _HISTORICAL_AUTOREPLY_MODE = "MAIL_" + "JAR" + "VIS_MODE"
 
 FIELDS: Tuple[Field, ...] = (
-    Field("assistant_name", ("ASSISTANT_NAME",), "ERI", max_len=40, public=True),
+    Field("assistant_name", ("ASSISTANT_NAME",), "ERI", max_len=_aname.MAX_LEN, public=True),
     Field("timezone", ("ASSIST_TZ", "TZ"), "UTC", kind="tz", max_len=64, public=True),
     # LiteLLM aliases of the chat models. Not personal, but install-specific:
     # editable so a new install can point them at whatever its gateway serves.
@@ -98,6 +100,10 @@ FIELDS: Tuple[Field, ...] = (
     # (batch -> fast -> chat), so an install that sets nothing keeps working with its chat model.
     Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST", "ERI_STACK_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("model_batch", ("BATCH_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
+    # ERI Code maps (SPEC §73): the model of a project's FIRST map. Empty (default) = the local model: nothing leaves the
+    # server. A BYOK model of the space (its id, or the start of its upstream id) = the first map on that model. The
+    # words local / off / none mean local too. CODE_MAPS_INITIAL_MODEL in the environment overrides a saved value.
+    Field("code_maps_model", ("CODE_MAPS_INITIAL_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high", "xhigh"),
           section="models", ui="thinking"),
     Field("batch_local", ("BATCH_MODEL_LOCAL",), True, kind="bool", section="models"),
@@ -290,6 +296,14 @@ def coerce(key: str, value: Any) -> Any:
         return n
     if not isinstance(value, (str, int, float)) or isinstance(value, bool):
         raise InvalidSetting(key, "expected text")
+    if f.key == "assistant_name":
+        # The instance-wide default name goes through the same validator as a person's own (brain_core.assistant_name),
+        # on write AND on read (resolve() coerces what is stored and what the environment says).
+        clean, why = _aname.check_assistant_name(str(value))
+        if clean is None:
+            raise InvalidSetting(key, "cannot be empty (clear it to use the default)" if why == _aname.EMPTY
+                                 else f"not an acceptable assistant name ({why})")
+        return clean
     s = " ".join(str(value).split()) if f.key != "stt_prompt" else str(value).strip()
     if len(s) > f.max_len:
         raise InvalidSetting(key, f"longer than {f.max_len} characters")
@@ -448,14 +462,14 @@ def stt_prompt(vals: Mapping[str, Any], registry: Optional[Mapping[str, Any]] = 
     either way. A name Whisper really
     gets wrong can still go in `stt_vocabulary`.
 
-    Stdlib only, on purpose: brain-assist copies this single file into its
-    image (it does not ship the rest of brain_core)."""
+    Stdlib only, on purpose: brain-assist copies this file, with assistant_name.py (the name validator it imports), into
+    its image (it does not ship the rest of brain_core)."""
     if not vals.get("stt_hints", True):
         return ""
     custom = (vals.get("stt_prompt") or "").strip()
     if custom:
         return custom
-    name = (vals.get("assistant_name") or "ERI").strip()
+    name = _aname.clean_assistant_name(vals.get("assistant_name")) or "ERI"
     words = [w.strip() for w in str(vals.get("stt_vocabulary") or "").split(",") if w.strip()]
     out = f"Conversazione in italiano con {name}, l'assistente di casa."
     if words:

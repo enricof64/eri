@@ -93,6 +93,10 @@ export const transition = (sid, ref, status, version) =>
 export const board = (sid, pid, params) => mem(sid, `${S(sid)}/projects/${enc(pid)}/board${qs(params)}`);
 export const moveTicket = (sid, ref, body, version) =>
   mem(sid, `${S(sid)}/tickets/${enc(ref)}/move`, { body: version ? { ...body, version } : body });
+// Quarantine of external tracker text (0043): what waits for the owner, and the decision.
+export const quarantine = sid => mem(sid, `${S(sid)}/quarantine`);
+export const quarantineDecide = (sid, id, action) =>
+  mem(sid, `${S(sid)}/quarantine/${enc(id)}/${action === 'approve' ? 'approve' : 'dismiss'}`, { method: 'POST', body: {} });
 export const deleteTicket = (sid, ref) => mem(sid, `${S(sid)}/tickets/${enc(ref)}`, { method: 'DELETE' });
 export const comment = (sid, ref, body) => mem(sid, `${S(sid)}/tickets/${enc(ref)}/comments`, { body: { body } });
 export const editComment = (sid, ref, cid, body) =>

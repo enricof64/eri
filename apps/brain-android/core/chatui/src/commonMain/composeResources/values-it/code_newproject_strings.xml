@@ -33,7 +33,7 @@
     <string name="codeui_np_brain_project">Crea progetto ERI Brain</string>
     <string name="codeui_np_open_session">Apri la prima sessione</string>
     <string name="codeui_np_task">Compito iniziale</string>
-    <string name="codeui_np_task_hint">Opzionale: cosa deve fare ERI per primo?</string>
+    <string name="codeui_np_task_hint">Opzionale: cosa deve fare %1$s per primo?</string>
     <string name="codeui_np_error_name_required">Il nome del progetto è obbligatorio</string>
     <string name="codeui_np_error_name_invalid">Il nome deve iniziare con una lettera o numero, poi alfanumerico, punti, trattini o underscore (max 100 caratteri)</string>
     <string name="codeui_np_error_source_required">L'URL della repository è obbligatorio</string>

@@ -39,6 +39,7 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 # The finance module mounts only behind FINANCE_VIEW_ENABLED or ERI_MODULES (assist/modules.py). The suite exercises the whole
 # HTTP surface (route snapshot, finance routers, tools), so it declares finance; tests of the table itself pass their own env.
 os.environ.setdefault("ERI_MODULES", "finance")
+os.environ.setdefault("GMAIL_UNITS_PER_MIN", "0")     # the Gmail unit budget is off in tests; its own tests build one
 
 # CI's Italian sanity step runs the whole process on `it`, import-time constants included
 # (e.g. `assist.prompt.LANGUAGE`); every other run leaves the language unset = the product default, English.
@@ -340,6 +341,14 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _mail_bot_cap_state(tmp_path, monkeypatch):
+    """The shared daily ceiling of unattended mail keeps a small state file: one per test, never the host's /data."""
+    monkeypatch.setenv("MAIL_BOT_CAP_STATE", str(tmp_path / "mail_bot_cap.json"))
+    monkeypatch.delenv("MAIL_BOT_MAX_PER_DAY", raising=False)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _server_language(request, monkeypatch):
     """The suite runs on the product default (English): `ASSIST_LANG` and the older `CHAT_HISTORY_LANG`
     are removed (the development container may set them) unless the test carries `@pytest.mark.lang("it")`.
@@ -372,6 +381,18 @@ def _fresh_registry_cache():
             pass
     yield
     lifecycle.reset()
+
+
+@pytest.fixture(autouse=True)
+def _web_search_isolated(monkeypatch, tmp_path):
+    """SPEC §931: the web search result cache is off and its stores are private to the test, so
+    an answer (or a counter) left by another test never decides this one. Tests of the cache turn it on."""
+    from assist import websearch
+    monkeypatch.setenv("WEB_SEARCH_CACHE_TTL_S", "0")
+    monkeypatch.setenv("WEB_SEARCH_FALLBACK_STORE", str(tmp_path / "ws_counts.json"))
+    monkeypatch.setenv("WEB_SEARCH_CACHE_STORE", str(tmp_path / "ws_cache.json"))
+    websearch.reset_fallback()
+    yield
 
 
 @pytest.fixture(autouse=True)

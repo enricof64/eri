@@ -1,6 +1,6 @@
 # Android store listing — DRAFT
 
-> **Draft for review (#384).** Nothing here is published yet. Store, account
+> **Draft for review (old PR 384).** Nothing here is published yet. Store, account
 > and final wording are still open. Limits are Google Play's, which are also
 > safe for F-Droid: title ≤ 30 characters, short description ≤ 80, full
 > description ≤ 4000. Italian first, English second.

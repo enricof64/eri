@@ -15,7 +15,9 @@ pages assume you have read it.
 | [integration-contract.md](integration-contract.md) | know what a public integration must ship (native-interface connector, scoped token guide, tool catalogue, approval classes, fake server, conformance check, privacy), with Wealthfolio as the reference |
 | [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md) | add a built-in tool to the assistant, or ship an agent preset |
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
+| [eri-finance-app.md](eri-finance-app.md) | work on the ERI Finance mobile app: modules, demo mode, privacy, roadmap tied to the server slices |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
+| [wiki-in-files.md](wiki-in-files.md) | move a wiki into ERI Files (per-wiki store record, the move tool and its rollback) and share it |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
 | [ui-parity-web-vs-app.md](ui-parity-web-vs-app.md) | see what the web chat and agent screens have that the apps lack (and the reverse), with priorities |
 | [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
@@ -23,6 +25,8 @@ pages assume you have read it.
 | [manual-device-checklist.md](manual-device-checklist.md) | run the 15 by-hand checks on real devices after a release (30 minutes; also for contributors) |
 | [ci-for-humans.md](ci-for-humans.md) | read the whole CI flow in ten lines and a red run in a minute |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
+| [smoke-test.md](smoke-test.md) | `scripts/smoke-files-share-search.sh`: Files, the share gateway and search as containers, upload to release |
+| [ci.md](ci.md) | main built from two green PRs can still be red: the post-merge guard, merge queue and up-to-date options |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [brain-assist-split.md](brain-assist-split.md) | plan to split brain-assist by area, with the measured boundaries and what stage 1 (import cycle) did |
 | [code-quality-notes.md](code-quality-notes.md) | know what the 2026-12 code-quality audit left deliberately undone (cycles, god functions, status codes, hooks) |
@@ -39,8 +43,28 @@ pages assume you have read it.
 | [apple-ids-needed.md](apple-ids-needed.md) | the Apple identifiers and profiles an account holder creates once |
 | [go-public-checklist.md](go-public-checklist.md), [going-public.md](going-public.md) | the GitHub settings the workflows depend on, and the runbook of the switch to public (done) |
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
+| [toolchains.md](toolchains.md) | the shared offline toolchain cache of the sandboxes: manifest, weekly update, Swift/xtool, the iOS SDK step, the agent catalog |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
+| [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |
+| [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
+| [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
+| [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
+| [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, invitations only through a gate, never from data movement |
+| [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
+| [native-vs-connectors.md](native-vs-connectors.md) | check that choosing the native module is a choice: per module, the selector, the states, the defaults, and the test that proves the external path still works |
+| [eri-export.md](eri-export.md) | export every module as plain files with a manifest: the exporter kinds, `verify`, the restore hook contract |
+| [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md) | two-way sync of the native calendar with external calendars (CalDAV, Google Calendar API, Microsoft Graph): engine contract, write grant, conflict policy, invitation safeguards, adapter interface |
+| [eri-pim-roadmap.md](eri-pim-roadmap.md) | the people side of Contacts: relationships and a family tree, interactions and commitments, proactive proposals, the photo link, approved outbound messaging; with the data model that is ready for the first of them |
+| [eri-contacts-c5-outbound.md](eri-contacts-c5-outbound.md) | approved outbound WhatsApp messages (Contacts C5): the approval-card contract, the rules, consent notes and the manual checklist; off and unreachable until a reviewed wiring PR |
+| [eri-pim-push.md](eri-pim-push.md) | WebDAV Push for the native PIM: the requirements and tests first (idempotent registration, owner-only delete, SSRF-safe push addresses, expiry ceiling, nothing announced that is not sent); not built |
+| [eri-pim-dav-devices.md](eri-pim-dav-devices.md) | check the CardDAV listener on real phones and Macs: accounts, what to look for, what to record, with invented data |
+| [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |
+| [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
+| [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
+| [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
+| [share-gaps.md](share-gaps.md) | ERI Share audit: the binding decisions, what is done with its evidence, and the gaps still open |
+| [public-exposure.md](public-exposure.md) | put any ERI service on the Internet safely: the threat model, the publication profile every public service must meet, the blast-radius table and the checklist for a new one |
 | [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |
 
 The sources of truth these guides point to:

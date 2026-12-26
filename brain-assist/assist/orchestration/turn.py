@@ -19,6 +19,7 @@ from ..tickets import tools as ticket_tools
 from ..tools import code_task as code_task_tool
 from ..tools import code_arch, code_diagram
 from ..tools import packs as packs_mod
+from ..tools import code_mode as code_mode_tools
 from ..tools import agent_notes as agent_notes_tool
 from ..tools import history_tools
 from ..agents import notes as agent_notes
@@ -451,8 +452,16 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
             # SPEC §745.8: the threshold counts a connector's tools; the themed split (flag) happens after it
             avail = packs_mod.split(packs_mod.server_only(packs_mod.available([], mcp, prof),
                                                          packs_mod.agent_packs_min()), True)
+            if prof == "chat":
+                # SPEC §997: a scoped agent listed in CODE_MODE_AGENTS gets `run_code` over ITS connectors (the
+                # agent's own list already filtered `mcp`; each bridged call is checked again by `may_call`)
+                avail.update(packs_mod.available(code_mode_tools.offer(p, agent), [], prof))
         else:
-            avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names, mcp, prof))
+            # SPEC §997: `run_code` exists only with CODE_MODE on for this person (chat profile, plain ERI), and
+            # only as a pack tool: it is never declared, so with the flag off the block is byte for byte as before
+            # (dispatch only: the stub module is the text of the pack, native mode has none)
+            cm_names = code_mode_tools.offer(p) if prof == "chat" and pmode == "dispatch" else []
+            avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names + cm_names, mcp, prof))
         if avail:
             r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
             packed = {t for ts in avail.values() for t in ts}
@@ -902,6 +911,15 @@ def _finish_state(st: TurnState, sess: Session, speaker: Principal, ctx: ToolCon
 
 
 
+async def _filing_stop(p: Principal, sess: Session, text: str, channel: Optional[dict]):
+    """SPEC §999.7: the chat/voice kill switch of the filing assistant (code at the start of the turn). None for every other message."""
+    if not os.getenv("FILING_MODE", "").strip() or os.getenv("FILING_MODE", "").strip().lower() == "off":
+        return None                                  # the common case costs one env read: the filer's modules are not even imported
+    from ..filing import chat as filing_chat
+    from ..lang import person_language
+    return await filing_chat.handle(p, sess, text, lang=person_language(p.user_id)[:2], channel=channel)
+
+
 async def start_turn(p: Principal, sess: Session, text: str, context: Optional[dict] = None,
                      model: Optional[str] = None, on_delta: DeltaCb = None,
                      on_status: StatusCb = None, turn_id: str = "",
@@ -1078,6 +1096,10 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             # SPEC §34.2: «/compatta» condenses now; no model turn, nothing recorded
             return await _manual_condense(speaker, sess, binding, model, on_status, on_event,
                                           turn_id, t0)
+        fl = None if (consult or eph) else await _filing_stop(p, sess, text, channel)
+        if fl is not None:
+            # SPEC §999.7: «smetti di archiviare» is a kill switch, so it is code, not a model choice: one line, a Yes/No, nothing recorded
+            return TurnResult(sess.id, fl.text, [], {}, confirm=fl.confirm)
         tr, r, held, resumed, deep = await _route_turn(
             s, p, sess, text, files, channel, allowed_tools, device_allowed, agent, agent_servers,
             mode, answer, deep, client, on_event, consult)

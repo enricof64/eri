@@ -7,6 +7,7 @@ import { renderMapBasemap } from '../tabs/map-basemap.js';
 import { renderGithubApp } from '../tabs/github-app.js';
 import { renderGithubConnect } from '../tabs/github-connect.js';
 import { renderGoogleConnect } from '../tabs/google-connect.js';
+import { renderCalendarSync } from '../tabs/calendar-sync.js';
 import { renderMailConnect } from '../tabs/mail-connect.js';
 import { renderMailSendPolicy } from './mail-send-policy.js';
 import { getIntegrations, getMe, sect } from './core.js';
@@ -63,8 +64,11 @@ export async function renderCollegamenti(body) {
     await renderGithubConnect(body.querySelector('#github-connect'));
     // «Connect Google» (SPEC §310): her OWN Google accounts, not the admin's view of anybody's
     await renderGoogleConnect(body.querySelector('#google-connect'), who);
+    // «Calendar sync» (two-way links with an external calendar): hidden while the feature is off on the server (the default)
+    body.querySelector('#google-connect').insertAdjacentHTML('afterend', '<div id="calendar-sync"></div>');
+    await renderCalendarSync(body.querySelector('#calendar-sync'), who);
     // «Mail» (SPEC §311): her OWN mailboxes, guided; replaces the raw e-mail form below for her
-    body.querySelector('#google-connect').insertAdjacentHTML('afterend', '<div id="mail-connect" data-int="email"></div>');
+    body.querySelector('#calendar-sync').insertAdjacentHTML('afterend', '<div id="mail-connect" data-int="email"></div>');
     await renderMailConnect(body.querySelector('#mail-connect'), who);
     body.querySelector('#mail-connect').insertAdjacentHTML('afterend', '<div id="mail-send-policy"></div>');
     await renderMailSendPolicy(body.querySelector('#mail-send-policy'));

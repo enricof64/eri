@@ -241,3 +241,26 @@ def test_the_ten_thousand_message_mailbox(st, capsys):
         print(f"\n[10k synthetic] {dt:.1f}s, {st.blob_totals()['blobs']} blobs, blobs {u['bytes']['blobs']/1e6:.1f} MB, "
               f"metadata {u['bytes']['metadata']/1e6:.1f} MB, fts {u['bytes']['search_index']/1e6:.1f} MB")
     assert st.blob_totals()["blobs"] == 10000
+
+
+def test_the_daily_byte_cap_is_off_by_default_and_pauses_then_goes_on_the_next_day(st):
+    from assist.mailclient import settings as cfg
+    assert cfg.DEFAULT_LIMITS["daily_byte_cap"] == 0 and cfg.clean_limits({"daily_byte_cap": "x"}) == {}          # off, and a bad value is dropped
+    assert cfg.clean_limits({"daily_byte_cap": -5}) == {"daily_byte_cap": 0}
+    be = FakeBackend(120)                                    # the cap counts the bytes of any provider, plain IMAP included
+    now = [1_800_000_000.0]
+    jid = jobs.create(st, mode="full", limits={"rate_per_s": 1000, "daily_byte_cap": 3000}, start=True)
+
+    def runner():
+        return backfill.Runner(st, be, jid, verdict=verdict, sleep=nosleep, clock=lambda: now[0])
+    assert run(runner().run()) == "paused" and jobs.view(st, jid)["reason"] == "daily_cap"
+    first = jobs.view(st, jid)["done"]
+    assert 0 < first < 120
+    jobs.resume(st, jid)
+    assert run(runner().run()) == "paused" and jobs.view(st, jid)["done"] == first          # same day: nothing more is fetched
+    now[0] += 86400
+    jobs.resume(st, jid)
+    assert run(runner().run()) == "paused" and jobs.view(st, jid)["done"] > first            # a new day, a new allowance
+    jobs.patch(st, jid, {"daily_byte_cap": 0})
+    jobs.resume(st, jid)
+    assert run(runner().run()) == "done" and jobs.view(st, jid)["done"] == 120

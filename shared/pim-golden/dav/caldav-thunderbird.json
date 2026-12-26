@@ -1,0 +1,143 @@
+{
+ "client": "Thunderbird (CalDAV)",
+ "reconstructed": true,
+ "note": "Patterns written from the documented behaviour of the client and the reports of its users: an encoded at sign in hrefs, a zone with a local UNTIL, a TZID with no VTIMEZONE, an anonymous first request. To be validated on a real client (docs/dev/eri-pim-dav-devices.md). Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "first_request_is_anonymous_and_gets_a_login_challenge",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401
+   },
+   "note": "the client tries without credentials first; the answer is a 401 with a challenge (never a 403, which some clients read as 'wrong password')"
+  },
+  {
+   "name": "an_at_sign_in_a_uid",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/tb-1%40local.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:tb-1@local\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270301T100000Z\r\nDTEND:20270301T110000Z\r\nSUMMARY:At sign in the uid\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "multiget_with_the_encoded_at_sign",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/calendar/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:calendar-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\"><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>/dav/calendars/alice/calendar/tb-1%40local.ics</D:href></C:calendar-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "UID:tb-1@local",
+     "HTTP/1.1 200 OK"
+    ]
+   },
+   "note": "the href comes back percent-encoded by the client and must find the object"
+  },
+  {
+   "name": "a_zone_with_a_local_until_is_stored_as_sent",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/tb-2.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Fixture/Local\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;UNTIL=20371025T030000;BYMONTH=10;BYDAY=-1SU\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:tb-2\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Fixture/Local:20270301T100000\r\nDTEND;TZID=Fixture/Local:20270301T110000\r\nSUMMARY:Zone with a local UNTIL\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "capture": {
+    "etag_tz": "header:etag"
+   }
+  },
+  {
+   "name": "and_read_back_unchanged",
+   "request": {
+    "method": "GET",
+    "path": "/dav/calendars/alice/calendar/tb-2.ics",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "UNTIL=20371025T030000;BYMONTH=10"
+    ],
+    "headers": {
+     "etag": "{{etag:etag_tz}}"
+    }
+   }
+  },
+  {
+   "name": "a_tzid_with_no_vtimezone_is_accepted",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/tb-3.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:tb-3\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Not/AZone:20270301T100000\r\nDTEND;TZID=Not/AZone:20270301T110000\r\nSUMMARY:A TZID with no VTIMEZONE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "note": "RFC 7809: a TZID without a VTIMEZONE is legal; the bytes are kept and the zone is flagged unresolved in the index"
+  },
+  {
+   "name": "a_series_with_its_exception_in_one_object",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/tb-5.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:tb-5\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270301T100000Z\r\nDTEND:20270301T110000Z\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Series\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:tb-5\r\nDTSTAMP:20261201T000000Z\r\nRECURRENCE-ID:20270308T100000Z\r\nDTSTART:20270308T120000Z\r\nDTEND:20270308T130000Z\r\nSUMMARY:Series (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "two_different_uids_in_one_object_are_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/calendar/tb-4.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//EN\r\nBEGIN:VEVENT\r\nUID:tb-4a\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270301T100000Z\r\nSUMMARY:One\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:tb-4b\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270302T100000Z\r\nSUMMARY:Two\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "valid-calendar-object-resource"
+    ]
+   },
+   "note": "a client that splits a series into two events with different UIDs is told why, with the precondition element"
+  }
+ ]
+}

@@ -109,7 +109,7 @@ def wa(fake, monkeypatch, tmp_path):
     bridge = Bridge(fake)
     notified = []
 
-    async def fake_notify(user_id, payload, channel=None, *, category=None, source=None, app=None):
+    async def fake_notify(user_id, payload, channel=None, *, category=None, source=None, app=None, immediate=False):
         notified.append((user_id, payload, channel, category))
         return notify.DeliveryResult(user_id, category or "job", channel or "push", delivered=True,
                                      channels={"push": {"ok": True}})
@@ -235,7 +235,7 @@ def test_partner_never_sees_owner_memories(wa, fake):
     assert set(users) <= {"cleo", "family"}
     tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
     assert any("scope.denied" in t for t in tool_out)          # remember su erin negato
-    assert "You are ERI, the personal assistant living on Cleo's home server" in fake.llm_requests[0]["messages"][0]["content"]
+    assert "You are the personal assistant living on Cleo's home server" in fake.llm_requests[0]["messages"][0]["content"]
 
 
 def test_partner_token_including_owner_is_refused(wa, fake):

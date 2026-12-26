@@ -162,7 +162,7 @@ async def credentials_for_page(ctx: ToolContext, args: Dict[str, Any]) -> str:
     except BrowserError:
         shot = None
     origin_ctx = approvals.origin(ctx)
-    agent = origin_ctx.get("agent") or approvals.assistant_name()
+    agent = origin_ctx.get("agent") or approvals.assistant_name(p.user_id)
     mins = max(1, round(min(TTL_S, max(0.0, exp - time.time())) / 60))
     payload = {"bsid": tab.bsid, "request_id": rid, "blob": r["blob"], "sig": r.get("sig"),
                "agent_kid": r.get("agent_kid"), "origin": origin, "page": page, "expires": exp,

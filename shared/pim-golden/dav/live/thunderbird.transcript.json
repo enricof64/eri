@@ -1,0 +1,103 @@
+{
+ "scenario": "thunderbird",
+ "client_family": "Mozilla/5.0 Thunderbird/140.0",
+ "reconstructed": true,
+ "world": "provisioned person with default calendar, tasks and contacts, empty",
+ "steps": [
+  {
+   "name": "propfind_calendar_home",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/tester/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:resourcetype/><D:displayname/><CS:getctag/></D:prop></D:propfind>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/calendars/tester/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype><D:displayname>tester</D:displayname></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop><CS:getctag/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>\n<D:response><D:href>/dav/calendars/tester/calendar/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><CAL:calendar/></D:resourcetype><D:displayname>Calendar</D:displayname><CS:getctag>{{ctag:1}}</CS:getctag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n<D:response><D:href>/dav/calendars/tester/tasks/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/><CAL:calendar/></D:resourcetype><D:displayname>Tasks</D:displayname><CS:getctag>{{ctag:2}}</CS:getctag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "create_event_with_an_at_sign_in_the_uid",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/tester/calendar/dev-tb-1%40devtest",
+    "auth": true,
+    "headers": {
+     "If-None-Match": "*",
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//invented//EN\r\nBEGIN:VEVENT\r\nUID:dev-tb-1@devtest\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Europe/Paris:20261230T140000\r\nDTEND;TZID=Europe/Paris:20261230T150000\r\nSUMMARY:Invented thunderbird\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "etag": "\"f70daa5de322a9d1512f875baad994e54fd67adcf04b4d504605fd4156e6f89f\""
+    }
+   }
+  },
+  {
+   "name": "multiget_with_the_encoded_href",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/tester/calendar/",
+    "auth": true,
+    "headers": {
+     "Depth": "1",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><CAL:calendar-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:A=\"http://apple.com/ns/ical/\"><D:prop><D:getetag/><CAL:calendar-data/></D:prop><D:href>/dav/calendars/tester/calendar/dev-tb-1%40devtest</D:href></CAL:calendar-multiget>"
+   },
+   "response": {
+    "status": 207,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\">\n<D:response><D:href>/dav/calendars/tester/calendar/dev-tb-1@devtest</D:href><D:propstat><D:prop><D:getetag>{{etag:1}}</D:getetag><CAL:calendar-data>BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//invented//EN\r\nBEGIN:VEVENT\r\nUID:dev-tb-1@devtest\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Europe/Paris:20261230T140000\r\nDTEND;TZID=Europe/Paris:20261230T150000\r\nSUMMARY:Invented thunderbird\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n</CAL:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n</D:multistatus>\n"
+   }
+  },
+  {
+   "name": "object_with_two_uids_is_refused_and_says_why",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/tester/calendar/dev-transcript-two.ics",
+    "auth": true,
+    "headers": {
+     "If-None-Match": "*",
+     "Content-Type": "text/calendar; charset=utf-8"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//invented//EN\r\nBEGIN:VEVENT\r\nUID:dev-transcript-a\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270201T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:dev-transcript-b\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270202T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   },
+   "response": {
+    "status": 403,
+    "headers": {
+     "dav": "1, 3, addressbook, calendar-access",
+     "content-type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:error xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\"><CAL:valid-calendar-object-resource/></D:error>\n"
+   }
+  },
+  {
+   "name": "delete",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/calendars/tester/calendar/dev-tb-1%40devtest",
+    "auth": true,
+    "headers": {}
+   },
+   "response": {
+    "status": 204,
+    "headers": {}
+   }
+  }
+ ]
+}

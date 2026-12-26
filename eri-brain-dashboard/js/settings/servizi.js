@@ -8,6 +8,7 @@ import { S, cText, fmtAgo, getCatalog, getIntegrations, getMe, getOverview, sect
 import { renderSharedConnectors } from './connector-forms.js';
 import { renderMailProfiles } from './mail-profiles.js';
 import { renderMailAdmin } from './mail-admin.js';
+import { renderSearchGateway } from './search-gateway.js';
 
 // ── 1b. Servizi — connectors, server add-ons, sources ───────────────────────
 // Unified section: the connector catalog (what the brain can link), the server
@@ -16,13 +17,15 @@ import { renderMailAdmin } from './mail-admin.js';
 // to the outside world?» — connectors, extensions, and data flows.
 export async function renderServizi(body) {
   const me = await getMe();
-  body.innerHTML = '<div id="svc-cat"></div><div id="svc-addons"></div><div id="svc-ingest"></div>';
+  body.innerHTML = '<div id="svc-cat"></div><div id="svc-addons"></div><div id="svc-search"></div><div id="svc-ingest"></div>';
   await renderConnettori(body.querySelector('#svc-cat'));
   const intData = await getIntegrations(me.user_id);
   const addons = ((intData && intData.items) || []).filter(it => it.kind === 'addon');
   if (addons.length) {
     body.querySelector('#svc-addons').innerHTML = sect(t('tab.sistema.int.addons_title'), `<p class="settings-note">${escHtml(t('tab.sistema.servizi.addons_note'))}</p>` + integrationRowsHtml(addons));
   }
+  // ERI Search settings (administrators; nothing when the gateway is not configured)
+  if (me.is_admin) await renderSearchGateway(body.querySelector('#svc-search'));
   // the ingest pipelines and what they indexed (its own titled sections)
   await renderSorgenti(body.querySelector('#svc-ingest'));
 }

@@ -519,7 +519,7 @@ fun ConversationPane(
                                 actions = actions.message,
                                 status = when {
                                     !m.streaming -> null
-                                    s.reattaching -> stringResource(Res.string.still_answering, model.speaker)
+                                    s.reattaching -> stringResource(Res.string.still_answering, io.github.enricof64.eri.shared.model.AssistantNames.isolate(model.speaker))
                                     else -> s.status
                                 },
                                 markdownLabels = labels,
@@ -857,7 +857,7 @@ private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?
             else -> Res.string.offline_banner
             }
         }
-        Text(stringResource(text, assistantName), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
+        Text(stringResource(text, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName)), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
         if (onUsePhone != null) {
             BrainButton(stringResource(Res.string.model_phone_use), onClick = onUsePhone, height = 32.dp)
             Spacer(Modifier.width(Space.xs))
@@ -917,7 +917,11 @@ private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneAct
         )
         val title = when (mode) {
             io.github.enricof64.eri.ui.components.OrbMode.THINKING -> stringResource(Res.string.empty_title_thinking)
-            else -> stringResource(Res.string.empty_title, model.speaker)
+            else -> stringResource(Res.string.empty_title, io.github.enricof64.eri.shared.model.AssistantNames.isolate(model.speaker))
+        }
+        // a chat starts with the assistant introducing itself by name (the person's own, not «ERI»); an agent has its own hello
+        if (agent == null && mode != io.github.enricof64.eri.ui.components.OrbMode.THINKING) {
+            Text(stringResource(Res.string.empty_intro, io.github.enricof64.eri.shared.model.AssistantNames.isolate(model.speaker)), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center)
         }
         // who answers: plain for ERI, a touch stronger for an agent (its description follows)
         Text(title, style = BrainType.body.copy(fontWeight = if (agent != null) FontWeight.Medium else FontWeight.Normal),

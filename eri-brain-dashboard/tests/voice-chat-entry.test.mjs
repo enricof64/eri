@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The composer's idle orb opens the voice chat; a microphone failure gets a clear message.
+import './_i18n-stub.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

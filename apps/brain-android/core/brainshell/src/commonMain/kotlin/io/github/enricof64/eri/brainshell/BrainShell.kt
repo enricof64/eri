@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -202,6 +203,12 @@ class BrainShellEnv(
     val agendaReminderPlatform: io.github.enricof64.eri.brainshell.sections.AgendaReminderPlatform? = null,
     /** SPEC 681, 834: Progetti (projects and tickets of the work spaces), a section of «Altro». Null = the app has none. */
     val work: io.github.enricof64.eri.brainshell.work.WorkEnv? = null,
+    /**
+     * The pocket pack (SPEC 898): the copy of the person's own data kept on the phone, shown by Memorie, Contatti and Agenda when the
+     * server cannot be reached, with a staleness banner and one status row in Settings. Null = off (the default): nothing is
+     * downloaded, stored or shown, and the screens behave as before.
+     */
+    val offlinePack: io.github.enricof64.eri.brainshell.offline.OfflinePackHost? = null,
 )
 
 /**
@@ -226,11 +233,19 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
         // a profile that is gone takes its offline copy and queue with it
         val profileIds = profiles.profiles.map { it.id }
         LaunchedEffect(profileIds) { env.chatOfflineRetain?.invoke(profileIds) }
-        if (active == null || state.addingProfile) {
-            Pairing(env, router, firstProfile = active == null)
-        } else {
-            // a new profile = new controllers (the chat and the day belong to one server)
-            key(active.id) { Main(env, router, active.id, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
+        // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
+        // back from the background: the name may have been changed on another device or on the web
+        val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+        LaunchedEffect(active?.id, resumes.intValue) { active?.id?.let { env.repository.refreshAssistantName(it) } }
+        val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, active?.assistantName, "ERI")
+        androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
+            if (active == null || state.addingProfile) {
+                Pairing(env, router, firstProfile = active == null)
+            } else {
+                // a new profile = new controllers (the chat and the day belong to one server)
+                key(active.id) { Main(env, router, active.id, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
+            }
         }
     }
 }
@@ -261,6 +276,8 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
             onBack = if (firstProfile) null else router::addProfileFinished,
             onScanQr = scan,
             invite = state.invite,
+            confirmInvite = state.inviteFromLink,
+            onInviteRejected = router::addProfileFinished,
             firstProfileTitle = stringResource(Res.string.shell_app_name),
             firstProfileSubtitle = stringResource(Res.string.shell_onboarding_subtitle),
             defaultServerUrl = "",
@@ -289,12 +306,18 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     )
     val voiceSession = voiceHost?.session?.collectAsState()?.value
     val voiceProblem = voiceHost?.problem?.collectAsState()?.value
-    val micDenied = stringResource(Res.string.voice_mic_denied)
+    val micDenied = stringResource(Res.string.voice_mic_denied, assistantLabel())
     val toast = rememberToaster()
     LaunchedEffect(voiceProblem) { if (voiceProblem != null) { toast(micDenied); voiceHost?.problemShown() } }
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }
-    val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
-    val backend = remember(env) { env.sections(env.repository) }
+    val account = remember(env) { AccountViewModel(env.accounts, env.offlinePack?.wrap(env.logoutHooks) ?: env.logoutHooks) }
+    val offlinePack = env.offlinePack
+    val backend = remember(env) { env.sections(env.repository).let { b -> if (offlinePack != null) io.github.enricof64.eri.brainshell.offline.OfflineSectionsBackend(b, offlinePack) else b } }
+    // the copy is pulled on start (the first resume), when the profile changes and every time the app comes back to the front; a failure only shows in the status row
+    LifecycleResumeEffect(offlinePack, profileId) {
+        if (offlinePack != null) scope.launch { offlinePack.syncFor(profileId).refresh() }
+        onPauseOrDispose { }
+    }
     val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
     val unread by sections.unread.collectAsState()
     // SPEC §472: local notifications for the Agenda's events, planned again every time the app comes to the front (off until turned on in Settings)
@@ -326,6 +349,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val tod = remember { TimeOfDay.now() }
 
     AccountDialogs(account, secondBrainPackage = null, logoutBody = stringResource(Res.string.shell_logout_body))
+    Box(Modifier.fillMaxSize()) {
     WithTokenBanner(account) {
         // the keyboard owns the bottom of the screen while the person types: the bar goes away, the content keeps the whole height
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -454,7 +478,13 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                         wiki = { WikiScreen(sections.wiki) },
                         graph = { GraphScreen(sections.graph) },
                         calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },
-                        files = { FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId) },
+                        files = {
+                            // SPEC §999.5: the filing assistant's cards and weekly session, a row in Documenti that draws nothing while the filer is off
+                            val filing = remember(profileId) { io.github.enricof64.eri.brainshell.sections.FilingController(io.github.enricof64.eri.brainshell.sections.ApiFilingBackend { env.repository.filing() }, scope) }
+                            LaunchedEffect(filing) { filing.load() }
+                            FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId,
+                                extra = { io.github.enricof64.eri.brainshell.sections.FilingPanel(filing) })
+                        },
                         system = { SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri) },
                     ), Modifier.fillMaxSize())
                 }
@@ -480,7 +510,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     { modifier ->
                         Column(modifier) {
                             ShellBackRow(onBack = router::back)
-                            Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders) }
+                            Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders, profileId) }
                         }
                     }
                 } else null,
@@ -499,10 +529,12 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
             if (voiceSession != null && voiceHost != null) VoiceOverlay(voiceSession, onEnd = voiceHost::end)
         }
     }
+        offlinePack?.let { io.github.enricof64.eri.brainshell.offline.OfflineBanner(it, Modifier.align(Alignment.TopCenter)) }
+    }
 }
 
 @Composable
-private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend, agendaReminders: AgendaReminders?) {
+private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend, agendaReminders: AgendaReminders?, profileId: String) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -515,6 +547,10 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
         Spacer(Modifier.height(Space.md))
         if (agendaReminders != null) {
             AgendaRemindersCard(agendaReminders)
+            Spacer(Modifier.height(Space.md))
+        }
+        env.offlinePack?.let { host ->
+            io.github.enricof64.eri.brainshell.offline.OfflinePackStatusCard(host, profileId)
             Spacer(Modifier.height(Space.md))
         }
         SettingsWebCard(backend)

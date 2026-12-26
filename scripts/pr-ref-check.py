@@ -19,6 +19,10 @@ comment is therefore one of:
     python3 scripts/pr-ref-check.py --fix      # rewrite the resolvable ones in place
     python3 scripts/pr-ref-check.py --list     # one line per finding: file:line: #NNN -> hash|ambiguous|unknown
 
+A reference is NOT dead when the line was last written after the numbering restarted (a commit with a real
+timestamp on or after 2026-12-15; the older, squashed history carries synthetic 12:00:00 UTC times): it names
+a pull request of the current numbering, which `gh pr view` resolves. Those are reported as `live` and skipped.
+
 Not CI-enforced (a new PR writes its own `#NNN` for a live PR, which is fine). Only numbers of 3-4
 digits below the first renumbered PR are checked. Standard library only.
 
@@ -91,6 +95,18 @@ def is_ancestor(target: str, blamed: str) -> bool:
     return _anc[key]
 
 
+RENUMBER_TS = 1797292800          # 2026-12-15T00:00:00Z: the public numbering restarts here
+_ctime: dict[str, int] = {}
+
+
+def is_live(sha: str) -> bool:
+    """The line was written after the restart, by a real (non-synthetic) commit: it cites the current numbering."""
+    if sha not in _ctime:
+        _ctime[sha] = int(git("show", "-s", "--format=%ct", sha).strip() or 0)
+    t = _ctime[sha]
+    return t >= RENUMBER_TS and t % 86400 != 12 * 3600
+
+
 def root_commit() -> str:
     return git("rev-list", "--max-parents=0", "HEAD").split()[0]
 
@@ -109,6 +125,11 @@ def scan(cmap: dict[int, list[str]]):
             for m in REF.finditer(line):
                 n = int(m.group(2) or m.group(3))
                 hashes = cmap.get(n, [])
+                if blamed is None:
+                    blamed = blame_shas(f)
+                wsha = blamed[i - 1] if i - 1 < len(blamed) else root_commit()
+                if wsha != root_commit() and is_live(wsha):
+                    continue
                 if len(hashes) == 1 and n <= OLD_REPO_MAX:
                     yield f, i, n, "ambiguous", None, line
                 elif len(hashes) == 1:
@@ -151,12 +172,46 @@ def fix(findings) -> int:
     return changed
 
 
+def unlink(findings) -> int:
+    by_file: dict[str, set[tuple[int, int]]] = defaultdict(set)     # (line, number): live refs on other lines stay
+    for f, i, n, status, _h, _line in findings:
+        if status in ("ambiguous", "unknown") and f.endswith(".md"):
+            by_file[f].add((i, n))
+    changed = 0
+    for f, nums in by_file.items():
+        p = ROOT / f
+        text = p.read_text(encoding="utf-8")
+        out = []
+        for ln, line in enumerate(text.splitlines(keepends=True), 1):
+            if "#" in line and not COLOUR_LINE.search(line):
+                def sub(m: re.Match, ln: int = ln) -> str:
+                    n = int(m.group(2) or m.group(3))
+                    if (ln, n) not in nums:
+                        return m.group(0)
+                    lead = (m.group(1) or "")
+                    old = "" if line[:m.start()].lower().endswith("old ") else "old "
+                    return (old + lead.strip() + " " if lead.strip().upper() == "PR" else old + "PR " if not lead else lead) + str(n)
+                line = REF.sub(sub, line)
+            out.append(line)
+        res = "".join(out)
+        if res != text:
+            p.write_text(res, encoding="utf-8")
+            changed += 1
+    return changed
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fix", action="store_true")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--unlink", action="store_true",
+                    help="in Markdown files, write the unresolved ones as `old PR N` (no `#`: GitHub would link them to an "
+                         "unrelated pull request of the current numbering); source files are left alone, a comment is not rendered")
     a = ap.parse_args()
     findings = list(scan(commit_map()))
+    if a.unlink:
+        print(f"pr-ref-check: unlinked in {unlink(findings)} file(s)")
+        findings = list(scan(commit_map()))
     if a.fix:
         print(f"pr-ref-check: rewrote {fix(findings)} file(s)")
         findings = list(scan(commit_map()))

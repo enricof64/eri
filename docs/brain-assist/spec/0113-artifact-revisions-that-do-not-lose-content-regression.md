@@ -102,3 +102,19 @@ three times is still a loop (limit 3); an identical update with an identical res
 duplicate). This also lets the §113.1 re-submit (same arguments, «NOT saved» then «updated») through. The other
 rules (five failures in a row, results already seen after five calls) are unchanged.
 
+
+
+### 113.7 Removal means removal (2026-12-24, branch `fix/artifact-removed-section`)
+
+Bug: asked to remove sections, the model said it had, but v2 ended with a section «Rimosso (da approvare)»
+restating them: the text was still in the document, moved to the bottom. Cause: the guard of §113.1/§113.2
+itself told the model to list removals under that heading, and counted such a section as «declared»
+(it also exempted the big-shrink check). A model that missed `allow_removals` took the way out the tool offered.
+
+Now: the «Rimosso/Removed» section is no longer a way out. `guard.graveyard()` finds headings like it that
+the previous version did not have, and `update` (full or `old_text`) is refused every time, in every mode,
+with the instruction to really delete the text. Items under such a heading no longer count as present, and
+the shrink check has no exemption. The removed text lives only in the previous version (version menu). The tool
+description and the accepted-removal result tell the model to say what it removed, which version holds it,
+and to offer `action=restore`. New action `restore` (+ `version`): the content of an older version becomes a
+new latest version; history is never rewritten. The system-prompt language line no longer names the heading.

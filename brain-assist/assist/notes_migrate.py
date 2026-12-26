@@ -284,8 +284,11 @@ async def to_nextcloud(user: str, conf: NextcloudConf, *, apply: bool, log=print
 
 
 async def run(user: str, direction: str, *, apply: bool, log=print,
-              settle_s: Optional[float] = None) -> Dict[str, Any]:
+              settle_s: Optional[float] = None, archive_old: bool = False) -> Dict[str, Any]:
     direction = notes_providers.canonical(direction) or direction          # `nextcloud-notes` is the slug `nextcloud`
+    if direction == "files":                                                # SPEC 1001 N2: ERI's own store -> Markdown files in ERI Files
+        from . import notes_to_files
+        return await notes_to_files.run(user, apply=apply, log=log, archive_old=archive_old)
     if direction not in ("internal", "nextcloud"):
         why = notes_providers.get(direction)
         raise SystemExit(f"{user}: cannot move notes to {direction!r}"
@@ -318,12 +321,13 @@ async def run(user: str, direction: str, *, apply: bool, log=print,
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Move a person's notes between Nextcloud and ERI's own store.")
     ap.add_argument("--user", required=True, help="Second Brain user id")
-    ap.add_argument("--to", required=True, help="internal | nextcloud (also written nextcloud-notes)")
+    ap.add_argument("--to", required=True, help="internal | nextcloud (also written nextcloud-notes) | files")
+    ap.add_argument("--archive-old", action="store_true", help="with --to files --apply: also archive the old rows (see notes_to_files)")
     ap.add_argument("--apply", action="store_true", help="write (default: dry run)")
     a = ap.parse_args(argv)
     print(("APPLY" if a.apply else "DRY RUN") + f" — notes of {a.user} to {a.to}")
     try:
-        rep = asyncio.run(run(a.user.strip().lower(), a.to, apply=a.apply))
+        rep = asyncio.run(run(a.user.strip().lower(), a.to, apply=a.apply, archive_old=a.archive_old))
     except ApiError as e:
         print(f"{e.code}: {e.message}", file=sys.stderr)
         return 2

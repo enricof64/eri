@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -156,6 +157,15 @@ class SharedChat(val text: String, val files: List<io.github.enricof64.eri.chat.
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
 @Composable
 fun ChatApp(env: ChatAppEnv) {
+    // The assistant's name is per person (`/v1/me`): cached in the profile, refreshed when the profile changes, provided to every shared string.
+    val nameProfiles by env.repository.profiles.state.collectAsState()
+    val nameActive = nameProfiles.active
+    // back from the background: the name may have been changed on another device or on the web
+    val resumes = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes.intValue++ }
+    LaunchedEffect(nameActive?.id, resumes.intValue) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
+    val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameActive?.assistantName, "ERI")
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
     BrainTheme(ThemeMode.SYSTEM) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
@@ -305,6 +315,7 @@ fun ChatApp(env: ChatAppEnv) {
             if (denied) VoiceDenied(onDismiss = voice::dismissDenied)
         }
     }
+    }
 }
 
 /** No profile yet: the same onboarding as ERI Chat on Android (QR, token, server sign-in). */
@@ -353,7 +364,7 @@ private fun VoiceDenied(onDismiss: () -> Unit) {
             Modifier.clickable(onClick = onDismiss), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = c.s2,
             border = androidx.compose.foundation.BorderStroke(1.dp, c.line),
         ) {
-            androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied), Modifier.padding(16.dp),
+            androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied, assistantLabel()), Modifier.padding(16.dp),
                 style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t1)
         }
     }

@@ -1,0 +1,169 @@
+# Post-merge guard on main: "does the merged tree still compile?"
+#
+# Why: a pull request is tested on `refs/pull/N/merge` against the main that existed when its run
+# started (the `main` ruleset does not require branches to be up to date). Two PRs that are each
+# green alone can therefore combine into a main that does not compile (2026-12-25). This workflow
+# runs on every push to main, with no "same files as the PR head" shortcut, and is deliberately
+# cheap: type-check only, no tests, no images, no linking.
+#
+#   rust     cargo check --locked --workspace --all-targets   (tests, benches and examples included)
+#   python   compileall of the repo, plus `pytest --collect-only` of the suites that tests.yml runs
+#            (an import of a function another PR renamed fails at collection)
+#   android  Kotlin compile of every app, only when the push touched the Android paths
+#
+# Red: one open issue labelled `main-red` (comment on a second red, closed on green) and, if the
+# secret MAIN_GUARD_NOTIFY_URL is set, a push to that ntfy-style URL. Failures in the heavier
+# main workflows (Publish, Android apps) are reported the same way by main-watch.yml.
+# Also callable (`workflow_call`) so a future merge_group workflow can reuse the jobs: see
+# docs/dev/ci.md. Not a required check: it runs after the merge.
+name: Main guard
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # false: a burst of merges must each get a verdict, to tell which one broke main.
+  group: main-guard-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  rust:
+    name: Rust check
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "4"
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Toolchain (rust/rust-toolchain.toml)
+        id: toolchain
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$v" --profile minimal
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Cargo cache (registry and target)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            rust/target
+          key: rust-check-${{ runner.os }}-${{ steps.toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-check-${{ runner.os }}-${{ steps.toolchain.outputs.version }}-
+      - name: cargo check --workspace --all-targets
+        run: cargo check --locked --workspace --all-targets
+
+  python:
+    name: Python import check
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - name: Writable /data (GitHub-hosted runners do not run as root)
+        if: runner.environment == 'github-hosted'
+        run: sudo mkdir -p /data && sudo chown "$USER" /data
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
+          cache-dependency-path: .github/requirements-ci.lock
+      - name: Install the test dependencies
+        run: .github/scripts/retry-net.sh pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+      - name: compileall (syntax of every Python file)
+        run: python -m compileall -q -x '(^|/)(node_modules|\.git|third-party|build)/' .
+      - name: Collect the suites (imports resolve, nothing runs)
+        run: |
+          set -euo pipefail
+          (cd packages && python -m pytest brain_core --collect-only -q)
+          (cd tests && PYTHONPATH="$GITHUB_WORKSPACE/shared" python -m pytest . --collect-only -q)
+          (cd eri-brain-ingest && python -m pytest . --collect-only -q)
+          (cd eri-rag-api && python -m pytest . --collect-only -q)
+
+  android:
+    name: Android compile
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Did this push touch Android?
+        id: touched
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -u
+          run=true
+          case "${BEFORE:-}" in
+            ""|0000000000000000000000000000000000000000) ;;   # no usable range: run
+            *)
+              if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                if ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(apps/brain-android/|shared/|integrations/wealthfolio/contract/|\.github/(android-apps\.json|gradle/))'; then
+                  run=false
+                fi
+              fi ;;
+          esac
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && run=true
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Android compile needed: $run" >> "$GITHUB_STEP_SUMMARY"
+      - name: Setup JDK 17
+        if: steps.touched.outputs.run == 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Setup Gradle
+        if: steps.touched.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
+      - name: Compile every Android app (debug, no tests, no R8)
+        if: steps.touched.outputs.run == 'true'
+        working-directory: apps/brain-android
+        run: |
+          set -euo pipefail
+          tasks=$(jq -r '[ .[] | select(.apk != false) | ":\(.module):assembleDebug" ] | unique | join(" ")' "$GITHUB_WORKSPACE/.github/android-apps.json")
+          echo "tasks: $tasks"
+          # shellcheck disable=SC2086  # list of Gradle tasks, split on purpose
+          "$GITHUB_WORKSPACE/.github/scripts/android-gradle.sh" $tasks --no-daemon --continue --max-workers=4 \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+  notify:
+    name: Tell the owner
+    needs: [rust, python, android]
+    if: always() && github.event_name == 'push' && !cancelled()
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Red or green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_GUARD_NOTIFY_URL: ${{ secrets.MAIN_GUARD_NOTIFY_URL }}
+          RUST: ${{ needs.rust.result }}
+          PYTHON: ${{ needs.python.result }}
+          ANDROID: ${{ needs.android.result }}
+        run: |
+          set -u
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          summary="rust=$RUST python=$PYTHON android=$ANDROID"
+          if [ "$RUST" = success ] && [ "$PYTHON" = success ] && { [ "$ANDROID" = success ] || [ "$ANDROID" = skipped ]; }; then
+            .github/scripts/main-red-notify.sh green "$summary" "$url"
+          else
+            .github/scripts/main-red-notify.sh red "$summary" "$url"
+          fi

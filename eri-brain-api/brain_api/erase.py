@@ -339,7 +339,7 @@ def _tombstone_layer() -> Layer:
             n += _run("DELETE FROM brain_space_members WHERE user_id = %s", (s,), False)
             n += _run("DELETE FROM brain_project_members WHERE user_id = %s", (s,), False)
             n += _run("UPDATE brain_users SET display_name = %s, emails = '{}', persona_prompt = NULL, "
-                      "active = false, is_admin = false WHERE user_id = %s", ("[erased]", s), False)
+                      "assistant_name = NULL, active = false, is_admin = false WHERE user_id = %s", ("[erased]", s), False)
             _run("INSERT INTO brain_settings(key, value) VALUES (%s, jsonb_build_object('erased', true, 'kind', %s::text)) "
                  "ON CONFLICT (key) DO UPDATE SET updated_at = now()", (ERASED_KEY + s, t.kind), False)
         return n
@@ -393,7 +393,10 @@ def layers() -> List[Layer]:
             ("brain_google_conflicts", "account_id IN (SELECT id FROM brain_google_accounts WHERE user_id = ANY(%s))"),
             ("brain_google_drive_folders", _USER_KEYED), ("brain_google_calendars", _USER_KEYED), ("brain_google_oauth_states", _USER_KEYED),
             ("brain_google_accounts", _USER_KEYED)], kinds=("user",)),
+        _stmt_layer("microsoft", [("brain_microsoft_oauth_states", _USER_KEYED), ("brain_microsoft_accounts", _USER_KEYED)],
+                    kinds=("user",)),
         _stmt_layer("sync_identities", [("brain_sync_identities", _USER_KEYED)], kinds=("user",)),
+        _stmt_layer("second_factor", [("user_second_factor", _USER_KEYED)], kinds=("user",)),
         _space_content_layer(),
         _stmt_layer("settings", [("brain_settings", "split_part(key, ':', 2) = ANY(%s) AND key NOT LIKE 'erased:%%'")]),
         _access_layer(),

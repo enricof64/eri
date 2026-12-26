@@ -14,7 +14,7 @@ const IT = {
   'tab.chat.reason_select.levels.high': 'Alto',
   'tab.chat.reason_select.levels.xhigh': 'Molto alto',
 };
-const t = (k, p) => (IT[k] || k).replace(/\{(\w+)\}/g, (_, n) => (p && p[n] !== undefined ? p[n] : ''));
+const t = (k, p) => (IT[k] || k).replace(/\{(\w+)\}/g, (_, n) => (p && p[n] !== undefined ? p[n] : n === 'assistantName' ? 'ERI' : ''));
 
 const CAPS = { supports_thinking: true, reasoning_levels: ['low', 'medium', 'high'], default_reasoning_level: 'medium',
   thinking_toggle: true, reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning: 'off' };

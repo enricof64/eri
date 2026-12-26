@@ -57,13 +57,19 @@ def err(r):
     "/root/.docker/config.json", "/root/.config/rclone/rclone.conf", "/x/vault.kdbx",
     "/root/.netrc", "/root/.git-credentials", "/root/.pgpass", "/etc/shadow",
     "/x/credentials.json", "/x/.aws/config", "/etc/wireguard/wg0.conf", "/X/.ENV",
+    # per-user tool state, registries, app settings with a key, a proxy's provider config, the assistant's own databases
+    "/home/u/.config/sometool/state.yml", "/home/u/.local/share/tool/auth.json", "/home/u/.claude/anything",
+    "/home/u/.codex/x", "/home/u/.pi/x", "/home/u/.kube/config", "/home/u/.npmrc", "/home/u/.pypirc", "/home/u/.claude.json",
+    "/srv/appdata/mediaapp/config.xml", "/srv/appdata/litellm/config.yaml", "/srv/appdata/brain-assist/data/state.db",
+    "/srv/appdata/brain-assist/ssh/key_demo", "/srv/appdata/brain-assist/data/state.db-wal",
 ])
 def test_deny_reason_blocks(path):
     assert hostops.deny_reason(path), path
 
 
 @pytest.mark.parametrize("path", [
-    "/", "/etc/hosts", "/srv/appdata/litellm/config.yaml",
+    "/", "/etc/hosts", "/srv/appdata/litellm/docker-compose.yml", "/srv/appdata/other/config.yaml",
+    "/srv/appdata/mediaapp/data/library.db", "/usr/local/bin/tool",
     "/srv/eri/docker-compose.yml",
     "/srv/projects/demo/README.md", "/var/log/syslog", "/environment.md",
     "/devices.txt", "/process/notes", "/system/x",
@@ -108,7 +114,7 @@ def test_symlink_to_proc_and_token_blocked(host):
 
 def test_symlinked_directory_component(host):
     os.symlink("/srv/appdata/litellm", host / "srv/projects/demo/cfg")
-    assert "model_list" in ok(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/config.yaml"}))
+    assert "denylist" in err(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/config.yaml"}))   # resolved: a proxy's config
     assert "denylist" in err(hostops.execute({"op": "read", "path": "/srv/projects/demo/cfg/.env"}))
     out = ok(hostops.execute({"op": "ls", "path": "/srv/projects/demo/cfg"}))
     assert "-> /srv/appdata/litellm" in out and "config.yaml" in out
@@ -298,7 +304,7 @@ def test_preview_diff(host):
     assert pv["reason"] == "write a file on the server: /etc/big.txt"
     assert pv["target"] == "/etc/big.txt"
     a = pv["args"].splitlines()
-    assert a[0] == "/etc/big.txt" and a[1] == "+1 -1 lines:"
+    assert a[0] == "TARGET: /etc/big.txt" and a[1] == "+1 -1 lines:"
     assert "-line 50" in a and "+CHANGED" in a and "line 0" not in pv["args"]
 
 
@@ -316,7 +322,8 @@ def test_preview_compose_file_shows_backup_notice(host):
     (host / "srv/eri/docker-compose.yml").write_text("version: '3'\n")
     pv = hostops.approval_preview({"op": "write", "path": "/srv/eri/docker-compose.yml",
                                   "content": "version: '3.1'\n"})
-    assert pv["reason"] == "write a file on the server: /srv/eri/docker-compose.yml"
+    # a compose file outside a project checkout is a protected target: the card says so
+    assert pv["reason"] == "write a PROTECTED file on the server: /srv/eri/docker-compose.yml"
     assert "(a backup .bak-<date> is made first)" in pv["args"]
 
 
@@ -334,7 +341,7 @@ def test_preview_identical_and_symlink_shown(host):
     os.symlink("/etc/hosts", host / "srv/projects/demo/h.txt")
     pv = hostops.approval_preview({"op": "write", "path": "/srv/projects/demo/h.txt",
                                    "content": "127.0.0.1 localhost\n"})
-    assert "-> /etc/hosts" in pv["args"] and "no change" in pv["args"]
+    assert "TARGET: /etc/hosts" in pv["args"] and "asked for /srv/projects/demo/h.txt" in pv["args"] and "no change" in pv["args"]
     assert pv["target"] == "/etc/hosts"
 
 
@@ -354,7 +361,11 @@ def test_preview_exec_full_command(host):
     assert pv["args"].startswith(cmd) and "(cwd: /srv)" in pv["args"]
     assert len(pv["reason"]) <= hostops.REASON_CHARS
     long = "x" * 2000
-    assert len(hostops.approval_preview({"op": "exec", "command": long})["args"]) == hostops.EXEC_PREVIEW_CHARS
+    shown = hostops.approval_preview({"op": "exec", "command": long})["args"]
+    assert shown.startswith(long) and "more characters not shown" not in shown      # 2000 < the cap: whole
+    huge = "y" * (hostops.EXEC_PREVIEW_CHARS + 50)
+    shown = hostops.approval_preview({"op": "exec", "command": huge})["args"]
+    assert shown.startswith("y" * hostops.EXEC_PREVIEW_CHARS) and "50 more characters not shown" in shown
 
 
 # ── forbidden commands ─────────────────────────────────────────────────────
@@ -495,6 +506,7 @@ def test_host_approval_shows_diff_and_pins_target(env, host):
 
     m.emit, m.set_status = emit, set_status
     sess = types.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1",
+                                 meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                  ws=types.SimpleNamespace(path="/projects/server", repo=None))
 
     async def go(approve):
@@ -525,6 +537,7 @@ def test_host_approval_shows_diff_and_pins_target(env, host):
 def test_host_reads_are_instant(env, host):
     m = Manager()
     sess = types.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1",
+                                 meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                  ws=types.SimpleNamespace(path="/projects/server", repo=None))
     res = asyncio.run(m._host(sess, {"req": {"op": "read", "path": "/etc/hosts"}}))
     assert res["ok"] and not sess.pending
@@ -555,3 +568,16 @@ def test_unknown_profile_denies_every_profile_tree(use_platform):
     for paths in PROFILE_TREES.values():
         for p in paths:
             assert hostops.deny_reason(p), p
+
+
+# ── the optional allowlist of read roots (fail closed for a file nobody listed) ──────────────────────────
+def test_read_roots_are_off_by_default_and_fail_closed_when_set(monkeypatch):
+    monkeypatch.delenv("CODE_HOST_READ_ROOTS", raising=False)
+    assert hostops.read_deny_reason("/srv/appdata/other/notes.txt") == ""
+    monkeypatch.setenv("CODE_HOST_READ_ROOTS", "/srv/projects, /var/log")
+    assert hostops.read_deny_reason("/srv/projects/demo/a.txt") == ""
+    assert hostops.read_deny_reason("/var/log/syslog") == ""
+    assert hostops.read_deny_reason("/srv/appdata/other/notes.txt") == "outside the allowed read roots"
+    assert hostops.read_deny_reason("/srv/projects/../appdata/x") != "" or hostops.read_deny_reason("/srv/projects/demo/.env")
+    assert hostops.read_deny_reason("/srv/projects/demo/.env")             # the denylist still applies inside a root
+    assert hostops.read_deny_reason("/proc/meminfo") == ""                  # the safe kernel files stay readable

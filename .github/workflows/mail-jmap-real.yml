@@ -1,0 +1,93 @@
+# ERI Mail, JMAP adapter against a REAL server: the shared MailBackend conformance suite
+# (brain-assist/tests/test_mail_backend_contract.py, kit `jmap-real`) plus the real-server tests
+# (test_mail_jmap_real.py: threads, identities, bodies, attachments, EventSource push and its latency)
+# run against a throwaway Stalwart Mail container.
+#
+# Stalwart is AGPL-3.0. It runs here as a separate container used only as a test fixture: it is not linked,
+# copied or shipped, so it does not touch the licence of this repository's code (MPL-2.0).
+# The image is pinned by digest in brain-assist/tests/jmap_real/stalwart.sh (bump tag and digest together,
+# checked with `docker buildx imagetools inspect`). Domain, account and API key are invented and generated in the job.
+#
+# NOT REQUIRED: like install-smoke and realdb it is not in the "Checks result" gate of pr.yml, so a
+# slow or flaky image cannot block a merge. It was green twice in a row before this PR merged; make it a required
+# check only after it has also been green on main.
+#
+# When: PRs that touch the JMAP adapter, the shared suite or these files, and by hand.
+name: Mail JMAP (real Stalwart)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - brain-assist/assist/mailclient/adapters/jmap.py
+      - brain-assist/assist/mailclient/backend.py
+      - brain-assist/tests/jmap_real/**
+      - brain-assist/tests/_jmapreal.py
+      - brain-assist/tests/_jmapfake.py
+      - brain-assist/tests/test_mail_jmap_real.py
+      - brain-assist/tests/test_mail_backend_contract.py
+      - .github/workflows/mail-jmap-real.yml
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mail-jmap-real-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jmap-real:
+    name: JMAP conformance on a real Stalwart (not required)
+    if: >-
+      github.event_name != 'pull_request' ||
+      !github.event.pull_request.draft
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    # Stable twice in a row (2026-12-23, two runs on GitHub-hosted runners): the job now fails when a test fails. It is still
+    # outside the "Checks result" gate, so it informs and does not block a merge.
+    continue-on-error: false
+    env:
+      JMAP_PUBLISH: "1"
+      JMAP_NAME: eri-jmaptest-${{ github.run_id }}
+    steps:
+      # Several jobs can share one Docker daemon: a port derived from the run id (as install-smoke does).
+      - name: This run's own port
+        run: echo "JMAP_PORT=$((20000 + (GITHUB_RUN_ID % 20000)))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
+          cache-dependency-path: .github/requirements-ci.lock
+      - name: Install the test dependencies
+        run: .github/scripts/retry-net.sh pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+
+      # Two phases on one volume (recovery mode to create the domain and the account, then a normal start): see the script.
+      - name: Start Stalwart (pinned by digest) and provision it
+        run: |
+          bash brain-assist/tests/jmap_real/stalwart.sh up > "$RUNNER_TEMP/jmap.env"
+          sed 's/^ERI_JMAP_REAL_KEY=\(.*\)/::add-mask::\1/;t;d' "$RUNNER_TEMP/jmap.env"
+          cat "$RUNNER_TEMP/jmap.env" >> "$GITHUB_ENV"
+
+      - name: Conformance suite and real-server tests
+        working-directory: brain-assist
+        run: |
+          set -o pipefail
+          python -m pytest tests/test_mail_jmap_real.py -q -ra --tb=short -s | tee "$RUNNER_TEMP/real.txt"
+          python -m pytest tests/test_mail_backend_contract.py -k jmap-real -q -ra --tb=short
+
+      - name: Push latency
+        if: success()
+        run: |
+          { echo "### JMAP push latency"; echo; grep -h "push latency" "$RUNNER_TEMP/real.txt" | sed 's/^.*push latency/push latency/'; echo; echo "Stalwart image: \`$(grep -o 'stalwartlabs/stalwart:[^}"]*' brain-assist/tests/jmap_real/stalwart.sh | head -1)\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Server log on failure
+        if: failure()
+        run: docker logs "$JMAP_NAME" 2>&1 | tail -80 || true
+
+      - name: Remove the container, volume and network
+        if: always()
+        run: bash brain-assist/tests/jmap_real/stalwart.sh down

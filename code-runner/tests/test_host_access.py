@@ -23,10 +23,11 @@ from test_hostops import host  # noqa: F401  (fixture)
 from test_permissions import _recording_manager, _answer
 
 
-def _sess(project="some-repo", sid="s1", space=None, owner="alice"):
-    """A session with basic attributes for host access tests."""
+def _sess(project="some-repo", sid="s1", space=None, owner="alice", admin=True):
+    """A session with basic attributes for host access tests. The server's tools are for administrators (the admin bit brain-assist
+    puts in `meta.approval_policy`) or the people of CODE_HOST_OWNERS: the default person here is an administrator."""
     sess = types.SimpleNamespace(
-        id=sid, status="running", owner=owner, meta={}, pending={}, pending_info={},
+        id=sid, status="running", owner=owner, meta={"approval_policy": {"overrides": {}, "admin": admin}}, pending={}, pending_info={},
         session_mode="classic", permission_mode="ask", cond=None, seq=0, events=[],
         ws=types.SimpleNamespace(path=f"/projects/{project}", repo=None, mode="direct")
     )

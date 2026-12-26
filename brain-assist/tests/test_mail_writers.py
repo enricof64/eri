@@ -30,11 +30,33 @@ def gmail_writer(monkeypatch, status=200, reason=None):
             return httpx.Response(status, json=body)
         return httpx.Response(200, json={"id": "x"})
 
-    async def tok(user, account, fresh=False):
+    async def tok(user, account, fresh=False, use="read"):
+        uses.append(use)
         return "tok"
+    uses = []
     monkeypatch.setattr(gmail_token, "fetch_token", tok)
     monkeypatch.setattr(gmail_api, "http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    return GmailWriter("erin", "acc1"), seen
+    w = GmailWriter("erin", "acc1")
+    w.token_uses = uses
+    return w, seen
+
+
+def test_gmail_writer_asks_for_the_modify_token_never_the_read_one(monkeypatch):
+    w, _seen = gmail_writer(monkeypatch)
+    run(w.apply([{"op": "read", "ids": ["g:a1"]}]))
+    assert w.token_uses == ["modify"]
+
+
+def test_a_write_token_the_server_will_not_mint_is_scope_needed_and_nothing_is_sent(monkeypatch):
+    from assist import gmail_errors
+    w, seen = gmail_writer(monkeypatch)
+
+    async def refused(user, account, fresh=False, use="read"):
+        raise gmail_errors.ScopeMissing("not released")
+    monkeypatch.setattr(gmail_token, "fetch_token", refused)
+    with pytest.raises(B.MailError) as e:
+        run(w.apply([{"op": "archive", "ids": ["g:a1"]}]))
+    assert e.value.code == "mail.scope_needed" and seen == []
 
 
 def test_gmail_labels_and_trash_use_only_modify_trash_untrash(monkeypatch):

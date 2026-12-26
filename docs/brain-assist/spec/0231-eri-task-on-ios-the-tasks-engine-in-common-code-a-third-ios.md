@@ -1,6 +1,6 @@
 ## 231. ERI Task on iOS: the tasks engine in common code, a third iOS app (2026-11-16, branch `feat/ios-task`)
 
-Same shape as ERI Note on iOS (§236, PR #322): the engine is shared and the iOS app is a thin wrapper. It builds on §229 (`:core:sync` as Kotlin Multiplatform, PR #331).
+Same shape as ERI Note on iOS (§236, old PR 322): the engine is shared and the iOS app is a thin wrapper. It builds on §229 (`:core:sync` as Kotlin Multiplatform, old PR 331).
 
 ### 231.1 `:core:tasks` (new, KMP + Compose Multiplatform)
 
@@ -16,7 +16,7 @@ UI (`ui/TasksApp.kt`, `ui/TasksModel.kt`, Compose resources `en`/`it`): chips fo
 
 ### 231.2 `:app-ios-task` and the Xcode project
 
-`app-ios-task` (framework `ERITaskShared`, static, `-lsqlite3`): `TaskApp` (profile → `TasksSession`), `MainViewController` (Keychain + UserDefaults profile store, one SQLite file per profile in `Application Support/ERITask`, excluded from iCloud backup, `SyncEngine` + `SyncCoordinator` + `TaskOps`) and `DevLaunchConfig` (debug only: `-eriDevServer`, `-eriDevToken`, as ERI Chat; the real onboarding screen is not wired in any iOS app yet). `apps/brain-ios/ERITask/` (SwiftUI shell, Info.plist) and `generate-xcodeproj.rb` generalised to a list of apps (ERIChat, ERITask) with `build-kotlin.sh :<module>`: the same hunks as #322, which will conflict on the list only. Bundle id `io.github.enricof64.eri.tasks.ios`. `ERITask.xcodeproj` is **not** committed: there is no Ruby on the server, generate it on the Mac.
+`app-ios-task` (framework `ERITaskShared`, static, `-lsqlite3`): `TaskApp` (profile → `TasksSession`), `MainViewController` (Keychain + UserDefaults profile store, one SQLite file per profile in `Application Support/ERITask`, excluded from iCloud backup, `SyncEngine` + `SyncCoordinator` + `TaskOps`) and `DevLaunchConfig` (debug only: `-eriDevServer`, `-eriDevToken`, as ERI Chat; the real onboarding screen is not wired in any iOS app yet). `apps/brain-ios/ERITask/` (SwiftUI shell, Info.plist) and `generate-xcodeproj.rb` generalised to a list of apps (ERIChat, ERITask) with `build-kotlin.sh :<module>`: the same hunks as old PR 322, which will conflict on the list only. Bundle id `io.github.enricof64.eri.tasks.ios`. `ERITask.xcodeproj` is **not** committed: there is no Ruby on the server, generate it on the Mac.
 
 ### 231.3 Tests and what is verified
 
@@ -26,7 +26,7 @@ Verified on Linux (JVM): `:core:tasks:testDebugUnitTest` 50 tests (`TaskMergeTes
 
 ### 231.4 Checklist for the first Mac session (nothing below has been run)
 
-From `apps/brain-android`, with #331 merged and this branch up to date with `main`:
+From `apps/brain-android`, with old PR 331 merged and this branch up to date with `main`:
 
 1. `./gradlew :core:sync:compileKotlinIosSimulatorArm64 :core:tasks:compileKotlinIosSimulatorArm64`: `commonMain` on Kotlin/Native. The Linux metadata compile already passed, so surprises should be in `kotlinx-datetime`/Compose resources, not in the Kotlin.
 2. `./gradlew :core:tasks:iosSimulatorArm64Test`: the 50 common tests on Kotlin/Native. Look at `DuesTest` (offset parsing, `Europe/Rome` rules on native) and `CommonSyncEngineTest`.
@@ -34,9 +34,9 @@ From `apps/brain-android`, with #331 merged and this branch up to date with `mai
 4. `ruby apps/brain-ios/generate-xcodeproj.rb`. The generator does not fix object ids, so `ERIChat.xcodeproj/project.pbxproj` will be rewritten wholesale (the content should be the same except the «Compile Kotlin» script, now `build-kotlin.sh :app-ios-chat`): check that ERI Chat still builds, or discard the change (the committed project keeps working, `build-kotlin.sh` defaults to `:app-ios-chat`). `ERITask.xcodeproj` is new: commit it.
 5. Open `ERITask.xcodeproj`, run on the simulator; start with the launch arguments `-eriDevServer <url> -eriDevToken <token>` (scheme → Arguments, or `xcrun simctl launch <udid> io.github.enricof64.eri.tasks.ios -eriDevServer … -eriDevToken …`).
 6. Look at: strings follow the device language (en/it, weekday and month chips); Geist font; the quick-add bar rides above the keyboard and respects the home indicator; the check circle ticks/unticks and strikes the title; a recurring task moves to its next date instead of closing; the editor autosaves (type a title, kill the app after a second, relaunch); airplane mode → add a task → «offline» line → back online → «synced» and the task is on the server (and on the Android app); edit the title on one device and the due date on the other → both survive; two profiles → two files in `Application Support/ERITask`, each with the backup-exclusion attribute (`xattr -l`, `com.apple.MobileBackup`).
-7. Run the same against `ERI Note` once #322 is merged: the three apps share `:core:sync` and `generate-xcodeproj.rb`.
+7. Run the same against `ERI Note` once old PR 322 is merged: the three apps share `:core:sync` and `generate-xcodeproj.rb`.
 
 Known gap, same as ERI Chat: there is no onboarding screen on iOS yet, so a build without the debug launch arguments shows the «no server» screen.
 
-Reusable for ERI Brain iOS (SPEC §230, PR #332): `:core:sync` is common; the `SqlDb` + `Sqlite*Store` pattern and the per-profile file in `Application Support` (excluded from backup); `kotlinx-datetime` and `kotlin.time.Clock` instead of `NSDate`; `compileCommonMainKotlinMetadata` is the one `commonMain` check that runs on Linux (it finds JVM-only calls the unit tests do not); the list-based generator and `build-kotlin.sh :<module>`; `DevLaunchConfig`; and `TaskOps`/`TaskBoard` if Brain shows tasks.
+Reusable for ERI Brain iOS (SPEC §230, old PR 332): `:core:sync` is common; the `SqlDb` + `Sqlite*Store` pattern and the per-profile file in `Application Support` (excluded from backup); `kotlinx-datetime` and `kotlin.time.Clock` instead of `NSDate`; `compileCommonMainKotlinMetadata` is the one `commonMain` check that runs on Linux (it finds JVM-only calls the unit tests do not); the list-based generator and `build-kotlin.sh :<module>`; `DevLaunchConfig`; and `TaskOps`/`TaskBoard` if Brain shows tasks.
 

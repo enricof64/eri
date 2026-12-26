@@ -9,8 +9,11 @@ With no new variable set, nothing changes.
 | Variable | Meaning |
 |---|---|
 | `WEB_SEARCH_FALLBACK` | Comma-separated provider names (`searxng`, `brave`, `tavily`, `exa`), tried in order. Empty = off. |
-| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | Max fallback calls per UTC calendar month, **counted per provider** (each fallback has its own budget). `0` = no cap. |
-| `WEB_SEARCH_FALLBACK_STORE` | Counter file, default `/data/web_search_fallback.json` (`{"month": "YYYY-MM", "counts": {"tavily": n, ...}}`, only written when the cap is > 0). |
+| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | Max fallback calls per UTC calendar month, **counted per provider** (each fallback has its own budget), the default for providers with no `WEB_SEARCH_CAPS` entry, and for fallbacks only. `0` = no cap. |
+| `WEB_SEARCH_CHAIN` | `brave,tavily,exa,searxng`: ordered providers, the first is the primary. Skipped without a call when no key (or `SEARXNG_URL`), at the monthly cap, or failed in the last 60 s; moves on when empty or on any failure (an auth error too). `searxng` anywhere, never capped or counted. Replaces `WEB_SEARCH_PROVIDER`/`WEB_SEARCH_FALLBACK` when set (ignored, one warning); the default cap then covers every hosted provider; at most 3 calls beyond the first per turn id. Unset = the behaviour above, unchanged. Core: `searchcore.run_chain`. |
+| `WEB_SEARCH_CAPS` | `brave:1000,tavily:900,exa:900`: calls per UTC month **per provider**, the primary counted too. Overrides the default above; `searxng` is never capped; `0` = none. A capped primary is skipped (the fallbacks are tried; with none, the tool reports a budget message and no outage is assumed). Core in `assist/searchcore.py` (pure: no assistant imports, storage behind `Store`/`JsonFileStore`), wired by `websearch.py`. |
+| `WEB_SEARCH_CACHE_TTL_S` | Seconds an identical search is answered from the cache (default 1800, `0` = off). Key: language + query (spaces collapsed, lower-cased) + count, hashed. Only responses with results are kept (never an error or an empty answer, which is what triggers a fallback); a hit calls no provider, counts no cap and spends no per-turn call; `search(provider=...)` bypasses it. In memory plus `WEB_SEARCH_CACHE_STORE` (hash and public results only, at most 100 entries, oldest first). |
+| `WEB_SEARCH_FALLBACK_STORE` | Counter file, default `/data/web_search_fallback.json` (`{"month": "YYYY-MM", "counts": {"tavily": n, ...}}`, only written for providers with an effective cap). |
 
 **Where.** Inside `websearch.search()`, the one entry point of both the `web_search` tool and `research._search_once`. The response
 carries `provider`, the backend that actually answered; the tool reports it as the source and research returns it as `backend`
@@ -41,3 +44,17 @@ provider and kind. The query is not logged.
 no fallback on a primary with results or an auth error, primary error re-raised when the fallback fails, ordering of two
 fallbacks (`tavily,exa`), per-provider cap, the Exa request shape (checked against Exa's published `/search` reference: `x-api-key`, `numResults`, `type`, `contents.highlights`; no change needed), unknown/self/unconfigured entries, fallback alone is off, cap counting and month rollover, negative cache, per-turn guard,
 the tool and `research._search_once` both use it, no key or query in logs or errors. No real provider was called.
+
+### 931.3 Usage
+
+`GET /health/deep` carries `web_search: {month, providers: {name: {used, cap}}}`: names and numbers, no query, key or result, and it never changes `status`. Reaching a cap logs one line per provider and month.
+
+`/health/deep` `web_search.cache` adds `hits`, `misses`, `hit_rate` (since the process started), `entries`, `ttl_s`.
+
+### 931.4 When every provider fails
+
+In chain mode `SearchError.skipped` lists `(provider, reason)` with the fixed reasons `cap`, `no_key`, `down` (failed in the last minute), `auth`, `failed`, `turn_limit`; the error kind is the last failure's, `cap` when all were capped, `no_key` when none had a key. An honest empty answer from a working provider is returned as empty, not raised. The `web_search` tool appends `Skipped: brave (monthly budget reached), exa (no API key).` to its message (names and fixed phrases only: no key, query or provider text) so the assistant can say which providers were out. A chain stopped only by budgets or missing keys does not start the tool's 60 s outage pause. In legacy fallback mode the primary's error is raised unchanged.
+
+### 931.5 Structure
+
+`assist/searchcore.py` holds the result shape, caps and counters (`Store`, `JsonFileStore`), the result cache and the chain, and imports nothing from brain-assist: settings come in as plain values, providers as `async (query, lang, n)` callables, so it can be lifted into a standalone search service. `websearch.py` is the adapter: brain-assist settings, the provider functions and the legacy primary + fallback path. Tests: `test_websearch_caps.py`, `test_websearch_cache.py`, `test_websearch_chain.py` (incl. a check that the core imports no assistant module).

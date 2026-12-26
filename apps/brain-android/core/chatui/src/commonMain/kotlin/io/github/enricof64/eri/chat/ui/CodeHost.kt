@@ -25,6 +25,8 @@ interface CodeHost {
     /** Opens an `https://` link in the browser; anything else is ignored. */
     fun openHttps(url: String)
     fun copyText(label: String, text: String)
+    /** Copies a secret (a password): where the platform can, the clip is flagged sensitive so the system does not preview or keep it. */
+    fun copySecret(label: String, text: String) = copyText(label, text)
     /** Runs [then] only after the unlock (biometric or the screen lock); [onNoLock] when the device has none. */
     fun unlockThen(title: String, subtitle: String, onNoLock: () -> Unit, then: () -> Unit)
     /** Shows the approval in the approver app (Second Brain); its own message when that app is not installed. */

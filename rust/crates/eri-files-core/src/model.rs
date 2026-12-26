@@ -239,10 +239,33 @@ pub struct Change {
 /// Validate one path component. The server accepts any name a Linux filesystem accepts
 /// (clients flag the ones they cannot sync); it never rewrites a name.
 pub fn valid_name(n: &str) -> bool {
-    !n.is_empty() && n != "." && n != ".." && n.len() <= 255 && !n.contains(['/', '\0'])
+    !n.is_empty()
+        && n != "."
+        && n != ".."
+        && n.len() <= 255
+        && !n.contains(['/', '\0'])
+        // a control character (newline, escape, DEL...) can break a PROPFIND answer or a terminal listing
+        && !n.chars().any(char::is_control)
 }
 
 /// Names the tree never indexes: the sentinel a client folder carries and our own staging suffix.
 pub fn is_hidden_name(n: &str) -> bool {
     n == ".eri-root" || n.ends_with(".eri-part")
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::valid_name;
+
+    #[test]
+    fn control_characters_are_refused() {
+        assert!(valid_name("Report 2026.pdf"));
+        assert!(valid_name("caf\u{e9}.txt"));
+        assert!(valid_name("back\\slash.txt"));
+        for bad in [
+            "a\nb", "a\tb", "a\u{1b}b", "a\u{7f}", "a\u{85}b", ".", "..", "", "a/b", "a\0b",
+        ] {
+            assert!(!valid_name(bad), "{bad:?}");
+        }
+    }
 }

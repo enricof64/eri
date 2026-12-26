@@ -104,7 +104,7 @@ HOST_ASK = [
     "tail -F /var/log/syslog", "tail -fn5 /var/log/syslog", "tail --follow=name x", "date -s '2020-01-01'",
     "date --set=now", "date 010100002020", "file -C -m x",
     # docker and services that change things or leak env
-    "docker exec caddy ls", "docker run --rm alpine", "docker restart caddy", "docker rm -f caddy",
+    "docker exec -u root caddy ls", "docker run --rm alpine", "docker restart caddy", "docker rm -f caddy",
     "docker compose up -d", "docker compose down", "docker compose config", "docker -H tcp://x ps",
     "docker --context x ps", "docker logs -f caddy", "docker logs --follow caddy", "docker stats",
     "docker inspect caddy", "docker inspect -f '{{.Config.Env}}' caddy", "docker inspect -f '{{json .}}' caddy",

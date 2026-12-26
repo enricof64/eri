@@ -20,6 +20,8 @@ pub struct Config {
     /// any digest); otherwise an exact match.
     pub images: Vec<String>,
     pub networks: Vec<String>,
+    /// DNS server addresses a create may name (`--dns`): exactly one of them, or none. Empty = `Dns` is refused.
+    pub dns: Vec<String>,
     pub bind_roots: Vec<String>,
     pub label: String,
     pub max_memory: i128,
@@ -30,6 +32,8 @@ pub struct Config {
     pub log_allowed: bool,
     pub name_prefixes: Vec<String>,
     pub isolated: bool,
+    /// Non-isolated instances can ask for the same digest pinning isolated mode always has.
+    pub require_digest: bool,
     pub pinned_argv: Vec<String>,
     pub head_timeout: f64,
     pub body_timeout: f64,
@@ -49,6 +53,7 @@ impl Default for Config {
             socket_gid: None,
             images: vec![],
             networks: vec!["code-sandbox".into()],
+            dns: vec![],
             bind_roots: vec![],
             label: "eri.code.session".into(),
             max_memory: 8 * 1024 * 1024 * 1024,
@@ -59,6 +64,7 @@ impl Default for Config {
             log_allowed: false,
             name_prefixes: vec!["eri-code-".into(), "eri-py-".into(), "eri-maps-".into()],
             isolated: false,
+            require_digest: false,
             pinned_argv: vec![],
             head_timeout: 10.0,
             body_timeout: 30.0,
@@ -346,6 +352,7 @@ impl Config {
                 "DOCKER_PROXY_NETWORKS",
                 if isolated { "" } else { "code-sandbox" },
             )),
+            dns: csv(&get("DOCKER_PROXY_DNS", "")),
             bind_roots: csv(&get("DOCKER_PROXY_BIND_ROOTS", ""))
                 .into_iter()
                 .map(|r| r.trim_end_matches('/').to_string())
@@ -360,6 +367,7 @@ impl Config {
             log_allowed: flag(e.raw("DOCKER_PROXY_LOG_ALLOWED")),
             name_prefixes: csv(&get("DOCKER_PROXY_NAME_PREFIXES", &prefixes_default)),
             isolated,
+            require_digest: flag(e.raw("DOCKER_PROXY_REQUIRE_DIGEST")),
             pinned_argv: shlex_split(&get("DOCKER_PROXY_PINNED_ARGV", ""))
                 .ok_or(Invalid("DOCKER_PROXY_PINNED_ARGV"))?,
             head_timeout: float("DOCKER_PROXY_HEAD_TIMEOUT", d.head_timeout)?,
@@ -395,6 +403,21 @@ impl Config {
                     "image entry without a repository: {}",
                     py::repr_str(img)
                 ));
+            }
+        }
+        if self.require_digest && !self.isolated {
+            for img in &self.images {
+                let id = img.strip_prefix("sha256:").is_some_and(|h| {
+                    h.len() == 64
+                        && h.bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                });
+                if img.ends_with([':', '@']) || (!img.contains("@sha256:") && !id) {
+                    out.push(format!(
+                        "DOCKER_PROXY_REQUIRE_DIGEST needs images pinned by digest (or image id): {}",
+                        py::repr_str(img)
+                    ));
+                }
             }
         }
         if self.isolated {

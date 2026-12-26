@@ -100,9 +100,4 @@ by [`integrations/eri-capture`](../../integrations/eri-capture/README.md) with a
 |---|---|
 | [Hermes memory provider](../../integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. Installed into a Hermes instance, never started by the compose. **ERI does not need Hermes**: `brain-assist` is the assistant harness; this add-on is only for people who already run Hermes |
 
-**Optional / side services** — not published as images; you build them from
-upstream on your machine, and ERI Brain works without them.
-
-| Service | What it is | Why you would want it | How |
-|---|---|---|---|
-| [agentmemory](https://github.com/rohitg00/agentmemory) | Persistent memory of the coding agents (Claude Code, Pi, Hermes…): sessions, observations, lessons, context at session start. Runs on the [iii](https://github.com/iii-hq/iii) engine | It is the agents' long-term memory: `agentmemory-gateway` gives each person their own namespace, the dashboard's *AgentMem* tab and ERI Code's lessons read from it | Build it locally from upstream with the compose overlay, env vars and health check in [`docs/agentmemory.md`](../agentmemory.md). Not published because iii is Elastic-2.0 |
+**Retired side service.** agentmemory (the former memory of the coding agents) is retired: coding sessions are captured natively by `eri-capture` (see [`docs/agentmemory.md`](../agentmemory.md)).

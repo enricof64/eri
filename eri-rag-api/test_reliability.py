@@ -102,7 +102,7 @@ def test_enqueue_requeues_a_stale_succeeded_or_superseded_job_on_revert(monkeypa
     monkeypatch.setattr(srv, "get_conn", lambda: conn)
     monkeypatch.setattr(srv, "_explicit_user", lambda u: u)
     monkeypatch.setattr(srv, "norm_user", lambda u, **k: u)
-    req = srv.IngestRequest(text="a", source="t", doc_id="d", user_id="enrico", content_hash="h")
+    req = srv.IngestRequest(text="a", source="t", doc_id="d", user_id="alice", content_hash="h")
     with pytest.raises(TypeError):      # the double returns no RETURNING row; the SQL is what we assert
         srv.enqueue_ingest(req, act=None)
     sql = " ".join(q for q, _ in conn.executed if "INSERT INTO ingest_jobs" in q)

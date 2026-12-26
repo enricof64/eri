@@ -188,7 +188,11 @@ def test_comments_attributed_unless_the_account_wrote_them(world, out):
     (lambda: _row(1, "update_issue"), {"meta": {"provider": "github", "connection_id": CID,
                                                 "direction": "inbound_only"}}, "inbound_only", True, True),
     (lambda: _row(1, "update_issue"), {"mirrors": [REPO]}, "tracker_on_mirror", False, False),
-    (lambda: {**_row(1, "update_issue"), "ticket": None}, {}, "ticket_gone", True, True)])
+    (lambda: {**_row(1, "update_issue"), "ticket": None}, {}, "ticket_gone", True, True),
+    # a stranger's issue is never edited on the forge (eri-brain-api does not queue it; this is the second wall)
+    (lambda: _row(1, "update_issue", trust="external", origin="github"), {}, "external_origin", True, True),
+    (lambda: _row(1, "update_comment", trust="external", origin="github", comment={"id": "tc_1", "body": "x"}),
+     {}, "external_origin", True, True)])
 def test_waits_and_final_failures(world, out, row, change, code, final, count):
     world["trackers"][0].update(change)
     out["rows"] = [row()]

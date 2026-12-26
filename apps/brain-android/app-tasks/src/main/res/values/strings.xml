@@ -42,6 +42,7 @@
     <string name="chat_missing_title">%1$s is not installed</string>
     <string name="chat_missing_text">Install it from %1$s, then try again.</string>
     <string name="open_download">Open download page</string>
+    <!-- eri-ok: the ERI server (platform) -->
     <string name="voice_unavailable">Voice input needs the ERI server: connect to the VPN or the network, or install ERI Brain for the offline voice pill.</string>
     <string name="mic_denied">Without the microphone permission there is no voice input.</string>
     <string name="mic_unavailable">Microphone not available</string>

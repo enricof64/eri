@@ -18,6 +18,7 @@ packages/brain_core/db/test_rag_rename_migration.py:2
 [shrinking]
 apps/brain-android/core/brainshell/src/commonMain/kotlin/io/github/enricof64/eri/brainshell/sections/MemoriesController.kt:1
 apps/brain-android/core/brainshell/src/commonTest/kotlin/io/github/enricof64/eri/brainshell/MemoriesControllerTest.kt:1
+apps/eri-cli/core/test/runner-gate.test.ts:1
 brain-assist/assist/jobs.py:1
 brain-assist/assist/mail_autoreply.py:6
 brain-assist/tests/test_install_names.py:2
@@ -35,6 +36,5 @@ eri-brain-api/tests/bench/embed.py:2
 eri-brain-api/tests/bench/test_bench.py:2
 eri-brain-dashboard/tests/assistant.test.mjs:1
 eri-brain-dashboard/tests/gestisci.test.mjs:3
-eri-pi/core/test/runner-gate.test.ts:1
 packages/brain_core/db/migrations/0003_scope_grants.sql:7
 tests/test_host_env_scripts.py:2

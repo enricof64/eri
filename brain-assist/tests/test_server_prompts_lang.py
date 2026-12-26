@@ -25,7 +25,8 @@ def _const(key):
 @pytest.mark.parametrize("key", sorted(GOLD))
 def test_prompt_unchanged_for_it(key, monkeypatch):
     monkeypatch.setenv("ASSIST_LANG", "it")
-    got = lang.localize(_const(key))
+    # the assistant's name is a `{assistant}` slot now: with the default name «ERI» the bytes are the historical ones
+    got = lang.localize(_const(key)).replace("{assistant}", "ERI")
     assert hashlib.sha256(got.encode()).hexdigest() == GOLD[key], key
 
 
