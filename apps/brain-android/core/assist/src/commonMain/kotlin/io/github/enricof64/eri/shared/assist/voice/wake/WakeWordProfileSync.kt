@@ -137,9 +137,11 @@ class WakeWordProfileSync(
             when (val r = remote.fetch(store.knownVersion.takeIf { it > 0 })) {
                 is RemoteWake.NotModified -> Outcome.NOTHING
                 is RemoteWake.None -> {
-                    val moved = r.version > store.knownVersion
+                    // a counter that is not ours any more: it moved past it (deleted on another device) or went BACK
+                    // (the server's data was erased and the counter reset): either way what we uploaded is gone
+                    val moved = r.version != store.knownVersion
                     store.knownVersion = r.version
-                    // deleted on another device (the counter moved past ours): drop the local copy
+                    // deleted elsewhere: drop the local copy
                     if (local != null && moved && store.everUploaded) { store.clear(); store.everUploaded = false; Outcome.REMOVED }
                     else Outcome.NOTHING
                 }

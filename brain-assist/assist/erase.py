@@ -24,6 +24,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import APIRouter, Request
@@ -227,10 +228,21 @@ def erase(scopes: List[str], dry_run: bool = True) -> Dict[str, Any]:
                 n = c.execute(f'SELECT count(*) FROM "{t}" WHERE {w}', _args(cols, scopes)).fetchone()[0]
                 if n:
                     counts[t] = int(n)
+            # the voice-profile counter row is bookkeeping, not data: it is kept (see below), not reported
+            had_voice = bool(counts.get("voice_profile") or counts.get("wake_enrolment"))
+            counts.pop("voice_meta", None)
             if not dry_run:
                 files += _remove_files(atts, audio)
                 for t, cols in plan:
-                    if counts.get(t):
+                    if t == "voice_meta":
+                        # the person's voice-profile counter holds no biometric data. It must NOT go back to 0:
+                        # the other devices poll it, and a counter that moved forward with nothing stored is how
+                        # they learn the profile was deleted (a reset would look like «never written»).
+                        if had_voice and "version" in cols:
+                            c.execute(f'UPDATE "{t}" SET version = version + 1, updated_at = ? '
+                                      f'WHERE {_where(cols, len(scopes))}',
+                                      [int(time.time() * 1000)] + _args(cols, scopes))
+                    elif counts.get(t):
                         c.execute(f'DELETE FROM "{t}" WHERE {_where(cols, len(scopes))}', _args(cols, scopes))
                 c.commit()
                 _rebuild_fts(c)
