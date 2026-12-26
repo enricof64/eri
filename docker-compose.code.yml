@@ -187,6 +187,12 @@ services:
       # (CODE_EGRESS_MAX_IMAGE_MB=8) and total-body (CODE_EGRESS_MAX_BODY_MB=32)
       # caps are unchanged and independent, so this only widens the count.
       CODE_EGRESS_MAX_IMAGES: "50"
+      # Per-session budget on the model route (a script can call it without the agent's own counters): calls and
+      # estimated tokens (prompt + requested completion) per minute; over it the answer is 429 + Retry-After.
+      # 0 turns a bucket off. Request bodies are filtered by an allowlist of keys, and Content-Length over the cap
+      # is refused before the body is read.
+      CODE_EGRESS_LLM_CALLS_PER_MIN: ${CODE_EGRESS_LLM_CALLS_PER_MIN:-120}
+      CODE_EGRESS_LLM_TOKENS_PER_MIN: ${CODE_EGRESS_LLM_TOKENS_PER_MIN:-6000000}
 
   # Egress gateway for the sandboxes (docs/dev/eri-code-egress-gateway.md, operator guide docs/operate/code-gateway.md).
   # ONLY with `--profile code-gateway`, and used only by a runner started with CODE_GATEWAY=1: the sandboxes then sit
