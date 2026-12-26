@@ -54,8 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW", "allocation": "CASHFLOW", "alert": "CASHFLOW", "activity": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN", "alert": "ALERTS", "allocation": "PLAN", "activity": "ACTIVITY"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW", "allocation": "CASHFLOW", "alert": "CASHFLOW", "activity": "CASHFLOW", "credit": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN", "alert": "ALERTS", "allocation": "PLAN", "activity": "ACTIVITY", "credit": "PLAN"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 OP_PART = {"debt_plan_set": "APPENDIX"}             # CF13: the debt what-if is its own part; it needs the person's switch and does not change `D`
