@@ -39,7 +39,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import gateway, hostplatform
+from . import freeze, gateway, hostplatform
 from .config import Settings, settings
 from .workspace import Workspace
 
@@ -260,6 +260,21 @@ async def network_ok(s: Optional[Settings] = None) -> Optional[bool]:
     return (not internal) if s.full_access else internal
 
 
+async def unpause(name: str, s: Optional[Settings] = None) -> None:
+    s = s or settings()
+    await exec_cmd([s.docker_bin, "unpause", name], timeout=10)       # fails harmlessly when not paused
+
+
+async def unpause_labelled(s: Optional[Settings] = None) -> int:
+    """Sandboxes a crashed runner left paused (startup recovery, before they are killed)."""
+    s = s or settings()
+    r = await exec_cmd([s.docker_bin, "ps", "-q", "--filter", f"label={LABEL}", "--filter", "status=paused"])
+    ids = [x for x in r["out"].split() if x]
+    for cid in ids:
+        await exec_cmd([s.docker_bin, "unpause", cid], timeout=10)
+    return len(ids)
+
+
 async def kill(name: str, s: Optional[Settings] = None) -> None:
     s = s or settings()
     await exec_cmd([s.docker_bin, "kill", name], timeout=20)
@@ -325,6 +340,8 @@ class Pipe:
         return line or None
 
     async def stop(self, s: Optional[Settings] = None) -> None:
+        freeze.unregister(self.name)
+        await unpause(self.name, s)             # a paused container cannot be left behind by a runner git call
         await kill(self.name, s)
         if self.proc is not None:
             try:
