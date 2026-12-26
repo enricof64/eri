@@ -119,6 +119,11 @@ def locate(ws: "Workspace") -> Tuple[List[str], Dict[str, str]]:
             raise GitError("git refused: the worktree's git admin dir or .git file no longer points at its "
                            "repository")
         return gitsafe.worktree_location(ws.admin_dir, ws.repo, ws.path)
+    if ws.mode == "new":
+        try:
+            return gitsafe.new_location(ws.path)
+        except gitsafe.UnsafeGitLayout as e:
+            raise GitError(f"git refused: {e}") from None
     return ["-C", ws.path], {}
 
 
@@ -133,7 +138,7 @@ def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly
         argv = ["git", f"--git-dir={ws_or_path.shadow}", f"--work-tree={ws_or_path.path}"]
         cwd = ws_or_path.path
         uid = gid = None                      # shadow is runner-private
-    elif isinstance(ws_or_path, Workspace) and ws_or_path.mode == "worktree":
+    elif isinstance(ws_or_path, Workspace) and ws_or_path.mode in ("worktree", "new"):
         loc, extra = locate(ws_or_path)
         argv = ["git", *loc]
         e.update(extra)
@@ -1018,6 +1023,12 @@ def fetch_remote(repo: str, forge: Any = None, s: Optional[Settings] = None) -> 
     from .forges import git_auth_env, redact
     s = s or settings()
     gitdir = os.path.join(repo, ".git")
+    try:
+        bad = gitsafe.push_config_problems(repo, _env(), ("worktree",))
+    except (OSError, subprocess.SubprocessError):
+        bad = ["unreadable"]
+    if bad:
+        return {"ok": False, "error": "fetch refused: the repository config sets " + ", ".join(sorted(set(bad))[:5])}
     if forge is not None:
         argv = ["fetch", "--prune", "--no-tags", forge.repo_git_url(), "+refs/heads/*:refs/remotes/origin/*"]
         env = git_auth_env(forge) if forge.token else {}
@@ -1232,6 +1243,7 @@ def remote_tip(ws: Workspace, forge: Any, branch: str) -> Optional[str]:
     from .forges import git_auth_env
     if not branch or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", branch) or ".." in branch:
         raise GitError("invalid branch name")
+    _push_guard(ws)                       # transport settings of the repo config: before every network verb
     try:
         r = git(ws, "ls-remote", forge.repo_git_url(), f"refs/heads/{branch}",
                 as_owner_of=os.path.join(_repo_dir(ws), ".git"), env=git_auth_env(forge), readonly=True,
