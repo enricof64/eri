@@ -84,6 +84,8 @@ def trusted_results(headers: Dict[str, str]) -> Optional[List[Dict[str, str]]]:
     raw = (headers.get("authentication-results") or "").strip()
     if not want or not raw:
         return None
+    if mail_rules.ar_provenance_reason(headers):      # sender-supplied (below our Received) or a local mailbox login: treated as absent
+        return None
     first = _SEG.split(raw, maxsplit=1)[0]
     parts = [x.strip() for x in first.split(";")]
     head = re.split(r"\s+", parts[0].lower())[0] if parts and parts[0] else ""
