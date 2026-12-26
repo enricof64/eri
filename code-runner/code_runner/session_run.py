@@ -132,6 +132,13 @@ class RunMixin:
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
+    @staticmethod
+    def is_untrusted(sess: Session) -> bool:
+        """An `untrusted` session (meta flag set by whoever creates it, e.g. a run that reproduces an issue written
+        by a stranger): it gets NO `mcp` claim, no `brain` claim, no `scope` and no MCP config, so neither the Coding
+        MCP nor the Brain MCP can be reached from its sandbox, whatever the global settings say."""
+        return bool((sess.meta or {}).get("untrusted"))
+
     def _sandbox_brain(self, sess: Session, kid: bool) -> bool:
         """May this run's sandbox use the Brain MCP (personal data)? Never a board child; else the default (flag on) or
         a session of a host project, which is outside the sandbox by design."""
@@ -163,7 +170,8 @@ class RunMixin:
             ttl += self.s.wall_s * min(self.s.plan_max_tasks, 30)
         registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress and not kid
         full_access = bool(self.s.full_access) and not kid
-        remote_mcp = full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
+        untrusted = self.is_untrusted(sess)
+        remote_mcp = full_access and not untrusted and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
         # SPEC §193: the advisor's API model is one more model of THIS run (the egress lets it through, Pi
         # lists it); the session's own list — executor, planner — is untouched
         adv = None if kid else advisor_of(sess)
@@ -172,7 +180,7 @@ class RunMixin:
             run_models.append(adv["spec"])
         # the Brain MCP holds personal data: a sandbox session gets it only if CODE_BRAIN_MCP_IN_SANDBOX (default) or
         # it is a session of a host project; otherwise neither the config nor the token carries it
-        brain = self._sandbox_brain(sess, bool(kid))
+        brain = self._sandbox_brain(sess, bool(kid) or untrusted)
         cscope = self._coding_scope(sess, bool(kid)) if remote_mcp else None
         guarded = remote_mcp and mcp_ctl.active(self.s)
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
@@ -200,7 +208,8 @@ class RunMixin:
         extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
         if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
-            mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), mcp_tok, brain=brain)
+            if not untrusted:
+                mcp = _mcp_config(self.s, sandbox.egress_url_for(self.s), mcp_tok, brain=brain)
         files = dict(cls.config_files(run_models, sandbox.egress_url_for(self.s), tok, model,
                                        github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
                                        # SPEC §203: the extension must outwait the runner's approval

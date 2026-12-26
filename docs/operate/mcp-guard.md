@@ -34,8 +34,18 @@ everything.
 2. Set `audit` on both. Use ERI Code normally for a few days. The proxy logs `WOULD-DENY` for every call it would
    refuse and the ALERT line if a session would hit a cap; nothing is blocked. Fix what shows up: a read tool missing
    from the allowlist (`CODE_MCP_READ_TOOLS`), a tool whose arguments differ between the gate and the wire.
+   `scripts/code-guard-report.sh` summarises the `WOULD-DENY` lines of the proxy log (counts, reasons, servers, sessions)
+   and says whether there is enough traffic and no `WOULD-DENY` to flip; the same log carries the coding-scope guard
+   (`CODE_EGRESS_CODING_SCOPE`, docs/operate/code-coding-scope.md).
 3. Set `enforce` on both (runner first or together: the runner must send grants before the proxy requires them).
 4. Rollback: set `CODE_MCP_GUARD=off` on both and restart them. No data or state to undo.
 
 Notes: grants and bindings live in the proxy's memory; a proxy restart drops them, so calls pending an approval at that
 moment must be asked again. Reads count against the volume cap, so the cap also limits how much a session can pull.
+
+## Untrusted sessions
+
+A session created with `meta: {"untrusted": true}` (for example a run that reproduces an issue written by a stranger)
+gets no `mcp`, `brain` or `scope` claim, no MCP token of its own and no MCP server in its agent config: the proxy
+answers 403 to any `/mcp/...` call from it, whatever `CODE_MCP_GUARD` says. The flag can only be set when the session
+is created.
