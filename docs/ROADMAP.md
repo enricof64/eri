@@ -75,7 +75,7 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 
 ## Decided
 
-- **Licence**: MPL-2.0, no DCO, no CLA (ADR 0011; before it AGPL-3.0-only with DCO, #341).
+- **Licence**: MPL-2.0, no DCO, no CLA (ADR 0011; before it AGPL-3.0-only with DCO, old PR 341).
 - **Going public** (done: the repository is public): with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
 - **No DAG planner v1**, and the lazy-escalation nudge stays off, on the evidence of the benchmark (`docs/design/2026-11-15-local-dag-planning.md`, §7.2).
 - **Remote control of QuERI** trusts the VPN and the owner's own devices only; approvals stay, according to the permission mode the owner chose (SPEC 771).

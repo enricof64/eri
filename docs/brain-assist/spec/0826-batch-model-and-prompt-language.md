@@ -52,7 +52,7 @@ there is no name or prefix test anywhere. `CAPTURE_LLM_ALLOW_CLOUD` still works 
 Per-job overrides and the admin notice of the first cloud use come with the Privacy panel.
 
 **Where the check is wired today (be exact):** the coding-session summary (mem0-api `capture.py`, this PR) and, in the stacked
-#1014, the document jobs of mem0-ingest (distill, classify, auto-tag) and the graph extraction of mem0-api. NOT yet wired:
+old PR 1014, the document jobs of mem0-ingest (distill, classify, auto-tag) and the graph extraction of mem0-api. NOT yet wired:
 the brain-assist batch sites (calls, memory-end, messaging, mail, proactive, Monica sync, ...: each has to be classified
 private or public first; news ranking over public feeds is public), the mem0-api journal. Until then those jobs follow the
 role's model without the policy check; a cloud model in `BATCH_MODEL` also needs `BATCH_MODEL_LOCAL=0` for the policy to see it.
@@ -85,7 +85,7 @@ here («one self-contained sentence in the language of the document, never trans
 written») matches the old text on precision (0.97), wrong facts (1) and must-facts (19 vs 18), puts 98.8% of the facts in the
 document's language (61.9% before) and sends fewer proposals from leaked negatives (32 vs 43). One check is a little worse:
 the raw answer is a strict JSON array 91.7% of the time against 96.7% (the tolerant parser reads the rest). Raw answers and
-harness: #1014 (`mem0-ingest/eval`).
+harness: old PR 1014 (`mem0-ingest/eval`).
 Fixed here: distill `fact` («Italian, concise» -> language of the document), the empty-known-keys placeholder
 («nessuna ancora» -> «none yet»), health insights («Write in Italian» -> `HEALTH_INSIGHTS_LANGUAGE` or the language
 of the notes), the hierarchy persona example, the research-brief vision prompt. `DISTILL_VERSION` is `v6.1-doc-gate`

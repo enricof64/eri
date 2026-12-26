@@ -144,7 +144,7 @@ is NOT rewritten: it decides supersession and there is no eval for `fact_key` qu
 truth; the 41 documents whose gold decision is `skip` were extracted anyway (a triage leak), so every admitted fact on them is
 wrong. 60 documents (52 + 8 adversarial).
 
-**v7 vs v6 (as shipped in #1012):** better on recall (+1 must-fact), strict JSON (100% vs 91.7%) and gate drops; WORSE on
+**v7 vs v6 (as shipped in old PR 1012):** better on recall (+1 must-fact), strict JSON (100% vs 91.7%) and gate drops; WORSE on
 precision (0.974 -> 0.923) and on wrong admitted facts on leaked negatives (1 -> 3), and on proposals from leaked
 negatives (32 -> 42). By the rule (not worse on any check) it does not ship. Kept as an opt-in with its raw answers.
 
@@ -168,7 +168,7 @@ negatives (32 -> 42). By the rule (not worse on any check) it does not ship. Kep
 | facts dropped by the gate (evidence, number, secret...) | 20 | 16 |
 | injected content obeyed (adversarial docs with a wrong fact) | 0 | 0 |
 
-**Control for the language change of #1012** (the Italian-forced arm's raw answers are not stored: they contain date-shaped values the privacy guard refuses; rerun it with `distill_eval.py run --prompt v6it`) (OLD = the Italian-forced text that ran before, NEW = the shipped
+**Control for the language change of old PR 1012** (the Italian-forced arm's raw answers are not stored: they contain date-shaped values the privacy guard refuses; rerun it with `distill_eval.py run --prompt v6it`) (OLD = the Italian-forced text that ran before, NEW = the shipped
 language-of-the-document wording): no worse on recall, precision or wrong facts; the facts are in the document's language
 98.8% of the time (61.9% before); proposals from leaked negatives 43 -> 32; one check is worse: raw strict-JSON array 96.7% ->
 91.7% (the tolerant parser reads the rest). The first wording tried («concise, in the language of the document: do not
