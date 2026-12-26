@@ -172,12 +172,13 @@ def test_a_jmap_row_stays_imap_unless_the_operator_turned_it_on(monkeypatch):
     assert _box(JROW).provider == "imap" and not _box(JROW).jmap
 
 
-def test_with_the_flag_a_jmap_row_builds_the_jmap_adapter_and_no_writer(monkeypatch):
+def test_with_the_flag_a_jmap_row_builds_the_jmap_adapter_and_the_jmap_writer(monkeypatch):
     from assist.mailclient import service as V
     monkeypatch.setenv("MAIL_JMAP_ENABLED", "1")
     V._BACKENDS.clear()
     b = _box(JROW)
-    assert b.provider == "jmap" and isinstance(V.backend_for(b), JmapAdapter) and V.writer_for(b) is None
+    assert b.provider == "jmap" and isinstance(V.backend_for(b), JmapAdapter) and V.writer_for(b).kind == "jmap"
+    V._WRITERS.clear()
     V._BACKENDS.clear()
     assert not _box({**JROW, "jmap_url": ""}).jmap and not _box({**JROW, "protocol": "imap"}).jmap
     assert not _box(JROW, source="google").jmap

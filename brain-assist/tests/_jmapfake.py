@@ -191,6 +191,34 @@ class FakeJmap:
                 ids = sorted((i for i in self.order if self.emails[i]["threadId"] == t), key=lambda i: self.emails[i]["receivedAt"])
                 (lst if ids else nf).append({"id": t, "emailIds": ids} if ids else t)
             return {"accountId": ACCOUNT, "state": f"s{self.state}", "list": lst, "notFound": nf}
+        if name == "Email/set":
+            if a.get("create") or a.get("destroy"):
+                return ("error", {"type": "forbidden"})                       # the writer never sends these: the fake refuses them
+            updated, not_updated = {}, {}
+            for eid, patch in (a.get("update") or {}).items():
+                if eid not in self.emails:
+                    not_updated[eid] = {"type": "notFound"}
+                    continue
+                e = self.emails[eid]
+                new_boxes = None
+                for k, v in patch.items():
+                    if k == "mailboxIds":
+                        new_boxes = dict(v)
+                    elif k.startswith("keywords/"):
+                        (e["keywords"].__setitem__(k[9:], True) if v else e["keywords"].pop(k[9:], None))
+                    else:
+                        not_updated[eid] = {"type": "invalidProperties", "properties": [k]}
+                if eid in not_updated:
+                    continue
+                if new_boxes is not None:
+                    if not new_boxes or any(b not in ROLES for b in new_boxes):
+                        not_updated[eid] = {"type": "invalidProperties", "properties": ["mailboxIds"]}
+                        continue
+                    e["mailboxIds"] = new_boxes
+                self._bump("updated", eid)
+                updated[eid] = None
+            return {"accountId": ACCOUNT, "oldState": f"s{self.state - len(updated)}", "newState": f"s{self.state}",
+                    "updated": updated, "notUpdated": not_updated}
         if name == "Identity/get":
             return {"accountId": ACCOUNT, "state": "i1", "list": list(self.identities), "notFound": []}
         return ("error", {"type": "unknownMethod"})
