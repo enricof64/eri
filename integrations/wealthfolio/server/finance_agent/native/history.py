@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """History import from the host workflow's `raw_transactions` table into the native store, and the parity report
-(SPEC §934). `python -m finance_agent.native.history {accounts|alias|check|preview|commit|parity}`.
+(SPEC §934). `python -m finance_agent.native.history {accounts|alias|check|preview|commit|parity|purge-duplicates}`.
 
 Design (PLAN D3): history is imported strictly BEFORE a hard boundary date, the native feed runs from it; the two are never
 merged. Rows go straight into `finance.transaction` with `source = 'legacy:<provider>'` and a fingerprint derived from the
@@ -127,6 +127,7 @@ class AccountPlan:
     without_id: int = 0                 # imported with a content fingerprint instead of the workflow's id
     first: str = ""
     last: str = ""
+    cross_provider_twins: int = 0       # part of `doubtful`: the same movement from a second provider, left out
     cross_account_ids: int = 0          # same (provider, id) also on another requested account: reported, not merged
     blocked: List[str] = field(default_factory=list)
     new_rows: List[Tuple[str, str, FeedTransaction]] = field(default_factory=list, repr=False)
@@ -177,6 +178,31 @@ class Plan:
 def _feed(row: LegacyRow, cents: int, account: StoredAccount, fp: str) -> FeedTransaction:
     return FeedTransaction(account_uid=row.src_uid, booked_at=row.day, amount=cents / 100, currency=row.currency or account.currency,
                            description=row.description, kind=row.kind.upper() if row.kind.upper() in KINDS else "", fingerprint=fp)
+
+
+def _hold_back_cross_provider_twins(ap: AccountPlan) -> None:
+    """The same movement reported by two providers (same account, day, signed amount and currency) would be imported twice, and the
+    raw ledger later collapses it into ONE record, leaving a `legacy_only` duplicate behind. Like the ledger dedupe (a multiset:
+    one provider never lists a movement twice), only the provider with the most rows for that key is imported; the other
+    providers' rows are reported as `doubtful` and left out. Rows of one provider are never touched."""
+    groups: Dict[Tuple[date, float, str], List[Tuple[str, str, FeedTransaction]]] = defaultdict(list)
+    for item in ap.new_rows:
+        t = item[2]
+        groups[(t.booked_at, round(t.amount, 2), t.currency)].append(item)
+    drop: set = set()
+    for items in groups.values():
+        per: Dict[str, List[Tuple[str, str, FeedTransaction]]] = defaultdict(list)
+        for item in items:
+            per[item[1]].append(item)
+        if len(per) < 2:
+            continue
+        keep = max(sorted(per), key=lambda p: len(per[p]))
+        drop.update(item[0] for p, lst in per.items() if p != keep for item in lst)
+    if drop:
+        ap.new_rows = [i for i in ap.new_rows if i[0] not in drop]
+        ap.new -= len(drop)
+        ap.doubtful += len(drop)
+        ap.cross_provider_twins += len(drop)
 
 
 async def build_plan(source: Any, store: NativeStore, aliases: AliasStore, person: str, boundary: Boundary,
@@ -240,6 +266,7 @@ async def build_plan(source: Any, store: NativeStore, aliases: AliasStore, perso
                 continue
             ap.new += 1
             ap.new_rows.append((fp, r.provider or "unknown", _feed(r, cents, acct, fp)))
+        _hold_back_cross_provider_twins(ap)
         plans.append(ap)
     return Plan(boundary.day.isoformat(), person, plans, unmapped)
 
@@ -305,6 +332,14 @@ def _args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     a.add_argument("--person", required=True)
     a.add_argument("ref", nargs="?")
     a.add_argument("account_id", nargs="?")
+    pd = sub.add_parser("purge-duplicates", help="delete imported rows that are provable duplicates of a ledger-linked row (dry run by default)")
+    pd.add_argument("--person", required=True)
+    pd.add_argument("--account", action="append", default=[], help="NATIVE account id (repeatable)")
+    mode = pd.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="the default: count only")
+    mode.add_argument("--apply", action="store_true", help="delete; needs --dump-confirmed")
+    pd.add_argument("--include-same-source", action="store_true", help="also match twins of the SAME provider (may be genuine pairs)")
+    pd.add_argument("--dump-confirmed", help="path of a fresh, existing dump (required with --apply)")
     for name in ("preview", "commit", "parity"):
         s = sub.add_parser(name)
         s.add_argument("--person", required=True)
@@ -330,6 +365,22 @@ async def _amain(ns: argparse.Namespace) -> int:  # pragma: no cover - thin wrap
     if not enabled():
         print("FINANCE_NATIVE_ENABLED is off: nothing to do")
         return 2
+    if ns.cmd == "purge-duplicates":                  # native store only: no legacy database involved
+        from . import history_purge as HP
+        try:
+            store = PgStore(native_dsn())
+            await store.ensure_schema()
+            mine = [a.id for a in await store.accounts(ns.person)]
+            res = await HP.purge_duplicates(HP.PgPurgeStore(store), ns.person, ns.account, mine, apply=ns.apply,
+                                            include_same_source=ns.include_same_source, dump_confirmed=ns.dump_confirmed)
+        except (HP.PurgeError, StoreError) as e:
+            print(f"refused: {e}")
+            return 2
+        for r in res:
+            print(r.line())
+        print(f"mode={'apply' if ns.apply else 'dry-run'} candidates={sum(r.candidates for r in res)} "
+              f"matched={sum(r.matched for r in res)} deleted={sum(r.deleted for r in res)}")
+        return 0
     legacy_dsn, ndsn = rawdb.dsn_from_env(), native_dsn()
     if rawdb.same_database(legacy_dsn, ndsn):
         print("refused: the legacy DSN and the native store DSN are the same database/role; the legacy one must be a read-only role")
