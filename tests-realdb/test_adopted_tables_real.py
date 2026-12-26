@@ -60,12 +60,18 @@ def _columns(dsn, table):
 
 @pytest.fixture
 def env(migrated_db, monkeypatch):
-    from brain_api import store
+    """The migrated database, with the services' connection helpers pointed at it directly (no pool: a pooled
+    connection to an earlier test's database must never outlive it, nor leak into another module's tests)."""
+    import brainapi_harness
     for k, v in dsn_env(migrated_db).items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(store, "_pool", None)       # idle connections of an earlier test's database must not be reused
-    yield migrated_db
-    store._pool = None
+    # the service modules read their configuration when first imported: let the harness set it up first,
+    # so importing them here does not freeze a different configuration for the other modules of this leg
+    brainapi_harness.load_api()
+    from brain_api import audit, transformations
+    monkeypatch.setattr(audit, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
+    monkeypatch.setattr(transformations, "get_pg_conn", lambda *a, **k: psycopg2.connect(migrated_db))
+    return migrated_db
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED))
