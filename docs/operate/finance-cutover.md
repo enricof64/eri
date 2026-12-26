@@ -28,6 +28,8 @@ Native store only, nobody native. Check: wrapper views unchanged (before/after c
 ## Phase 2: history and shadow
 History import for ONE pilot account (not the one-fetch bank), strictly before the boundary date (slice C). Check: counts equal between preview and commit, re-run adds 0, parity passes. Rollback: per-account purge of the imported rows after a dump.
 
+Duplicate clean-up after the ledger migration: `python -m finance_agent.native.history purge-duplicates --person P --account NATIVE_ID [--dry-run] [--apply --dump-confirmed PATH] [--include-same-source]` removes imported rows that `derive preview` reports as `legacy_only` when they are provably the same movement as a ledger-linked row (same account, day, signed amount and currency, one to one, different provider), and never one that has a category, a reference, or an opposite-sign movement of the same size on another own account. The default is a dry run that prints counts only; `--apply` needs a fresh dump, runs in one transaction, writes an audit row and deletes 0 on a re-run. The history import itself holds back the second provider's copy of a movement (reported as `doubtful`).
+
 Raw ledger (SPEC §925): the same history also goes into the encrypted ledger with `finance-migration-from-workflow.md` (migration and parity), before phase 3. Changing provider later: `finance-provider-switch.md`.
 Ledger parity (`rawmigrate parity`) passes only when row count, sum, checksum AND the wrapper's monthly split (income, spending, transfers) agree. The ledger keeps each migrated row's activity kind (`legacy_kind`), so a transfer is a transfer on both sides.
 
