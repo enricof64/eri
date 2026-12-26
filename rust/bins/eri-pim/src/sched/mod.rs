@@ -94,6 +94,8 @@ pub struct Sched {
     pub mode: Mode,
     pub kill: AtomicBool,
     pub hosted_domains: Vec<String>,
+    /// `person=address` pairs (`ERI_PIM_SCHED_ADDRESSES`): the addresses a person's calendar answers for
+    pub addresses: Vec<(String, String)>,
     pub daily_limit: usize,
     pub burst_limit: usize,
     pub outbound: Arc<dyn Outbound>,
@@ -112,6 +114,7 @@ impl Sched {
             mode: Mode::Off,
             kill: AtomicBool::new(false),
             hosted_domains: vec![],
+            addresses: vec![],
             daily_limit: 50,
             burst_limit: 30,
             outbound: Arc::new(NoSender),
@@ -150,11 +153,34 @@ impl Sched {
         s.mode = mode;
         s.kill = eri_config::flag(&Env, "ERI_PIM_SCHED_KILL").into();
         s.hosted_domains = eri_config::list(&Env, "ERI_PIM_SCHED_DOMAINS");
+        s.addresses = eri_config::list(&Env, "ERI_PIM_SCHED_ADDRESSES")
+            .iter()
+            .filter_map(|p| p.split_once('='))
+            .map(|(a, b)| (a.trim().to_lowercase(), b.trim().to_lowercase()))
+            .filter(|(a, b)| !a.is_empty() && b.contains('@'))
+            .collect();
         s.daily_limit = eri_config::parse_or(&Env, "ERI_PIM_SCHED_DAILY_LIMIT", 50usize)
             .map_err(|e| e.to_string())?;
         s.burst_limit = eri_config::parse_or(&Env, "ERI_PIM_SCHED_BURST_LIMIT", 30usize)
             .map_err(|e| e.to_string())?;
         Ok(s)
+    }
+
+    /// The addresses a person's calendar answers for (configured; none by default).
+    pub fn addresses_of(&self, person: &str) -> Vec<String> {
+        self.addresses
+            .iter()
+            .filter(|(p, _)| p == person)
+            .map(|(_, a)| a.clone())
+            .collect()
+    }
+
+    /// Who owns this address, if it is one of the configured ones.
+    pub fn person_of(&self, addr: &str) -> Option<String> {
+        self.addresses
+            .iter()
+            .find(|(_, a)| a == addr)
+            .map(|(p, _)| p.clone())
     }
 
     async fn policy(&self) -> (Policy, Option<DateTime<Utc>>) {

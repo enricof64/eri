@@ -17,6 +17,7 @@
 
 pub mod auth;
 pub mod cal;
+pub mod sched;
 pub mod xml;
 
 use crate::MirrorShared;
@@ -309,6 +310,9 @@ pub(crate) enum Route {
     CalHome(String),
     Cal(String, String),
     Obj(String, String, String),
+    /// the scheduling inbox (`true`) or outbox (`false`) of a person; they exist only while scheduling is on
+    SchedBox(String, bool),
+    SchedItem(String, String),
     Other,
 }
 
@@ -331,6 +335,9 @@ fn route(path: &str) -> Route {
         ["principals", p] => Route::Principal((*p).to_string()),
         ["addressbooks", o] => Route::Home((*o).to_string()),
         ["calendars", o] => Route::CalHome((*o).to_string()),
+        ["calendars", o, "inbox"] => Route::SchedBox((*o).to_string(), true),
+        ["calendars", o, "outbox"] => Route::SchedBox((*o).to_string(), false),
+        ["calendars", o, "inbox", h] => Route::SchedItem((*o).to_string(), (*h).to_string()),
         ["calendars", o, sl] => Route::Cal((*o).to_string(), (*sl).to_string()),
         ["calendars", o, sl, h] => {
             Route::Obj((*o).to_string(), (*sl).to_string(), (*h).to_string())
@@ -456,6 +463,23 @@ async fn dispatch(
         .unwrap_or("0")
         .to_string();
     match (m.as_str(), r) {
+        ("PROPFIND", Route::SchedBox(o, inbox)) => (
+            "propfind",
+            sched::propfind(d, who, &o, None, inbox, &depth, body).await,
+        ),
+        ("PROPFIND", Route::SchedItem(o, item)) => (
+            "propfind",
+            sched::propfind(d, who, &o, Some(&item), true, &depth, body).await,
+        ),
+        ("GET" | "HEAD", Route::SchedItem(o, item)) => (
+            "get",
+            sched::get_item(d, who, &o, &item, m == Method::HEAD).await,
+        ),
+        ("DELETE", Route::SchedItem(o, item)) => (
+            "delete",
+            sched::delete_item(d, who, h, &o, &item).await,
+        ),
+        ("POST", Route::SchedBox(o, false)) => ("post", sched::post_outbox(d, who, &o, body).await),
         ("PROPFIND", r @ (Route::CalHome(_) | Route::Cal(..) | Route::Obj(..))) => {
             ("propfind", cal::propfind(d, who, r, &depth, body).await)
         }
@@ -698,12 +722,12 @@ async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[u8]) -> Res
             if p != me {
                 return forbidden();
             }
-            out.push(response_for(
-                principal_href(&p),
-                &Res::Principal(&p),
-                &rq,
-                me,
-            ));
+            let mut r = response_for(principal_href(&p), &Res::Principal(&p), &rq, me);
+            // RFC 6638: where the scheduling collections are and which addresses are this person's (only while scheduling is on)
+            if sched::visible(d).await {
+                sched::extend_principal(&mut r, &rq, me, &d.sched.addresses_of(me));
+            }
+            out.push(r);
         }
         Route::Home(o) => {
             if o != me {
