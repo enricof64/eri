@@ -167,7 +167,8 @@ class Upstream:
 
 def conf(**kw):
     c = {"key": KEY, "bind": "127.0.0.1", "port": 0, "ports": frozenset({443}), "allow": gw.Allowlist(),
-         "alert_up": 100, "max_up": 400, "deny_burst": 3, "max_per_session": 2, "idle_s": 5, "max_tunnel_s": 20}
+         "alert_up": 100, "max_up": 400, "deny_burst": 3, "max_per_session": 2, "idle_s": 5, "max_tunnel_s": 20,
+         "require_sni": False}              # the SNI tests below switch it on; the older ones tunnel plain bytes
     c.update(kw)
     return c
 
@@ -197,6 +198,105 @@ async def with_gateway(fn, table=None, **kw):
     finally:
         srv.close()
         up.server.close()
+
+
+# ── SNI must equal the CONNECT host ──────────────────────────────────────────
+
+def client_hello(sni="github.com", ech=False, extra_sni=(), pad=0, split=None, sni_type=0, no_ext=False):
+    """A syntactically valid TLS 1.3 ClientHello record (crafted bytes, not a real handshake)."""
+    def ext(t, body):
+        return struct.pack(">HH", t, len(body)) + body
+
+    exts = b""
+    if sni is not None:
+        names = b"".join(struct.pack(">BH", sni_type, len(n)) + n.encode() for n in (sni, *extra_sni))
+        exts += ext(0, struct.pack(">H", len(names)) + names)
+    exts += ext(0x002B, b"\x03\x04\x03\x04")                                  # supported_versions
+    if ech:
+        exts += ext(0xFE0D, b"\x00" * 40)
+    if pad:
+        exts += ext(0x0015, b"\x00" * pad)
+    body = (b"\x03\x03" + b"\x11" * 32 + b"\x00" + struct.pack(">H", 2) + b"\x13\x01" + b"\x01\x00"
+            + (b"" if no_ext else struct.pack(">H", len(exts)) + exts))
+    msg = b"\x01" + len(body).to_bytes(3, "big") + body
+    if split:
+        a, b = msg[:split], msg[split:]
+        return b"\x16\x03\x01" + struct.pack(">H", len(a)) + a + b"\x16\x03\x03" + struct.pack(">H", len(b)) + b
+    return b"\x16\x03\x01" + struct.pack(">H", len(msg)) + msg
+
+
+@pytest.mark.parametrize("hello,ok", [
+    (client_hello("github.com"), True),
+    (client_hello("GitHub.com"), True),                           # SNI is case-insensitive
+    (client_hello("github.com", pad=3000), True),
+    (client_hello("github.com", split=40), True),                 # the hello spread over two records
+    (client_hello("www.cloudflare.com"), False),                  # another tenant of a shared CDN
+    (client_hello("github.com.evil.example.org"), False),
+    (client_hello("evilgithub.com"), False),
+    (client_hello(None), False),                                  # no server_name extension
+    (client_hello("github.com", no_ext=True), False),             # no extensions at all
+    (client_hello("github.com", ech=True), False),                # Encrypted Client Hello
+    (client_hello("github.com", extra_sni=("pypi.org",)), False),  # two names
+    (client_hello("github.com", sni_type=1), False),              # not a host_name entry
+    (b"GET / HTTP/1.1\r\nHost: github.com\r\n\r\n", False),     # not TLS
+    (b"\x16\x03\x01\x00\x05\x01\x00\x00\x01\x00", False),          # a one-byte "ClientHello" body
+])
+def test_sni_enforced(hello, ok):
+    async def go(port, g, up, ev):
+        r, w, head = await connect(port, "github.com:443", gw.mint_token(KEY, "s1", 60))
+        assert head.startswith("HTTP/1.1 200")
+        w.write(hello)
+        await w.drain()
+        if ok:
+            await asyncio.sleep(0.1)
+            w.write(b"more")
+            await w.drain()
+            data = await asyncio.wait_for(r.read(100000), 5)
+            assert data.startswith(b"echo:" + hello[:5])          # the ClientHello reached the upstream unchanged
+            assert g.ledger.sessions["s1"]["connects"] == 1
+        else:
+            assert await asyncio.wait_for(r.read(100), 5) == b""  # closed, nothing relayed
+            assert g.ledger.sessions["s1"]["denies"] == 1 and g.ledger.sessions["s1"]["connects"] == 0
+        w.close()
+    run(with_gateway(go, require_sni=True))
+
+
+def test_sni_deny_codes():
+    cases = [(client_hello("other.example.org"), "sni_mismatch"), (client_hello(None), "sni_missing"),
+             (client_hello("github.com", ech=True), "ech"), (b"\x00" * 10, "not_tls")]
+
+    async def go(port, g, up, ev):
+        for hello, _ in cases:
+            r, w, _h = await connect(port, "github.com:443", gw.mint_token(KEY, "s1", 60))
+            w.write(hello)
+            await w.drain()
+            await asyncio.wait_for(r.read(100), 5)
+        codes = [e["code"] for e in ev if e.get("event") == "deny"]
+        assert codes == [c for _, c in cases]
+    run(with_gateway(go, require_sni=True, deny_burst=99))
+
+
+def test_sni_silent_client_is_cut_and_nothing_is_relayed():
+    async def go(port, g, up, ev):
+        r, w, head = await connect(port, "github.com:443", gw.mint_token(KEY, "s1", 60))
+        assert head.startswith("HTTP/1.1 200")
+        # no ClientHello: the upstream must see nothing; the read timeout is patched short in this test
+        assert await asyncio.wait_for(r.read(100), 5) == b""
+        assert g.ledger.sessions["s1"]["open"] == 0
+    orig = gw.read_client_hello
+
+    async def quick(r, timeout=10.0):
+        return await orig(r, 0.3)
+    gw.read_client_hello = quick
+    try:
+        run(with_gateway(go, require_sni=True))
+    finally:
+        gw.read_client_hello = orig
+
+
+def test_sni_default_on_and_switch():
+    assert gw.gcfg({"CODE_GATEWAY_KEY": KEY})["require_sni"] is True
+    assert gw.gcfg({"CODE_GATEWAY_REQUIRE_SNI": "0"})["require_sni"] is False
 
 
 def test_connect_allowed_tunnels_to_the_checked_address():
