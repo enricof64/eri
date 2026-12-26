@@ -10,6 +10,8 @@
 //! eri-pim token-list [person] | token-revoke <id>
 //! eri-pim import run|verify|rollback|cutover|status ...   migrate contacts and calendars from an external source (dry run by default)
 //! eri-pim profile --person P --base-url https://dav.example.test   the Apple profile (token on stdin)
+//! eri-pim health                                  the container health check: GET /health on the API listener (no shell in the image)
+//! eri-pim --version
 //! ```
 //!
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
@@ -249,9 +251,36 @@ fn profile_command(args: &[String]) -> Result<u8, String> {
     Ok(0)
 }
 
+/// `eri-pim health`: the image has no shell and no curl, so the binary asks its own API listener for `/health` (loopback, the port of
+/// `ERI_PIM_API_LISTEN`). Exit 0 only on a `200`; the mirror lag and the database make `/health` answer `503` when they are bad.
+fn health_command() -> Result<u8, String> {
+    use std::io::{Read, Write};
+    let listen = eri_config::get_or(&Env, "ERI_PIM_API_LISTEN", "127.0.0.1:8800");
+    let port = listen.rsplit(':').next().unwrap_or("8800");
+    let mut s =
+        std::net::TcpStream::connect(format!("127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(2))).ok();
+    s.write_all(b"GET /health HTTP/1.0\r\n\r\n")
+        .map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).map_err(|e| e.to_string())?;
+    if out.starts_with("HTTP/1.0 200") || out.starts_with("HTTP/1.1 200") {
+        Ok(0)
+    } else {
+        Err("unhealthy".into())
+    }
+}
+
 fn main() -> ExitCode {
-    eri_obs::init(SERVICE);
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("--version" | "version")
+    ) {
+        println!("{SERVICE} {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    eri_obs::init(SERVICE);
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -275,6 +304,7 @@ fn main() -> ExitCode {
                 Ok(out.code)
             }
             Some("profile") => profile_command(&args),
+            Some("health") => health_command(),
             _ => command(&args).await,
         }
     });
