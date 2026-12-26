@@ -116,7 +116,7 @@ fun AndroidNotes(
             // SPEC §185: a widget «+»/row or a notification asked for a note
             openRequests = noteRequestKeys(),
             // text shared from another app waits in `shareRequests`; it becomes a new note once
-            shareDrain = { shareRequests.value?.let { text -> onHandled(); listOf(text) } ?: emptyList() },
+            shareDrain = { shareRequests.value?.let { text -> onHandled(); listOf(io.github.enricof64.eri.shared.share.SharedText(text)) } ?: emptyList() },
             host = host,
             afterLocalChange = { app.afterLocalChange(pid) },
             wiki = androidNotesWiki(context.applicationContext, app, pid),

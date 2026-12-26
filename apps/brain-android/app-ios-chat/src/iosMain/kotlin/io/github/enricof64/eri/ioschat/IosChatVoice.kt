@@ -51,8 +51,8 @@ class IosChatVoice(
             kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
         ) -> Unit,
     ) {
-        if (_session.value != null) return
-        scope.launch {
+        if (_session.value != null || starting != null) return
+        starting = scope.launch {
             if (!audio.permission.request()) { _denied.value = true; return@launch }
             if (_session.value != null) return@launch
             val h = hello().copy(client = "chat", conversationId = conversationId, tts = true)
@@ -60,10 +60,15 @@ class IosChatVoice(
             _session.value = s
             s.start()
             onVoice(s.state.map { it.voice }, s.events)
-        }
+        }.also { j -> j.invokeOnCompletion { if (starting === j) starting = null } }
     }
 
+    // the start that is waiting for the microphone permission: ending (a profile switch, a sign-out) must cancel it, or it would open a session for the next account
+    private var starting: kotlinx.coroutines.Job? = null
+
     override fun end() {
+        starting?.cancel()
+        starting = null
         val s = _session.value ?: return
         _session.value = null
         s.end()

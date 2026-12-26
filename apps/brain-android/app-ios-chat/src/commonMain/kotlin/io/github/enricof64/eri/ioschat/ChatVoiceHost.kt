@@ -16,7 +16,7 @@ interface ChatVoiceHost : ChatVoiceHook {
     /** The loudspeaker/earpiece choice (Android's `CommunicationRoute`); null = the host has none, the button is hidden. */
     val route: io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl? get() = null
 
-    fun end()
+    override fun end()
     fun dismissDenied()
 }
 

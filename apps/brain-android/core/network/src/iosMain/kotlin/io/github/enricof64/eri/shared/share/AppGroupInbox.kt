@@ -60,7 +60,14 @@ object AppGroupInbox {
         NSFileManager.defaultManager.removeItemAtPath(item.folder, error = null)
     }
 
-    /** ERI Note and ERI Task: the text each waiting share means for the app ([text]), the folders removed (shares with no usable text are dropped too). */
-    fun drainTexts(app: String, text: (ShareManifest) -> String?): List<String> =
-        pending(app).mapNotNull { item -> text(item.manifest).also { remove(item) } }
+    /**
+     * ERI Note and ERI Task: the text each waiting share means for the app ([text]), oldest first. The inbox stays the queue: a share leaves it
+     * only when its [SharedText.done] runs, once the text was used (a kill or a profile switch in between loses nothing). A share with no
+     * usable text is dropped here.
+     */
+    fun texts(app: String, text: (ShareManifest) -> String?): List<SharedText> =
+        pending(app).mapNotNull { item ->
+            val t = text(item.manifest)
+            if (t == null) { remove(item); null } else SharedText(t) { remove(item) }
+        }
 }

@@ -14,6 +14,8 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import platform.AVFAudio.AVAudioRecorder
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayAndRecord
@@ -67,10 +69,17 @@ class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
         if (canned) onResult(PickResult.Picked(CannedAttachments.files(max))) else files.pick(max, onResult)
     }
 
-    override suspend fun read(a: PendingAttachment): AttachmentBytes {
+    // Off the main thread (the caller runs on it), and the size is checked on disk BEFORE the bytes are loaded: a big or mis-declared file is
+    // refused without ever being allocated. An error here marks the chip as failed (the composer says so), as for any unreadable file.
+    override suspend fun read(a: PendingAttachment): AttachmentBytes = withContext(Dispatchers.Default) {
+        when (AttachmentRules.checkReadable(AttachStore.size(a.uri))) {
+            AttachmentRules.ReadCheck.UNREADABLE -> throw IllegalStateException("cannot read ${a.name}")
+            AttachmentRules.ReadCheck.TOO_BIG -> throw IllegalStateException("file too large: ${a.name}")
+            AttachmentRules.ReadCheck.OK -> Unit
+        }
         val bytes = AttachStore.read(a.uri) ?: throw IllegalStateException("cannot read ${a.name}")
         if (bytes.size > AttachmentRules.maxBytes) throw IllegalStateException("file too large: ${a.name}")
-        return AttachmentBytes(a.name, a.mime, bytes)
+        AttachmentBytes(a.name, a.mime, bytes)
     }
 
     override fun release(items: List<PendingAttachment>) { items.forEach { AttachStore.delete(it.uri) } }
@@ -89,8 +98,15 @@ class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
         }
     }
 
-    private fun begin(): Boolean = memScoped {
+    private fun begin(): Boolean {
         val session = AVAudioSession.sharedInstance()
+        val ok = start(session)
+        // any failure after the session went active would leave it active (the microphone indicator, other apps' audio ducked)
+        if (!ok) { recorder = null; file = null; session.setActive(false, error = null) }
+        return ok
+    }
+
+    private fun start(session: AVAudioSession): Boolean = memScoped {
         val err = alloc<ObjCObjectVar<NSError?>>()
         if (!session.setCategory(AVAudioSessionCategoryPlayAndRecord, error = err.ptr)) return@memScoped false
         if (!session.setActive(true, error = err.ptr)) return@memScoped false
@@ -104,7 +120,7 @@ class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
             AVLinearPCMIsBigEndianKey to NSNumber(bool = false),
         )
         val r = AVAudioRecorder(uRL = url, settings = settings, error = err.ptr) ?: return@memScoped false
-        if (!r.record()) return@memScoped false
+        if (!r.record()) { r.stop(); return@memScoped false }
         recorder = r
         file = url
         true

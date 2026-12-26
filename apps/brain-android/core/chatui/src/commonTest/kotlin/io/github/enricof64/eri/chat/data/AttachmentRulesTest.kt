@@ -68,3 +68,31 @@ class AttachmentRulesTest {
         } finally { AttachmentRules.configure(null, null) }
     }
 }
+
+class AttachmentReadGuardTest {
+    @Test fun anOversizedFileIsRefusedBeforeItIsLoaded() {
+        assertEquals(AttachmentRules.ReadCheck.TOO_BIG, AttachmentRules.checkReadable(51L * 1024 * 1024, limit = 50L * 1024 * 1024))
+        assertEquals(AttachmentRules.ReadCheck.OK, AttachmentRules.checkReadable(50L * 1024 * 1024, limit = 50L * 1024 * 1024))
+        assertEquals(AttachmentRules.ReadCheck.OK, AttachmentRules.checkReadable(0, limit = 10))
+    }
+
+    @Test fun aMissingFileIsUnreadableNotTooBig() {
+        assertEquals(AttachmentRules.ReadCheck.UNREADABLE, AttachmentRules.checkReadable(null, limit = 10))
+        assertEquals(AttachmentRules.ReadCheck.UNREADABLE, AttachmentRules.checkReadable(-1, limit = 10))
+    }
+
+    @Test fun aPickerThatCannotLimitIsCappedButStillTellsTooMany() {
+        val (kept, surplus) = AttachmentRules.capPicked(listOf("a", "b", "c", "d", "e"), room = 2)
+        assertEquals(listOf("a", "b", "c"), kept)
+        assertEquals(listOf("d", "e"), surplus)
+        val items = kept.map { PendingAttachment(it, it, it, "text/plain", 1) }
+        assertEquals(setOf(AttachmentRules.Issue.TOO_MANY), AttachmentRules.add(emptyList(), items.take(1)).issues + AttachmentRules.add(List(AttachmentRules.maxFiles - 2) { PendingAttachment("x$it", "x$it", "x", "text/plain", 1) }, items).issues)
+    }
+
+    @Test fun withinRoomNothingIsDropped() {
+        val (kept, surplus) = AttachmentRules.capPicked(listOf("a", "b"), room = 5)
+        assertEquals(listOf("a", "b"), kept)
+        assertEquals(emptyList(), surplus)
+        assertEquals(listOf("a"), AttachmentRules.capPicked(listOf("a", "b"), room = 0).first.take(1))
+    }
+}

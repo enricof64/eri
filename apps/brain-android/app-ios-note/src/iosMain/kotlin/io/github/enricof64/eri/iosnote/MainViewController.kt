@@ -172,7 +172,7 @@ private fun openSession(
             reminders = NoteReminders(scheduler, remote, ::nowSeconds, newId = { NSUUID().UUIDString }),
             openRequests = kotlinx.coroutines.flow.merge(taps.receiveAsFlow(), noteLinks.receiveAsFlow()),
             // SPEC §470: notes shared from other apps (the share extension's inbox in the App Group; empty without one)
-            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.drainTexts(io.github.enricof64.eri.shared.share.ShareInbox.APP_NOTE, io.github.enricof64.eri.shared.share.ShareInbox::noteText) },
+            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.texts(io.github.enricof64.eri.shared.share.ShareInbox.APP_NOTE, io.github.enricof64.eri.shared.share.ShareInbox::noteText) },
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
             // SPEC §806 (W10): the native wiki, only against a real server (a fixture run has none)
             wiki = if (fixture) null else iosNotesWiki(repository, profileId, dir),

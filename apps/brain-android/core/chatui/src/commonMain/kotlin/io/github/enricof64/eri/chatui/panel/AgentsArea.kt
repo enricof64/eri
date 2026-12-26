@@ -101,8 +101,8 @@ class AgentsArea : PanelArea {
         LaunchedEffect(studioVm) { studioVm?.notices?.collect { notice.text = it } }
         LaunchedEffect(rosterVm) { rosterVm.notices.collect { notice.text = it } }
         LaunchedEffect(crewsVm) { crewsVm.notices.collect { notice.text = it } }
-        // «Resume the last chat» is the person's choice for this visit (Android keeps it on the server; iOS does not read it yet)
-        var resume by remember { mutableStateOf(false) }
+        // «Resume the last chat»: the person's choice, kept on the device between visits (Android keeps it in its preferences)
+        var resume by remember(ctx.galleryResume) { mutableStateOf(ctx.galleryResume.get()) }
         var sub by remember { mutableStateOf<AgentsSub?>(null) }
         var rosterAgent by remember { mutableStateOf<String?>(null) }
         var proposalsAgent by remember { mutableStateOf<String?>(null) }
@@ -168,7 +168,7 @@ class AgentsArea : PanelArea {
                         onNew = { studio.edit(null) },
                         onAction = studio::galleryAction,
                         onRetry = { agentsVm.refresh(); agentsVm.loadCatalogue() },
-                        onResume = { on -> resume = on },
+                        onResume = { on -> resume = on; ctx.galleryResume.set(on) },
                         // SPEC §425: only when the server says it has the roster on (never inferred)
                         onRoster = if (autonomy?.roster == true) { { rosterVm.refresh(); sub = AgentsSub.ROSTER } } else null,
                         onCrews = if (autonomy?.crews == true) { { crewsVm.back(); sub = AgentsSub.CREWS } } else null,

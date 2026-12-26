@@ -68,28 +68,53 @@ class MemoryChatSeenStore(override val baseline: Double = 0.0) : ChatSeenStore {
     override fun markSeen(id: String, at: Double) { seen[id] = maxOf(at, seen[id] ?: 0.0) }
 }
 
-/** The same in the app's key-value storage (UserDefaults on iOS); the baseline is the first time it was asked for. */
-class KeyValueChatSeenStore(private val storage: KeyValueStorage, now: () -> Double) : ChatSeenStore {
-    override val baseline: Double = storage.getString(BASELINE)?.toDoubleOrNull()
-        ?: now().also { storage.putString(BASELINE, it.toString()) }
+/**
+ * The same in the app's key-value storage (UserDefaults on iOS); the baseline is the first time it was asked for.
+ *
+ * With a [profileId] every key lives under that profile (`eri.chat.seen2.<profile>.`), so two accounts whose chats happen to share an id
+ * never read each other's «seen» times. The first profile that asks takes over what the old, unscoped keys held (they were the only
+ * profile's, before profiles had their own) and the old keys are emptied, so a second profile starts clean, as a new install does.
+ */
+class KeyValueChatSeenStore(private val storage: KeyValueStorage, profileId: String? = null, now: () -> Double) : ChatSeenStore {
+    private val root = if (profileId == null) LEGACY else "eri.chat.seen2.$profileId."
+    private val index = root + "index"
+    private val baselineKey = root + "baseline"
+
+    init { if (profileId != null) adoptLegacy() }
+
+    override val baseline: Double = storage.getString(baselineKey)?.toDoubleOrNull()
+        ?: now().also { storage.putString(baselineKey, it.toString()) }
+
+    /** Moves the unscoped keys under this profile, once: only when this profile has nothing of its own yet and the old keys have something. */
+    private fun adoptLegacy() {
+        if (storage.getString(baselineKey) != null) return
+        val oldBaseline = storage.getString(LEGACY + "baseline") ?: return
+        val ids = storage.getString(LEGACY + "index")?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        storage.putString(baselineKey, oldBaseline)
+        ids.forEach { id ->
+            storage.getString(LEGACY + id)?.let { storage.putString(root + id, it) }
+        }
+        storage.putString(index, ids.joinToString("\n").ifEmpty { null })
+        ids.forEach { id -> storage.putString(LEGACY + id, null) }
+        storage.putString(LEGACY + "index", null)
+        storage.putString(LEGACY + "baseline", null)
+    }
 
     override fun all(): Map<String, Double> {
-        val ids = storage.getString(INDEX)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
-        return ids.mapNotNull { id -> storage.getString(KEY + id)?.toDoubleOrNull()?.let { id to it } }.toMap()
+        val ids = storage.getString(index)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        return ids.mapNotNull { id -> storage.getString(root + id)?.toDoubleOrNull()?.let { id to it } }.toMap()
     }
 
     override fun markSeen(id: String, at: Double) {
-        val cur = storage.getString(KEY + id)?.toDoubleOrNull() ?: 0.0
+        val cur = storage.getString(root + id)?.toDoubleOrNull() ?: 0.0
         if (at <= cur) return
-        storage.putString(KEY + id, at.toString())
-        val ids = storage.getString(INDEX)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
-        if (id !in ids) storage.putString(INDEX, (ids + id).takeLast(MAX_KEPT).joinToString("\n"))
+        storage.putString(root + id, at.toString())
+        val ids = storage.getString(index)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        if (id !in ids) storage.putString(index, (ids + id).takeLast(MAX_KEPT).joinToString("\n"))
     }
 
     private companion object {
-        const val KEY = "eri.chat.seen."
-        const val INDEX = "eri.chat.seen.index"
-        const val BASELINE = "eri.chat.seen.baseline"
+        const val LEGACY = "eri.chat.seen."
         const val MAX_KEPT = 300
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import io.github.enricof64.eri.shared.share.consumeEach
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -106,8 +108,8 @@ class NotesEnv(
     val openRequests: kotlinx.coroutines.flow.Flow<String>? = null,
     /** DEBUG SEAM: open the «Remind me» dialog when a note opens. */
     val devRemind: Boolean = false,
-    /** SPEC §470: the texts the share extension left for this app (already the note's content); each call hands them over once. Null = no extension. */
-    val shareDrain: (suspend () -> List<String>)? = null,
+    /** SPEC §470: the texts the share extension left for this app (already the note's content); each leaves the inbox only after it was used (`SharedText.done`). Null = no extension. */
+    val shareDrain: (suspend () -> List<io.github.enricof64.eri.shared.share.SharedText>)? = null,
     /** What the host app adds (SPEC §623): two panes, back gesture, its settings page, dictation, drawing drafts. Null = iOS. */
     val host: NotesHost? = null,
     /** Runs after every local edit instead of the plain «sync soon» (Android also schedules the background sync). */
@@ -152,7 +154,12 @@ fun NotesApp(env: NotesEnv) {
         openId = newNote(env, text, onChange)
     }
     // SPEC §470: what the share extension left in the App Group; looked at on opening and every time the app comes back to the front
-    suspend fun takeShares() { env.shareDrain?.invoke()?.forEach { openId = newNote(env, it, onChange); screen = null } }
+    // The inbox is the queue: a text is removed only after its note exists. The lock keeps the first look and a resume from taking the same text twice.
+    val shareLock = remember(env) { kotlinx.coroutines.sync.Mutex() }
+    suspend fun takeShares() = shareLock.withLock {
+        env.shareDrain?.invoke()?.consumeEach { openId = newNote(env, it, onChange); screen = null }
+        Unit
+    }
     LaunchedEffect(env) { takeShares() }
     LaunchedEffect(NotesWikiLink.pageId) { if (NotesWikiLink.pageId != null && env.wiki != null) { openId = null; screen = "wiki" } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { env.scope.launch { takeShares() } }
