@@ -10,6 +10,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from . import engine as engines
+from . import freeze
 from . import gateway, maps_auto, mcp_ctl, modes, sandbox, tokens, toolchains, workspace
 from . import openspec as ospec
 from .session_common import (
@@ -263,6 +264,8 @@ class RunMixin:
                                    toolchains=tc_args, gateway_token=gw_tok)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
         await pipe.start()
+        # host-side git calls during the turn freeze this container (see freeze.py)
+        freeze.register(pipe.name, [sess.ws.path, sess.ws.repo, sess.ws.admin_dir])
         return cls(pipe)
 
     async def _toolchain_misses(self, sess: Session, command: str, output: str) -> None:

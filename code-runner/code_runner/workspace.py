@@ -24,6 +24,7 @@ index behind the sandbox's back.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
@@ -33,7 +34,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import gitsafe, paths
+from . import freeze, gitsafe, paths
 from .config import Settings, settings
 from .paths import PathError
 
@@ -273,12 +274,24 @@ def _owner_dir(ws: Workspace) -> Optional[str]:
     return None
 
 
+def _frozen(fn):
+    """Run a host-side read of the workspace's git state with the session's
+    sandbox paused (freeze.py), so its config cannot change between the
+    runner's checks and the git call."""
+    @functools.wraps(fn)
+    def wrapper(ws, *a, **k):
+        with freeze.frozen(getattr(ws, "path", "") or ""):
+            return fn(ws, *a, **k)
+    return wrapper
+
+
 def _untracked(ws: Workspace) -> List[str]:
     r = git(ws, "ls-files", "--others", "--exclude-standard", "-z", as_owner_of=_owner_dir(ws),
             readonly=True, check=False)
     return [x for x in r.stdout.split("\0") if x]
 
 
+@_frozen
 def fingerprint(ws: Workspace) -> str:
     """State of the workspace for the loop guard: tracked changes vs HEAD,
     status, and size/mtime of untracked files. Read-only."""
@@ -296,6 +309,7 @@ def fingerprint(ws: Workspace) -> str:
     return h.hexdigest()[:16]
 
 
+@_frozen
 def diff(ws: Workspace, max_bytes: int = 2_000_000) -> Dict[str, Any]:
     """Unified diff against the session base + per-file numstat.
     Untracked (new, not ignored) files are included. Read-only."""
@@ -1049,6 +1063,7 @@ def remote_branch(repo: str, branch: str) -> Optional[str]:
 
 # ── maintenance: stale worktrees, parking, disk space (P3) ──────────────────
 
+@_frozen
 def is_dirty(ws: Workspace) -> bool:
     """Uncommitted changes (tracked or untracked, not ignored). Read-only."""
     if not os.path.isdir(ws.path):
