@@ -54,7 +54,8 @@ Plan is the safe way to start something big.
 3. It writes a plan: a proposal, a design and a list of tasks.
 4. You choose **Approve**, **Request changes** (say what to change) or **Reject**.
 5. After approval it **executes** the tasks one by one. It checks its work at the end.
-6. Tick **Run the tasks one by one** if you want it to stop after each task.
+6. The option **Run the tasks one by one** skips the plan approval. It writes a short plan, runs the tasks in order, saves a commit
+   after each task, and stops at the first failure.
 
 Plan mode uses OpenSpec. If the project has no OpenSpec folder, ERI asks before it makes one.
 
@@ -71,9 +72,10 @@ Plan mode uses OpenSpec. If the project has no OpenSpec folder, ERI asks before 
 When the agent wants to do something that waits for you, you get an **approval card** on your phone and in the chat. The card says
 what it wants to do. It never shows secret content. Tap **Approve** or **Refuse**. The session continues by itself.
 
-### What always asks, in every mode
+### What always asks
 
-This is the **floor**. Nobody lowers it.
+This is the **floor**. It holds in every mode, for every person. There is one declared exception: an **administrator's own
+Full-auto on the server's tools** (the `host_*` kinds below). Stopping ERI Code's own services is never lifted.
 
 | Action | Why |
 |---|---|
@@ -86,12 +88,21 @@ This is the **floor**. Nobody lowers it.
 | Sending data out after the agent read something private, to a host that is not known | stops a leak |
 | Sending data out from the server (a `curl -X POST`, publishing a package) | same |
 
-Stopping, restarting or deleting **ERI Code's own services** is refused even in Full-auto. The message says "propose it instead".
+Stopping, restarting or deleting **ERI Code's own services** asks in Classic and Semi-auto. In Full-auto it is **refused**: the message says "propose it instead".
 
 ### What Classic also asks
 
 Package installs, network commands, unknown tools, starting a child agent, writing through a connected tool (MCP write), pushes to
 any other branch, and rewriting git history.
+
+### What Semi-auto asks, besides the floor
+
+Semi-auto asks little, but not nothing:
+
+- a server command the checker cannot read or does not know (unclassified commands ask)
+- on the server: `mv` or `cp` in a service folder, writes to files outside the worktree, and writes through a connected tool to your personal data
+- for a person who is not an administrator: package installs, inline code (`python3 -c`), unknown tools and anything not on the
+  list of plain forms (tests, linters, builds and local git in the worktree)
 
 ### What never asks
 
@@ -113,11 +124,12 @@ any other branch, and rewriting git history.
 
 ### Tune it
 
-Your approval rules are data. You can pick a preset: **Quiet** (default) or **Strict** (Semi-auto and Full-auto ask like Classic
-for anything that is not a read or the session's own work). Only an administrator can loosen the server-related rules, and no one
-can go below the floor.
+Your approval rules are data. There are two presets: **Quiet** (default) and **Strict** (Semi-auto and Full-auto ask like Classic
+for anything that is not a read or the session's own work). Today you choose one through the settings route
+(`PUT /v1/app/settings/approvals`). There is no screen for it in the apps or the web yet. Only an administrator can
+loosen the server-related rules, and the floor stays.
 
-A secrets level (`redact`, `ask`, `read`) is **planned**. Today a secrets file asks.
+A secrets level (`redact`, `ask`, `read`) is only a proposal (ADR 0014). Today a secrets file asks.
 
 ## Projects and sandboxes
 
