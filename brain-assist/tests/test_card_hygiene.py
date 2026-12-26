@@ -13,13 +13,13 @@ from test_approvals import FakeNotify, ERIN, env  # noqa: F401  (fixture)
 
 
 @pytest.mark.parametrize("raw,clean", [
-    ("rm ‮txt.sh", "rm txt.sh"),                      # right-to-left override
-    ("a​b‌c‍d﻿e", "abcde"),             # zero-width space, joiners, BOM
-    ("x⁦y⁩z", "xyz"),                            # isolates
+    ("rm \u202etxt.sh", "rm txt.sh"),                      # right-to-left override
+    ("a\u200bb\u200cc\u200dd\ufeffe", "abcde"),             # zero-width space, joiners, BOM
+    ("x\u2066y\u2069z", "xyz"),                            # isolates
     ("pay\x07load\x00", "payload"),                         # control characters
     ("l1\nl2\tcol", "l1\nl2\tcol"),                         # newline and tab stay
     ("café è", "café è"),               # ordinary accents stay
-    ("soft­hyphen", "softhyphen"),
+    ("soft\u00adhyphen", "softhyphen"),
     ("tag\U000e0041chars", "tagchars"),                    # tag characters
 ])
 def test_hidden_characters_are_stripped(raw, clean):
@@ -41,10 +41,10 @@ def test_a_long_body_is_marked_truncated_and_fits_the_push_limit():
 def test_the_stored_card_is_clean_and_a_long_card_has_no_quick_approve(env):  # noqa: F811
     long_cmd = "echo " + "b" * 3000
     res = asyncio.run(approvals.create_custom(
-        ERIN, {"channel": "code"}, None, "code", "tool", "run ‮this", "label​", {"session_id": "s", "request_id": "r"},
-        "Title‮", f"Session wants to run: {long_cmd}", "eri-code"))
+        ERIN, {"channel": "code"}, None, "code", "tool", "run \u202ethis", "label\u200b", {"session_id": "s", "request_id": "r"},
+        "Title\u202e", f"Session wants to run: {long_cmd}", "eri-code"))
     row = res["row"]
-    assert "‮" not in row["title"] and "​" not in row["label"] and "‮" not in row["arg"]
+    assert "\u202e" not in row["title"] and "\u200b" not in row["label"] and "\u202e" not in row["arg"]
     sent = env["notify"].sent[-1]["payload"]
     assert sent["approval"].get("truncated") is True and "nonce" not in sent["approval"]
     assert "truncated" in sent["body"] and len(sent["body"]) <= 1000
