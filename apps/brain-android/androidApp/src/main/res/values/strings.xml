@@ -132,7 +132,7 @@
     <string name="wakename_need_mic">The microphone permission is needed (grant it by talking to the assistant once).</string>
     <string name="wakename_intro">You will say “Hey %1$s”. Until you set it up, “%1$s” is not listened for and the built-in wake word stays active.</string>
     <string name="wakename_active">Active: “%1$s”.</string>
-    <string name="wakename_stale">The assistant\'s name changed: set the wake word up again. Meanwhile “%1$s” stays active.</string>
+    <string name="wakename_rerecord">Re-record the wake word for “%1$s”. Until you do, “%2$s” stays active.</string>
     <string name="wakename_setup">Set up my wake word</string>
     <string name="wakename_redo">Set up again</string>
     <string name="wakename_delete">Delete my wake word</string>

@@ -232,3 +232,17 @@ def test_voice_profile_is_not_reachable_from_brain_or_search_code():
     hits = [str(p.relative_to(root)) for p in root.rglob("*.py")
             if p.relative_to(root).as_posix() not in allowed and pat.search(p.read_text(encoding="utf-8"))]
     assert hits == [], hits
+
+
+def test_a_rename_marks_the_enrolment_stale_without_moving_the_version(client, fake, monkeypatch):
+    from assist import config
+    monkeypatch.setenv("ASSISTANT_NAME", "Nova")
+    config.reset()
+    h = _h(fake)
+    d = client.put("/v1/me/voice-profile", json={"wakeWord": _wake("Nova")}, headers=h).json()
+    assert d["wakeName"] == {"current": "Nova", "enrolled": "Nova", "stale": False}
+    monkeypatch.setenv("ASSISTANT_NAME", "Luna")
+    config.reset()
+    g = client.get("/v1/me/voice-profile", headers=h)
+    assert g.json()["wakeName"] == {"current": "Luna", "enrolled": "Nova", "stale": True}
+    assert g.json()["version"] == d["version"]
