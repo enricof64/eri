@@ -212,8 +212,12 @@ impl Store {
         })
     }
 
-    /// Whether an item is outside the index by policy: it, an ancestor or a sibling `.nobrain` says so.
+    /// Whether an item is outside the index by policy: it, an ancestor or a sibling `.nobrain` says so, or it lives in (or is) a
+    /// reserved `.eri-*` place (`in_reserved`).
     pub fn is_nobrain(&self, item: &Meta) -> Result<bool> {
+        if self.in_reserved(item)? {
+            return Ok(true);
+        }
         self.read(|c| {
             if item.index_policy == "nobrain" {
                 return Ok(true);
@@ -246,11 +250,46 @@ impl Store {
             Ok(false)
         })
     }
+
+    /// Is this item named `.eri-*`, or below a folder that is? ERI's own folders (the notes provider keeps deleted notes in
+    /// `.eri-trash/<id>.md`, whose name is an ordinary one) are never read, classified, indexed or offered to the Brain: the rule is
+    /// about the place, not only the file's own name.
+    pub fn in_reserved(&self, item: &Meta) -> Result<bool> {
+        if is_reserved(&item.name) {
+            return Ok(true);
+        }
+        self.read(|c| {
+            let mut cur = item.parent;
+            let mut guard = 0;
+            while cur > 0 && guard < 4096 {
+                let (name, parent): (String, i64) =
+                    c.query_row("SELECT name,parent FROM item WHERE id=?1", [cur], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?;
+                if is_reserved(&name) {
+                    return Ok(true);
+                }
+                cur = parent;
+                guard += 1;
+            }
+            Ok(false)
+        })
+    }
 }
 
 // ---- the stages ----------------------------------------------------------------------------
 
 impl Pipeline {
+    /// The id a file is written under in the RAG: it carries the path, so a file that moves needs a new one.
+    fn doc_id_for(&self, scope: &str, path: &[String]) -> String {
+        format!(
+            "{}/{}/{}",
+            self.cfg.doc_id_prefix,
+            scope,
+            crate::nchref::encode_path(path.join("/").as_bytes())
+        )
+    }
+
     /// Stage 6, the other direction: take out of the RAG every document whose file was deleted, or now sits under a `.nobrain`
     /// (a marker next to it or above it, or the policy on the file itself). What the RAG holds is read from the ledger that
     /// `stage_index` keeps (`job` rows with stage `indexed`, the doc id in `hash`). A removal that fails stays in the ledger and
@@ -264,6 +303,7 @@ impl Pipeline {
                 "WITH RECURSIVE nb(id) AS (
                     SELECT parent FROM item WHERE name_key='.nobrain' AND deleted=0
                     UNION SELECT id FROM item WHERE index_policy='nobrain' AND deleted=0
+                    UNION SELECT id FROM item WHERE substr(name,1,5)='.eri-' AND deleted=0
                     UNION SELECT i.id FROM item i JOIN nb ON i.parent=nb.id WHERE i.deleted=0)
                  SELECT j.id, j.hash FROM job j WHERE j.stage='indexed' AND j.state='done'
                    AND (j.item IN (SELECT id FROM item WHERE deleted<>0)
@@ -290,7 +330,60 @@ impl Pipeline {
                 removed += 1;
             }
         }
-        Ok(removed)
+        Ok(removed + self.retire_moved(store, ix.as_ref())?)
+    }
+
+    /// A moved or renamed file (or one inside a moved folder): its RAG id carries the old path, so the document is removed under that id
+    /// and the file is queued for the `index` stage again, which writes it under its new one (or skips it, if the new place is out of
+    /// the index). Found with the journal: a `move` of the item or of a folder above it that is NEWER than the ledger row. A row whose
+    /// id is still the right one is only stamped, so it is not looked at again. Returns how many documents were retired.
+    fn retire_moved(&self, store: &Store, ix: &dyn Indexer) -> Result<usize> {
+        let rows: Vec<(i64, i64, Vec<u8>)> = store.read(|c| {
+            let mut st = c.prepare(
+                "WITH RECURSIVE mv(id,ts) AS (
+                    SELECT item, max(ts) FROM journal WHERE op='move' GROUP BY item
+                    UNION SELECT i.id, mv.ts FROM item i JOIN mv ON i.parent=mv.id WHERE i.deleted=0)
+                 SELECT j.id, j.item, j.hash FROM job j JOIN mv ON mv.id=j.item
+                  WHERE j.stage='indexed' AND j.state='done' AND mv.ts>=j.updated LIMIT 500",
+            )?;
+            let v = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })?;
+        let mut retired = 0;
+        for (id, item, old) in rows {
+            let Ok(old_id) = String::from_utf8(old) else {
+                continue;
+            };
+            let current = store.get(item)?.filter(|m| !m.is_dir).and_then(|m| {
+                let sp = store.space_by_id(m.space)?;
+                let path = store.path_of(m.id).ok()?;
+                Some(self.doc_id_for(&sp.scope, &path))
+            });
+            let now = crate::time::now_secs();
+            if current.as_deref() == Some(old_id.as_str()) || current.is_none() {
+                // nothing moved for the RAG's purposes (or the item is gone: the first pass handles that): do not look again
+                store
+                    .writer()?
+                    .execute("UPDATE job SET updated=?1 WHERE id=?2", params![now, id])?;
+                continue;
+            }
+            if ix.remove(&old_id).is_ok() {
+                let c = store.writer()?;
+                c.execute(
+                    "UPDATE job SET state='removed',updated=?1 WHERE id=?2",
+                    params![now, id],
+                )?;
+                // the `index` job of the current content runs again (it is skipped if the new place is `.nobrain` or reserved)
+                c.execute(
+                    "UPDATE job SET state='pending',attempts=0,not_before=0,updated=?1 WHERE item=?2 AND stage='index'",
+                    params![now, item],
+                )?;
+                retired += 1;
+            }
+        }
+        Ok(retired)
     }
 
     /// Take one ready job and run it. `Ok(true)` if there was one.
@@ -376,7 +469,7 @@ impl Pipeline {
         }
         let hash = item.hash.clone().ok_or("no hash")?;
         if item.name == ".nobrain"
-            || is_reserved(&item.name)
+            || store.in_reserved(&item).map_err(|e| e.to_string())?
             || kind_of(&item.name) == Kind::Unsupported
         {
             store
@@ -633,7 +726,8 @@ impl Pipeline {
             return Ok(("skipped", None));
         };
         // a job queued before the name was reserved (or by a bug) must not index a control file either
-        if is_reserved(&item.name) || store.is_nobrain(item).map_err(|e| e.to_string())? {
+        // (`is_nobrain` includes the reserved `.eri-*` places)
+        if store.is_nobrain(item).map_err(|e| e.to_string())? {
             return Ok(("skipped", None));
         }
         let hash = item.hash.clone().ok_or("no hash")?;
@@ -656,9 +750,9 @@ impl Pipeline {
                 Ok((t, cat, tags))
             })
             .map_err(|e| e.to_string())?;
-        let enc = crate::nchref::encode_path(path.join("/").as_bytes());
+        let did = self.doc_id_for(&space.scope, &path);
         ix.upsert(&IndexDoc {
-            doc_id: format!("{}/{}/{}", self.cfg.doc_id_prefix, space.scope, enc),
+            doc_id: did.clone(),
             owner_scope: space.scope.clone(),
             title: title.unwrap_or_else(|| item.name.clone()),
             text,
@@ -673,7 +767,6 @@ impl Pipeline {
         })?;
         // the ledger of what the RAG holds: the doc id this file was written under, kept so that a later delete or `.nobrain` can
         // remove exactly that document (the path it had then is not recoverable afterwards)
-        let did = format!("{}/{}/{}", self.cfg.doc_id_prefix, space.scope, enc);
         let now = crate::time::now_secs();
         let c = store.writer().map_err(|e| e.to_string())?;
         c.execute(
@@ -1780,6 +1873,155 @@ mod tests {
         // once is enough, and the files that stayed are still in the index
         assert_eq!(p.reconcile_index(&s).unwrap(), 0);
         assert_eq!(ix.1.lock().unwrap().len(), 3);
+    }
+
+    struct SharedIx(std::sync::Arc<FakeIndexer>);
+    impl Indexer for SharedIx {
+        fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
+            self.0.upsert(d)
+        }
+        fn remove(&self, d: &str) -> std::result::Result<(), String> {
+            self.0.remove(d)
+        }
+    }
+    fn invoice(n: u32) -> String {
+        format!("Invoice {n} from Acme. Amount due 9{n} EUR. VAT included. Due date 2027-02-01.")
+    }
+
+    #[test]
+    fn a_moved_file_is_retired_under_its_old_id_and_indexed_under_the_new_one() {
+        let (_b, s, sp) = mk();
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
+        let p = pipeline(Some(Box::new(SharedIx(ix.clone()))));
+        let a = crate::model::Actor::new("t");
+        s.commit_mkdir(&sp, &["Docs".into()], &a).unwrap();
+        for (path, n) in [("keep.txt", 1), ("Docs/inner.txt", 2), ("stay.txt", 3)] {
+            let m = put(&s, &sp, path, invoice(n).as_bytes(), &Base::Any).unwrap();
+            s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        }
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(ix.0.lock().unwrap().len(), 3);
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0, "nothing moved yet");
+        // a rename, and a folder with a file in it
+        s.commit_move(
+            &sp,
+            &rel("keep.txt"),
+            &rel("renamed.txt"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        s.commit_move(&sp, &rel("Docs"), &rel("Papers"), false, &Base::Any, &a)
+            .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 2);
+        let mut gone = ix.1.lock().unwrap().clone();
+        gone.sort();
+        assert_eq!(
+            gone,
+            vec![
+                "/files/alice/Docs/inner.txt".to_string(),
+                "/files/alice/keep.txt".to_string()
+            ],
+            "retired under the ids they were written with"
+        );
+        p.run_all(&s, 200).unwrap();
+        let mut put_ids = ix.0.lock().unwrap().clone();
+        put_ids.sort();
+        assert!(put_ids.contains(&"/files/alice/renamed.txt".to_string()));
+        assert!(put_ids.contains(&"/files/alice/Papers/inner.txt".to_string()));
+        assert_eq!(
+            put_ids.len(),
+            5,
+            "the file that stayed was not written again: {put_ids:?}"
+        );
+        // settled: a second look finds nothing, and moving back retires the new ids again
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
+        s.commit_move(
+            &sp,
+            &rel("renamed.txt"),
+            &rel("keep.txt"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 1);
+        assert!(
+            ix.1.lock()
+                .unwrap()
+                .contains(&"/files/alice/renamed.txt".to_string())
+        );
+    }
+
+    #[test]
+    fn a_file_in_an_eri_folder_is_never_read_or_indexed_and_a_move_into_one_retires_it() {
+        let (_b, s, sp) = mk();
+        let ix = std::sync::Arc::new(FakeIndexer(Mutex::new(Vec::new()), Mutex::new(Vec::new())));
+        let p = pipeline(Some(Box::new(SharedIx(ix.clone()))));
+        let a = crate::model::Actor::new("t");
+        for d in [
+            ".eri-trash",
+            ".eri-notes",
+            ".eri-notes/a",
+            ".eri-notes/a/b",
+            "Notes",
+        ] {
+            s.commit_mkdir(&sp, &rel(d), &a).unwrap();
+        }
+        // a deleted note in the notes provider's trash folder has an ordinary name
+        let n = put(
+            &s,
+            &sp,
+            ".eri-trash/n1.md",
+            invoice(1).as_bytes(),
+            &Base::Any,
+        )
+        .unwrap();
+        let deep = put(
+            &s,
+            &sp,
+            ".eri-notes/a/b/n2.md",
+            invoice(2).as_bytes(),
+            &Base::Any,
+        )
+        .unwrap();
+        let live = put(&s, &sp, "Notes/n3.md", invoice(3).as_bytes(), &Base::Any).unwrap();
+        for m in [&n, &deep, &live] {
+            s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
+        }
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(
+            *ix.0.lock().unwrap(),
+            vec!["/files/alice/Notes/n3.md".to_string()]
+        );
+        for m in [&n, &deep] {
+            assert!(s.is_nobrain(&s.get(m.id).unwrap().unwrap()).unwrap());
+            assert!(s.in_reserved(&s.get(m.id).unwrap().unwrap()).unwrap());
+        }
+        assert!(!s.in_reserved(&s.get(live.id).unwrap().unwrap()).unwrap());
+        // the note is "deleted" by moving it into the reserved folder: its document leaves the index
+        s.commit_move(
+            &sp,
+            &rel("Notes/n3.md"),
+            &rel(".eri-trash/n3.md"),
+            false,
+            &Base::Any,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(p.reconcile_index(&s).unwrap(), 1);
+        assert_eq!(
+            *ix.1.lock().unwrap(),
+            vec!["/files/alice/Notes/n3.md".to_string()]
+        );
+        p.run_all(&s, 200).unwrap();
+        assert_eq!(
+            ix.0.lock().unwrap().len(),
+            1,
+            "and it is not written again under the reserved path"
+        );
+        assert_eq!(p.reconcile_index(&s).unwrap(), 0);
     }
 
     #[test]
