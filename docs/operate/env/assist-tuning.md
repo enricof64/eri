@@ -85,6 +85,7 @@ The camera tool can take a short burst of frames to see what is happening. The v
 | Variable | Default | What it does |
 |---|---|---|
 | `STT_MIN_SPEECH_MS` | `250` | Milliseconds of detected voice below which a voice turn is treated as empty (stops the speech model inventing a "thank you" from a bump or noise). `0` turns the voice check off. |
+| `NEWS_SPOKEN_AUDIO` | unset: off | `1`, `true`, `yes` or `on`: an ERI News edition with a spoken script (setting `edition.spoken_script`) can be played as audio, rendered on request by the instance's TTS voice at `GET /v1/news/spoken/{message_id}`. Nothing is stored. |
 | `LOG_STT_TEXT` | unset: off | `1`, `true`, `yes` or `on` writes what people said into the log, for tuning the hallucination filter. Off by default because it is personal text: the log then only shows the length. Never in a temporary chat. |
 | `STT_MODEL_OVERRIDE` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Test only: read by `brain-assist/scripts/stt-noise-bench/evalstt.py` to choose the Whisper model it benchmarks. The service itself uses `STT_DIRECT_MODEL`. |
 
