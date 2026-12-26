@@ -35,6 +35,15 @@ fun copyToClipboard(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
+/** Like [copyToClipboard] for a password: the clip is flagged sensitive (Android 13+ hides it from the copy preview). */
+fun copySecretToClipboard(context: Context, label: String, text: String) {
+    val clip = ClipData.newPlainText(label, text)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    }
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+}
+
 /** The system share sheet with [text]. */
 fun shareText(context: Context, title: String, text: String) {
     val send = Intent(Intent.ACTION_SEND).apply {

@@ -160,4 +160,13 @@ class WakeWordProfileSyncTest {
         assertEquals(Outcome.REMOVED, sb.pull())
         assertNull(b.p)
     }
+
+    @Test fun anEraseThatResetTheServersCounterStillRemovesTheLocalCopy() = runTest {
+        val r = Remote(); val b = Store()
+        val sa = WakeWordProfileSync(Store(), r) { true }; val sb = WakeWordProfileSync(b, r) { true }
+        sa.save(prof); sa.save(prof.copy(boost = 2.0)); sb.pull()                  // b knows version 2
+        r.wake = null; r.version = 0                                               // the server's data was erased, counter back to 0
+        assertEquals(Outcome.REMOVED, sb.pull())
+        assertNull(b.p)
+    }
 }

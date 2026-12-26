@@ -235,7 +235,7 @@ async def _import(ctx: ToolContext, a: Dict[str, Any]) -> str:
         {"account": acct, "format": _text(chk.get("format"), 4), "sha256": st.sha256, "size": len(st.data), "staged": name,
          "filename": st.name[:80], "rows": rows},
         f"Import {rows} movement{'s' if rows != 1 else ''} into «{acct_name}»?",
-        f"File «{st.name[:80]}» ({len(st.data) // 1024 + 1} KB){span}. Movements already in the account are skipped, so importing the "
+        f"File «{st.name[:80]}» ({len(st.data) // 1024 + 1} KB){span}.{finance_writes.statement_totals(chk)} Movements already in the account are skipped, so importing the "
         "same file twice never counts one twice. Nothing else is read or changed.")
     if "needs the person's approval" in out:
         out += (f" The file has {rows} movement(s){span} for «{acct_name}»"

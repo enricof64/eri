@@ -72,8 +72,15 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **ETag = revision.** Files: `<content_rev>-<hash16>`; folders: `d<dir_rev>` (the last journal `seq` that touched the
   subtree). An identical write is a no-op: the revision does not move. `If-Match`/`If-None-Match: *` mean what they say.
 - **Names** are unique per folder by `casefold(NFC(name))` and are never rewritten. `A.txt` over `a.txt` is a 409.
+- **The write side stays inside the tree.** Reads open every directory with `O_NOFOLLOW`; so do the writes now: `mkdir`, the rename of a commit, a move, a delete to the trash and a restore go through `openat`/`mkdirat`/`renameat2` from the space root (`fsops::rename_beneath`, `mkdir_beneath`, `create_dir_all_durable`), so a directory of the tree replaced by a link to elsewhere makes the operation fail instead of landing outside.
 - **Delete** is a move to the trash. **Modification beats deletion** in the sync model. A write without a base
   revision (a file manager, `rclone`) is last-writer-wins, and the replaced content stays as a version.
+- **Deleting for good** (emptying the trash, one entry, or the nightly age purge) takes the old versions of those items with it, and the
+  cached text (`.eri/text/<hash>.txt` and its `text_cache` row) of every content hash that no remaining item (live or in the trash) uses.
+  The nightly pass also sweeps what an older purge left behind. Versions of an item that is still in the trash are kept only for the trash's
+  own 30 days. A public link made from the file is a copy and stays until it expires or is revoked: a delete tells a manager of the space which
+  active links (made since schema 11 recorded their items) hold the file (`public_links` in the answer of the `delete` operation). Deleted files
+  stay in the backups for as long as the backup retention keeps them.
 - **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
   reserve (`ERI_FILES_RESERVE_MB`, default 10 GiB free).
 - The **scanner** finds what changed outside the server (periodic, `ERI_FILES_SCAN_INTERVAL`), detects moves by inode
@@ -116,6 +123,10 @@ The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the
   tables; a client that sends too many bad credentials gets 429 without any lookup. Fail closed: no answer, no access. A
   token with a `capabilities` list needs `files` (or `files.read` for read-only).
 - `erif_...` device tokens: `eri-files device-add --name N --scope S`, stored hashed (BLAKE3), shown once, revocable.
+  A device expires (schema 10): one year after it is made, 30 days for the owner scope `all`; devices that predate it get the same lifetime
+  counted from their creation but never less than 30 days from the migration, so the upgrade locks nobody out. `eri-files devices-expiring
+  [--days 30]` lists the live devices that run out soon (id, scope, expiry; never a token). A short-lived app session cannot mint a device
+  unless it carries the explicit step-up claim `devices: true` (a boolean; the issuer decides who gets it).
   WebDAV clients send them as the Basic password (any user name).
 - The identity header, **only** on the internal listener. The dashboard proxies `/files-api/` there on the identity
   port and answers 403 on the LAN port.

@@ -77,6 +77,10 @@ pub struct State {
     /// moves a batch out of a Downloads folder is not a mass deletion). Dropped when the item is forgotten or seen again.
     #[serde(default)]
     pub left: std::collections::BTreeSet<Rid>,
+    /// Files deleted without a person's confirmation in the last day or so: (unix seconds, how many). The cumulative mass-delete guard
+    /// (`PlanCfg::recent_deletes`) reads it, so a slow trickle of deletions is held to the same percentage as a burst.
+    #[serde(default)]
+    pub deleted_log: Vec<(i64, u32)>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -106,6 +110,10 @@ pub enum Delta {
     PendDone(Rid),
     /// The item left the synced folder (see [`State::left`]).
     Left(Rid),
+    /// This many files were deleted (unconfirmed) at this time.
+    DelLog(i64, u32),
+    /// Forget what was logged before this time.
+    DelLogPrune(i64),
 }
 
 impl State {
@@ -170,6 +178,8 @@ impl State {
             Delta::PendDone(r) => {
                 self.pending_moves.remove(r);
             }
+            Delta::DelLog(ts, n) => self.deleted_log.push((*ts, *n)),
+            Delta::DelLogPrune(before) => self.deleted_log.retain(|(t, _)| t >= before),
         }
     }
 

@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..identity import Caller
 from ..native import importer, providers, service, wiring as native
-from ..native.providers import AdoptionError, ProviderError
+from ..native.providers import AdoptionError, ProviderError, error_code
 from ..native.store import StoreError
 from . import routes as R
 from .status_routes import ledger_for
@@ -172,7 +172,7 @@ async def institutions(request: Request, country: str = Query(..., min_length=2,
     try:
         rows = await p.institutions(country.upper())
     except ProviderError as e:
-        raise HTTPException(502, str(e)[:200])
+        raise HTTPException(502, error_code(e))
     finally:
         await p.aclose()
     return {"provider": p.id, "country": country.upper(), "institutions": [
@@ -210,7 +210,7 @@ async def link_start(body: _Start, request: Request, who: Caller = Depends(_call
     except AdoptionError as e:
         raise HTTPException(409 if e.code == "new_consent_blocked" else 503, f"{e.code}: {str(e)[:180]}")
     except ProviderError as e:
-        raise HTTPException(502, str(e)[:200])
+        raise HTTPException(502, error_code(e))
     finally:
         await p.aclose()
     return {"url": s.url, "state": s.state, "provider": p.id, "valid_until": s.valid_until.isoformat() if s.valid_until else None}
@@ -301,17 +301,23 @@ async def _own(st, who: Caller, account: str):
 
 @router.post("/statement/check", dependencies=[Depends(R._on)])
 async def statement_check(request: Request, account: str = Query(..., max_length=100),
-                          format: str = Query("", max_length=4), who: Caller = Depends(_caller)):
-    """Reads the file and says what an import would do; writes nothing. This is what the approval card shows."""
+                          format: str = Query("", max_length=4), allow_feed_overlap: bool = Query(False), who: Caller = Depends(_caller)):
+    """Reads the file and says what an import would do; writes nothing. This is what the approval card shows: the row count, the totals in and out and the
+    largest movement. An account that already has a bank feed is refused (409) unless the overlap check is asked for."""
     st = _store(request)
     a = await _own(st, who, account)
+    if a.connection_id and not allow_feed_overlap:
+        raise HTTPException(409, "account_has_feed: this account already has a bank feed, so a statement would count the same movements twice")
     data = await _file(request)
     try:
         res = importer.parse(data, a.id, format)
     except importer.ImportError_ as e:
         raise HTTPException(422, str(e)[:300])
     days = sorted(t.booked_at for t in res.rows)
-    return {"account": a.id, "account_name": a.name, "format": res.format, "rows": len(res.rows),
+    money_in = round(sum(t.amount for t in res.rows if t.amount > 0), 2)
+    money_out = round(-sum(t.amount for t in res.rows if t.amount < 0), 2)
+    return {"total_in": money_in, "total_out": money_out, "largest": round(max((abs(t.amount) for t in res.rows), default=0.0), 2),
+            "currency": next((t.currency for t in res.rows), ""), "feed_overlap_check": bool(a.connection_id), "account": a.id, "account_name": a.name, "format": res.format, "rows": len(res.rows),
             "first": days[0].isoformat() if days else None, "last": days[-1].isoformat() if days else None,
             "errors": len(res.errors), "balance_in_file": res.balance is not None,
             "sha256": hashlib.sha256(data).hexdigest()}
@@ -320,7 +326,7 @@ async def statement_check(request: Request, account: str = Query(..., max_length
 @router.post("/statement", dependencies=[Depends(R._on)])
 async def statement_import(request: Request, account: str = Query(..., max_length=100),
                            sha256: str = Query(..., max_length=64), format: str = Query("", max_length=4),
-                           who: Caller = Depends(_caller)):
+                           allow_feed_overlap: bool = Query(False), who: Caller = Depends(_caller)):
     """Imports the file. `sha256` is the digest the person approved: another file under the same card is refused."""
     st = _store(request)
     _guard(SHA_RX, sha256, "sha256")
@@ -329,7 +335,9 @@ async def statement_import(request: Request, account: str = Query(..., max_lengt
         raise HTTPException(409, "the file is not the one that was approved")
     await _own(st, who, account)
     try:
-        return await service.import_statement(st, who.user.lower(), account, data, format, None, True, R._A().oggi())
+        return await service.import_statement(st, who.user.lower(), account, data, format, None, True, R._A().oggi(), allow_feed_overlap)
+    except service.AccountHasFeed as e:
+        raise HTTPException(409, "account_has_feed: " + str(e)[:200])
     except importer.ImportError_ as e:
         raise HTTPException(422, str(e)[:300])
     except StoreError as e:

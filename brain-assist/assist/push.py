@@ -25,9 +25,11 @@ Three choices to know before touching this file:
    The token is attached ONLY to requests towards the ntfy host.
 3. **Encryption.** If the app sends the Web Push keys (`p256dh`, `auth`,
    UnifiedPush 3.x connector), the body is encrypted with RFC 8291 (aes128gcm):
-   ntfy sees only opaque bytes. Without keys, or without `cryptography`
-   installed, the JSON is sent in clear (the connector accepts it anyway,
-   with `decrypted=false`). The choice is recorded in every send result.
+   ntfy sees only opaque bytes. A registration without keys gets the JSON in clear
+   (`decrypted=false`). A registration WITH keys is never sent in clear: if
+   encryption is unavailable (library missing, disabled, unusable keys) the send
+   fails with an error in its result, because the apps drop unencrypted messages
+   for an instance that registered keys. The choice is recorded in every send result.
 
 4. **Stale registrations.** Each registration remembers the token of the app
    that made it (name and SHA-256, never the text). If that token is
@@ -400,15 +402,27 @@ async def _deliver(reg: Dict[str, Any], data: bytes, cfg: Dict[str, Any]) -> Dic
     endpoint = reg["endpoint"]
     headers = {"TTL": str(cfg["ttl"])}
     body, encrypted = data, False
-    if cfg["encrypt"] and _valid_keys(reg.get("p256dh"), reg.get("auth")) and _crypto_available():
-        try:
-            body = encrypt_webpush(data, reg["p256dh"], reg["auth"])
-            encrypted = True
-            headers["Content-Encoding"] = "aes128gcm"
-            headers["Content-Type"] = "application/octet-stream"
-        except Exception:  # noqa: BLE001 — malformed client key: fall back to plaintext
-            log.warning("cifratura Web Push fallita per %s/%s: invio in chiaro",
-                        reg.get("user_id"), reg.get("device_id"))
+    keyed = _valid_keys(reg.get("p256dh"), reg.get("auth"))
+    if keyed:
+        # The app registered keys, so it drops anything that arrives in the clear: never downgrade, fail loudly.
+        why = None
+        if not cfg["encrypt"]:
+            why = "encryption is disabled (PUSH_ENCRYPT)"
+        elif not _crypto_available():
+            why = "the cryptography library is not installed"
+        else:
+            try:
+                body = encrypt_webpush(data, reg["p256dh"], reg["auth"])
+                encrypted = True
+                headers["Content-Encoding"] = "aes128gcm"
+                headers["Content-Type"] = "application/octet-stream"
+            except Exception:  # noqa: BLE001 — malformed client key
+                why = "the registered keys could not be used"
+        if why:
+            log.error("push NOT sent to %s/%s: keys are registered but %s", reg.get("user_id"), reg.get("device_id"), why)
+            return {"device_id": reg.get("device_id"), "instance": reg.get("instance"),
+                    "profile_label": reg.get("profile_label"), "encrypted": False, "key": device_key(reg),
+                    "ok": False, "status": 0, "error": f"encryption unavailable: {why}"}
     if not encrypted:
         headers["Content-Type"] = "application/json"
     if cfg["token"] and _is_ntfy(endpoint, cfg):

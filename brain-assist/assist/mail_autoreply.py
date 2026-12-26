@@ -446,6 +446,7 @@ async def _guard_stranger(cfg, acc, env, msg, h, dry, item, state, now, mark) ->
             item["file_ok"] = False                 # a missing folder leaves it in the inbox: still counted, never answered
             mp.audit("mail-run", "injection.file_failed", profile="secretary", error=str(e)[:80])
         state.setdefault("discards", []).append({"ts": now, "why": INJECTION_WHY, "dom": "-"})   # class only: no domain, no text
+        await injection.note_first_hit(state, cfg.get("owner"), "secretary mailbox", now)
     return True
 
 

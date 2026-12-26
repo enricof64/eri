@@ -198,6 +198,19 @@ async def _card(p: Principal, who: str, op: str, label: str, arg: str, payload: 
 
 # ── routes ─────────────────────────────────────────────────────────────────
 
+def statement_totals(chk: Dict[str, Any]) -> str:
+    """One sentence for the approval card: how many movements, what comes in, what goes out, the largest one. Numbers from the finance service only."""
+    def num(k: str) -> Optional[float]:
+        v = chk.get(k)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    tin, tout, big = num("total_in"), num("total_out"), num("largest")
+    if tin is None or tout is None:
+        return ""
+    cur = _clean(chk.get("currency"), 3)
+    unit = f" {cur}" if cur else ""
+    return f" It holds {int(chk.get('rows') or 0)} movement(s): {tin:,.2f}{unit} in, {tout:,.2f}{unit} out" + (f", the largest {big:,.2f}{unit}" if big else "") + "."
+
+
 @router.post("/statement", status_code=202)
 async def upload_statement(request: Request, account: str, format: str = "", filename: str = "",
                            p: Principal = Depends(require_principal)):
@@ -225,7 +238,7 @@ async def upload_statement(request: Request, account: str, format: str = "", fil
         {"account": account, "format": _clean(chk.get("format"), 4), "sha256": sha, "size": len(data), "staged": name,
          "filename": fname, "rows": rows},
         f"Import {rows} movement{'s' if rows != 1 else ''} into «{acct_name}»?",
-        f"File «{fname}» ({len(data) // 1024 + 1} KB){span}. Movements already in the account are skipped, so importing the "
+        f"File «{fname}» ({len(data) // 1024 + 1} KB){span}.{statement_totals(chk)} Movements already in the account are skipped, so importing the "
         "same file twice never counts one twice. Nothing else is read or changed.")
     out["preview"] = {"account_name": acct_name, "format": chk.get("format"), "rows": rows, "first": first, "last": last,
                       "errors": chk.get("errors"), "balance_in_file": chk.get("balance_in_file")}

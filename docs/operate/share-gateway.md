@@ -349,4 +349,10 @@ nobody has looked.
   neutral. A gateway older than this field refuses such a manifest: update the gateway before the Files server.
 * **Wrong passwords** are answered with a redirect back to the form (`/<producer>/<id>?e=wrong`), never with a page that is the answer of a
   POST: the Back button of a phone cannot show such a page again without sending the password a second time, and says it cannot.
-* **Legal page** carries a "Back" link to the link it was opened from (or to the start page).
+* **Legal page** carries a "Back" link to the link it was opened from (or to the start page). The "Report" button in a link page's footer is a
+  small form that POSTS the link's reference (`ref=<producer>/<id>`) to `/legal`; the gateway no longer reads `?ref=`. So the reference of a
+  link, which is its capability id, never appears in a URL: no access log, no referrer and no log filter needs to know about it. (A log
+  filter that redacts `/<producer>/<id>` paths stays as it was.)
+* **Throttle tables are bounded by eviction.** When a table of failed attempts reaches its cap, the quiet entries go first and then the
+  oldest tenth; the table is never emptied, so a flood of random ids cannot reset the lockout of a link under attack. A client or a
+  link that is blocked right now is the last to be evicted.

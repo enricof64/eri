@@ -172,6 +172,12 @@ async def deep() -> tuple:
     from .code import key_access
     # 19/12: a Code model the runner's LiteLLM key does not allow (alias_check's periodic doctor fills it)
     degraded += [f"code_key:{x}" for x in key_access.status()["problems"]]
+    from . import mail_intake
+    try:        # audit 26/12: owner intake was dead for two weeks and nothing said so; counts and codes only
+        intake = await asyncio.wait_for(asyncio.to_thread(mail_intake.health, now), timeout=CHECK_TIMEOUT_S)
+    except Exception as e:  # noqa: BLE001 - reported, never raised
+        intake = {"warnings": [], "error": type(e).__name__}
+    degraded += [f"mail_intake:{w.split(':', 1)[0]}" for w in intake.get("warnings", [])]
     status = "fail" if failing else ("degraded" if degraded else "ok")
     from . import __version__, warmcache
     from . import voice as _voice
@@ -181,6 +187,8 @@ async def deep() -> tuple:
                             # SPEC §224: counters only, they never change `status`
                             "voice": {"shadow_partials": _voice.COUNTERS.snapshot(),
                                       "warm_calendar": dict(warmcache.STATS)}}
+    if intake.get("enabled"):
+        body["mail_intake"] = intake
     from . import websearch
     ws_status = websearch.status()      # SPEC §931: names and numbers, never changes `status`
     if ws_status:

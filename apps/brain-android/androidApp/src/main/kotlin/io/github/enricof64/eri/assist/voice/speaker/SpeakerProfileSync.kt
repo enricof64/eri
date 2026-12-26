@@ -51,7 +51,8 @@ class SpeakerProfileSync(
         val a = api() ?: return@withLock
         _state.value = State.SYNCING
         if (prefs.getBoolean(PENDING_DELETE, false) && !retryDelete(a)) return@withLock
-        val out = VoiceProfileSync.pull(remote(a), sv.profile.value, sv.userId(), SpeakerModel.ID, sv.shared.value)
+        val out = VoiceProfileSync.pull(remote(a), sv.profile.value, sv.userId(), SpeakerModel.ID, sv.shared.value,
+            hadSynced = prefs.getBoolean(SYNCED, false))
         apply(out)
     }
 
@@ -62,7 +63,7 @@ class SpeakerProfileSync(
             lock.withLock {
                 val a = api() ?: run { _state.value = State.OFFLINE; return@withLock }
                 _state.value = State.SYNCING
-                apply(VoiceProfileSync.push(remote(a), profile, sv.userId(), replace))
+                apply(markSynced(VoiceProfileSync.push(remote(a), profile, sv.userId(), replace)))
             }
         }
     }
@@ -75,7 +76,7 @@ class SpeakerProfileSync(
                 val a = api() ?: run { _state.value = State.OFFLINE; return@withLock }
                 _state.value = State.SYNCING
                 val local = sv.profile.value
-                if (local != null) apply(VoiceProfileSync.push(remote(a), local, sv.userId())) else apply(VoiceProfileSync.pull(remote(a), null, sv.userId(), SpeakerModel.ID, true))
+                if (local != null) apply(markSynced(VoiceProfileSync.push(remote(a), local, sv.userId()))) else apply(VoiceProfileSync.pull(remote(a), null, sv.userId(), SpeakerModel.ID, true))
             }
         }
     }
@@ -89,13 +90,27 @@ class SpeakerProfileSync(
     private suspend fun retryDelete(a: SectionsApi): Boolean =
         when (VoiceProfileSync.deleteEverywhere(remote(a))) {
             is SyncOutcome.Failed -> { _state.value = State.OFFLINE; false }
-            else -> { prefs.edit().putBoolean(PENDING_DELETE, false).apply(); _state.value = State.IDLE; true }
+            else -> { prefs.edit().putBoolean(PENDING_DELETE, false).putBoolean(SYNCED, false).apply(); _state.value = State.IDLE; true }
         }
+
+    /** A push that went through means the server holds this device's profile now. */
+    private fun markSynced(out: SyncOutcome): SyncOutcome {
+        if (out is SyncOutcome.Unchanged || out is SyncOutcome.Updated) prefs.edit().putBoolean(SYNCED, true).apply()
+        return out
+    }
 
     private fun apply(out: SyncOutcome) {
         when (out) {
             SyncOutcome.Unchanged -> _state.value = State.OK
+            SyncOutcome.InSync -> { prefs.edit().putBoolean(SYNCED, true).apply(); _state.value = State.OK }
+            SyncOutcome.Deleted -> {
+                // deleted on the server (another device, or the person's data were erased): nothing is uploaded back
+                prefs.edit().putBoolean(SYNCED, false).apply()
+                sv.dropLocalCopy()
+                _state.value = State.OK
+            }
             is SyncOutcome.Updated -> {
+                prefs.edit().putBoolean(SYNCED, true).apply()
                 sv.adopt(out.profile)
                 _state.value = State.OK
                 // a new device: the profile is useless without the model (28 MB, respects the Wi-Fi-only setting)
@@ -109,5 +124,7 @@ class SpeakerProfileSync(
     private companion object {
         const val TAG = "BrainVoice"
         const val PENDING_DELETE = "pending_delete"
+        /** This device has had its profile on the server (an upload or a download went through). */
+        const val SYNCED = "synced"
     }
 }

@@ -45,8 +45,7 @@
     <string name="approval_no_nonce">Questo profilo non riceve i dati per approvare: riprova o apri dalla notifica.</string>
     <string name="approval_missing_data">Dati della richiesta mancanti: riapri dalla notifica.</string>
     <string name="approval_need_lock">Per approvare serve un blocco schermo (PIN, sequenza o password). Impostalo nelle impostazioni di Android.</string>
-    <string name="approval_the_action">l\'azione richiesta</string>
-    <string name="approval_prompt_title">Approva: %1$s</string>
+    <string name="approval_prompt_title">Approva questa azione</string>
     <string name="approval_prompt_sub">%1$s chiede di agire sul server</string>
     <string name="approval_prompt_sub_pin">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
     <string name="approval_not_approved">Non approvata: %1$s</string>
