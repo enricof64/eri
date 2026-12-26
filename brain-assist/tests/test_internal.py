@@ -360,7 +360,7 @@ def test_hostile_text_in_a_title_cannot_shape_the_notification(client, fake, tmp
     monkeypatch.setenv("PUSH_ROUTE_SECRET_SHARE_EVENTS", SHARE_SECRET)
     _register(tmp_path)
     seen = _ntfy(fake)
-    body, h = _share_event(title="Q3\n‮gnp.exe " + "x" * 500)
+    body, h = _share_event(title="Q3\n" + chr(0x202E) + "gnp.exe " + "x" * 500)
     assert client.post("/v1/internal/share-events", content=body, headers=h).status_code == 200
     text = json.loads(seen[0].content)["body"]
-    assert "\n" not in text and "‮" not in text and len(text) < 300
+    assert "\n" not in text and chr(0x202E) not in text and len(text) < 300
