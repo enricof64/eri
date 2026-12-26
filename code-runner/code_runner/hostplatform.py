@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Host platform profile (ERI_HOST_PLATFORM): the host-specific paths of the rules.
 
-The data lives in ONE file, `eri-pi/core/policy/platforms.json`, shared with
+The data lives in ONE file, `apps/eri-cli/core/policy/platforms.json`, shared with
 code-docker-proxy and the runner gate (eri-pi). This module only loads it:
 
 - effective rules = `core` (valid on any Linux/macOS host) + the selected profile;
@@ -34,7 +34,7 @@ def _candidates() -> Tuple[Path, ...]:
     if os.environ.get("ERI_PLATFORMS_FILE"):
         out.append(Path(os.environ["ERI_PLATFORMS_FILE"]))
     out.append(here / "platforms.json")
-    out.append(here.parents[1] / "eri-pi" / "core" / "policy" / "platforms.json")
+    out.append(here.parents[1] / "apps" / "eri-cli" / "core" / "policy" / "platforms.json")
     return tuple(out)
 
 

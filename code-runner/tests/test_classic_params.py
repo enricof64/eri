@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC §856: the parameters of what Classic does without asking, shared with ERI Chat and QuERI.
 
-One definition (`classic_params.py`); `eri-pi/core/policy/classic.json` and `classic_golden.jsonl` are generated from it and
-read by the CLI's TypeScript port, so this file and `eri-pi/core/test/classic.test.ts` fail together when the two drift."""
+One definition (`classic_params.py`); `apps/eri-cli/core/policy/classic.json` and `classic_golden.jsonl` are generated from it and
+read by the CLI's TypeScript port, so this file and `apps/eri-cli/core/test/classic.test.ts` fail together when the two drift."""
 import asyncio
 import json
 from pathlib import Path
@@ -15,12 +15,12 @@ from code_runner.sessions import Manager
 from conftest import requires_git
 from test_code_modes_matrix import _gh_repo, _wire, full_env, manager_with, ScriptPipe, MODELS  # noqa: F401
 
-POLICY = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy"
+POLICY = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy"
 
 
 def test_the_shipped_json_is_the_python_definition():
     assert json.loads((POLICY / "classic.json").read_text()) == json.loads(json.dumps(C.shipped(), sort_keys=True)), \
-        "run: PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_classic.py"
+        "run: PYTHONPATH=code-runner python3 apps/eri-cli/core/policy/gen_classic.py"
 
 
 def test_the_golden_rows_are_current():
@@ -31,7 +31,7 @@ def test_the_golden_rows_are_current():
     spec.loader.exec_module(gen)
     committed = [json.loads(line) for line in (POLICY / "classic_golden.jsonl").read_text().splitlines()]
     assert committed == [json.loads(json.dumps(r, sort_keys=True)) for r in gen.rows()], \
-        "run: PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_classic.py"
+        "run: PYTHONPATH=code-runner python3 apps/eri-cli/core/policy/gen_classic.py"
     assert len(committed) > 100
 
 

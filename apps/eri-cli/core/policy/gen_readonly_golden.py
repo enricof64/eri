@@ -3,12 +3,12 @@
 """Regenerate readonly_golden.jsonl: shared verdicts of the read-only shell classifier.
 
 Each line is one command and the verdict of code-runner's `readonly.classify`
-(sandbox flavour). The same lines are run by `eri-pi/core/test/readonly.test.ts`
+(sandbox flavour). The same lines are run by `apps/eri-cli/core/test/readonly.test.ts`
 (the TypeScript port, `core/src/readonly.ts`) and by
 `code-runner/tests/test_readonly_golden.py`: a rule changed on one side and not
 on the other fails both.
 
-    PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_readonly_golden.py > eri-pi/core/policy/readonly_golden.jsonl
+    PYTHONPATH=code-runner python3 apps/eri-cli/core/policy/gen_readonly_golden.py > apps/eri-cli/core/policy/readonly_golden.jsonl
 
 The corpus is the tables of code-runner/tests/test_readonly.py plus the tricky
 cases below (chains, redirects, substitutions, find -exec, sed -i, git -c,
@@ -23,7 +23,7 @@ import sys
 from code_runner import readonly
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "code-runner", "tests"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "code-runner", "tests"))
 import test_readonly as T  # noqa: E402  (the tables live there)
 
 OWN = [

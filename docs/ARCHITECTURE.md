@@ -292,7 +292,7 @@ call brain-assist through your reverse proxy (REST, WebSocket, SSE). The browser
 nginx, which forwards `/assist/` with the verified e-mail and `X-Brain-Proxy-Secret` and holds no token for the
 person. `eri login <server>` stores a token for the CLI (ERI models through `/v1/code/llm/v1`, memory, sync); `eri login --local` also works against a local
 OpenAI-compatible endpoint with no server. The phone's offline mode needs no server
-(`eri-pi/cli/README.md`).
+(`apps/eri-cli/cli/README.md`).
 
 ## 8. Folder by folder
 
@@ -329,7 +329,7 @@ Discussions are off at the start.
 | `apps/brain-android/` | One Gradle build, Kotlin Multiplatform: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, `app-messaggi` (ERI Message), `app-phone`, iOS entry points `app-ios-*`, and `core/*` libraries | `docs/dev/android.md`, `apps/brain-android/README.md` |
 | `apps/brain-ios/` | Swift/Xcode shells around the shared Kotlin core; the Xcode project is **generated** (`generate-xcodeproj.rb`) | `docs/dev/ios-build-ci.md`, `ios-mac-verification.md` |
 | `apps/eri-desktop/` | Tauri v2 (Rust) shells that load the pages the server already serves | `apps/eri-desktop/README.md` |
-| `eri-pi/` | npm workspace (TypeScript): `core/` is the ERI layer on the Pi agent engine shared by ERI Code and the CLI; `cli/` is the `eri` command (QuERI is its mascot/identity) | `eri-pi/cli/README.md`, ADR 0006, SPEC §93 |
+| `apps/eri-cli/` | npm workspace (TypeScript): `core/` is the ERI layer on the Pi agent engine shared by ERI Code and the CLI; `cli/` is the `eri` command (QuERI is its mascot/identity) | `apps/eri-cli/cli/README.md`, ADR 0006, SPEC §93 |
 
 ### Repo plumbing
 
@@ -394,11 +394,11 @@ rebase often.
 | `eri-brain-dashboard/nginx.conf` | The `/assist` allowlist regex: every browser-visible endpoint is added here |
 | `eri-brain-dashboard/js/tabs/chat.js` | The web chat entry point |
 | `.env.example` | Every new setting is documented here (an env var that is not in it is a missing step); `docker-compose.yml` changes with it, less often |
-| `eri-pi/cli/src/run.ts` | The `eri` command: Pi's own `main()` with the ERI layer loaded in-process |
+| `apps/eri-cli/cli/src/run.ts` | The `eri` command: Pi's own `main()` with the ERI layer loaded in-process |
 | `brain-assist/assist/tools/__init__.py` | The built-in tool registry (`CANONICAL`) |
 | `brain-assist/assist/voice/ws.py` | The WebSocket protocol (voice, cancel, `action_result`) |
 | `code-runner/code_runner/sessions.py` and `brain-assist/assist/code/service.py` | ERI Code sessions |
-| `eri-pi/core/src/index.ts` | The ERI layer's wiring, shared by CLI and ERI Code |
+| `apps/eri-cli/core/src/index.ts` | The ERI layer's wiring, shared by CLI and ERI Code |
 
 Android's `app-messaggi`, `app-chat` and `core/chatui` sources and their
 `strings.xml` files are also among the most changed, because those apps were

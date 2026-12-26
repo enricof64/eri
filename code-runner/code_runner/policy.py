@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tool-call policy: allow, ask (phone approval) or deny.
 
-The engine's hook (Pi `tool_call`, see eri-pi/core/src/runner/gate.ts) asks the runner
+The engine's hook (Pi `tool_call`, see apps/eri-cli/core/src/runner/gate.ts) asks the runner
 before EVERY tool call; the decision is taken here, in Python, from a
 configurable pattern list (`CODE_POLICY_FILE`, JSON). String matching is
 defence in depth, not the boundary: the agent controls the shell, so a

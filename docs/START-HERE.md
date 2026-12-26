@@ -40,7 +40,7 @@ ERI is built in three classes, and the install grows with them ([Modular install
 | Contacts and calendar | [`vdirsyncer`](../vdirsyncer/), vendored DAV server in [`third-party/`](../third-party/) | `eri-pim-*`, `bins/eri-pim` | ERI Task | `docker-compose.contacts.yml` |
 | Finance | finance agent in [`integrations/`](../integrations/), [`tax-packs`](../tax-packs/) | `eri-finance-engine`, `eri-finance-match` | Finance (Android, iOS) | profile `finance` |
 | Messages | [`wa-bridge`](../wa-bridge/) (Go), [`matrix-login-proxy`](../matrix-login-proxy/) | `eri-wa-outbound` | ERI Message (Android) | `docker-compose.matrix.yml`, profile `whatsapp` |
-| ERI Code | `code-runner`, `code-sandbox`, `code-docker-proxy`, `code-gateway`, `code-hostd`, [`codegraph`](../codegraph/), [`docs-index`](../docs-index/), [`eri-coding-mcp`](../eri-coding-mcp/), [`eri-pi`](../eri-pi/) | `bins/eri-docker-proxy` | `eri` CLI | `docker-compose.code.yml` |
+| ERI Code | `code-runner`, `code-sandbox`, `code-docker-proxy`, `code-gateway`, `code-hostd`, [`codegraph`](../codegraph/), [`docs-index`](../docs-index/), [`eri-coding-mcp`](../eri-coding-mcp/), [`apps/eri-cli`](../apps/eri-cli/) | `bins/eri-docker-proxy` | `eri` CLI | `docker-compose.code.yml` |
 | Browser | [`browser-agent`](../browser-agent/) | | | `docker-compose.browser-crawler.yml`, profile `browser` |
 | Other agents | chef and health agents in [`integrations/`](../integrations/), [`noop-bridge`](../noop-bridge/) | | | profiles `chef`, `health` |
 

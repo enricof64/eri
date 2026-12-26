@@ -9,9 +9,9 @@ files; no restart.
 ## 1. Build
 
 ```bash
-cd eri-pi
+cd apps/eri-cli
 npm ci && npm test
-npm run pack            # eri-pi/release/enricof64-eri-X.Y.Z.tgz and release/latest.json
+npm run pack            # apps/eri-cli/release/enricof64-eri-X.Y.Z.tgz and release/latest.json
 ```
 
 `latest.json` has this shape (all four keys; `eri update` rejects a missing or malformed `version`, `tarball` or `sha256`):
@@ -21,11 +21,11 @@ npm run pack            # eri-pi/release/enricof64-eri-X.Y.Z.tgz and release/lat
 ```
 
 The tarball bundles **every** dependency (Pi and its whole tree, about 27 MB), installed during `npm run pack` by
-`npm ci` from `eri-pi/package-lock.json` (each package is checked against the lock's integrity hash; a mismatch stops
+`npm ci` from `apps/eri-cli/package-lock.json` (each package is checked against the lock's integrity hash; a mismatch stops
 the build). Nothing is resolved or downloaded when someone installs, and `sha256`/`sig` in `latest.json` cover all the
 third-party code. Reason: npm ignores an `npm-shrinkwrap.json` inside a tarball installed from a file or URL, which is how
 `eri update` installs, so a shrinkwrap alone pins nothing. The shrinkwrap is still shipped, as the record of what is inside.
-To change a dependency: edit the pin, `npm install` in `eri-pi` (updates the lock, review the diff), then pack again.
+To change a dependency: edit the pin, `npm install` in `apps/eri-cli` (updates the lock, review the diff), then pack again.
 `pack.mjs` refuses a platform-specific package (os/cpu) or an unexpected install script in the tree.
 
 ## 2. Check in a clean prefix

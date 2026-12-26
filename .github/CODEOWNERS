@@ -19,7 +19,7 @@
 # Clients
 /eri-brain-dashboard/                @enricof64
 /apps/                          @enricof64
-/eri-pi/                        @enricof64
+/apps/eri-cli/                  @enricof64
 
 # ERI Code and anything that executes code or touches a host: security-sensitive
 /code-runner/                   @enricof64

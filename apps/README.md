@@ -27,6 +27,10 @@ are used daily on a real Android phone; the satellite apps (Note, Task, Message,
 many parts were run on an emulator only. The
 [testing status](./brain-android/docs/testing-status.md) has an honest *compiles / tested / run* table.
 
+### The `eri` command line
+
+The terminal client (QuERI) lives in [`apps/eri-cli/`](./eri-cli/): a TypeScript workspace with the `eri` CLI (`cli/`) and the ERI layer on the Pi agent engine that ERI Code shares (`core/`). It is not part of the Gradle build; see [`apps/eri-cli/cli/README.md`](./eri-cli/cli/README.md) and [Publishing a release of the eri CLI](../docs/operate/publish-eri-cli.md).
+
 ### Install the apps
 
 There is no store listing yet. Install and update the apps from GitHub

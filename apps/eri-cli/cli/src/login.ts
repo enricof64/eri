@@ -18,7 +18,7 @@
  *   eri login --no-provider                     only the paste, as before
  *
  * Sign-in with the server's identity provider uses the device grant (RFC 8628,
- * eri-pi/core signin.ts): a URL and a code to open on any device, so it works
+ * apps/eri-cli/core signin.ts): a URL and a code to open on any device, so it works
  * over ssh and in Termux. The provider's `id_token` is exchanged once with
  * `POST {server}/v1/auth/exchange` for the same device token, named
  * `app-<user>-eri-cli-<host>` («Telefoni collegati»). `eri logout` revokes it

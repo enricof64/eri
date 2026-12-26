@@ -24,9 +24,9 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r /
 COPY code-runner/code_runner /app/code_runner
 # privacy-guard, run before every push (docs/dev/privacy-guard.md): one file, stdlib only
 COPY scripts/privacy-guard/privacy_guard.py /app/code_runner/privacy_guard.py
-# the session-mode prompts, shared with the eri CLI (eri-pi/core, ADR 0006)
-COPY eri-pi/core/prompts /app/code_runner/prompts
-COPY eri-pi/core/policy/platforms.json /app/code_runner/platforms.json
+# the session-mode prompts, shared with the eri CLI (apps/eri-cli/core, ADR 0006)
+COPY apps/eri-cli/core/prompts /app/code_runner/prompts
+COPY apps/eri-cli/core/policy/platforms.json /app/code_runner/platforms.json
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
 CMD ["python", "-m", "code_runner.api"]

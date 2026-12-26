@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: MPL-2.0
 """The read-only classifier shared with the `eri` CLI (ADR 0004, ADR 0006).
 
-`eri-pi/core/policy/readonly_golden.jsonl` holds the verdict of
+`apps/eri-cli/core/policy/readonly_golden.jsonl` holds the verdict of
 `readonly.classify` (sandbox flavour) for a corpus of commands; the CLI's
-TypeScript port (`eri-pi/core/src/readonly.ts`) must give the same
+TypeScript port (`apps/eri-cli/core/src/readonly.ts`) must give the same
 verdicts on every line. Here the file must equal what this module computes now,
 so a rule changed on one side and not on the other fails on both.
-Regenerate with `eri-pi/core/policy/gen_readonly_golden.py`.
+Regenerate with `apps/eri-cli/core/policy/gen_readonly_golden.py`.
 """
 import json
 from pathlib import Path
 
 from code_runner import readonly
 
-GOLDEN = Path(__file__).resolve().parents[2] / "eri-pi" / "core" / "policy" / "readonly_golden.jsonl"
+GOLDEN = Path(__file__).resolve().parents[2] / "apps" / "eri-cli" / "core" / "policy" / "readonly_golden.jsonl"
 
 
 def test_golden_is_what_the_classifier_says_now():

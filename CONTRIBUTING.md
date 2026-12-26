@@ -81,7 +81,7 @@ One repository, one folder per part. The long version, with the files that matte
 | `packages/` | Shared Python library `brain_core`: auth, scopes, connectors (one file per service), migrations, retrieval |
 | `shared/` | Small modules copied into several images, and fixtures read by Python, JavaScript and Kotlin |
 | `apps/` | Clients: Kotlin Multiplatform Android and shared core, iOS shells (Swift), desktop shells (Tauri) |
-| `eri-pi/` | TypeScript workspace: the ERI layer on the Pi agent engine, and the `eri` command line (QuERI) |
+| `apps/eri-cli/` | TypeScript workspace: the ERI layer on the Pi agent engine, and the `eri` command line (QuERI) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: the session runner and its policy, the per-prompt sandbox image, the Docker allow-list proxy |
 | `browser-agent/` | ERI's headless browser and its egress proxy |
 | `attachment-gate/`, `attachment-sandbox/` | Scanning and opening mail and chat attachments in a sandbox |

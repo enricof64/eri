@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// eri-pi/, whether this runs from cli/test or from the compiled .test-dist/cli/test
+// apps/eri-cli/, whether this runs from cli/test or from the compiled .test-dist/cli/test
 let root = dirname(fileURLToPath(import.meta.url));
 while (!existsSync(join(root, "scripts/pack.mjs"))) root = dirname(root);
 const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
