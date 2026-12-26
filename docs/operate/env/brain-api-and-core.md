@@ -183,7 +183,7 @@ those, keeps working.
 
 ## Repository graph tooling
 
-The scripts at the repository root (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`) rebuild the code knowledge
+The scripts in `scripts/graphify/` (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`, `graphify-refresh-queue.sh`) rebuild the code knowledge
 graphs for the coding MCP at night, inside a container, with a budgeted model. They run on the host, not in the compose stack.
 
 | Variable | Default | What it does |
