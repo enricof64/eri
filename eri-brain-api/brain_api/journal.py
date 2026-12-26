@@ -2,6 +2,7 @@
 """Journal entries and the voice diary (/v1/journal)."""
 
 import asyncio
+import os
 import httpx
 import instance_settings
 import traceback
@@ -60,6 +61,11 @@ def list_journal(user_id: str = "", date_from: Optional[str] = None,
     except Exception: raise HTTPException(500, "internal server error")
 
 # ── Voice daily diary: audio → transcript → journal + LLM analysis ──────────
+
+# Largest diary audio accepted (decoded bytes): ~25 min of AAC. The same cap as brain-assist's upload route, here too
+# because the MCP tool and any other caller reach this endpoint without passing through it.
+AUDIO_MAX_BYTES = int(os.getenv("JOURNAL_AUDIO_MAX_BYTES") or 25 * 1024 * 1024)
+
 
 class JournalAudioRequest(BaseModel):
     audio_b64: str                      # base64-encoded audio (m4a/mp3/wav/ogg…)
@@ -167,19 +173,23 @@ async def add_journal_audio(req: JournalAudioRequest):
     and distil durable facts into searchable memories. One call, voice → brain."""
     import base64
     from datetime import date as _date
+    if len(req.audio_b64) > AUDIO_MAX_BYTES // 3 * 4 + 8:        # judged on the text, before decoding anything
+        raise HTTPException(413, "audio is too large")
     try:
         audio = base64.b64decode(req.audio_b64)
     except Exception:
         raise HTTPException(400, "audio_b64 is not valid base64")
     if not audio:
         raise HTTPException(400, "empty audio")
+    if len(audio) > AUDIO_MAX_BYTES:
+        raise HTTPException(413, "audio is too large")
     day = (req.date or _date.today().isoformat())[:10]
     user = require_writable_user(req.user_id)
 
     try:
         transcript = await asyncio.to_thread(_stt_transcribe, audio, req.filename)
     except Exception as e:
-        print(safe_trace()); raise HTTPException(502, f"STT failed: {type(e).__name__}: {e}")
+        print(safe_trace()); raise HTTPException(502, "transcription failed")
     if not transcript:
         raise HTTPException(422, "transcription empty")
     raw_transcript = transcript
@@ -198,7 +208,7 @@ async def add_journal_audio(req: JournalAudioRequest):
             lambda: memory.add([{"role": "user", "content": f"[{day}] {transcript}"}],
                                user_id=user, metadata=meta, infer=False))
     except Exception as e:
-        print(safe_trace()); raise HTTPException(500, f"journal store failed: {type(e).__name__}: {e}")
+        print(safe_trace()); raise HTTPException(500, "internal server error")
 
     # distil durable facts → searchable memories (verbatim, tagged, linked back
     # to the journal entry they were distilled from)

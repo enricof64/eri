@@ -8,8 +8,8 @@ import pathlib
 from assist import events, turns
 
 ASSIST = pathlib.Path(__file__).resolve().parent.parent / "assist"
-# other WebSocket protocols with their own messages (not a turn stream)
-OTHER_PROTOCOLS = {"dictation.py"}
+# other protocols with their own messages (not a turn stream): the dictation socket, raw ASGI events
+OTHER_PROTOCOLS = {"dictation.py", "bodylimit.py"}
 SENDERS = {"emit", "on_event", "_emit", "send", "send_json", "_send"}
 
 

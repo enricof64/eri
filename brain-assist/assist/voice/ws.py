@@ -24,7 +24,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, spaces, suspended, turns, vision, warmcache
+from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, ratelimit, spaces, suspended, turns, vision, warmcache
 from . import earcons, live_stt, livebus, cue as voice_cue, metrics as voice_metrics, rt as voice_rt
 from .. import desktops
 from . import speech_text, style as voice_style
@@ -1088,6 +1088,17 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         await conn.send({"type": "error", "turn_id": turn_id, "code": "ephemeral.unsupported",
                          "message": "a temporary chat does not support this"})
         return
+    if t in ("text", "audio_end") and conn.p is not None:
+        # SPEC §909: this socket never passes `require_principal`, so the per-person budget is counted here, one hit
+        # per turn (a spoken turn costs a transcription and a model turn)
+        try:
+            ratelimit.check("voice", conn.p.user_id)
+        except ApiError as e:
+            if t == "audio_end":
+                conn.audio = None
+                conn.stop_partials()
+            await conn.send({"type": "error", "turn_id": turn_id, "code": e.code, "message": e.message})
+            return
     if t == "ping":
         await conn.send({"type": "pong"})
     elif t == "context":

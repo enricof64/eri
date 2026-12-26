@@ -541,6 +541,8 @@ async def add_journal_audio(audio_b64: str, filename: str = "diary.m4a",
     analysis."""
     if not audio_b64:
         return "Error: provide base64 audio in 'audio_b64'."
+    if len(audio_b64) > 25 * 1024 * 1024 // 3 * 4 + 8:        # ~25 MB of audio: the API refuses more anyway
+        return "Error: the audio is too large (max about 25 MB)."
     async with httpx.AsyncClient(headers=_REST_H, timeout=240) as c:
         r = await c.post(f"{ERI_BRAIN_API_URL}/v1/journal/audio", json={
             "audio_b64": audio_b64, "filename": filename,
