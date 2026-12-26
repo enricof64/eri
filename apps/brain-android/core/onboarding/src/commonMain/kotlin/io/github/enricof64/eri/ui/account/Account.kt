@@ -257,7 +257,7 @@ private fun ChangeTokenDialog(vm: AccountViewModel, ui: AccountUi, secondBrainPa
         }
     }
     val importProfile = rememberProfileImporter(secondBrainPackage) { shared ->
-        if (shared != null) c.submitToken(shared.token, shared.server) else toast(notShared)
+        if (shared != null) c.submitInvite(shared) else toast(notShared)
     }
 
     AlertDialog(

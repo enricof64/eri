@@ -35,6 +35,8 @@ data class ProfileInvite(
     val pairingCode: String? = null,
     /** Un QR o link col token dentro (JSON o `brain://`): funziona, ma è il formato deprecato. */
     val legacyQr: Boolean = false,
+    /** The token was handed over by ERI Brain on this phone (ProfileShare), not obtained by this app: it is never revoked on sign-out. */
+    val shared: Boolean = false,
 ) {
     /** Per i log e la UI: mai il token intero, mai il codice. */
     override fun toString(): String =

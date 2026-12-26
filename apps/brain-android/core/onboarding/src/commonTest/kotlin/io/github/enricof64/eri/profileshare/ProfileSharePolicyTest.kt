@@ -35,6 +35,7 @@ class ProfileSharePolicyTest {
         assertEquals("https://brain.example.org", invite?.server)
         assertEquals(token, invite?.token)
         assertEquals("Alice", invite?.name)
+        assertEquals(true, invite?.shared, "a token handed over by ERI Brain is marked shared")
     }
 
     @Test fun invalidOrMissingResultIsNull() {

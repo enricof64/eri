@@ -47,6 +47,6 @@ object ProfileSharePolicy {
         val token = extra(ProfileShareContract.EXTRA_TOKEN) ?: return null
         val uri = ProfileInvites.toUri(ProfileInvite(server, token, extra(ProfileShareContract.EXTRA_NAME)))
         // Shared by Second Brain, not scanned: not a deprecated QR.
-        return (ProfileInvites.parse(uri) as? InviteParse.Ok)?.invite?.takeIf { it.pairingCode == null }?.copy(legacyQr = false)
+        return (ProfileInvites.parse(uri) as? InviteParse.Ok)?.invite?.takeIf { it.pairingCode == null }?.copy(legacyQr = false, shared = true)
     }
 }

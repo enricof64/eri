@@ -376,7 +376,7 @@ class BrainRepository(
     }
 
     /** Salva un profilo (verificato o no) e lo rende attivo. */
-    suspend fun addProfile(name: String, serverUrl: String, token: String, me: Me?): Profile {
+    suspend fun addProfile(name: String, serverUrl: String, token: String, me: Me?, shared: Boolean = false): Profile {
         val p = Profile(
             id = Profile.newId(),
             name = name.trim().ifBlank { me?.displayName ?: me?.userId ?: "Profilo" },
@@ -386,6 +386,7 @@ class BrainRepository(
             scope = me?.scopeUsers.orEmpty(),
             assistantName = io.github.enricof64.eri.shared.model.AssistantNames.acceptFromServer(me?.assistantName),
             assistantNameSource = me?.assistantNameSource,
+            shared = shared,
         )
         profiles.save(p, token.trim())
         profiles.setActive(p.id)
