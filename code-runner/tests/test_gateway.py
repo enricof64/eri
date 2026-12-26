@@ -627,3 +627,83 @@ def test_fetch_chunked():
     raw = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"
     res, _ = fetch("https://github.com/c", {"/c": raw})
     assert res["ok"] and "hello world" in res["text"]
+
+
+# ── connection caps, idle timeout, peer binding ──────────────────────────────
+
+def test_per_peer_cap_closes_extra_connections_and_frees_slots():
+    async def go(port, g, up, ev):
+        held = []
+        for _ in range(2):                                        # two silent connections fill the peer's quota
+            r, w = await asyncio.open_connection("127.0.0.1", port)
+            held.append((r, w))
+        await asyncio.sleep(0.1)
+        assert g.peers == {"127.0.0.1": 2}
+        r3, w3 = await asyncio.open_connection("127.0.0.1", port)
+        assert await asyncio.wait_for(r3.read(10), 3) == b""      # closed without a word
+        assert g.refused == 1 and any(e.get("event") == "conn_refused" for e in ev)
+        held[0][1].close()
+        await asyncio.sleep(0.2)
+        assert g.peers == {"127.0.0.1": 1}                        # the slot is back
+        r4, w4, head = await connect(port, "github.com:443", gw.mint_token(KEY, "s1", 60))
+        assert head.startswith("HTTP/1.1 200")
+        for _, w in held:
+            w.close()
+    run(with_gateway(go, max_per_peer=2, max_total=50))
+
+
+def test_total_cap():
+    async def go(port, g, up, ev):
+        keep = [await asyncio.open_connection("127.0.0.1", port) for _ in range(3)]
+        await asyncio.sleep(0.1)
+        r, w = await asyncio.open_connection("127.0.0.1", port)
+        assert await asyncio.wait_for(r.read(10), 3) == b"" and g.conns == 3
+        del keep
+    run(with_gateway(go, max_total=3, max_per_peer=50))
+
+
+def test_cap_defaults_from_env():
+    c = gw.gcfg({})
+    assert c["max_total"] == 512 and c["max_per_peer"] == 96 and c["max_per_session"] == 64
+    c = gw.gcfg({"CODE_GATEWAY_MAX_TOTAL_CONNS": "10", "CODE_GATEWAY_MAX_PEER_CONNS": "3"})
+    assert c["max_total"] == 10 and c["max_per_peer"] == 3
+
+
+def test_idle_tunnel_is_closed():
+    async def go(port, g, up, ev):
+        r, w, head = await connect(port, "github.com:443", gw.mint_token(KEY, "s1", 60))
+        assert head.startswith("HTTP/1.1 200")
+        assert await asyncio.wait_for(r.read(10), 5) == b""       # nobody sends: cut after idle_s
+        await asyncio.sleep(0.1)
+        assert g.ledger.sessions["s1"]["open"] == 0
+    run(with_gateway(go, idle_s=0.4))
+
+
+def test_bound_token_works_from_one_peer_only():
+    async def go(port, g, up, ev):
+        tok = gw.mint_token(KEY, "s1", 60, bind=True)
+        assert gw.verify_token(KEY, tok)["bind"] == 1
+        claims = gw.verify_token(KEY, tok)
+        assert g._bind_ok(claims, "172.29.240.10") is True
+        assert g._bind_ok(claims, "172.29.240.10") is True        # the same peer again
+        assert g._bind_ok(claims, "172.29.240.11") is False       # another sandbox with the leaked token
+        # a new token of the same session (a new run, another container) is bound on its own
+        other = gw.verify_token(KEY, gw.mint_token(KEY, "s1", 60, bind=True))
+        assert g._bind_ok(other, "172.29.240.11") is True
+        # an unbound token is not restricted
+        free = gw.verify_token(KEY, gw.mint_token(KEY, "s1", 60))
+        assert g._bind_ok(free, "1.1.1.1") and g._bind_ok(free, "2.2.2.2")
+    run(with_gateway(go))
+
+
+def test_bound_token_denied_on_the_wire():
+    async def go(port, g, up, ev):
+        tok = gw.mint_token(KEY, "s1", 60, bind=True)
+        peers = iter(["10.9.9.1", "10.9.9.2"])
+        g._peer = lambda w: next(peers)
+        _, w1, head1 = await connect(port, "github.com:443", tok)
+        assert head1.startswith("HTTP/1.1 200")
+        _, w2, head2 = await connect(port, "github.com:443", tok)
+        assert head2.startswith("HTTP/1.1 403") and "peer_mismatch" in head2
+        assert up.dialled == ["140.82.112.3"]                     # only the first tunnel was opened
+    run(with_gateway(go))
