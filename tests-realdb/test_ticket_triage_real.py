@@ -42,6 +42,9 @@ def test_internal_note_never_enters_the_outbox_and_reply_is_one_row(world):
     internal = w.sql("SELECT id FROM brain_ticket_comments WHERE ticket_id=%s AND body='Internal analysis.'",
                      (tid,), fetch=True)[0][0]
     assert all(f.get("comment_id") != internal for _, _, f in rows)
+    # model output built from a stranger's text stays external data for every reader, approved or not
+    assert {t for (t,) in w.sql("SELECT trust FROM brain_ticket_comments WHERE ticket_id=%s AND author='agent:eri'",
+                                (tid,), fetch=True)} == {"external"}
     assert "triage:needs-info" in w.sql("SELECT labels FROM brain_tickets WHERE id=%s", (tid,), fetch=True)[0][0]
 
 
@@ -93,3 +96,18 @@ def test_a_trusted_ticket_is_not_triaged(world):
 def test_unknown_ticket(world):
     r = post(world, "tk_" + "0" * 26)
     assert r.status_code == 404
+
+
+def test_a_held_reply_on_a_quarantined_ticket_reaches_the_held_list_and_publish_makes_it_pending(world):
+    w = world
+    tid = apply(w, issue())["ticket_id"]
+    assert w.sql("SELECT quarantine FROM brain_tickets WHERE id=%s", (tid,), fetch=True)[0][0] == "pending"
+    assert post(w, tid, mode="held").json()["reply"] == "held"
+    held = w.c.get(f"/v1/spaces/{w.ws}/sync/held", headers=hx.H("bob"))
+    assert held.status_code == 200, held.text
+    rows = [h for h in held.json()["held"] if h["ticket_id"] == tid]
+    assert len(rows) == 1 and rows[0]["author"] == "agent:eri"
+    pub = w.c.post(f"/v1/spaces/{w.ws}/sync/comments/{rows[0]['comment_id']}/publish", headers=hx.H("bob"))
+    assert pub.status_code == 200, pub.text
+    (op, state, fields), = outbox(w, tid)
+    assert (op, state) == ("create_comment", "pending") and fields["published_by"] == "bob" and fields["origin"] == "triage"

@@ -10,6 +10,8 @@ ONE transaction. Service credential only:
 
 Rules that live here and not only in the caller:
 
+* both comments are stored with ``trust='external'``: they are model output built from a stranger's text, so every reader
+  that wraps external text (the coding MCP, ERI work) wraps them too, even after the owner approves the ticket.
 * the INTERNAL analysis is a ticket comment by ``agent:eri`` with ``via=triage:eri``. It is written directly: no outbox
   row, ever (``ticket_sync.enqueue`` also refuses the ``triage:`` prefix). It cannot reach the held outbox.
 * the PUBLIC reply is an outbox row ``create_comment`` with ``fields.origin = "triage"`` carrying the template id and
@@ -159,7 +161,7 @@ def outcome(cur, tid: str, body: Mapping[str, Any], lim: Mapping[str, int]) -> D
     if note:
         cid = tk.new_comment_id()
         cur.execute("INSERT INTO brain_ticket_comments (id, ticket_id, author, body, origin, trust) "
-                    "VALUES (%s,%s,%s,%s,'native','member')", (cid, tid, tk.ERI_ACTOR, note[:8000]))
+                    "VALUES (%s,%s,%s,%s,'native','external')", (cid, tid, tk.ERI_ACTOR, note[:8000]))
         _ev(cur, tid, pid, "comment", {"comment_id": cid, "triage": True})
     want = LABEL_BY_VERDICT.get(verdict)
     if want:
@@ -173,7 +175,7 @@ def outcome(cur, tid: str, body: Mapping[str, Any], lim: Mapping[str, int]) -> D
     if reply and refused is None:
         cid = tk.new_comment_id()
         cur.execute("INSERT INTO brain_ticket_comments (id, ticket_id, author, body, origin, trust) "
-                    "VALUES (%s,%s,%s,%s,'native','member')", (cid, tid, tk.ERI_ACTOR, reply["body"]))
+                    "VALUES (%s,%s,%s,%s,'native','external')", (cid, tid, tk.ERI_ACTOR, reply["body"]))
         fields = {"comment_id": cid, "origin": "triage", "template": reply["template"], "lang": reply["lang"],
                   "params": reply["params"], "verdict": verdict}
         cur.execute("INSERT INTO brain_sync_outbox (ticket_id, op, fields, state) VALUES (%s,'create_comment',%s,%s)",
