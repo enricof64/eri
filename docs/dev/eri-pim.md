@@ -628,11 +628,28 @@ below is a plain 404, the principal points nowhere, the calendar home does not l
   `live` service and assert, after every call, no message, no ledger row and no event with a mark.
 - Still **not advertised**: `calendar-auto-schedule` (see below).
 
+**The answer an attendee sends from ERI (phase 6d).** `POST /v1/pim/sched/rsvp` with `{uid, partstat}` (`ACCEPTED`, `DECLINED` or
+`TENTATIVE`; a person only, an agent or a service gets 403). Code `sched/routes.rs` and `Sched::rsvp`; tests `tests/sched_rsvp.rs`.
+1. The person's own copy records it: the `PARTSTAT` of their own `ATTENDEE` line (an address from `ERI_PIM_SCHED_ADDRESSES` that the
+   event lists), written through the data path with `If-Match`. That write invites nobody and marks nothing. `409` if the person is
+   not an attendee (`pim.not_an_attendee`), is the organizer (`pim.you_organize`) or the event has no organizer.
+2. Then, scheduling being on, **one iTIP `REPLY` goes to the organizer, and to nobody else**, as iMIP, through the same ledger and
+   switches as an invitation: `off`, the kill switch and a non-person never send; the key (person, calendar, event, organizer, `REPLY`,
+   sequence and a hash of the answer) makes the same answer to the same request one message whatever happens to the process, while a
+   changed answer is a new message; the daily limit counts it; `dry_run` renders and records its hash and sends nothing; a `live` answer
+   rechecks every switch immediately before handing over. The sender's outcomes map to the ledger exactly as for an invitation.
+3. The organizer must be an address the person already deals with: hosted here, confirmed (`POST /v1/pim/sched/confirm`), or the sender of
+   an invitation to this event that they accepted from the inbox. A stranger organizer leaves a `pending_confirmation` row and nothing
+   is sent; answering again after confirming sends it.
+The answer to the call is `{"answer": sent | dry_run | pending_confirmation | suppressed | duplicate, "reason"}`; the person's copy has
+recorded the answer in every case. Nothing else can produce a `REPLY`: import, restore, rebuild, the mirror writer, sync and a device that
+uploads the same event again do not call this code (`tests/sched_rsvp.rs` re-uploads the answered event and counts the sender's calls).
+
 (Attendees on `/v1/calendar` writes are done: guests and linked people, invitations only with `send_invitations`, `tests/calendar_guests.rs`.)
 
 **Not done in this phase (and said so).** `calendar-auto-schedule`, `schedule-tag` and `SCHEDULE-STATUS` on the attendees (the next
 step: they must land together, and `calendar-auto-schedule` only in `live`, because a client that sees it stops sending invitations
-itself); the answer (RSVP) an attendee sends from ERI; the mail layer's call to `/v1/pim/sched/inbound` (a contract: the endpoint exists and is held by tests); the cross-process call
+itself); the mail layer's call to `/v1/pim/sched/inbound` (a contract: the endpoint exists and is held by tests); the cross-process call
 from the PIM service to the mail host; releasing pending messages by themselves after a confirmation (a person saves again).
 
 ## Phase 7: hardening
