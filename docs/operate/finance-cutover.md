@@ -62,6 +62,10 @@ Check two days: new movements arrive once, no 429. Rollback: re-activate the wor
 ## Phase 6: per-person switch, then retire
 Per person switch with a card (SPEC §924), the one-fetch bank last and only after one consent renewal proven natively. Retire the workflow (archive its table as a dump, never drop in the same step) only after at least 60 days, one renewal and one month end.
 
+## Who can approve a finance card
+
+Finance cards (link, adopt, remove, import, source switch) are approved **on the phone app only**. If you open the web chat or a dashboard you see «approve on your phone» and no button; the phone gets the push. A phone must be enrolled as an approver for this to work at all. Scripts and agents that use a token of scope `all` get 403 `finance.token_unrestricted` on the finance routes: give them a token issued for the person, or use the app.
+
 ## Revoking a bank session from ERI (opt-in, operator only)
 
 Ending a session at the bank is the person's right and sometimes the only clean exit (a bank that allows one authorisation per user, a

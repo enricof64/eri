@@ -109,6 +109,9 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bo
             raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")
         if not _ap.can_approve(_ap._as_person(p)):
             raise ApiError(403, "approvals.forbidden", "this token cannot approve server actions")
+    if _ap.phone_only_kind(r.get("kind")) and decision == "approve" and not _ap.phone_approver(_ap._as_person(p)):
+        # ERI Finance: never from the web login or a dashboard, whatever the nonce (the list route no longer shows it there)
+        raise ApiError(403, "approvals.phone_only", "this request is approved on the phone app only")
     if (r.get("kind") or "") == "architect" and decision == "approve":
         # SPEC §814.2: a builder change is approved where it is built (web or desktop login), not from a phone app
         from ..builder import gate as _bgate
