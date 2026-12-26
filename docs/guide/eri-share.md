@@ -25,7 +25,7 @@ Only a person who **manages the space** can make a link.
 |---|---|
 | Expiry | 1 day up to 90 days (default 7) |
 | Password | always on. Generated, or your own (12 characters or more) |
-| Download limit | from chat, and in the API. The Files screen does not have a field for it |
+| Download limit | optional. In the chat screen above, and in the API. The Files screen has no field for it |
 | Note | a short text the person sees |
 
 ### What a link holds
@@ -33,13 +33,18 @@ Only a person who **manages the space** can make a link.
 - A **snapshot**: a copy of the files as they were at that moment. If you change the file later, the link does not change.
 - The link cannot reach anything else in your space.
 - A folder is also offered as one ZIP file.
-- A download limit counts each person once. A resumed download or a retry does not use it twice.
+- A download limit counts one use per visitor session and per file (a ZIP counts as one). A resumed download or a retry does not use it twice. A second visitor with the same password uses it again.
 
 ### Make a link from chat
 
-Ask the assistant to share a document it made, or a document from your Brain. ERI first saves a copy in your own Files (in
-a folder for things shared from chat, never replacing a file). Then it shows a **preview card**: files, expiry, password and
-download limit. Choose **Approve and create the link**. To change something, tell the assistant. It shows a new preview.
+For a document, code or page the assistant made:
+
+1. Open the document and choose **Share with a link** in its toolbar.
+2. ERI saves a copy in your own Files, in a folder for things shared from chat. It never replaces a file.
+3. Set **Expires after**, the password (made for you, or your own) and an optional **Download limit**.
+4. Choose **Create link**. Copy the link and the password. The password is shown once.
+
+This works only when your server has public links set up. The screen says so if not.
 
 ## What the receiver sees
 
@@ -69,8 +74,8 @@ If someone guesses wrong again and again:
 | 20 wrong tries from one address in 15 minutes | that address is blocked for 15 minutes |
 
 - There is **never a permanent lock**.
-- A stranger who has the link cannot lock out the real receiver. An address that already opened the link with the right password in
-  the last 24 hours is not slowed down.
+- A stranger who has the link cannot lock out the real receiver. The link-wide limit on failures does not apply to an address that
+  opened the link with the right password in the last 24 hours. The per-address delay still applies to everyone.
 - You see the number of wrong passwords in the list of your links.
 
 ## Your links
@@ -105,14 +110,14 @@ says which.
 
 Every link page has **Report this link** at the bottom. It opens the page **Legal and abuse**.
 
-1. The page shows the abuse address of your server.
+1. The page shows the abuse address of your server. It appears only when your administrator set one (`ERI_SHARE_CONTACT`).
 2. Choose the address. Your mail program opens a message. The subject holds the link number.
 3. Write what is wrong and send it.
 
-The abuse address is a mailbox that your administrator runs. The fixed reply says the report was received. See
-[the abuse address](../operate/share-abuse.md).
+The abuse address is a mailbox that your administrator runs. Optionally (`MAIL_ABUSE_AUTOREPLY`) a fixed reply says the report was
+received. See [the abuse address](../operate/share-abuse.md).
 
-- The gateway can **hold** a reported link. A held link shows a neutral notice to visitors. Nothing is deleted. The owner can
+- The gateway can **hold** a reported link. A held link shows a neutral notice to visitors. Nothing is deleted. The owner is told (if the server has a notify address) and can
   **release** it or **revoke** it. Today the hold comes from a request to the gateway, not from a button on the link page, and the
   apps have no **release** button yet. Ask your administrator. A button for visitors is **planned**.
 - If you get a report about your link, revoke it when in doubt.
