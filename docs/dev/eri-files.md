@@ -155,7 +155,11 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 
 - **Delegated sessions** (SPEC §999.7): a session token with `agt`, `sp` and `ops` claims acts for a person narrowed to some spaces and operations
   (the filing assistant). Only an allowlist of routes works, content writes are create-only, the journal actor is `filing:<person>`, and it never
-  manages a space. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`.
+  manages a space. A delegated `move` is also refused when it would change where a file stands against a boundary the person owns: the
+  `.nobrain` state inherited from the folders above (either direction), or the folder-grant audience (the set of members granted on the
+  destination folder and above, against the source's); the `.nobrain` marker itself is never its to move. `GET .../items/{uid}` answers
+  `nobrain` (inherited, as it applies now) and the filing assistant passes it on, so a move out of a `.nobrain` place is always a question
+  to the person. Tests: `rust/bins/eri-files-server/tests/delegated_filing.rs`, `brain-assist/tests/test_filing_cards.py`.
 
 ## Commands
 
