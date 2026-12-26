@@ -74,7 +74,7 @@ def detect_lang(text: str) -> str:
 def clean_name(name: Any) -> str:
     """The assistant's name as it may appear in the signature: letters, digits, space, hyphen, apostrophe; 1-24 chars."""
     s = " ".join(str(name or "").split())
-    return s if _NAME_OK.fullmatch(s) and len(s) <= 24 else "ERI"
+    return s if _NAME_OK.fullmatch(s) and len(s) <= 24 else "ERI"  # speaker-name:allow (fallback when the name is unusable)
 
 
 def questions_for(template: str, ids: List[str]) -> List[str]:
