@@ -114,4 +114,21 @@
     <string name="dl_fetch_failed">Could not get this file. Try again later.</string>
     <string name="dl_label">Name of this device in the list</string>
     <string name="dl_label_note">Shown as a badge next to the files of this phone (for example Android). Use the kind of device, not a person.</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_card">Files you removed stay here for 30 days</string>
+    <string name="trash_intro">Things you remove from this phone wait here for 30 days. Nothing on the server is touched.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_restore">Put back</string>
+    <string name="trash_restore_failed">Could not put it back. Try again later.</string>
+    <string name="trash_delete_forever">Remove for good</string>
+    <string name="trash_empty_all">Empty the trash</string>
+    <string name="trash_empty_confirm">Remove everything in the trash for good? This cannot be undone.</string>
+    <string name="trash_cancel">Cancel</string>
+    <string name="trash_move">Move to trash</string>
+    <string name="trash_move_confirm">Move \"%1$s\" to the trash? You can put it back for 30 days.</string>
+    <string name="trash_move_failed">Could not move it to the trash.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
 </resources>
