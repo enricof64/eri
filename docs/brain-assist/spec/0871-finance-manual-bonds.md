@@ -32,7 +32,7 @@ arithmetic trap: a bond is quoted in % of nominal, so `quantity × price` gave 4
   and the activity comment starts with «Collegata all'uscita <conto> del <data> di <importo> (id xxxxxxxx)». Bank-imported rows are never
   modified; no match is said, and never blocks the recording.
 - **Generic, per-operator rules**: nothing bank-specific is in the repository. Optional `FINANCE_LINK_RULES_FILE` (JSON, next to the
-  categories file; example `integrations/wealthfolio/link-rules.example.json` with invented patterns): `amount_tolerance_pct`,
+  categories file; example `integrations/portfolio-tracker/link-rules.example.json` with invented patterns): `amount_tolerance_pct`,
   `days_window`, `outflow_patterns` (only matching descriptions are candidates), `name_patterns` and `quantity_patterns` (regex, group 1).
   Absent or invalid file (a bad regex is skipped) = generic defaults: amount, date window, instrument name or ISIN in the description.
 - **Edit and delete**: `modifica_operazione(id, data, quantita, prezzo, importo, commissioni, nota, prezzo_percentuale)` and
@@ -68,4 +68,4 @@ Wealthfolio never closes a bond at maturity: the position stays open at its last
 
 The amounts come from the broker's movement list and are never computed; when the cash that arrived differs from SELL + INTEREST − TAX the agent
 asks. A redemption dated in the future is refused (400): it is recorded once it has happened. `conferma=false` gives the dry run, the phone
-approval is the confirmation. Tests: `integrations/wealthfolio/server/tests/test_bond_redemption.py` (invented bond, nominal and coupon).
+approval is the confirmation. Tests: `integrations/portfolio-tracker/server/tests/test_bond_redemption.py` (invented bond, nominal and coupon).

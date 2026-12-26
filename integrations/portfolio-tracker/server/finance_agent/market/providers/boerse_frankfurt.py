@@ -5,7 +5,7 @@ HONEST STATUS, 2026-12-15: a search of the provider's public documentation found
 Boerse Frankfurt (Deutsche Boerse's own developer platform is a separate, key-gated commercial offering, and no terms were
 found for a free price endpoint). The SPEC says only «as far as known a public web endpoint without a key; stability and
 terms not verified». So **no URL is in this code or in any default** (the operator note documents the line for the installer
-who has checked and accepted the terms; the Wealthfolio custom providers under `integrations/wealthfolio/providers/` already
+who has checked and accepted the terms; the Wealthfolio custom providers under `integrations/portfolio-tracker/providers/` already
 name the same host): the installer supplies the URL
 template of the endpoint they have checked and accepted the terms of, and the adapter only does the generic work around it
 (pacing, cap, breaker, cache, ISIN validation, parsing the usual ``{"data": [{"date": ..., "close": ...}]}`` shape,

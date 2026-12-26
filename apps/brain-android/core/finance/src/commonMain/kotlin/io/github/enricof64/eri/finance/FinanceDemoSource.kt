@@ -3,7 +3,7 @@ package io.github.enricof64.eri.finance
 
 /**
  * The demo source: the contract's example responses with INVENTED numbers (generated from
- * integrations/wealthfolio/contract/finance-read-v1/examples). For tests, the design gallery and a screen that has to show something
+ * integrations/portfolio-tracker/contract/finance-read-v1/examples). For tests, the design gallery and a screen that has to show something
  * without a server. It answers the same routes as the real client and ignores the query (the examples are fixed), so a screen
  * exercised against it behaves like against a server that has one example of everything. Never offered to a person as their data.
  */

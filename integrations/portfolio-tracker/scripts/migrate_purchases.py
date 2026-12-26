@@ -16,8 +16,8 @@ DRY RUN BY DEFAULT: it prints every step, writes nothing (it only reads and asks
 purchase at a time, only the ids you list with `--ids`.
 
   WEALTHFOLIO_URL=http://wealthfolio:8088 WEALTHFOLIO_PASSWORD_FILE=~/.wf-pass \\
-  python3 integrations/wealthfolio/scripts/migrate_purchases.py                    # list the legacy purchases + dry run of each
-  python3 integrations/wealthfolio/scripts/migrate_purchases.py --ids 1a2b3c4d,5e6f7a8b --apply
+  python3 integrations/portfolio-tracker/scripts/migrate_purchases.py                    # list the legacy purchases + dry run of each
+  python3 integrations/portfolio-tracker/scripts/migrate_purchases.py --ids 1a2b3c4d,5e6f7a8b --apply
 
 Needs the finance-agent dependencies (fastapi, httpx, pydantic): run it where finance-agent runs (e.g. in its container).
 Undo of one purchase's conversion: the `riclassifica_trasferimento` tool with verso=WITHDRAWAL (the BUY must be put back by hand), or

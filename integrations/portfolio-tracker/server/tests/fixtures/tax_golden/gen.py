@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2]))                       # integrations/wealthfolio/server
+sys.path.insert(0, str(HERE.parents[2]))                       # integrations/portfolio-tracker/server
 
 from finance_agent.tax import model as M, proposals, service  # noqa: E402
 from finance_agent.tax.store import MemoryTax  # noqa: E402

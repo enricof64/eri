@@ -14,7 +14,7 @@ store, providers and sync: SPEC §904. **Off by default; nothing here is needed 
 | `FINANCE_EB_APP_ID(_FILE)`, `FINANCE_EB_KEY_FILE` | Enable Banking application id and its RSA private key (PEM), as files on the host |
 | `FINANCE_POWENS_DOMAIN`, `FINANCE_POWENS_CLIENT_ID(_FILE)`, `FINANCE_POWENS_CLIENT_SECRET(_FILE)`, `FINANCE_POWENS_TOKEN_FILE` | Powens: the sub-domain of your application, its credentials as host files, and the file where the per-link user tokens are kept (created with mode 0600) |
 
-1. Create the database role once: `integrations/wealthfolio/sql/finance-native-role.sql` (a dedicated role that owns the `finance` schema and has no
+1. Create the database role once: `integrations/portfolio-tracker/sql/finance-native-role.sql` (a dedicated role that owns the `finance` schema and has no
    access to anything else; finance-agent refuses to run if it is a superuser). finance-agent creates and updates the tables itself.
 2. Pick **your** provider. `enable_banking` and `powens` are implemented (Enable Banking's free tier is for personal use, sandbox and evaluation: check their current terms; Powens
    needs your own application, SPEC §910, and has not been run against the live service yet). Other providers

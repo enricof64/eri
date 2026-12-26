@@ -65,7 +65,7 @@ COPY packages/brain_core/instance.py packages/brain_core/assistant_name.py packa
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
 COPY brain-assist/presets /app/presets
-COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
+COPY integrations/mealie/agent/eri-chef.json integrations/portfolio-tracker/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
 # The signed actor (TASKS_BACKEND=pim: the Brain proves to eri-pim whom it acts for). Stdlib only; `brain_core/auth/` has no
 # `__init__` here, like `brain_core/` itself (namespace packages).
 COPY packages/brain_core/auth/actorsig.py /app/brain_core/auth/actorsig.py

@@ -327,7 +327,7 @@ def test_shipped_presets_carry_the_eval_rosters_summary_and_keywords():
     frag = json.loads((root / "brain-assist/bundles/tarot/routing_cases.fragment.json").read_text(encoding="utf-8"))
     roster.update({a["name"]: a["keywords"] for a in frag["agents"]})
     for f in ("brain-assist/presets/eri-agenda.json", "brain-assist/bundles/tarot/presets/eri-tarot.json",
-              "integrations/mealie/agent/eri-chef.json", "integrations/wealthfolio/agent/eri-finance.json",
+              "integrations/mealie/agent/eri-chef.json", "integrations/portfolio-tracker/agent/eri-finance.json",
               "integrations/open-wearables/agent/eri-health.json"):
         d = json.loads((root / f).read_text(encoding="utf-8"))
         assert d["keywords"] == roster[d["name"]], f

@@ -18,7 +18,7 @@ from assist.orchestrator import Session
 from assist.tools import REGISTRY, ToolContext
 from assist.finance import setup_tools as finance_setup_tools
 
-FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
+FIN = Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
 A, B = bearer("sbmcp_alice"), bearer("sbmcp_bob")
 BASE = "http://finance:8000"

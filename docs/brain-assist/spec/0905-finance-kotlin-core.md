@@ -33,7 +33,7 @@ section lives) and only render the state held here. Read only; the server's `FIN
 - **What a client calculates itself** (`FinanceMath`): the start of a period chip, a yearly rate under a return, the donut's «top N and other» and the
   goal's on-track test. They follow `golden_vectors.json`, the file the Python engine and the web are tested against.
 - **Demo source** (`FinanceDemoSource`): the contract's example responses, with INVENTED numbers, for tests and the design gallery; it answers the same
-  routes. The examples live in `integrations/wealthfolio/contract/finance-read-v1/examples/` and are built by `finance_agent/view/examples.py` with the
+  routes. The examples live in `integrations/portfolio-tracker/contract/finance-read-v1/examples/` and are built by `finance_agent/view/examples.py` with the
   contract's own models (a test fails when the committed files are stale); `scripts/finance-contract-kt.py` copies them into the generated
   `FinanceDemoJson.kt` (`--check`, run by a Python test), because Kotlin common code cannot read files.
 - **Wiring**: `:core:brainshell` depends on it, so ERI Brain on Android and iOS compile and test it; the catalog entry of ERI Brain lists its test and

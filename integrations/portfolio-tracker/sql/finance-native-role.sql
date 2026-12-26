@@ -2,7 +2,7 @@
 -- Apply ONCE as a database administrator, against the database that will hold ERI's finance data (a dedicated database
 -- is best; the Second Brain's Postgres works too):
 --   docker exec -i <postgres> psql -U <admin> -d <database> -v pw="'<generated password>'" \
---     < integrations/wealthfolio/sql/finance-native-role.sql
+--     < integrations/portfolio-tracker/sql/finance-native-role.sql
 -- then give finance-agent the DSN as a secret FILE (never in compose), FINANCE_NATIVE_PG_DSN_FILE:
 --   postgresql://eri_finance:<password>@<postgres>:5432/<database>
 -- finance-agent creates and updates the tables itself (finance_agent/native/schema.sql, idempotent) and refuses to run

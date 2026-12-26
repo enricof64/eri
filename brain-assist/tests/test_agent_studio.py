@@ -29,7 +29,7 @@ PACKAGED_KEYS = PRESET_KEYS + ["lang", "i18n", "summary", "keywords"]
 PACKAGED = {"eri-agenda": REPO / "brain-assist" / "presets" / "eri-agenda.json",
             "eri-tarot": REPO / "brain-assist" / "bundles" / "tarot" / "presets" / "eri-tarot.json",
             "eri-chef": REPO / "integrations" / "mealie" / "agent" / "eri-chef.json",
-            "eri-finance": REPO / "integrations" / "wealthfolio" / "agent" / "eri-finance.json",
+            "eri-finance": REPO / "integrations" / "portfolio-tracker" / "agent" / "eri-finance.json",
             "eri-health": REPO / "integrations" / "open-wearables" / "agent" / "eri-health.json"}
 
 

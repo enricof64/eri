@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sankeyLayout, sankey } from '../js/finance/charts.js';
 
-const golden = JSON.parse(readFileSync(new URL('../../integrations/wealthfolio/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8')).vectors.sankey;
+const golden = JSON.parse(readFileSync(new URL('../../integrations/portfolio-tracker/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8')).vectors.sankey;
 /** The contract's nodes from the vector's expected links (ids carry the kind). */
 function fromLinks(links) {
   const ids = [...new Set(links.flatMap(l => [l[0], l[1]]))];

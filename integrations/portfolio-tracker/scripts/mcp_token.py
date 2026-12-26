@@ -8,7 +8,7 @@ Standard library only. It talks to Wealthfolio's SESSION API (the one the web ap
 with `--out`, created with mode 0600 (never overwritten without `--force`), and the password is read from a file.
 
   WF_URL=http://wealthfolio:8088 WF_PASSWORD_FILE=~/.wf-password \\
-  python3 integrations/wealthfolio/scripts/mcp_token.py create --preset read --name eri-finance-read \\
+  python3 integrations/portfolio-tracker/scripts/mcp_token.py create --preset read --name eri-finance-read \\
           --out /path/to/secrets/wf_mcp_read
 
   presets   the three use cases and their scopes

@@ -29,8 +29,8 @@ The ledger holds encrypted payloads, so the plain table can never *be* the ledge
 
 1. **The key** (section "Key handling" below): generated, stored in the password manager and in a second, separate backup, mounted read-only,
    `FINANCE_RAW_KEY_FILE` pointing at it. Without it the ledger refuses to start (`raw_key_missing`): there is no plaintext fallback.
-2. `FINANCE_NATIVE_ENABLED=1`, `FINANCE_RAW_ENABLED=1`, the native database role (`integrations/wealthfolio/sql/finance-native-role.sql`) and the
-   **SELECT-only** role for the source table (`integrations/wealthfolio/sql/readonly-role.sql`). The tool refuses a source role that can write
+2. `FINANCE_NATIVE_ENABLED=1`, `FINANCE_RAW_ENABLED=1`, the native database role (`integrations/portfolio-tracker/sql/finance-native-role.sql`) and the
+   **SELECT-only** role for the source table (`integrations/portfolio-tracker/sql/readonly-role.sql`). The tool refuses a source role that can write
    anything, a superuser, and a source DSN equal to the native one.
 3. A **plan file** (JSON, yours, never committed):
    `{"person": "<your person id>", "accounts": {"<workflow account id>": {"key": "<stable label>", "number_file": "<optional>"}}}`.

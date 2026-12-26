@@ -7,7 +7,7 @@ Standard library only. Dry run by default: it prints what it would do.
   ERI_URL=https://<brain-assist> ERI_TOKEN_FILE=~/.eri-token \\
   FINANCE_URL=http://finance-agent:8000 FINANCE_API_KEY_FILE=/path/key \\
   [FINANCE_AGENT_FILE=/path/eri-finance.local.json] \\
-  python3 integrations/wealthfolio/scripts/register.py [--commit]
+  python3 integrations/portfolio-tracker/scripts/register.py [--commit]
 
 - ERI_TOKEN: an app token (sbmcp_*) of an owner in MCP_OWNERS.
 - FINANCE_URL: the base URL as brain-assist sees it (same Docker network).

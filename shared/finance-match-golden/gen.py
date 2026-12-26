@@ -5,7 +5,7 @@
     python3 shared/finance-match-golden/gen.py          # rewrite
     python3 shared/finance-match-golden/gen.py --check  # exit 1 when the file is stale
 
-The Python reference is `integrations/wealthfolio/server/finance_agent` (`cashflow`, `plan.merchants`,
+The Python reference is `integrations/portfolio-tracker/server/finance_agent` (`cashflow`, `plan.merchants`,
 `plan.transfers`, `plan.subscriptions`, `plan.rules`); the Rust port is `rust/crates/eri-finance-match`
 (`cargo test -p eri-finance-match --test golden`). Expectations are OBSERVED from the Python, never typed.
 Every transaction here is invented (noisy card descriptions, weekends, fees, price steps, trials).
@@ -24,7 +24,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
+sys.path.insert(0, str(HERE.parents[1] / "integrations" / "portfolio-tracker" / "server"))
 from finance_agent import cashflow  # noqa: E402
 from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_report as CRP, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402

@@ -18,7 +18,7 @@ import pytest
 from conftest import bearer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SERVER = os.path.join(HERE, "..", "..", "integrations", "wealthfolio", "server")
+SERVER = os.path.join(HERE, "..", "..", "integrations", "portfolio-tracker", "server")
 if SERVER not in sys.path:
     sys.path.append(SERVER)
 pytest.importorskip("finance_agent.app", reason="the finance service is not importable here")

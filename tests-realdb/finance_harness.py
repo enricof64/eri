@@ -5,7 +5,7 @@
 itself tested), so the schema, the stores and the routes are exercised the way production runs them. The database and the role are dropped
 at the end. Nothing here reads real data: the people (carol, dave) and the money are invented.
 
-The finance service is imported from integrations/wealthfolio/server; it needs `psycopg` (3), unlike the core's tests which use psycopg2."""
+The finance service is imported from integrations/portfolio-tracker/server; it needs `psycopg` (3), unlike the core's tests which use psycopg2."""
 from __future__ import annotations
 
 import secrets
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-SERVER = HERE.parent / "integrations" / "wealthfolio" / "server"
+SERVER = HERE.parent / "integrations" / "portfolio-tracker" / "server"
 if str(SERVER) not in sys.path:
     sys.path.insert(0, str(SERVER))
 

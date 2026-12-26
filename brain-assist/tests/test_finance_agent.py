@@ -14,7 +14,7 @@ from conftest import bearer
 from assist.agents import service as agents
 from assist.mcp_client import broker, openapi, registry
 
-FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
+FIN = Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
 WRITES = {"registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione", "riclassifica_trasferimento"}
 WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",

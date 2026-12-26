@@ -51,7 +51,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 MATCH_GOLDEN = REPO / "shared" / "finance-match-golden" / "cases.jsonl"
 ENGINE_GOLDEN = REPO / "shared" / "finance-engine-golden" / "cases.json"
-FA_ROOT = REPO / "integrations" / "wealthfolio" / "server"
+FA_ROOT = REPO / "integrations" / "portfolio-tracker" / "server"
 
 
 # ---------------------------------------------------------------- small helpers

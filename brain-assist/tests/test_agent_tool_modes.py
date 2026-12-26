@@ -475,7 +475,7 @@ def test_allow_is_never_used_for_somebody_elses_connector_or_outside_the_owners_
 def test_wealthfolio_catalogue_table_of_free_able_writes():
     import json
     from pathlib import Path
-    cat = json.loads((Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio" / "mcp" / "catalog.json")
+    cat = json.loads((Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker" / "mcp" / "catalog.json")
                      .read_text(encoding="utf-8"))
     tools = [{"name": t["tool"], "description": "d", "input_schema": {"type": "object"},
               "annotations": {"readOnlyHint": t["readOnlyHint"], "destructiveHint": t["destructiveHint"]}}
