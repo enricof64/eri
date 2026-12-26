@@ -93,6 +93,14 @@ means dry run) never gives the model tools or Brain data. Beyond that, in code:
   positive `dkim=pass` or `spf=pass` aligned with the From domain, and no DMARC failure. A missing header
   is a rejection. `MAIL_AUTOREPLY_REQUIRE_AUTH=0` relaxes this to "reject explicit failures only";
   `MAIL_AUTOREPLY_AUTHSERV_ID` pins the header to your MX's authserv-id.
+  With the id pinned the header is also read only when it sits ABOVE the first `Received:` header of
+  your own server, and the topmost `Received:` is not an authenticated submission (ESMTPSA, `authenticated`);
+  a message with no `Received:` at all is rejected. A header the sender wrote is otherwise
+  indistinguishable from the server's. **Also configure the receiving server to remove any
+  sender-supplied `Authentication-Results` header, on every listener**, and to stamp its own on
+  inbound mail: the code check is the second lock, not the first. Verify once with a test message
+  that carries an extra `Authentication-Results` line and check that it does not arrive, and that your
+  server's own line is above its `Received:` line on mail from outside.
 - Limits: `MAIL_AUTOREPLY_MAX_PER_HOUR` (10), `MAX_PER_DAY` (20), `SENDER_PER_DAY` (3), `MAX_PER_RUN` (5),
   one reply per thread per 24 h. The state file is shared by all of them and written atomically.
 - `MAIL_AUTOREPLY_ALLOW` (only these) and `MAIL_AUTOREPLY_DENY` (never these, wins): comma-separated
