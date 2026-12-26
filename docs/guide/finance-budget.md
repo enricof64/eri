@@ -25,24 +25,24 @@ place that sets a month's targets.
 - **Already taken out by your recurring costs** (the lines with a lock) come from your own recurring items, reserves, goals and
   debts. They are not envelopes: you cannot take money from them and you do not edit them here.
 - **Free margin, by envelope** is the rest. The title shows the free margin and how much you assigned. You may leave part of it
-  unassigned.
+  unassigned. (The Android and iOS apps call the same amount the *spendable month*.)
 - If your targets add up to more than the free margin, a banner says so and **nothing changes by itself**. Choose **Reduce in
   proportion** (it shows the result first and never goes below what you already spent) or **Edit by hand**.
 - **Use the suggested split** fills the fields with the median of your last three full months per envelope, scaled down to fit.
   It saves nothing until you press **Save the allocation**.
-- Only the current month can be edited. The classic Budget view keeps the definitions of the envelopes (categories, rollover)
-  and shows the month's amounts read only.
+- Only the current month can be edited. The classic Budget view keeps the definitions of the envelopes (categories, rollover).
 
 ### Regularity
 
-Recurring costs are listed as regular, drifting, late or missing, so a price rise or a forgotten payment shows up.
+Recurring costs are listed as regular, drifting, irregular dates, at risk, new or stopped, with how many times each was late or
+missed, so a price rise or a forgotten payment shows up. ERI shows facts; it never tells you to cancel anything.
 
 ## Cash and year
 
 - **Projected cash** for 30, 60 and 90 days with a band of likely and pessimistic outcomes, the lowest day and what is coming.
 - **Reserves** for costs that come once a year or irregularly (car insurance, a roof repair). A reserve is an earmark in
   ERI's books, not a bank transfer: you move the money yourself. Each reserve shows its due date, planned amount, earmarked so
-  far, what to set aside at the next payday, and whether you are **on track**, **behind** or **ahead**. A reserve exists only
+  far, what to set aside at the next payday, and whether it is **ready**, **on track** or **behind the plan**. A reserve exists only
   after you accept it from the suggestions; ERI never creates one for you.
 - **The year ahead**: big planned expenses by month for the next 12 months, so heavy months show early.
 - **Monthly report**: money in, bills, spending and what you kept, month by month, the best month, and where the money went by
@@ -54,8 +54,16 @@ Recurring costs are listed as regular, drifting, late or missing, so a price ris
 **Trend alerts** are off until you turn them on (*Warn me about the cash trend*). If, keeping your recent trend, your cash would
 not reach a big expense, ERI tells you early, with the numbers and what would change it: set aside more, spend less per day, or
 the date. They repeat only when the situation worsens, and they respect **quiet hours** (nothing is sent in them, but the screen
-still shows the alert). The "remember this reserve" nudge uses the same alerts and the same daily cap. ERI states what the
+still shows the alert). The "remember this reserve" nudge is a separate switch, also off until you turn it on, and uses the same daily cap. ERI states what the
 numbers show; it never advises what to buy or sell.
+
+## Activities and bank connections
+
+- **Activities** (a let property, a freelance job) keep their own books: income, costs, net and a tax reserve. An activity never
+  enters your spendable amount.
+- **Bank connections** (in Settings) shows how each bank feed is doing: the last successful sync, the next planned one, the bank
+  calls left today and when the consent ends. From there you can sync now, renew a consent or remove a connection (the accounts
+  and their movements stay).
 
 ## When a number looks wrong
 
