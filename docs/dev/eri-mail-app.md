@@ -91,12 +91,24 @@ en and it keys in step. `:app-mail`: the lock default, the manifest, `FLAG_SECUR
 
 `.github/android-apps.json` has the entry `eri-mail` with `release: true`: the PR builds and tests it (module `:app-mail`) and `android-release.yml` plans it. `mail-v0.1.0` exists as a **pre-release** (the dev channel: with «Include prereleases» off in Obtainium nobody receives it; the stable channel needs the promote workflow, `android-promote.yml`). `ios-compile-linux.yml` lists `mail mailui` among the modules it compiles.
 
+## Refresh and new mail
+
+- **Pull to refresh** on the inbox (the refresh button stays). The list also refreshes on start, foreground and when the network comes back.
+- **New-mail alert** (push, opt-in): Settings > New mail > «Notify me of new mail». It registers this phone with the server as push app `mail`
+  (UnifiedPush, so it needs a distributor app and, on Android 13+, the notification permission, asked only then). The server sends it when
+  `MAIL_EVENTS_ENABLED` and `MAIL_NOTIFY_NEW` are on (default off, `docs/operate/mail-client.md`). The text is **a count only**: the phone
+  builds «N new mails» itself from the number, so a sender or a subject can never show, and the notification is private on the lock screen.
+  Signing out first removes the registration on the server.
+- **Periodic check** (on by default, switch in the same section): about every 30 minutes, only on a network and not on a low battery, and
+  only while the app was opened in the last 7 days (it stops itself after that and starts again when the app is opened). It asks for one
+  number (`GET /v1/mail/inbox/counts`, the unread count), never opens the sealed cache, and announces a rise as a count only when the push
+  alert is not registered (so nobody is told twice). The first check only remembers the number.
+
 ## Not done (next, in order)
 
 1. **Verify on a device against a real server.** Nothing ran outside the JVM. Open points: that a device token (`sbmcp_...`) is accepted by `/v1/mail/*` («the person's own session only»), the sealed file on a
    real Keystore, BiometricPrompt, and a mailbox with writes switched on.
 2. **iOS app** (`:app-ios-mail` + SwiftUI host, TestFlight): `:core:mail` and `:core:mailui` are written for it; the Keychain cipher compiles but is not tested; on the Mac.
-3. **Push** (M3): `new_mail` through `notify()`; today the list refreshes on start, foreground, network and by hand. There is no periodic background sync.
-4. **Pull to refresh** (a refresh button is there), attachments (names are listed, opening them goes through the sandbox gate, §844), the AI panel and reply, compose (M5), the section inside ERI Brain,
+3. attachments (names are listed, opening them goes through the sandbox gate, §844), the AI panel and reply, compose (M5), the section inside ERI Brain,
    OIDC sign-in (the server has no `mail` app id yet: token or QR for now), a final launcher icon.
-5. Server-side snooze and the `snoozed=only` list, when M5 lands.
+4. Server-side snooze and the `snoozed=only` list, when M5 lands.

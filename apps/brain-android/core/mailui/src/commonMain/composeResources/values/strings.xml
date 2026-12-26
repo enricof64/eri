@@ -5,6 +5,16 @@
     <string name="first_run_subtitle">Connect to your ERI server to read your mail. Your mailboxes stay on your server: this phone never talks to Gmail, Microsoft or any mail provider.</string>
 
     <!-- demo -->
+    <string name="alerts_title">New mail</string>
+    <string name="alerts_push">Notify me of new mail</string>
+    <string name="alerts_push_hint">A short alert with a count only. The sender and the subject are never in it.</string>
+    <string name="alerts_status_ok">Alerts are on for this phone.</string>
+    <string name="alerts_status_pending">Registering this phone with your server...</string>
+    <string name="alerts_status_no_distributor">Install a UnifiedPush app (for example ntfy) to receive alerts.</string>
+    <string name="alerts_status_denied">Notifications are off for ERI Mail in the system settings.</string>
+    <string name="alerts_status_error">The server did not accept the registration. Try again later.</string>
+    <string name="alerts_sync">Check for new mail in the background</string>
+    <string name="alerts_sync_hint">About every 30 minutes, only on a network and not on a low battery, and only if you opened the app in the last 7 days.</string>
     <string name="demo_try">Try the demo</string>
     <string name="demo_try_hint">No server needed: invented mailboxes you can explore.</string>
     <string name="demo_banner">Demo: invented mail. Nothing here is real and nothing leaves this phone.</string>

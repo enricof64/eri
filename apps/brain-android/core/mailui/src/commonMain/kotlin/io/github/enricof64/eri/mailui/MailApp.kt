@@ -152,7 +152,7 @@ private fun SessionHost(env: MailAppEnv, profileId: String, demo: Boolean, onLea
         if (!demo) {
             session?.stop()
             work.cancel()
-            scope.launch { MailSignOut(env.repository, env.onSignedOut).run(profileId) }
+            scope.launch { MailSignOut(env.repository, env.onSignedOut, beforeSignOut = env.beforeSignOut).run(profileId) }
         }
         onLeave()
     }

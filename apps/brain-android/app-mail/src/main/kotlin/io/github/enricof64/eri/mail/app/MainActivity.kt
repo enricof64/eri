@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mail.app
 
+import android.Manifest
 import android.os.Bundle
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
+import io.github.enricof64.eri.mail.app.sync.MailSyncScheduler
 import io.github.enricof64.eri.mailui.MailApp
 import io.github.enricof64.eri.mailui.MailAppEnv
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
@@ -19,8 +22,20 @@ import java.util.TimeZone
 class MainActivity : FragmentActivity() {
     private val container get() = (application as MailApplication).container
 
+    /** Android 13+: the notification permission, asked only when the person switches the new-mail alert on. */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        container.alerts.onPermissionResult(granted)
+    }
+
+    fun askNotificationPermission() {
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onStart() {
         super.onStart()
+        // «opened lately» is what keeps the periodic check alive (7 days); opening the app also queues it again if it had stopped
+        container.alertPrefs.lastOpenedMs = System.currentTimeMillis()
+        if (container.alertPrefs.syncOn) MailSyncScheduler.ensure(applicationContext)
         container.foreground.set(this)
         container.lock.onForeground()
         container.watchNetwork()
@@ -59,6 +74,8 @@ class MainActivity : FragmentActivity() {
             // `adb shell am start -n <id>/.MainActivity --ez demo true`: screenshots and the store review open in the demo.
             // It only picks WHAT the gate shows after the lock; it never touches the lock (the demo is behind it like everything else).
             startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
+            alerts = container.alerts,
+            beforeSignOut = container::beforeSignOut,
         )
         setContent {
             BrainAppTheme {

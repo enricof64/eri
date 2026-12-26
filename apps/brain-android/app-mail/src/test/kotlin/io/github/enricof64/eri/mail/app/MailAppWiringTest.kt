@@ -50,7 +50,11 @@ class MailAppWiringTest {
         assertEquals(listOf("io.github.enricof64.eri.mail.app.MainActivity"), exported.map { it.name })
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.contains("android.intent.action.VIEW")); assertFalse(manifest.contains("<data "))
-        assertEquals(1, Regex("<intent-filter>").findAll(manifest).count())
+        // the launcher's filter and the UnifiedPush service's (the distributor's PUSH_EVENT, nothing else); the service is not exported
+        assertEquals(2, Regex("<intent-filter>").findAll(manifest).count())
+        val service = manifest.substringAfter("<service").substringBefore("</service>")
+        assertTrue(service.contains("android:exported=\"false\"") && service.contains("org.unifiedpush.android.connector.PUSH_EVENT"))
+        assertEquals(1, Regex("<action ").findAll(service).count())
         assertTrue(manifest.contains("android:allowBackup=\"false\""))
     }
 

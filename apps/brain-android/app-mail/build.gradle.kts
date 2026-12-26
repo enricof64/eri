@@ -44,6 +44,9 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // the «new mail» alert: the shared UnifiedPush registration (:core:push) and the periodic check (WorkManager)
+    implementation(project(":core:push"))
+    implementation(libs.androidx.work.runtime.ktx)
     // SQLite shared with Note and Task: the offline cache
     implementation(project(":core:store"))
 
