@@ -188,4 +188,15 @@ class PresetsTest {
     fun theEnglishAndItalianTextsAnswerEveryRefusal() {
         for (t in listOf(MacTexts.ENGLISH, MacTexts.ITALIAN)) for (r in PresetRefusal.entries) assertTrue(t.presets.refusal[r].orEmpty().isNotBlank(), "$r")
     }
+
+    /** The upload-only presets send deletions to the server too (the engine's direction `upload-only`): the screen says so, in both languages. */
+    @Test
+    fun theUploadOnlyPresetsSayThatDeletingHereDeletesOnTheServer() {
+        for ((t, word) in listOf(MacTexts.ENGLISH to "server too", MacTexts.ITALIAN to "anche la copia sul server")) {
+            for (about in listOf(t.presets.downloadsAbout, t.presets.desktopAbout)) {
+                assertTrue(word in about && "30" in about, about)
+                assertTrue("never deletes" !in about && "non cancella la copia" !in about, about)
+            }
+        }
+    }
 }

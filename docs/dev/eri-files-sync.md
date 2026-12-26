@@ -75,7 +75,7 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
   from absence; `eri-sync release PATH` lets a person decide.
 * Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
-  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written is not read yet
+  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`), and so does a slow trickle: the files this client deleted without a confirmation in the last 24 hours (logged in its state, `deleted_log`) count with this pass's, and more than 10 together and more than 20% stops and asks, which also covers a small folder (a confirmed batch is not logged, so it is not held against the next ones); a file still being written is not read yet
   (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
   earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
   sync and deletes nothing.

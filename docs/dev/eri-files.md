@@ -72,6 +72,7 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **ETag = revision.** Files: `<content_rev>-<hash16>`; folders: `d<dir_rev>` (the last journal `seq` that touched the
   subtree). An identical write is a no-op: the revision does not move. `If-Match`/`If-None-Match: *` mean what they say.
 - **Names** are unique per folder by `casefold(NFC(name))` and are never rewritten. `A.txt` over `a.txt` is a 409.
+- **The write side stays inside the tree.** Reads open every directory with `O_NOFOLLOW`; so do the writes now: `mkdir`, the rename of a commit, a move, a delete to the trash and a restore go through `openat`/`mkdirat`/`renameat2` from the space root (`fsops::rename_beneath`, `mkdir_beneath`, `create_dir_all_durable`), so a directory of the tree replaced by a link to elsewhere makes the operation fail instead of landing outside.
 - **Delete** is a move to the trash. **Modification beats deletion** in the sync model. A write without a base
   revision (a file manager, `rclone`) is last-writer-wins, and the replaced content stays as a version.
 - **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
