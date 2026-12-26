@@ -338,19 +338,40 @@ impl Pipeline {
     /// the index). Found with the journal: a `move` of the item or of a folder above it that is NEWER than the ledger row. A row whose
     /// id is still the right one is only stamped, so it is not looked at again. Returns how many documents were retired.
     fn retire_moved(&self, store: &Store, ix: &dyn Indexer) -> Result<usize> {
+        // Only moves since the last COMPLETE pass are looked at (a watermark in `meta`): the walk down a moved folder is not repeated every
+        // minute for as long as the journal remembers the move. A move in the same second as the mark is looked at again, harmlessly.
+        let (mark, newest): (i64, i64) = store.read(|c| {
+            let mark = c
+                .query_row(
+                    "SELECT v FROM meta WHERE k='reconcile_move_mark'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let newest = c.query_row(
+                "SELECT COALESCE(max(ts),0) FROM journal WHERE op='move'",
+                [],
+                |r| r.get(0),
+            )?;
+            Ok((mark, newest))
+        })?;
         let rows: Vec<(i64, i64, Vec<u8>)> = store.read(|c| {
             let mut st = c.prepare(
                 "WITH RECURSIVE mv(id,ts) AS (
-                    SELECT item, max(ts) FROM journal WHERE op='move' GROUP BY item
+                    SELECT item, max(ts) FROM journal WHERE op='move' AND ts>=?1 GROUP BY item
                     UNION SELECT i.id, mv.ts FROM item i JOIN mv ON i.parent=mv.id WHERE i.deleted=0)
                  SELECT j.id, j.item, j.hash FROM job j JOIN mv ON mv.id=j.item
                   WHERE j.stage='indexed' AND j.state='done' AND mv.ts>=j.updated LIMIT 500",
             )?;
             let v = st
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .query_map([mark], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })?;
+        let complete = rows.len() < 500;
+        let mut failed = false;
         let mut retired = 0;
         for (id, item, old) in rows {
             let Ok(old_id) = String::from_utf8(old) else {
@@ -381,7 +402,15 @@ impl Pipeline {
                     params![now, item],
                 )?;
                 retired += 1;
+            } else {
+                failed = true;
             }
+        }
+        if complete && !failed && newest > mark {
+            store.writer()?.execute(
+                "INSERT OR REPLACE INTO meta(k,v) VALUES('reconcile_move_mark',?1)",
+                [newest.to_string()],
+            )?;
         }
         Ok(retired)
     }
