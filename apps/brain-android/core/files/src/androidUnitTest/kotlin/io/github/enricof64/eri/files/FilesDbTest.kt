@@ -33,6 +33,28 @@ class FilesDbTest {
         c.clear(); assertNull(c.get("bob|native|spaces"))
     }
 
+    @Test fun wipingAnOwnerRemovesAllItsRowsAndOnlyThose() {
+        for (o in listOf("alice", "bob")) {
+            SqlFilesCache(db).put("$o|native|spaces", CachedEntry("[1]", 1))
+            val pins = SqlPinStore(db, o)
+            pins.put(Pin(o, "i1", "a.pdf", "1-aa", 10, 5))
+            LocalFileIndex(db, o, pins).record(LocalFile(o, "i1", "1-aa", "$o-copy", 10, 5))
+            SqlUploadStore(db, o).save(UploadJob("j-$o", o, UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "a.txt", 1), "file:/x/$o/data", 1))
+        }
+        val wiped = FilesOwnerData.wipe(db, "alice")
+        assertEquals(listOf("alice-copy"), wiped.localCopies)
+        assertEquals(listOf("file:/x/alice/data"), wiped.uploadSources)
+        assertNull(SqlFilesCache(db).get("alice|native|spaces"))
+        assertTrue(SqlPinStore(db, "alice").all().isEmpty())
+        assertTrue(SqlUploadStore(db, "alice").load().isEmpty())
+        assertNull(LocalFileIndex(db, "alice", SqlPinStore(db, "alice")).find("alice", "i1", "1-aa", 9))
+        // bob keeps everything
+        assertEquals("[1]", SqlFilesCache(db).get("bob|native|spaces")?.json)
+        assertEquals(1, SqlPinStore(db, "bob").all().size)
+        assertEquals(1, SqlUploadStore(db, "bob").load().size)
+        assertEquals("bob-copy", LocalFileIndex(db, "bob", SqlPinStore(db, "bob")).find("bob", "i1", "1-aa", 9)?.file)
+    }
+
     @Test fun pinsBelongToOneOwner() {
         val a = SqlPinStore(db, "alice"); val b = SqlPinStore(db, "bob")
         a.put(Pin("alice", "i1", "Taxes/Tax.pdf", "3-ab", 100, 5))

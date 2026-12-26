@@ -36,6 +36,9 @@ ACCOUNTLESS = "-"                    # ledger account key of a call that belongs
 SESSION_CALLS_PER_DAY = 3            # adoption: `GET /sessions/{id}` per session and day, whatever the policy
 KIND_RAW_REF = "raw_ref"             # persisted `account_ref` of the raw ledger
 KIND_IDENT = "identification_hash"   # the bank's identification hash of an account, kept at adoption
+KIND_CURSOR = "fetch_cursor"         # where a paged first fetch stopped: `{"since", "until", "key"}` as JSON (the bank's continuation key, no row, no number)
+PAGE_DAYS = 30                       # a fetch is planned at one page per this many days of window until the bank's real page size is known
+MAX_PLANNED_PAGES = 12
 CODES = ("daily_budget", "endpoint_not_allowed", "blocked", "min_interval", "external_consumer", "ledger_unavailable",
          "already_synced_today")
 
@@ -305,6 +308,13 @@ async def assess(ledger: CallLedger, policy: ConnectionPolicy, connection_id: st
     return v
 
 
+def estimate_pages(since: date, until: date, page_days: int = PAGE_DAYS) -> int:
+    """How many `transactions` pages a window of this size is planned at (at least 1). An estimate only: the fetch itself follows the bank's continuation
+    keys, and a stop before the end is kept (`BudgetedProvider`) and resumed, so a wrong guess costs a day, never the calls twice."""
+    days = max(1, (until - since).days)
+    return max(1, min(MAX_PLANNED_PAGES, -(-days // max(1, page_days))))
+
+
 def plan_calls(policy: ConnectionPolicy, raw: bool, have_ref: bool = False, remaining: Optional[int] = None,
                pages: int = 1) -> Tuple[List[str], bool]:
     """(endpoints in the order they are asked, raw ledger used). `raw` = the raw ledger wants this account.
@@ -336,6 +346,10 @@ def plan_calls(policy: ConnectionPolicy, raw: bool, have_ref: bool = False, rema
     if len(seq) > left and raw_on and not have_ref:
         raw_on = False
         seq = build()
+    if len(seq) > left and pages > 1:                                  # pages are the data itself: they are cut to what is left, never below one
+        fixed = len(seq) - pages
+        pages = max(1, left - fixed)
+        seq = build()
     return seq, raw_on
 
 
@@ -343,6 +357,37 @@ def worst_case_calls(policy: ConnectionPolicy, raw: bool, have_ref: bool = False
     """Static proof helper: the most calls one run of one account makes under this policy (pages counted)."""
     seq, _ = plan_calls(policy, raw, have_ref, pages=pages)
     return len(seq)
+
+
+# ── where a paged fetch stopped ──────────────────────────────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class FetchCursor:
+    since: date
+    until: date
+    key: str                       # the bank's continuation key: the position, not a credential, and no row or number
+
+
+async def load_cursor(ledger: CallLedger, connection_id: str, account_uid: str) -> Optional[FetchCursor]:
+    import json
+    raw = await ledger.account_ref(connection_id, account_uid, KIND_CURSOR)
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+        return FetchCursor(date.fromisoformat(d["since"]), date.fromisoformat(d["until"]), str(d["key"]))
+    except (ValueError, KeyError, TypeError):
+        return None                                        # an unreadable cursor is a fresh start: rows are deduplicated, nothing is lost
+
+
+async def save_cursor(ledger: CallLedger, connection_id: str, account_uid: str, cur: FetchCursor) -> None:
+    import json
+    await ledger.save_account_ref(connection_id, account_uid, KIND_CURSOR,
+                                  json.dumps({"since": cur.since.isoformat(), "until": cur.until.isoformat(), "key": cur.key}))
+
+
+async def clear_cursor(ledger: CallLedger, connection_id: str, account_uid: str) -> None:
+    await ledger.save_account_ref(connection_id, account_uid, KIND_CURSOR, "")
 
 
 # ── the gate an adapter asks, and the wrapper that binds it ─────────────────────────────────────────────────────────────
@@ -398,6 +443,9 @@ class BudgetedProvider(BankFeedProvider):
         self.id, self.id_stability, self.raw_version, self.caps = inner.id, inner.id_stability, inner.raw_version, inner.caps
         self.paged_gate = inner.paged_gate
         self.made_total = 0              # requests this wrapper booked (the sync report's `calls`)
+        self.supports_resume = inner.supports_resume
+        self.partial_code = ""           # why it stopped: a budget code, or `rate_limited`
+        self.partial = False             # the LAST fetch stopped before the end (calls ran out): what arrived is returned, the rest resumes next run
 
     # not data calls of the connection: unguarded pass-through (an authorisation is the owner's act, see adopt.py)
     async def institutions(self, country: str) -> List[Institution]:
@@ -433,12 +481,44 @@ class BudgetedProvider(BankFeedProvider):
     async def balances(self, connection: Connection, account_uid: str) -> List[FeedBalance]:
         return await self._guarded(account_uid, ("balances",), lambda: self.inner.balances(connection, account_uid))
 
+    async def _resumable(self, account_uid: str, ends: Sequence[str], since: date, until: date, fetch: Callable[..., Any]) -> Any:
+        """A paged fetch that survives running out of calls. An adapter with `supports_resume` reports its continuation key after every page; when the guard
+        (or a 429) stops the fetch after at least one page, the key is kept and what arrived is RETURNED with `self.partial` set, so the sync stores it and
+        the next run resumes from the key, over the same window, instead of paying for the first pages again. A fetch that fails for any other reason
+        forgets an old key (it may have expired at the bank): the next run starts again and the rows are deduplicated."""
+        self.partial, self.partial_code = False, ""
+        if not getattr(self.inner, "supports_resume", False):
+            return await self._guarded(account_uid, ends, lambda: fetch(since, until))
+        cur = await load_cursor(self.ledger, self.connection_id, account_uid)
+        if cur is not None:
+            since, until = cur.since, cur.until
+        progress: Dict[str, Any] = {"key": cur.key if cur else "", "rows": []}
+        start_key = progress["key"]
+        try:
+            out = await self._guarded(account_uid, ends, lambda: fetch(since, until, progress))
+        except (BudgetExceeded, RateLimited) as e:
+            if progress["rows"] or progress["key"] != start_key:
+                self.partial_code = e.code if isinstance(e, BudgetExceeded) else "rate_limited"
+                await save_cursor(self.ledger, self.connection_id, account_uid, FetchCursor(since, until, progress["key"]))
+                self.partial = True
+                return progress["rows"]
+            raise                                           # nothing new arrived: an old cursor stays as it is
+        except ProviderError:
+            if cur is not None:
+                await clear_cursor(self.ledger, self.connection_id, account_uid)
+            raise
+        if cur is not None:
+            await clear_cursor(self.ledger, self.connection_id, account_uid)
+        return out
+
     async def transactions(self, connection, account_uid, since: date, until: date) -> List[FeedTransaction]:
-        return await self._guarded(account_uid, ("transactions",), lambda: self.inner.transactions(connection, account_uid, since, until))
+        return await self._resumable(account_uid, ("transactions",), since, until,
+                                     lambda s, u, p=None: self.inner.transactions(connection, account_uid, s, u, **({"progress": p} if p is not None else {})))
 
     async def raw_transactions(self, connection, account_uid, since: date, until: date) -> Optional[List[RawFeedRow]]:
         ends = ("transactions", "pending") if self.policy.allows("pending") else ("transactions",)
-        return await self._guarded(account_uid, ends, lambda: self.inner.raw_transactions(connection, account_uid, since, until))
+        return await self._resumable(account_uid, ends, since, until,
+                                     lambda s, u, p=None: self.inner.raw_transactions(connection, account_uid, s, u, **({"progress": p} if p is not None else {})))
 
     async def account_number(self, connection: Connection, account_uid: str) -> str:
         return await self._guarded(account_uid, ("details",), lambda: self.inner.account_number(connection, account_uid))

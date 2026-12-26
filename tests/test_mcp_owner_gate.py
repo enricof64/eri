@@ -608,3 +608,17 @@ def test_graphify_positionals_cannot_be_options(coding, as_caller, monkeypatch, 
     # an ordinary label still runs
     run(coding.explain_node(repo="r", node="Server.handle"))
     assert ran
+
+
+# ── eri-brain-mcp: the source of a write is the verified token, not what the client says ─────────────────
+
+@pytest.mark.parametrize("tool,kwargs", [("add_memory", {"content": "c"}), ("add_journal_entry", {"text": "t"})])
+def test_source_ui_is_pinned_to_the_token_name(monkeypatch, brain, http, tool, kwargs):
+    import json as _json
+    tok = SimpleNamespace(client_id="Nova Laptop", claims=dict(CALLERS["alice"]))
+    monkeypatch.setattr(brain_auth, "get_access_token", lambda: tok)
+    monkeypatch.setattr(brain, "get_access_token", lambda: tok, raising=False)
+    run(getattr(brain, tool)(source_ui="app", **kwargs))
+    body = _json.loads(http[0].content)
+    sent = body.get("source_ui") or (body.get("metadata") or {}).get("source_ui")
+    assert sent == "mcp:nova-laptop"

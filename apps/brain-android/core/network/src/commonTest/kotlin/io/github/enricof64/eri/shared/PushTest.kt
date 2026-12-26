@@ -262,4 +262,11 @@ class PushTest {
         // the distributor itself gave no keys: nothing better to ask for (no loop)
         assertEquals(PushSyncPolicy.KeysAction.REGISTER_PLAIN, PushSyncPolicy.keysAction(false, fromDistributor = true, lastRekeyMs = null, nowMs = now))
     }
+
+    @Test fun clearTextIsDroppedOnlyWhenKeysWereRegistered() {
+        assertTrue(PushSyncPolicy.acceptMessage(decrypted = true, keysRegistered = true))
+        assertFalse(PushSyncPolicy.acceptMessage(decrypted = false, keysRegistered = true))
+        assertTrue(PushSyncPolicy.acceptMessage(decrypted = false, keysRegistered = false))
+        assertTrue(PushSyncPolicy.acceptMessage(decrypted = true, keysRegistered = false))
+    }
 }

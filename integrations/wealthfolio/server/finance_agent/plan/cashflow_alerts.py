@@ -18,7 +18,6 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from .store_alert import AlertRow
 
 RANK = {"covered": 0, "watch": 1, "short": 2}
-MAX_LINES = 5
 
 
 @dataclass(frozen=True)
@@ -118,6 +117,17 @@ def card(item: Mapping[str, Any], lvl: int) -> Dict[str, Any]:
     return {"ref": item["ref"], "kind": item["kind"], "label": item["label"], "date": item["date"], "days": item["days"], "status": item["status"], "level": lvl, "text": text}
 
 
+def notice_body(due: int, back: int) -> str:
+    """The text of the pushed digest: counts and words only, never an amount or a label (it reaches a lock screen and a notification relay). The figures stay in the year view."""
+    parts: List[str] = []
+    if due:
+        parts.append(f"{due} planned expense{'s' if due != 1 else ''} may need attention.")
+    if back:
+        parts.append(f"{back} {'are' if back != 1 else 'is'} back on track.")
+    parts.append("Details are in your year view.")
+    return " ".join(parts)
+
+
 def cards(items: Sequence[Mapping[str, Any]], k: Knobs) -> List[Dict[str, Any]]:
     out = [card(it, lv) for it in items for lv in (_lvl(it, k),) if lv]
     out.sort(key=lambda c: (-RANK.get(c["status"], 0), c["days"], c["ref"]))
@@ -161,12 +171,7 @@ def decide(items: Sequence[Mapping[str, Any]], states: Iterable[AlertRow], k: Kn
     if len(sent_today) >= k.daily_cap:
         out["deferred"] = {"reason": "daily_cap", "until": (ln.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).astimezone(timezone.utc).isoformat()}
         return out
-    lines: List[str] = [card(d, d["level"])["text"] for d in due[:MAX_LINES]]
-    lines += [f"{b['label']}: back on track, the projected cash covers it again." for b in back[: max(0, MAX_LINES - len(lines))]]
-    more = len(due) + len(back) - len(lines)
-    if more > 0:
-        lines.append(f"and {more} more in your year view")
-    out["send"] = {"title": "Cash flow: heads up" if due else "Cash flow: back on track", "body": "\n".join(lines)[:1000], "refs": [d["ref"] for d in due] + [b["ref"] for b in back]}
+    out["send"] = {"title": "Cash flow: heads up" if due else "Cash flow: back on track", "body": notice_body(len(due), len(back)), "refs": [d["ref"] for d in due] + [b["ref"] for b in back]}
     ups: List[AlertRow] = []
     for d in due:
         ups.append(replace(st.get(d["ref"]) or AlertRow(d["ref"]), last_status=d["status"], last_sent_at=now, last_margin_cents=d.get("margin_p50_cents"), last_threshold=d["level"]))

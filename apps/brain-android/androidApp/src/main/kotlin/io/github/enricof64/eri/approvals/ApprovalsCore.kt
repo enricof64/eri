@@ -80,8 +80,11 @@ object ApprovalsCore {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(false)
-            .addAction(0, context.getString(R.string.approval_deny), deny)
-            .addAction(0, context.getString(R.string.approval_approve), approve)
+        // a truncated card has no nonce in the push (the server leaves it out): no Approve/Deny from the notification, only «Open»
+        if (a.actionable) {
+            b.addAction(0, context.getString(R.string.approval_deny), deny)
+            b.addAction(0, context.getString(R.string.approval_approve), approve)
+        }
         // ERI Code P3: an approval of a Code session also offers «Apri» (the session in the
         // chat app). «Approva» still goes through ApprovalActivity (unlock), «Nega» is unchanged.
         CodeOpenAction.sessionOf(a)?.let(CodeOpenAction::link)?.let { link ->

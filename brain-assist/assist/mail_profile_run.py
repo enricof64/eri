@@ -405,6 +405,7 @@ async def _file_injection(g, acc, env, msg, profile, dry, out, item, state, now,
         if not st["counts"]:
             st["since"] = now
         st["counts"]["prompt_injection"] = st["counts"].get("prompt_injection", 0) + 1
+        await injection.note_first_hit(state, g.get("owner"), f"profile {pid}", now, "mail-run")
     out["skipped"]["prompt_injection"] = out["skipped"].get("prompt_injection", 0) + 1
     return True
 

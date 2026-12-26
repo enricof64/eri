@@ -52,7 +52,8 @@ def world(fake, monkeypatch, tmp_path):
         return h
     fake.routes["POST finance/app/view/v1/native/statement/check"] = route("check", lambda r: httpx.Response(200, json={
         "account": "acc-1", "account_name": "Main account", "format": "csv", "rows": 1, "first": "2026-10-01", "last": "2026-10-01",
-        "errors": 0, "balance_in_file": False, "sha256": hashlib.sha256(r.content).hexdigest()}))
+        "errors": 0, "balance_in_file": False, "total_in": 2000.0, "total_out": 3.5, "largest": 2000.0, "currency": "EUR",
+        "sha256": hashlib.sha256(r.content).hexdigest()}))
     fake.routes["POST finance/app/view/v1/native/statement"] = route("stmt", lambda r: httpx.Response(
         200, json={"inserted": 1, "already_there": 0, "errors": []}))
     fake.routes["POST finance/app/view/v1/native/link/start"] = route("ls", lambda r: httpx.Response(
@@ -98,6 +99,7 @@ def test_a_statement_waits_for_the_card_and_nothing_is_written_before(client, wo
     pl = json.loads(c["payload"])
     assert c["kind"] == "finance_write" and c["title"] == "Import 1 movement into «Main account»?"
     assert pl["sha256"] == SHA and pl["owner"] == "alice" and pl["account"] == "acc-1" and "october.csv" in c["body"]
+    assert "1 movement(s): 2,000.00 EUR in, 3.50 EUR out, the largest 2,000.00 EUR" in c["body"]            # the card carries the row count and the totals
     assert os.path.isfile(os.path.join(str(tmp), "stage", pl["staged"] + ".bin"))
     assert oct(os.stat(os.path.join(str(tmp), "stage", pl["staged"] + ".bin")).st_mode)[-3:] == "600"
     ok, title, text = run(finance_writes.execute_approved({**c, "owner": "alice"}))

@@ -148,7 +148,8 @@ def test_grace_period_allows_but_does_not_lock(client):
     assert client.post("/v1/mcp-tokens/", headers=BOB, json={"name": "in-grace"}).status_code == 200
 
 
-def test_idp_strong_amr_header_satisfies_without_asking(client):
+def test_idp_strong_amr_header_satisfies_without_asking(client, monkeypatch):
+    monkeypatch.setenv("ERI_TRUST_AUTH_TIME_HEADER", "1")
     _policy_on(client)
     h = {**BOB, "X-Forwarded-Amr": "pwd,hwk", "X-Forwarded-Auth-Time": str(int(time.time()))}
     assert client.post("/v1/mcp-tokens/", headers=h, json={"name": "idp-ok"}).status_code == 200
@@ -242,3 +243,10 @@ def test_host_breakglass_disables_and_audits(client, mem, capsys):
     assert admin_cli._run(["2fa-disable", "bob"]) == 0                      # idempotent
     assert admin_cli._run(["nope"]) == 2
     assert any("brain_admin_audit" in " ".join(s.split()) for s, _p in FAKE_DB.executed)
+
+
+def test_idp_headers_are_not_believed_by_default(client, monkeypatch):
+    monkeypatch.delenv("ERI_TRUST_AUTH_TIME_HEADER", raising=False)
+    _policy_on(client)
+    h = {**BOB, "X-Forwarded-Amr": "pwd,hwk", "X-Forwarded-Auth-Time": str(int(time.time()))}
+    assert client.post("/v1/mcp-tokens/", headers=h, json={"name": "idp-forged"}).status_code == 403
