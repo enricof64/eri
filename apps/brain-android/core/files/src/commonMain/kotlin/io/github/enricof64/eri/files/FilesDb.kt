@@ -46,6 +46,26 @@ object FilesSchema : DbSchema {
     }
 }
 
+/** What one profile leaves in the database; [wipe] removes all of it (sign-out). */
+object FilesOwnerData {
+    /**
+     * Deletes the owner's rows in `cache` (keys start with `owner|`), `pin`, `local_file` and `upload_job`. Returns what the caller must
+     * also remove from disk: the names of the local copies and the source references of the queued uploads. Other owners are untouched.
+     */
+    fun wipe(db: SqlDb, owner: String): Wiped {
+        val copies = db.query("SELECT file FROM local_file WHERE owner = ?", listOf(owner)) { it.string("file") }
+        val sources = SqlUploadStore(db, owner).load().map { it.source }
+        val like = (owner + "|").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        db.execute("DELETE FROM cache WHERE key LIKE ? ESCAPE '\\'", like)
+        db.execute("DELETE FROM pin WHERE owner = ?", owner)
+        db.execute("DELETE FROM local_file WHERE owner = ?", owner)
+        db.execute("DELETE FROM upload_job WHERE owner = ?", owner)
+        return Wiped(copies, sources)
+    }
+
+    class Wiped(val localCopies: List<String>, val uploadSources: List<String>)
+}
+
 /** [FilesCache] over SQLite. Keys already carry the owner and the backend (see [FilesRepository]), so entries never mix. */
 class SqlFilesCache(private val db: SqlDb) : FilesCache {
     override fun get(key: String): CachedEntry? =
