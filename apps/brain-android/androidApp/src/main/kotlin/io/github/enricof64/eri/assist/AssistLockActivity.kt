@@ -12,7 +12,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.media.MediaRecorder
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
@@ -100,12 +99,15 @@ import kotlinx.coroutines.delay
 import io.github.enricof64.eri.approvals.ApprovalsCore
 import io.github.enricof64.eri.assist.voice.LazySileroVad
 import io.github.enricof64.eri.assist.voice.MicCapture
+import io.github.enricof64.eri.assist.voice.TrackPlayback
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.KeyguardAssist
 import io.github.enricof64.eri.shared.assist.LockedTurn
 import io.github.enricof64.eri.shared.assist.voice.EndpointEvent
 import io.github.enricof64.eri.shared.assist.voice.Endpointer
+import io.github.enricof64.eri.shared.assist.voice.offline.LocalSpeaker
+import io.github.enricof64.eri.shared.assist.voice.offline.VoiceLang
 import io.github.enricof64.eri.shared.model.DeviceAction
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -155,8 +157,11 @@ class AssistLockActivity : ComponentActivity() {
     private var handOverDone = false
     private var typed by mutableStateOf("")
     private var listenJob: Job? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    /** The app's own voice chain (downloaded voice first, system voice last), not a private engine of this panel. */
+    private var speaker: LocalSpeaker? = null
+    private var speakJob: Job? = null
+    /** The answer is being spoken (drives the orb's breathing). */
+    private var speaking by mutableStateOf(false)
     private var unlockAsked = false
     private var handedOver = false
     /** The last spoken question came from the owner's voice (SPEC §850.5); typed text never does. */
@@ -182,7 +187,9 @@ class AssistLockActivity : ComponentActivity() {
             return
         }
         ContextCompat.registerReceiver(this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
-        tts = TextToSpeech(applicationContext) { ttsReady = it == TextToSpeech.SUCCESS }
+        speaker = LocalSpeaker(container.offlineVoice.ttsChain, TrackPlayback(), log = { log(it) })
+        // load the voice now, so the first answer does not wait for the model
+        lifecycleScope.launch(Dispatchers.Default) { runCatching { container.offlineVoice.piper.warmUp(container.offlineVoice.voiceLang()) } }
         status = if (canListen()) getString(io.github.enricof64.eri.R.string.lock_listening) else getString(io.github.enricof64.eri.R.string.lock_type_question)
         contentShown = true
         setContent { BrainTheme { Panel() } }
@@ -214,7 +221,8 @@ class AssistLockActivity : ComponentActivity() {
     override fun onDestroy() {
         listenJob?.cancel()
         runCatching { unregisterReceiver(userPresent) }
-        tts?.shutdown()
+        speakJob?.cancel()
+        speaker?.release()
         super.onDestroy()
     }
 
@@ -368,10 +376,23 @@ class AssistLockActivity : ComponentActivity() {
         answer = text
         status = ""
         busy = false
-        if (ttsReady) {
-            tts?.language = when (lang) { "fr" -> Locale.FRANCE; "en" -> Locale.UK; else -> Locale.ITALY }
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lock-${System.nanoTime()}")
+        val sp = speaker ?: return
+        val vl = VoiceLang.fromCode(lang) ?: container.offlineVoice.voiceLang()
+        speakJob?.cancel()
+        speakJob = lifecycleScope.launch(Dispatchers.Default) {
+            try {
+                speaking = true
+                sp.say(text, vl)
+            } finally {
+                speaking = false
+            }
         }
+    }
+
+    private fun stopSpeaking() {
+        speakJob?.cancel()
+        speaker?.stop()
+        speaking = false
     }
 
     /** Lo sblocco (biometria/PIN): riuscito → l'Assist completo riprende la domanda. */
@@ -412,7 +433,7 @@ class AssistLockActivity : ComponentActivity() {
         if (handedOver) return
         handedOver = true
         listenJob?.cancel()
-        tts?.stop()
+        stopSpeaking()
         busy = false
         log("$why: passo all'Assist completo (domanda=${question != null})")
         pendingQuestion = question
@@ -455,8 +476,8 @@ class AssistLockActivity : ComponentActivity() {
         val visuals = rememberVoiceVisuals(
             mode = LockPanelModel.orbMode(phase),
             inputLevel = { micLevel },
-            // no audio level for the system TTS: a gentle breathing while it speaks
-            outputLevel = { if (phase == LockPhase.ANSWERED) 0.22f + 0.1f * sin(System.nanoTime() / 1.2e8f) else 0f },
+            // a gentle breathing while the answer is spoken
+            outputLevel = { if (speaking) 0.22f + 0.1f * sin(System.nanoTime() / 1.2e8f) else 0f },
             haptics = false,
         )
         val orbStyle = OrbStyle.Voice.copy(bias = remember { TimeOfDay.now().bias })
