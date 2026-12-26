@@ -193,8 +193,11 @@ object ChatNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(false)
-            .addAction(0, context.getString(R.string.code_deny), deny)
-            .addAction(0, context.getString(R.string.code_approve), approve)
+        // a truncated card has no nonce in the push (the server leaves it out): no Approve/Deny from the notification, only «Open»
+        if (a.actionable) {
+            b.addAction(0, context.getString(R.string.code_deny), deny)
+            b.addAction(0, context.getString(R.string.code_approve), approve)
+        }
         open?.let { b.addAction(0, context.getString(R.string.approval_open), it) }
         if (leftMs > 0) b.setTimeoutAfter(leftMs)
         AppNotifications.postLocked(context, nid, b, TAG, io.github.enricof64.eri.core.push.LockScreen.Kind.APPROVAL)
