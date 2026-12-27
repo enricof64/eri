@@ -43,7 +43,7 @@ import { t, d, n } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { splitNotes, filterFacts, parseTags, auditLeft } from './crm-facts-model.js';
 import { createSource, demoAllowed } from '../people/source.js';
-import { mountPanels, loadFlags, mergeChoice } from '../people/panels.js';
+import { mountPanels, loadFlags, mergeChoice, mountToConfirm } from '../people/panels.js';
 import * as PM from '../people/model.js';
 import * as PV from '../people/views.js';
 import { mountHeat } from './crm-heat.js';
@@ -66,6 +66,7 @@ let detailToken = 0;
 /* ── the native PIM side (relations, timeline, commitments, list tools) ────────
  * Off until `/v1/pim` answers (the server has PIM_API=on); on localhost `?people-demo=1` serves invented people instead. */
 let pimSrc = null;
+let pimConfirm = null;
 let pimOn = false;
 let pimPanels = null;
 let pimFlags = { open: new Set(), confirm: new Set() };
@@ -126,6 +127,7 @@ export async function init(el) {
           <button type="button" class="cr-new" id="crm-new">${icon('person_add', { size: 18 })}${escHtml(t('tab.crm.new_short'))}</button>
         </div>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
+        <div id="crm-pim-confirm" class="cr-pim-confirmwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
       </div>
       <div id="crm-detail" class="cr-detail"></div>
@@ -153,10 +155,12 @@ export async function init(el) {
 /** Decides once whether the PIM side is on, and prepares the list tools. A failed probe leaves the tab exactly as it was. */
 async function startPim() {
   const demo = demoAllowed();
-  pimSrc = createSource({ demo, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user });
+  pimSrc = createSource({ demo, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, assist: (path, o) => assist(path, { space: false, ...o }) });
   try { pimOn = await pimSrc.available(); } catch { pimOn = false; }
   if (pimOn) {
     try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
+    const host = root.querySelector('#crm-pim-confirm');
+    if (host) { if (pimConfirm) pimConfirm.destroy(); pimConfirm = mountToConfirm(host, { source: pimSrc, h: pimH() }); }
   }
 }
 

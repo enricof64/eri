@@ -141,13 +141,50 @@ export function commitmentsHtml(h, v) {
 
 // ── photos and dates ─────────────────────────────────────────────────────────
 
-/** `v`: {linked, assets: [{id, taken_at}], more} — references only: the photos stay in the photo library. */
+/**
+ * `v`: {linked, links: [{id}], assets: [{id, taken_at}], more, picker: null | {query, busy, results: [{id, name}], searched, error}, error, busy}
+ * — references only: the photos stay in the photo library. Linking is a person's choice, one click on a name of their own library.
+ */
 export function photosHtml(h, v) {
-  if (!v.linked) return sectionHtml('cr-ph', h.t('tab.crm.pim_photos'), '', note(h, 'tab.crm.pim_photos_unlinked'));
+  const err = v.error ? `<p class="cr-none" role="alert">${escHtml(v.error)}</p>` : '';
+  const pick = v.picker ? pickerHtml(h, v.picker) : '';
+  if (!v.linked) {
+    const head = v.picker ? '' : btnHtml('cr-btn cr-btn--sm', 'ph-pick', h.t('tab.crm.pim_photos_link'));
+    return sectionHtml('cr-ph', h.t('tab.crm.pim_photos'), head, `${note(h, 'tab.crm.pim_photos_unlinked')}${pick}${err}`);
+  }
   const rows = v.assets.length
     ? `<ul class="cr-ph-list">${v.assets.map((a) => `<li><span class="cr-ph-ico" aria-hidden="true"></span>${escHtml(day(h, a.taken_at, { dateStyle: 'long' }))}</li>`).join('')}</ul>`
     : `<p class="cr-none">${escHtml(h.t('tab.crm.pim_photos_none'))}</p>`;
-  return sectionHtml('cr-ph', h.t('tab.crm.pim_photos'), '', `${note(h, 'tab.crm.pim_photos_hint')}<p>${escHtml(h.t('tab.crm.pim_photos_count', { count: v.assets.length }))}${v.more ? '+' : ''}</p>${rows}`);
+  const acts = btnHtml('cr-btn cr-btn--sm', 'ph-sync', h.t('tab.crm.pim_photos_sync'), v.busy ? 'disabled' : '')
+    + (v.links || []).map((l) => btnHtml('cr-btn cr-btn--sm', 'ph-unlink', h.t('tab.crm.pim_photos_unlink'), `data-id="${escHtml(l.id)}" ${v.busy ? 'disabled' : ''}`)).join('')
+    + btnHtml('cr-btn cr-btn--sm', 'ph-pick', h.t('tab.crm.pim_photos_link_another'));
+  return sectionHtml('cr-ph', h.t('tab.crm.pim_photos'), acts, `${note(h, 'tab.crm.pim_photos_hint')}<p>${escHtml(h.t('tab.crm.pim_photos_count', { count: v.assets.length }))}${v.more ? '+' : ''}</p>${rows}${pick}${err}`);
+}
+
+function pickerHtml(h, p) {
+  const list = p.results.length
+    ? `<ul class="cr-ph-pick">${p.results.map((r) => `<li><span>${escHtml(r.name || '—')}</span> ${btnHtml('cr-btn cr-btn--sm', 'ph-link', h.t('tab.crm.pim_photos_link_this'), `data-id="${escHtml(r.id)}" aria-label="${escHtml(h.t('tab.crm.pim_photos_link_name', { name: r.name || '' }))}"`)}</li>`).join('')}</ul>`
+    : (p.searched ? `<p class="cr-none" role="status">${escHtml(h.t('tab.crm.pim_photos_pick_none'))}</p>` : '');
+  return `<div class="cr-pim-form" data-pim-form="ph"><label>${escHtml(h.t('tab.crm.pim_photos_pick_label'))}
+    <input type="search" name="q" value="${escHtml(p.query || '')}" autocomplete="off"></label>
+    ${btnHtml('cr-btn cr-btn--sm', 'ph-search', h.t('tab.crm.pim_photos_search'), p.busy ? 'disabled' : '')}
+    ${btnHtml('cr-btn cr-btn--sm', 'ph-pick-cancel', h.t('tab.crm.pim_cancel'))}${list}</div>`;
+}
+
+/**
+ * The list of «to confirm» that the person decides: addresses the interactions ingest could not match with certainty.
+ * `v`: {items: [{id, label, source, why, n, last_day, suggested: [{person_id, name}]}], error}. Nothing is ever linked by itself.
+ */
+export function toConfirmHtml(h, v) {
+  if (!v.items.length && !v.error) return '';
+  const li = v.items.map((c) => `<li class="cr-cand">
+    <div><strong>${escHtml(c.label)}</strong> <span class="cr-chip">${escHtml(h.t(`tab.crm.pim_src_${c.source}`, null, c.source))}</span>
+      <span class="cr-hint">${escHtml(h.t('tab.crm.pim_cand_count', { count: c.n }))} · ${escHtml(day(h, c.last_day))}</span></div>
+    <p class="cr-hint">${escHtml(h.t(c.why === 'near' ? 'tab.crm.pim_cand_why_near' : 'tab.crm.pim_cand_why_many'))}</p>
+    <div class="cr-cand-acts">${(c.suggested || []).map((s) => btnHtml('cr-btn cr-btn--sm', 'cand-confirm', h.t('tab.crm.pim_cand_is', { name: s.name || String(s.person_id) }), `data-id="${escHtml(c.id)}" data-person="${escHtml(s.person_id)}"`)).join('')}
+      ${btnHtml('cr-btn cr-btn--sm', 'cand-dismiss', h.t('tab.crm.pim_cand_nobody'), `data-id="${escHtml(c.id)}"`)}</div></li>`).join('');
+  return `<section class="cr-block cr-pim" id="cr-cand" aria-labelledby="cr-cand-h"><h3 class="cr-label" id="cr-cand-h">${escHtml(h.t('tab.crm.pim_cand_title', { count: v.items.length }))}</h3>
+    ${note(h, 'tab.crm.pim_cand_hint')}<ul class="cr-cand-list">${li}</ul>${v.error ? `<p class="cr-none" role="alert">${escHtml(v.error)}</p>` : ''}</section>`;
 }
 
 /** `v`: {dates: upcomingDates()} */
