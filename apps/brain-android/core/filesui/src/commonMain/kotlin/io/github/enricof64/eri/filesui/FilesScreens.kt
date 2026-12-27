@@ -228,7 +228,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // the last cached list is shown at once while the server is asked again: no blank screen when the app opens
     var spaces by remember(env) { mutableStateOf<FilesLoad<List<Space>>?>(env.repo.cachedSpaces()?.let { FilesLoad.Ready(it) }) }
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
+    LaunchedEffect(env, reload) {
+        val fresh = env.repo.spaces()
+        // a failed reload keeps the list already known: the roles (and the "+") must not vanish because of one bad moment
+        if (fresh !is FilesLoad.Failed || spaces !is FilesLoad.Ready) spaces = fresh
+    }
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
     LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
@@ -247,10 +251,12 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val linksOn = remember(env, capsRev) { Capability.EXTERNAL_LINKS in env.backend.capabilities }
     var linksOpen by remember { mutableStateOf(false) }
     if (state.crumbs.isEmpty()) {
-        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
+            // the "+" of the spaces list: scan, upload or a new folder, after asking which space
+            (spaces as? FilesLoad.Ready)?.let { SpacesAddButton(env, it.data, Modifier.align(Alignment.BottomEnd)) }
         }
         if (linksOpen) MyLinksScreen(env) { linksOpen = false }
         return
