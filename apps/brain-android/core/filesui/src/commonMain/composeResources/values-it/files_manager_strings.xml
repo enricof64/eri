@@ -53,4 +53,9 @@
     <string name="kind_office">Documento Office</string>
     <string name="kind_archive">Archivio</string>
     <string name="kind_unknown">File</string>
+    <string name="add_pick_space">In quale spazio?</string>
+    <string name="add_pick_space_hint">Va al primo livello dello spazio. Poi lo puoi spostare.</string>
+    <string name="add_last_used">Usato l\'ultima volta</string>
+    <string name="add_queued">Fatto. Inviato in \"%1$s\". Apri quello spazio per vederlo.</string>
+    <string name="add_unknown">Il server non ha risposto. Apri lo spazio e controlla prima di riprovare.</string>
 </resources>
