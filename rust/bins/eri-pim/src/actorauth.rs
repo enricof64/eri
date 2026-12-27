@@ -135,6 +135,8 @@ const MAX_SEEN: usize = 200_000;
 
 pub struct ActorAuth {
     secret: String,
+    /// the separate secret of the administrative routes (`ERI_PIM_ADMIN_SECRET`); `None` = they verify with `secret` (legacy)
+    admin_secret: Option<String>,
     now: NowSecs,
     seen: Mutex<HashMap<String, i64>>,
 }
@@ -150,9 +152,32 @@ impl ActorAuth {
         }
         Ok(ActorAuth {
             secret: secret.to_string(),
+            admin_secret: None,
             now,
             seen: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Give the administrative routes their own secret: a request to one of them is then verified with it and with nothing
+    /// else, so a caller that only holds the ordinary secret (the task client) cannot sign an administrative call. Too short
+    /// or equal to the ordinary secret is refused (a copy would separate nothing).
+    pub fn with_admin_secret(mut self, admin: &str) -> Result<ActorAuth, String> {
+        if admin.len() < sig::SECRET_MIN_BYTES {
+            return Err(format!(
+                "ERI_PIM_ADMIN_SECRET must be at least {} bytes",
+                sig::SECRET_MIN_BYTES
+            ));
+        }
+        if admin == self.secret {
+            return Err("ERI_PIM_ADMIN_SECRET must differ from ERI_PIM_ACTOR_SECRET".to_string());
+        }
+        self.admin_secret = Some(admin.to_string());
+        Ok(self)
+    }
+
+    /// Is the administrative secret separate from the ordinary one?
+    pub fn admin_separated(&self) -> bool {
+        self.admin_secret.is_some()
     }
 
     pub fn verify(&self, method: &str, raw_path: &str, h: &axum::http::HeaderMap) -> Verified {
@@ -172,7 +197,11 @@ impl ActorAuth {
             return Err("no signed actor");
         };
         let now = (self.now)();
-        let raw = match sig::verify(&self.secret, method, raw_path, rid, actor_b64, ts, sg, now) {
+        let key = match &self.admin_secret {
+            Some(a) if is_admin_path(raw_path) => a.as_str(),
+            _ => self.secret.as_str(),
+        };
+        let raw = match sig::verify(key, method, raw_path, rid, actor_b64, ts, sg, now) {
             sig::Verdict::Ok(raw) => raw,
             v => return Err(v.code()),
         };
@@ -192,6 +221,12 @@ impl ActorAuth {
         let v: Value = serde_json::from_slice(&raw).map_err(|_| "bad_actor")?;
         from_value(&v).ok_or("bad_actor")
     }
+}
+
+/// The routes only the Brain's orchestrator may call: erase, forget, export. (A new `/v1/pim/admin/*` route is covered by the
+/// prefix.)
+pub fn is_admin_path(path: &str) -> bool {
+    path.starts_with("/v1/pim/admin/") || path == "/v1/pim/export.zip"
 }
 
 fn strings(v: &Value) -> Option<Vec<String>> {
@@ -240,6 +275,94 @@ mod tests {
 
     fn shared() -> Vec<String> {
         vec!["family".to_string()]
+    }
+
+    fn signed_headers(secret: &str, method: &str, path: &str, rid: &str) -> axum::http::HeaderMap {
+        let raw = eri_actorsig::canon::canonical_bytes(&serde_json::json!({
+            "user_id": "nova", "service": true, "is_admin": true, "via": "task-client", "impersonator": "",
+            "scopes": ["all"], "write_scopes": null, "deny": [], "space": null
+        }))
+        .unwrap();
+        let b64 = eri_actorsig::b64::encode(&raw);
+        let ts = 1000;
+        let sg = sig::sign(secret, method, path, ts, rid, &b64).unwrap();
+        let mut h = axum::http::HeaderMap::new();
+        h.insert(H_ACTOR, b64.parse().unwrap());
+        h.insert(H_TS, ts.to_string().parse().unwrap());
+        h.insert(H_SIG, sg.parse().unwrap());
+        h.insert(H_REQUEST_ID, rid.parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn admin_routes_need_the_admin_secret_once_it_is_set() {
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let now: NowSecs = Arc::new(|| 1000);
+        let auth = ActorAuth::new(&a, now.clone())
+            .unwrap()
+            .with_admin_secret(&b)
+            .unwrap();
+        let p = "/v1/pim/admin/erase-scope";
+        // the ordinary secret signs ordinary routes, not administrative ones
+        assert!(
+            auth.check("POST", p, &signed_headers(&a, "POST", p, "r1"))
+                .is_err()
+        );
+        assert!(
+            auth.check("POST", p, &signed_headers(&b, "POST", p, "r2"))
+                .is_ok()
+        );
+        let z = "/v1/pim/export.zip";
+        assert!(
+            auth.check("GET", z, &signed_headers(&a, "GET", z, "r3"))
+                .is_err()
+        );
+        assert!(
+            auth.check("GET", z, &signed_headers(&b, "GET", z, "r4"))
+                .is_ok()
+        );
+        // and the admin secret does not open the ordinary routes
+        let c = "/v1/crm/contacts";
+        assert!(
+            auth.check("GET", c, &signed_headers(&a, "GET", c, "r5"))
+                .is_ok()
+        );
+        assert!(
+            auth.check("GET", c, &signed_headers(&b, "GET", c, "r6"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn without_an_admin_secret_nothing_changes() {
+        let a = "a".repeat(40);
+        let now: NowSecs = Arc::new(|| 1000);
+        let auth = ActorAuth::new(&a, now).unwrap();
+        assert!(!auth.admin_separated());
+        let p = "/v1/pim/admin/forget-person";
+        assert!(
+            auth.check("POST", p, &signed_headers(&a, "POST", p, "r1"))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn the_admin_secret_must_be_long_and_different() {
+        let a = "a".repeat(40);
+        let now: NowSecs = Arc::new(|| 1000);
+        assert!(
+            ActorAuth::new(&a, now.clone())
+                .unwrap()
+                .with_admin_secret("short")
+                .is_err()
+        );
+        assert!(
+            ActorAuth::new(&a, now)
+                .unwrap()
+                .with_admin_secret(&a)
+                .is_err()
+        );
     }
 
     #[test]
