@@ -128,6 +128,8 @@ class CallActions(
     val pill: (String) -> Unit,
     /** Telecom waits for a SIM (STATE_SELECT_PHONE_ACCOUNT): the chosen account id. */
     val selectAccount: (String, String) -> Unit = { _, _ -> },
+    /** «Invite to video call» during the call (a link to send by SMS/WhatsApp); null = the server does not offer it: nothing shown. */
+    val inviteVideo: (() -> Unit)? = null,
 )
 
 /** DESIGN.md §4: mirrors PhoneApp.kt's own `FOLD_BREAKPOINT_DP` (not shared: this screen is a separate Activity). */
@@ -391,6 +393,9 @@ fun CallScreen(
                         acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(Res.string.ctl_swap), false) { actions.swap(p.id, held.id) }
                         else -> Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
                     }
+                }
+                if (!p.emergency) actions.inviteVideo?.let { invite ->
+                    SmallAction(io.github.enricof64.eri.ui.video.videoInviteLabel(), invite)
                 }
                 if (!acts.record || recorder != RecorderAvailability.READY) {
                     if (!recording && !p.emergency) Text(stringResource(recorderReason(recorder)), style = BrainType.meta.copy(fontSize = 11.5.sp), color = c.t3,
