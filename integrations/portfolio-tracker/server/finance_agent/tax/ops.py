@@ -70,7 +70,9 @@ async def e_profile(ctx, person, a):
     st = await _s(ctx)
     if a.get("rev") and a["rev"] != await st.rev(person, "profile", ""):
         raise StaleRequest("the tax profile changed since the request")
-    await st.set_profile(Profile(person=person, **{k: a[k] for k in ("country", "filing_mode", "situation", "members", "region", "municipality", "zone")}))
+    if a.get("partner") == person:
+        raise OpError("the partner is another person")
+    await st.set_profile(Profile(person=person, **{k: a.get(k, "") for k in ("country", "filing_mode", "situation", "members", "region", "municipality", "zone", "partner")}))
     await _audit(ctx, person, "tax_profile_set")
     return "Saved."
 

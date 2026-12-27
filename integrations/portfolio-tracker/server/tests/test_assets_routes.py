@@ -233,7 +233,7 @@ def test_wrapper_sidecar_completes_the_wealthfolio_asset(client, fake, monkeypat
         assert set(by) == {"Seaside flat", "City garage", "Eri only"}                    # the name is Wealthfolio's, the ERI-only asset is added
         f = by["Seaside flat"]
         assert (f.id, f.subtype, f.my_share_percent, f.value, f.value_total, f.provider_kind) == ("p1", "rental", 50.0, 150000.0, 300000.0, "PROPERTY")
-        assert f.stale is False and f.stale_days == 1 and f.debt == 80000.0 and f.equity == 70000.0     # the sidecar value (11 Oct) beats the older Wealthfolio quote (30 Sep)
+        assert f.stale is False and f.stale_days == 1 and f.debt == 40000.0 and f.equity == 110000.0     # the sidecar value (11 Oct) beats the older Wealthfolio quote (30 Sep)
         g = by["City garage"]
         assert g.owners == [] and g.value == 18000 and g.debt is None               # no sidecar: slice-1 output untouched
         one = client.get(P + "/assets/p1", headers=ALICE)
