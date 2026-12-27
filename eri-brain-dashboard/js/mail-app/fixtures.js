@@ -9,11 +9,11 @@ const W = 'https' + '://';          // invented hosts only; written this way so 
 
 export const ACCOUNTS = [
   { id: 'demo-gmail', label: 'Gmail', letter: 'G', color: 1, kind: 'gmail', address: 'ada@mail.example', mode: 'live', unread: 5, state: 'ok',
-    write: { supported: true, operator: true, enabled: true, available: true }, usedBytes: 0, backfill: null },
+    write: { supported: true, operator: true, enabled: true, available: true }, send: { operator: true, enabled: true, available: true, signature: 'Ada', aliases: [], undo_s: 10 }, usedBytes: 0, backfill: null },
   { id: 'demo-work', label: 'Work', letter: 'W', color: 2, kind: 'microsoft', address: 'ada@corp.example', mode: 'index', unread: 3, state: 'ok',
     write: { supported: true, operator: true, enabled: true, available: true }, usedBytes: 412e6, backfill: { done: 18400, total: 52000, paused: false } },
   { id: 'demo-home', label: 'Home', letter: 'H', color: 3, kind: 'imap', address: 'ada@home.example', mode: 'full', unread: 1, state: 'ok',
-    write: { supported: true, operator: false, enabled: false, available: false }, usedBytes: 2.1e9, backfill: { done: 91000, total: 91000, paused: false } },
+    write: { supported: true, operator: false, enabled: false, available: false }, send: { operator: false, enabled: false, available: false, signature: '', aliases: [], undo_s: 10 }, usedBytes: 2.1e9, backfill: { done: 91000, total: 91000, paused: false } },
   { id: 'demo-family', label: 'Family', letter: 'F', color: 4, kind: 'shared', address: 'family@home.example', mode: 'live', unread: 0, state: 'reauth',
     write: { supported: true, operator: true, enabled: true, available: true }, usedBytes: 0, backfill: null },
   { id: 'demo-agent', label: 'Assistant', letter: 'A', color: 5, kind: 'imap', owner_kind: 'agent', address: 'assistant@home.example', mode: 'live', unread: 0, state: 'ok',
