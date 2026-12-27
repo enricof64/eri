@@ -236,6 +236,11 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
         await store.save_connection(conn)
 
 
+def _derive_mode_on() -> bool:
+    from . import derive
+    return derive.derive_enabled()
+
+
 async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedProvider], today: date,
                    person: Optional[str] = None, now: Optional[datetime] = None, raw=None, ledger=None,
                    dry_run: bool = False, connection_id: Optional[str] = None, raw_planned: bool = False,
@@ -250,6 +255,11 @@ async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedPro
             provider = provider_for(conn.provider)
         except ProviderError as e:
             rep.errors.append(f"{conn.provider}: {e}")           # a registry message of ours (names an env var at most), not a bank answer
+            continue
+        if deriver is None and not dry_run and _derive_mode_on():
+            # derive mode: every booked row must go through the ledger. A direct write would carry a 32-hex fingerprint that never
+            # meets the `raw:<id>` copy, so it would duplicate the row for good. Refuse before any bank call is made.
+            rep.errors.append(f"{conn.institution_name or conn.id}: derive_required: derive mode is on but no deriver was given, nothing written")
             continue
         policy = None
         used = provider
@@ -345,14 +355,12 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
             print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
+    from . import derive
     deriver = None
-    if raw is not None:
-        from . import derive
-        if derive.derive_enabled():                  # SPEC §925 C8-a: the native store is copied from the ledger
-            try:
-                deriver = await derive.make_deriver(store, raw.sink, dsn_from_env())
-            except StoreError as e:
-                print(f"error: derive: {e}: the sync writes the native store directly this run")
+    try:
+        deriver = await derive.deriver_for(store, raw, dsn_from_env())   # SPEC §925 C8-a: the native store is copied from the ledger
+    except StoreError as e:
+        print(f"error: derive: {e}: no bank row is written this run")     # sync_all refuses direct writes while derive mode is on
     rep = await sync_all(store, providers.build, date.today(), person=args.person or None, raw=raw, ledger=ledger,
                          dry_run=args.dry_run, connection_id=args.connection or None, raw_planned=rawcrypto.raw_enabled(),
                          deriver=deriver)
