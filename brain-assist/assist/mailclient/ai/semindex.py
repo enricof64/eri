@@ -38,7 +38,7 @@ def enabled() -> bool:
 
 
 def model() -> str:
-    return (os.getenv("MAIL_AI_EMBED_MODEL") or "jarvis-embed").strip()
+    return (os.getenv("MAIL_AI_EMBED_MODEL") or "local-embed").strip()
 
 
 def on(uid: str, box: Any) -> bool:

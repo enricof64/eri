@@ -150,7 +150,7 @@ no contact). The model is local only: a cloud alias is refused whatever the mail
 ### Semantic index (M6, opt in)
 
 Behind `MAIL_AI_SEMANTIC` (off) AND the mailbox setting `semantic_index` (off): a vector per message from its subject, sender name and snippet,
-embedded by a LOCAL model (`MAIL_AI_EMBED_MODEL`, default `jarvis-embed`; a cloud alias is refused) and sealed in the AI vault like the other
+embedded by a LOCAL model (`MAIL_AI_EMBED_MODEL`, default `local-embed`; a cloud alias is refused) and sealed in the AI vault like the other
 mail-derived values. New mail is indexed after a sync (10 at a time); `POST .../ai/semantic/backfill` indexes the newest 50 without a vector.
 `GET .../ai/semantic?q=` answers message ids and scores only. `DELETE .../ai/semantic`, switching the setting off or forgetting the AI cache
 drops the vectors.
