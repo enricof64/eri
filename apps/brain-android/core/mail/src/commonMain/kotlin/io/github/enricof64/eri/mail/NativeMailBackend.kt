@@ -5,11 +5,14 @@ import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.net.normalizeServerUrl
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -43,12 +46,13 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             parameter("limit", limit.coerceIn(1, 100))
         } })
 
-    override suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int): SearchPage =
+    override suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int, container: String?): SearchPage =
         call(SearchPage.serializer(), { http.get(base) {
             bearer(); url { appendPathSegments("v1", "mail", "search") }
             parameter("q", q.take(500))
             accounts.forEach { parameter("account", it) }
             parameter("sort", "date")
+            container?.let { parameter("container", it) }
             cursor?.let { parameter("cursor", it) }
             parameter("limit", limit.coerceIn(1, 100))
         } })
@@ -72,6 +76,127 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             setBody(actionsBody(ops).toString())
         } })
     }
+
+    override suspend fun folders(mailbox: String): List<FolderInfo> = get(FoldersAnswer.serializer(), "mailboxes", mailbox, "folders").containers
+
+    override suspend fun boxMessages(mailbox: String, container: String?, cursor: String?, limit: Int): InboxPage {
+        checkSegment(mailbox)
+        val page = call(BoxPage.serializer(), { http.get(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox, "messages") }
+            container?.let { parameter("container", it) }
+            cursor?.let { parameter("cursor", it) }
+            parameter("limit", limit.coerceIn(1, 100))
+        } })
+        return InboxPage(page.items.map { it.toItem(mailbox) }, page.nextCursor)
+    }
+
+    override suspend fun boxThread(mailbox: String, threadId: String): Conversation {
+        val t = get(BoxThread.serializer(), "mailboxes", mailbox, "threads", threadId)
+        return Conversation(threadId, AccountChip(id = mailbox), t.messages)
+    }
+
+    override suspend fun features(): MailFeatures = get(MailFeatures.serializer(), "features")
+
+    override suspend fun contacts(q: String): List<ContactSuggestion> {
+        if (q.trim().length < 2) return emptyList()
+        return call(ContactsAnswer.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "contacts", "suggest") }; parameter("q", q.trim().take(80)) } }).contacts
+    }
+
+    override suspend fun html(mailbox: String, id: String): String? {
+        checkSegment(mailbox); checkSegment(id)
+        return try {
+            val resp = http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox, "messages", id, "html") } }
+            when {
+                resp.status.value == 404 -> null
+                !resp.status.isSuccess() -> throw failure(resp.status.value, resp.bodyAsText())
+                else -> resp.bodyAsText()
+            }
+        } catch (e: CancellationException) { throw e } catch (e: MailError) { throw e } catch (e: Exception) { throw MailError(MailErrorKind.NETWORK, "network", cause = e) }
+    }
+
+    override suspend fun attachment(mailbox: String, messageId: String, attachmentId: String): ByteArray {
+        checkSegment(mailbox); checkSegment(messageId); checkSegment(attachmentId)
+        return try {
+            val resp = http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox, "messages", messageId, "attachments", attachmentId, "download") } }
+            if (!resp.status.isSuccess()) throw failure(resp.status.value, resp.bodyAsText())
+            resp.body<ByteArray>()
+        } catch (e: CancellationException) { throw e } catch (e: MailError) { throw e } catch (e: Exception) { throw MailError(MailErrorKind.NETWORK, "network", cause = e) }
+    }
+
+    override suspend fun compose(mailbox: String, mode: ComposeMode, messageId: String?, body: String, subject: String): ComposeAnswer {
+        checkSegment(mailbox); messageId?.let(::checkSegment)
+        return postJson(ComposeAnswer.serializer(), buildJsonObject {
+            put("mode", mode.wire); messageId?.let { put("message_id", it) }
+            if (body.isNotBlank()) put("body", body.take(4000)); if (subject.isNotBlank()) put("subject", subject.take(200))
+        }, "mailboxes", mailbox, "compose")
+    }
+
+    override suspend fun cardSend(cardId: String, nonce: String, mode: SendMode, account: String, fields: CardFields): CardView {
+        checkCard(cardId)
+        return postJson(CardAnswer.serializer(), buildJsonObject {
+            put("nonce", nonce); put("mode", mode.wire); if (account.isNotBlank()) put("account", account)
+            put("fields", buildJsonObject {
+                put("to", JsonArray(fields.to.map(::JsonPrimitive))); put("cc", JsonArray(fields.cc.map(::JsonPrimitive)))
+                put("subject", fields.subject); put("body", fields.body)
+                if (fields.from.isNotBlank()) put("from", fields.from)
+                fields.rev?.let { put("rev", it) }
+            })
+        }, "cards", cardId, "send").card
+    }
+
+    override suspend fun cardUndo(cardId: String, nonce: String): CardView {
+        checkCard(cardId)
+        return postJson(CardAnswer.serializer(), buildJsonObject { put("nonce", nonce) }, "cards", cardId, "undo").card
+    }
+
+    override suspend fun cardGet(cardId: String): CardView { checkCard(cardId); return get(CardAnswer.serializer(), "cards", cardId).card }
+
+    override suspend fun cardDiscard(cardId: String, nonce: String) {
+        checkCard(cardId)
+        postJson(DiscardAnswer.serializer(), buildJsonObject { put("nonce", nonce) }, "cards", cardId, "discard")
+    }
+
+    override suspend fun setSignature(mailbox: String, signature: String) {
+        checkSegment(mailbox)
+        call(DiscardAnswer.serializer(), { http.patch(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox) }
+            contentType(ContentType.Application.Json); setBody(buildJsonObject { put("signature", signature.take(1500)) }.toString())
+        } })
+    }
+
+    override suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction) {
+        checkSegment(accountId); checkSegment(messageId)
+        postJson(DiscardAnswer.serializer(), buildJsonObject { put("account_id", accountId); put("message_id", messageId); put("action", action.wire) }, "filter", "feedback")
+    }
+
+    override suspend fun filterPolicy(accountId: String): FilterPolicy {
+        checkSegment(accountId)
+        return call(FilterPolicy.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "filter", "policy") }; parameter("account_id", accountId) } })
+    }
+
+    override suspend fun setFilterPolicy(policy: FilterPolicy): FilterPolicy {
+        checkSegment(policy.accountId)
+        return call(FilterPolicy.serializer(), { http.put(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "filter", "policy") }
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("account_id", policy.accountId); put("mode", policy.mode); put("notify", policy.notify) }.toString())
+        } })
+    }
+
+    override suspend fun assistDraft(req: AssistRequest): AssistResult {
+        checkSegment(req.accountId); req.messageId?.let(::checkSegment)
+        return postJson(AssistResult.serializer(), assistBody(req), "assist", "draft")
+    }
+
+    private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
+        segments.forEach(::checkSegment)
+        return call(s, { http.post(base) {
+            bearer(); url { appendPathSegments("v1", "mail", *segments) }
+            contentType(ContentType.Application.Json); setBody(body.toString())
+        } })
+    }
+
+    private fun checkCard(id: String) { if (!CARD.matches(id)) throw MailError(MailErrorKind.REFUSED, "mail.bad_ids") }
 
     private suspend fun <T> get(s: KSerializer<T>, vararg segments: String): T {
         segments.forEach(::checkSegment)
@@ -104,6 +229,16 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
 
     companion object {
         private val ID = Regex("^[A-Za-z0-9_.:~=-]{1,300}$")
+        private val CARD = Regex("^mc_[0-9a-f]{32}$")
+
+        /** The body of `POST /v1/mail/assist/draft`: only the contract's keys, optional ones left out when empty. */
+        fun assistBody(r: AssistRequest): JsonObject = buildJsonObject {
+            put("account_id", r.accountId); put("mode", r.mode.wire)
+            r.messageId?.let { put("message_id", it) }
+            if (r.instruction.isNotBlank()) put("instruction", r.instruction.take(1000))
+            r.tone?.let { put("tone", it.wire) }
+            if (r.currentText.isNotBlank()) put("current_text", r.currentText.take(8000))
+        }
 
         /** The body of `POST /mailboxes/{m}/actions`: `{"ops":[{"op","message_ids"}]}`, nothing else. */
         fun actionsBody(ops: List<OutOp>): JsonObject = buildJsonObject {
@@ -116,11 +251,13 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             val kind = when {
                 status == 401 -> MailErrorKind.AUTH
                 status == 429 || code == "mail.rate" || code == "mail.rate_limited" -> MailErrorKind.RATE
+                code == "assist_unavailable" || code == "mail.assist_unavailable" -> MailErrorKind.SERVER
                 status == 404 -> MailErrorKind.NOT_FOUND
                 status in 400..499 -> MailErrorKind.REFUSED           // 403 write_off / write_disabled, 409 scope_needed / needs_reauth, 422 bad ids
                 else -> MailErrorKind.SERVER
             }
-            return MailError(kind, code.ifBlank { "http_$status" }, "mail request failed ($status)")
+            val code2 = if (code == "assist_unavailable") "mail.assist_unavailable" else code
+            return MailError(kind, code2.ifBlank { "http_$status" }, "mail request failed ($status)")
         }
     }
 }

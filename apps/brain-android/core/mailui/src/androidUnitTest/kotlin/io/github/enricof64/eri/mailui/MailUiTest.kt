@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.enricof64.eri.mail.CacheSize
 import io.github.enricof64.eri.mail.MailOp
 import io.github.enricof64.eri.shared.BrainRepository
@@ -47,23 +48,26 @@ class MailUiTest {
     )
 
     private fun show(session: MailSession = MailSession.demo(scope, { now }), lock: AppLockController = AppLockController.off()): MailSession {
+        cur = session
         rule.setContent { BrainTheme { MailRoot(env(lock), session, onLeave = {}) } }
         return session
     }
 
+    private var cur: MailSession? = null
+    private fun dbg(): String = cur?.let { val st = it.controller.inbox.value; "items=${st.items.size} loading=${st.loading} refreshing=${st.refreshing} err=${st.error} off=${st.offline} acc=${st.accounts.size} inboxCalls=${(it.repo.backend as? io.github.enricof64.eri.mail.FakeMailBackend)?.inboxCalls} filter=${st.filter}" } ?: ""
     private fun wait(what: String, cond: () -> Boolean) = try { rule.waitUntil(5_000, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-        throw AssertionError("waiting for $what; on screen: " + rule.onRoot().printToString(60).lines().filter { it.contains("Text =") || it.contains("Selected") }.joinToString("\n"), e)
+        throw AssertionError("waiting for $what; " + dbg() + " on screen: " + rule.onRoot().printToString(60).lines().filter { it.contains("Text =") || it.contains("Selected") }.joinToString("\n"), e)
     }
     private fun waitText(t: String) = wait("text $t") { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun waitGone(t: String) = wait("gone $t") { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isEmpty() }
 
     @Test fun theInboxMergesTheMailboxesAndSaysItIsADemo() {
-        show()
-        waitText("Dinner on Friday?")
+        val sess = show()
+        try { waitText("Dinner on Friday?") } catch (e: AssertionError) { val st = sess.controller.inbox.value; throw AssertionError("sel=" + st.selection + " filter=" + st.filter + " items=" + st.items.size + " err=" + st.error + " off=" + st.offline + " loading=" + st.loading + " acc=" + st.accounts.size, e) }
         rule.onNodeWithText("Demo: invented mail. Nothing here is real and nothing leaves this phone.").assertIsDisplayed()
         rule.onNodeWithText("Quarterly report draft").assertIsDisplayed()
         rule.onNodeWithText("Reunion photos").assertIsDisplayed()          // a third mailbox, read-only
-        rule.onNodeWithText("All accounts").assertIsDisplayed()
+        rule.onAllNodesWithText("All accounts")[0].assertIsDisplayed()
     }
 
     @Test fun openingAConversationShowsItsTextAndReadsIt() {
@@ -79,7 +83,7 @@ class MailUiTest {
         val backend = io.github.enricof64.eri.mail.FakeMailBackend({ now })
         val repo = io.github.enricof64.eri.mail.MailRepository(backend, io.github.enricof64.eri.mail.MemoryMailCache(), { now })
         val c = io.github.enricof64.eri.mail.MailController(repo, scope) { now }
-        show(MailSession(c, repo, demo = true))
+        show(MailSession.build(repo, scope, { now }, demo = true, c = c))
         waitText("Dinner on Friday?")
         rule.onNodeWithText("Dinner on Friday?").performClick()
         waitText("are we still on for Friday at eight")
@@ -99,17 +103,46 @@ class MailUiTest {
         rule.onNodeWithText("Reunion photos").performClick()
         waitText("ERI cannot change this mailbox")
         assertEquals(0, rule.onAllNodesWithContentDescription("Archive").fetchSemanticsNodes().size)
-        rule.onNodeWithContentDescription("Snooze").assertIsDisplayed()      // snooze is on the phone, it needs no permission
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Snooze").assertIsDisplayed()                    // snooze is on the phone, it needs no permission
     }
 
-    @Test fun filtersNarrowTheList() {
+    @Test fun theDrawerNarrowsTheListBySmartViewAndAccount() {
         show()
         waitText("Dinner on Friday?")
+        rule.onNodeWithContentDescription("Open the menu").performClick()
+        rule.onNodeWithText("AI agent mailboxes").assertExists()               // the agents' mailboxes have their own section, apart from the accounts
         rule.onNodeWithText("Starred").performClick()
         waitText("Birthday plans"); waitGone("Dinner on Friday?")
-        rule.onNodeWithText("Starred").performClick()
-        rule.onAllNodesWithText("Work")[0].performClick()   // the chip comes before the rows that also name their account
+        rule.onNodeWithContentDescription("Open the menu").performClick()
+        rule.onNodeWithText("Work").performClick()
         waitGone("Dinner on Friday?"); waitText("Quarterly report draft")
+        // the account's folders are listed with the standard names
+        rule.onNodeWithContentDescription("Open the menu").performClick()
+        waitText("Sent"); waitText("Trash")
+    }
+
+    @Test fun anAgentMailboxIsReadOnlyAndHasNoWriteButton() {
+        val sess = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithContentDescription("Open the menu").performClick()
+        rule.onNodeWithText("Nova (assistant)").performClick()
+        try { waitText("Weekly summary") } catch (e: AssertionError) { val st = sess.controller.inbox.value; throw AssertionError("sel=" + st.selection + " filter=" + st.filter + " items=" + st.items.size + " err=" + st.error + " off=" + st.offline + " loading=" + st.loading, e) }
+        assertEquals(0, rule.onAllNodesWithText("Write").fetchSemanticsNodes().size)
+    }
+
+    @Test fun replyOpensTheComposerWithTheQuoteAndSendingStartsTheUndoWindow() {
+        val s = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithText("Dinner on Friday?").performClick()
+        waitText("are we still on for Friday at eight")
+        rule.onNodeWithText("Reply").performClick()
+        waitText("Re: Dinner on Friday?")
+        rule.waitUntil(5_000) { s.compose.state.value?.body?.contains("> Hi Alice") == true }
+        rule.onNodeWithText("Send").performClick()
+        waitText("Message sent")
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { s.compose.state.value != null }
     }
 
     @Test fun snoozingShowsTheBannerAndBringsItBack() {
@@ -135,9 +168,11 @@ class MailUiTest {
     @Test fun settingsShowTheCacheSizeAndTheLock() {
         val s = show()
         waitText("Dinner on Friday?")
+        rule.onNodeWithContentDescription("Open the menu").performClick()
         rule.onNodeWithContentDescription("Settings").performClick()
+        rule.mainClock.advanceTimeBy(800)                                    // the drawer slides shut: its scrim would take the next tap
         waitText("Mail kept on this phone")
-        rule.onNodeWithText("The last 12 months").performClick()
+        rule.onNodeWithText("The last 12 months").performScrollTo().performClick()
         rule.waitUntil(5_000) { s.controller.inbox.value.cacheSize == CacheSize.MONTHS_12 }
         rule.onNodeWithText("Lock the app").assertExists()
         rule.onAllNodesWithText("Read only (turn on organising in ERI Brain)")[0].assertExists()
@@ -155,7 +190,7 @@ class MailUiTest {
         val cache = io.github.enricof64.eri.mail.MemoryMailCache()
         val repo = io.github.enricof64.eri.mail.MailRepository(backend, cache, { now })
         val c = io.github.enricof64.eri.mail.MailController(repo, scope) { now }
-        val session = MailSession(c, repo, demo = false)
+        val session = MailSession.build(repo, scope, { now }, demo = false, c = c)
         show(session)
         waitText("Dinner on Friday?")
         backend.offline = true

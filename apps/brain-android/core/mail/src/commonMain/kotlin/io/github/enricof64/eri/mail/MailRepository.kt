@@ -23,6 +23,8 @@ data class FlushReport(val sent: Int = 0, val rolledBack: List<RolledBack> = emp
 
 data class SyncReport(val flush: FlushReport, val refreshed: Boolean, val evicted: Int, val woken: Int, val error: MailError? = null)
 
+data class FolderResult(val folders: List<FolderInfo>, val error: MailError? = null)
+
 /** What [MailRepository.act] did with a request. */
 enum class ActResult { QUEUED, CANCELLED_PENDING, NOTHING_TO_DO, NOT_ALLOWED }
 
@@ -32,7 +34,7 @@ enum class ActResult { QUEUED, CANCELLED_PENDING, NOTHING_TO_DO, NOT_ALLOWED }
  * and the size policy of the cache. It never talks to a mail provider: the server is the only source.
  */
 class MailRepository(
-    private val backend: MailBackend,
+    val backend: MailBackend,
     val cache: MailCache,
     private val nowMs: () -> Long,
     private val newId: () -> String = { Random.nextLong().toULong().toString(16).padStart(16, '0') },
@@ -52,10 +54,38 @@ class MailRepository(
     /** Whether archive / star / read can reach [mailbox]: the server's last word, remembered between runs. Unknown = no. */
     fun canWrite(mailbox: String): Boolean = boxes[mailbox]?.canWrite ?: (cache.setting("write:$mailbox") == "1")
 
+    private fun isAgent(mailbox: String): Boolean = boxes[mailbox]?.isAgent == true
+
+    /** The mailboxes of AI agents have no unified inbox row and no offline copy: they are read online through their own route. */
+    private fun online(filter: InboxFilter): Boolean = filter.isFolder || filter.accounts.size == 1 && isAgent(filter.accounts[0])
+
+    // ── folders ─────────────────────────────────────────────────────────────────
+
+    private val folderMemo = HashMap<String, List<FolderInfo>>()
+
+    /** The folders of [mailbox] with their counts; the last answer when the server cannot be reached (empty before any). */
+    suspend fun folders(mailbox: String): FolderResult = try {
+        val f = backend.folders(mailbox); folderMemo[mailbox] = f; FolderResult(f)
+    } catch (e: MailError) { FolderResult(folderMemo[mailbox].orEmpty(), e) }
+
+    /** The optional server pieces (contacts, AI assist); everything off when the server cannot say. */
+    suspend fun features(): MailFeatures = try { backend.features() } catch (e: MailError) { MailFeatures() }
+
+    /** A folder or an agent's mailbox, read online: nothing of it is folded into the offline Inbox. */
+    private suspend fun browse(filter: InboxFilter, cursor: String?, limit: Int): InboxResult {
+        val acc = filter.accounts.singleOrNull() ?: return InboxResult(emptyList())
+        return try {
+            val page = if (isAgent(acc)) backend.boxMessages(acc, filter.container, cursor, limit) else backend.inbox(filter, cursor, limit)
+            val items = page.items.filter { (!filter.unreadOnly || it.isUnread) && (!filter.starredOnly || it.starred) }
+            InboxResult(items, page.nextCursor, accounts = page.accounts)
+        } catch (e: MailError) { InboxResult(emptyList(), cursor, fromCache = true, error = e) }
+    }
+
     // ── inbox ───────────────────────────────────────────────────────────────────
 
     /** The first page of the unified inbox from the server, folded into the cache; the offline copy when the server cannot be reached. */
     suspend fun refreshInbox(filter: InboxFilter, limit: Int = 50): InboxResult {
+        if (online(filter)) return browse(filter, null, limit)
         val page = try { backend.inbox(filter, null, limit) } catch (e: MailError) { return localInbox(filter, limit, e) }
         val items = fold(page.items)
         val plain = !filter.unreadOnly && !filter.starredOnly && filter.view == null
@@ -69,12 +99,14 @@ class MailRepository(
 
     /** The next page after [cursor]. A failure keeps what is on screen: the caller gets the error and no items. */
     suspend fun moreInbox(filter: InboxFilter, cursor: String, limit: Int = 50): InboxResult {
+        if (online(filter)) return browse(filter, cursor, limit)
         val page = try { backend.inbox(filter, cursor, limit) } catch (e: MailError) { return InboxResult(emptyList(), cursor, fromCache = true, error = e) }
         return InboxResult(visible(fold(page.items), filter), page.nextCursor, accounts = page.accounts)
     }
 
     /** What the offline copy shows for [filter]: newest first, the pending changes and the device snoozes already applied. */
     fun localInbox(filter: InboxFilter, limit: Int = 50, error: MailError? = null): InboxResult {
+        if (online(filter)) return InboxResult(emptyList(), fromCache = true, error = error)
         val now = nowMs()
         val out = ArrayList<ConversationItem>()
         var before: Long? = null
@@ -119,7 +151,7 @@ class MailRepository(
     suspend fun conversation(mailbox: String, cid: String, bodies: Int = 4): ThreadResult {
         val cached = cache.messages(mailbox, cid)
         val have = cached.filter { it.text != null }.associateBy { it.id }
-        val listed = try { backend.conversation(mailbox, cid).messages } catch (e: MailError) { return ThreadResult(cached, fromCache = true, error = e) }
+        val listed = try { if (isAgent(mailbox)) backend.boxThread(mailbox, cid).messages else backend.conversation(mailbox, cid).messages } catch (e: MailError) { return ThreadResult(cached, fromCache = true, error = e) }
         var error: MailError? = null
         val wanted = listed.takeLast(bodies).map { it.id }.toSet()
         val full = ArrayList<ThreadMessage>()
@@ -146,10 +178,10 @@ class MailRepository(
     // ── search ──────────────────────────────────────────────────────────────────
 
     /** The server's search (all mailboxes, newest first); when the server cannot be reached, a scan of what this phone holds. */
-    suspend fun search(q: String, accounts: List<String> = emptyList(), cursor: String? = null): SearchResult {
+    suspend fun search(q: String, accounts: List<String> = emptyList(), cursor: String? = null, container: String? = null): SearchResult {
         if (q.isBlank()) return SearchResult(emptyList())
         return try {
-            val p = backend.search(q, accounts, cursor)
+            val p = backend.search(q, accounts, cursor, container = container)
             SearchResult(p.items, p.nextCursor, skipped = p.skipped)
         } catch (e: MailError) {
             if (!e.retryable) SearchResult(emptyList(), error = e) else SearchResult(MailLocalSearch.run(cache.searchable(), q, accounts), fromCache = true, error = e)
@@ -303,6 +335,8 @@ class MailRepository(
             MailOp.UNREAD -> if (c.unread > 0) c else c.copy(unread = 1)
             MailOp.STAR -> c.copy(starred = true)
             MailOp.UNSTAR -> c.copy(starred = false)
+            MailOp.TRASH, MailOp.SPAM -> c.copy(labels = c.labels - ConversationItem.INBOX)
+            MailOp.RESTORE, MailOp.NOT_SPAM -> if (c.inInbox) c else c.copy(labels = c.labels + ConversationItem.INBOX)
         }
 
         private fun fnv(s: String): String {

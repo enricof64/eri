@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.mailui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +15,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -50,7 +59,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.mail.ComposeMode
 import io.github.enricof64.eri.mail.ConversationItem
+import io.github.enricof64.eri.mail.FilterLabels
+import io.github.enricof64.eri.mail.MailSelection
+import io.github.enricof64.eri.mail.SwipeAction
 import io.github.enricof64.eri.mail.InboxFilter
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
@@ -58,49 +71,63 @@ import io.github.enricof64.eri.mail.MailOp
 import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SnoozePreset
 import io.github.enricof64.eri.mailui.resources.*
-import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
-/** The unified inbox: every mailbox in one list, newest conversation first. Swipe right to archive, left to snooze; the star is on the row. */
+/** The list of what the drawer selected: newest conversation first. Swipes are set in Settings; long-press ticks rows for bulk actions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun InboxScreen(env: MailAppEnv, state: InboxState, c: MailController, onSearch: () -> Unit, onSettings: () -> Unit) {
+internal fun InboxScreen(
+    env: MailAppEnv, session: MailSession, state: InboxState, c: MailController, wide: Boolean, onMenu: () -> Unit, onSearch: () -> Unit,
+    onCompose: (String, ComposeMode, String?) -> Unit,
+) {
     val colors = BrainTheme.colors
     var snoozeFor by remember { mutableStateOf<ConversationItem?>(null) }
     var showSnoozed by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    // a new filter is a new list: start at the top, not where the old list was scrolled to
+    // a new selection is a new list: start at the top, not where the old list was scrolled to
     LaunchedEffect(state.filter) { listState.scrollToItem(0) }
     // newer mail (or an undone archive) lands above the first row: when the person is at the top, show it
     LaunchedEffect(state.items.firstOrNull()?.key) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    val sendFrom = remember(state.selection, state.accounts) {
+        val sel = state.selection
+        (if (sel is MailSelection.Folder) state.accounts.firstOrNull { it.id == sel.mailbox } else null)?.takeIf { it.canSend } ?: state.persons.firstOrNull { it.canSend }
+    }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.inbox_title), style = BrainType.screenTitle, color = colors.t1, modifier = Modifier.weight(1f))
+        if (state.selecting) SelectionBar(state, c) else Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            if (!wide) IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) }
+            Text(selectionTitle(state), style = BrainType.screenTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (wide) Space.margin else 0.dp))
             IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
             IconButton(onClick = c::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.action_refresh), tint = colors.t1) }
-            IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.action_settings), tint = colors.t1) }
         }
-        FilterRow(state, c)
         StateBanners(state.offline, state.error, state.pending, state.failures, c::dismissFailures)
+        if (state.filter.isFolder && state.offline) Banner(stringResource(Res.string.folder_online_only), colors.amber)
         if (state.snoozed > 0) Banner(stringResource(Res.string.snoozed_here, state.snoozed), colors.lilac, actionLabel = stringResource(Res.string.snoozed_show), onAction = { showSnoozed = true })
-        // pull down anywhere in the list to refresh (the button above stays); an empty inbox scrolls too, or the pull would never start
+        // pull down anywhere in the list to refresh; an empty list scrolls too, or the pull would never start
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = c::refresh, modifier = Modifier.fillMaxSize()) {
         when {
             state.loading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
             state.items.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = 96.dp), verticalArrangement = Arrangement.Top, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(Res.string.inbox_empty_title), style = BrainType.cardTitle, color = colors.t1)
-                Text(stringResource(Res.string.inbox_empty_body), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
+                Text(stringResource(if (state.filter.isFolder) Res.string.folder_empty else Res.string.inbox_empty_title), style = BrainType.cardTitle, color = colors.t1)
+                if (!state.filter.isFolder) Text(stringResource(Res.string.inbox_empty_body), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
+                if (state.error != null && !state.offline) TextButton(onClick = c::refresh) { Text(stringResource(Res.string.thread_retry)) }
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 items(state.items, key = { it.key }) { item ->
                     val writable = state.canWrite(item.mailbox.id)
-                    SwipeRow(writable, onArchive = { c.act(item, MailOp.ARCHIVE) }, onSnooze = { snoozeFor = item }) {
-                        ConversationRow(item, env, showAccount = state.accounts.size > 1, writable = writable, onOpen = { c.open(item) },
-                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) })
+                    val picked = item.key in state.selected
+                    val row: @Composable () -> Unit = {
+                        ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
+                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) },
+                            showFilter = state.features.mailFilter)
                     }
+                    if (state.selecting) row() else SwipeRow(
+                        state.swipeRight, state.swipeLeft, item, writable,
+                        run = { a -> if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                    )
                 }
                 if (state.nextCursor != null) item {
                     TextButton(onClick = c::loadMore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.action_load_more), color = colors.t2) }
@@ -109,41 +136,72 @@ internal fun InboxScreen(env: MailAppEnv, state: InboxState, c: MailController, 
         }
         }
     }
+    if (sendFrom != null && !state.selecting) ExtendedFloatingActionButton(
+        onClick = { onCompose(sendFrom.id, ComposeMode.NEW, null) }, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.lg),
+        icon = { Icon(Icons.Rounded.Edit, null) }, text = { Text(stringResource(Res.string.compose_action)) },
+    )
+    }
     snoozeFor?.let { item -> SnoozeDialog(onPick = { c.snooze(item, it); snoozeFor = null }, onDismiss = { snoozeFor = null }) }
     if (showSnoozed) SnoozedDialog(c, env, onClose = { showSnoozed = false })
 }
 
 @Composable
-private fun FilterRow(state: InboxState, c: MailController) {
-    val f = state.filter
-    LazyRow(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.margin), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-        item { BrainChip(stringResource(Res.string.filter_all), selected = f.accounts.isEmpty(), onClick = { c.setFilter(f.copy(accounts = emptyList())) }) }
-        if (state.accounts.size > 1) items(state.accounts, key = { it.id }) { a ->
-            BrainChip(a.label.ifBlank { a.address }, selected = f.accounts == listOf(a.id), onClick = { c.setFilter(f.copy(accounts = listOf(a.id))) })
+private fun selectionTitle(state: InboxState): String {
+    val sel = state.selection
+    return when (sel) {
+        MailSelection.AllAccounts -> stringResource(Res.string.drawer_all_accounts)
+        is MailSelection.SmartView -> stringResource(when (sel.view) { MailSelection.Smart.STARRED -> Res.string.filter_starred; MailSelection.Smart.TO_READ -> Res.string.filter_unread; MailSelection.Smart.TO_REPLY -> Res.string.filter_needs_reply })
+        is MailSelection.Folder -> {
+            val box = state.accounts.firstOrNull { it.id == sel.mailbox }
+            val role = state.folders[sel.mailbox]?.firstOrNull { it.id == sel.folder }?.role
+            if (sel.folder == ConversationItem.INBOX) box?.label?.ifBlank { box.address } ?: stringResource(Res.string.inbox_title)
+            else when (role) {
+                "drafts" -> stringResource(Res.string.folder_drafts); "sent" -> stringResource(Res.string.folder_sent); "archive" -> stringResource(Res.string.folder_archive)
+                "spam" -> stringResource(Res.string.folder_spam); "trash" -> stringResource(Res.string.folder_trash); else -> sel.folder.substringAfterLast('/')
+            }
         }
-        item { BrainChip(stringResource(Res.string.filter_unread), selected = f.unreadOnly, onClick = { c.setFilter(f.copy(unreadOnly = !f.unreadOnly)) }) }
-        item { BrainChip(stringResource(Res.string.filter_starred), selected = f.starredOnly, onClick = { c.setFilter(f.copy(starredOnly = !f.starredOnly)) }) }
-        item { BrainChip(stringResource(Res.string.filter_needs_reply), selected = f.view == "needs_reply", onClick = { c.setFilter(f.copy(view = if (f.view == "needs_reply") null else "needs_reply")) }) }
+    }
+}
+
+/** The bar that replaces the title while rows are ticked: the count and the bulk actions (the same outbox as a single change). */
+@Composable
+private fun SelectionBar(state: InboxState, c: MailController) {
+    val colors = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = c::clearSelected) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_close), tint = colors.t1) }
+        Text(stringResource(Res.string.select_count, state.selected.size), style = BrainType.cardTitle, color = colors.t1, modifier = Modifier.weight(1f))
+        IconButton(onClick = c::selectAllShown) { Icon(Icons.Rounded.SelectAll, stringResource(Res.string.select_all), tint = colors.t1) }
+        IconButton(onClick = { c.bulk(MailOp.ARCHIVE) }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
+        IconButton(onClick = { c.bulk(MailOp.TRASH) }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
+        IconButton(onClick = { c.bulk(MailOp.READ) }) { Icon(Icons.Rounded.MarkEmailRead, stringResource(Res.string.action_mark_read), tint = colors.t1) }
+        IconButton(onClick = { c.bulk(MailOp.STAR) }) { Icon(Icons.Rounded.Star, stringResource(Res.string.action_star), tint = colors.t1) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeRow(canArchive: Boolean, onArchive: () -> Unit, onSnooze: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationItem, writable: Boolean, run: (SwipeAction) -> Unit, content: @Composable () -> Unit) {
     val colors = BrainTheme.colors
+    fun ok(a: SwipeAction) = a != SwipeAction.NONE && (writable || a == SwipeAction.SNOOZE)
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         when (v) {
-            SwipeToDismissBoxValue.StartToEnd -> { if (canArchive) onArchive(); false }
-            SwipeToDismissBoxValue.EndToStart -> { onSnooze(); false }
-            else -> false
+            SwipeToDismissBoxValue.StartToEnd -> if (ok(right)) run(right)
+            SwipeToDismissBoxValue.EndToStart -> if (ok(left)) run(left)
+            else -> Unit
         }
+        false
     })
     SwipeToDismissBox(
-        st, enableDismissFromStartToEnd = canArchive,
+        st, enableDismissFromStartToEnd = ok(right), enableDismissFromEndToStart = ok(left),
         backgroundContent = {
             val toEnd = st.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val a = if (toEnd) right else left
             Box(Modifier.fillMaxSize().background(colors.s3).padding(horizontal = Space.lg), contentAlignment = if (toEnd) Alignment.CenterStart else Alignment.CenterEnd) {
-                Icon(if (toEnd) Icons.Rounded.Archive else Icons.Rounded.Snooze, null, tint = colors.t1)
+                val icon = when (a) {
+                    SwipeAction.ARCHIVE -> Icons.Rounded.Archive; SwipeAction.TRASH -> Icons.Rounded.Delete; SwipeAction.READ -> if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread
+                    SwipeAction.STAR -> Icons.Rounded.Star; SwipeAction.SNOOZE -> Icons.Rounded.Snooze; SwipeAction.NONE -> null
+                }
+                if (icon != null) Icon(icon, null, tint = colors.t1)
             }
         },
         content = { Box(Modifier.background(colors.bg)) { content() } },
@@ -152,7 +210,11 @@ private fun SwipeRow(canArchive: Boolean, onArchive: () -> Unit, onSnooze: () ->
 
 /** One conversation: sender(s), subject, snippet, time, the star. Unread ones are bold. */
 @Composable
-internal fun ConversationRow(item: ConversationItem, env: MailAppEnv, showAccount: Boolean, writable: Boolean, onOpen: () -> Unit, onStar: (() -> Unit)?) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun ConversationRow(
+    item: ConversationItem, env: MailAppEnv, showAccount: Boolean, writable: Boolean, onOpen: () -> Unit, onStar: (() -> Unit)?,
+    selected: Boolean = false, selecting: Boolean = false, onLong: (() -> Unit)? = null, showFilter: Boolean = false,
+) {
     val colors = BrainTheme.colors
     val unknown = stringResource(Res.string.unknown_sender)
     val noSubject = stringResource(Res.string.no_subject)
@@ -160,11 +222,12 @@ internal fun ConversationRow(item: ConversationItem, env: MailAppEnv, showAccoun
     val weight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal
     val time = whenText(item.date, env.nowMs(), env.utcOffsetMinutes())
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Space.margin, vertical = Space.sm),
+        Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).padding(horizontal = Space.margin, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (item.isUnread) colors.t1 else colors.s3), contentAlignment = Alignment.Center) {
-            Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = if (item.isUnread) colors.bg else colors.t1)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected || item.isUnread) colors.t1 else colors.s3), contentAlignment = Alignment.Center) {
+            if (selected) Icon(Icons.Rounded.Check, stringResource(Res.string.select_all), tint = colors.bg)
+            else Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = if (item.isUnread) colors.bg else colors.t1)
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,9 +237,10 @@ internal fun ConversationRow(item: ConversationItem, env: MailAppEnv, showAccoun
             }
             Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (showFilter) FilterChips(FilterLabels.of(item))
             if (showAccount) Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1)
         }
-        if (onStar != null && writable) IconButton(onClick = onStar, modifier = Modifier.size(40.dp)) {
+        if (onStar != null && writable && !selecting) IconButton(onClick = onStar, modifier = Modifier.size(40.dp)) {
             Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t3)
         } else if (item.starred) Icon(Icons.Rounded.Star, null, tint = colors.amber, modifier = Modifier.size(20.dp))
     }

@@ -28,19 +28,60 @@ data class InboxState(
     val snoozed: Int = 0,
     val cacheSize: CacheSize = CacheSize.DEFAULT,
     val stats: CacheStats = CacheStats(0, 0),
+    /** What the drawer has selected (the filter above is derived from it). */
+    val selection: MailSelection = MailSelection.AllAccounts,
+    /** The folders of each mailbox the drawer opened, with their counts. */
+    val folders: Map<String, List<FolderInfo>> = emptyMap(),
+    val features: MailFeatures = MailFeatures(),
+    /** Multi-select: the [ConversationItem.key]s ticked in the list (empty = not selecting). */
+    val selected: Set<String> = emptySet(),
+    val swipeRight: SwipeAction = SwipeAction.ARCHIVE,
+    val swipeLeft: SwipeAction = SwipeAction.SNOOZE,
+    /** The tone the writing assistant starts from. */
+    val tone: AssistTone = AssistTone.NEUTRAL,
 ) {
+    val persons: List<MailboxInfo> get() = accounts.filter { !it.isAgent }
+    val agents: List<MailboxInfo> get() = accounts.filter { it.isAgent }
+    val selecting: Boolean get() = selected.isNotEmpty()
     /** Whether the person can archive / star / read in [mailbox] (the server released writes and the mailbox switched them on). */
     fun canWrite(mailbox: String): Boolean = accounts.firstOrNull { it.id == mailbox }?.canWrite ?: false
 }
 
 data class ThreadState(val item: ConversationItem, val messages: List<ThreadMessage> = emptyList(), val loading: Boolean = true, val offline: Boolean = false, val error: MailError? = null)
 
-data class SearchState(val query: String = "", val items: List<ConversationItem> = emptyList(), val loading: Boolean = false, val offline: Boolean = false, val nextCursor: String? = null, val error: MailError? = null, val skipped: List<SkippedMailbox> = emptyList())
+data class SearchState(val query: String = "", val items: List<ConversationItem> = emptyList(), val loading: Boolean = false, val offline: Boolean = false, val nextCursor: String? = null, val error: MailError? = null, val skipped: List<SkippedMailbox> = emptyList(), val everywhere: Boolean = false)
+
+/** What a swipe on a row does (settable per direction in Settings). */
+enum class SwipeAction { NONE, ARCHIVE, TRASH, READ, STAR, SNOOZE }
+
+/** What the drawer can select. Smart views are across all the person's accounts. */
+sealed interface MailSelection {
+    data object AllAccounts : MailSelection
+    enum class Smart { STARRED, TO_READ, TO_REPLY }
+    data class SmartView(val view: Smart) : MailSelection
+    /** [folder] is the server's folder id; `INBOX` is the Inbox. */
+    data class Folder(val mailbox: String, val folder: String = ConversationItem.INBOX) : MailSelection
+
+    companion object {
+        /** The list filter a selection stands for. */
+        fun filterOf(s: MailSelection): InboxFilter = when (s) {
+            AllAccounts -> InboxFilter()
+            is SmartView -> when (s.view) {
+                Smart.STARRED -> InboxFilter(starredOnly = true)
+                Smart.TO_READ -> InboxFilter(unreadOnly = true)
+                Smart.TO_REPLY -> InboxFilter(view = "needs_reply")
+            }
+            is Folder -> InboxFilter(accounts = listOf(s.mailbox), container = s.folder.takeIf { it != ConversationItem.INBOX })
+        }
+    }
+}
 
 /** A line the screen shows once (a snackbar): an action to undo, or a message. */
 sealed interface MailNotice {
     data class Done(val item: ConversationItem, val op: MailOp) : MailNotice
     data class Snoozed(val item: ConversationItem, val untilMs: Long) : MailNotice
+    /** [count] conversations changed at once; Undo applies the opposite to all of them. */
+    data class Bulk(val items: List<ConversationItem>, val op: MailOp, val count: Int) : MailNotice
     data object NoWrite : MailNotice
     data class Refused(val count: Int) : MailNotice
 }
@@ -50,6 +91,9 @@ enum class SnoozePreset(val ms: Long) { HOURS_3(3 * 3_600_000L), TOMORROW(24 * 3
 
 /** The state holder of the Mail screens: the inbox, the open conversation, the search, and the outbox, over one [MailRepository]. */
 class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val nowMs: () -> Long) {
+    /** For the screens that read or write outside the lists (HTML, attachments, compose, AI assist). */
+    val backend: MailBackend get() = repo.backend
+
     private val gate = Mutex()
     private val _inbox = MutableStateFlow(InboxState(cacheSize = repo.cacheSize()))
     val inbox: StateFlow<InboxState> = _inbox.asStateFlow()
@@ -61,7 +105,30 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     val notice: StateFlow<MailNotice?> = _notice.asStateFlow()
 
     /** Shows the offline copy at once, then asks the server. */
-    fun start() { scope.launch { gate.withLock { showLocal(); _inbox.update { it.copy(loading = false) } } }; refresh(force = false) }
+    fun start() {
+        _inbox.update { it.copy(swipeRight = swipeOf("swipe_right", SwipeAction.ARCHIVE), swipeLeft = swipeOf("swipe_left", SwipeAction.SNOOZE), tone = AssistTone.entries.firstOrNull { t -> t.wire == repo.cache.setting("assist_tone") } ?: AssistTone.NEUTRAL) }
+        startLists()
+    }
+
+    private fun swipeOf(key: String, default: SwipeAction) = SwipeAction.entries.firstOrNull { it.name == repo.cache.setting(key) } ?: default
+    fun setSwipe(right: Boolean, a: SwipeAction) {
+        repo.cache.putSetting(if (right) "swipe_right" else "swipe_left", a.name)
+        _inbox.update { if (right) it.copy(swipeRight = a) else it.copy(swipeLeft = a) }
+    }
+    fun setTone(t: AssistTone) { repo.cache.putSetting("assist_tone", t.wire); _inbox.update { it.copy(tone = t) } }
+
+    /** The action of a swipe on [item]; snooze and the no-op are the screen's business. */
+    fun swipe(item: ConversationItem, a: SwipeAction) {
+        when (a) {
+            SwipeAction.ARCHIVE -> act(item, MailOp.ARCHIVE)
+            SwipeAction.TRASH -> act(item, MailOp.TRASH)
+            SwipeAction.READ -> act(item, if (item.isUnread) MailOp.READ else MailOp.UNREAD)
+            SwipeAction.STAR -> act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR)
+            SwipeAction.SNOOZE, SwipeAction.NONE -> Unit
+        }
+    }
+
+    private fun startLists() { scope.launch { gate.withLock { showLocal(); _inbox.update { it.copy(loading = false) } } }; refresh(force = false); loadFeatures() }
 
     /** Sends the outbox and reads the first page again. [force]: also try changes that are waiting out a back-off (a manual refresh, the network came back). */
     fun refresh(force: Boolean = true) {
@@ -92,9 +159,55 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     }
 
     fun setFilter(f: InboxFilter) {
-        _inbox.update { it.copy(filter = f, loading = true) }
+        _inbox.update { it.copy(filter = f, loading = true, selected = emptySet()) }
         scope.launch { gate.withLock { showLocal() } }
         refresh()
+    }
+
+    /** The drawer picked something: the list follows, and a mailbox's folders are read for the drawer. */
+    fun select(sel: MailSelection) {
+        _inbox.update { it.copy(selection = sel) }
+        setFilter(MailSelection.filterOf(sel))
+        if (sel is MailSelection.Folder) loadFolders(sel.mailbox)
+    }
+
+    /** Reads the folder list (and counts) of [mailbox] for the drawer; keeps the last one when the server cannot be reached. */
+    fun loadFolders(mailbox: String) {
+        scope.launch {
+            val r = repo.folders(mailbox)
+            if (r.folders.isNotEmpty()) _inbox.update { it.copy(folders = it.folders + (mailbox to r.folders)) }
+        }
+    }
+
+    private fun loadFeatures() { scope.launch { val f = repo.features(); _inbox.update { it.copy(features = f) } } }
+
+    // ── multi-select ────────────────────────────────────────────────────────────
+
+    fun toggleSelected(item: ConversationItem) = _inbox.update { s ->
+        s.copy(selected = if (item.key in s.selected) s.selected - item.key else s.selected + item.key)
+    }
+    fun clearSelected() = _inbox.update { it.copy(selected = emptySet()) }
+    fun selectAllShown() = _inbox.update { s -> s.copy(selected = s.items.filter { s.canWrite(it.mailbox.id) }.map { it.key }.toSet()) }
+
+    /** One operation on every ticked conversation (they go through the same outbox as a single change); one notice for the lot. */
+    fun bulk(op: MailOp) {
+        val s = _inbox.value
+        val picked = s.items.filter { it.key in s.selected }
+        if (picked.isEmpty()) return
+        scope.launch {
+            var done = 0; var denied = 0
+            gate.withLock {
+                for (it in picked) when (repo.act(it, op)) {
+                    ActResult.NOT_ALLOWED -> denied++
+                    ActResult.NOTHING_TO_DO -> Unit
+                    else -> done++
+                }
+                _inbox.update { st -> st.copy(selected = emptySet()) }
+                _notice.value = if (done > 0) MailNotice.Bulk(picked, op, done) else if (denied > 0) MailNotice.NoWrite else null
+                refreshListLocal()
+            }
+            refresh()
+        }
     }
 
     private fun showLocal() {
@@ -160,6 +273,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         when (n) {
             is MailNotice.Done -> { _notice.value = null; act(n.item, n.op.inverse) }
             is MailNotice.Snoozed -> { _notice.value = null; unsnooze(n.item) }
+            is MailNotice.Bulk -> { _notice.value = null; n.items.forEach { act(it, n.op.inverse) } }
             else -> _notice.value = null
         }
     }
@@ -186,13 +300,15 @@ class MailController(private val repo: MailRepository, private val scope: Corout
 
     // ── search ──────────────────────────────────────────────────────────────────
 
-    fun runSearch(q: String) {
+    /** [everywhere] false = only where the drawer is (the account, and its folder when one is open); true = all the person's accounts. */
+    fun runSearch(q: String, everywhere: Boolean = false) {
         if (q.isBlank()) { _search.value = SearchState(); return }
-        _search.value = SearchState(query = q, loading = true)
+        _search.value = SearchState(query = q, loading = true, everywhere = everywhere)
         scope.launch {
             gate.withLock {
-                val r = repo.search(q, _inbox.value.filter.accounts)
-                if (_search.value.query == q) _search.value = SearchState(q, r.items, loading = false, offline = r.fromCache, nextCursor = r.nextCursor, error = r.error, skipped = r.skipped)
+                val f = _inbox.value.filter
+                val r = repo.search(q, if (everywhere) emptyList() else f.accounts, container = if (everywhere) null else f.container)
+                if (_search.value.query == q) _search.value = SearchState(q, r.items, loading = false, offline = r.fromCache, nextCursor = r.nextCursor, error = r.error, skipped = r.skipped, everywhere = everywhere)
             }
         }
     }
@@ -201,7 +317,8 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         val s = _search.value; val cursor = s.nextCursor ?: return
         scope.launch {
             gate.withLock {
-                val r = repo.search(s.query, _inbox.value.filter.accounts, cursor)
+                val f = _inbox.value.filter
+                val r = repo.search(s.query, if (s.everywhere) emptyList() else f.accounts, cursor, container = if (s.everywhere) null else f.container)
                 _search.update { cur -> if (cur.query != s.query) cur else cur.copy(items = (cur.items + r.items).distinctBy { it.key }, nextCursor = r.nextCursor, error = r.error) }
             }
         }
