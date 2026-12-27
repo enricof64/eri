@@ -11367,5 +11367,21 @@
   "mail.app.send.err.alias_bad": "Uno degli altri indirizzi non è valido.",
   "mail.app.send.err.signature_long": "La firma è troppo lunga (al massimo 1500 caratteri).",
   "mail.app.send.err.undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
-  "mail.app.send.err.file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."
+  "mail.app.send.err.file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare.",
+  "mail.app.write.title.new": "Nuovo messaggio",
+  "mail.app.write.title.reply": "Rispondi",
+  "mail.app.write.title.reply_all": "Rispondi a tutti",
+  "mail.app.write.title.forward": "Inoltra",
+  "mail.app.write.loading": "Preparo il messaggio...",
+  "mail.app.write.pick": "Da quale casella vuoi scrivere?",
+  "mail.app.write.busy": "Questo messaggio sta per partire. Annullalo prima se vuoi fermarlo.",
+  "mail.app.write.err.generic": "Non è stato possibile preparare il messaggio: riprova.",
+  "mail.app.write.err.reply_not_enabled": "L'invio non è acceso per questa casella. Accendilo in Impostazioni > Firme e invio.",
+  "mail.app.write.err.unsupported": "Da questa casella non si può inviare da qui.",
+  "mail.app.write.err.file_readonly": "Una casella importata da file non ha un indirizzo da cui scrivere.",
+  "mail.app.write.err.write_off": "La scrittura è spenta su questo server.",
+  "mail.app.write.err.write_disabled": "La scrittura non è consentita per questa casella.",
+  "mail.app.write.err.not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
+  "mail.app.write.err.bad_ids": "Scegli prima il messaggio a cui rispondere.",
+  "mail.app.write.err.rate": "Troppe richieste: aspetta un momento e riprova."
 }
