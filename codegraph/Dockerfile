@@ -1,6 +1,6 @@
 # Base image pinned to version AND digest (docs/dev/pinning.md): a rebuild
 # reproduces the tested image. Bumping it is a deliberate PR.
-FROM node:20.20.2-bookworm-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0
+FROM node:22.23.3-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392
 # Exact version (it was unpinned: same failure class as the 2026-10-14
 # agentmemory outage). The package is self-contained: its only dependencies
 # are its own per-platform binaries, pinned to the same version upstream.
