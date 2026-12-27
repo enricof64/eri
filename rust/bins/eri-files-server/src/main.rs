@@ -88,6 +88,12 @@ fn main() -> ExitCode {
 
 fn open(cfg: &Config) -> Result<Arc<Store>, String> {
     let s = Store::open(cfg.volumes.clone(), cfg.store.clone()).map_err(|e| e.to_string())?;
+    // a device without an expiry (an older build wrote it) gets one: nothing stays a permanent credential
+    if let Ok(n) = s.repair_device_expiry()
+        && n > 0
+    {
+        eprintln!("eri-files: {n} device(s) without an expiry were given one");
+    }
     Ok(Arc::new(s))
 }
 

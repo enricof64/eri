@@ -34,7 +34,8 @@ pub struct Principal {
     pub admin: bool,
     /// A delegated session (SPEC §999.7): the person's access narrowed to some spaces and operations, stamped `filing:<person>`.
     pub filer: Option<Filer>,
-    /// A short-lived session without the `devices` step-up claim: it may not mint a long-lived device credential (`devices_new`).
+    /// May NOT mint a long-lived device credential (`devices_new`): a short-lived session without the `devices` step-up claim, a device
+    /// token, a long-lived ERI token. Only a person (an interactive login) or a step-up session may.
     pub devices_blocked: bool,
 }
 
@@ -438,7 +439,7 @@ impl Auth {
             .read(|c| {
                 use rusqlite::OptionalExtension;
                 Ok(c.query_row(
-                    "SELECT name,scope,readonly FROM device WHERE token_hash=?1 AND revoked=0 AND (expires IS NULL OR expires>?2)",
+                    "SELECT name,scope,readonly FROM device WHERE token_hash=?1 AND revoked=0 AND expires>?2",
                     rusqlite::params![h.as_bytes().as_slice(), eri_files_core::time::now_secs()],
                     |r| {
                         Ok((
@@ -468,7 +469,8 @@ impl Auth {
                     writable: if readonly { Vec::new() } else { scopes },
                     admin,
                     filer: None,
-                    devices_blocked: false,
+                    // a device credential never mints another one: that needs a person (an interactive login or a step-up session)
+                    devices_blocked: true,
                 }
             })
     }
@@ -631,7 +633,8 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
         writable,
         admin,
         filer: None,
-        devices_blocked: false,
+        // a long-lived ERI token never mints a device credential either (a stolen token must not outlive its revocation)
+        devices_blocked: true,
     })
 }
 
@@ -851,6 +854,32 @@ mod tests {
             a.resolve(Cred::Token(t2), false) == Outcome::Denied,
             "expired"
         );
+    }
+
+    #[test]
+    fn a_device_and_an_eri_token_cannot_mint_devices_and_a_row_without_expiry_is_refused() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-mint-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let t = new_token().unwrap();
+        let id = s.add_device("phone", "alice", &t).unwrap();
+        let a = Auth::new(s.clone(), None, "x-eri-user".into(), vec![]);
+        match a.resolve(Cred::Token(t.clone()), false) {
+            Outcome::Granted(p) => assert!(p.devices_blocked, "a device must not mint a device"),
+            o => panic!("{o:?}"),
+        }
+        let v = verdict_to_principal(&json!({"valid":true,"name":"t","allowed_scopes":["alice"],"writable_scopes":["alice"]})).unwrap();
+        assert!(v.devices_blocked, "an ERI token must not mint a device");
+        // an old row with no expiry is not a permanent credential: it is refused until the repair gives it one
+        s.clear_device_expiry_for_test(id).unwrap();
+        assert!(a.resolve(Cred::Token(t.clone()), false) == Outcome::Denied);
+        assert_eq!(s.repair_device_expiry().unwrap(), 1);
+        assert!(matches!(
+            a.resolve(Cred::Token(t), false),
+            Outcome::Granted(_)
+        ));
+        assert_eq!(s.repair_device_expiry().unwrap(), 0, "idempotent");
     }
 
     #[test]
