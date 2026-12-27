@@ -17,7 +17,7 @@ from typing import Any, Dict, Tuple
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from .. import approvals
+from .. import approvals, spaces
 from . import view as finance_view, writes as finance_writes
 from ..auth import Principal
 from .guard import require_finance_principal
@@ -39,7 +39,7 @@ class SourceIn(BaseModel):
 @router.get("")
 async def source_state(p: Principal = Depends(require_finance_principal)):
     """Which source answers the caller, and whether each switch is possible (counts and reasons only)."""
-    if not finance_writes.enabled():
+    if not finance_writes.enabled_for(str(spaces.person(p) or p.user_id)):
         raise ApiError(404, "finance.writes_disabled", "finance writes from the apps are not enabled on this server")
     return await finance_view._call(p, "native/source", {})
 

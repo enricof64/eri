@@ -8,7 +8,7 @@ import re
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
@@ -696,3 +696,24 @@ async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depen
             raise HTTPException(502, f"Monica update contact: HTTP {r.status_code} {r.text[:300]}")
         crm_invalidate(req.user_id)
         return r.json().get("data", {})
+
+
+class CrmImport(BaseModel):
+    user_id: str = ""
+    vcf: str = Field(..., min_length=1, max_length=16_000_000)    # the text of a vCard file (one or many cards)
+    apply: bool = False                                           # false: the preview only, nothing is written
+
+
+@router.post("/v1/crm/import")
+async def crm_import(req: CrmImport, act = Depends(any_actor)):
+    """The contacts of a vCard file, with a PREVIEW first: without `apply` nothing is written and the answer counts what would
+    happen (new, duplicates by phone or email and of whom, repeats in the file, invalid, groups). With `apply: true` only the new
+    cards are added (no image comes in). Native contacts backend only."""
+    req.user_id = _guard_scope(act, req.user_id)
+    if not _via_pim():
+        raise HTTPException(503, "importing contacts needs the native contacts backend (CRM_BACKEND=pim)",
+                            headers={"X-Error-Code": "contacts.pim_required"})
+    out = await _pim.call(act, "POST", "/v1/crm/contacts-import", body=req.model_dump())
+    if isinstance(out, dict) and out.get("created"):
+        crm_invalidate(req.user_id)
+    return out

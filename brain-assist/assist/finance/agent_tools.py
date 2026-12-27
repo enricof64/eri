@@ -436,7 +436,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     owner = str(row.get("owner") or "")
     if not owner or str(pl.get("owner")) != owner:
         return False, f"Not done: {label}", "the request does not belong to its requester"
-    if not finance_writes.enabled():
+    if not finance_writes.enabled_for(owner):
         return False, f"Not done: {label}", "finance writes are not enabled on this server"
     try:
         return await _MINE[op](owner, pl, label)

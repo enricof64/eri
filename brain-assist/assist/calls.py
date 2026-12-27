@@ -267,9 +267,11 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA secure_delete=ON")           # a purged note or a deleted call must not stay readable in a free page
     _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     if (path, _cfg()["raw_store"]) not in _MIGRATED:
         _move_old_transcripts(c)
+        _backfill_owners(c)
         _MIGRATED.add((path, _cfg()["raw_store"]))
     return c
 
@@ -277,14 +279,21 @@ def _db() -> sqlite3.Connection:
 # ── raw transcripts: a SEPARATE sqlite file under /data/raw (SPEC §822.3) ───────
 
 _RAW_SCHEMA = "CREATE TABLE IF NOT EXISTS call_transcripts (call_id TEXT PRIMARY KEY, transcript TEXT NOT NULL, stored REAL NOT NULL)"
-_RAW_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_RAW_SCHEMA)]
+_RAW_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=_RAW_SCHEMA),
+    # the owner link: a transcript row can be found by person without a join across the two files
+    _sqlite_migrate.Migration(2, "owner_link", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "call_transcripts", "user_id", "TEXT"),
+        c.execute("CREATE INDEX IF NOT EXISTS call_transcripts_user ON call_transcripts(user_id)")]),
+]
 
 
 def _raw() -> sqlite3.Connection:
     path = _cfg()["raw_store"]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
-    _sqlite_migrate.migrate(c, _RAW_MIGRATIONS, expect={"call_transcripts": ("call_id", "transcript", "stored")})
+    c.execute("PRAGMA secure_delete=ON")           # a purged transcript must not stay readable in a free page
+    _sqlite_migrate.migrate(c, _RAW_MIGRATIONS, expect={"call_transcripts": ("call_id", "transcript", "stored", "user_id")})
     return c
 
 
@@ -296,13 +305,58 @@ def _move_old_transcripts(c: sqlite3.Connection) -> None:
     if "transcript" in cols:
         rows = c.execute("SELECT id, transcript FROM calls WHERE transcript IS NOT NULL AND transcript <> ''").fetchall()
         with _raw() as rc:
-            rc.executemany("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored) VALUES (?,?,?)",
-                           [(r[0], r[1], time.time()) for r in rows])
+            owners = dict(c.execute("SELECT id, user_id FROM calls").fetchall())
+            rc.executemany("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored, user_id) VALUES (?,?,?,?)",
+                           [(r[0], r[1], time.time(), owners.get(r[0])) for r in rows])
         with c:
             for r in rows:
                 c.execute("UPDATE calls SET transcript_chars=?, transcript=NULL WHERE id=?", (len(r[1]), r[0]))
         if rows:
             c.execute("VACUUM")
+
+
+def _backfill_owners(c: sqlite3.Connection) -> int:
+    """Fill the owner link of transcript rows written before it existed, from the `calls` row of the same id.
+    A row whose call is gone stays unowned: `sweep_orphan_transcripts` removes it. Idempotent, content-free."""
+    with _raw() as rc:
+        ids = [r[0] for r in rc.execute("SELECT call_id FROM call_transcripts WHERE user_id IS NULL").fetchall()]
+        if not ids:
+            return 0
+        n = 0
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            owners = c.execute(f"SELECT id, user_id FROM calls WHERE id IN ({','.join('?' * len(part))})", part).fetchall()
+            rc.executemany("UPDATE call_transcripts SET user_id=? WHERE call_id=?", [(u, i_) for i_, u in owners])
+            n += len(owners)
+    return n
+
+
+def backfill_transcript_owners() -> int:
+    """Public hook for the erasure: make every raw transcript carry its owner before the sweep reads the column."""
+    c = _db()
+    try:
+        return _backfill_owners(c)
+    finally:
+        c.close()
+
+
+def sweep_orphan_transcripts() -> int:
+    """Delete transcripts whose call no longer exists (an erasure or a delete that missed the raw file).
+    Content-free: returns the count."""
+    c = _db()
+    try:
+        have = {r[0] for r in c.execute("SELECT id FROM calls").fetchall()}
+    finally:
+        c.close()
+    rc = _raw()
+    try:
+        with rc:
+            gone = [r[0] for r in rc.execute("SELECT call_id FROM call_transcripts").fetchall() if r[0] not in have]
+            for cid in gone:
+                rc.execute("DELETE FROM call_transcripts WHERE call_id=?", (cid,))
+    finally:
+        rc.close()
+    return len(gone)
 
 
 def get_transcript(cid: str) -> str:
@@ -315,11 +369,12 @@ def get_transcript(cid: str) -> str:
 
 
 def set_transcript(cid: str, text: str) -> None:
+    owner = (_exec("SELECT user_id FROM calls WHERE id=?", (cid,)) or [{}])[0].get("user_id")
     rc = _raw()
     try:
         with rc:
-            rc.execute("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored) VALUES (?,?,?)",
-                       (cid, text, time.time()))
+            rc.execute("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored, user_id) VALUES (?,?,?,?)",
+                       (cid, text, time.time(), owner))
     finally:
         rc.close()
     _exec("UPDATE calls SET transcript_chars=? WHERE id=?", (len(text), cid))

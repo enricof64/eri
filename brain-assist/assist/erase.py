@@ -13,6 +13,9 @@ cannot read.
 Beyond the rows: the files they point to (chat attachments, call audio) go first, and `secure_delete` makes SQLite
 overwrite the freed pages instead of leaving the text in the file.
 
+Call transcripts live in a raw file of their own and carry the owner id (filled from the call row first: the only
+write a dry run makes, and it adds no content).
+
 Dry run (`dry_run: true`, the default) opens the databases read-only and only counts. The answer carries table
 names and counts, never a value.
 """
@@ -201,10 +204,25 @@ def _rebuild_fts(c: sqlite3.Connection) -> None:
                 continue
 
 
+def _link_call_transcripts() -> None:
+    """The raw transcripts sit in a file of their own and name their call, not their owner: make sure each carries
+    the owner (filled from the `calls` row) before the sweep reads `user_id`. Only touches an existing call store.
+    A failure is raised: an erasure that cannot reach the transcripts must not report success."""
+    from . import calls
+    cfg = calls._cfg()
+    if not (os.path.isfile(cfg["store"]) or os.path.isfile(cfg["raw_store"])):
+        return
+    try:
+        calls.backfill_transcript_owners()
+    except (sqlite3.DatabaseError, OSError) as e:
+        raise RuntimeError(f"calls transcripts: {type(e).__name__}") from e
+
+
 def erase(scopes: List[str], dry_run: bool = True) -> Dict[str, Any]:
     scopes = sorted({s.strip().lower() for s in scopes if ID_RE.match((s or "").strip().lower())})
     if not scopes:
         return {"removed": 0, "dry_run": dry_run, "stores": {}, "files": 0}
+    _link_call_transcripts()
     stores: Dict[str, Dict[str, int]] = {}
     total = files = 0
     for path in _databases():
@@ -304,6 +322,7 @@ def export(scopes: List[str], include_voice: bool = False) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     if not scopes:
         return out
+    _link_call_transcripts()
     for path in _databases():
         try:
             c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
