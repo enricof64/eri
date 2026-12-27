@@ -968,7 +968,8 @@ async fn a_proposed_couple_is_not_a_premise_and_a_dismissal_is_a_delete() {
 }
 
 async fn put(w: &W, who: &[(&str, &str)], path: &str) -> (u16, Value) {
-    json_http(w.api.addr, "PUT", path, who, None).await
+    // POST: the Brain's pass-through forwards GET, POST, PATCH and DELETE only
+    json_http(w.api.addr, "POST", path, who, None).await
 }
 
 #[tokio::test(flavor = "multi_thread")]

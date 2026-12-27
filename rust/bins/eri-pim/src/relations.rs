@@ -42,7 +42,7 @@ pub fn routes() -> Router<App> {
         .route("/v1/pim/aliases/{id}", delete(remove_alias))
         .route(
             "/v1/pim/people/{id}/self",
-            axum::routing::put(set_self).delete(clear_self),
+            post(set_self).delete(clear_self),
         )
 }
 
@@ -710,7 +710,7 @@ fn own_scope(c: &Ctx) -> R<()> {
     }
 }
 
-/// `PUT /v1/pim/people/{id}/self`: mark this contact as the person "I" am (the one `my father` is resolved from). A person's act:
+/// `POST /v1/pim/people/{id}/self`: mark this contact as the person "I" am (the one `my father` is resolved from). A person's act:
 /// an agent or a service gets `403 pim.person_required`. Whoever was marked before is unmarked; the answer names them.
 async fn set_self(
     State(app): State<App>,
