@@ -216,6 +216,7 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_DATABASE_URL_FILE` | `/run/secrets/pim/database-url` (compose) | File holding the Postgres URL of the role `eri_pim`. The plain `ERI_PIM_DATABASE_URL` also works outside compose. |
 | `ERI_PIM_API_LISTEN` / `ERI_PIM_DAV_LISTEN` | `127.0.0.1:8800` / `127.0.0.1:8801` | The internal API and the CardDAV/CalDAV listener (the compose block sets `0.0.0.0`, no published port). |
 | `ERI_PIM_ENABLED` | `0` | Off: only `/health` and `404 pim.disabled`. On: needs `ERI_PIM_ACTOR_SECRET_FILE` and `brain_settings['pim.enabled']`. |
+| `ERI_PIM_ADMIN_SECRET` / `ERI_PIM_ADMIN_SECRET_FILE` | none | eri-brain-api (and `eri-pim`): the separate secret that signs the administrative calls (erase, forget, export). Never given to the assistant's task client. Unset: the ordinary secret signs them, with a one-time warning. |
 | `ERI_PIM_SPECIAL_DATES` | `0` | The derived birthdays and special-dates calendar. |
 | `ERI_PIM_DUE_CALENDAR` / `ERI_PIM_DUE_CALENDAR_NAME` | `0` / `Task deadlines` | The derived, read-only deadlines calendar (open tasks with a due date, per person), for a phone's calendar app; the name is what the person sees ([eri-pim-due-calendar.md](../../dev/eri-pim-due-calendar.md)). |
 | `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
