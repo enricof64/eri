@@ -550,9 +550,13 @@ async fn rsvp(State(app): State<App>, h: Extension<Verified>, b: Bytes) -> Respo
         for l in c.props.iter_mut().filter(|l| {
             l.name == "ATTENDEE" && intent::addr_of(l).as_deref() == Some(own_addr.as_str())
         }) {
-            if l.param("PARTSTAT").map(|v| v.to_ascii_uppercase()).as_deref() != Some(partstat.as_str())
+            if l.param("PARTSTAT")
+                .map(|v| v.to_ascii_uppercase())
+                .as_deref()
+                != Some(partstat.as_str())
             {
-                l.params.retain(|(k, _)| !k.eq_ignore_ascii_case("PARTSTAT"));
+                l.params
+                    .retain(|(k, _)| !k.eq_ignore_ascii_case("PARTSTAT"));
                 l.params.push(("PARTSTAT".into(), vec![partstat.clone()]));
                 changed = true;
             }
@@ -581,8 +585,10 @@ async fn rsvp(State(app): State<App>, h: Extension<Verified>, b: Bytes) -> Respo
         }
     }
     match s.rsvp(&w, cal, &stored, &own_addr, &partstat).await {
-        Ok(a) => ok(json!({"uid": uid, "partstat": partstat, "answer": a.as_str(),
-            "reason": match &a { super::Answer::Suppressed(r) => r.as_str(), _ => "" }})),
+        Ok(a) => ok(
+            json!({"uid": uid, "partstat": partstat, "answer": a.as_str(),
+            "reason": match &a { super::Answer::Suppressed(r) => r.as_str(), _ => "" }}),
+        ),
         Err(_) => detail(500, "pim.scheduling"),
     }
 }

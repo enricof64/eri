@@ -40,7 +40,10 @@ fn etag_of(raw: &[u8]) -> String {
     let h = Sha256::digest(raw);
     format!(
         "\"{}\"",
-        h.iter().take(12).map(|b| format!("{b:02x}")).collect::<String>()
+        h.iter()
+            .take(12)
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
     )
 }
 
@@ -66,13 +69,25 @@ enum Res<'a> {
 
 fn prop(res: &Res<'_>, ns: &str, local: &str, me: &str) -> Option<String> {
     match (ns, local, res) {
-        (DAV, "resourcetype", Res::Box(true)) => Some("<D:resourcetype><D:collection/><CAL:schedule-inbox/></D:resourcetype>".into()),
-        (DAV, "resourcetype", Res::Box(false)) => Some("<D:resourcetype><D:collection/><CAL:schedule-outbox/></D:resourcetype>".into()),
+        (DAV, "resourcetype", Res::Box(true)) => {
+            Some("<D:resourcetype><D:collection/><CAL:schedule-inbox/></D:resourcetype>".into())
+        }
+        (DAV, "resourcetype", Res::Box(false)) => {
+            Some("<D:resourcetype><D:collection/><CAL:schedule-outbox/></D:resourcetype>".into())
+        }
         (DAV, "resourcetype", Res::Item(_)) => Some("<D:resourcetype/>".into()),
         (DAV, "displayname", Res::Box(true)) => Some("<D:displayname>Inbox</D:displayname>".into()),
-        (DAV, "displayname", Res::Box(false)) => Some("<D:displayname>Outbox</D:displayname>".into()),
-        (DAV, "displayname", Res::Item(r)) => Some(format!("<D:displayname>{}</D:displayname>", esc_text(&r.uid))),
-        (DAV, "getetag", Res::Item(r)) => Some(format!("<D:getetag>{}</D:getetag>", esc_text(&etag_of(&r.raw)))),
+        (DAV, "displayname", Res::Box(false)) => {
+            Some("<D:displayname>Outbox</D:displayname>".into())
+        }
+        (DAV, "displayname", Res::Item(r)) => Some(format!(
+            "<D:displayname>{}</D:displayname>",
+            esc_text(&r.uid)
+        )),
+        (DAV, "getetag", Res::Item(r)) => Some(format!(
+            "<D:getetag>{}</D:getetag>",
+            esc_text(&etag_of(&r.raw))
+        )),
         (DAV, "getcontenttype", Res::Item(r)) => Some(format!(
             "<D:getcontenttype>text/calendar; charset=utf-8; method={}</D:getcontenttype>",
             esc_text(&r.method)
@@ -97,7 +112,10 @@ const ALLPROP: [(&str, &str); 4] = [
 fn response_for(href: String, res: &Res<'_>, rq: &Req, me: &str) -> xml::Response {
     let all = rq.propname || rq.allprop || rq.props.is_empty();
     let asked: Vec<(String, String)> = if all {
-        ALLPROP.iter().map(|(n, l)| (n.to_string(), l.to_string())).collect()
+        ALLPROP
+            .iter()
+            .map(|(n, l)| (n.to_string(), l.to_string()))
+            .collect()
     } else {
         rq.props.clone()
     };
@@ -117,7 +135,12 @@ fn response_for(href: String, res: &Res<'_>, rq: &Req, me: &str) -> xml::Respons
     if !missing.is_empty() {
         groups.push((404, missing));
     }
-    xml::Response { href, groups, status: None, error: None }
+    xml::Response {
+        href,
+        groups,
+        status: None,
+        error: None,
+    }
 }
 
 /// The two collections as entries of the calendar home (a `Depth: 1` listing), when they are served.
@@ -136,8 +159,14 @@ pub fn extend_principal(r: &mut xml::Response, rq: &Req, person: &str, addresses
             continue;
         }
         let x = match local.as_str() {
-            "schedule-inbox-URL" => format!("<CAL:schedule-inbox-URL><D:href>{}</D:href></CAL:schedule-inbox-URL>", esc(&inbox_href(person))),
-            "schedule-outbox-URL" => format!("<CAL:schedule-outbox-URL><D:href>{}</D:href></CAL:schedule-outbox-URL>", esc(&outbox_href(person))),
+            "schedule-inbox-URL" => format!(
+                "<CAL:schedule-inbox-URL><D:href>{}</D:href></CAL:schedule-inbox-URL>",
+                esc(&inbox_href(person))
+            ),
+            "schedule-outbox-URL" => format!(
+                "<CAL:schedule-outbox-URL><D:href>{}</D:href></CAL:schedule-outbox-URL>",
+                esc(&outbox_href(person))
+            ),
             "calendar-user-address-set" => {
                 let mut hs = format!("<D:href>{}</D:href>", esc(&principal_href(person)));
                 for a in addresses {
@@ -187,7 +216,11 @@ pub(crate) async fn propfind(
     let mut out = Vec::new();
     match item {
         None => {
-            let href = if inbox { inbox_href(me) } else { outbox_href(me) };
+            let href = if inbox {
+                inbox_href(me)
+            } else {
+                outbox_href(me)
+            };
             out.push(response_for(href, &Res::Box(inbox), &rq, me));
             if inbox && depth == "1" {
                 let Ok(rows) = d.store.inbox_list(me, 200).await else {
@@ -202,7 +235,9 @@ pub(crate) async fn propfind(
             if !inbox {
                 return not_found();
             }
-            let Some(id) = id_of(h) else { return not_found() };
+            let Some(id) = id_of(h) else {
+                return not_found();
+            };
             match d.store.inbox_get(me, id).await {
                 Ok(Some(r)) if r.status == "new" => {
                     out.push(response_for(item_href(me, r.id), &Res::Item(&r), &rq, me))
@@ -222,15 +257,28 @@ pub(crate) async fn get_item(d: &Dav, who: &Who, owner: &str, href: &str, head: 
     if owner != who.person {
         return forbidden();
     }
-    let Some(id) = id_of(href) else { return not_found() };
+    let Some(id) = id_of(href) else {
+        return not_found();
+    };
     match d.store.inbox_get(&who.person, id).await {
         Ok(Some(r)) if r.status == "new" => {
             let etag = etag_of(&r.raw);
-            let ct = format!("text/calendar; charset=utf-8; method={}", r.method.replace(['\r', '\n', ';', ' '], ""));
+            let ct = format!(
+                "text/calendar; charset=utf-8; method={}",
+                r.method.replace(['\r', '\n', ';', ' '], "")
+            );
             resp(
                 200,
-                &[("content-type", &ct), ("etag", &etag), ("x-content-type-options", "nosniff")],
-                if head { Body::empty() } else { Body::from(r.raw) },
+                &[
+                    ("content-type", &ct),
+                    ("etag", &etag),
+                    ("x-content-type-options", "nosniff"),
+                ],
+                if head {
+                    Body::empty()
+                } else {
+                    Body::from(r.raw)
+                },
             )
         }
         Ok(_) => not_found(),
@@ -239,14 +287,22 @@ pub(crate) async fn get_item(d: &Dav, who: &Who, owner: &str, href: &str, head: 
 }
 
 /// Deleting an inbox resource dismisses the item. It answers nothing to the organizer and sends nothing.
-pub(crate) async fn delete_item(d: &Dav, who: &Who, h: &HeaderMap, owner: &str, href: &str) -> Response {
+pub(crate) async fn delete_item(
+    d: &Dav,
+    who: &Who,
+    h: &HeaderMap,
+    owner: &str,
+    href: &str,
+) -> Response {
     if !visible(d).await {
         return not_found();
     }
     if owner != who.person {
         return forbidden();
     }
-    let Some(id) = id_of(href) else { return not_found() };
+    let Some(id) = id_of(href) else {
+        return not_found();
+    };
     let Ok(Some(r)) = d.store.inbox_get(&who.person, id).await else {
         return not_found();
     };
@@ -280,7 +336,10 @@ fn response_xml(recipient: &str, status: &str, data: Option<&str>) -> String {
         "<CAL:response><CAL:recipient><D:href>{}</D:href></CAL:recipient><CAL:request-status>{}</CAL:request-status>{}</CAL:response>",
         esc(recipient),
         esc_text(status),
-        data.map_or_else(String::new, |c| format!("<CAL:calendar-data>{}</CAL:calendar-data>", esc_text(c)))
+        data.map_or_else(String::new, |c| format!(
+            "<CAL:calendar-data>{}</CAL:calendar-data>",
+            esc_text(c)
+        ))
     )
 }
 
@@ -339,7 +398,11 @@ pub(crate) async fn post_outbox(d: &Dav, who: &Who, owner: &str, body: &[u8]) ->
         let target = d.sched.person_of(&addr);
         let Some(target) = target else {
             // an address this installation does not host: nothing is asked of anybody
-            responses.push_str(&response_xml(&format!("mailto:{addr}"), "5.3;No scheduling support for user", None));
+            responses.push_str(&response_xml(
+                &format!("mailto:{addr}"),
+                "5.3;No scheduling support for user",
+                None,
+            ));
             continue;
         };
         // which calendars of `target` may the caller read? their own, or those shared with them
@@ -348,7 +411,10 @@ pub(crate) async fn post_outbox(d: &Dav, who: &Who, owner: &str, body: &[u8]) ->
         };
         let mut parsed: Vec<ical::Calendar> = Vec::new();
         let mut seen = false;
-        for c in cals.iter().filter(|c| c.owner == target && c.components.iter().any(|k| k == "VEVENT")) {
+        for c in cals
+            .iter()
+            .filter(|c| c.owner == target && c.components.iter().any(|k| k == "VEVENT"))
+        {
             seen = true;
             let Ok(rows) = d
                 .store
@@ -360,7 +426,11 @@ pub(crate) async fn post_outbox(d: &Dav, who: &Who, owner: &str, body: &[u8]) ->
             parsed.extend(rows.iter().filter_map(|r| ical::parse(&r.raw).ok()));
         }
         if !seen {
-            responses.push_str(&response_xml(&format!("mailto:{addr}"), "3.8;No authority", None));
+            responses.push_str(&response_xml(
+                &format!("mailto:{addr}"),
+                "3.8;No authority",
+                None,
+            ));
             continue;
         }
         let refs: Vec<&ical::Calendar> = parsed.iter().collect();
@@ -376,11 +446,19 @@ pub(crate) async fn post_outbox(d: &Dav, who: &Who, owner: &str, body: &[u8]) ->
         if !spans.is_empty() {
             out.push_str(&format!(
                 "FREEBUSY;FBTYPE=BUSY:{}\r\n",
-                spans.iter().map(|(s, e)| format!("{}/{}", stamp(*s), stamp(*e))).collect::<Vec<_>>().join(",")
+                spans
+                    .iter()
+                    .map(|(s, e)| format!("{}/{}", stamp(*s), stamp(*e)))
+                    .collect::<Vec<_>>()
+                    .join(",")
             ));
         }
         out.push_str("END:VFREEBUSY\r\nEND:VCALENDAR\r\n");
-        responses.push_str(&response_xml(&format!("mailto:{addr}"), "2.0;Success", Some(&out)));
+        responses.push_str(&response_xml(
+            &format!("mailto:{addr}"),
+            "2.0;Success",
+            Some(&out),
+        ));
     }
     xml_resp(
         200,

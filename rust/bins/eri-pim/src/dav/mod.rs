@@ -475,13 +475,15 @@ async fn dispatch(
             "get",
             sched::get_item(d, who, &o, &item, m == Method::HEAD).await,
         ),
-        ("DELETE", Route::SchedItem(o, item)) => (
-            "delete",
-            sched::delete_item(d, who, h, &o, &item).await,
-        ),
+        ("DELETE", Route::SchedItem(o, item)) => {
+            ("delete", sched::delete_item(d, who, h, &o, &item).await)
+        }
         ("POST", Route::SchedBox(o, false)) => ("post", sched::post_outbox(d, who, &o, body).await),
         // the scheduling collections are made by the server: nothing creates, changes or fills them
-        ("MKCALENDAR" | "MKCOL" | "PROPPATCH" | "PUT" | "MOVE" | "COPY", Route::SchedBox(..) | Route::SchedItem(..)) => (
+        (
+            "MKCALENDAR" | "MKCOL" | "PROPPATCH" | "PUT" | "MOVE" | "COPY",
+            Route::SchedBox(..) | Route::SchedItem(..),
+        ) => (
             "refused",
             resp(403, &[("content-length", "0")], Body::empty()),
         ),
@@ -792,7 +794,13 @@ async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[u8]) -> Res
                 me,
             ));
         }
-        Route::WellKnown | Route::Other | Route::CalHome(_) | Route::Cal(..) | Route::Obj(..) => {
+        Route::WellKnown
+        | Route::Other
+        | Route::CalHome(_)
+        | Route::Cal(..)
+        | Route::Obj(..)
+        | Route::SchedBox(..)
+        | Route::SchedItem(..) => {
             return not_found();
         }
     }

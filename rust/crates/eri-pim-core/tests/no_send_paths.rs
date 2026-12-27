@@ -77,7 +77,10 @@ fn the_dav_scheduling_module_is_a_reader() {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .any(|l| l.contains(t));
-        assert!(!hit, "dav/sched.rs names `{t}`: it may only read and dismiss");
+        assert!(
+            !hit,
+            "dav/sched.rs names `{t}`: it may only read and dismiss"
+        );
     }
 }
 

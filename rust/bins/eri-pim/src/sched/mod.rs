@@ -577,13 +577,19 @@ impl Sched {
             attendee: organizer.clone(),
             sequence,
             // a different answer is a different message; the same answer again is the one already in the ledger
-            state_hash: hex(&Sha256::digest(format!("{uid}\0{own_addr}\0{partstat}\0{sequence}"))),
+            state_hash: hex(&Sha256::digest(format!(
+                "{uid}\0{own_addr}\0{partstat}\0{sequence}"
+            ))),
         };
         let key = i.key(&w.person, cal_id);
         let now = (self.now)();
         let (known, planned, confirmed) = self
             .store
-            .sched_facts(&w.person, std::slice::from_ref(&key), std::slice::from_ref(&organizer))
+            .sched_facts(
+                &w.person,
+                std::slice::from_ref(&key),
+                std::slice::from_ref(&organizer),
+            )
             .await
             .map_err(db)?;
         if known.contains(&key) {
@@ -591,8 +597,16 @@ impl Sched {
         }
         if planned >= policy.daily_limit {
             let k = format!("{key}:suppressed:{}", now.format("%Y%m%d"));
-            self.ledger(&k, w, cal_id, &i, "suppressed", gate::Reason::DailyLimit.as_str(), "")
-                .await?;
+            self.ledger(
+                &k,
+                w,
+                cal_id,
+                &i,
+                "suppressed",
+                gate::Reason::DailyLimit.as_str(),
+                "",
+            )
+            .await?;
             return Ok(Answer::Suppressed(gate::Reason::DailyLimit.as_str().into()));
         }
         let dealt_with = policy.hosts(&organizer)
@@ -604,10 +618,24 @@ impl Sched {
                 .map_err(db)?;
         if !dealt_with {
             let k = format!("{key}:pending:{}", now.format("%Y%m%d"));
-            self.ledger(&k, w, cal_id, &i, "pending_confirmation", "waits for the person to confirm this address; answer again after confirming", "").await?;
+            self.ledger(
+                &k,
+                w,
+                cal_id,
+                &i,
+                "pending_confirmation",
+                "waits for the person to confirm this address; answer again after confirming",
+                "",
+            )
+            .await?;
             return Ok(Answer::PendingConfirmation);
         }
-        let reply = itip::reply(stored, own_addr, partstat, &now.format("%Y%m%dT%H%M%SZ").to_string());
+        let reply = itip::reply(
+            stored,
+            own_addr,
+            partstat,
+            &now.format("%Y%m%dT%H%M%SZ").to_string(),
+        );
         let title = stored
             .items()
             .first()
