@@ -296,6 +296,13 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 - **Sensitive notes** are withheld when the fact header says `#sensibile` **or** the stored `sensitivity` is not `ordinary` (a
   note imported without a marker is `to_review`: sensitive until a person reviews it); editing a `to_review` note does not review
   it. Test: `a_note_to_review_is_withheld_like_a_sensitive_one`.
+- **The RAG source `pim`** (`eri-brain-ingest/ingest_core/sources/pim.py`; off unless `INGEST_PIM=on`, see
+  [operate/env/ingest.md](../operate/env/ingest.md)). One document per person and scope, read through the Brain's `/v1/crm`
+  (never the database): the card (names, nickname, job, birthday when the year is known, relationships, description), the
+  **confirmed** notes only (eri-pim withholds `to_review` and sensitive ones from that route, and a fact-marked sensitive text is
+  dropped again), reminders and the one-line summaries of the newest 30 timeline entries. No phone number, e-mail address,
+  interaction description or message text. The cursor is the content hash: a note or an interaction does not touch `person.updated_at`.
+  Deletes the documents of people who left the book, only after a complete pass. Tests: `eri-brain-ingest/test_ingest_pim.py`.
 - **The golden steps over HTTP.** `tests/golden_http.rs` loads the invented golden dataset through the restore path, starts the
   service on a loopback port, replays the 38 `/v1/crm` steps of `shared/pim-golden/cases.json` with a real HTTP client, and
   checks each answer contains what `expected.json` says (the file holds the fields the consumers read; the service may carry
