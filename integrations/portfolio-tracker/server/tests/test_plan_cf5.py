@@ -160,10 +160,21 @@ def test_the_variable_spend_leaves_out_fixed_payments_other_pools_and_the_unseen
         rows += [(date(2026, m, 3), -3000, "SHOP", "cur"), (date(2026, m, 9), -9000, "PHONECO", "cur"), (date(2026, m, 12), -50000, "RENTLAND", "hh")]
     rows += [(d("2027-01-04"), -2500, "SHOP", "cur"), (d("2026-12-30"), -1500, "SHOP", "cur")]
     med, since = CS.daily_variable(rows, [("PHONECO", "cur")], {"cur"}, TODAY, d("2026-12-26"))
-    assert since == 4000 and med == 0                                                                                 # one shop a month: the median DAY is zero
+    assert since == 4000 and med == 123                                                                               # one shop a month: the median DAY is zero but the usual day is not (7500 over the 61 days of Nov-Dec)
     busy = [(date(2026, m, k), -1000, "SHOP", "cur") for m in (10, 11, 12) for k in range(1, 28)]
-    assert CS.daily_variable(busy, [], {"cur"}, TODAY, d("2026-12-26"))[0] == 1000
+    assert CS.daily_variable(busy, [], {"cur"}, TODAY, d("2026-12-26"))[0] == 880                   # 81 000 over the 92 days, the zero days included
     assert CS.daily_variable([(d("2027-01-04"), -2500, "SHOP", "cur")], [], {"cur"}, TODAY, d("2026-12-26")) == (None, 2500)         # no full month covered: no median
+
+
+def test_lumpy_spending_gives_a_usual_day_from_the_mean_not_a_zero_median():
+    lumpy = [(date(2026, m, k), -9000, "SHOP", "cur") for m in (10, 11, 12) for k in range(1, 11)] + [(d("2026-09-15"), -100, "SHOP", "cur")]
+    usual, _ = CS.daily_variable(lumpy, [], {"cur"}, TODAY, d("2026-12-26"))
+    assert usual == round(270000 / 92) == 2935                                                  # 10 days of 90.00 in every month: the median day is 0, the mean is not
+    pace = CS.spendable(x(median_daily_variable_cents=usual))["until_payday"]["pace"]
+    assert pace["usual_until_payday_cents"] == 2935 * 15 and pace["left_or_short_cents"] == 200000 - 2935 * 15
+    assert CS._usual_daily([0] * 29 + [90000]) == 3000                                           # a single monthly lump of 900.00: 30.00 a day
+    assert CS._usual_daily([1000] * 89 + [500000]) == 1000                                       # one exceptional purchase is capped, it does not set the pace
+    assert CS._usual_daily([]) == 0 and CS._usual_daily([0] * 30) == 0
 
 
 # ── the assembler: roles, pools, the household, the income of the month ─────
@@ -231,11 +242,11 @@ def test_the_personal_pool_is_the_cash_of_the_income_and_spending_accounts_only(
 def test_the_full_picture_with_every_term_and_the_pools_left_out():
     got, out = assemble(*stores())
     t = out["terms"]
-    assert (t["R"], t["S"], t["G"], t["D"], t["E"], t["C"], t["P"]) == (3000 + 45000, 20473, 10000, 5000, 0, 0, 0)         # the phone, and the assumed share of the household account
-    assert out["until_payday"]["safe_to_spend_cents"] == 200000 - 48000 - 20473 - 10000 - 5000 == 116527
-    assert (out["until_payday"]["daily_allowance_cents"], out["until_payday"]["allowance_remainder_cents"]) == (7768, 7)
+    assert (t["R"], t["S"], t["G"], t["D"], t["E"], t["C"], t["P"]) == (3000 + 45000, 50251, 10000, 5000, 0, 0, 0)         # the phone, and the assumed share of the household account
+    assert out["until_payday"]["safe_to_spend_cents"] == 200000 - 48000 - 50251 - 10000 - 5000 == 86749
+    assert (out["until_payday"]["daily_allowance_cents"], out["until_payday"]["allowance_remainder_cents"]) == (5783, 4)
     assert [b["label"] for b in out["lines"]["R"]["bills"]] == ["Phoneco"]
-    assert out["set_aside_this_payday_cents"] == 20473 and out["until_payday"]["spend_used_bp"] == 7000 * 10000 // (7000 + 116527)
+    assert out["set_aside_this_payday_cents"] == 5584 and out["until_payday"]["spend_used_bp"] == 7000 * 10000 // (7000 + 86749)
     m = out["month"]
     assert m["lines"]["income_expected"] == 240000 and m["lines"]["fixed_recurring"] == 3000                           # the rent is the household pool's, the insurance has a reserve
     assert m["lines"]["household_contribution"] == 45000 and m["lines"]["reserve_set_aside"] == 20473
@@ -287,14 +298,14 @@ def test_a_manual_paid_bill_is_in_p_until_the_booked_movement_arrives_and_a_late
     from finance_agent.plan.store_occ import Decision
     run(o.put("alice", Decision("cccccccccccc", d("2027-01-15"), "manual_paid", "", 3000, d("2027-01-09"), "person", d("2027-01-09"))))
     got, out = assemble(s, o, r, g)
-    assert out["terms"]["P"] == 3000 and out["terms"]["R"] == 45000 and out["until_payday"]["safe_to_spend_cents"] == 200000 - 3000 - 45000 - 20473 - 10000 - 5000
+    assert out["terms"]["P"] == 3000 and out["terms"]["R"] == 45000 and out["until_payday"]["safe_to_spend_cents"] == 200000 - 3000 - 45000 - 50251 - 10000 - 5000
 
 
 def test_an_earmark_funds_the_reserve_and_lowers_s_the_savings_account_stays_out_of_l():
     s, o, r, g = stores()
     run(r.set_earmark("alice", Earmark("aaaaaaaaaaaa", "sav", 30000)))
     got, out = assemble(s, o, r, g)
-    assert out["terms"]["L"] == 200000 and out["terms"]["S"] == 10473          # 614.18 - 300.00 funded = 314.18 over three paydays: 104.73 after the first
+    assert out["terms"]["L"] == 200000 and out["terms"]["S"] == 20251          # the sinking fund holds 502.51 by the next payday (9 of 11 pay periods of the annual cycle); 300.00 is funded
     assert out["lines"]["S"]["reserves"][0]["cents"] == out["terms"]["S"]
 
 
@@ -470,7 +481,7 @@ def test_the_route_end_to_end_and_the_budget_consumes_the_same_pool(cf, monkeypa
     c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True})
     got = c.get(P + "/cashflow/spendable").json()
     assert got["capability"] == "cashflow" and got["unit"] == "cents" and got["estimate"] is True
-    assert got["terms"]["L"] == 200000 and got["until_payday"]["safe_to_spend_cents"] == 116527 and got["month"]["spendable_month_cents"] == 156527
+    assert got["terms"]["L"] == 200000 and got["until_payday"]["safe_to_spend_cents"] == 86749 and got["month"]["spendable_month_cents"] == 156527
     assert c.get(P + "/cashflow/spendable", headers={"X-Brain-User": "bob"}).status_code == 404                           # bob never switched it on
     body = {"operation": "goal_contribution_set", "args": {"goal": "g1", "amount_cents": 20000, "kind": "per_month"}}
     p = c.post(P + "/native/plan/prepare", json=body)

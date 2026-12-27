@@ -9,8 +9,9 @@ boundary only. Conventions of 942.6, each pinned by a test:
   END of its day: `engine.twr` chains `(V_t - F_t) / V_{t-1}`;
 - the first point is the opening value, its flow is ignored; an opening value <= 0 with nothing invested is skipped, with
   a positive flow it starts the chain, and `V_{t-1} <= 0` with `V_t - F_t > 0` is undefined (None), never infinity (engine);
-- a day that is not `complete` (a position `stale` or `missing`) does not enter the chain: its flow is carried to the next
-  complete day, so the return across the gap is ONE linked sub-period, and the result says `quality = estimated`;
+- a day with a `stale` price stays in the chain at the last known price (flow neutralised on its own day); a day with a
+  `missing` price or FX rate does not enter the chain, and its flow is applied at the START of the gap (right after the last
+  good value), so a deposit across a gap is never performance; both make the result `quality = estimated`;
 - negative cash and short positions are computed, never hidden, and named in `notes`;
 - `ALL` starts at the scope's first activity day; periods start from `engine.period_start`;
 - money-weighted: XIRR of the opening value (paid in on the start day) and the external flows after it, with the end
@@ -23,7 +24,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from ...view import engine as _engine
@@ -83,23 +83,36 @@ def _notes(rows: Sequence[SnapshotDay]) -> List[str]:
 
 
 def chain_points(series: Sequence[SnapshotDay], start: Optional[date] = None, end: Optional[date] = None) -> ChainInput:
-    """`(day, end_value, flow)` for `engine.twr` over [start, end], with the gap rule applied."""
+    """`(day, end_value, flow)` for `engine.twr` over [start, end], with the gap rule applied.
+
+    - A day whose worst price is only STALE keeps its place in the chain: its value uses the last known price, and its flow is neutralised on
+      the day it occurs. One old manual price therefore no longer removes every day of the series. The result is marked `estimated`.
+    - A day with a MISSING price or FX rate has an understated value (the position is left out), so it cannot be chained. Its flow is
+      still neutralised in the sub-period it belongs to: it is treated as arriving at the START of the gap, right after the last good
+      value, so the market move over the gap is measured on the enlarged base and a deposit is never counted as performance. Flows of a
+      gap before the first good day belong to the opening value."""
     rows = _rows(series, start, end)
     pts: List[Point] = []
     carry = 0.0
-    dropped = 0
+    dropped = stale = 0
     for r in rows:
-        if not r.complete:
-            dropped += 1
-            carry += float(r.flow)
+        if r.complete or r.status == ValueStatus.STALE:
+            stale += 0 if r.complete else 1
+            if carry and pts:
+                # flows of the missing days precede this point: put them on the last good value (a no-return step on a larger base)
+                last_day, last_value, _ = pts[-1]
+                pts.append((last_day, last_value + carry, carry))
+            carry = 0.0
+            pts.append((r.day, float(r.total_value), float(r.flow)))
             continue
-        flow = float(r.flow) + carry
-        carry = 0.0
-        pts.append((r.day, float(r.total_value), flow))
-    quality = "estimated" if dropped else "exact"
+        dropped += 1
+        carry += float(r.flow)
+    quality = "estimated" if dropped or stale else "exact"
     notes = _notes(rows)
-    if dropped:
+    if dropped or stale:
         notes.append("gap_linked")
+    if stale:
+        notes.append("stale_price_carried")
     return ChainInput(pts, quality, notes, dropped)
 
 
@@ -120,14 +133,9 @@ def money_weighted(series: Sequence[SnapshotDay], start: date, end: date) -> Tup
     flows: List[Tuple[date, float]] = []
     if o.total_value > 0:
         flows.append((o.day, float(o.total_value)))
-    carry = Decimal(0)
-    for r in rows:
-        if r.day <= o.day or r.day > last.day:
-            continue
-        carry += r.flow
-        if r.complete and carry:
-            flows.append((r.day, float(carry)))
-            carry = Decimal(0)
+    for r in rows:                       # each external flow is dated on the day it happened, also across a gap of missing prices
+        if o.day < r.day <= last.day and r.flow:
+            flows.append((r.day, float(r.flow)))
     xirr = _engine.mwr(flows, float(last.total_value), last.day) if span >= 30 else None
     dietz = _engine.modified_dietz(float(o.total_value), float(last.total_value),
                                    [(d, f) for d, f in flows if d > o.day], o.day, last.day)
