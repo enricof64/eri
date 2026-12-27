@@ -128,6 +128,24 @@ def write_user(root: Path, user: str, export: Dict[str, Any], day: str, n: int) 
     return {"status": "ok", "count": count, "skipped": int(export.get("skipped") or 0), "removed": _rotate(folder, user, n)}
 
 
+def forget_files(user: str, dry_run: bool = True) -> Dict[str, int]:
+    """Remove EVERY copy of one person's contacts (dated and `latest`, vCard and CSV) when a contact is forgotten for good: the files
+    hold the whole address book, with no per-contact key to cut a single entry out of (the spreadsheet has none), so the folder is
+    emptied and a fresh copy is written afterwards (`job` for that person). Counts only. The offsite snapshots of the host keep older
+    copies until they age out: that is the owner's to decide."""
+    if not _USER.match(user or ""):
+        return {"files": 0}
+    folder = backup_dir() / user
+    files = [p for p in folder.glob("contacts-*") if p.is_file()] if folder.is_dir() else []
+    if not dry_run:
+        for p in files:
+            try:
+                p.unlink()
+            except OSError:
+                log.warning("contacts-backup: a copy could not be removed")
+    return {"files": len(files)}
+
+
 async def job(params: Dict[str, Any]) -> Dict[str, Any]:
     """The `contacts-backup` job. `params.dry_run`: ask for the export and count, write nothing."""
     from .jobs import _users

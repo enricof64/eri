@@ -44,6 +44,32 @@ until the host sets `RETENTION_MODE=live` on **both** brain-assist and eri-brain
    reports it as `data_purge` in the answer. **Project:** only the memories tagged with the project (and their graph rows and index
    chunks) go, never the whole scope.
 
+### Forgetting one person (a contact), and the trash window
+
+Deleting a contact in the address book only moves it to the trash: the notes, the timeline, the commitments, the photo links and the
+special dates stay, in the database and in the plain-file mirror. To remove a person for good:
+
+`POST /v1/people/{id}/forget` on eri-brain-api. **The signed-in person only** (OIDC sign-in, for their own contacts): an agent, a
+service credential, a client's MCP token, "configure as", the unauthenticated LAN port and a work space all get `403 forget.person_only`.
+Without `confirm` it is a dry run with counts; `confirm` must be the exact person id. The person the account is cannot be forgotten.
+
+| Layer | What goes |
+|---|---|
+| `rag_documents` | the indexed document of the contact under the new id, and the frozen copy of the old CRM found through the contact's legacy reference (never by the new id) |
+| `people_summary` | the short summary of the person |
+| `assist_stores` | the assistant's address decisions for them (links, the candidates they came from, the day summaries of those addresses, their id inside other suggestions) and **every copy of the contacts backup** (the folder is emptied; today's copy is written again afterwards) |
+| `pim_contacts` | LAST: the person and everything about them in eri-pim: cards (with a delete tombstone so phones and Macs drop them), notes, timeline, commitments, photo links, special dates, relations, aliases, reminders, tags, photo bytes no other card uses, the importer's undo traces; then the plain-file mirror is rewritten |
+
+If a layer fails, the person is still there (the eri-pim rows go last) and the same request repeats. Audit rows `person.forget.*` carry the
+scope, the id and counts, never a name or a text.
+
+**The trash window.** With `PIM_TRASH_PURGE=on` the nightly retention run also forgets every contact moved to the trash more than
+`PIM_TRASH_RETENTION_DAYS` ago (default 30, `0` = keep for ever), with the same `RETENTION_MODE` safety as the other classes (it counts
+until both containers say `live`). It is off by default; its report is the `deleted_contacts` class in the retention report.
+
+What remains: the offsite snapshots and database dumps (older copies), the Markdown mirror of the indexed document (removed by the ingest
+container at its next pass), and what the person wrote or said about the contact elsewhere (memories, journal entries, chats, call records).
+
 ### Rule for shared scopes
 
 What a person put in a shared scope (the family scope, a project) belongs to that scope and is **not** deleted when the person is

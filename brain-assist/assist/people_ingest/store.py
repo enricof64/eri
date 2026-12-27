@@ -139,3 +139,33 @@ def set_summary(user_id: str, skey: str, day: str, inputs_hash: str, note_hash: 
          "ON CONFLICT(user_id,skey) DO UPDATE SET day=excluded.day, inputs_hash=excluded.inputs_hash, note_hash=excluded.note_hash, "
          "state=excluded.state, updated=excluded.updated", (user_id, skey, day, inputs_hash, note_hash, state, time.time()))
 
+
+
+def forget_person(user_id: str, person_id: int, dry_run: bool = True) -> Dict[str, int]:
+    """Everything this store holds that points at ONE contact, when that contact is forgotten for good: the decisions that map an
+    address hash to them (`links`), the candidates those decisions came from, the day summaries of those addresses (their
+    key ends with the same hash), and their id inside the other candidates' suggestions. Counts only; `dry_run` writes nothing."""
+    pid = int(person_id)
+    hashes = [r["key_hash"] for r in _run("SELECT key_hash FROM links WHERE user_id=? AND person_id=?", (user_id, pid), many=True)]
+    counts = {"links": len(hashes), "candidates": 0, "summaries": 0, "suggestions": 0}
+    for h in hashes:
+        counts["candidates"] += len(_run("SELECT id FROM candidates WHERE user_id=? AND key_hash=?", (user_id, h), many=True))
+        counts["summaries"] += len(_run("SELECT skey FROM summaries WHERE user_id=? AND skey LIKE ?", (user_id, "%:" + h), many=True))
+    touched = []
+    for r in _run("SELECT id, suggested FROM candidates WHERE user_id=?", (user_id,), many=True):
+        try:
+            sug = [int(x) for x in json.loads(r["suggested"] or "[]")]
+        except (ValueError, TypeError):
+            continue
+        if pid in sug:
+            touched.append((r["id"], json.dumps([x for x in sug if x != pid])))
+    counts["suggestions"] = len(touched)
+    if dry_run:
+        return counts
+    for h in hashes:
+        _run("DELETE FROM summaries WHERE user_id=? AND skey LIKE ?", (user_id, "%:" + h))
+        _run("DELETE FROM candidates WHERE user_id=? AND key_hash=?", (user_id, h))
+    _run("DELETE FROM links WHERE user_id=? AND person_id=?", (user_id, pid))
+    for cid, sug in touched:
+        _run("UPDATE candidates SET suggested=? WHERE id=?", (sug, cid))
+    return counts

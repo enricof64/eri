@@ -21,6 +21,7 @@ pub mod contacts_export;
 pub mod contacts_import;
 pub mod crm;
 pub mod dav;
+pub mod forgetops;
 pub mod import_cmd;
 pub mod interactions;
 pub mod merge;
@@ -132,6 +133,7 @@ pub fn router(app: App) -> Router {
         .merge(sched::routes::routes())
         .merge(syncapi::routes())
         .merge(scopeops::routes())
+        .merge(forgetops::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()
         .route("/health", get(health))

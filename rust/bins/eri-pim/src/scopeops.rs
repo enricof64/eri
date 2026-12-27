@@ -84,7 +84,7 @@ pub(crate) async fn rewrite_mirror(app: &App) -> &'static str {
     }
 }
 
-fn counts_json(c: &eri_pim_store::erase::Counts) -> Value {
+pub(crate) fn counts_json(c: &eri_pim_store::erase::Counts) -> Value {
     let mut m = Map::new();
     for (k, v) in c {
         m.insert((*k).to_string(), json!(v));
