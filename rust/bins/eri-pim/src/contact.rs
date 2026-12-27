@@ -159,6 +159,7 @@ pub fn native(p: &PersonView, c: &Contact, today: NaiveDate, relationships: Valu
     };
     json!({
         "id": p.id, "complete_name": c.complete_name(), "first_name": c.first, "last_name": nul(&c.last), "nickname": nul(&c.nickname),
+        "is_self": p.kind == "self",
         "description": nul(&p.description), "is_dead": false, "updated_at": p.updated_at,
         "information": {"career": {"job": nul(&c.job), "company": nul(&c.company)}, "dates": {"birthdate": bd},
                         // kept for the clients that read it: ERI keeps no gender

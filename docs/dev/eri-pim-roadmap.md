@@ -368,3 +368,42 @@ possible duplicates. A part the server has not switched on, or a person the stor
 
 Gaps in the API that the screens already allow for: **merging two cards** has no route (the dialog explains it and is disabled outside the demo) and `/v1/calendar` events carry no attendee or linked-person field yet.
 A demo with invented people runs on localhost with `?people-demo=1`.
+
+## C6: the person card, "this is me" and the nickname (built, the summary behind `PEOPLE_SUMMARY_ENABLED`, off by default)
+
+What the call screen of the phone and the contacts page show about one person, all from the CRM: a **short summary**, the **last time**
+the owner talked with them, and the **important information**. Names in the examples are invented.
+
+- **"This is me" (self).** The owner is also a contact. `pim.person.kind = 'self'` (migration 0033) already was "the person I am" for
+  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `PUT /v1/pim/people/{id}/self` marks a
+  contact, `DELETE` unmarks it; at most one person per personal scope is `self` (the previous one goes back to `external` in the same
+  transaction, and the answer names it). A person's act (`403 pim.person_required` for an agent, a service or an impersonation), only
+  in the caller's own scope (`422 pim.self_personal_only` in a shared book: there "I" is a `member`, which this route never touches),
+  behind `pim.relations` like the other relation routes. `/v1/crm/contacts`, `/v1/crm/contacts/{id}` and `/v1/crm/phone-index` carry
+  `is_self` (additive: a client that does not read it works as before). The phone and the web page hide the self contact from the
+  lists of people to call; its card says "You".
+- **Nickname.** One concept, one place: the vCard `NICKNAME` property of the card (what DAVx5 syncs to the phone's Nickname field and
+  what `PATCH /v1/crm/contacts/{id}` with `nickname` writes). Both the real name and the nickname are searchable (`?query=` matches the
+  complete name, which prints `First Last (Nickname)`; "who do you mean" matches the card nickname too). `pim.person_alias` stays for
+  what a card cannot say: former names and **labels that belong to one person** ("grandma Dora" is how *I* call her). The nickname is
+  not copied into the alias table (two sources of one fact). A kinship word as a nickname ("dad") is allowed on the card; as an
+  *alias* it is refused (`pim.alias_reserved`), because it would answer "call dad" for everybody. `/v1/crm/phone-index` and the list
+  now carry `nickname`, `first_name` and `last_name` next to `name` (which keeps its "First Last (Nickname)" form, a contract older
+  clients read). Which one is the main label is the client's own setting (default: the nickname, with the real name below).
+- **The card, one route.** `GET /v1/people/{id}/card` (eri-brain-api, read only, needs `CRM_BACKEND=pim`) composes the contact, the
+  accepted relations (`/tree`), the interactions and the open commitments of eri-pim: `{is_self, name, first_name, last_name, nickname,
+  summary, last, important}`. `last` is the newest interaction (`date`, `kind`, `source`, `text`, `counts`): its one-line summary is
+  what the card shows as "what we said"; a row of the messaging or mail ingest only says how many messages (`counts: true`). `important`
+  has the birthday, how the person is related to the owner, the open commitments (never a proposed one) and the notes the owner marked
+  with the fact tag `#importante`. A sensitive or `to_review` note is never in the answer. Every field is nullable or empty when its
+  phase is off, so an old client keeps working. brain-assist's `GET /v1/app/caller?number=` merges it into the caller card.
+- **The summary** (`people_summary`, migration 0045; `PEOPLE_SUMMARY_ENABLED`, off). Written by the local model from structured CRM
+  data only: names, job, relation lines, one-line interaction summaries, open commitments, the notes the CRM releases. Never a message
+  body or a transcript, never a `to_review` or sensitive note until the owner confirmed it, and what a third party wrote is wrapped as
+  data. The model comes from the batch role (`PEOPLE_SUMMARY_MODEL`) and the privacy policy for private data applies, so there is no
+  cloud path unless the instance allows cloud for private data. Stored with `generated_at` and `inputs_hash`; the job skips a person
+  whose inputs did not change; the owner can edit (`PUT .../summary`, pinned: never overwritten), unpin (`pinned: false`) or erase
+  (`DELETE`). `POST /v1/people/summary/run` takes the next 40 people (no summary yet, then the oldest) and logs counts only.
+- **On the phone.** The summary and the last-time line are shown only on an unlocked phone (the rule of
+  [lock-screen-assist.md](lock-screen-assist.md): nothing private on a locked screen); the card is fetched on demand and cached
+  encrypted, with its age shown when the phone is offline.

@@ -966,3 +966,79 @@ async fn a_proposed_couple_is_not_a_premise_and_a_dismissal_is_a_delete() {
     );
     w.db.drop().await;
 }
+
+async fn put(w: &W, who: &[(&str, &str)], path: &str) -> (u16, Value) {
+    json_http(w.api.addr, "PUT", path, who, None).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn this_is_me_moves_the_mark_and_only_a_person_may() {
+    need_pg!();
+    let w = world(true).await;
+    let path = format!("/v1/pim/people/{}/self", w.dora);
+    // an agent does not decide who "I" am
+    let (st, v) = put(&w, &AGENT, &path).await;
+    assert_eq!(
+        (st, v["detail"].as_str()),
+        (403, Some("pim.person_required"))
+    );
+    // a person does; the previous mark moves
+    let (st, v) = put(&w, &PERSON, &path).await;
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(
+        (v["is_self"].as_bool(), v["previous"].as_i64()),
+        (Some(true), Some(w.ego))
+    );
+    let n = w
+        .db
+        .admin
+        .query_one(
+            "SELECT count(*) FILTER (WHERE kind = 'self'), count(*) FILTER (WHERE kind = 'self' AND id = $1) FROM pim.person",
+            &[&w.dora],
+        )
+        .await
+        .unwrap();
+    assert_eq!((n.get::<_, i64>(0), n.get::<_, i64>(1)), (1, 1));
+    // the contact routes say it, the old one no longer does
+    let (_, v) = get(&w, &format!("/v1/crm/contacts/{}?user_id=alice", w.dora)).await;
+    assert_eq!(v["contact"]["is_self"], json!(true));
+    let (_, v) = get(&w, &format!("/v1/crm/contacts/{}?user_id=alice", w.ego)).await;
+    assert_eq!(v["contact"]["is_self"], json!(false));
+    let (_, v) = get(&w, "/v1/crm/contacts?user_id=alice&query=dora").await;
+    assert_eq!(v["contacts"][0]["is_self"], json!(true));
+    // the kinship is read from the new self; an unknown id and another scope are not found
+    assert_eq!(put(&w, &PERSON, "/v1/pim/people/999999/self").await.0, 404);
+    // un-marking
+    let (st, v) = json_http(w.api.addr, "DELETE", &path, &PERSON, None).await;
+    assert_eq!((st, v["changed"].as_bool()), (200, Some(true)));
+    let (_, v) = json_http(w.api.addr, "DELETE", &path, &PERSON, None).await;
+    assert_eq!(v["changed"].as_bool(), Some(false));
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_nickname_is_found_next_to_the_real_name() {
+    need_pg!();
+    let w = world(true).await;
+    let (st, v) = json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/crm/contacts/{}", w.dora),
+        &PERSON,
+        Some(&json!({"nickname": "Zietta", "user_id": "alice"})),
+    )
+    .await;
+    assert_eq!(st, 200, "{v}");
+    // either word finds the person on the contacts list, and the card says both
+    for q in ["zietta", "dora"] {
+        let (_, v) = get(&w, &format!("/v1/crm/contacts?user_id=alice&query={q}")).await;
+        assert_eq!(v["contacts"][0]["id"].as_i64(), Some(w.dora), "{q}");
+    }
+    let (_, v) = get(&w, "/v1/crm/contacts?user_id=alice&query=zietta").await;
+    assert_eq!(v["contacts"][0]["nickname"], json!("Zietta"));
+    assert_eq!(v["contacts"][0]["first_name"], json!("Dora"));
+    // and "who do you mean" answers to the nickname by itself
+    let (_, v) = get(&w, "/v1/pim/relations/resolve?q=chiama%20zietta").await;
+    assert_eq!(v["person_id"].as_i64(), Some(w.dora), "{v}");
+    w.db.drop().await;
+}

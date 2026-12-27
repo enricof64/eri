@@ -179,6 +179,62 @@ def test_caller_card_known_contact(client, fake, mem_tasks):
     assert c["reminders"] == [{"title": "Richiamare", "next_expected_date": "2026-10-20"}]
 
 
+CARD = {"person_id": 123, "is_self": False, "first_name": "Mario", "last_name": "Rossi", "nickname": "Zio",
+        "name": "Mario Rossi", "summary": {"text": "Idraulico di famiglia.", "pinned": False, "generated_at": "2026-12-01T10:00:00+00:00",
+                                           "edited_at": None, "stale": False},
+        "last": {"date": "2026-12-20", "kind": "message", "source": "messaging", "text": "×2 (↓1 ↑1)", "counts": True},
+        "important": {"birthday": {"month_day": "05-12", "in_days": 140, "age": 46}, "relations": [{"code": "uncle_aunt", "side": None}],
+                      "commitments": [{"text": "restituire la scala", "due": None, "direction": "owed_by_me"}], "notes": ["allergico alle noci"]}}
+
+
+def test_caller_card_carries_the_person_card(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    fake.routes["GET mem0/v1/people/123/card"] = lambda r: httpx.Response(200, json=CARD)
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]
+    assert c["nickname"] == "Zio" and c["is_self"] is False and c["summary"]["text"] == "Idraulico di famiglia."
+    assert c["important"]["notes"] == ["allergico alle noci"]
+    # the CRM activity of 2026-09-30 is older than the message count of 2026-12-20: the newest wins
+    assert c["last_contact"] == {"date": "2026-12-20", "channel": "message", "text": "×2 (↓1 ↑1)", "counts": True}
+
+
+def test_the_owners_own_card_is_empty_and_flagged(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    fake.routes["GET mem0/v1/people/123/card"] = lambda r: httpx.Response(200, json={**CARD, "is_self": True})
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]
+    assert c["is_self"] is True and c["notes"] == [] and c["last_talk"] is None and "summary" not in c
+
+
+def test_an_older_server_without_the_card_still_answers(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]       # no card route: 404 upstream
+    assert c["name"] == "Mario Rossi" and "summary" not in c and "last_contact" not in c
+
+
+def test_last_contact_prefers_words_over_counts_on_the_same_day():
+    a = {"date": "2026-12-20", "kind": "message", "text": "×2", "counts": True}
+    b = {"date": "2026-12-20", "source": "call", "text": "parlato della scala"}
+    assert calls.merge_last_contact(a, b)["text"] == "parlato della scala"
+    assert calls.merge_last_contact(None, None) is None
+
+
+def test_the_index_carries_nickname_and_self(client, fake):
+    h = _tok(fake)
+    fake.routes["GET mem0/v1/crm/phone-index"] = lambda r: httpx.Response(200, json={"entries": [
+        {"contact_id": 5, "name": "Nova Example (Nonna)", "first_name": "Nova", "last_name": "Example", "nickname": "Nonna",
+         "is_self": False, "phone": "+33 6 39 98 00 05"},
+        {"contact_id": 6, "name": "Me Example", "first_name": "Me", "last_name": "Example", "nickname": None,
+         "is_self": True, "phone": "+33 6 39 98 00 06"}]})
+    by = {e["contact_id"]: e for e in client.get("/v1/app/caller/index", headers=h).json()["entries"]}
+    assert by["5"]["nickname"] == "Nonna" and by["5"]["first_name"] == "Nova" and by["5"]["is_self"] is False
+    assert by["6"]["is_self"] is True and by["6"]["nickname"] is None
+
+
 def test_caller_unknown_number_searches_documents(client, fake):
     h = _tok(fake)
     _monica(fake)
