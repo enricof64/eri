@@ -37,6 +37,8 @@ done, and a real (not dry) run. Otherwise the run only reads and the report says
 | `ERI_PIM_SYNC_WRITE` | the runner's environment | off: links read, nothing is written |
 | `ERI_PIM_SYNC_KILL`, `ERI_PIM_SYNC_KILL_FILE` | the runner | off; a file at that path stops everything at once, no restart |
 | `ERI_PIM_SYNC_TICK` | the runner | 30 s between passes |
+| `ERI_PIM_SYNC_DELETE_GRACE_SECS` | the runner | 3600: a deletion (yours or the remote's) waits this long before it crosses over; 0 = at once |
+| `ERI_PIM_SYNC_READONLY_REFS` | the runner | empty: comma list of remote calendars (the link's remote calendar id) that are **never written**, whatever the link says. Put your work calendars here |
 | link `interval_secs` | per link | 900 s between runs of a link |
 | link `dry_run` | per link | on: a preview is computed and nothing is written; the first real write needs a preview to have run |
 
@@ -84,6 +86,11 @@ the dry run has been read: a write there can make that server send invitations.
   titled "Conflict copy: ...", marked never-to-sync, without guests. Changes to **different** parts of a series (one occurrence and the
   series) are merged, both kept.
 * A deletion against an edit never loses the edit: the edited object comes back.
+* **A deletion waits** (`ERI_PIM_SYNC_DELETE_GRACE_SECS`, an hour by default). Delete an event here and the remote still has it until the hour is over; put it
+  back (or the other side edits it) and nothing happened. A deletion on the remote has to be seen missing for the whole hour before the event goes here. The
+  report counts the waiting ones as `held_grace`. The brake below counts a deletion only once it is due.
+* **A work calendar never changes.** A calendar listed in `ERI_PIM_SYNC_READONLY_REFS` is read and nothing is ever sent, even when its link says two-way;
+  the report says `write_denied: read_only_lock`. The lock is the operator's, not the link's, so it cannot be lifted from the web screen.
 * A run that would delete more than 10 objects, or more than a fifth of the linked ones (3 or more), is **held** (`held_brake`): an empty
   or failed answer from the remote must not wipe a calendar. Review, then run again.
 * At most `max_writes_per_run` (200) writes per run; the rest waits (`held_capped`).

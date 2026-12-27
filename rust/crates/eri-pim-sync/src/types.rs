@@ -80,6 +80,14 @@ pub struct LinkConfig {
     pub window_back_days: u32,
     /// at most this many remote writes in one run (a runaway guard)
     pub max_writes_per_run: u32,
+    /// a deletion waits this long before it is carried over to the other side: a local delete is a tombstone that is held
+    /// until it is this old, a remote deletion has to be seen missing for this long before the local object goes. 0 = at once
+    /// (the engine's own default; the runner sets an hour unless told otherwise). A new edit or the object coming back
+    /// cancels the wait.
+    pub delete_grace_secs: u32,
+    /// a hard lock: the calendar can never be written to, whatever `direction` says (a work calendar). The runner sets it from
+    /// its own configuration, so a person cannot lift it from a screen.
+    pub read_only_lock: bool,
 }
 
 impl LinkConfig {
@@ -95,6 +103,8 @@ impl LinkConfig {
             invited: InvitedPolicy::Hold,
             window_back_days: 30,
             max_writes_per_run: 200,
+            delete_grace_secs: 0,
+            read_only_lock: false,
         }
     }
 }
@@ -200,4 +210,7 @@ pub struct LinkState {
     pub not_before: Option<DateTime<Utc>>,
     /// consecutive failed runs (drives the backoff; reset by a run that reads the remote)
     pub failures: u32,
+    /// objects the remote no longer lists, by UID, with the time a run first saw them missing: a remote deletion is carried over
+    /// only after `delete_grace_secs`. Ids and times, no text.
+    pub gone_since: BTreeMap<String, DateTime<Utc>>,
 }

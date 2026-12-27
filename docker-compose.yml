@@ -1736,6 +1736,8 @@ services:
       ERI_PIM_SYNC_WRITE: ${ERI_PIM_SYNC_WRITE:-0}
       ERI_PIM_SYNC_KILL: ${ERI_PIM_SYNC_KILL:-0}
       ERI_PIM_SYNC_TICK: ${ERI_PIM_SYNC_TICK:-30}
+      ERI_PIM_SYNC_DELETE_GRACE_SECS: ${ERI_PIM_SYNC_DELETE_GRACE_SECS:-3600}
+      ERI_PIM_SYNC_READONLY_REFS: ${ERI_PIM_SYNC_READONLY_REFS:-}
     volumes:
       - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
     # the image's HEALTHCHECK probes the eri-pim API listener, which this program does not open
