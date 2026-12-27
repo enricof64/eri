@@ -296,6 +296,28 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 - **Sensitive notes** are withheld when the fact header says `#sensibile` **or** the stored `sensitivity` is not `ordinary` (a
   note imported without a marker is `to_review`: sensitive until a person reviews it); editing a `to_review` note does not review
   it. Test: `a_note_to_review_is_withheld_like_a_sensitive_one`.
+- **Reviewing imported notes and import review items** (`rust/bins/eri-pim/src/review.rs`, store `note_review.rs`, migration
+  `0046_pim_review_audit`; no flag: they are a person's own act). Through the Brain's pass-through (`note-review`, `import-review`).
+  * `GET /v1/pim/note-review` (counts: notes to review, per person with the name, open import review items by code),
+    `GET /v1/pim/note-review/notes?person_id=&limit=&offset=` (the note texts, to read before deciding; for one person it also lists
+    that person's dismissable import items).
+  * `POST /v1/pim/note-review` `{action: confirm | keep_private, note_ids | person_id | all, dry_run?, expect_count?}`. `confirm` sets
+    the stored sensitivity to `ordinary`, `keep_private` to `sensitive` (the fact header can still withhold a note: it wins). Only a
+    note that is still `to_review` is touched; asked-for ids that are not eligible are `skipped`. `dry_run` answers the count and
+    writes nothing; `expect_count` makes a real action refuse (`409 pim.review_count_changed`) when the count is not the one the
+    person was shown. Exactly one selector (`422 pim.review_one_selector`), at most 500 ids.
+  * `POST /v1/pim/import-review/dismiss` `{code: "crm_only_contact", person_id?, dry_run?, expect_count?}`. `crm_only_contact` means
+    a contact of the old CRM had no card, so one was made from its fields; a person looking the card over settles it, and the item
+    is marked resolved (`resolved_at`), never deleted. Other codes (`ambiguous_match`, ...) need a decision about data and are not
+    dismissable here (`422 pim.review_bad_code`).
+  * **Person only, own data only.** An agent, a service, an impersonation (`403 pim.person_required`), a work space (`403
+    pim.space_not_allowed`) or another scope (`403 pim.scope_not_allowed`) is refused, reads included: the texts are exactly what the
+    assistant must not see until confirmed.
+  * **Audit.** One row in `pim.review_audit` per applied action, in the same transaction: scope, actor tag, action, selector, person
+    id, the ids and their count. Never a note text or a name. Tests: `rust/bins/eri-pim/tests/note_review.rs`.
+  * Web: the contacts page shows «Notes to review» on a contact's card, and a banner «imported notes are waiting» with a list
+    (`eri-brain-dashboard/js/people/note-review.js`). A bulk button (confirm all, keep all private, dismiss all) first runs the
+    preview, shows the count, and needs a second click.
 - **The golden steps over HTTP.** `tests/golden_http.rs` loads the invented golden dataset through the restore path, starts the
   service on a loopback port, replays the 38 `/v1/crm` steps of `shared/pim-golden/cases.json` with a real HTTP client, and
   checks each answer contains what `expected.json` says (the file holds the fields the consumers read; the service may carry
