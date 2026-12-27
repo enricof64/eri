@@ -323,9 +323,9 @@ jobs:
       - name: third-party-check
         if: ${{ !cancelled() }}
         run: python3 scripts/third-party-check.py --check
+      # Informational: without --strict the script always exits 0.
       - name: third-party-stale (informational)
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: python3 scripts/third-party-check.py --stale
 
       # -- No fork code on self-hosted runners ----------------------------------
