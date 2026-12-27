@@ -148,9 +148,17 @@ class Speaker:
         # ms from t0 when the first piece went to the TTS (the breakdown of
         # `tts_first_audio`: text wait vs voice synthesis)
         self.first_piece_ms: Optional[int] = None
+        self._label_re: Optional["re.Pattern"] = None
         self.task = asyncio.create_task(self._worker()) if enabled else None
 
+    def hide_labels(self, names: list) -> None:
+        """The next text carries «{agent}: » labels (a relayed specialist answer, SPEC §154): shown, never said."""
+        names = [n for n in names if n]
+        self._label_re = re.compile(r"(?m)^(?:%s): " % "|".join(re.escape(n) for n in names)) if names else None
+
     def feed(self, delta: str) -> None:
+        if self._label_re is not None and delta:
+            delta, self._label_re = self._label_re.sub("", delta), None
         if self.first_delta_ms is None and delta:
             self.first_delta_ms = round((time.perf_counter() - self.t0) * 1000)
         if not self.enabled:
@@ -610,6 +618,8 @@ class Conn:
 
         async def on_status(s: str) -> None:
             await run.emit({"type": "status", "turn_id": turn_id, "text": s})
+
+        on_delta.relayed = sp.hide_labels  # type: ignore[attr-defined]
 
         # SPEC §189.30: the dialer's pill — closed server set, phone tools only
         prof = pill_profiles.of(turn_ctx)

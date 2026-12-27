@@ -626,6 +626,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     text = consult_mod.relayed(new_relays, history.channel_of(sess, st.ctx.channel))
                     st.timings["relayed"] = [r["agent"] for r in new_relays]
                     if on_delta is not None:
+                        # the labels «{agent}: » stay on screen but are not read aloud
+                        hide = getattr(on_delta, "relayed", None)
+                        if hide is not None:
+                            hide([r["agent"] for r in new_relays])
                         await on_delta(text)
                     break
                 consult_mod.unrelay(st.messages, len(server))

@@ -53,7 +53,7 @@ class VoiceController(
 
     // SPEC §897: one volume for the whole voice: the answers and the cues use the same stream
     private val volume = VoiceVolumeStore.get(appContext).mode
-    private val playback = TrackPlayback(usage = VoiceVolumePolicy.stream(volume).toUsage())
+    private val playback = TrackPlayback(usage = VoiceVolumePolicy.stream(volume).toUsage(), context = appContext, takeFocus = true)
     private val route = CommunicationRoute(appContext)
 
     /** Il WAV di prova (solo debug): se c'è, sostituisce il microfono. */

@@ -162,4 +162,6 @@
     <string name="share_title">Condividi con %1$s</string>
     <string name="share_reply_hint">Rispondi a %1$s…</string>
     <string name="pill_notif_title">%1$s ti ascolta</string>
+    <string name="overlay_audio_trouble">Voce non udita (%1$s)</string>
+    <string name="overlay_audio_play">Riascolta</string>
 </resources>

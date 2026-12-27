@@ -205,6 +205,8 @@ data class VoiceState(
     /** Ascolto aperto dopo una risposta (non la prima domanda). */
     val followup: Boolean = false,
     val error: String? = null,
+    /** The spoken answer could not be heard (code from the player, e.g. `stalled`, `write_failed`): the card offers «play». */
+    val audioTrouble: String? = null,
     val latency: VoiceLatency? = null,
     /** P4: livello del routing dell'ultimo turno (0 regole, 1 locale, 2 cloud, 3 ragiona). */
     val tier: Int? = null,
@@ -419,6 +421,22 @@ class AssistVoiceSession(
     private val speakerGate: SpeakerGate? = null,
 ) {
     private val _state = MutableStateFlow(VoiceState(micAvailable = capture != null))
+
+    init {
+        // the player says when an answer it was given cannot be heard: the card shows a hint and a «play» button
+        // (called from the player's thread: onto the session's single thread)
+        playback.setTroubleListener { why ->
+            post {
+                log("voce: la risposta non si sente ($why)")
+                _state.update { it.copy(audioTrouble = why) }
+            }
+        }
+    }
+
+    /** The «play» button of the audio-trouble hint: the last answer again; the hint goes away when it starts. */
+    fun replayAnswer() = post {
+        if (playback.replayLast()) _state.update { it.copy(audioTrouble = null) }
+    }
     val state: StateFlow<VoiceState> = _state.asStateFlow()
 
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
@@ -1506,6 +1524,7 @@ class AssistVoiceSession(
             }
             is ServerMessage.AudioStart -> current(m.turnId)?.takeIf { !_state.value.textMode }?.let { t ->
                 t.audioOpen = true
+                if (_state.value.audioTrouble != null) _state.update { it.copy(audioTrouble = null) }
                 playback.start(m.sampleRate)
             }
             is ServerMessage.AudioEnd -> turn?.takeIf { it.id == m.turnId }?.audioOpen = false

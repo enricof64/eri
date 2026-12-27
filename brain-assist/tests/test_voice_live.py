@@ -246,7 +246,7 @@ TABLE = ("Ecco il confronto:\n| Fondo | Rendimento | Costo |\n|---|---|---|\n"
          "| Alfa | 5 | 2 |\n| Beta | 4 | 1 |\n\nIn sintesi Alfa rende di più.")
 
 
-def _speak(monkeypatch, chunks, lang="it"):
+def _speak(monkeypatch, chunks, lang="it", labels=None):
     monkeypatch.setenv("ASSIST_LANG", lang)
     sent = []
 
@@ -264,6 +264,8 @@ def _speak(monkeypatch, chunks, lang="it"):
 
     async def run():
         sp = ws.Speaker(Out(), "t", 0.0, True)
+        if labels:
+            sp.hide_labels(labels)
         for c in chunks:
             sp.feed(c)
         await sp.finish()
@@ -315,3 +317,14 @@ def test_the_text_on_screen_is_not_changed(monkeypatch):
     assert all("|" not in w for w, _ in sp.pieces)                   # pieces are the spoken-side units
     assert "| Alfa | 5 | 2 |" in TABLE                              # the table itself is never rewritten here
     assert speech_text.is_table_line("| a | b |") and not speech_text.is_table_line("a | b")
+
+
+def test_a_relayed_agent_label_is_shown_but_not_said(monkeypatch):
+    sent, _ = _speak(monkeypatch, ["Nova Tax: Ecco i dati.\n\nLuna Desk: Altro dato."], labels=["Nova Tax", "Luna Desk"])
+    joined = " ".join(sent)
+    assert "Nova" not in joined and "Luna" not in joined and "Ecco i dati" in joined and "Altro dato" in joined
+
+
+def test_without_labels_a_colon_phrase_is_still_said(monkeypatch):
+    sent, _ = _speak(monkeypatch, ["Attenzione: domani piove."])
+    assert "Attenzione" in " ".join(sent)
