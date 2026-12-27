@@ -41,6 +41,19 @@ OPEN_HINT = ("(To read a page, call read_url with one of the URLs above exactly 
              "Never build a URL from memory.)")
 
 
+def age_line(resp: Any) -> str:
+    """Said after every search, outside the untrusted block: whether the rows are from a cache and how old they are,
+    so the model can ask again with `fresh` when a time-sensitive claim needs newer data."""
+    age = resp.age_s() if hasattr(resp, "age_s") else None
+    if not getattr(resp, "cached", False) and (age is None or age < 120):
+        return "(Results fetched just now.)"
+    if age is None:
+        return "(Results come from a cache; their age is unknown.)"
+    t = f"{age} s" if age < 120 else f"{age // 60} min" if age < 7200 else f"{age // 3600} h" if age < 172800 else f"{age // 86400} days"
+    return (f"(Results from a cache, fetched {t} ago. For weather, prices, scores, news or anything that changes during "
+            "the day, search again with fresh=true if this is older than the question allows.)")
+
+
 def reset() -> None:
     """Forget a recent failure (tests; also a config change)."""
     global _down_until
@@ -57,7 +70,10 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return SEARCH_UNAVAILABLE
     try:
         resp = await websearch.search(q, language=args.get("language") or default_lang(), n=6,
-                                      turn=getattr(ctx, "turn_id", "") or "")
+                                      turn=getattr(ctx, "turn_id", "") or "",
+                                      fresh=args.get("fresh") is True,
+                                      # a turn that read the person's own data may have built the query from it
+                                      personal=bool(getattr(ctx, "tainted", False) or getattr(ctx, "private_read", False)))
     except websearch.SearchError as e:
         # Configuration and quota problems say so (the model must not retry);
         # anything else is "the service does not answer" and is not asked again for a minute.
@@ -97,16 +113,20 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     # citation hint is ours and stays outside the block.
     hint = f"\n{sources.TOOL_HINT}" if ts is not None else ""
     return (wrap_untrusted(f"web search: {q[:60]}", clip("\n".join(out), 3000)) + hint
-            + "\n" + OPEN_HINT)
+            + "\n" + age_line(resp) + "\n" + OPEN_HINT)
 
 
 register(ServerTool(
     "web_search",
     "Search the web (news, facts, prices, hours, anything not in the Brain). Returns titles, full URLs and snippets: "
     "use read_url on one of THESE URLs for details. Never invent a URL; a narrower query (or `site:domain.tld topic`) "
-    "finds the right page.",
+    "finds the right page. Answers may come from a shared cache (the note after the results says how old they are): "
+    "for time-sensitive facts (weather, prices, scores, news, opening hours today) that are older than the question "
+    "allows, call again with fresh=true.",
     {"type": "object", "properties": {"query": {"type": "string"},
-                                      "language": {"type": "string", "description": "e.g. it, fr, en"}},
+                                      "language": {"type": "string", "description": "e.g. it, fr, en"},
+                                      "fresh": {"type": "boolean",
+                                                "description": "true = skip the cache and fetch new results"}},
      "required": ["query"]},
     _web_search, source="searxng", feature="web",
     ability="web search", idempotency="natural"))
@@ -166,7 +186,7 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
         row = bgtasks.enqueue(ctx.principal, b.brief, origin="deep_research",
                               conversation_id=(ctx.conversation or {}).get("id") or
                               getattr(ctx.session, "conversation_id", None),
-                              meta={"entities": b.entities})
+                              meta={"entities": b.entities, "personal": b.personal})
     except ApiError as exc:
         report(err=exc.code)
         return Started("error", f"Research NOT started: {exc.message}")
@@ -193,7 +213,7 @@ async def _research_inline(ctx: ToolContext, b: Any) -> Started:
 
     with llm.background():
         job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress,
-                                                  person=ctx.principal.user_id))
+                                                  person=ctx.principal.user_id, **({"personal": True} if b.personal else {})))
     try:
         result, _steps = await asyncio.wait_for(asyncio.shield(job), timeout=cfg["research_budget"])
     except asyncio.TimeoutError:

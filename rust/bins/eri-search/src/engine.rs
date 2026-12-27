@@ -58,6 +58,8 @@ pub struct Failure {
 pub struct Served {
     pub answered: Answered,
     pub cached: bool,
+    /// when the provider answered (unix seconds); 0 = unknown (an entry stored by an older version)
+    pub fetched_at: i64,
     /// how many times this consumer asked this same query in the loop-guard window (1 = the first time)
     pub repeats: u32,
 }
@@ -227,7 +229,11 @@ impl Engine {
             self.metrics
                 .inc("eri_search_loop_flagged_total", &[("consumer", consumer)]);
         }
-        if use_cache {
+        if use_cache && q.refresh {
+            // the caller wants fresh data: no read, the new answer is still stored below
+            self.metrics
+                .inc("eri_search_cache_total", &[("result", "bypass")]);
+        } else if use_cache {
             if let Some(c) = self.cache.get(&key, now)
                 && let Some(provider) = self.adapters.get(c.provider.as_str()).map(|a| a.name())
             {
@@ -250,6 +256,7 @@ impl Engine {
                             attempts: vec![],
                         },
                         cached: true,
+                        fetched_at: c.at,
                         repeats,
                     });
                 }
@@ -275,15 +282,22 @@ impl Engine {
                 {
                     {
                         {
-                            let ttl = profile.ttl_secs;
+                            // a time-sensitive query goes stale fast whatever its profile says
+                            let ttl = if cache::time_sensitive(&q.text) {
+                                profile.ttl_secs.min(self.cfg.cache.volatile_ttl_secs)
+                            } else {
+                                profile.ttl_secs
+                            };
                             let c = Cached {
                                 provider: a.provider.to_string(),
                                 out: a.out.clone(),
+                                at: self.clock.now(),
                             };
                             if self.cfg.cache.persist
                                 && let Ok(body) = serde_json::to_string(&c)
                             {
                                 self.store.cache_put(&key, self.clock.now() + ttl, &body);
+                                self.store.cache_trim(self.cfg.cache.max_entries);
                             }
                             self.cache.put(key.clone(), self.clock.now() + ttl, c);
                         }
@@ -306,6 +320,7 @@ impl Engine {
                 Ok(Served {
                     answered: a.clone(),
                     cached: false,
+                    fetched_at: self.clock.now(),
                     repeats,
                 })
             }
@@ -623,6 +638,7 @@ impl Engine {
                 freshness: None,
                 categories: None,
                 profile: None,
+                refresh: false,
                 now: self.clock.now(),
             };
             if let Some(b) = self.buckets.get(pc.name)

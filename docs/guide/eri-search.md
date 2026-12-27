@@ -28,7 +28,7 @@ has no key, is rate limited or keeps failing is skipped for a while and the next
 Each provider has a **daily and a monthly cap** that you set from your provider's own dashboard. A provider without a cap is
 **not asked at all**, on purpose: ERI cannot guess a free tier. You can also set a monthly **spend ceiling**. When it is reached
 the paid providers are no longer asked and the free ones keep working. Repeated identical questions are answered from a short
-cache (15 minutes for recent topics, hours for static ones) and do not use the cap.
+cache (20 minutes for news and weather, about 30 minutes for prices and scores, a day for general questions, two days for reference material) and do not use the cap.
 
 If nothing can answer, the assistant is told which providers were skipped and why (no key, cap reached, rate limit), so it
 tells you the real reason instead of guessing.

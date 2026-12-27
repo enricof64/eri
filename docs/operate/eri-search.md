@@ -14,7 +14,9 @@ settings page; it is **not** switched on by anything else.
   answer (`results[]` with `url`, `title`, `content`, plus `query`, `number_of_results`, `answers`, `infoboxes`,
   `unresponsive_engines`).
 - `POST /v1/search` with `{"query": "...", "language": "it", "count": 8, "freshness": "week"}` returns the typed answer and
-  names the `provider` that served it and whether it came from the cache (`cached`).
+  names the `provider` that served it and whether it came from the cache (`cached`, plus `fetched_at` and `age_s`). Add
+  `"fresh": true` to skip the cache read for that call (the new answer is still stored). `GET /search` takes `fresh=1` and
+  answers with the headers `X-Eri-Cached` (`1`/`0`) and `X-Eri-Age-S`; its body keeps the SearXNG shape.
 - `GET /health`, `GET /v1/usage` (names and numbers: per provider the day and month used against the cap and its state,
   cache hit rate, spend), `GET /metrics` (Prometheus text).
 
@@ -88,6 +90,10 @@ allow_hosts = []                    # empty = any public host
 
 Metrics: `eri_search_fetch_total{consumer,result}`. Logs: status and latency, never the URL.
 
+**A long page cache.** Pages change less often than search results, so a long `ttl_secs` is usually fine for reference reading:
+`[fetch] enabled = true`, `ttl_secs = 172800` (48 h), `cache_entries = 300` (the default; it is a memory cache). It stays
+off until you enable it in the operator's file; nothing in the search cache depends on it.
+
 ## Caps, spend, cache
 
 - **Caps** per provider, per UTC day and month (`daily_cap`, `monthly_cap`; 0 = none). Counters are persisted (SQLite in
@@ -99,10 +105,19 @@ Metrics: `eri_search_fetch_total{consumer,result}`. Logs: status and latency, ne
 - **Global spend ceiling**: `cost_per_call` on a quota provider (an estimate, in the unit you choose) and
   `[budget] monthly_ceiling`; when the month's estimate reaches the ceiling no quota provider is asked any more (reason
   `budget_reached`). Free and local providers are not affected.
-- **Cache** for identical normalised queries: `[cache] ttl_secs` (default 900 s) for recent topics, `static_ttl_secs`
-  (default 6 h) for static ones (general, code and lookup queries without a freshness hint), `max_entries`, `persist`
-  (off by default). Errors and empty or thin answers are never cached. A hit costs no cap and carries no client identity;
-  the key is a hash, the query text is not stored. Concurrent identical queries share one provider call.
+- **Cache**, shared by every client (the key holds no client, the entry holds only public results). How long an answer is
+  reused depends on how fast it goes stale: the profile TTLs (`[profiles.<name>] ttl_secs`) default to **24 h** for
+  `general` and `deep`, **48 h** for `academic`, `code` and `reference`, and **20 min** for `news` and `local`; a query that
+  looks time-sensitive (weather, forecast, snow, prices, quotes, scores, traffic, availability, "today", "now", news, in
+  English, Italian and a few French words) is capped at `[cache] volatile_ttl_secs` (default **1800 s**) whatever its profile.
+  The key is a hash of the normalised query: case, accents, punctuation, spacing, common English/Italian stopwords, word
+  order (kept when the query has `from`, `to`, `vs`, `da`, `prima`, `dopo`...) and tracking parameters (`utm_*`, `fbclid`,
+  `gclid`, `ref`) do not change it; the query actually sent is never altered. No semantic (embedding) matching yet.
+  `max_entries` bounds the cache (default 2000, memory and disk). `persist` is **on by default**: entries are kept in
+  `eri-search.sqlite3` under `data_dir`, so a redeploy keeps them (it needs `data_dir` on a volume). Errors and empty or thin
+  answers are never cached. A hit costs no cap and carries no client identity. Concurrent identical queries share one provider
+  call. `eri_search_cache_total{result}` counts `hit`, `miss` and `bypass` (a `fresh` call). `POST /v1/admin/cache/clear`
+  empties it.
 - **Circuit breaker**: two consecutive failures (`[breaker] threshold`) open it for `base_secs`, doubling up to `max_secs`;
   a refused key, an empty quota or a rate limit open it at once (a key or quota problem for at least ten minutes). After the
   back-off one request goes through as the probe. State is in memory.
@@ -148,8 +163,12 @@ cost_per_call = 0.005
 monthly_ceiling = 5.0
 
 [cache]
-ttl_secs = 900
-static_ttl_secs = 21600
+max_entries = 2000
+persist = true
+volatile_ttl_secs = 1800
+
+[profiles.general]
+ttl_secs = 86400                    # 24 h; academic, code and reference default to 172800 (48 h)
 ```
 
 Other variables: `ERI_SEARCH_KILL=1` starts the service switched off; `ERI_LOG_LEVEL` sets the log level.
