@@ -484,6 +484,7 @@ class TrackPlayback(
             gen++
             queue.clear()
             closeTrack()
+            abandonFocus()
             levels.clear()
         }
     }
@@ -512,7 +513,6 @@ class TrackPlayback(
 
     private fun closeTrack() {
         playing = false
-        abandonFocus()
         track?.let { runCatching { it.pause(); it.flush() }; it.release() }
         track = null
     }

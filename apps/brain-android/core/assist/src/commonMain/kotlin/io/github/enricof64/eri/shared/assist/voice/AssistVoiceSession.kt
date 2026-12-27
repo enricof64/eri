@@ -424,9 +424,12 @@ class AssistVoiceSession(
 
     init {
         // the player says when an answer it was given cannot be heard: the card shows a hint and a «play» button
+        // (called from the player's thread: onto the session's single thread)
         playback.setTroubleListener { why ->
-            log("voce: la risposta non si sente ($why)")
-            _state.update { it.copy(audioTrouble = why) }
+            post {
+                log("voce: la risposta non si sente ($why)")
+                _state.update { it.copy(audioTrouble = why) }
+            }
         }
     }
 

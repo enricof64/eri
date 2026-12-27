@@ -382,6 +382,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     text, st.ctx.ask = busy_offer.text(), busy_offer.card(st.busy_person)
                     st.timings["busy_offer"] = True
                     if on_delta is not None:
+                        # the labels «{agent}: » stay on screen but are not read aloud
+                        hide = getattr(on_delta, "relayed", None)
+                        if hide is not None:
+                            hide([r["agent"] for r in new_relays])
                         await on_delta(text)
                     break
                 if e.code != "llm.context":
