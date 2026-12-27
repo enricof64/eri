@@ -231,6 +231,23 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     // The assistant's name as cached from /v1/me (never stored by this app): re-read when the profile state changes.
     val profileState by app.profiles.state.collectAsStateWithLifecycle()
     val assistantName = remember(profileState) { app.profiles.assistantName() }
+    // This app never read /v1/me, so a profile imported from another app kept the name it had then (or none → ERI).
+    // Refresh it (cached in the profile, same call as the other apps) at start, on resume and when Favourites/Keypad
+    // open; short timeout, off the UI path, a failure keeps the last cached name.
+    val nameProfileId = profileState.active?.id
+    val nameResumes = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nameResumes.intValue++ }
+    var nameLastAt by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(nameProfileId, nameResumes.intValue, tab == Tab.FAVOURITES || tab == Tab.KEYPAD) {
+        val id = nameProfileId ?: return@LaunchedEffect
+        if (tab != Tab.FAVOURITES && tab != Tab.KEYPAD) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (!AssistantFavourite.refreshDue(nameLastAt, now)) return@LaunchedEffect
+        nameLastAt = now
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(AssistantFavourite.REFRESH_TIMEOUT_MS) { app.repository.refreshAssistantName(id) }
+        }
+    }
     val chatMissing = androidx.compose.ui.res.stringResource(R.string.assistant_chat_missing, AssistantNames.isolate(assistantName))
     fun callAssistant() {
         val i = EriChatCall.intent(ctx, BuildConfig.CHAT_PACKAGE)
