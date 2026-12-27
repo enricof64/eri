@@ -951,3 +951,21 @@ Hosted tiers are limited and change: check your provider dashboard and set the c
 **Privacy.** A hosted fallback receives the search query (and nothing else: no history, no memory, no URL). Queries leave your
 server only when the primary returned nothing and a fallback is configured. Leave `WEB_SEARCH_FALLBACK` empty to keep every
 query on your own SearXNG.
+
+## PIM service: separate secret for the administrative routes
+
+`eri-pim` verifies the signed actor of every internal call with `ERI_PIM_ACTOR_SECRET` (or `_FILE`), a value the Brain API and
+the assistant's task client also hold. The administrative routes (`/v1/pim/admin/*` and `/v1/pim/export.zip`: erase a scope,
+forget a person, export a scope or the whole mirror) can destroy or read everything, so they can be given their own secret:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `ERI_PIM_ADMIN_SECRET` (or `_FILE`) | unset | On `eri-pim`: the secret (at least 32 bytes, different from `ERI_PIM_ACTOR_SECRET`) that an administrative call must be signed with. When set, an administrative call signed with the ordinary secret is refused and the ordinary routes refuse the admin secret. |
+| `ERI_PIM_ADMIN_SECRET` (or `_FILE`) | unset | On the caller that runs erase, forget and export (the Brain API's orchestrator): the same value, used to sign only those calls. Do NOT give it to the assistant's task client. |
+
+Unset, the administrative routes keep verifying with the ordinary secret and `eri-pim` logs a warning at startup. Rollout order:
+deploy the new `eri-pim` first (behaviour unchanged), then give the orchestrator its signing secret, then set the value on
+`eri-pim`; unsetting it on `eri-pim` is the rollback.
+
+The trash purge calls `forget-person` with `only_if_trashed_days` (the retention in days): the service then deletes the person only
+if they are still in the trash for at least that long when the delete runs, and answers `skipped: true` otherwise.

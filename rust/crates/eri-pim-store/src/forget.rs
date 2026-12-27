@@ -16,6 +16,9 @@ pub enum Forgotten {
     NotFound,
     /// the person is not ours to forget (`self`: the person the account is)
     Refused(&'static str),
+    /// the caller asked for a trash purge and the person is no longer expired in the trash (restored, or trashed again
+    /// later): nothing was touched
+    NotInTrash,
     Done(Counts),
 }
 
@@ -53,17 +56,36 @@ impl Store {
         who: &str,
         dry_run: bool,
     ) -> Result<Forgotten> {
+        self.forget_person_if_trashed(scope, id, who, dry_run, None)
+            .await
+    }
+
+    /// [`Store::forget_person`], and with `trashed_days` set (the trash retention purge) the person must STILL be in the
+    /// trash for at least that many days at the moment of deletion: the check runs in the same transaction, under the row
+    /// lock, so a person restored after the listing is not deleted (`Forgotten::NotInTrash`).
+    pub async fn forget_person_if_trashed(
+        &self,
+        scope: &str,
+        id: i64,
+        who: &str,
+        dry_run: bool,
+        trashed_days: Option<i64>,
+    ) -> Result<Forgotten> {
         let mut c = self.conn().await?;
         let tx = c.transaction().await?;
         let Some(row) = tx
             .query_opt(
-                "SELECT kind FROM pim.person WHERE id = $1 AND owner_scope = $2 FOR UPDATE",
-                &[&id, &scope],
+                "SELECT kind, deleted_at IS NOT NULL AND ($3::int IS NULL OR deleted_at < now() - make_interval(days => $3::int))
+                   FROM pim.person WHERE id = $1 AND owner_scope = $2 FOR UPDATE",
+                &[&id, &scope, &trashed_days.map(|d| d.clamp(0, 36_500) as i32)],
             )
             .await?
         else {
             return Ok(Forgotten::NotFound);
         };
+        if trashed_days.is_some() && !row.get::<_, bool>(1) {
+            return Ok(Forgotten::NotInTrash);
+        }
         if row.get::<_, String>(0) == "self" {
             return Ok(Forgotten::Refused("pim.person_is_self"));
         }
