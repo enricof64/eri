@@ -17,10 +17,15 @@ catalog, transitive npm packages) and ERI's own images are out of scope; see pin
 - Pin means exact version (plus integrity hash, digest or commit), never a range or a floating tag.
 - A local patch to a vendored copy is listed in the `patches` column and marked in the source.
   A missing hook in Pi is an upstream pull request first (ADR 0006), never a fork.
-- Renovate: the repository's Renovate config still contains a `Pi` group that opens a pull request
-  on its own schedule. It is a notification, not a permission: the PR must pass the
-  [Pi gate](#pi-compat-gate) like any manual bump. No other component of this table has a Renovate
-  rule for its pin, and none should be added.
+- Renovate: the repository's Renovate config still has rules that open pull requests on their own
+  for some of these rows: the `Pi` group (`pi`), the `npm tools` group (`openspec`), the custom rule
+  for `ARG CODEGRAPH_VERSION` (`codegraph`), the `wa-bridge (Go)` group (`whatsmeow`) and the
+  `base images` group with digest pinning (every `img-*` row). Such a PR is a notification, not a
+  permission: it is reviewed, and for Pi it must pass the [Pi gate](#pi-compat-gate), like a manual
+  bump. No new rule is added for any component of this table.
+- Side effect: `scripts/third-party-check.py --check` fails on such a PR until the same PR also updates
+  the row (`pinned`, `compatibility_tag`, `last_checked`). That is intended: the register cannot
+  silently fall behind the pins.
 
 ## Columns
 

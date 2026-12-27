@@ -144,7 +144,7 @@ def check(rows: list[dict[str, str]]) -> list[str]:
         if r["class"] == "upstream-image":
             ref = strip_ticks(r["pinned"]).split()[0]
             if ref not in blob:
-                errs.append(f"{r['id']}: image `{ref}` is not used by any compose file or Dockerfile any more")
+                errs.append(f"{r['id']}: the pinned image `{ref}` is no longer in any compose file or Dockerfile (bumped or removed?): update `pinned`, `compatibility_tag` and `last_checked` of the row")
     return errs
 
 
