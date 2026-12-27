@@ -71,3 +71,6 @@ expect fun LifecycleStartedEffect(key: Any?, onStart: () -> Unit, onStop: () -> 
 /** [onResume] each time the screen is resumed (SPEC 515). */
 @Composable
 expect fun LifecycleResumedEffect(onResume: () -> Unit)
+
+/** True where dragging the message list should put the keyboard away so the conversation can be read full screen (iOS; Android keeps its own behaviour). */
+expect fun dismissKeyboardOnListDrag(): Boolean
