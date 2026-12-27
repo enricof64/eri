@@ -53,7 +53,7 @@ function liveSource(client) {
       return (d.mailboxes || []).filter(m => m.supported !== false).map((m, i) => ({
         id: m.id, label: m.label || m.address || m.id, letter: String(m.label || m.address || '?').slice(0, 1).toUpperCase(), color: (i % 4) + 1,
         kind: m.kind || m.provider || 'imap', address: m.address || '', mode: m.mode || 'live', unread: m.unread || 0, state: m.state || 'ok',
-        owner_kind: m.owner_kind, health: (m.status && m.status.health) || null, write: m.write || {}, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
+        owner_kind: m.owner_kind, health: (m.status && m.status.health) || null, write: m.write || {}, send: m.send || null, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
         audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note,
         lastSync: (m.status && m.status.last_sync) || 0, index: (m.status && m.status.index) || null }));
     },
@@ -110,6 +110,8 @@ function liveSource(client) {
     /** Delete an archive from a file (the server asks for its name as the confirmation). */
     deleteArchive: (mailbox, label, opts) => client.deleteData(mailbox, label, opts),
     async setMode(mailbox, mode, opts) { return client.settings(mailbox, { mode }, opts); },
+    /** Signature, aliases, undo window and the person's own send switch of one mailbox (`PATCH /v1/mail/mailboxes/{id}`). */
+    async saveSend(mailbox, body, opts) { return client.settings(mailbox, body, opts); },
     async accountJob(mailbox, opts) { const d = await client.latestJob(mailbox, opts); return (d && (d.job || (d.state ? d : null))) || null; },
     async jobAction(mailbox, jid, action, opts) { return client.jobAction(mailbox, jid, action, {}, opts); },
     rules: {
@@ -129,7 +131,7 @@ function liveSource(client) {
       return f;
     },
     /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
-    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true, signals: f.signals === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false, signals: false }; } },
+    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true, signals: f.signals === true, savedSearches: f.saved_searches === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false, signals: false, savedSearches: false }; } },
     /** Answering an invitation (M9 1b): `prepare` makes a draft card, `send` is the person's own click on it, `undo` stops it inside the window. */
     inviteAnswer: {
       prepare: (mailbox, mid, response, opts) => client.inviteAnswer(mailbox, mid, response, opts),
@@ -148,6 +150,12 @@ function liveSource(client) {
     /** What the person's own address book says about a sender (M9 2), and recipient suggestions from it (M9 3, for the composer to come). */
     senderCard: address => client.senderCard(address),
     suggestContacts: q => client.suggestContacts(q).then(d => (d && d.contacts) || []),
+    /** Saved searches (M9 5): `list` answers `[]`, `save` and `remove` fail, while the server has them off (the page only offers them when `flags` says on). */
+    saved: {
+      list: async opts => ((await client.savedSearches(opts)) || {}).saved || [],
+      save: (name, text, opts) => client.savedSearchSave({ name, text }, opts),
+      remove: (id, opts) => client.savedSearchDelete(id, opts),
+    },
     /** Reply templates (M9 5): the list answers 404 while the server has them off. */
     templates: { list: opts => client.templates(opts), save: (body, id, opts) => client.templateSave(body, id, opts), remove: (id, opts) => client.templateDelete(id, opts) },
     /** The safety signals of a message (M9 6): facts with stable codes, `[]` when there is nothing to say. */
@@ -347,6 +355,13 @@ function demoSource() {
       const inF = (p.ops.find(o => o.key === 'in') || {}).value;
       let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (scope ? x.mailbox === scope : x.mailbox !== 'demo-agent') && matches(x, p));
       return { rows: toRows(r.map(x => ({ ...x }))), next: null, ms: Math.max(1, Date.now() - t0) };
+    },
+    async saveSend(mailbox, body) {
+      await wait(40);
+      const a = accts.find(x => x.id === mailbox);
+      if (!a || !a.send) { const e = new Error('nf'); e.status = 404; throw e; }
+      a.send = { ...a.send, signature: body.signature, aliases: body.aliases, undo_s: body.undo_s, enabled: !!body.send_enabled && a.send.operator };
+      return {};
     },
     async setMode(mailbox, mode) {
       await wait(40);

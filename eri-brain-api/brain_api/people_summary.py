@@ -272,7 +272,7 @@ async def gather(act: Any, uid: str, pid: int) -> Dict[str, Any]:
     contact = await _pim.call(act, "GET", f"/v1/crm/contacts/{pid}", params={"user_id": uid})
     tree, ix, cm = await asyncio.gather(
         _soft(act, f"/v1/pim/people/{pid}/tree", uid),
-        _soft(act, f"/v1/pim/people/{pid}/interactions", uid, {"limit": 50}),
+        _soft(act, f"/v1/pim/people/{pid}/interactions", uid, {"limit": 150}),
         _soft(act, f"/v1/pim/people/{pid}/commitments", uid))
     return {"contact": contact or {}, "tree": tree or {}, "interactions": (ix or {}).get("interactions") or [],
             "commitments": (cm or {}).get("commitments") or []}

@@ -103,6 +103,8 @@ Then:
 1. Write a reply or a new mail. ERI builds a **card**.
 2. Press **Send**. A short undo window runs (10 seconds by default). Then the mail leaves.
 
+The send switch, your signature, the other addresses you may send as and the undo window are set in **Settings > Signatures and sending**, one block per mailbox.
+
 Replying from a Gmail connected through the API is **not enabled yet** in the client. Gmail's own sending path is behind the switches
 above and has not been checked against a real mailbox.
 
