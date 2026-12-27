@@ -368,6 +368,7 @@ def test_hostile_text_in_a_title_cannot_shape_the_notification(client, fake, tmp
 
 # ── finance-notify: the finance agent's own, notify-only route ─────────────────────────────
 
+BIDI = chr(0x202E)
 FIN_SECRET = "finance-notify-secret-for-tests"
 
 
@@ -415,10 +416,10 @@ def test_finance_notify_validates_and_caps_input(client, fake, tmp_path, monkeyp
     for bad in ({"user_id": "../x"}, {"body": ""}, {"severity": "panic"}):
         body, h = _fin(**bad)
         assert client.post("/v1/internal/finance-notify", content=body, headers=h).status_code == 422, bad
-    body, h = _fin(body="x" * 3000, title="T‮" + "y" * 300)
+    body, h = _fin(body="x" * 3000, title="T" + BIDI + "y" * 300)
     assert client.post("/v1/internal/finance-notify", content=body, headers=h).status_code == 200
     sent = json.loads(seen[-1].content)
-    assert len(sent["body"]) <= 500 and len(sent["title"]) <= 80 and "‮" not in sent["title"]
+    assert len(sent["body"]) <= 500 and len(sent["title"]) <= 80 and BIDI not in sent["title"]
     assert client.post("/v1/internal/finance-notify", content=b"x" * 5000, headers=h).status_code == 413
     assert client.post("/v1/internal/finance-notify", content=b"[1]", headers=h).status_code == 400
 
