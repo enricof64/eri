@@ -108,6 +108,22 @@ mention, reply with @ERI; voice note → text + voice note; an unknown
 number → the secretary's reply and a message in
 `GET /v1/channels/messages` + notification to the owner.
 
+### 3.5 Who is answered as whom
+
+The sender is always the **participant** (`sender`, plus `sender_alt` for the
+phone-number or LID twin), never the group id. A person is recognised by any of
+the configured ids.
+
+| Message | Answered as | Memory scope |
+|---------|-------------|--------------|
+| Owner DM | owner's assistant | owner + family |
+| Partner DM | partner's assistant | partner + family (never the owner's) |
+| Owner or partner tags/replies in the configured couple group | couple-group assistant, prefixed with the writer's name | family only |
+| Anyone else in that group, or a known person in an unconfigured group | secretary (leave a message), no Brain data | none |
+
+Private memory is never shown in a group, because every member reads the
+answer; that is why group turns use the family scope or the secretary.
+
 ---
 
 ## 4. When it gets unlinked
