@@ -17,6 +17,7 @@ pub mod actorauth;
 pub mod admin;
 pub mod calapi;
 pub mod contact;
+pub mod contacts_export;
 pub mod crm;
 pub mod dav;
 pub mod import_cmd;

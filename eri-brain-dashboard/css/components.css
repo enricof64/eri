@@ -2954,3 +2954,6 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 @media (prefers-reduced-motion: reduce) { .cr-pim * { transition: none !important; } }
 .cr-pref { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; font-size: 12px; color: var(--t3); }
 .cr-you { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--s3); color: var(--t2); font-size: 11px; font-weight: 500; vertical-align: middle; }
+.cr-tools { padding: 0 4px 8px; }
+.cr-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--t3); }
+.cr-tools-label { margin-right: 2px; }
