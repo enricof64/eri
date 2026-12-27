@@ -10,6 +10,7 @@
 - `POST /v1/internal/jobs/{name}` — launched by the host's cron via `hc-run`
   (service token `INTERNAL_TOKEN`). Outcome `{status, delivered, detail}`;
   HTTP 200 only with `status == "ok"`, so that `curl -f` fails the ping.
+- `POST /v1/internal/finance-notify` — the finance agent's alarms, with a secret of its OWN (no internal token): notify only.
 - `GET /v1/internal/status` — notification counters, last job outcome,
   background jobs: the «against silent blindness» part (§4.9).
 
@@ -200,9 +201,9 @@ def _dup(delivery_id: str, now: float) -> bool:
     return False
 
 
-def _rate_ok(route: str, now: float) -> bool:
+def _rate_ok(route: str, now: float, limit: int = RATE_PER_MIN) -> bool:
     hits = [t for t in _HITS.get(route, []) if now - t < 60]
-    if len(hits) >= RATE_PER_MIN:
+    if len(hits) >= limit:
         _HITS[route] = hits
         return False
     hits.append(now)
@@ -417,6 +418,59 @@ async def notify_person(request: Request):
                                     "deep_link": link or None}, category="alert", source="internal:notify")
     out = {"status": "delivered" if res.delivered else "undelivered", "delivered": res.delivered_count}
     return JSONResponse(out, status_code=200 if res.delivered else 502)
+
+
+# ── POST /v1/internal/finance-notify ────────────────────────────────────────
+# A scoped route for the finance agent's alarms (consent ending, repeated sync failures). It is NOT the internal token: the
+# finance agent holds ONLY the secret of this route (`PUSH_ROUTE_SECRET_FINANCE_NOTIFY`, or `finance-notify` in
+# `PUSH_ROUTE_SECRETS_FILE`, sent as a bearer or as `X-Hub-Signature-256`). That secret opens this route and nothing else: it
+# cannot run a job, read the status, erase or export. The route only accepts `{user_id, title, body, severity}` and calls `notify()`.
+FINANCE_NOTIFY_ROUTE = "finance-notify"
+FINANCE_NOTIFY_RATE_PER_MIN = 10
+FINANCE_NOTIFY_MAX_BODY = 4 * 1024           # request bytes
+FINANCE_NOTIFY_TEXT = 500                    # characters of the notification body
+_FINANCE_SEVERITY = {"info": "info", "warning": "warning", "critical": "critical"}
+
+
+@router.post("/finance-notify")
+async def finance_notify(request: Request):
+    secret = route_secret(FINANCE_NOTIFY_ROUTE)
+    if not secret:
+        log.error("finance-notify route has no secret: request refused")
+        return _err(403, "Route is missing a secret")
+    if (request.headers.get("content-length") or "0").isdigit() and \
+            int(request.headers.get("content-length") or 0) > FINANCE_NOTIFY_MAX_BODY:
+        return _err(413, "Payload too large")
+    raw = await request.body()
+    if len(raw) > FINANCE_NOTIFY_MAX_BODY:
+        return _err(413, "Payload too large")
+    bearer = request.headers.get("authorization") or ""
+    bearer = bearer[7:].strip() if bearer[:7].lower() == "bearer " else ""
+    if not (valid_signature(secret, raw, request.headers.get("x-hub-signature-256", ""))
+            or (bearer and hmac.compare_digest(bearer.encode(), secret.encode()))):
+        log.warning("invalid credentials for the finance-notify route")
+        return _err(401, "Invalid credentials")
+    if not _rate_ok(FINANCE_NOTIFY_ROUTE, time.time(), FINANCE_NOTIFY_RATE_PER_MIN):
+        return _err(429, "Rate limit exceeded")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return _err(400, "Cannot parse body")
+    if not isinstance(body, dict):
+        return _err(400, "Cannot parse body")
+    person = str(body.get("user_id") or "").strip().lower()
+    text = _plain(body.get("body"), FINANCE_NOTIFY_TEXT)
+    if not _PERSON_RE.match(person) or not text:
+        return _err(422, "user_id and body are required")
+    severity = _FINANCE_SEVERITY.get(str(body.get("severity") or "warning").strip().lower())
+    if not severity:
+        return _err(422, "severity must be info, warning or critical")
+    title = _plain(body.get("title"), 80) or "Finance"
+    res = await notify.notify(person, {"title": title, "body": text, "priority_hint": severity},
+                              category="alert", source=f"push:{FINANCE_NOTIFY_ROUTE}")
+    if not res.delivered:
+        return JSONResponse({"status": "undelivered", "delivered": 0}, status_code=502)
+    return JSONResponse({"status": "delivered", "delivered": res.delivered_count})
 
 
 # ── POST /v1/internal/jobs/{nome} ───────────────────────────────────────────
