@@ -332,3 +332,13 @@ def test_whatsapp_reply_prefix_is_not_the_owners_words():
 def test_system_notes_written_on_the_user_side_start_with_a_bracket():
     from assist import autoresume, followups
     assert autoresume.JOB_NOTE.startswith("[") and followups.NOTE_PREFIX.startswith("[")
+
+
+def test_offer_appends_the_tool_last_only_with_the_switch_and_web_search(monkeypatch):
+    names = ["ask_brain", "web_search", "read_url", "timer"]
+    monkeypatch.delenv("PUBLIC_SEARCH_SUBAGENT", raising=False)
+    assert ps.offer(names) == names
+    monkeypatch.setenv("PUBLIC_SEARCH_SUBAGENT", "1")
+    assert ps.offer(names) == names + ["public_web_search"]
+    assert ps.offer(["ask_brain"]) == ["ask_brain"]
+    assert ps.offer(names + ["public_web_search"]).count("public_web_search") == 1

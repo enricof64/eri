@@ -53,6 +53,18 @@ def enabled() -> bool:
     return os.environ.get("PUBLIC_SEARCH_SUBAGENT", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+TOOL = "public_web_search"
+
+
+def offer(names: List[str]) -> List[str]:
+    """The tool list with `public_web_search` LAST when the switch is on and web search is offered at all (it
+    is never in CANONICAL: with the switch off the prompt prefix does not change by a byte)."""
+    names = [n for n in names if n != TOOL]
+    if enabled() and "web_search" in names:
+        names.append(TOOL)
+    return names
+
+
 def _int_env(name: str, default: int) -> int:
     try:
         return max(0, int(os.environ.get(name, "") or default))
