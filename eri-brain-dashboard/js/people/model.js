@@ -107,6 +107,46 @@ export function timelineView(items, { source = '', kind = '' } = {}) {
   return { groups, total: rows.length };
 }
 
+export const IX_PAGE = 100;
+/** The rows whose `description` is a short summary meant to be read on the timeline (a transcript or an import never is). */
+export const TEXT_SOURCES = ['manual', 'call_note', 'messaging', 'mail'];
+/** The rows the person may edit or clear the summary of: the ones the ingest wrote. */
+export const EDITABLE_TEXT = ['messaging', 'mail'];
+const COUNTS = /^×(\d{1,6}) \(↓(\d{1,6}) ↑(\d{1,6})\)$/;
+
+/** `×12 (↓8 ↑4)`, the counts line the ingest writes, as numbers; anything else (a note, a call) is null. */
+export function ixCounts(summary) {
+  const m = COUNTS.exec(String(summary || '').trim());
+  return m ? { n: Number(m[1]), in: Number(m[2]), out: Number(m[3]) } : null;
+}
+
+const clip = (v, n) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+/** What one timeline row shows: the kind, the counts when it is a day of messages or mails, a title when it is anything else, and the
+ *  short text (never a raw body: a transcript or an imported row shows none). */
+export function entryView(r) {
+  const counts = ixCounts(r.summary);
+  return {
+    id: r.id, kind: r.kind, source: r.source, date: r.date, counts,
+    title: counts ? '' : clip(r.summary, 500),
+    text: TEXT_SOURCES.includes(r.source) ? clip(r.description, 320) : '',
+    editable: EDITABLE_TEXT.includes(r.source),
+  };
+}
+
+/** Rows of two pages, newest page first, each id once. */
+export function mergeById(a, b) {
+  const seen = new Set();
+  return [...(a || []), ...(b || [])].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
+}
+
+/** The date the next page starts from (the oldest loaded one; the server's `to` is inclusive, the merge drops the repeats). */
+export function oldestDay(items) {
+  let o = '';
+  for (const r of items || []) { const d = String(r.date || ''); if (d && (!o || d < o)) o = d; }
+  return o;
+}
+
 /** A body for a new timeline entry written by hand. `date` defaults to today; an empty summary is no entry. */
 export function interactionBody(form, today) {
   const summary = String(form.summary || '').trim().slice(0, 500);

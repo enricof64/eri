@@ -21,6 +21,10 @@ data class CallerIndexEntry(
     val birthday: String? = null,
     /** Contatto escluso (privacy): niente scheda, niente import delle sue chiamate. */
     val excluded: Boolean = false,
+    /** The vCard NICKNAME (what the address book's Nickname field holds); null on a server without the native CRM. */
+    val nickname: String? = null,
+    /** This contact is the owner ("This is me"): never someone to call. */
+    @SerialName("is_self") val isSelf: Boolean = false,
 )
 
 @Serializable
@@ -76,6 +80,57 @@ data class CallerContact(
     val excluded: Boolean = false,
     /** SPEC §189.32: ≤3 clean Italian lines for the call screen (server-built; null = older server). */
     val brief: CallerBrief? = null,
+    // ── the person card (roadmap C6; every field is optional: an older server sends none of them) ──
+    @SerialName("first_name") val firstName: String? = null,
+    @SerialName("last_name") val lastName: String? = null,
+    /** The vCard NICKNAME ("Auntie"); [name] keeps the server's «First Last (Nickname)» form. */
+    val nickname: String? = null,
+    /** The owner's own contact: the card says «You» and carries nothing else. */
+    @SerialName("is_self") val isSelf: Boolean = false,
+    val summary: CallerSummary? = null,
+    @SerialName("last_contact") val lastContact: CallerLastContact? = null,
+    val important: CallerImportant? = null,
+)
+
+/** The short summary of a person (written by the local model from the CRM, or by the owner: [pinned]). */
+@Serializable
+data class CallerSummary(
+    val text: String? = null,
+    val pinned: Boolean = false,
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val stale: Boolean = false,
+)
+
+/** «The last time we talked»: [channel] is `call`, `message`, `mail`...; [counts] = [text] is a count («×3»), not words. */
+@Serializable
+data class CallerLastContact(
+    val date: String? = null,
+    val channel: String? = null,
+    val text: String? = null,
+    val counts: Boolean = false,
+)
+
+@Serializable
+data class CallerBirthday(
+    @SerialName("month_day") val monthDay: String? = null,
+    @SerialName("in_days") val inDays: Int? = null,
+    val age: Int? = null,
+)
+
+/** What the person is to the owner (`parent`, `uncle_aunt`, `friend`...), with the side of the family when there is one. */
+@Serializable
+data class CallerRelation(val code: String = "", val side: String? = null)
+
+@Serializable
+data class CallerCommitment(val text: String = "", val due: String? = null, val direction: String? = null)
+
+/** The important information: birthday, relations, open commitments, the notes the owner marked important. */
+@Serializable
+data class CallerImportant(
+    val birthday: CallerBirthday? = null,
+    val relations: List<CallerRelation> = emptyList(),
+    val commitments: List<CallerCommitment> = emptyList(),
+    val notes: List<String> = emptyList(),
 )
 
 /** SPEC §189.32: the caller brief — no tag prefixes, no provenance, a relative date. */

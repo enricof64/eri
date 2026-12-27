@@ -71,6 +71,11 @@ class PhoneContainer(context: Context) {
     val afterCalls = io.github.enricof64.eri.phone.data.AfterCallStore(context)
     /** §189.33: the whole contact for the contact page. */
     val contactReader = io.github.enricof64.eri.phone.data.ContactReader(context)
+    /** The person cards kept (encrypted) for calls made offline, the owner's own number keys, and the nickname-first choice. */
+    private val cardSecrets = KeystoreSecretStorage(context)
+    val cardCache = io.github.enricof64.eri.phone.domain.CardCache(cardSecrets) { System.currentTimeMillis() }
+    val selfKeys = io.github.enricof64.eri.phone.data.SelfKeysStore(cardSecrets)
+    val nickPrefs = io.github.enricof64.eri.phone.data.NickPrefs(context)
     /** One-line results for whichever screen is open (keys of PhoneViewModel's messages). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */

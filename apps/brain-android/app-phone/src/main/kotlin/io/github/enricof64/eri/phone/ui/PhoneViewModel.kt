@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.drop
 import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.data.CallWatch
 import io.github.enricof64.eri.phone.data.RoleGate
+import io.github.enricof64.eri.phone.domain.SelfContacts
 import io.github.enricof64.eri.phone.domain.SimPicker
 import io.github.enricof64.eri.phone.domain.SimUi
 import io.github.enricof64.eri.phone.domain.T9Search
@@ -37,6 +38,8 @@ data class PhoneUi(
     val connected: Boolean = false,
     /** Brain's card per match key (§189.5): fetched for the number on screen only. */
     val brain: Map<String, CallerInfo> = emptyMap(),
+    /** Match keys whose card above is a SAVED copy (the server was not reached) → when it was saved (epoch ms). */
+    val brainSavedAt: Map<String, Long> = emptyMap(),
     val afterCall: PlacedCall? = null,
     val message: String? = null,
     /** Recenti was last looked at (epoch ms): the missed-calls badge counts what came after. */
@@ -58,6 +61,10 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     private val safeScope = kotlinx.coroutines.CoroutineScope(viewModelScope.coroutineContext + guard)
     val ui: StateFlow<PhoneUi> = _ui.asStateFlow()
     val channels = app.channels.choices
+
+    /** The owner's own numbers: left out of the lists of people to call. Fetched once per start; the last known set applies at once. */
+    private var selfKeys: Set<String> = app.selfKeys.get()
+    private var selfAsked = false
 
     private var pending: PlacedCall? = null
     private val asked = HashSet<String>()
@@ -190,9 +197,25 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun showSystemInCall() = app.callWatch.showSystemInCall()
     fun closeLive() { _live.value = null }
 
+    private fun refreshSelfKeys() {
+        if (selfAsked) return
+        selfAsked = true
+        safeScope.launch {
+            val api = app.brain() ?: return@launch
+            val keys = runCatching { SelfContacts.keys(api.callerIndex().entries) }.getOrNull() ?: return@launch
+            if (keys != selfKeys) {
+                selfKeys = keys
+                app.selfKeys.set(keys)
+                reload()
+            }
+        }
+    }
+
     fun reload() {
         safeScope.launch {
-            val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to (app.provider.recents() + app.waMissed.recents()).sortedByDescending { it.atMillis } }
+            val (all, r) = withContext(Dispatchers.IO) { app.provider.contacts() to (app.provider.recents() + app.waMissed.recents()).sortedByDescending { it.atMillis } }
+            val c = SelfContacts.without(all, selfKeys)
+            refreshSelfKeys()
             if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
             isDefault.value = RoleGate.isDefault(app.context)
@@ -254,11 +277,22 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         val key = PhoneNumbers.matchKey(number) ?: return
         if (!asked.add(key)) return
         safeScope.launch {
-            val api = app.brain() ?: return@launch
-            val info = runCatching { api.caller(number, timeoutMs = 4_000) }.getOrNull() ?: return@launch
-            _ui.update { it.copy(brain = it.brain + (key to info)) }
+            val api = app.brain()
+            val info = api?.let { runCatching { it.caller(number, timeoutMs = 4_000) }.getOrNull() }
+            val profile = app.profiles.state.value.activeId
+            if (info != null) {
+                app.cardCache.put(profile, key, info)
+                _ui.update { it.copy(brain = it.brain + (key to info), brainSavedAt = it.brainSavedAt - key) }
+            } else {
+                // not reached: the last saved card of this profile, with its age (never a card of another profile)
+                val saved = app.cardCache.get(profile, key) ?: return@launch
+                _ui.update { it.copy(brain = it.brain + (key to saved.first), brainSavedAt = it.brainSavedAt + (key to saved.second)) }
+            }
         }
     }
+
+    /** When the card for [number] was saved, if what is on screen is a saved copy and not a fresh answer. */
+    fun brainSavedAtOf(number: String): Long? = PhoneNumbers.matchKey(number)?.let { _ui.value.brainSavedAt[it] }
 
     fun brainOf(number: String): CallerInfo? = PhoneNumbers.matchKey(number)?.let { _ui.value.brain[it] }
 

@@ -17,6 +17,7 @@ import { FIELDS, ACTIONS, TRIAGE, describe, previewFacts, canEnable, targetBadge
 import { DENSITIES, SPLITS } from './prefs.js';
 import { importPageHtml, blankState } from './import.js';
 import { templatesPageHtml, blankTemplates } from './templates-ui.js';
+import { sendPageHtml, blankSend } from './send-settings-ui.js';
 import { attFacts, pathLabel } from '../mail/filing-model.js';
 import { microsoftBlockHtml } from './microsoft-connect.js';
 
@@ -221,6 +222,7 @@ export function settingsPageHtml(h, st) {
   else if (st.section === 'appearance') contentHtml = appearancePageHtml(h, st.prefs, st.themeChoice);
   else if (st.section === 'import') contentHtml = importPageHtml(h, st.import || blankState());
   else if (st.section === 'templates') contentHtml = templatesPageHtml(h, st.templates || blankTemplates());
+  else if (st.section === 'signatures') contentHtml = st.loading ? skeletonHtml(h, 3) : sendPageHtml(h, st.accounts, st.send || blankSend(), { hidden: !!st.hidden });
   else contentHtml = `<div class="ma-set-head"><h2>${escHtml(h.t(`mail.app.set.nav.${st.section}`))}</h2></div>${soonHtml(h, st.section === 'labels' ? 'labels' : st.section)}`;
   const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled), !!(st.templates && st.templates.enabled));
   return `<div class="ma-settings">${navHtml}<div class="ma-set-body">${contentHtml}</div></div>`;

@@ -23,10 +23,14 @@ export async function probe() {
 }
 
 /** The classic page (js/mail/page.js), the same one that was the whole section before the new client: it stays reachable as «Classic Posta». */
+async function loadCards() {
+  const [{ mountMailCards }, { assist }, { toast }] = await Promise.all([import('../chat/mail-card-ui.js'), import('../chat/client.js'), import('../ui.js')]);
+  return { mount: mountMailCards, deps: { assist, t, toast, readOnly: () => false } };
+}
+
 async function mountClassic(el) {
   const { mount } = await import('../mail/page.js');
-  const [{ mountMailCards }, { assist }, { toast }] = await Promise.all([import('../chat/mail-card-ui.js'), import('../chat/client.js'), import('../ui.js')]);
-  const cards = { mount: mountMailCards, deps: { assist, t, toast, readOnly: () => false } };
+  const cards = await loadCards();
   return mount(el, { client, t, lang, gotoSettings: () => showTab('sistema'), cards });
 }
 
@@ -40,7 +44,7 @@ export async function init(el) {
   el.classList.add('ma-embed-host');
   try {
     const [{ mount }, { createSource }, { memoryNav }] = await Promise.all([import('../mail-app/app.js'), import('../mail-app/source.js'), import('../mail-app/nav.js')]);
-    page = await mount(el, { source: createSource({ demo: false, client }), t, lang, embed: true, nav: memoryNav('#/inbox'), legacy: mountClassic });
+    page = await mount(el, { source: createSource({ demo: false, client }), t, lang, embed: true, cards: loadCards, nav: memoryNav('#/inbox'), legacy: mountClassic });
   } catch {
     el.classList.remove('ma-embed-host');
     page = await mountClassic(el);

@@ -288,4 +288,51 @@
     <string name="note_state_done">Salvata nel Brain</string>
     <string name="note_state_failed">Non elaborata</string>
     <string name="note_state_gave_up">Non inviata</string>
+    <!-- the person card (roadmap C6) -->
+    <string name="card_you">Tu</string>
+    <string name="card_you_hint">Questo è il tuo contatto: niente da chiamare, niente da ricordare.</string>
+    <string name="card_last_time">Ultima volta</string>
+    <string name="card_ch_call">Chiamata</string>
+    <string name="card_ch_message">Messaggi</string>
+    <string name="card_ch_mail">Mail</string>
+    <string name="card_ch_meeting">Incontro</string>
+    <string name="card_ch_other">Contatto</string>
+    <string name="card_important">Importante</string>
+    <string name="card_birthday">Compleanno %1$s</string>
+    <string name="card_commitments">Impegni aperti</string>
+    <string name="card_notes">Note importanti</string>
+    <string name="card_withheld">Sblocca il telefono per vedere il riassunto e i dettagli.</string>
+    <string name="card_age_now">Copia salvata, adesso</string>
+    <plurals name="card_age_minutes">
+        <item quantity="one">Copia salvata %1$d minuto fa</item>
+        <item quantity="other">Copia salvata %1$d minuti fa</item>
+    </plurals>
+    <plurals name="card_age_hours">
+        <item quantity="one">Copia salvata %1$d ora fa</item>
+        <item quantity="other">Copia salvata %1$d ore fa</item>
+    </plurals>
+    <plurals name="card_age_days">
+        <item quantity="one">Copia salvata %1$d giorno fa</item>
+        <item quantity="other">Copia salvata %1$d giorni fa</item>
+    </plurals>
+    <string name="card_nick_first">Mostra prima il soprannome</string>
+    <string name="card_nick_first_hint">Il soprannome è il nome principale e il nome vero sta sotto. Spento: il contrario.</string>
+    <string name="card_rel_partner">Il tuo partner</string>
+    <string name="card_rel_spouse">Il tuo coniuge</string>
+    <string name="card_rel_parent">Un tuo genitore</string>
+    <string name="card_rel_child">Un tuo figlio</string>
+    <string name="card_rel_sibling">Un tuo fratello o sorella</string>
+    <string name="card_rel_grandparent">Un tuo nonno</string>
+    <string name="card_rel_grandchild">Un tuo nipote (di nonno)</string>
+    <string name="card_rel_uncle_aunt">Un tuo zio</string>
+    <string name="card_rel_nibling">Un tuo nipote (di zio)</string>
+    <string name="card_rel_cousin">Un tuo cugino</string>
+    <string name="card_rel_parent_in_law">Un tuo suocero</string>
+    <string name="card_rel_child_in_law">Un tuo genero o nuora</string>
+    <string name="card_rel_sibling_in_law">Un tuo cognato</string>
+    <string name="card_rel_friend">Un amico</string>
+    <string name="card_rel_colleague">Un collega</string>
+    <string name="card_rel_neighbour">Un vicino</string>
+    <string name="card_rel_acquaintance">Un conoscente</string>
+    <string name="card_rel_other">Legato a te</string>
 </resources>
