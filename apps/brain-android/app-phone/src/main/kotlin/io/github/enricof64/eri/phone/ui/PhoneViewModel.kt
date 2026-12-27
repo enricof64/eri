@@ -62,6 +62,10 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     val ui: StateFlow<PhoneUi> = _ui.asStateFlow()
     val channels = app.channels.choices
 
+    /** The owner's own numbers: left out of the lists of people to call. Fetched once per start; the last known set applies at once. */
+    private var selfKeys: Set<String> = app.selfKeys.get()
+    private var selfAsked = false
+
     private var pending: PlacedCall? = null
     private val asked = HashSet<String>()
 
@@ -192,10 +196,6 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun showSystemInCall() = app.callWatch.showSystemInCall()
     fun closeLive() { _live.value = null }
-
-    /** The owner's own numbers: left out of the lists of people to call. Fetched once per start; the last known set applies at once. */
-    private var selfKeys: Set<String> = app.selfKeys.get()
-    private var selfAsked = false
 
     private fun refreshSelfKeys() {
         if (selfAsked) return
