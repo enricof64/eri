@@ -99,18 +99,18 @@ export function step(order, current, dir) {
  * The server ops of an action on rows, grouped by mailbox (one `POST …/actions` each). Read/star toggle by state:
  * with a mixed selection «read» marks everything read, «star» stars everything.
  */
-export function bulkOps(action, rows) {
+export function bulkOps(action, rows, target = '') {
   const read = rows.some(r => r.unread) ? 'read' : 'unread';
   const star = rows.every(r => r.starred) ? 'unstar' : 'star';
   const by = new Map();
   for (const r of rows) {
-    const op = action === 'read' ? read : action === 'star' ? star : opFor(action, r);
+    const op = action === 'read' ? read : action === 'star' ? star : action === 'move' ? 'move' : action === 'label' ? 'label_add' : opFor(action, r);
     if (!by.has(r.mailbox)) by.set(r.mailbox, new Map());
     const m = by.get(r.mailbox);
     if (!m.has(op)) m.set(op, []);
     m.get(op).push(r.id);
   }
-  return [...by].map(([mailbox, ops]) => ({ mailbox, ops: [...ops].map(([op, message_ids]) => ({ op, message_ids })) }));
+  return [...by].map(([mailbox, ops]) => ({ mailbox, ops: [...ops].map(([op, message_ids]) => (target && (op === 'move' || op === 'label_add') ? { op, message_ids, target } : { op, message_ids })) }));
 }
 
 /** May this action be shown as available for these rows? Returns '' or the reason (an i18n suffix of `organise.off.*`). */
@@ -125,7 +125,7 @@ export function whyNot(accounts, rows) {
 /** Optimistic local effect of an action on the rows (so the list moves before the answer). */
 export function applyLocal(rows, action, keys) {
   const hit = new Set(keys);
-  if (['archive', 'trash', 'spam'].includes(action)) return rows.filter(r => !hit.has(r.key));
+  if (['archive', 'trash', 'spam', 'move'].includes(action)) return rows.filter(r => !hit.has(r.key));
   return rows.map(r => {
     if (!hit.has(r.key)) return r;
     if (action === 'read') return { ...r, unread: !rows.filter(x => hit.has(x.key)).some(x => x.unread) };

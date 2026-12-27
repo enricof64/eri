@@ -71,3 +71,27 @@ object ProfileSharePlatform {
         pm.getApplicationLabel(info).toString()
     }.getOrDefault(packageName)
 }
+
+/**
+ * For a host that is a FragmentActivity pinned to an old fragment library (BiometricPrompt brings fragment 1.2.x: ERI Finance and ERI Mail):
+ * there `ActivityResultRegistry` launches with a request code above 16 bits and FragmentActivity throws
+ * "Can only use lower 16 bits for requestCode" (lint InvalidFragmentVersionForActivityResult). Such a host calls [useClassicResult] in
+ * `onCreate` and forwards `onActivityResult` to [onActivityResult]; the importer then uses the classic request code instead.
+ */
+object ProfileImportBridge {
+    /** Below 0x10000, as the old FragmentActivity requires. */
+    const val REQUEST_CODE = 0x5B11
+    val slot = ProfileAnswerSlot()
+
+    @Volatile var classic: Boolean = false
+        private set
+
+    fun useClassicResult() { classic = true }
+
+    /** True when the result was ours (the host must not pass it on). */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQUEST_CODE) return false
+        slot.post(ImportSharedProfile("").parseResult(resultCode, data))
+        return true
+    }
+}

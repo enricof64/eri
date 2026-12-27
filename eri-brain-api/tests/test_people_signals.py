@@ -19,6 +19,7 @@ class Stand:
         self.calls = []
         self.heat_off = False
         self.missing = set()
+        self.no_switch = set()
 
     async def call(self, act, method, path, params=None, body=None):
         self.calls.append((method, path, dict(params or {})))
@@ -33,7 +34,8 @@ class Stand:
             if self.heat_off:
                 raise HTTPException(404, "pim.interactions_disabled")
             return {"summary": {"days_since": 80 if pid == 5 else None}}
-        return {"contact": {"complete_name": f"Person {pid}", "information": {"dates": {"birthdate": {"date": "1980-12-26T00:00:00Z"}}}}}
+        tags = ["notifica-compleanno"] if pid not in self.no_switch else []
+        return {"contact": {"complete_name": f"Person {pid}", "information": {"dates": {"birthdate": {"date": "1980-12-26T00:00:00Z"}}}}, "tags": tags}
 
 
 @pytest.fixture
@@ -68,6 +70,14 @@ def test_switch_off_is_no_heatmap_not_an_error(client, stand):
     stand.heat_off = True
     r = client.post("/v1/people/signals", json={"user_id": "alice", "people": [5], "today": TODAY}, headers=bearer(T_ALICE))
     assert r.status_code == 200 and r.json()["people"][0]["days_since"] is None and r.json()["people"][0]["birthday_in"] == 3
+
+
+def test_no_birthday_switch_no_birthday_signal(client, stand):
+    """A card without the birthday switch gets no birthday heads-up, whatever its date."""
+    stand.no_switch = {6}
+    r = client.post("/v1/people/signals", json={"user_id": "alice", "people": [5, 6], "today": TODAY}, headers=bearer(T_ALICE))
+    got = {p["id"]: p for p in r.json()["people"]}
+    assert got[5]["birthday_in"] == 3 and got[6]["birthday_in"] is None
 
 
 def test_a_person_that_is_not_there_is_left_out(client, stand):

@@ -363,6 +363,15 @@ async def make_deriver(store: NativeStore, sink: RawSink, dsn: str):
     return derive_callable(store, dstore, sink)
 
 
+async def deriver_for(store: NativeStore, raw, dsn: str, env: Optional[Mapping[str, str]] = None):
+    """The deriver every sync entry point (CLI, daily job, in-app sync) must pass to `sync_all`: None when derive mode is off or
+    there is no ledger feed; a StoreError when derive mode is on and the derive store cannot start (the caller then refuses to write
+    bank rows directly, see `sync_all`)."""
+    if raw is None or not derive_enabled(env):
+        return None
+    return await make_deriver(store, raw.sink, dsn)
+
+
 def derive_callable(store: NativeStore, dstore: DeriveStore, sink: RawSink):
     async def deriver(person: str, account_id: str) -> Tuple[int, int]:
         rep = await derive_person(store, dstore, sink, person, apply=True, account_ids=[account_id])

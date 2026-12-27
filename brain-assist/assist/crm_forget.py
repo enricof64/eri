@@ -7,9 +7,13 @@ leaves "never write it again"):
 
 1. the tombstone: only the salted fact_id, never the text;
 2. the Monica note (a note already gone is fine);
-3. the RAG document of that contact (`source=monica`: chunks + embeddings). The next
-   ingest cycle rebuilds it from the notes Monica still has, so the fact cannot come
-   back; a `sensibile` note is never ingested at all (eri-brain-ingest);
+3. the RAG documents of that contact (chunks + embeddings): `monica:<old CRM id>` and
+   `pim:<id>`. The id is resolved FIRST (`brain.crm_legacy_ids`): with the CRM in eri-pim
+   the contact's id is a new one and only `legacy_ref` knows the old one, so deleting
+   `monica:<this id>` could remove another contact's document. No old id = no `monica`
+   document is touched. The next ingest cycle rebuilds a document from the notes the CRM
+   still has, so the fact cannot come back; a `sensibile` note is never ingested at all
+   (eri-brain-ingest);
 4. mem0 memories LINKED to the fact (`metadata.provenance.fact_id`), plus the memories
    the owner explicitly picked among the candidates found by exact text. A text match
    without a link is shown to the owner, never deleted on a guess;
@@ -75,6 +79,19 @@ async def _memory_candidates(user_id: str, fid: str, text: str) -> List[Dict[str
     return out
 
 
+async def _rag_docs(user_id: str, contact_id: int):
+    """`(source, doc_id)` of every indexed document of the contact, or `(None, error)` when the ids cannot be resolved (then
+    nothing is deleted on a guess)."""
+    try:
+        ids = await brain.crm_legacy_ids(user_id, contact_id)
+    except ApiError as e:
+        return None, f"error:legacy_ids_{e.status_code}"
+    docs = [("monica", f"monica:{int(m)}") for m in ids.get("monica_ids") or []]
+    if ids.get("backend") == "pim":
+        docs.append(("pim", f"pim:{int(contact_id)}"))
+    return docs, ""
+
+
 async def _find(user_id: str, contact_id: int, fact_id: Optional[str], note_id: Optional[int]) -> Dict[str, Any]:
     detail = await brain.contact(user_id, contact_id, include_sensitive=True)
     for n in detail.get("notes") or []:
@@ -113,11 +130,23 @@ async def forget_fact(user_id: str, contact_id: int, fact_id: Optional[str] = No
             rep["layers"]["monica_note"] = "already_gone" if e.status_code == 404 else f"error:{e.code}"
     else:
         rep["layers"]["monica_note"] = "already_gone"
-    try:
-        r = await brain.rag_delete_source(f"monica:{int(contact_id)}", "monica", user_id)
-        rep["layers"]["rag_monica_doc"] = {"deleted": int((r or {}).get("deleted", 0))}
-    except ApiError as e:
-        rep["layers"]["rag_monica_doc"] = f"error:{e.code}" if e.status_code != 404 else {"deleted": 0}
+    docs, why = await _rag_docs(user_id, contact_id)
+    if docs is None:
+        rep["layers"]["rag_monica_doc"] = why
+        rep["layers"]["rag_pim_doc"] = why
+    else:
+        for layer, src in (("rag_monica_doc", "monica"), ("rag_pim_doc", "pim")):
+            gone, err = 0, ""
+            for source, doc_id in docs:
+                if source != src:
+                    continue
+                try:
+                    r = await brain.rag_delete_source(doc_id, source, user_id)
+                    gone += int((r or {}).get("deleted", 0))
+                except ApiError as e:
+                    if e.status_code != 404:
+                        err = f"error:{e.code}"
+            rep["layers"][layer] = err or {"deleted": gone}
     cands = await _memory_candidates(user_id, fid, text)
     picked = {str(x) for x in (memory_ids or [])}
     deleted, left = [], []
@@ -149,12 +178,14 @@ async def audit(user_id: str, contact_id: int, fact_id: str, text: str = "") -> 
                     if f"{crm_facts.MARKER_PREFIX}{fact_id}]" in str(n.get("body") or "")
                     or (needle and needle in crm_facts.normalize(str(n.get("body") or ""))))
     rag_hits = 0
-    try:
-        d = await brain.document(f"monica:{int(contact_id)}", user_id, "monica")
-        blob = " ".join(str(c.get("text") or "") for c in (d.get("chunks") or []))
-        rag_hits = int(f"{crm_facts.MARKER_PREFIX}{fact_id}]" in blob or bool(needle and needle in crm_facts.normalize(blob)))
-    except ApiError:
-        pass
+    docs, _why = await _rag_docs(user_id, contact_id)
+    for source, doc_id in docs or []:
+        try:
+            d = await brain.document(doc_id, user_id, source)
+            blob = " ".join(str(c.get("text") or "") for c in (d.get("chunks") or []))
+            rag_hits += int(f"{crm_facts.MARKER_PREFIX}{fact_id}]" in blob or bool(needle and needle in crm_facts.normalize(blob)))
+        except ApiError:
+            pass
     mem_hits = len(await _memory_candidates(user_id, fact_id, text)) if text else 0
     layers = {"monica_note": note_hits, "rag_monica_doc": rag_hits, "memories": mem_hits}
     return {"fact_id": fact_id, "tombstoned": crm_fact_state.is_tombstoned(user_id, contact_id, fact_id),

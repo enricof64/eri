@@ -200,3 +200,11 @@ def test_sync_for_a_person_whose_bank_data_comes_from_the_external_workflow(w, m
         r = c.post(P + path, json={})                           # alice: Wealthfolio linked, not listed: wrapper, nothing linked natively
         assert r.status_code == 404 and "external workflow" in r.json()["detail"] and "cannot trigger" in r.json()["detail"]
     assert Fake.asked == []
+
+
+def test_sync_now_in_derive_mode_without_a_working_deriver_writes_nothing(w, monkeypatch):
+    c, st, _ledger = w
+    for k in ("FINANCE_DERIVE_ENABLED", "FINANCE_RAW_ENABLED"):
+        monkeypatch.setenv(k, "1")
+    d = post(c, "/sync", json={}).json()
+    assert d["inserted"] == 0 and Fake.asked == [] and any("derive_required" in e for e in d["errors"])
