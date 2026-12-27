@@ -483,6 +483,12 @@ class AssistVoiceSession(
     private var transport: AssistTransport? = null
     /** SPEC §161: `ready.features` of the server on the other side. */
     private var serverFeatures: Set<String> = emptySet()
+    /** A call asked for its spoken opening ([startCall]) and `ready` has not said yet whether the server gives one. */
+    private var greetPending = false
+    private var readySeen = false
+    private var greetHour: Int? = null
+    /** The opening was asked in this session: never again, a reconnect included. */
+    private var greeted = false
     private var readerJob: Job? = null
     private var micJob: Job? = null
     private var sessionId: String? = null
@@ -571,6 +577,43 @@ class AssistVoiceSession(
         }
         if (!ensureConnected()) return@post
         if (listenNow && capture != null) beginListening(config.firstListenMs, followup = false)
+    }
+
+    /**
+     * A voice CALL: open the socket and, once the server says it can (`ready.features` lists `greet`), ask for its spoken
+     * opening so the person hears the line is open, then listen when it ends (a turn like any other: the usual
+     * follow-up listening). The greeting is asked ONCE per session: a reconnect inside the call never greets again.
+     * A server without the feature, or a call without a microphone, just listens (or waits) as [start] does.
+     * [hour] is the phone's local hour (0..23), for a time-of-day greeting.
+     */
+    fun startCall(hour: Int? = null) = post {
+        if (local != null && !online()) {
+            _state.update { it.copy(phase = VoicePhase.IDLE, offline = true, status = OFFLINE_STATUS) }
+            return@post
+        }
+        if (greeted) {
+            if (ensureConnected() && capture != null) beginListening(config.firstListenMs, followup = false)
+            return@post
+        }
+        greetHour = hour
+        greetPending = true
+        if (!ensureConnected()) { greetPending = false; return@post }
+        // `ready` decides (onMessage); a server that stays silent must not leave the call deaf, so after a short wait it just listens
+        if (readySeen) settleGreeting() else scope.launch { delay(GREET_READY_WAIT_MS); post { settleGreeting() } }
+    }
+
+    /** The opening of a call is decided once the server's features are known (`ready`). */
+    private suspend fun settleGreeting() {
+        if (!greetPending) return
+        greetPending = false
+        if (WsProtocol.FEATURE_GREET in serverFeatures && !greeted && !transportLocal()) {
+            greeted = true
+            val turn = newTurn(voice = true)
+            _state.update { it.copy(answer = "", status = null, phase = VoicePhase.THINKING, followup = false, error = null) }
+            out(ClientMessage.Greet(turn.id, greetHour))
+        } else if (capture != null) {
+            beginListening(config.firstListenMs, followup = false)
+        }
     }
 
     /** Tasto del microfono: ascolta / chiudi la frase / interrompi ERI, secondo la fase. */
@@ -1495,6 +1538,8 @@ class AssistVoiceSession(
             is ServerMessage.Ready -> {
                 sessionId = m.sessionId
                 serverFeatures = m.features.toSet()
+                readySeen = true
+                settleGreeting()
                 _state.update { it.copy(connected = true, profileName = m.profile?.displayName ?: m.profile?.userId) }
             }
             is ServerMessage.Transcript -> current(m.turnId)?.let { t ->
@@ -1877,6 +1922,9 @@ class AssistVoiceSession(
         }
     }
 }
+
+/** How long a call waits for the server's `ready` before it stops waiting for a greeting and just listens. */
+private const val GREET_READY_WAIT_MS = 4_000L
 
 /** Longest pre-roll kept while a cue plays (a cue is a second or two). */
 private const val MAX_HELD_PRE_ROLL_MS = 6_000

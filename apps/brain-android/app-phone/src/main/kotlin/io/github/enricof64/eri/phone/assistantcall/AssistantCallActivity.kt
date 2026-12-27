@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.domain.AssistantFavourite
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 import io.github.enricof64.eri.shared.model.AssistantNames
 import io.github.enricof64.eri.shared.profile.assistantName
@@ -72,8 +74,10 @@ class AssistantCallActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = AssistantCall(this, app)
         call = c
-        val name = app.profiles.assistantName()
         setContent {
+            // the name follows the profile (a refresh of `/v1/me` while the call screen is open updates it)
+            val profile by app.profiles.state.collectAsState()
+            val name = remember(profile) { app.profiles.assistantName() }
             BrainAppTheme { Screen(c, name) { finish() } }
         }
         if (savedInstanceState == null) {
@@ -104,7 +108,7 @@ class AssistantCallActivity : ComponentActivity() {
         val th = BrainTheme.colors
         val ui by c.state.collectAsState()
         val status = AssistantCallModel.status(ui.voice.phase, ui.muted, ui.voice.micAvailable)
-        val label = AssistantNames.isolate(AssistantNames.acceptFromServer(name) ?: "ERI")
+        val label = AssistantNames.isolate(AssistantNames.acceptFromServer(name) ?: AssistantFavourite.DEFAULT_NAME)
         val statusText = stringResource(when (status) {
             AssistantCallStatus.CONNECTING -> R.string.assistant_call_connecting
             AssistantCallStatus.LISTENING -> R.string.assistant_call_listening

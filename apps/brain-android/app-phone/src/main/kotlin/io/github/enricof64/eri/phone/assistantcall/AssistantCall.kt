@@ -91,7 +91,8 @@ class AssistantCall(private val context: Context, private val app: PhoneContaine
         scope = s; session = sess; route = r; playback = out
         s.launch { r.state.collect { rs -> _state.value = _state.value.copy(routeToggle = rs.toggleAvailable, earpiece = rs.earpiece) } }
         s.launch { sess.state.collect { v -> _state.value = _state.value.copy(voice = v) } }
-        sess.start(listenNow = true)
+        // the line is open: the server says hello (the person's greeting setting), then the call listens
+        sess.startCall(hour = java.time.LocalTime.now().hour)
     }
 
     /** Mute / unmute the microphone; unmuting while nothing goes on listens again. */

@@ -263,4 +263,68 @@ class ReconnectSessionTest {
         advanceTimeBy(2_500)
         assertEquals("Che tempo fa?", second.all<ClientMessage.Text>().single().text)
     }
+
+    // ── the spoken opening of a call (`greet`) ──────────────────────────────
+
+    @Test fun aCallAsksForTheGreetingOnceAndListensWhenItEnds() = runTest {
+        val first = Link("first")
+        val second = Link("second")
+        var calls = 0
+        val r = Rig(this, { false }, connect = { calls++; if (calls == 1) first else second })
+        r.session.startCall(hour = 9)
+        runCurrent()
+        first.server(ServerMessage.Ready(sessionId = "s1", profile = null, serverVersion = "x", features = listOf("greet")))
+        runCurrent()
+        val greet = first.all<ClientMessage.Greet>().single()
+        assertEquals(9, greet.hour)
+        // the mic is NOT open while the assistant speaks its greeting
+        assertTrue(!r.micActive)
+        first.server(ServerMessage.TextDone(greet.turnId, "Hi."))
+        first.server(ServerMessage.Done(greet.turnId, expectFollowup = false))
+        runCurrent()
+        assertEquals(VoicePhase.LISTENING, r.state.phase)
+        assertTrue(r.micActive)
+        // the connection drops and comes back: the call resumes listening, it does not greet again
+        first.drop()
+        runCurrent()
+        advanceTimeBy(3_000)
+        second.server(ServerMessage.Ready(sessionId = "s2", profile = null, serverVersion = "x", features = listOf("greet")))
+        runCurrent()
+        assertTrue(second.all<ClientMessage.Greet>().isEmpty())
+    }
+
+    @Test fun aServerWithoutTheGreetFeatureJustListens() = runTest {
+        val link = Link("only")
+        val r = Rig(this, { false }, connect = { link })
+        r.session.startCall(hour = 9)
+        runCurrent()
+        link.server(ServerMessage.Ready(sessionId = "s1", profile = null, serverVersion = "x", features = listOf("played")))
+        runCurrent()
+        assertTrue(link.all<ClientMessage.Greet>().isEmpty())
+        assertEquals(VoicePhase.LISTENING, r.state.phase)
+    }
+
+    @Test fun aSilentServerDoesNotLeaveTheCallDeaf() = runTest {
+        val link = Link("only")
+        val r = Rig(this, { false }, connect = { link })
+        r.session.startCall()
+        runCurrent()
+        advanceTimeBy(5_000)
+        assertTrue(link.all<ClientMessage.Greet>().isEmpty())
+        assertEquals(VoicePhase.LISTENING, r.state.phase)
+    }
+
+    @Test fun aGreetingTheServerSkipsStillEndsInListening() = runTest {
+        val link = Link("only")
+        val r = Rig(this, { false }, connect = { link })
+        r.session.startCall(hour = 22)
+        runCurrent()
+        link.server(ServerMessage.Ready(sessionId = "s1", profile = null, serverVersion = "x", features = listOf("greet")))
+        runCurrent()
+        val greet = link.all<ClientMessage.Greet>().single()
+        // «off»: a bare done, no audio
+        link.server(ServerMessage.Done(greet.turnId, expectFollowup = false))
+        runCurrent()
+        assertEquals(VoicePhase.LISTENING, r.state.phase)
+    }
 }
