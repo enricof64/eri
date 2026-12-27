@@ -92,8 +92,16 @@ async def _run(request: Request, who: Caller, account: str, dry_run: bool) -> Di
             raw = RawFeed(RawSink(rs))
         except StoreError:
             raw = None
+    deriver = None
+    if not dry_run:
+        try:                                            # derive mode: same deriver as the CLI and the daily job (None when the mode is off)
+            from ..native import derive
+            from ..native.store import dsn_from_env
+            deriver = await derive.deriver_for(st, raw, dsn_from_env())
+        except StoreError:
+            deriver = None                              # sync_all then refuses to write bank rows directly
     rep = await sync_all(st, provider_for, R._A().oggi(), person=person, now=now, raw=raw if not dry_run else None, ledger=ledger,
-                         dry_run=dry_run, connection_id=cid, raw_planned=raw_on)
+                         dry_run=dry_run, connection_id=cid, raw_planned=raw_on, deriver=deriver)
     return await _answer(rep, ledger, st, person, now, dry_run, scope)
 
 
