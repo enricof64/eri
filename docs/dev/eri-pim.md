@@ -318,6 +318,13 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
   * Web: the contacts page shows «Notes to review» on a contact's card, and a banner «imported notes are waiting» with a list
     (`eri-brain-dashboard/js/people/note-review.js`). A bulk button (confirm all, keep all private, dismiss all) first runs the
     preview, shows the count, and needs a second click.
+- **The RAG source `pim`** (`eri-brain-ingest/ingest_core/sources/pim.py`; off unless `INGEST_PIM=on`, see
+  [operate/env/ingest.md](../operate/env/ingest.md)). One document per person and scope, read through the Brain's `/v1/crm`
+  (never the database): the card (names, nickname, job, birthday when the year is known, relationships, description), the
+  **confirmed** notes only (eri-pim withholds `to_review` and sensitive ones from that route, and a fact-marked sensitive text is
+  dropped again), reminders and the one-line summaries of the newest 30 timeline entries. No phone number, e-mail address,
+  interaction description or message text. The cursor is the content hash: a note or an interaction does not touch `person.updated_at`.
+  Deletes the documents of people who left the book, only after a complete pass. Tests: `eri-brain-ingest/test_ingest_pim.py`.
 - **The golden steps over HTTP.** `tests/golden_http.rs` loads the invented golden dataset through the restore path, starts the
   service on a loopback port, replays the 38 `/v1/crm` steps of `shared/pim-golden/cases.json` with a real HTTP client, and
   checks each answer contains what `expected.json` says (the file holds the fields the consumers read; the service may carry

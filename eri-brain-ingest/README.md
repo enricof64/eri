@@ -13,7 +13,7 @@ document index ([`eri-rag-api`](../eri-rag-api/README.md)) under that person's n
   was skipped (container down at the hour) is made up shortly after start. The weekly distillation runs in a
   separate one-shot process (`INGEST_ENRICH_MODE`, default `subprocess`).
 - **Sources** live one module each in `ingest_core/sources/`: `paperless`, `nextcloud`, `webdav`, `local_folder`,
-  `gdrive`, `affine`, `notes`, `calendar`, `immich`, `monica`, `feeds`, `digest`. The nightly loop is
+  `gdrive`, `affine`, `notes`, `calendar`, `immich`, `monica`, `pim` (off unless `INGEST_PIM=on`), `feeds`, `digest`. The nightly loop is
   `ingest_core/cycle.py`.
 - **Extraction** (`ingest_core/extract*.py`, `extractors/`): PDF with page numbers, office documents, e-mail
   files, images by OCR (through the OCR proxy), audio and video by transcription. The memory extraction checks text against

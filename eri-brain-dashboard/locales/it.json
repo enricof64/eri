@@ -13820,6 +13820,28 @@
           "undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
           "file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."
         }
+      },
+      "write": {
+        "title": {
+          "new": "Nuovo messaggio",
+          "reply": "Rispondi",
+          "reply_all": "Rispondi a tutti",
+          "forward": "Inoltra"
+        },
+        "loading": "Preparo il messaggio...",
+        "pick": "Da quale casella vuoi scrivere?",
+        "busy": "Questo messaggio sta per partire. Annullalo prima se vuoi fermarlo.",
+        "err": {
+          "generic": "Non è stato possibile preparare il messaggio: riprova.",
+          "reply_not_enabled": "L'invio non è acceso per questa casella. Accendilo in Impostazioni > Firme e invio.",
+          "unsupported": "Da questa casella non si può inviare da qui.",
+          "file_readonly": "Una casella importata da file non ha un indirizzo da cui scrivere.",
+          "write_off": "La scrittura è spenta su questo server.",
+          "write_disabled": "La scrittura non è consentita per questa casella.",
+          "not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
+          "bad_ids": "Scegli prima il messaggio a cui rispondere.",
+          "rate": "Troppe richieste: aspetta un momento e riprova."
+        }
       }
     }
   },

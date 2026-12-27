@@ -110,6 +110,8 @@ function liveSource(client) {
     /** Delete an archive from a file (the server asks for its name as the confirmation). */
     deleteArchive: (mailbox, label, opts) => client.deleteData(mailbox, label, opts),
     async setMode(mailbox, mode, opts) { return client.settings(mailbox, { mode }, opts); },
+    /** A card for a new message, a reply, a reply to all or a forward (`POST /v1/mail/mailboxes/{id}/compose`): `{ card_id, nonce, ... }`. Nothing is sent. */
+    compose: (mailbox, body, opts) => client.compose(mailbox, body, opts),
     /** Signature, aliases, undo window and the person's own send switch of one mailbox (`PATCH /v1/mail/mailboxes/{id}`). */
     async saveSend(mailbox, body, opts) { return client.settings(mailbox, body, opts); },
     async accountJob(mailbox, opts) { const d = await client.latestJob(mailbox, opts); return (d && (d.job || (d.state ? d : null))) || null; },
