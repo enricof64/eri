@@ -48,6 +48,7 @@ import * as PM from '../people/model.js';
 import * as PV from '../people/views.js';
 import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
+import { mountTools } from '../people/tools.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -128,6 +129,7 @@ export async function init(el) {
           <button type="button" class="cr-new" id="crm-new">${icon('person_add', { size: 18 })}${escHtml(t('tab.crm.new_short'))}</button>
         </div>
         <label class="cr-pref"><input type="checkbox" id="crm-nickfirst"> ${escHtml(t('tab.crm.nick_first'))}</label>
+        <div id="crm-tools" class="cr-tools" hidden></div>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
       </div>
@@ -159,6 +161,7 @@ export async function init(el) {
   });
 
   await startPim();
+  mountTools(root.querySelector('#crm-tools'), { t, user: () => state.user, call: (path, o) => api(path, { space: false, ...o }), toast, err: errMessage });
   await loadContacts();
 }
 

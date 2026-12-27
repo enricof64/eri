@@ -6,7 +6,7 @@ import httpx
 import os
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
@@ -476,6 +476,28 @@ async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
                         "nickname": x["nickname"], "birthdate": bd, "age": age,
                         "description": x["description"], "tags": x["tags"]})
     return {"date": today.isoformat(), "tag": tag, "count": len(out), "birthdays": out}
+
+@router.get("/v1/crm/export")
+async def crm_export(user_id: str = "", format: str = "", act = Depends(any_actor)):
+    """ALL the person's contacts as standard files, to keep a copy that any contacts app can import: a vCard 4.0 text and a CSV
+    text (names, nickname, phones, emails, addresses, birthday, confirmed notes, relations; no image). `format=vcf` or `csv`
+    answers the file itself (a download); without it a JSON with both texts and the counts. Native backend only."""
+    user_id = _guard_scope(act, user_id)
+    if not _via_pim():
+        raise HTTPException(503, "the contacts export needs the native contacts backend (CRM_BACKEND=pim)",
+                            headers={"X-Error-Code": "contacts.pim_required"})
+    d = await _pim.call(act, "GET", "/v1/crm/contacts-export", params={"user_id": user_id})
+    fmt = (format or "").strip().lower()
+    if fmt in ("vcf", "csv") and isinstance(d, dict):
+        day = str(d.get("generated_on") or "")
+        who = "".join(ch for ch in user_id if ch.isalnum() or ch in "-_") or "me"
+        if fmt == "vcf":
+            body, mime = d.get("vcf") or "", "text/vcard; charset=utf-8"
+        else:
+            body, mime = d.get("csv") or "", "text/csv; charset=utf-8"
+        return Response(content=body, media_type=mime, headers={
+            "Content-Disposition": f'attachment; filename="contacts-{who}-{day}.{fmt}"', "Cache-Control": "no-store"})
+    return d
 
 @router.post("/v1/crm/reminders")
 async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
