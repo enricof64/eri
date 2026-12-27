@@ -222,6 +222,7 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
 | `ERI_PIM_DAV_ACTOR_ALLOW` | empty (off) | Address ranges (matched on the connecting peer itself, never a forwarded address; keep them inside `ERI_PIM_DAV_ALLOW`) from which the Brain's signed actor may use the DAV listener, for task lists only. Empty: the listener accepts device tokens only. Needed by `TASKS_BACKEND=pim`. |
+| `ERI_PIM_SYNC_DELETE_GRACE_SECS` / `ERI_PIM_SYNC_READONLY_REFS` | `3600` / empty | `eri-pim-sync`: a deletion waits this long before it crosses to the other calendar (0 = at once); a comma list of remote calendars (their `remote_ref`) that are never written, whatever the link says (work calendars). See [pim-calendar-sync.md](../pim-calendar-sync.md). |
 | `SB_PIM_MEM_LIMIT` / `SB_PIM_SYNC_MEM_LIMIT` | `256m` / `128m` | Memory limits of `eri-pim` and `eri-pim-sync`. |
 | `ERI_PIM_SECRETS_HOST_DIR` | `./pim/secrets` | Host directory with the secret files `database-url`, `actor-secret` and (sync runner) `brain-service-token`. |
 | `ERI_BRAIN_SERVICE_TOKEN_FILE` | `/run/secrets/pim/brain-service-token` (compose) | The sync runner's credential for the Brain API. |

@@ -53,6 +53,8 @@ pub struct Report {
     pub held_invited: usize,
     pub held_brake: usize,
     pub held_capped: usize,
+    /// deletions waiting for their grace period (`delete_grace_secs`), either direction
+    pub held_grace: usize,
     pub precondition_failed: usize,
     /// a stable code when the run stopped early (`rate_limited`, `auth`, `transient`, `local_error`, ...)
     pub error: Option<String>,
@@ -131,9 +133,21 @@ pub fn run_link(
         rep.skipped = Some("backoff");
         return rep;
     }
+    // a hard-locked calendar (a work calendar) only ever reads, whatever the link says; the grant check below still names the lock
+    let orig = link;
+    let locked;
+    let link = if link.read_only_lock && link.direction != Direction::Read {
+        locked = LinkConfig {
+            direction: Direction::Read,
+            ..link.clone()
+        };
+        &locked
+    } else {
+        link
+    };
     let apply = mode == RunMode::Apply;
-    let plan = WriteGrant::issue(link, flags, state, RunMode::Apply);
-    rep.write_denied = WriteGrant::issue(link, flags, state, mode)
+    let plan = WriteGrant::issue(orig, flags, state, RunMode::Apply);
+    rep.write_denied = WriteGrant::issue(orig, flags, state, mode)
         .err()
         .map(Denied::code);
     let plan_writes = plan.is_ok();
@@ -305,6 +319,49 @@ impl Ctx<'_> {
                 Err(()) => return true,
             }
         }
+
+        // ---- the grace period: a deletion is carried over only once it is old enough, so an accident or a change of mind
+        // (the object comes back, the other side edits it) costs nothing. A local delete waits as a tombstone (the journal
+        // position stays behind it); a remote one has to be seen missing for the whole period (`gone_since`).
+        let grace = Duration::seconds(i64::from(self.link.delete_grace_secs));
+        let pulling: BTreeSet<String> = tasks
+            .iter()
+            .filter(|(_, t)| matches!(t, Task::PullDelete))
+            .map(|(u, _)| u.clone())
+            .collect();
+        if grace > Duration::zero() {
+            let now = self.env.now;
+            let mut keep = Vec::with_capacity(tasks.len());
+            for (uid, task) in tasks {
+                let wait = match &task {
+                    Task::PushDelete(_) => cands.get(&uid).is_some_and(|c| now - c.at < grace),
+                    Task::PullDelete => {
+                        let since = *self.st.gone_since.entry(uid.clone()).or_insert(now);
+                        now - since < grace
+                    }
+                    _ => false,
+                };
+                if !wait {
+                    keep.push((uid, task));
+                    continue;
+                }
+                self.rep.held_grace += 1;
+                self.rep.items.push((oid(&uid), "held_grace"));
+                if let Some(c) = cands.get(&uid) {
+                    self.unresolved_seq = Some(
+                        self.unresolved_seq
+                            .map_or(c.first_seq, |x| x.min(c.first_seq)),
+                    );
+                }
+                if matches!(task, Task::PullDelete) {
+                    // a remote deletion is not in the journal: the next read must report it again
+                    self.reset_cursor = true;
+                }
+            }
+            tasks = keep;
+        }
+        // a wait only lives while the object is still missing: it came back, or was edited, or was handled
+        self.st.gone_since.retain(|u, _| pulling.contains(u));
 
         // ---- the mass-deletion brake: deletions either way, held together, unless a person confirmed every one of them
         let deletes = tasks.iter().filter(|(_, t)| t.is_delete()).count();
@@ -548,6 +605,7 @@ impl Ctx<'_> {
                         }
                     }
                     self.st.objects.remove(uid);
+                    self.st.gone_since.remove(uid);
                 }
                 Done::Yes
             }

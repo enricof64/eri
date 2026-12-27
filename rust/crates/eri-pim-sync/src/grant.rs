@@ -14,6 +14,7 @@ pub enum Denied {
     KillSwitch,
     GlobalFlagOff,
     LinkDisabled,
+    ReadOnlyLock,
     DirectionRead,
     FirstSync,
     DryRun,
@@ -25,6 +26,7 @@ impl Denied {
             Denied::KillSwitch => "kill_switch",
             Denied::GlobalFlagOff => "global_flag_off",
             Denied::LinkDisabled => "link_disabled",
+            Denied::ReadOnlyLock => "read_only_lock",
             Denied::DirectionRead => "direction_read",
             Denied::FirstSync => "first_sync",
             Denied::DryRun => "dry_run",
@@ -55,6 +57,9 @@ impl WriteGrant {
         }
         if !link.enabled {
             return Err(Denied::LinkDisabled);
+        }
+        if link.read_only_lock {
+            return Err(Denied::ReadOnlyLock);
         }
         if !link.direction.writes() {
             return Err(Denied::DirectionRead);
