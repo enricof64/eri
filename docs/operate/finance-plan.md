@@ -10,6 +10,8 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
 |---|---|
 | `FINANCE_PLAN_ENABLED` | master flag: the plan is *available* (it needs `FINANCE_NATIVE_ENABLED` for the store and `FINANCE_VIEW_ENABLED`, not the person's native mode) |
 | `FINANCE_PLAN_TRANSFERS` | B1 reconciliation of transfers between the person's own accounts |
+| `FINANCE_SYNC_LINK_TRANSFERS` | default on; `off` stops the sync-time linking of own-account transfers (`plan.run link`, see Transfers below). Needs `FINANCE_PLAN_TRANSFERS` |
+| `FINANCE_OWN_ACCOUNT_HINTS` | `Label=hint\|hint;Other label=hint`, optionally `person/Label=...`: how a description names one of the person's own accounts that is not synced (IBAN suffix or name, at least 4 letters or digits each). Deployment config, never committed |
 | `FINANCE_PLAN_ENVELOPES` | B2 monthly category limits with rollover, pace and projection |
 | `FINANCE_PLAN_RULES`, `FINANCE_PLAN_LLM` | B3 categorisation rules; suggestions by the local model |
 | `FINANCE_PLAN_SUBSCRIPTIONS`, `FINANCE_PLAN_WEB_LOOKUP` | B4 subscriptions and merchant knowledge; a web lookup of a merchant *name* only |
@@ -56,6 +58,16 @@ working); a `via: card` without a valid proof is refused (403) and never skips `
    card lump with no card account connected is **not** hidden: it stays spending and is listed as an unallocated settlement.
 4. **Keep it current.** Run the matcher after every bank sync, from the same host cron:
    `docker compose exec -T finance-agent /usr/local/bin/python3 -m finance_agent.plan.run match` (`--dry-run` writes nothing). It makes no bank and no model call.
+   **Linked at sync time.** After a sync that wrote something, the sync job and the CLI run `plan.run link` (a failure there never fails the sync). It stores a
+   link, on the person's behalf and without the `transfers_auto` opt-in, only for what cannot be anything else: (a) a mirrored pair, i.e. equal and opposite amount to
+   the cent, same currency, two different own accounts, booked at most 3 days apart, and **no other movement** could be either leg (reason `sync:mirror`); (b) a
+   **one-sided** transfer whose other leg is in an account ERI does not read, when the description names exactly one own account (an alphanumeric hint of at least 4
+   characters, e.g. an IBAN suffix, from `FINANCE_OWN_ACCOUNT_HINTS`, or the label of an account marked as external own; reason `sync:own_hint`). Anything ambiguous (several
+   candidate legs, a transfer plus a fee against three legs, a description naming two own accounts) is **not linked and not dropped**: both rows are imported as the bank gave
+   them and wait in the transfers list (`queue`, `one_sided_review`). The import itself never skips a row that looks like a transfer. Every linking pass writes one audit row
+   with counts only; a link is undone with `transfer_unlink` and is then never proposed again. Backfill rows imported before this existed:
+   `docker compose exec -T finance-agent /usr/local/bin/python3 -m finance_agent.plan.run link --horizon-days 400` (`--dry-run` first; it only reads and links, so a re-run
+   writes nothing new). Set `FINANCE_SYNC_LINK_TRANSFERS=off` to keep the old behaviour (nothing linked at sync time). Needs `FINANCE_PLAN_TRANSFERS` and the person's plan switch.
 5. **Before turning anything on: score your own history.** `python -m finance_agent.plan.run report` prints counts and score bands only (no merchant,
    descriptor, account or amount). Read it, adjust the thresholds if needed, then turn the flag on.
 6. **Writes.** The agent never writes directly: `finance_transfer_write`, `finance_plan_write` and `finance_rule_write` each ask the finance service to validate

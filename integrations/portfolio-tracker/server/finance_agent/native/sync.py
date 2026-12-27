@@ -412,6 +412,12 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
         print(f"needs_review={rep.needs_review} direct_in_derive={rep.direct_in_derive}")
     for e in rep.errors:
         print("error:", e)
+    if rep.accounts:
+        try:
+            from ..plan import run as plan_run
+            await asyncio.wait_for(plan_run.link_all(args.person or ""), timeout=300)    # own-account transfers (`plan.sync_link`); never fails the sync
+        except Exception as e:  # noqa: BLE001
+            print(f"transfer links: error_{type(e).__name__}")
     return 0
 
 

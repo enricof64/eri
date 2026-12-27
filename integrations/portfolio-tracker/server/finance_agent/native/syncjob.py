@@ -503,6 +503,16 @@ async def run_pass(store: NativeStore, status: SyncStatusStore, provider_for: Ca
     return rep
 
 
+async def _link_transfers() -> None:
+    """After a pass that synced something: link the movements between the person's own accounts (`plan.sync_link`). The bank sync is already done and
+    recorded: a failure here is one printed line, never a failed pass."""
+    try:
+        from ..plan import run as plan_run
+        await asyncio.wait_for(plan_run.link_all(), timeout=300)
+    except Exception as e:  # noqa: BLE001 - never fails the sync; the type only
+        print(f"transfer links: error_{type(e).__name__}")
+
+
 async def health(store: NativeStore, status: SyncStatusStore, now: Optional[datetime] = None, person: Optional[str] = None,
                  env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """{ok, reason, last_pass_at, connections, overdue, failing}: ok when the last pass ended within two intervals and nothing is overdue.
@@ -614,6 +624,8 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # thin wrapper over r
             print("plan:", line)
     print(f"persons={rep.persons} connections={rep.connections} synced={rep.synced} not_due={rep.skipped_not_due} failed={rep.failed} "
           f"alarms_sent={rep.alarms_sent} alarms_pending={rep.alarms_pending} needs_review={rep.needs_review}")
+    if not args.dry_run and rep.synced:
+        await _link_transfers()
     return 0
 
 

@@ -34,11 +34,24 @@ def _link(l: Link, accts) -> Dict[str, Any]:
             "one_sided": l.in_tx is None, "fee": _m(l.fee_cents) if l.fee_cents else None, "reason": list(l.reason)}
 
 
+async def _one_sided_review(person: str, txs: Sequence[Tx], accounts: Mapping[str, PlanAccount], store: LinkStore, links: Sequence[Link]):
+    """Movements whose description names SEVERAL of the person's own accounts (`plan.sync_link`): never linked by themselves, listed here so the person
+    marks the right one (`transfer_mark_external`)."""
+    from . import sync_link
+    hints = sync_link.parse_hints(person, None, await store.externals(person))
+    if not hints:
+        return []
+    busy = {x for l in links if l.live for x in (l.out_tx, l.in_tx) if x} | {l.out_tx for l in links if l.in_tx is None and l.status != "stale"}
+    ptx = [t for t, raw in zip(to_plan_txs(txs), txs) if t.account in accounts and raw.source != "plan:fee"]
+    return sync_link.one_sided(ptx, hints, busy)[1]
+
+
 async def transfers_view(person: str, txs: Sequence[Tx], accounts: Mapping[str, PlanAccount], store: LinkStore, setting: PlanSetting,
                          today: date, params=None, limit: int = 50) -> Dict[str, Any]:
     res = await S.match(person, txs, accounts, store, setting, today, params, apply=False)
     links = await store.links(person)
     rules = await store.rules(person)
+    one_sided = await _one_sided_review(person, txs, accounts, store, links)
     return {
         "basis": "pairs of movements of your own accounts; both stay as the bank gave them, the link only keeps them out of spending and income",
         "auto_link": setting.transfers_auto,
@@ -50,6 +63,7 @@ async def transfers_view(person: str, txs: Sequence[Tx], accounts: Mapping[str, 
         "rules": [{"id": r.id, "from": getattr(accounts.get(r.account_a), "name", r.account_a), "to": getattr(accounts.get(r.account_b), "name", r.account_b),
                    "text": r.text_pattern or None, "amount": _m(r.amount_cents) if r.amount_cents else None, "cadence": r.cadence or None,
                    "kind": r.kind, "review_only": r.review_only} for r in rules],
+        "one_sided_review": [dict(_leg(t, accounts), accounts=list(labels)) for t, labels in one_sided[:limit]],
         "unallocated_card_settlements": [_leg(t, accounts) for t in res.unallocated[:limit]],
-        "counts": {"linked": sum(1 for l in links if l.live), "queue": len(res.queue), "rules": len(rules), "stale": res.stale},
+        "counts": {"linked": sum(1 for l in links if l.live), "queue": len(res.queue), "one_sided_review": len(one_sided), "rules": len(rules), "stale": res.stale},
     }
