@@ -12,6 +12,14 @@ from .lang import default_lang
 
 TEXTS = {
     # ── WhatsApp channel ────────────────────────────────────────────────────
+    # ── urgent call (the assistant rings the person) ────────────────────────
+    "urgent_missed_title": {"it": "Chiamata urgente persa", "en": "Missed urgent call", "fr": "Appel urgent manqué"},
+    "urgent_missed_body": {"it": "Ti ho chiamato per: {reason}. Tocca per rispondere in chat.",
+                           "en": "I called you about: {reason}. Tap to answer in the chat.",
+                           "fr": "Je vous ai appelé pour : {reason}. Touchez pour répondre dans le chat."},
+    "urgent_missed_chat": {"it": "Ho provato a chiamarti, ma non hai risposto. Motivo: {reason}. Scrivimi o richiamami quando puoi.",
+                           "en": "I tried to call you but you did not pick up. Reason: {reason}. Write to me or call me back when you can.",
+                           "fr": "J'ai essayé de vous appeler mais vous n'avez pas répondu. Motif : {reason}. Écrivez-moi ou rappelez-moi dès que possible."},
     "wa_limit": {"it": "Per ora ho raggiunto il limite di messaggi: riprova più tardi.",
                  "en": "I have reached my message limit for now: try again later.",
                  "fr": "J'ai atteint ma limite de messages pour le moment : réessayez plus tard."},

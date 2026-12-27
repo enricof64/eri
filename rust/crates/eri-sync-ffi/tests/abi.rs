@@ -161,6 +161,12 @@ fn a_pass_sends_the_phone_files_and_brings_the_server_ones() {
         !text.contains(&srv.token),
         "the token must not leave: {text}"
     );
+    // shared storage can be read by other apps: the folder keeps no copy of the token, and every pass still works (it is sent each time)
+    let on_disk = std::fs::read_to_string(dir.join(".eri-sync").join("config.json")).unwrap();
+    assert!(
+        !on_disk.contains(&srv.token),
+        "the token is not kept in the folder"
+    );
 
     // the file of the phone is on the server now: a second device sees it
     let dir2 = tmpdir("phone2");
@@ -183,6 +189,30 @@ fn a_pass_sends_the_phone_files_and_brings_the_server_ones() {
     let (s, _) = call(unsafe { eri_sync_status(d.as_ptr()) });
     assert_eq!(s["ok"], json!(true));
     assert_eq!(s["status"]["state"], json!("idle"));
+}
+
+#[test]
+fn a_folder_set_up_by_an_earlier_version_loses_its_stored_token_on_the_next_pass() {
+    let srv = start();
+    let dir = tmpdir("phone-old");
+    let c = cfg(&srv, &dir);
+    until_idle(&c);
+    // what an earlier version left behind: the device token in clear in the folder's configuration
+    let path = dir.join(".eri-sync").join("config.json");
+    let mut cur: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    cur["token"] = json!(srv.token);
+    cur.as_object_mut().unwrap().remove("token_external");
+    std::fs::write(&path, cur.to_string()).unwrap();
+    assert!(std::fs::read_to_string(&path).unwrap().contains(&srv.token));
+    // the app sends the token on every pass: the next one works and scrubs the stored copy, no sign-in needed
+    until_idle(&c);
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(!after.contains(&srv.token), "the old copy is gone");
+    // a pass without a token is refused (there is nothing stored to fall back on)
+    let mut no_token = c.clone();
+    no_token["token"] = json!("");
+    let (v, _) = pass(&no_token);
+    assert_eq!(v["error"]["code"], json!("bad_config"));
 }
 
 #[test]

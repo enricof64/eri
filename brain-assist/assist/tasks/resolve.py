@@ -15,6 +15,10 @@ The install's single legacy Vikunja account (eri-brain-api's `VIKUNJA_TOKEN`,
 `TASKS_LEGACY_VIKUNJA`) is no longer a task store here: removed on
 2026-10-13, after the migration of ADR 0001.
 
+0. `TASKS_BACKEND=pim` (operator, default unset) comes before all of this: every person, a shared scope included, resolves
+   to their own task lists in eri-pim (`pimstore.py`), signed by the Brain, whatever connectors they hold. `kind` stays
+   `caldav` (the public value of `backend`: the store speaks CalDAV and the apps read capabilities, not a name).
+
 A shared account (e.g. `family`) has no tasks unless it has its own connector:
 a fallback folder inside somebody else's Nextcloud is never used here.
 """
@@ -27,7 +31,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from .. import docstores
 from ..dates import tz as home_tz
-from . import registry
+from . import pimstore, registry
 from .backend import TaskBackend
 from .caldav import _caldav_creds  # noqa: F401 — migrate.py
 
@@ -57,16 +61,22 @@ def reset_cache() -> None:
 
 
 async def resolve(user_id: str) -> Resolved:
-    hit = _CACHE.get(user_id)
+    key = ("pim:" if pimstore.enabled() else "") + user_id      # flipping TASKS_BACKEND never serves the other store's answer
+    hit = _CACHE.get(key)
     if hit and hit[0] > time.time():
         return hit[1]
     r = await _resolve(user_id)
-    _CACHE[user_id] = (time.time() + TTL_S, r)
+    _CACHE[key] = (time.time() + TTL_S, r)
     return r
 
 
 async def _resolve(user_id: str) -> Resolved:
     tz = home_tz()
+    if pimstore.enabled():
+        # TASKS_BACKEND=pim: ERI's own task lists for EVERYONE, no connector needed; a stored external `tasks`
+        # connector is left alone (and ignored) while the flag is on. Not a person's name: nothing to build.
+        b = pimstore.build(user_id, tz)
+        return Resolved(b, "caldav", None) if b is not None else Resolved(None, "", "not_linked")
     tasks_cfg = await _conf("tasks", user_id)
     choice = str(tasks_cfg.get("backend") or "").strip().lower()
     default_list = str(tasks_cfg.get("default_list") or "").strip()

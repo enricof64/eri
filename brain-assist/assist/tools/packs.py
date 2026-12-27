@@ -175,6 +175,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
     Pack("hub", ("hub_search", "hub_describe", "hub_propose_install"),
          "hub — find a ready-made skill or agent preset in the public Hub for a hard or specialised task, and offer to install it",
          words=_rx(r"\bhub\b", r"\bskills?\b", r"(?:existing|ready[- ]made) (?:skill|agent)", r"agent preset")),
+    # the assistant rings the person (urgent_call.py, URGENT_CALL_ENABLED): offered only when the person asks to be called
+    Pack("urgent-call", ("urgent_call",),
+         "urgent-call — ring the person's phone like an incoming call, only when they ask to be called about something urgent",
+         words=_rx(r"call me\b", r"ring me\b", r"phone me\b", r"give me a call", r"chiamami\b", r"fammi uno squillo", r"squillami\b",  # i18n:allow trigger words (a regex)
+                   r"appelle-?moi\b", r"sonne-?moi\b")),
     Pack("filing", ("paperless_upload", "nextcloud_upload", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir",
                     "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "drive_search", "drive_read", "attachment_view", "share_stage", "share_create", "share_list", "share_revoke"),
          "filing — file attachments to Paperless or Nextcloud; browse, read, create, move and delete Nextcloud files; search and read Google Drive; public share links",

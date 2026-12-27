@@ -194,7 +194,7 @@ pub(crate) async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[
                 let Ok(cals) = d.store.calendars_for(me).await else {
                     return db_error();
                 };
-                for c in &cals {
+                for c in cals.iter().filter(|c| !who.brain || c.is_tasks()) {
                     out.push(response_for(cal_href(c), &Res::Cal(c), &rq, me));
                 }
             }
@@ -766,10 +766,10 @@ pub(crate) async fn put_object(
             d.sched.pre(c.id, href).await,
         )
     };
-    let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
+    let sw = who.writer();
     match d
         .store
-        .put_object(c.id, href, body, &cond, &format!("device:{}", who.token))
+        .put_object(c.id, href, body, &cond, &who.origin())
         .await
     {
         Ok(ObjPut::Created(e)) => {
@@ -827,17 +827,12 @@ pub(crate) async fn delete_object(
     };
     match d
         .store
-        .delete_object(
-            c.id,
-            href,
-            hv(h, "if-match"),
-            &format!("device:{}", who.token),
-        )
+        .delete_object(c.id, href, hv(h, "if-match"), &who.origin())
         .await
     {
         Ok(DeleteOutcome::Deleted) => {
             d.mirror.touch();
-            let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
+            let sw = who.writer();
             d.sched
                 .after_write(&sw, c.id, href, old_cal.as_ref(), None, pre)
                 .await;
@@ -882,7 +877,10 @@ pub(crate) async fn mkcalendar(
             .cloned()
             .collect()
     };
-    if comps.is_empty() {
+    if comps.is_empty()
+        || (who.brain && comps.iter().any(|k| k != "VTODO"))
+        || (who.brain && rq.comps.is_empty())
+    {
         return dav_error(403, "<CAL:supported-calendar-component/>");
     }
     let val = |k: &str| {
@@ -907,6 +905,10 @@ pub(crate) async fn mkcalendar(
 }
 
 /// `PROPPATCH` of a calendar: name, colour, order. Only people who may write to it.
+///
+/// All or nothing (RFC 4918 9.2): if any property cannot be changed, **none** is, the property that failed carries its own status
+/// (`403` not a property this server stores or changes that way, `409` a value it cannot take) and every other property of the
+/// request is `424 Failed Dependency`. The answer never says `200` for something that was dropped.
 pub(crate) async fn proppatch(
     d: &Dav,
     who: &Who,
@@ -921,41 +923,90 @@ pub(crate) async fn proppatch(
     let Ok(rq) = xml::parse(body) else {
         return resp(400, &[("content-length", "0")], Body::empty());
     };
-    let val = |k: &str| {
-        rq.set_values
-            .iter()
-            .find(|(n, _)| n == k)
-            .map(|(_, v)| v.clone())
+    const A: &str = xml::APPLE;
+    const DAV_NS: &str = xml::DAV;
+    let tag = |ns: &str, k: &str| match (ns, k) {
+        (DAV_NS, "displayname") => "<D:displayname/>".to_string(),
+        (A, "calendar-color") => "<A:calendar-color/>".to_string(),
+        (A, "calendar-order") => "<A:calendar-order/>".to_string(),
+        // an unknown property is named with its own namespace, so a client can match it
+        (ns, k) => format!("<X:{} xmlns:X=\"{}\"/>", esc(k), esc(ns)),
     };
-    let order = val("calendar-order").and_then(|v| v.parse::<i32>().ok());
-    if d.store
-        .set_calendar_props(
-            c.id,
-            val("displayname").as_deref(),
-            val("calendar-color").as_deref(),
-            order,
-        )
-        .await
-        .is_err()
-    {
-        return db_error();
+    let mut name: Option<String> = None;
+    let mut color: Option<String> = None;
+    let mut order: Option<i32> = None;
+    // (status, property) for every property that cannot be applied
+    let mut refused: Vec<(u16, usize)> = Vec::new();
+    for (i, (ns, k, remove, v)) in rq.prop_ops.iter().enumerate() {
+        match (ns.as_str(), k.as_str(), *remove) {
+            (DAV_NS, "displayname", false) if !v.is_empty() && v.len() <= 200 => {
+                name = Some(v.clone())
+            }
+            (A, "calendar-color", false) if valid_color(v) => color = Some(v.clone()),
+            (A, "calendar-order", false) => match v.parse::<i32>() {
+                Ok(n) => order = Some(n),
+                Err(_) => refused.push((409, i)),
+            },
+            // the right property with a value this server cannot take
+            (DAV_NS, "displayname", false) | (A, "calendar-color", false) => refused.push((409, i)),
+            // everything else (a removal, a protected property such as `resourcetype`, a property the server does not store)
+            _ => refused.push((403, i)),
+        }
     }
-    d.mirror.touch();
-    let props: Vec<String> = rq
-        .set_values
-        .iter()
-        .map(|(k, _)| match k.as_str() {
-            "displayname" => "<D:displayname/>".to_string(),
-            "calendar-color" => "<A:calendar-color/>".to_string(),
-            "calendar-order" => "<A:calendar-order/>".to_string(),
-            other => format!("<X:{}/>", esc(other)),
-        })
-        .collect();
+    let ok = refused.is_empty() && !rq.prop_ops.is_empty();
+    if ok {
+        if d.store
+            .set_calendar_props(c.id, name.as_deref(), color.as_deref(), order)
+            .await
+            .is_err()
+        {
+            return db_error();
+        }
+        d.mirror.touch();
+    }
+    let mut groups: Vec<(u16, Vec<String>)> = Vec::new();
+    if ok {
+        groups.push((
+            200,
+            rq.prop_ops.iter().map(|(n, k, _, _)| tag(n, k)).collect(),
+        ));
+    } else {
+        for code in [403u16, 409] {
+            let hit: Vec<String> = refused
+                .iter()
+                .filter(|(s, _)| *s == code)
+                .map(|(_, i)| tag(&rq.prop_ops[*i].0, &rq.prop_ops[*i].1))
+                .collect();
+            if !hit.is_empty() {
+                groups.push((code, hit));
+            }
+        }
+        let dep: Vec<String> = rq
+            .prop_ops
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !refused.iter().any(|(_, r)| r == i))
+            .map(|(_, (n, k, _, _))| tag(n, k))
+            .collect();
+        if !dep.is_empty() {
+            groups.push((424, dep));
+        }
+        if groups.is_empty() {
+            // an update that names no property at all
+            return resp(400, &[("content-length", "0")], Body::empty());
+        }
+    }
     let r = xml::Response {
         href: cal_href(&c),
-        groups: vec![(200, props)],
+        groups,
         status: None,
         error: None,
     };
     xml_resp(207, xml::multistatus(&[r], None))
+}
+
+/// `#RGB`, `#RRGGBB` or `#RRGGBBAA`: what the calendar apps send.
+fn valid_color(v: &str) -> bool {
+    v.strip_prefix('#')
+        .is_some_and(|h| matches!(h.len(), 3 | 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }

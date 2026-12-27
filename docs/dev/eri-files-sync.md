@@ -342,6 +342,10 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   (the token is never on a command line; `save_config` never writes it back). `ERI_SYNC_SECURITY_BIN` replaces the binary in tests.
   A file with the token in it still works (Linux, a Mac without the shell). **Not yet tried on a real Mac** (the Mac was not reachable): that a
   LaunchAgent in the GUI session can read the item without a prompt is expected, since the reader is `security` itself.
+* **Token not kept by the Android library (2026-12-27).** The app sends the device token on every pass (`eri_sync_pass`), so the library
+  never stores it in `config.json` (`"token_external": true`, `"token": ""`): shared storage can be read by other apps. A folder set up by an
+  earlier version keeps a clear copy only until its next pass, which rewrites the file without it (no new sign-in). The file is created
+  with mode 0600 from the start. A folder with `token_external` cannot be started by the CLI without a token from the caller.
 * **Plain `http://` only to this machine.** `http://` is accepted for `localhost`, `127.0.0.0/8` and `::1`; any other host is refused by
   `init` and by `HttpTransport::new` (the device token would cross the network in the clear). Use `https://` (`--ca-file` for a private authority).
 * **Not in the client yet:** packages as opaque units, Finder tags. The Mac shell starts and stops

@@ -181,6 +181,7 @@ class CalDavBackend:
         h = dict(headers or {})
         if body is not None and "Content-Type" not in h:
             h["Content-Type"] = "application/xml; charset=utf-8"
+        h.update(self._sign(method, url))
         try:
             await netguard.guard(url, "caldav")
         except netguard.BlockedURL as e:
@@ -194,8 +195,16 @@ class CalDavBackend:
         except httpx.HTTPError as e:
             raise ApiError(502, "tasks.provider_error", f"task server unreachable ({type(e).__name__})")
         if r.status_code == 401:
-            raise ApiError(502, "tasks.provider_error", "the task server refused the credentials")
+            raise self._unauthorized()
         return r
+
+    @staticmethod
+    def _unauthorized() -> ApiError:
+        return ApiError(502, "tasks.provider_error", "the task server refused the credentials")
+
+    def _sign(self, method: str, url: str) -> Dict[str, str]:
+        """Extra headers of one request (none: the account is authenticated by `self._auth`). `pimstore` signs here."""
+        return {}
 
     def _url(self, href: str) -> str:
         return href if href.startswith(("http://", "https://")) else f"{self.origin}{href}"

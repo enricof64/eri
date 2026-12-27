@@ -79,7 +79,7 @@ log = logging.getLogger("brain-assist.push")
 router = APIRouter(prefix="/v1/app/push")
 
 PUSH_TYPES = ("assist", "reminder", "system", "briefing", "confirm", "test",
-              "approval", "approval_result", "refresh", "dismiss")
+              "approval", "approval_result", "refresh", "dismiss", "urgent_call")
 # `refresh` (SPEC §177) is data-only: the phone redraws its widgets and shows
 # nothing. Sent only to devices whose app asked for it (agenda/widget.py).
 # Apps that receive pushes. `brain` = Second Brain (the default and the
@@ -287,6 +287,9 @@ class PushPayload(BaseModel):
     # `public`: the lock screen may show the full text (NOTIFY_LOCKSCREEN=full, SPEC §769).
     # Absent = the apps keep the text private until the phone is unlocked.
     lock: Optional[str] = Field(None, max_length=8)
+    # The assistant calls the person (`urgent_call.py`): `{call_id, expires_at, reason, attempt?}` or
+    # `{call_id, cancel: true}`. Only in the encrypted push, never in the archive.
+    urgent_call: Optional[Dict[str, Any]] = None
 
     def clean(self) -> Dict[str, Any]:
         t = self.type if self.type in PUSH_TYPES else "system"
@@ -305,6 +308,12 @@ class PushPayload(BaseModel):
                              if isinstance(v, (str, int, float, bool)) and len(str(v)) <= 200}
         if self.lock == "public":
             d["lock"] = "public"
+        if t == "urgent_call" and self.urgent_call:
+            uc = self.urgent_call
+            d["urgent_call"] = {k: (v if isinstance(v, bool) else str(v)[:120] if isinstance(v, str) else int(v))
+                                for k, v in uc.items()
+                                if k in ("call_id", "expires_at", "reason", "attempt", "cancel")
+                                and isinstance(v, (str, int, bool))}
         if self.checkin and isinstance(self.checkin.get("id"), str):
             d["checkin"] = {"id": self.checkin["id"][:32],
                             "actions": [{"id": str(a.get("id"))[:16], "label": str(a.get("label"))[:40]}
@@ -401,6 +410,10 @@ def _is_ntfy(endpoint: str, cfg: Dict[str, Any]) -> bool:
 async def _deliver(reg: Dict[str, Any], data: bytes, cfg: Dict[str, Any]) -> Dict[str, Any]:
     endpoint = reg["endpoint"]
     headers = {"TTL": str(cfg["ttl"])}
+    if cfg.get("urgent"):
+        # a ring that arrives late is worthless: the push service drops it after `ttl`; the headers ask for immediate delivery
+        headers["Urgency"] = "high"
+        headers["Priority"] = "5"
     body, encrypted = data, False
     keyed = _valid_keys(reg.get("p256dh"), reg.get("auth"))
     if keyed:
@@ -466,13 +479,17 @@ def _pick_per_device(regs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 async def send_push(user_id: str, payload: Dict[str, Any],
                     device_id: Optional[str] = None, app: Optional[str] = None,
-                    fallback: bool = True, skip_devices: Optional[set] = None) -> Dict[str, Any]:
+                    fallback: bool = True, skip_devices: Optional[set] = None,
+                    urgent_ttl: Optional[int] = None) -> Dict[str, Any]:
     """Sends `payload` ({type,title,body,deep_link,turn_id?}) to the devices
     of `user_id` registered for `app` (default Second Brain). Internal use.
 
     If the app has no usable registrations (none, or all stale) and
     `fallback`, falls back to Second Brain (`app_fallback: true`).
     `skip_devices` (SPEC §792): device keys already served (a retry of the same notification): not sent again.
+    `urgent_ttl` (urgent call, `urgent_call.py`): the push lives that many seconds, is sent with the high-priority
+    headers, and goes ONLY to registrations that hold encryption keys (the encryption is the call's signature:
+    a registration without keys gets nothing and `error: no_encrypted_device`).
     Returns `{sent, failed, results[], app, app_fallback}`; endpoints
     that ntfy declares gone (404/410) are removed from the archive.
     """
@@ -492,6 +509,12 @@ async def send_push(user_id: str, payload: Dict[str, Any],
             used, app_fallback, targets = DEFAULT_APP, True, alt
             log.info("push: %s has no usable registration for app %s, falling back to %s",
                      user_id, want, DEFAULT_APP)
+    if urgent_ttl:
+        cfg = dict(cfg, ttl=int(urgent_ttl), urgent=True)
+        targets = [t for t in targets if _valid_keys(t.get("p256dh"), t.get("auth"))]
+        if not targets:
+            return {"sent": 0, "failed": 0, "results": [], "app": used, "app_fallback": app_fallback,
+                    "error": "no_encrypted_device"}
     skipped = 0
     if skip_devices:
         kept = [t for t in targets if device_key(t) not in skip_devices]
