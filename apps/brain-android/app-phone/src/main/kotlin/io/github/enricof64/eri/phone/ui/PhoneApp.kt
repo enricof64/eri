@@ -378,7 +378,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         val ctP = if (opened.id >= 0) ui.contacts.firstOrNull { it.id == opened.id } ?: opened else opened
         ContactSchedaScreen(
             contact = ctP, view = schedaView, channel = ChannelChoices.channelFor(choices, ctP.numbers),
-            installed = installed, hasClone = hasClone, brain = vm.brainOf(ctP.numbers.first()), connected = ui.connected,
+            installed = installed, hasClone = hasClone, brain = vm.brainOf(ctP.numbers.first()), brainSavedAt = vm.brainSavedAtOf(ctP.numbers.first()), connected = ui.connected,
             recents = ui.recents, simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
             wide = wideP, onBack = onBackP,
             onEdit = if (ctP.id >= 0) ({

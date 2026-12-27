@@ -364,3 +364,72 @@ def test_hostile_text_in_a_title_cannot_shape_the_notification(client, fake, tmp
     assert client.post("/v1/internal/share-events", content=body, headers=h).status_code == 200
     text = json.loads(seen[0].content)["body"]
     assert "\n" not in text and chr(0x202E) not in text and len(text) < 300
+
+
+# ── finance-notify: the finance agent's own, notify-only route ─────────────────────────────
+
+BIDI = chr(0x202E)
+FIN_SECRET = "finance-notify-secret-for-tests"
+
+
+def _fin(secret=FIN_SECRET, **kw):
+    body = json.dumps({"user_id": "erin", "title": "Bank link", "body": "The Nova Bank link ends in 7 days.", **kw}).encode()
+    return body, {"Content-Type": "application/json", "Authorization": f"Bearer {secret}"}
+
+
+def test_finance_notify_delivers_with_its_own_secret(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_FINANCE_NOTIFY", FIN_SECRET)
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    body, h = _fin(severity="critical")
+    r = client.post("/v1/internal/finance-notify", content=body, headers=h)
+    assert r.status_code == 200 and r.json()["status"] == "delivered", r.text
+    sent = json.loads(seen[0].content)
+    assert sent["title"] == "Bank link" and "7 days" in sent["body"] and sent["priority_hint"] == "critical"
+    # the HMAC form works too
+    sig = hmac.new(FIN_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    r = client.post("/v1/internal/finance-notify", content=body,
+                    headers={"Content-Type": "application/json", "X-Hub-Signature-256": f"sha256={sig}"})
+    assert r.status_code == 200
+
+
+def test_finance_notify_is_closed_without_secret_and_rejects_wrong_ones(client, fake, tmp_path, monkeypatch):
+    body, h = _fin()
+    assert client.post("/v1/internal/finance-notify", content=body, headers=h).status_code == 403
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_FINANCE_NOTIFY", FIN_SECRET)
+    assert client.post("/v1/internal/finance-notify", content=body,
+                       headers={**h, "Authorization": "Bearer nope"}).status_code == 401
+    assert client.post("/v1/internal/finance-notify", content=body,
+                       headers={"Content-Type": "application/json"}).status_code == 401
+    # the INTERNAL token (erase/export/jobs) must NOT open this route, and this secret must NOT open the internal ones
+    assert client.post("/v1/internal/finance-notify", content=body,
+                       headers={**h, "Authorization": "Bearer int-tok"}).status_code == 401
+    assert client.get("/v1/internal/status", headers={"Authorization": f"Bearer {FIN_SECRET}"}).status_code == 401
+    assert client.post("/v1/internal/notify", content=body, headers=h).status_code == 401
+    assert client.post("/v1/internal/jobs/anything", content=b"{}", headers=h).status_code == 401
+
+
+def test_finance_notify_validates_and_caps_input(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_FINANCE_NOTIFY", FIN_SECRET)
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    for bad in ({"user_id": "../x"}, {"body": ""}, {"severity": "panic"}):
+        body, h = _fin(**bad)
+        assert client.post("/v1/internal/finance-notify", content=body, headers=h).status_code == 422, bad
+    body, h = _fin(body="x" * 3000, title="T" + BIDI + "y" * 300)
+    assert client.post("/v1/internal/finance-notify", content=body, headers=h).status_code == 200
+    sent = json.loads(seen[-1].content)
+    assert len(sent["body"]) <= 500 and len(sent["title"]) <= 80 and BIDI not in sent["title"]
+    assert client.post("/v1/internal/finance-notify", content=b"x" * 5000, headers=h).status_code == 413
+    assert client.post("/v1/internal/finance-notify", content=b"[1]", headers=h).status_code == 400
+
+
+def test_finance_notify_is_rate_limited(client, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("PUSH_ROUTE_SECRET_FINANCE_NOTIFY", FIN_SECRET)
+    _register(tmp_path)
+    _ntfy(fake)
+    body, h = _fin()
+    codes = [client.post("/v1/internal/finance-notify", content=body, headers=h).status_code
+             for _ in range(internal.FINANCE_NOTIFY_RATE_PER_MIN + 2)]
+    assert codes[:internal.FINANCE_NOTIFY_RATE_PER_MIN] == [200] * internal.FINANCE_NOTIFY_RATE_PER_MIN
+    assert codes[-1] == 429

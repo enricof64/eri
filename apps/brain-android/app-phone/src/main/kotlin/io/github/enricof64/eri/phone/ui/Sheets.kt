@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.BriefText
+import io.github.enricof64.eri.phone.domain.PersonCards
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -77,9 +78,15 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
     val ct = info?.contact ?: return
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
-    val summary = remember(ct) { BriefText.summary(ct) }
-    val todos = remember(ct) { BriefText.todoLines(ct) }
-    val head = summary ?: stringResource(Res.string.cosa_sa_eri_empty)
+    // the call screen can sit over the lock screen: the summary, the last time and the details wait for the unlock
+    // (docs/dev/lock-screen-assist.md); the owner's own contact has nothing to say but «You»
+    val unlocked = rememberUnlocked()
+    val view = remember(ct, unlocked) { PersonCards.view(ct, "", true, unlocked) }
+    if (view.isSelf) return
+    val summary = remember(ct, unlocked) { if (unlocked) BriefText.summary(ct) else null }
+    val todos = remember(ct, unlocked) { if (unlocked) BriefText.todoLines(ct) else emptyList() }
+    val head = view.summary ?: summary
+        ?: if (view.withheld) stringResource(Res.string.card_withheld) else stringResource(Res.string.cosa_sa_eri_empty)
     val shape = RoundedCornerShape(18.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.lilac.copy(alpha = 0.08f).compositeOver(c.s1))
@@ -95,6 +102,7 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
         }
         AnimatedVisibility(open) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PersonCardBody(view, showSummary = false)
                 if (todos.isNotEmpty()) {
                     Spacer(Modifier.size(2.dp))
                     todos.forEach { t ->
@@ -104,7 +112,7 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
                         }
                     }
                 }
-                ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
+                if (unlocked && view.birthdayMonthDay == null) ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
                     Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
                 if (onOpenContact != null) {

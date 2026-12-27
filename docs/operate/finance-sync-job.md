@@ -46,7 +46,7 @@ it arrives). Text has no amounts and no account numbers.
 
 A renewed consent has a new end date, so it re-arms every threshold. A notice that could not be delivered is **not** marked as sent: the
 next pass tries again. Configure the delivery with `FINANCE_NOTIFY_URL` (brain-assist's base URL, reachable from the finance-agent
-container) and `FINANCE_NOTIFY_TOKEN_FILE` (its internal token in a file outside the repository, mode 0600). Without them the job still
+container) and `FINANCE_NOTIFY_TOKEN_FILE` (a file outside the repository, mode 0600, holding the secret of brain-assist's `finance-notify` route, i.e. `PUSH_ROUTE_SECRET_FINANCE_NOTIFY` or `finance-notify` in `PUSH_ROUTE_SECRETS_FILE`; **never** brain-assist's internal token, which also opens erase and export). The route is notify-only: it accepts a person, a title, a body and a severity and nothing else. Without them the job still
 runs and logs `notify: not configured`; alarms stay pending.
 
 ## Reading the state
@@ -76,7 +76,7 @@ a description, a bank's error text, an account number or a name. To map a ref to
 | `provider_unconfigured` | provider credentials or `FINANCE_BANK_PROVIDER` files missing | fix the provider's credential files, then `run --connection C` |
 | `provider_error`, streak >= 3 | the bank or the provider is failing | check the provider's status page; `run --dry-run`; one `run --connection C` after the fix |
 | `ledger_unavailable` / `raw_ledger` | the call ledger or the raw ledger database is down | restore the database; no bank call is made meanwhile (fails closed) |
-| alarms never arrive, log says `notify: ...` | brain-assist unreachable or token wrong | check `FINANCE_NOTIFY_URL`, the token file, the container network |
+| alarms never arrive, log says `notify: ...` | brain-assist unreachable, or the route secret is wrong or not set (HTTP 401/403) | check `FINANCE_NOTIFY_URL`, the token file, the container network |
 
 Rollback: stop the cron line; `native.sync` keeps working on its own. The tables are `finance.sync_status`, `finance.sync_alarm`,
 `finance.sync_pass` (`schema_syncjob_rollback.sql` drops them; no bank data is in them).

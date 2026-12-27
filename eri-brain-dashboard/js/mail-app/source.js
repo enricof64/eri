@@ -47,6 +47,8 @@ function liveSource(client) {
       return { status: () => call(''), start: () => call('/device/start', { body: { features: ['mail_imap'] } }), poll: flow => call('/device/poll', { body: { flow } }) };
     })(),
     htmlUrl: (mailbox, mid) => htmlUrl(mailbox, mid),
+    /** The provider's folders (Gmail: labels) of one mailbox, as `{ id, name, role, kind }`. */
+    async folders(mailbox, opts) { return ((await client.folders(mailbox, opts)).containers || []).map(c => ({ id: c.id, name: c.name || c.id, role: c.role || 'none', kind: c.kind || 'folder' })); },
     capabilities: () => ({ unified: false, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
     async accounts(opts) {
       const d = await client.mailboxes(opts);
@@ -110,6 +112,8 @@ function liveSource(client) {
     /** Delete an archive from a file (the server asks for its name as the confirmation). */
     deleteArchive: (mailbox, label, opts) => client.deleteData(mailbox, label, opts),
     async setMode(mailbox, mode, opts) { return client.settings(mailbox, { mode }, opts); },
+    /** A card for a new message, a reply, a reply to all or a forward (`POST /v1/mail/mailboxes/{id}/compose`): `{ card_id, nonce, ... }`. Nothing is sent. */
+    compose: (mailbox, body, opts) => client.compose(mailbox, body, opts),
     /** Signature, aliases, undo window and the person's own send switch of one mailbox (`PATCH /v1/mail/mailboxes/{id}`). */
     async saveSend(mailbox, body, opts) { return client.settings(mailbox, body, opts); },
     async accountJob(mailbox, opts) { const d = await client.latestJob(mailbox, opts); return (d && (d.job || (d.state ? d : null))) || null; },
@@ -319,6 +323,7 @@ function demoSource() {
       decide: async () => { await wait(30); dDraft = false; return {}; },
     },
     htmlUrl: () => 'js/mail-app/demo/message.html',
+    folders: async () => { await wait(20); return [{ id: 'INBOX', name: 'Inbox', role: 'inbox', kind: 'folder' }, { id: 'ARCHIVE', name: 'Archive', role: 'archive', kind: 'folder' }, { id: 'f-taxes', name: 'Taxes <2026>', role: 'none', kind: 'folder' }, { id: 'f-trips', name: 'Trips', role: 'none', kind: 'label' }, { id: 'STARRED', name: 'Starred', role: 'starred', kind: 'label' }]; },
     capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: true, compose: false, ai: false }),
     async sync(ids) {
       await wait(700);

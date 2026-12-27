@@ -85,6 +85,9 @@ from ingest_core.sources.notes import (
 from ingest_core.sources.monica import (
     _ingest_monica_one, ingest_monica,
 )
+from ingest_core.sources.pim import (
+    _ingest_pim_one, ingest_pim,
+)
 from ingest_core.sources.paperless import (
     _paperless_names, _paperless_token_username, _paperless_usernames, ingest_paperless,
     paperless_pages,

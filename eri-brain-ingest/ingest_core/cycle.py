@@ -29,6 +29,7 @@ from ingest_core.sources.monica import ingest_monica
 from ingest_core.sources.nextcloud import ingest_nextcloud
 from ingest_core.sources.notes import ingest_notes, ingest_siyuan
 from ingest_core.sources.paperless import ingest_paperless
+from ingest_core.sources.pim import ingest_pim
 from ingest_core.state import HEARTBEAT_FILE, load_state, save_state
 
 log = logging.getLogger("ingest")
@@ -142,7 +143,7 @@ async def _run_source(name: str, func) -> bool:
 
 # Sources that have no connector card, with their place in the cycle. Everything else is declared by the
 # connectors (`Connector.ingest_sources`, read through the registry): gdrive is a plugin, digest is derived.
-_SOURCES_WITHOUT_CONNECTOR = (("gdrive", 140, "ingest_gdrive"), ("digest", 10**9, "ingest_daily_digest"))
+_SOURCES_WITHOUT_CONNECTOR = (("gdrive", 140, "ingest_gdrive"), ("pim", 75, "ingest_pim"), ("digest", 10**9, "ingest_daily_digest"))
 _BUILTIN_MODULE_PREFIX = "ingest_core.sources."
 
 

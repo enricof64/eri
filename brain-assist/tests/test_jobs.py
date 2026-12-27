@@ -63,6 +63,23 @@ def test_compleanni_silent_when_none(client, fake, tmp_path):
     assert seen == [] and fake.llm_requests == []      # niente LLM, niente notifica
 
 
+def test_compleanni_syncs_the_calendar_events_first_and_survives_a_failed_sync(client, fake, tmp_path):
+    _register(tmp_path)
+    _ntfy(fake)
+    _birthdays(fake, [])
+    calls = []
+    fake.routes["POST mem0/v1/crm/birthday-events/sync"] = lambda req: (calls.append(req.url.params["user_id"]), httpx.Response(200, json={"status": "disabled"}))[1]
+    d = client.post("/v1/internal/jobs/compleanni", headers=H).json()
+    assert calls == ["erin"] and d["calendar"] == {"erin": "disabled"} and d["status"] == "ok"
+    fake.routes["POST mem0/v1/crm/birthday-events/sync"] = lambda req: httpx.Response(503, json={"detail": "x"})
+    d = client.post("/v1/internal/jobs/compleanni", headers=H).json()
+    assert d["status"] == "ok" and d["calendar"]["erin"].startswith("error")
+    calls.clear()
+    fake.routes["POST mem0/v1/crm/birthday-events/sync"] = lambda req: calls.append(1) or httpx.Response(200, json={})
+    client.post("/v1/internal/jobs/compleanni", headers=H, json={"dry_run": True})
+    assert calls == []                                             # a dry run writes nothing
+
+
 def test_compleanni_one_llm_call_no_tools(client, fake, tmp_path):
     _register(tmp_path)
     seen = _ntfy(fake)

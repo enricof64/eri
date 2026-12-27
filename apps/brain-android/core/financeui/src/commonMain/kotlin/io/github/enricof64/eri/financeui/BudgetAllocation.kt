@@ -47,7 +47,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AllocationEditorCard(a: MonthAllocation, cur: String, style: NumberStyle, editable: Boolean, session: FinanceSession) {
+internal fun AllocationEditorCard(a: MonthAllocation, cur: String, style: NumberStyle, editable: Boolean, session: FinanceSession, derived: List<Pair<org.jetbrains.compose.resources.StringResource, Long>> = emptyList()) {
     val c = BrainTheme.colors
     var editing by remember { mutableStateOf(false) }
     fun money(v: Long) = FinanceFormat.money(v.centsToUnits(), cur, style)
@@ -90,6 +90,14 @@ internal fun AllocationEditorCard(a: MonthAllocation, cur: String, style: Number
                 }
             }
         }
+        // the derived part of the month: what the person's own recurring costs, reserves, goals and debts already take out. Read only, never an estimate to edit.
+        if (derived.any { it.second > 0 }) {
+            Text(stringResource(Res.string.bg_al_derived), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+            Text(stringResource(Res.string.bg_al_derived_note), style = BrainType.meta, color = c.t3)
+            derived.filter { it.second > 0 }.forEach { (label, cents) -> KeyValue(stringResource(label), "−" + money(cents)) }
+            HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = Space.xs))
+        }
+        Text(stringResource(Res.string.bg_al_free), style = BrainType.overline, color = c.t3)
         a.flexible.forEachIndexed { i, r ->
             if (i > 0) HorizontalDivider(color = c.line)
             Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {

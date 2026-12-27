@@ -8,17 +8,22 @@ the cycle publishes the status `retired` for it (not a failure, not `complete`).
 back on; its documents were never touched, so there is nothing to restore.
 
 `INGEST_SIYUAN=off` is the older spelling of `INGEST_SOURCES_OFF=siyuan` and keeps working as an alias.
+`INGEST_PIM` (default `off`) is the opposite switch for one source: `pim` (the contacts of eri-pim, `sources/pim.py`) is OFF
+unless `INGEST_PIM=on`, so an install that did not choose it never indexes its address book twice.
 `INGEST_EXTERNAL_SOURCES` (see `parity`) is a different thing: the source is ON, run by another engine.
 """
 import os
 
 _FALSE = ("off", "0", "false", "no")
+_TRUE = ("on", "1", "true", "yes")
 
 
 def off_names() -> set:
     names = {s.strip().lower() for s in os.getenv("INGEST_SOURCES_OFF", "").split(",") if s.strip()}
     if os.getenv("INGEST_SIYUAN", "on").strip().lower() in _FALSE:
         names.add("siyuan")
+    if os.getenv("INGEST_PIM", "off").strip().lower() not in _TRUE:
+        names.add("pim")
     return names
 
 

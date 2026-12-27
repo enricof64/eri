@@ -40,7 +40,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import io.github.enricof64.eri.phone.domain.BriefText
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.ContactView
 import io.github.enricof64.eri.phone.domain.LinkedApp
+import io.github.enricof64.eri.phone.domain.PersonCards
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecentCall
 import io.github.enricof64.eri.phone.domain.RecentGroup
@@ -129,11 +133,17 @@ fun ContactSchedaScreen(
     alwaysRecord: Boolean?,
     onAlwaysRecord: (Boolean) -> Unit,
     onDelete: (() -> Unit)?,
+    /** When [brain] is a saved copy (the server was not reached): when it was saved (epoch ms), shown as its age. */
+    brainSavedAt: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
     val main = contact.numbers.firstOrNull().orEmpty()
     val ctx = LocalContext.current
+    // the person card's two phone-side facts: is the phone unlocked (nothing private on a locked screen), and which name leads
+    val unlocked = rememberUnlocked()
+    val nickPrefs = remember { io.github.enricof64.eri.phone.data.NickPrefs(ctx) }
+    var nickFirst by remember { mutableStateOf(nickPrefs.nicknameFirst) }
     fun sms() { runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", main, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
     Column(
@@ -160,14 +170,18 @@ fun ContactSchedaScreen(
 
         // 2. Avatar + ring, name, relation, ICE badge. The nickname (p2.9 kept it, next to the
         // name) has nowhere else to live now that the per-type INFO cards are one merged list.
-        val name = view?.name?.takeIf { it.isNotBlank() } ?: contact.name
+        val realName = view?.name?.takeIf { it.isNotBlank() } ?: contact.name
         val photo = view?.photoUri ?: contact.photoUri
-        val nickname = view?.nickname?.takeIf { it.isNotBlank() }
-        val relation = brain?.contact?.relation?.takeIf { it.isNotBlank() }
-        val subtitle = listOfNotNull(nickname, relation).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        // the nickname (the address book's Nickname field, else the one ERI's CRM has) and the real name: one leads, the other sits below
+        val nickname = (view?.nickname ?: contact.nickname ?: brain?.contact?.nickname)?.trim()?.takeIf { it.isNotBlank() }
+        val shown = PersonCards.names(realName, nickname, nickFirst)
+        val name = shown.main
+        val isSelf = brain?.contact?.isSelf == true
+        val relation = if (isSelf) stringResource(Res.string.card_you) else brain?.contact?.relation?.takeIf { it.isNotBlank() }
+        val subtitle = listOfNotNull(shown.sub, relation).takeIf { it.isNotEmpty() }?.joinToString(" · ")
         val ice = view?.isIce == true
         if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ContactAvatar(name, 84.dp, photoUri = photo, halo = true, originKey = contact.name)
+            ContactAvatar(realName, 84.dp, photoUri = photo, halo = true, originKey = contact.name)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -178,7 +192,7 @@ fun ContactSchedaScreen(
                 }
             }
         } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ContactAvatar(name, 96.dp, photoUri = photo, halo = true, originKey = contact.name)
+            ContactAvatar(realName, 96.dp, photoUri = photo, halo = true, originKey = contact.name)
             Spacer(Modifier.height(4.dp))
             Text(name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, style = BrainType.meta, color = c.t3) }
@@ -207,11 +221,21 @@ fun ContactSchedaScreen(
         // 4. «Cosa sa ERI»: HIGH on the screen on purpose — DESIGN.md §3 calls it «ciò che
         // rende l'app diversa». Real data when it exists (brief/description/notes/openTasks,
         // one contact at a time); an honest empty state otherwise, never invented.
-        CosaSaEriCard(brain, connected)
+        CosaSaEriCard(brain, connected, unlocked, nickFirst, brainSavedAt)
 
         // 5. «Come chiamare»: Via (synced through /v1/app/settings, ChannelStore) + SIM
         // (device-bound by design, SimStore — the sync note applies to Via only).
         ComeChiamareCard(channel, installed, hasClone, connected, onChannel, sims, sim, onSim)
+
+        // the display choice for a person who has a nickname: which name leads (per phone)
+        val hasNick = (view?.nickname ?: contact.nickname ?: brain?.contact?.nickname)?.isNotBlank() == true
+        if (hasNick) Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.card_nick_first), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+                BrainSwitch(nickFirst, { on -> nickFirst = on; nickPrefs.nicknameFirst = on })
+            }
+            Text(stringResource(Res.string.card_nick_first_hint), style = BrainType.meta, color = c.t3)
+        }
 
         // 6. «Info»: one merged list (ContactSections.kt), or the bare numbers while [view]
         // is still loading / this is a recents-only non-contact.
@@ -354,7 +378,7 @@ private fun RoseTonalButton(label: String, onClick: () -> Unit, icon: androidx.c
  * fabricated note or to-do.
  */
 @Composable
-private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean) {
+private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean, unlocked: Boolean, nickFirst: Boolean, savedAt: Long?) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.card)
     Column(
@@ -371,14 +395,19 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean) {
             !connected -> Text(stringResource(Res.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
             info == null -> Text(stringResource(Res.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
             ct == null -> Text(stringResource(Res.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
+            ct.isSelf -> Text(stringResource(Res.string.card_you_hint), style = BrainType.bodySmall, color = c.t3)
             else -> {
-                val summary = BriefText.summary(ct)
-                val todos = BriefText.todoLines(ct)
-                if (summary == null && todos.isEmpty()) Text(stringResource(Res.string.cosa_sa_eri_empty), style = BrainType.bodySmall, color = c.t3)
+                // the person card (summary, last time, important info): from an older server none of it is there, and the
+                // card is what it always was. A locked phone shows none of the private lines (docs/dev/lock-screen-assist.md).
+                val v = PersonCards.view(ct, "", nickFirst, unlocked)
+                PersonCardBody(v)
+                val summary = if (unlocked && v.summary == null && v.last == null) BriefText.summary(ct) else null
+                val todos = if (unlocked) BriefText.todoLines(ct) else emptyList()
+                if (summary == null && todos.isEmpty() && v.isEmpty && !v.withheld) Text(stringResource(Res.string.cosa_sa_eri_empty), style = BrainType.bodySmall, color = c.t3)
                 else {
                     summary?.let { Text(it, style = BrainType.bodySmall, color = c.t1) }
                     if (todos.isNotEmpty()) {
-                        Spacer(Modifier.height(if (summary != null) 10.dp else 0.dp))
+                        Spacer(Modifier.height(if (summary != null || !v.isEmpty) 10.dp else 0.dp))
                         Overline(stringResource(Res.string.da_fare))
                         Spacer(Modifier.height(6.dp))
                         todos.forEach { t ->
@@ -389,11 +418,17 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean) {
                         }
                     }
                 }
-                ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
+                // the birthday line of a server without the person card (the card prints its own when it has one)
+                if (unlocked && v.birthdayMonthDay == null) ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
                     Spacer(Modifier.height(8.dp))
                     Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
             }
+        }
+        // offline: what is shown is the saved copy, and how old it is
+        savedAt?.let {
+            Spacer(Modifier.height(10.dp))
+            Text(cardAgeText(it), style = BrainType.meta, color = c.t3)
         }
     }
 }

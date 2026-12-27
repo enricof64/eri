@@ -291,8 +291,9 @@ Notifier = Callable[[str, str, str], "asyncio.Future[bool]"]       # (person, ti
 
 
 class AssistNotifier:
-    """brain-assist's internal notify (`POST /v1/internal/notify`): ONE person, whose own notification preferences decide the channel.
-    `FINANCE_NOTIFY_URL` (brain-assist's base URL) and `FINANCE_NOTIFY_TOKEN_FILE` (the internal token, a file outside the repo, 0600).
+    """brain-assist's scoped notify route (`POST /v1/internal/finance-notify`): ONE person, whose own notification preferences decide the channel.
+    `FINANCE_NOTIFY_URL` (brain-assist's base URL) and `FINANCE_NOTIFY_TOKEN_FILE` (a file outside the repo, 0600, holding the secret of
+    THAT route only: never brain-assist's internal token, which also opens erase and export).
     Unconfigured or unreachable: returns False (the alarm is NOT marked as sent, the next pass tries again) and logs a code."""
 
     def __init__(self, base_url: str, token_file: str):
@@ -317,8 +318,9 @@ class AssistNotifier:
         try:
             import httpx
             async with httpx.AsyncClient(timeout=10) as cl:
-                r = await cl.post(f"{self.base_url}/v1/internal/notify", headers={"Authorization": f"Bearer {token}"},
-                                  json={"user_id": person, "title": title, "body": body})
+                r = await cl.post(f"{self.base_url}/v1/internal/finance-notify",
+                                  headers={"Authorization": f"Bearer {token}"},
+                                  json={"user_id": person, "title": title, "body": body, "severity": "warning"})
         except Exception as e:  # noqa: BLE001 - never log the URL or the token
             log.warning("notify: delivery failed (%s)", type(e).__name__)
             return False

@@ -3617,6 +3617,36 @@
       },
       "card_live": "Cervello in diretta"
     },
+    "crm_review": {
+      "card_title": "Note da rivedere",
+      "global_title": "Rivedi le note importate",
+      "hint": "Le note importate restano fuori dalla ricerca e dall'assistente finché non decidi. Conferma una nota per farla entrare, oppure tienila privata.",
+      "banner_one": "{count} nota importata attende la tua revisione.",
+      "banner_other": "{count} note importate attendono la tua revisione.",
+      "import_banner_one": "{count} contatto è stato creato dalla vecchia lista senza scheda.",
+      "import_banner_other": "{count} contatti sono stati creati dalla vecchia lista senza scheda.",
+      "import_hint": "Per ognuno è stata creata una scheda dai suoi campi. Controlla la scheda, oppure archivia tutti gli avvisi quando hai finito.",
+      "card_import": "Questa scheda è stata creata dai campi della vecchia lista contatti. Controllala, poi archivia questo avviso.",
+      "review": "Rivedi",
+      "hide": "Nascondi",
+      "more": "Mostra altre",
+      "confirm": "Conferma",
+      "keep_private": "Tieni privata",
+      "dismiss": "Archivia",
+      "confirm_all": "Conferma tutte ({count})",
+      "keep_all": "Tieni tutte private ({count})",
+      "dismiss_all": "Archivia tutti ({count})",
+      "again_one": "Clicca ancora: {count} elemento",
+      "again_other": "Clicca ancora: {count} elementi",
+      "cancel": "Annulla",
+      "done_one": "{count} elemento aggiornato.",
+      "done_other": "{count} elementi aggiornati.",
+      "failed": "Impossibile salvare: {message}",
+      "banner_many": "{count} note importate attendono la tua revisione.",
+      "import_banner_many": "{count} contatti sono stati creati dalla vecchia lista senza scheda.",
+      "again_many": "Clicca ancora: {count} elementi",
+      "done_many": "{count} elementi aggiornati."
+    },
     "crm": {
       "region": "Contatti",
       "search_placeholder": "Cerca contatti…",
@@ -3635,9 +3665,9 @@
       "pick": "Scegli un contatto",
       "pick_hint": "Qui si apre la sua storia, e ciò che il brain sa su di lui.",
       "edit": "Modifica il contatto",
-      "birthday_notify": "Promemoria compleanno",
-      "bday_on": "Promemoria compleanno attivato",
-      "bday_off": "Promemoria compleanno disattivato",
+      "birthday_notify": "Ricordami il compleanno di questa persona",
+      "bday_on": "Ti ricorderò il suo compleanno",
+      "bday_off": "Nessun promemoria per il suo compleanno",
       "sec_activity": "Attività recente",
       "no_activity": "Ancora niente di registrato.",
       "sec_heat": "Mappa del calore",
@@ -3887,6 +3917,12 @@
       "fact_nickname": "Soprannome",
       "you": "Tu",
       "nick_first": "Mostra prima il soprannome",
+      "export_group": "Salva una copia della rubrica",
+      "export_all": "Esporta tutti i contatti",
+      "export_vcf": "vCard (.vcf)",
+      "export_csv": "CSV",
+      "export_done": "Salvati: {count} contatti",
+      "export_failed": "Impossibile esportare i contatti: {message}",
       "this_is_me": "Questo sono io",
       "not_me": "Non sono io",
       "self_set": "Segnato come te",
@@ -12906,14 +12942,17 @@
         "star": "Stella",
         "read": "Segna come letta",
         "unread": "Segna come non letta",
-        "snooze": "Posticipa"
+        "snooze": "Posticipa",
+        "move": "Sposta in..."
       },
       "done": {
         "archive": "Archiviate {n}.",
         "trash": "Cestinate {n}.",
         "spam": "Segnalate {n} come spam.",
         "star": "Stella cambiata su {n}.",
-        "read": "Stato di lettura cambiato su {n}."
+        "read": "Stato di lettura cambiato su {n}.",
+        "move": "Spostati {n}.",
+        "label": "Etichetta aggiunta a {n}."
       },
       "off": {
         "unsupported": "Questa casella non si può organizzare da qui.",
@@ -13789,6 +13828,38 @@
           "signature_long": "La firma è troppo lunga (al massimo 1500 caratteri).",
           "undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
           "file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."
+        }
+      },
+      "write": {
+        "title": {
+          "new": "Nuovo messaggio",
+          "reply": "Rispondi",
+          "reply_all": "Rispondi a tutti",
+          "forward": "Inoltra"
+        },
+        "loading": "Preparo il messaggio...",
+        "pick": "Da quale casella vuoi scrivere?",
+        "busy": "Questo messaggio sta per partire. Annullalo prima se vuoi fermarlo.",
+        "err": {
+          "generic": "Non è stato possibile preparare il messaggio: riprova.",
+          "reply_not_enabled": "L'invio non è acceso per questa casella. Accendilo in Impostazioni > Firme e invio.",
+          "unsupported": "Da questa casella non si può inviare da qui.",
+          "file_readonly": "Una casella importata da file non ha un indirizzo da cui scrivere.",
+          "write_off": "La scrittura è spenta su questo server.",
+          "write_disabled": "La scrittura non è consentita per questa casella.",
+          "not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
+          "bad_ids": "Scegli prima il messaggio a cui rispondere.",
+          "rate": "Troppe richieste: aspetta un momento e riprova."
+        }
+      },
+      "move": {
+        "title": "Sposta {n} in...",
+        "loading": "Carico le cartelle...",
+        "none": "Questa casella non ha cartelle in cui spostare.",
+        "label_only": "Aggiungi solo l'etichetta",
+        "err": {
+          "generic": "Non è stato possibile caricare le cartelle: riprova.",
+          "one_mailbox": "Per spostare, scegli messaggi di una sola casella alla volta."
         }
       }
     }
