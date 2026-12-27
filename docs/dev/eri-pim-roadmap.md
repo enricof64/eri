@@ -121,6 +121,16 @@ themselves.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 
+### C2 timeline box on the contact page (web)
+
+The contact page shows the interactions of the person as one box of fixed height that scrolls on its own (the page does not grow with it), newest
+first, grouped by month. Each entry has a kind icon and label, the date, the source and: for a day of messages or mails the counts line read as
+"12 messages (8 received, 4 sent)" and the short summary the ingest stored (`description`); for a note or a call its own text. A transcript or an
+imported row never shows a body. Filter: all, mail, calls, messages (and the other kinds), plus the source. The filter is asked of the server
+(`kind`, `source`), «load more» pages through `GET /v1/pim/people/{id}/interactions?to=<oldest day shown>&limit=100` and merges by id. The person
+may edit or clear the summary of a messaging or mail entry (`PATCH /v1/pim/interactions/{id}` with `description`, at most 300 characters): the ingest
+then treats the text as theirs and leaves it alone.
+
 ## C2 ingest (`POST /v1/people/ingest`, `POST /v1/people/photos/sync-all` on eri-brain-api; off until `PEOPLE_INGEST=on`)
 
 A collector hands eri-brain-api **day counts, never text** (`{person_id | email | phone, day, n_in, n_out, tag?}`, at most 500 items, source

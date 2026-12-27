@@ -3,6 +3,7 @@
  * The people screens as pure HTML strings (the pattern of mail-app): `h` is `{t, d, n}` (translate, date, number), every value that
  * came from a person or a server goes through `esc`. No DOM, no fetch: tests/people-views.test.mjs draws them with the real catalogs.
  */
+import * as M from './model.js';
 import { REL_TYPES, SIDED, SIDES, IX_KINDS, SOURCES, aroundParts } from './model.js';
 import { parseIso } from '../tabs/crm-heat-model.js';
 
@@ -79,19 +80,48 @@ function relationFormHtml(h, v) {
 
 // ── timeline ─────────────────────────────────────────────────────────────────
 
-/** `v`: {view: timelineView(), kind, source, form, error} */
+/** The kinds of the filter, in the order a person looks for them: everything, then mail, calls and messages. */
+const IX_FILTER = ['', 'mail', 'call', 'message', 'meeting', 'event', 'note', 'photo'];
+const IX_ICON = { mail: '✉', call: '☎', message: '❝', meeting: '◉', event: '★', note: '✐', photo: '▣' };
+
+function ixEntryHtml(h, r, editing) {
+  const e = M.entryView(r);
+  const label = h.t(`tab.crm.heat_kind_${e.kind}`, null, e.kind);
+  const counts = e.counts ? `<span class="cr-tl-count">${escHtml(h.t(`tab.crm.pim_ix_n_${e.kind === 'mail' ? 'mail' : 'message'}`, { count: e.counts.n, in: e.counts.in, out: e.counts.out }))}</span>` : '';
+  const title = e.title ? `<span class="cr-tl-sum">${escHtml(e.title)}</span>` : '';
+  let text = e.text ? `<span class="cr-tl-text">${escHtml(e.text)}</span>` : '';
+  let acts = '';
+  if (e.editable) {
+    if (editing === e.id) {
+      text = `<form class="cr-tl-edit" data-pim-form="ix-text" data-id="${escHtml(e.id)}">
+        <label class="cr-vh" for="cr-tl-ed-${escHtml(e.id)}">${escHtml(h.t('tab.crm.pim_ix_text'))}</label>
+        <textarea id="cr-tl-ed-${escHtml(e.id)}" name="text" rows="3" maxlength="300">${escHtml(e.text)}</textarea>
+        <span class="cr-pim-formacts">${btnHtml('cr-btn cr-btn--sm cr-btn--pri', 'ixt-save', h.t('tab.crm.pim_save'), `data-id="${escHtml(e.id)}"`)}${btnHtml('cr-btn cr-btn--sm', 'ixt-cancel', h.t('tab.crm.pim_cancel'))}</span></form>`;
+    } else {
+      acts = `<span class="cr-rel-acts">${btnHtml('cr-btn cr-btn--sm', 'ixt-edit', h.t(e.text ? 'tab.crm.pim_ix_edit' : 'tab.crm.pim_ix_write'), `data-id="${escHtml(e.id)}"`)}${e.text ? btnHtml('cr-btn cr-btn--sm', 'ixt-clear', h.t('tab.crm.pim_ix_clear'), `data-id="${escHtml(e.id)}"`) : ''}</span>`;
+    }
+  }
+  return `<li class="cr-tl-item" data-ix="${escHtml(e.id)}">
+      <span class="cr-tl-kind" data-kind="${escHtml(e.kind)}"><span class="cr-tl-ico" aria-hidden="true">${escHtml(IX_ICON[e.kind] || '•')}</span> ${escHtml(label)}</span>
+      <span class="cr-tl-body">${counts}${title}${text}
+      <span class="cr-tl-meta">${escHtml(day(h, e.date))} · ${escHtml(h.t(`tab.crm.pim_src_${e.source}`, null, e.source))}</span>${acts}</span></li>`;
+}
+
+/** `v`: {view: timelineView(), kind, source, form, error, more, loading, editing}. The list is a box of fixed height that scrolls on its
+ *  own (the page does not grow with it); older entries come with «load more». */
 export function interactionsHtml(h, v) {
-  const chips = IX_KINDS.map((k) => `<button type="button" class="cr-chipbtn" data-pim="ix-kind" data-kind="${k}" aria-pressed="${v.kind === k}">${escHtml(h.t(`tab.crm.heat_kind_${k}`))}</button>`).join('');
+  const chips = IX_FILTER.map((k) => `<button type="button" class="cr-chipbtn" data-pim="ix-kind" data-kind="${k}" aria-pressed="${(v.kind || '') === k}">${escHtml(k ? h.t(`tab.crm.heat_kind_${k}`) : h.t('tab.crm.pim_ix_all'))}</button>`).join('');
   const head = btnHtml('cr-btn', 'ix-add', h.t('tab.crm.pim_ix_add'), `aria-expanded="${v.form ? 'true' : 'false'}" aria-controls="cr-ix-form"`);
   let body = `<div class="cr-pim-filter" role="group" aria-label="${escHtml(h.t('tab.crm.pim_ix_filter'))}">${chips}
     <label class="cr-pim-sel"><span class="cr-vh">${escHtml(h.t('tab.crm.pim_ix_source'))}</span><select data-pim-select="ix-source" aria-label="${escHtml(h.t('tab.crm.pim_ix_source'))}">
       <option value="">${escHtml(h.t('tab.crm.pim_any_source'))}</option>${SOURCES.map((s) => `<option value="${s}"${v.source === s ? ' selected' : ''}>${escHtml(h.t(`tab.crm.pim_src_${s}`))}</option>`).join('')}</select></label></div>`;
-  if (!v.view.total) body += `<p class="cr-none">${escHtml(h.t('tab.crm.pim_ix_empty'))}</p>`;
-  for (const g of v.view.groups) {
-    body += `<h4 class="cr-sub">${escHtml(day(h, `${g.month}-01`, { month: 'long', year: 'numeric' }))}</h4><ol class="cr-tl">${g.items.map((r) => `<li class="cr-tl-item">
-      <span class="cr-tl-kind" data-kind="${escHtml(r.kind)}">${escHtml(h.t(`tab.crm.heat_kind_${r.kind}`, null, r.kind))}</span>
-      <span class="cr-tl-body"><span class="cr-tl-sum">${escHtml(r.summary)}</span>
-      <span class="cr-tl-meta">${escHtml(day(h, r.date))} · ${escHtml(h.t(`tab.crm.pim_src_${r.source}`, null, r.source))}</span></span></li>`).join('')}</ol>`;
+  if (!v.view.total) body += `<p class="cr-none">${escHtml(h.t(v.loading ? 'tab.crm.pim_ix_loading' : 'tab.crm.pim_ix_empty'))}</p>`;
+  else {
+    let list = '';
+    for (const g of v.view.groups) {
+      list += `<h4 class="cr-sub cr-tl-month">${escHtml(day(h, `${g.month}-01`, { month: 'long', year: 'numeric' }))}</h4><ol class="cr-tl">${g.items.map((r) => ixEntryHtml(h, r, v.editing)).join('')}</ol>`;
+    }
+    body += `<div class="cr-tl-scroll" role="region" tabindex="0" aria-label="${escHtml(h.t('tab.crm.pim_timeline'))}">${list}${v.more ? `<p class="cr-tl-more">${btnHtml('cr-btn cr-btn--sm', 'ix-more', h.t(v.loading ? 'tab.crm.pim_ix_loading' : 'tab.crm.pim_ix_more'), v.loading ? 'disabled' : '')}</p>` : ''}</div>`;
   }
   if (v.form) body += `<form class="cr-pim-form" id="cr-ix-form" data-pim-form="ix" aria-label="${escHtml(h.t('tab.crm.pim_ix_add'))}">
     <label>${escHtml(h.t('tab.crm.pim_ix_summary'))}<textarea name="summary" rows="2" maxlength="500" required></textarea></label>
