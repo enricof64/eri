@@ -34,8 +34,8 @@ _BLOB = re.compile(r"image|photo|picture|screenshot|audio|data_url|base64|b64|by
 # Personal text bodies: length only.
 _BODY = re.compile(r"^(text|message|body|content|fact|note|description|html|reply)$", re.I)
 # Who receives a message: logged to understand who it went to.
-_RECIPIENT = ("contact", "to", "name", "number", "recipient", "phone")
-_MSG_TOOLS = {"send_sms", "reply_notification", "send_message", "send_whatsapp", "send_email"}
+_RECIPIENT = ("contact", "contact_id", "to", "name", "number", "recipient", "phone")
+_MSG_TOOLS = {"send_sms", "reply_notification", "send_message", "send_whatsapp", "send_email", "send_whatsapp_to_contact"}
 
 
 def _val(k: str, v: Any) -> Optional[str]:

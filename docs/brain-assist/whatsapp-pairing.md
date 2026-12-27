@@ -126,6 +126,12 @@ number → the secretary's reply and a message in
 
 ## 5. What it does not do (yet)
 
+- Messages to other people only on the owner's explicit order and yes: the tool `send_whatsapp_to_contact`
+  looks the person up in the owner's own address book, shows the recipient and the exact text, and sends from the
+  assistant's number only after the owner's yes (see `docs/operate/env/assist-security-and-stores.md`: kill switch
+  `WHATSAPP_THIRD_PARTY_SEND`, caps, ban-risk note). It never writes to groups or to numbers that are not on
+  WhatsApp. Sending from the owner's **own** number is not done: it would need a second linked device (a second
+  pairing), and the tool already has a `sender` parameter where that strategy plugs in.
 - Unsolicited outgoing messages (birthdays, briefings, script pushes):
   sent by `notify()`; on WhatsApp they go out only for users with a `user_id`
   in the identity map (the owner by default) and only if the user

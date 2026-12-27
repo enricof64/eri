@@ -26,6 +26,7 @@ EXCEPTIONS = {
        for t in ("setup_finance_status", "setup_finance_guide")},
     "propose_host_change": "proposes a typed host change to an administrator in the Settings chat (Level 3); an eval turn has no discovery file and no admin approval",
     "confirm_action": "runs only after a person's yes on a card: an eval turn refuses writes before any card",
+    "send_whatsapp_to_contact": "texts a real person from the assistant's WhatsApp number (off unless WHATSAPP_THIRD_PARTY_SEND, owner only): an eval turn must never send; covered by tests/test_wa_third_party_send.py",
     "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",
     "mostra_ui": "draws a screen on the phone: needs an app surface, none in the eval",
     "save_skill": "writes a skill file: a refused write in an eval turn, behaviour not worth a case yet",

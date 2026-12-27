@@ -299,6 +299,26 @@ func parseJID(s string) (types.JID, error) {
 	return j, nil
 }
 
+// LookupNumber asks WhatsApp whether `phone` (digits, E.164 without the plus
+// or with it) has an account, and returns the JID to write to. A number that
+// is not registered (a landline, a typo) is `ok=false`, never an error.
+func (b *Bridge) LookupNumber(ctx context.Context, phone string) (string, bool, error) {
+	cli, err := b.ready()
+	if err != nil {
+		return "", false, err
+	}
+	res, err := cli.IsOnWhatsApp(ctx, []string{"+" + phone})
+	if err != nil {
+		return "", false, err
+	}
+	for _, r := range res {
+		if r.IsIn && r.JID.User != "" && r.JID.Server == types.DefaultUserServer {
+			return r.JID.String(), true, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (b *Bridge) SendText(ctx context.Context, chat, text string, mentions []string) (string, error) {
 	cli, err := b.ready()
 	if err != nil {
