@@ -14,7 +14,7 @@ class VoiceCallActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.action == ACTION) {
-            startActivity(MainActivity.newChatIntent(this, voice = true))
+            startActivity(MainActivity.newChatIntent(this, voice = true, fromDoor = true))
         }
         finish()
     }

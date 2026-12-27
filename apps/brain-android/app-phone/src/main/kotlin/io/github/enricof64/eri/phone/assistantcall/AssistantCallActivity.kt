@@ -64,13 +64,16 @@ class AssistantCallActivity : ComponentActivity() {
     private var call: AssistantCall? = null
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) begin() else finish()
+        if (granted) begin() else finishAndRemoveTask()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = phoneContainerOrNull
-        if (app == null || app.profiles.state.value.active == null) { finish(); return }
+        // a recreated screen (process restore, rotation) has no call behind it any more: [onDestroy] ended it
+        if (app == null || app.profiles.state.value.active == null || !AssistantCallLifecycle.showsCall(savedInstanceState != null)) {
+            finishAndRemoveTask(); return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = AssistantCall(this, app)
         call = c
@@ -78,7 +81,7 @@ class AssistantCallActivity : ComponentActivity() {
             // the name follows the profile (a refresh of `/v1/me` while the call screen is open updates it)
             val profile by app.profiles.state.collectAsState()
             val name = remember(profile) { app.profiles.assistantName() }
-            BrainAppTheme { Screen(c, name) { finish() } }
+            BrainAppTheme { Screen(c, name) { hangUp() } }
         }
         if (savedInstanceState == null) {
             if (hasMicPermission()) begin() else askMic.launch(Manifest.permission.RECORD_AUDIO)
@@ -86,6 +89,12 @@ class AssistantCallActivity : ComponentActivity() {
     }
 
     private fun begin() { call?.start() }
+
+    /** The red button: end the call (socket, microphone, audio focus) and take the screen's task away, not only the activity. */
+    private fun hangUp() {
+        call?.end()
+        finishAndRemoveTask()
+    }
 
     override fun onStop() {
         val c = call
