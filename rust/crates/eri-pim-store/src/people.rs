@@ -365,7 +365,10 @@ impl Store {
         let mut c = self.conn().await?;
         let tx = c.transaction().await?;
         let kind: String = tx
-            .query_one("SELECT kind FROM pim.person WHERE id = $1 FOR UPDATE", &[&id])
+            .query_one(
+                "SELECT kind FROM pim.person WHERE id = $1 FOR UPDATE",
+                &[&id],
+            )
             .await?
             .get(0);
         if kind == "member" {

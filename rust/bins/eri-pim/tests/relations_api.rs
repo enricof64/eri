@@ -978,7 +978,10 @@ async fn this_is_me_moves_the_mark_and_only_a_person_may() {
     let path = format!("/v1/pim/people/{}/self", w.dora);
     // an agent does not decide who "I" am
     let (st, v) = put(&w, &AGENT, &path).await;
-    assert_eq!((st, v["detail"].as_str()), (403, Some("pim.person_required")));
+    assert_eq!(
+        (st, v["detail"].as_str()),
+        (403, Some("pim.person_required"))
+    );
     // a person does; the previous mark moves
     let (st, v) = put(&w, &PERSON, &path).await;
     assert_eq!(st, 200, "{v}");
