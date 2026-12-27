@@ -79,7 +79,7 @@ def test_purge_removes_audio_and_transcript_but_keeps_summary():
 
 
 def test_gate_young_keep_and_undistilled_are_untouched():
-    p_young = _call("young", 10)
+    p_young = _call("young", 3)
     p_keep = _call("pinned", 200, keep=1)
     p_fail = _call("failed", 200, status="failed", summary=None)
     p_empty = _call("empty", 200, status="empty", summary=None, transcript="")
@@ -104,7 +104,7 @@ def test_dry_run_deletes_nothing_and_per_person_days():
     rep = R.run_class(retention_calls.ADAPTER, prefs, "live", now=NOW)
     assert rep.purged == 0 and os.path.exists(p1) and os.path.exists(p2)                  # 0 = forever; 365 > 200 days
     rep = R.run_class(retention_calls.ADAPTER, {"erin": {"calls": 30}}, "dry_run", now=NOW)
-    assert rep.eligible == 2 and rep.purged == 0 and os.path.exists(p1)   # sam: default 90
+    assert rep.eligible == 2 and rep.purged == 0 and os.path.exists(p1)   # sam: default 7
 
 
 def test_audio_that_cannot_be_deleted_keeps_the_transcript(monkeypatch):
@@ -143,3 +143,15 @@ def test_job_combines_both_services_and_needs_both_live(monkeypatch):
     assert seen["body"]["mode"] == "live" and not os.path.exists(path)
     out = asyncio.run(retention_calls.job({"dry_run": True}))
     assert seen["body"]["mode"] == "dry_run"
+
+
+def test_default_is_seven_days_audio_and_transcript_go_summary_stays():
+    young = _call("young", 5, user="nova")
+    old = _call("old", 8, user="nova", summary='{"summary": "Nova promised to send the plan by Friday"}')
+    rep = R.run_class(retention_calls.ADAPTER, {}, "live", now=NOW)           # nobody chose: the 7-day default
+    assert rep.purged == 1
+    assert os.path.exists(young) and calls.get_transcript("young")
+    assert not os.path.exists(old) and calls.get("old")["audio_path"] is None and calls.get("old")["audio_deleted"]
+    assert calls.get_transcript("old") == ""
+    assert "send the plan" in calls.get("old")["summary"]                       # the distilled facts stay
+    assert R.days_for({}, "calls") == 7

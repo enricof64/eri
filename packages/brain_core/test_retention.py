@@ -82,7 +82,8 @@ def test_mode_defaults_to_dry_run_and_never_destructive_by_accident():
 
 def test_days_for_priority_and_sms_default_is_forever():
     assert R.days_for({"calls": 30}, "calls") == 30
-    assert R.days_for({}, "calls") == 90
+    assert R.days_for({}, "calls") == 7                      # call recordings: 7 days (owner decision 2026-12-27)
+    assert R.days_for({}, "capture") == 90
     assert R.days_for({"calls": 0}, "calls") == 0
     assert R.days_for(None, "sms") == 0                      # nothing to distil: never expires by default
     assert R.days_for({}, "sms", legacy=14) == 14            # PHONE_SMS_RETENTION_DAYS still honoured
@@ -104,7 +105,7 @@ def test_audit_line_has_no_content():
 # ── engine ───────────────────────────────────────────────────────────────────
 
 def test_never_purges_younger_than_retention():
-    a = FakeAdapter([item("young", 89), item("old", 91)])
+    a = FakeAdapter([item("young", 6), item("old", 8)])
     rep = R.run_class(a, {}, "live", now=NOW)
     assert rep.purged == 1
     assert a.items["young"]["raw"] and not a.items["old"]["raw"]
@@ -145,9 +146,9 @@ def test_zero_means_forever_and_per_person():
 
 
 def test_changing_n_applies_retroactively_both_ways():
-    a = FakeAdapter([item("x", 45)])
-    assert R.run_class(a, {}, "live", now=NOW).purged == 0                     # 90 days: too young
-    assert R.run_class(a, {"alice": {"calls": 30}}, "live", now=NOW).purged == 1   # shortened: goes tonight
+    a = FakeAdapter([item("x", 5)])
+    assert R.run_class(a, {}, "live", now=NOW).purged == 0                     # 7 days: too young
+    assert R.run_class(a, {"alice": {"calls": 3}}, "live", now=NOW).purged == 1   # shortened: goes tonight
 
 
 def test_lockstep_order_raw_row_last_and_partial_failure_is_finished_next_run():
@@ -209,3 +210,13 @@ def test_raw_paths_convention(monkeypatch, tmp_path):
     old.write_text("x")
     P.adopt_legacy(str(old), new)
     assert not old.exists() and open(new).read() == "x"
+
+
+def test_call_recording_default_env_override(monkeypatch):
+    monkeypatch.setenv("CALL_RECORDING_RETENTION_DAYS", "14")
+    assert R._call_recording_default() == 14
+    monkeypatch.setenv("CALL_RECORDING_RETENTION_DAYS", "0")
+    assert R._call_recording_default() == 0
+    for bad in ("abc", "-3", ""):
+        monkeypatch.setenv("CALL_RECORDING_RETENTION_DAYS", bad)
+        assert R._call_recording_default() == 7, bad
