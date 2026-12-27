@@ -48,7 +48,7 @@ def test_custom_phrase_wins_and_fills_the_name():
 
 
 def test_phrase_and_name_are_cleaned():
-    assert g.clean_phrase("  hi‮   <b>you</b>\n") == "hi b you /b"
+    assert g.clean_phrase("  hi\u202e   <b>you</b>\n") == "hi b you /b"
     assert len(g.clean_phrase("x" * 500)) == g.MAX_PHRASE
     assert g.clean_phrase(None) == "" and g.clean_phrase(5) == ""
     assert g.first_name("Nova Rossi") == "Nova"

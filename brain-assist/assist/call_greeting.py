@@ -60,7 +60,7 @@ TABLE: Dict[str, Dict[str, Tuple[List[str], List[str]]]] = {
     },
 }
 
-_CTRL = re.compile(r"[\x00-\x1f\x7f​-‏‪-‮⁦-⁩]")
+_CTRL = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 _NAME_OK = re.compile(r"^[^\W\d_][\w'’-]{0,23}$", re.UNICODE)
 
 
