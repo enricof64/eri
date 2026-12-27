@@ -51,9 +51,32 @@ class PhoneProvider(context: Context) {
                 acc.entries += NumberEntry(number, c.getInt(5), c.getInt(6) != 0)
             }
         }
+        val nicknames = nicknamesUnsafe()
         return byId.map { (id, a) ->
-            PhoneContact(id, a.name, NumberOrder.order(a.entries, favouriteNumbers.get(id)), a.starred, a.photo)
+            PhoneContact(id, a.name, NumberOrder.order(a.entries, favouriteNumbers.get(id)), a.starred, a.photo, nicknames[id])
         }
+    }
+
+    /**
+     * The address book's Nickname field (the vCard NICKNAME that DAVx5 syncs), per contact: searched like the name and shown on the
+     * contact page. A phone without the field, or a refusal, is simply no nicknames.
+     */
+    private fun nicknamesUnsafe(): Map<Long, String> {
+        val out = HashMap<Long, String>()
+        runCatching {
+            resolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Nickname.NAME),
+                "${ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE), null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val n = c.getString(1)?.trim().orEmpty()
+                    if (n.isNotEmpty()) out.putIfAbsent(c.getLong(0), n)
+                }
+            }
+        }
+        return out
     }
 
     fun recents(limit: Int = 300): List<RecentCall> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),

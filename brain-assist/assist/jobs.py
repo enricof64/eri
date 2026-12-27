@@ -642,7 +642,14 @@ async def job_filing_audit(params: Dict[str, Any]) -> Dict[str, Any]:
     return await filing_jobs.job_audit(params)
 
 
+async def job_contacts_backup(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Nightly copy of each person's contacts as plain vCard 4.0 + CSV files (`contacts_backup.py`): import them into any contacts app."""
+    from . import contacts_backup
+    return await contacts_backup.job(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
+    "contacts-backup": job_contacts_backup,
     "filing-scan": job_filing_scan,
     "filing-digest": job_filing_digest,
     "filing-audit": job_filing_audit,

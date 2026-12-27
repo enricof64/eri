@@ -310,4 +310,51 @@
     <string name="note_state_done">Saved in the Brain</string>
     <string name="note_state_failed">Not processed</string>
     <string name="note_state_gave_up">Not sent</string>
+    <!-- the person card (roadmap C6) -->
+    <string name="card_you">You</string>
+    <string name="card_you_hint">This is your own contact: nothing to call, nothing to remember.</string>
+    <string name="card_last_time">Last time</string>
+    <string name="card_ch_call">Call</string>
+    <string name="card_ch_message">Messages</string>
+    <string name="card_ch_mail">Mail</string>
+    <string name="card_ch_meeting">Meeting</string>
+    <string name="card_ch_other">Contact</string>
+    <string name="card_important">Important</string>
+    <string name="card_birthday">Birthday %1$s</string>
+    <string name="card_commitments">Open commitments</string>
+    <string name="card_notes">Notes marked important</string>
+    <string name="card_withheld">Unlock the phone to see the summary and the details.</string>
+    <string name="card_age_now">Saved copy, just now</string>
+    <plurals name="card_age_minutes">
+        <item quantity="one">Saved copy from %1$d minute ago</item>
+        <item quantity="other">Saved copy from %1$d minutes ago</item>
+    </plurals>
+    <plurals name="card_age_hours">
+        <item quantity="one">Saved copy from %1$d hour ago</item>
+        <item quantity="other">Saved copy from %1$d hours ago</item>
+    </plurals>
+    <plurals name="card_age_days">
+        <item quantity="one">Saved copy from %1$d day ago</item>
+        <item quantity="other">Saved copy from %1$d days ago</item>
+    </plurals>
+    <string name="card_nick_first">Show the nickname first</string>
+    <string name="card_nick_first_hint">The nickname is the main name and the real name goes below it. Off: the other way round.</string>
+    <string name="card_rel_partner">Your partner</string>
+    <string name="card_rel_spouse">Your spouse</string>
+    <string name="card_rel_parent">Your parent</string>
+    <string name="card_rel_child">Your child</string>
+    <string name="card_rel_sibling">Your sibling</string>
+    <string name="card_rel_grandparent">Your grandparent</string>
+    <string name="card_rel_grandchild">Your grandchild</string>
+    <string name="card_rel_uncle_aunt">Your uncle or aunt</string>
+    <string name="card_rel_nibling">Your nephew or niece</string>
+    <string name="card_rel_cousin">Your cousin</string>
+    <string name="card_rel_parent_in_law">Your parent-in-law</string>
+    <string name="card_rel_child_in_law">Your child-in-law</string>
+    <string name="card_rel_sibling_in_law">Your sibling-in-law</string>
+    <string name="card_rel_friend">A friend</string>
+    <string name="card_rel_colleague">A colleague</string>
+    <string name="card_rel_neighbour">A neighbour</string>
+    <string name="card_rel_acquaintance">An acquaintance</string>
+    <string name="card_rel_other">Related to you</string>
 </resources>

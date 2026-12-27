@@ -19,7 +19,7 @@ from ingest_core.config import MARKDOWN_DIR, ERI_BRAIN_API_URL, _REST_H
 log = logging.getLogger("ingest")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 #: top-level names of the primary user's layout: never a person's folder, whatever the registry says
-RESERVED = {"paperless", "affine", "nextcloud", "hinotes", "siyuan", "notes", "monica", "dawarich", "immich",
+RESERVED = {"paperless", "affine", "nextcloud", "hinotes", "siyuan", "notes", "monica", "pim", "dawarich", "immich",
             "wearables", "calendar", "local_folder", "digest", "feeds"}
 
 

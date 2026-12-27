@@ -131,7 +131,7 @@ async def rag_ingest(text: str, source: str, title: str,
         tagged = await auto_tag(text, title)
         tags, category = tagged
         tag_later = bool(getattr(tagged, "retry", False))
-    priority = 20 if source in {"calendar", "digest", "monica", "wearables"} else (200 if file_type in {"mp4", "mov", "mkv", "avi", "audio", "video"} else 100)
+    priority = 20 if source in {"calendar", "digest", "monica", "pim", "wearables"} else (200 if file_type in {"mp4", "mov", "mkv", "avi", "audio", "video"} else 100)
     payload = {"text": text, "source": source, "title": title, "doc_id": doc_id,
                "file_type": file_type, "user_id": user or INGEST_USER,
                "content_hash": content_hash, "pipeline_version": RAG_PIPELINE_VERSION,

@@ -3777,6 +3777,19 @@
       "pim_ix_add": "Aggiungi una voce",
       "pim_ix_empty": "Nessuna voce in cronologia.",
       "pim_ix_filter": "Filtra per tipo",
+      "pim_ix_all": "Tutto",
+      "pim_ix_n_message_one": "{count} messaggio (↓{in} ricevuti, ↑{out} inviati)",
+      "pim_ix_n_message_other": "{count} messaggi (↓{in} ricevuti, ↑{out} inviati)",
+      "pim_ix_n_message_many": "{count} messaggi (↓{in} ricevuti, ↑{out} inviati)",
+      "pim_ix_n_mail_one": "{count} mail (↓{in} ricevute, ↑{out} inviate)",
+      "pim_ix_n_mail_other": "{count} mail (↓{in} ricevute, ↑{out} inviate)",
+      "pim_ix_n_mail_many": "{count} mail (↓{in} ricevute, ↑{out} inviate)",
+      "pim_ix_text": "Riassunto breve",
+      "pim_ix_edit": "Modifica il riassunto",
+      "pim_ix_write": "Scrivi un riassunto",
+      "pim_ix_clear": "Cancella il riassunto",
+      "pim_ix_more": "Carica altri",
+      "pim_ix_loading": "Caricamento…",
       "pim_ix_source": "Da dove viene",
       "pim_any_source": "Qualsiasi fonte",
       "pim_ix_summary": "Cosa è successo",
@@ -3903,6 +3916,12 @@
       "fact_nickname": "Soprannome",
       "you": "Tu",
       "nick_first": "Mostra prima il soprannome",
+      "export_group": "Salva una copia della rubrica",
+      "export_all": "Esporta tutti i contatti",
+      "export_vcf": "vCard (.vcf)",
+      "export_csv": "CSV",
+      "export_done": "Salvati: {count} contatti",
+      "export_failed": "Impossibile esportare i contatti: {message}",
       "this_is_me": "Questo sono io",
       "not_me": "Non sono io",
       "self_set": "Segnato come te",
@@ -13015,7 +13034,7 @@
           "accounts": "Account e sincronizzazione",
           "rules": "Regole e filtri",
           "labels": "Etichette",
-          "signatures": "Firme",
+          "signatures": "Firme e invio",
           "vacation": "Risposta automatica",
           "appearance": "Aspetto",
           "import": "Importa da file",
@@ -13779,6 +13798,54 @@
           "template_name": "Un modello ha bisogno di un nome fino a 80 caratteri.",
           "template_body": "Un modello ha bisogno di un testo fino a 8000 caratteri.",
           "template_subject": "L'oggetto è troppo lungo."
+        }
+      },
+      "send": {
+        "intro": "Per casella: la firma aggiunta ai messaggi che scrivi, gli altri indirizzi da cui puoi inviare e per quanto tempo puoi annullare un invio. Da questa pagina non parte nessuna mail.",
+        "state": {
+          "on": "Da questa casella si possono preparare messaggi perché tu li invii. Ognuno aspetta comunque un tuo clic.",
+          "blocked": "Hai permesso l'invio, ma il provider o il server non lo consentono ancora per questa casella.",
+          "off": "L'invio da questa casella è spento. Accendilo qui sotto se vuoi inviare da qui.",
+          "operator": "L'amministratore del server non ha ancora abilitato l'invio, quindi per ora questa casella resta in sola lettura."
+        },
+        "signature": "Firma",
+        "aliases": "Altri indirizzi da cui puoi inviare (uno per riga)",
+        "aliases_hint": "Fino a {max} indirizzi. Un messaggio parte solo dall'indirizzo di questa casella o da uno di questi.",
+        "undo": "Tempo per annullare dopo Invia (secondi, da 5 a 30)",
+        "allow": "Consenti l'invio da questa casella",
+        "allow_hint": "È un interruttore tuo. Deve consentirlo anche il server, e ogni messaggio aspetta comunque il tuo clic su Invia.",
+        "save": "Salva",
+        "saved": "Salvato.",
+        "none": "Nessuna tua casella può ancora inviare.",
+        "err": {
+          "generic": "Non è stato possibile salvare le impostazioni: riprova.",
+          "alias_count": "Al massimo {max} altri indirizzi.",
+          "alias_bad": "Uno degli altri indirizzi non è valido.",
+          "signature_long": "La firma è troppo lunga (al massimo 1500 caratteri).",
+          "undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
+          "file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."
+        }
+      },
+      "write": {
+        "title": {
+          "new": "Nuovo messaggio",
+          "reply": "Rispondi",
+          "reply_all": "Rispondi a tutti",
+          "forward": "Inoltra"
+        },
+        "loading": "Preparo il messaggio...",
+        "pick": "Da quale casella vuoi scrivere?",
+        "busy": "Questo messaggio sta per partire. Annullalo prima se vuoi fermarlo.",
+        "err": {
+          "generic": "Non è stato possibile preparare il messaggio: riprova.",
+          "reply_not_enabled": "L'invio non è acceso per questa casella. Accendilo in Impostazioni > Firme e invio.",
+          "unsupported": "Da questa casella non si può inviare da qui.",
+          "file_readonly": "Una casella importata da file non ha un indirizzo da cui scrivere.",
+          "write_off": "La scrittura è spenta su questo server.",
+          "write_disabled": "La scrittura non è consentita per questa casella.",
+          "not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
+          "bad_ids": "Scegli prima il messaggio a cui rispondere.",
+          "rate": "Troppe richieste: aspetta un momento e riprova."
         }
       }
     }

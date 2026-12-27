@@ -4,6 +4,7 @@
 //! What differs from the routes it replaces is listed in `DEVIATIONS.md` next to this crate; anything else is a bug.
 
 use crate::contact::{self, Contact, Edit, native, read_card};
+use crate::contacts_export::{self, Entry};
 use crate::contacts_import::{self, Existing};
 use crate::{Actor, App, Verified, detail, ok};
 use axum::Router;
@@ -36,6 +37,7 @@ pub fn routes() -> Router<App> {
         .route("/v1/crm/activities", post(add_activity))
         .route("/v1/crm/activities/{id}", delete(delete_activity))
         .route("/v1/crm/phone-index", get(phone_index))
+        .route("/v1/crm/contacts-export", get(contacts_export))
         .route(
             "/v1/crm/contacts-import",
             post(contacts_import).layer(DefaultBodyLimit::max(16 << 20)),
@@ -777,6 +779,79 @@ async fn phone_index(
     }
     let total = entries.len();
     ok(json!({"entries": entries, "total": total}))
+}
+
+// ── the whole address book as files ──────────────────────────────────────────────
+
+/// `GET /v1/crm/contacts-export?user_id=`: every contact of the person as one vCard 4.0 text and one CSV text (what is in them and
+/// what is left out: `contacts_export.rs`). Read only. The person's own services only (the same gate as every `/v1/crm` route);
+/// notes that are sensitive or still to review are never in it, whoever asks.
+async fn contacts_export(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let people = match app.store.people(&scope).await {
+        Ok(v) => v,
+        Err(e) => return db(e),
+    };
+    let names: std::collections::HashMap<i64, String> = people
+        .iter()
+        .map(|p| {
+            let c = p.card_raw.as_deref().map(read_card).unwrap_or_default();
+            (p.id, c.plain_name())
+        })
+        .collect();
+    let (mut vcf, mut rows, mut skipped) = (String::new(), Vec::new(), 0usize);
+    for person in &people {
+        let Some(raw) = person.card_raw.clone() else {
+            skipped += 1;
+            continue;
+        };
+        let notes: Vec<String> = match app.store.notes(&scope, person.id).await {
+            Ok(v) => v
+                .into_iter()
+                .filter(|n| !note_is_sensitive(&n.sensitivity, &n.body))
+                .map(|n| facts::parse_note(&n.body).map_or(n.body.clone(), |f| f.text))
+                .collect(),
+            Err(e) => return db(e),
+        };
+        let relations: Vec<(String, String)> = match app.store.relations(&scope, person.id).await {
+            Ok(v) => v
+                .into_iter()
+                .map(|r| (r.kind, names.get(&r.other_id).cloned().unwrap_or_default()))
+                .collect(),
+            Err(e) => return db(e),
+        };
+        let entry = Entry {
+            card_raw: raw,
+            notes,
+            relations,
+        };
+        match (
+            contacts_export::vcard_of(&entry),
+            contacts_export::csv_record(&entry),
+        ) {
+            (Some(v), Some(r)) => {
+                vcf.push_str(&v);
+                rows.push(r);
+            }
+            _ => skipped += 1,
+        }
+    }
+    ok(json!({
+        "user_id": scope,
+        "count": rows.len(),
+        "skipped": skipped,
+        "generated_on": today(&app).format("%Y-%m-%d").to_string(),
+        "vcf": vcf,
+        "csv": contacts_export::csv_text(&rows),
+    }))
 }
 
 // ── a vCard file into the address book (preview first) ───────────────────────────

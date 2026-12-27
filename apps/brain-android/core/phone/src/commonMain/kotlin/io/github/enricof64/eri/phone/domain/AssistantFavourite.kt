@@ -22,6 +22,16 @@ object AssistantFavourite {
     /** The name to show: the cached one when it passes the shared checks, else [DEFAULT_NAME]. Never blank. */
     fun displayName(cached: String?): String = AssistantNames.acceptFromServer(cached) ?: DEFAULT_NAME
 
+    /** Longest wait for `/v1/me` when refreshing the name: the dialer never waits on the server. */
+    const val REFRESH_TIMEOUT_MS = 4_000L
+
+    /** Minimum gap between two refreshes (tab switches and resumes would otherwise ask every time). */
+    const val REFRESH_MIN_GAP_MS = 30_000L
+
+    /** Is a new `/v1/me` read worth making? Always on the first try ([lastAtMs] null), and again after [REFRESH_MIN_GAP_MS] (or if the clock went back). */
+    fun refreshDue(lastAtMs: Long?, nowMs: Long): Boolean =
+        lastAtMs == null || nowMs < lastAtMs || nowMs - lastAtMs >= REFRESH_MIN_GAP_MS
+
     /** One entry of the Favourites list: the pinned assistant or a starred contact. */
     sealed interface Item {
         data class Assistant(val name: String) : Item

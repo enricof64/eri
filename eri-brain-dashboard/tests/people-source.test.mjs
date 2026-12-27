@@ -108,6 +108,10 @@ test('live source: documented routes, the person\'s scope on every call, a merge
   assert.deepEqual(calls[4][1], { method: 'PATCH', body: { status: 'done', user_id: 'ada' } });
   await assert.rejects(() => s.merge(1, 2), { status: 501 });
   assert.equal(s.capabilities.merge, false);
+  // «This is me» uses methods the Brain's pass-through forwards (it has no PUT)
+  calls.length = 0;
+  await s.setSelf(5, true); await s.setSelf(5, false);
+  assert.deepEqual(calls, [['/v1/pim/people/5/self?user_id=ada', { method: 'POST' }], ['/v1/pim/people/5/self?user_id=ada', { method: 'DELETE' }]]);
   const off = liveSource({ call: async () => { throw Object.assign(new Error('pim.api_off'), { status: 404 }); }, user: () => 'ada' });
   assert.equal(await off.available(), false);
   assert.equal(await s.available(), true);
