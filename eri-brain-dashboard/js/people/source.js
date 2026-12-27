@@ -45,6 +45,8 @@ export function liveSource({ call, user }) {
     setCommitment: (id, patch) => pim(`/commitments/${id}`, {}, { method: 'PATCH', body: body(patch) }),
     heat: (id, year, kinds) => pim(`/people/${id}/heatmap`, { year, kind: (kinds || []).join(',') }),
     photoLinks: (id) => pim(`/people/${id}/photo-links`),
+    /** «This is me»: marks the contact as the owner (`on`) or clears the mark. A person's act; the server moves a previous mark. */
+    setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'PUT' : 'DELETE' }),
     photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
     async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
   };
@@ -67,6 +69,7 @@ export function demoSource({ today = localToday() } = {}) {
   const edge = (r) => ({ id: r.id, person_id: r.person_id, other_id: r.other_id, type: r.type, inverse: INVERSE[r.type], side: r.side, term_gender: null,
     source: r.source, scope: (r.person_id === ego || r.other_id === ego) ? 'mine' : 'others', person_name: nameOf(r.person_id), other_name: nameOf(r.other_id) });
   const need = (id) => { if (!person(id)) throw nope(404, 'not found'); };
+  let me = null;
 
   /** «A is parent of C» proposals from «A partner of B» and «B parent of C» (accepted rows only), not already there. */
   function suggest() {
@@ -168,6 +171,7 @@ export function demoSource({ today = localToday() } = {}) {
     },
     heat: async (id, year, kinds) => heatOf(id, year, kinds),
     async photoLinks(id) { return { links: links.filter((l) => l.person_id === Number(id)) }; },
+    async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));
       return { person_id: Number(id), with: null, linked, assets: linked ? D.photos(today) : [], more: false };
