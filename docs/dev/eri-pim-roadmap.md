@@ -375,7 +375,7 @@ What the call screen of the phone and the contacts page show about one person, a
 the owner talked with them, and the **important information**. Names in the examples are invented.
 
 - **"This is me" (self).** The owner is also a contact. `pim.person.kind = 'self'` (migration 0033) already was "the person I am" for
-  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `PUT /v1/pim/people/{id}/self` marks a
+  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `POST /v1/pim/people/{id}/self` marks a
   contact, `DELETE` unmarks it; at most one person per personal scope is `self` (the previous one goes back to `external` in the same
   transaction, and the answer names it). A person's act (`403 pim.person_required` for an agent, a service or an impersonation), only
   in the caller's own scope (`422 pim.self_personal_only` in a shared book: there "I" is a `member`, which this route never touches),

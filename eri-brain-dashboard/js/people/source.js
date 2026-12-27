@@ -45,8 +45,8 @@ export function liveSource({ call, user }) {
     setCommitment: (id, patch) => pim(`/commitments/${id}`, {}, { method: 'PATCH', body: body(patch) }),
     heat: (id, year, kinds) => pim(`/people/${id}/heatmap`, { year, kind: (kinds || []).join(',') }),
     photoLinks: (id) => pim(`/people/${id}/photo-links`),
-    /** «This is me»: marks the contact as the owner (`on`) or clears the mark. A person's act; the server moves a previous mark. */
-    setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'PUT' : 'DELETE' }),
+    /** «This is me»: marks the contact as the owner (`on`, a POST: the pass-through has no PUT) or clears the mark. A person's act; the server moves a previous mark. */
+    setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'POST' : 'DELETE' }),
     photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
     async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
   };
