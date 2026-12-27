@@ -46,7 +46,11 @@ impl Ops {
         let t = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        format!("pim-{:x}-{:x}-{n:x}", std::process::id(), t & 0xffff_ffff_ffff)
+        format!(
+            "pim-{:x}-{:x}-{n:x}",
+            std::process::id(),
+            t & 0xffff_ffff_ffff
+        )
     }
 
     fn count(&self, listener: usize, status: u16) {
@@ -67,7 +71,12 @@ impl Ops {
 
 /// Outermost layer of a listener: gives the request an id (kept in the extensions, never written over the headers the actor
 /// signature covers), counts the answer by class, and puts the id on the response.
-pub async fn track(listener: usize, shared: std::sync::Arc<MirrorShared>, mut req: Request, next: Next) -> Response {
+pub async fn track(
+    listener: usize,
+    shared: std::sync::Arc<MirrorShared>,
+    mut req: Request,
+    next: Next,
+) -> Response {
     let id = req
         .headers()
         .get(REQUEST_ID)
@@ -103,21 +112,41 @@ fn metric(out: &mut String, name: &str, kind: &str, help: &str) {
 /// The Prometheus text format, counts only.
 pub async fn render(app: &App) -> String {
     let mut o = String::new();
-    metric(&mut o, "eri_pim_enabled", "gauge", "1 when the service flag is on");
+    metric(
+        &mut o,
+        "eri_pim_enabled",
+        "gauge",
+        "1 when the service flag is on",
+    );
     let _ = writeln!(o, "eri_pim_enabled {}", u8::from(app.enabled));
     let db = tokio::time::timeout(Duration::from_secs(2), app.store.ping()).await;
-    metric(&mut o, "eri_pim_database_up", "gauge", "1 when a round trip to the database worked");
+    metric(
+        &mut o,
+        "eri_pim_database_up",
+        "gauge",
+        "1 when a round trip to the database worked",
+    );
     match &db {
         Ok(Ok(ms)) => {
             let _ = writeln!(o, "eri_pim_database_up 1");
-            metric(&mut o, "eri_pim_database_ping_milliseconds", "gauge", "latency of the last round trip");
+            metric(
+                &mut o,
+                "eri_pim_database_ping_milliseconds",
+                "gauge",
+                "latency of the last round trip",
+            );
             let _ = writeln!(o, "eri_pim_database_ping_milliseconds {ms}");
         }
         _ => {
             let _ = writeln!(o, "eri_pim_database_up 0");
         }
     }
-    metric(&mut o, "eri_pim_http_requests_total", "counter", "answers by listener and status class");
+    metric(
+        &mut o,
+        "eri_pim_http_requests_total",
+        "counter",
+        "answers by listener and status class",
+    );
     for (li, l) in ["api", "dav"].iter().enumerate() {
         for (ci, c) in ["2xx", "3xx", "4xx", "5xx", "other"].iter().enumerate() {
             let _ = writeln!(
@@ -127,26 +156,78 @@ pub async fn render(app: &App) -> String {
             );
         }
     }
-    metric(&mut o, "eri_pim_prune_runs_total", "counter", "tombstone pruning passes");
-    let _ = writeln!(o, "eri_pim_prune_runs_total {}", app.mirror.ops.prune_runs.load(Ordering::Relaxed));
-    metric(&mut o, "eri_pim_prune_removed_total", "counter", "change-log rows removed by pruning");
-    let _ = writeln!(o, "eri_pim_prune_removed_total {}", app.mirror.ops.prune_removed.load(Ordering::Relaxed));
-    metric(&mut o, "eri_pim_prune_errors_total", "counter", "pruning passes that failed");
-    let _ = writeln!(o, "eri_pim_prune_errors_total {}", app.mirror.ops.prune_errors.load(Ordering::Relaxed));
+    metric(
+        &mut o,
+        "eri_pim_prune_runs_total",
+        "counter",
+        "tombstone pruning passes",
+    );
+    let _ = writeln!(
+        o,
+        "eri_pim_prune_runs_total {}",
+        app.mirror.ops.prune_runs.load(Ordering::Relaxed)
+    );
+    metric(
+        &mut o,
+        "eri_pim_prune_removed_total",
+        "counter",
+        "change-log rows removed by pruning",
+    );
+    let _ = writeln!(
+        o,
+        "eri_pim_prune_removed_total {}",
+        app.mirror.ops.prune_removed.load(Ordering::Relaxed)
+    );
+    metric(
+        &mut o,
+        "eri_pim_prune_errors_total",
+        "counter",
+        "pruning passes that failed",
+    );
+    let _ = writeln!(
+        o,
+        "eri_pim_prune_errors_total {}",
+        app.mirror.ops.prune_errors.load(Ordering::Relaxed)
+    );
     if db.as_ref().is_ok_and(|r| r.is_ok()) {
         if let Ok(c) = app.store.ops_counts().await {
             for (n, h, v) in [
-                ("eri_pim_addressbooks", "address books", c.addressbooks as f64),
-                ("eri_pim_calendars", "calendars and task lists", c.calendars as f64),
+                (
+                    "eri_pim_addressbooks",
+                    "address books",
+                    c.addressbooks as f64,
+                ),
+                (
+                    "eri_pim_calendars",
+                    "calendars and task lists",
+                    c.calendars as f64,
+                ),
                 ("eri_pim_people", "people", c.people as f64),
-                ("eri_pim_change_log_rows", "rows in the change log", c.change_log_rows as f64),
-                ("eri_pim_tombstones", "delete rows still in the change log", c.tombstones as f64),
-                ("eri_pim_change_log_oldest_seconds", "age of the oldest change-log row", c.oldest_change_secs),
+                (
+                    "eri_pim_change_log_rows",
+                    "rows in the change log",
+                    c.change_log_rows as f64,
+                ),
+                (
+                    "eri_pim_tombstones",
+                    "delete rows still in the change log",
+                    c.tombstones as f64,
+                ),
+                (
+                    "eri_pim_change_log_oldest_seconds",
+                    "age of the oldest change-log row",
+                    c.oldest_change_secs,
+                ),
             ] {
                 metric(&mut o, n, "gauge", h);
                 let _ = writeln!(o, "{n} {v}");
             }
-            metric(&mut o, "eri_pim_sched_ledger_rows", "gauge", "scheduling ledger rows by status");
+            metric(
+                &mut o,
+                "eri_pim_sched_ledger_rows",
+                "gauge",
+                "scheduling ledger rows by status",
+            );
             for (s, n) in &c.ledger {
                 // the status is a fixed set from the schema's CHECK; still keep the label shape safe
                 if s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
@@ -158,11 +239,27 @@ pub async fn render(app: &App) -> String {
             && app.enabled
             && let Ok(states) = app.store.collection_states().await
         {
-            let lag = states.iter().map(|s| s.pending_age_secs).fold(0.0f64, f64::max);
-            let pending = states.iter().filter(|s| s.sync_seq > s.exported_seq).count();
-            metric(&mut o, "eri_pim_export_lag_seconds", "gauge", "age of the oldest change not yet in the plain files");
+            let lag = states
+                .iter()
+                .map(|s| s.pending_age_secs)
+                .fold(0.0f64, f64::max);
+            let pending = states
+                .iter()
+                .filter(|s| s.sync_seq > s.exported_seq)
+                .count();
+            metric(
+                &mut o,
+                "eri_pim_export_lag_seconds",
+                "gauge",
+                "age of the oldest change not yet in the plain files",
+            );
             let _ = writeln!(o, "eri_pim_export_lag_seconds {lag}");
-            metric(&mut o, "eri_pim_export_pending_collections", "gauge", "collections behind their files");
+            metric(
+                &mut o,
+                "eri_pim_export_pending_collections",
+                "gauge",
+                "collections behind their files",
+            );
             let _ = writeln!(o, "eri_pim_export_pending_collections {pending}");
         }
     }
@@ -170,19 +267,32 @@ pub async fn render(app: &App) -> String {
 }
 
 /// Background: remove change-log rows older than `retain_days` (never below 90: the contract of the sync tokens), every `every`.
-pub fn spawn_pruner(store: Store, shared: std::sync::Arc<MirrorShared>, retain_days: i64, every: Duration, respect_export: bool) {
+pub fn spawn_pruner(
+    store: Store,
+    shared: std::sync::Arc<MirrorShared>,
+    retain_days: i64,
+    every: Duration,
+    respect_export: bool,
+) {
     let days = retain_days.max(90);
     tokio::spawn(async move {
         loop {
             shared.ops.prune_runs.fetch_add(1, Ordering::Relaxed);
             match store.prune_change_log(days, respect_export).await {
                 Ok(r) => {
-                    shared.ops.prune_removed.fetch_add(r.removed, Ordering::Relaxed);
+                    shared
+                        .ops
+                        .prune_removed
+                        .fetch_add(r.removed, Ordering::Relaxed);
                     if let Ok(mut t) = shared.ops.prune_last_ok.lock() {
                         *t = Some(std::time::Instant::now());
                     }
                     if r.removed > 0 {
-                        eri_obs::tracing::info!(removed = r.removed, collections = r.collections, "change log pruned");
+                        eri_obs::tracing::info!(
+                            removed = r.removed,
+                            collections = r.collections,
+                            "change log pruned"
+                        );
                     }
                 }
                 Err(_) => {

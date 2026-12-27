@@ -64,12 +64,9 @@ async fn the_database_going_away_turns_health_red() {
     // terminate every connection and drop the database: the next round trip fails
     let name = db.name.clone();
     let admin = db.admin;
-    let (c, conn) = tokio_postgres::connect(
-        &base_dsn().unwrap(),
-        tokio_postgres::NoTls,
-    )
-    .await
-    .unwrap();
+    let (c, conn) = tokio_postgres::connect(&base_dsn().unwrap(), tokio_postgres::NoTls)
+        .await
+        .unwrap();
     tokio::spawn(async move {
         let _ = conn.await;
     });
@@ -99,7 +96,10 @@ async fn a_request_id_is_kept_when_it_looks_like_one_and_replaced_when_it_does_n
     )
     .await;
     assert_eq!(s, 200);
-    assert_eq!(header(&hs, "x-request-id").as_deref(), Some("req-abc.123:x"));
+    assert_eq!(
+        header(&hs, "x-request-id").as_deref(),
+        Some("req-abc.123:x")
+    );
     for bad in ["has space", "someone@example.test", "a/b", &"x".repeat(65)] {
         let (_, hs, _) = raw_http(
             run.addr,
@@ -167,17 +167,33 @@ fn auth(w: &W) -> Vec<(String, String)> {
 
 async fn put_del(w: &W, n: usize, deleted: usize) {
     for i in 0..n {
-        let (s, _, _) = raw_http(w.dav.addr, "PUT", &format!("{CAL}o{i}.ics"), &auth(w), &event(i)).await;
+        let (s, _, _) = raw_http(
+            w.dav.addr,
+            "PUT",
+            &format!("{CAL}o{i}.ics"),
+            &auth(w),
+            &event(i),
+        )
+        .await;
         assert!([201, 204].contains(&s));
     }
     for i in 0..deleted {
-        let (s, _, _) = raw_http(w.dav.addr, "DELETE", &format!("{CAL}o{i}.ics"), &auth(w), b"").await;
+        let (s, _, _) = raw_http(
+            w.dav.addr,
+            "DELETE",
+            &format!("{CAL}o{i}.ics"),
+            &auth(w),
+            b"",
+        )
+        .await;
         assert_eq!(s, 204);
     }
 }
 
 async fn sync_status(w: &W, token: &str) -> u16 {
-    raw_http(w.dav.addr, "REPORT", CAL, &auth(w), &sync_body(token)).await.0
+    raw_http(w.dav.addr, "REPORT", CAL, &auth(w), &sync_body(token))
+        .await
+        .0
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -222,7 +238,10 @@ async fn rows_the_mirror_or_a_sync_link_has_not_handled_are_never_pruned() {
     put_del(&w, 4, 0).await; // seq 1..=4
     let cal = w.cal;
     w.db.admin
-        .execute("UPDATE pim.change_log SET at = now() - interval '200 days'", &[])
+        .execute(
+            "UPDATE pim.change_log SET at = now() - interval '200 days'",
+            &[],
+        )
         .await
         .unwrap();
     // the mirror has written up to seq 2 only
@@ -251,7 +270,10 @@ async fn rows_the_mirror_or_a_sync_link_has_not_handled_are_never_pruned() {
     assert_eq!(store.prune_change_log(90, true).await.unwrap().removed, 1);
     // the link moves on to 4: now the mirror (seq 2) is the limit
     w.db.admin
-        .execute("UPDATE pim.sync_state SET state = '{\"local_seq\": 4}'::jsonb", &[])
+        .execute(
+            "UPDATE pim.sync_state SET state = '{\"local_seq\": 4}'::jsonb",
+            &[],
+        )
         .await
         .unwrap();
     assert_eq!(store.prune_change_log(90, true).await.unwrap().removed, 1);
@@ -262,7 +284,10 @@ async fn rows_the_mirror_or_a_sync_link_has_not_handled_are_never_pruned() {
         .await
         .unwrap();
     w.db.admin
-        .execute("UPDATE pim.sync_state SET state = '{\"local_seq\": 3}'::jsonb", &[])
+        .execute(
+            "UPDATE pim.sync_state SET state = '{\"local_seq\": 3}'::jsonb",
+            &[],
+        )
         .await
         .unwrap();
     assert_eq!(store.prune_change_log(90, false).await.unwrap().removed, 1);

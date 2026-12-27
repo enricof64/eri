@@ -140,7 +140,8 @@ async fn serve() -> Result<(), String> {
         eri_pim_server::ops::spawn_pruner(
             app.store.clone(),
             app.mirror.clone(),
-            eri_config::parse_or(&Env, "ERI_PIM_TOMBSTONE_DAYS", 90i64).map_err(|e| e.to_string())?,
+            eri_config::parse_or(&Env, "ERI_PIM_TOMBSTONE_DAYS", 90i64)
+                .map_err(|e| e.to_string())?,
             Duration::from_secs(
                 eri_config::parse_or(&Env, "ERI_PIM_PRUNE_INTERVAL", 3600u64)
                     .map_err(|e| e.to_string())?

@@ -651,7 +651,7 @@ the RFCs read; no code was taken from any of them, and none of them is named her
 - **Request ids.** Both listeners answer with `X-Request-Id`: the client's own when it is 1-64 of `[A-Za-z0-9._:-]`, otherwise a
   generated one. The request is not rewritten (the actor signature covers the id the caller sent).
 
-Not done: per-account 3.0 serving, a PROPPATCH that answers 424 on dependents.
+Not done: per-account 3.0 serving.
 
 ## Tests in this PR (phase 0)
 

@@ -214,7 +214,9 @@ async fn health(State(app): State<App>) -> Response {
         .ok()
         .and_then(|t| t.map(|t| t.elapsed().as_secs_f64()));
     let red = !db_ok
-        || (app.export_dir.is_some() && app.enabled && (lag > app.export_max_lag_secs || err.is_some()));
+        || (app.export_dir.is_some()
+            && app.enabled
+            && (lag > app.export_max_lag_secs || err.is_some()));
     let body = json!({
         "status": if red { "degraded" } else { "ok" },
         "enabled": app.enabled,
