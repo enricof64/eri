@@ -25,6 +25,7 @@ until the host sets `RETENTION_MODE=live` on **both** brain-assist and eri-brain
    |---|---|
    | `graph_cache`, `graph_aux`, `graph_files` | extracted entities and relations, alias and exclusion rows, the Kuzu database and the snapshot of the scope |
    | `rag_documents` | every indexed chunk and vector of the scope, queued ingest jobs, distillation candidates and tombstones (eri-rag-api) |
+   | `pim_contacts` | everything the person (and the agents they own) hold in eri-pim: people with their notes, timeline, commitments, photo links, special dates, relations, aliases, reminders and tags; address books with their cards; calendars with their events and sync links; device passwords; scheduling rows; the change journal of those collections; the importer's undo traces; photo bytes no other card uses. eri-pim deletes in one transaction and then rewrites its plain-file mirror, so the vCard, iCalendar and JSON files (and their folders) are gone too. The dry run runs the same statements and rolls back. Skipped, and said in `not_erased`, when eri-pim is not configured or is switched off |
    | `assist_stores` | every SQLite and JSON store of brain-assist that has a `user_id`/`owner` column or key (matched exactly, lowercase ids): chats and their attachments (files too), calls and their audio, notes, push and APNs registrations, reports, preferences. SQLite runs with `secure_delete` and every full-text index is rebuilt afterwards, because an FTS5 index keeps the words of deleted rows until it is merged (brain-assist) |
    | `capture`, `phone_sms`, `insights`, `proposals`, `notes`, `google`, `sync_identities`, `settings` | the matching Postgres rows; Google tokens are deleted with their account |
    | `access` | MCP tokens and "configure as" sessions |
@@ -56,8 +57,9 @@ erased. The person (or an administrator) removes those items one by one, or deci
 - Chats of a work space are keyed by author and space in brain-assist: the person's own stores go with the person, a space's
   chats go when their owner deletes them. Audit-log entries that name the person, and what they wrote in a work space they did not
   own, belong to the log and the space.
-- Contacts and notes in Monica, files in Nextcloud and Paperless, the photos in Immich: the *sources*. The index built from them is
-  removed here; the sources are erased in their own application.
+- Contact cards **about** the person that sit in somebody else's address book belong to that other person and are kept.
+- Files in Nextcloud and Paperless, the photos in Immich, an old CRM that is still installed: the *sources*. The index built from
+  them is removed here; the sources are erased in their own application.
 - Third parties: whatever a cloud model provider or a public geocoder received (see the table in
   [`../privacy-and-security.md`](../privacy-and-security.md)).
 - The change-log line that the *automatic* replacement of a fact (same `fact_key`, a newer value) writes still carries the old
@@ -76,3 +78,9 @@ with the counts and any layer that could not be read, and a `README.txt`. Embedd
 
 An administrator can do the same for a person at `GET /v1/admin/export/user/{id}` (or `space`), as themselves, audited as `export.admin`.
 "Configure as" sessions cannot export: the export routes are on the impersonation deny list on purpose.
+
+The export zip now carries a `pim/` folder with the person's contacts and calendars in eri-pim, in the plain-file mirror's own
+layout: every card as a vCard (and one combined `_all.vcf` per address book), every event as iCalendar, and
+`pim/brain-data/<person>.json` with the people and everything about them (notes, timeline, commitments, photo links, relations,
+reminders, special dates). Device passwords are not in it. A gap (eri-pim down) is listed in `MANIFEST.json` under `errors`; a
+switched-off or unconfigured eri-pim under `skipped`.

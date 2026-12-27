@@ -110,3 +110,59 @@ def test_assist_not_installed_is_skipped_in_the_manifest_not_an_error(client, wo
     z = _zip(r)
     man = json.loads(z.read("MANIFEST.json"))
     assert "assist" not in man["errors"] and "assist" in man["skipped"] and "assist.json" not in z.namelist()
+
+
+def _pim_zip(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for k, v in files.items():
+            z.writestr(k, v)
+    return buf.getvalue()
+
+
+def test_the_export_carries_the_contacts_of_eri_pim(client, world, monkeypatch):
+    from brain_api import pim_client as P
+    seen = []
+
+    def fake(act, method, path, *, params=None, body=None):
+        seen.append((path, body))
+        return _pim_zip({"addressbooks/bob/contacts/_all.vcf": "BEGIN:VCARD\r\nFN:Nova Example\r\nEND:VCARD\r\n",
+                         "brain-data/bob.json": json.dumps({"scope": "bob", "notes": [{"body": "invented note"}]}),
+                         "../escape": "x"})
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", "x" * 40)
+    monkeypatch.setattr(P, "call_bytes_sync", fake)
+    r = client.get("/v1/me/export", headers=BOB)
+    z = _zip(r)
+    assert seen == [("/v1/pim/admin/export-scope", {"scopes": ["bob"]})]
+    assert "Nova Example" in z.read("pim/addressbooks/bob/contacts/_all.vcf").decode()
+    assert "invented note" in z.read("pim/brain-data/bob.json").decode()
+    assert not any(".." in n for n in z.namelist())
+    man = json.loads(z.read("MANIFEST.json"))
+    assert man["files"]["pim"] == 2 and man["errors"] == {}
+    assert "pim/" in z.read("README.txt").decode()
+    rows = [p for q, p in FAKE_DB.executed if "INSERT INTO brain_admin_audit" in " ".join(q.split())]
+    assert "Nova" not in repr(rows) and "invented" not in repr(rows)
+
+
+def test_eri_pim_not_configured_is_skipped_and_down_is_a_gap(client, world, monkeypatch):
+    from fastapi import HTTPException
+
+    from brain_api import pim_client as P
+    monkeypatch.delenv("ERI_PIM_ACTOR_SECRET", raising=False)
+    man = json.loads(_zip(client.get("/v1/me/export", headers=BOB)).read("MANIFEST.json"))
+    assert man["skipped"]["pim"] == E.PIM_ABSENT and "pim" not in man["errors"]
+
+    def down(*a, **k):
+        raise HTTPException(502, "eri-pim unreachable (ConnectError)")
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", "x" * 40)
+    monkeypatch.setattr(P, "call_bytes_sync", down)
+    r = client.get("/v1/me/export", headers=BOB)
+    assert r.status_code == 200
+    man = json.loads(_zip(r).read("MANIFEST.json"))
+    assert "pim" in man["errors"] and man["files"]["memories.jsonl"] == 1
+
+    def off(*a, **k):
+        raise HTTPException(404, "pim.disabled")
+    monkeypatch.setattr(P, "call_bytes_sync", off)
+    man = json.loads(_zip(client.get("/v1/me/export", headers=BOB)).read("MANIFEST.json"))
+    assert man["skipped"]["pim"] == E.PIM_OFF and "pim" not in man["errors"]

@@ -587,6 +587,9 @@ pub fn apply(root: &Path, files: &[File]) -> Result<usize, Error> {
                 std::fs::remove_file(&p).map_err(io)?;
             }
         }
+        // a scope that was erased leaves its folders behind: they name the scope, so they go too (`remove_dir` refuses a
+        // folder that still holds something)
+        prune_empty_dirs(&root.join(managed));
     }
     Ok(written)
 }
@@ -606,6 +609,19 @@ pub fn read_dir(root: &Path) -> Result<Vec<File>, Error> {
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+/// Remove every empty folder below `dir` (never `dir` itself).
+fn prune_empty_dirs(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            prune_empty_dirs(&e.path());
+            let _ = std::fs::remove_dir(e.path());
+        }
+    }
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {
