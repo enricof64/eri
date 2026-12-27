@@ -219,6 +219,8 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_SPECIAL_DATES` | `0` | The derived birthdays and special-dates calendar. |
 | `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
 | `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
+| `ERI_PIM_SHARED_SCOPES` | `family` | Comma separated shared scopes that an admin or an unrestricted token may reach in addition to their own. Another person's personal scope (their timeline, notes, commitments, calendar) is never reachable through the admin flag. |
+| `ERI_PIM_ADMIN_BREAK_GLASS` | off | `1` lets an admin reach another person's personal scope in eri-pim; every such access writes a warning line (no content). Leave it off; turn it on only for a supervised recovery and off again. A service credential and an explicit grant are not affected. |
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
 | `ERI_PIM_DAV_ACTOR_ALLOW` | empty (off) | Address ranges (matched on the connecting peer itself, never a forwarded address; keep them inside `ERI_PIM_DAV_ALLOW`) from which the Brain's signed actor may use the DAV listener, for task lists only. Empty: the listener accepts device tokens only. Needed by `TASKS_BACKEND=pim`. |
