@@ -92,6 +92,11 @@ impl Db {
             )
             .unwrap();
             a.batch_execute(&sync).await.unwrap();
+            let audit = std::fs::read_to_string(
+                repo_root().join("packages/brain_core/db/migrations/0046_pim_review_audit.sql"),
+            )
+            .unwrap();
+            a.batch_execute(&audit).await.unwrap();
             a.batch_execute("INSERT INTO schema_migrations (version) VALUES ('0033_pim_schema')")
                 .await
                 .unwrap();

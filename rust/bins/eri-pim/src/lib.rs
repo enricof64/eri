@@ -27,6 +27,7 @@ pub mod mirror_writer;
 pub mod photos;
 pub mod profile;
 pub mod relations;
+pub mod review;
 pub mod sched;
 pub mod syncapi;
 
@@ -122,6 +123,7 @@ pub fn router(app: App) -> Router {
         .merge(interactions::routes())
         .merge(photos::routes())
         .merge(merge::routes())
+        .merge(review::routes())
         .merge(sched::routes::routes())
         .merge(syncapi::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));

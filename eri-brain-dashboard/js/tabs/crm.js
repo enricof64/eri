@@ -46,6 +46,7 @@ import { createSource, demoAllowed } from '../people/source.js';
 import { mountPanels, loadFlags, mergeChoice } from '../people/panels.js';
 import * as PM from '../people/model.js';
 import * as PV from '../people/views.js';
+import { reviewApi, mountNoteReview } from '../people/note-review.js';
 import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
 import { mountTools } from '../people/tools.js';
@@ -71,6 +72,8 @@ let detailToken = 0;
 let pimSrc = null;
 let pimOn = false;
 let pimPanels = null;
+let reviewCard = null;     // «Notes to review» under the open card
+let reviewGlobal = null;   // the banner «N imported notes are waiting» above the list
 let pimFlags = { open: new Set(), confirm: new Set() };
 const pimFilter = { company: '', only: '', sort: 'name' };
 const pimH = () => ({ t, d, n, err: errMessage });
@@ -173,6 +176,18 @@ async function startPim() {
   if (pimOn) {
     try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
   }
+  mountGlobalReview();
+}
+
+/** The banner of imported notes still to review (live service only; it hides itself when nothing waits). */
+function mountGlobalReview() {
+  if (reviewGlobal) { reviewGlobal.destroy(); reviewGlobal = null; }
+  const anchor = root.querySelector('#crm-pim-filters');
+  if (!pimOn || !anchor || pimSrc.mode === 'demo') return;
+  let host = root.querySelector('#crm-review-global');
+  if (!host) { host = document.createElement('div'); host.id = 'crm-review-global'; anchor.before(host); }
+  reviewGlobal = mountNoteReview(host, { api: reviewApi({ call: (path, o) => api(path, { space: false, ...o }), user: () => state.user }), h: pimH(), mode: 'global',
+    open: (pid) => openContact(pid), onChange: () => { if (reviewCard) reviewCard.reload(); } });
 }
 
 export async function refresh() {
@@ -327,6 +342,13 @@ async function openContact(id) {
     if (pim && pimOn) {
       pimPanels = mountPanels(pim, { source: pimSrc, id, detail: data, people: crmAll || [], h: pimH(), isCurrent: () => token === detailToken,
         open: (pid) => openContact(pid), onChange: async () => { try { pimFlags = await loadFlags(pimSrc); } catch { /* keep the old counts */ } renderPimFilters(); } });
+    }
+    if (reviewCard) { reviewCard.destroy(); reviewCard = null; }
+    if (pim && pimOn && pimSrc.mode !== 'demo') {
+      let rv = el.querySelector('#crm-review');
+      if (!rv) { rv = document.createElement('div'); rv.id = 'crm-review'; pim.before(rv); }
+      reviewCard = mountNoteReview(rv, { api: reviewApi({ call: (path, o) => api(path, { space: false, ...o }), user: () => state.user }), h: pimH(), mode: 'person', personId: id,
+        isCurrent: () => token === detailToken, onChange: () => { if (reviewGlobal) reviewGlobal.reload(); } });
     }
   } catch (e) {
     if (token !== detailToken) return;
