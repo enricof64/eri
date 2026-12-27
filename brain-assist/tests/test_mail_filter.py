@@ -562,3 +562,86 @@ def test_old_mail_and_own_mail_are_not_observed(world):
     R.observe(box(), one)
     R.observe(box(), one)
     assert db.counters("erin", "box", "2000-01-01")["seen"] == 1                                # observed once per message id
+
+
+# ── review fixes: cloud readings, earlier replies, backlog, undo list, purge ─
+
+def test_a_cloud_reading_by_the_smart_inbox_never_feeds_the_gate_or_the_sort(world):
+    mid = put(world, env_of("u", frm="Stranger <x@unknown.example.net>"))
+    world.mp.setenv("MAIL_AI_FAST_MODEL", "gpt-cloud-alias")
+    R.record_results("erin", box(), [{"id": mid, "label": "promotions", "confidence": 0.95, "reason": "t", "layer": 2, "signals": []}])
+    assert not db.fact_get("erin", "box", mid)["decided"]
+    world.mp.setenv("MAIL_AI_FAST_MODEL", "local-nothink")
+    R.record_results("erin", box(), [{"id": mid, "label": "promotions", "confidence": 0.95, "reason": "t", "layer": 2, "signals": []}])
+    assert db.fact_get("erin", "box", mid)["label"] == "promotions"
+    world.mp.setenv("MAIL_AI_FAST_MODEL", "eri-nothink")              # a neutral name is not `local-*`: refused too
+    with pytest.raises(ApiError):
+        TR.require_local("eri-nothink")
+
+
+def test_an_earlier_reply_and_a_thread_of_the_person_make_a_sender_known(world):
+    sent = env_of("sent1", frm="Me <owner@example.test>")
+    sent.to = ["Dana <dana@example.test>"]
+    sent.thread_id = "thr-9"
+    world.st.upsert(sent, ("unknown", 0.0, "x", 1))
+    R._REL.clear()
+    f = db.h("dana@example.test")
+    got = env_of("a", frm="Dana <dana@example.test>", subject="Re: hello", headers={"List-Id": "<l.example.net>"})
+    world.st.upsert(got, ("unknown", 0.0, "x", 1))
+    R.observe(box(), got, st=world.st)
+    fact = db.fact_get("erin", "box", "a")
+    assert fact["sh"] == f and fact["known"] is True and "known" in fact["signals"]
+    threaded = env_of("b", frm="Eli <eli@elsewhere.example.net>", subject="Re: hello")
+    threaded.msg.thrid = "thr-9"
+    world.st.upsert(threaded, ("unknown", 0.0, "x", 1))
+    R.observe(box(), threaded, st=world.st)
+    assert db.fact_get("erin", "box", "b")["known"] is True
+
+
+def test_mail_that_arrived_before_live_sort_is_never_swept_up_and_the_undo_list_shows_what_moved(sorting):
+    sort_policy(live_sort=False)
+    sorting.add("old", **FLAG)
+    import time as _t
+    _t.sleep(1.1)
+    P.put("erin", "box", {"live_sort": True}, sort_released=True)
+    sorting.add("new", frm="Win2 <win2@promo.example.net>", headers={"X-Spam-Flag": "YES"})
+    run(R.sort_pass(box(), sorting.st))
+    homes = {m: e.containers for m, e in sorting.be.envs.items()}
+    assert homes["old"] == ["INBOX"] and homes["nnew"] == ["Filtered"]
+    lst = R.sorted_list("erin", "box")
+    assert [(x["id"], x["kind"], x["folder"]) for x in lst] == [("nnew", "spam", "Filtered")]
+    assert set(lst[0]) == {"id", "kind", "folder", "from_folder", "at"}
+
+
+def test_after_sync_purges_old_facts_once_a_day(sorting):
+    db.fact_put("erin", "box", "stale", {"decided": False, "sh": "a" * 24, "dh": []})
+    import sqlite3 as _s
+    con = _s.connect(os.environ["MAIL_FILTER_DB"])
+    con.execute("UPDATE fact SET ts=1 WHERE mid='stale'")
+    con.commit()
+    con.close()
+    run(R.after_sync(box(), sorting.st))
+    assert db.fact_get("erin", "box", "stale") is None
+    assert db.state_get("erin", "box", "purged") == db.day_of()
+
+
+def test_the_shadow_counts_only_mail_the_filter_observed(world, pushes):
+    mine = env_of("mine", frm="Me <owner@example.test>")
+    world.st.upsert(mine, ("unknown", 0.0, "x", 1))
+    R.observe(box(), mine)
+    seen = put(world, env_of("a", frm="Win <win@promo.example.net>", headers={"X-Spam-Flag": "YES"}))
+    P.put("erin", "box", {"notify": "important_only"}, sort_released=False)
+    run(R.notify_ids(box(), world.st, [seen, "mine", "ghost"]))
+    c = db.counters("erin", "box", "2000-01-01")
+    assert c["would_silence"] == 1 and "would_notify" not in c
+
+
+def test_a_server_spam_verdict_is_not_handed_to_m6_as_a_label(world):
+    mid = put(world, env_of("a", frm="Win <win@promo.example.net>", headers={"X-Spam-Flag": "YES"}))
+    item = {"id": mid, "from_name": "W", "from_addr": "win@promo.example.net", "subject": "s", "text": "t", "auth": {}}
+    R.enrich("erin", box(), [item])
+    assert "decided" not in item
+    mid2 = put(world, env_of("b", frm="Weekly <hi@list.example.net>", headers={"List-Id": "<w.example.net>"}))
+    item2 = {"id": mid2, "from_name": "W", "from_addr": "hi@list.example.net", "subject": "s", "text": "t", "auth": {}}
+    R.enrich("erin", box(), [item2])
+    assert item2["decided"]["label"] == "newsletter"

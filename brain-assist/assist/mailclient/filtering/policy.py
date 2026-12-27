@@ -9,12 +9,14 @@
     folders     the provider folder id of each target (junk, bulk, phishing). ERI never creates a folder: an unset or missing one
                 means that kind is not moved. A trash or spam folder is refused: providers purge those on their own.
     always_notify / never_notify   senders and domains, kept as HASHES (the app shows them as ids, never as text)
-    live_notify / live_sort        the person's flip from SHADOW (log what would happen) to LIVE. Off until they say so.
+    live_notify / live_sort        the person's flip from SHADOW (log what would happen) to LIVE. Off until they say so. Flipping `live_sort`
+                                   stamps `live_sort_at`: mail the filter saw before that moment is never swept up by the sort.
     shadow_days how many days of counts the report covers (1..90, default 14)
 """
 from __future__ import annotations
 
 import re
+import time
 from typing import Any, Dict, List
 
 from ... import mail_triage
@@ -27,7 +29,7 @@ UNKNOWN = ("notify", "silent")
 SORTABLE = ("spam", "promotions", "newsletter", "updates")
 DEFAULT: Dict[str, Any] = {"mode": "tag_only", "notify": "all", "on_unknown": "notify", "sort_labels": ["spam"],
                            "folders": {"junk": "", "bulk": "", "phishing": ""}, "always_notify": [], "never_notify": [],
-                           "live_notify": False, "live_sort": False, "shadow_days": 14}
+                           "live_notify": False, "live_sort": False, "live_sort_at": 0, "shadow_days": 14}
 FOLDER_KEYS = ("junk", "bulk", "phishing")
 _ID = re.compile(r"^[A-Za-z0-9_.:~=/ -]{1,300}$")
 _HASH = re.compile(r"^h:([0-9a-f]{24})$")
@@ -86,6 +88,10 @@ def get(user: str, mailbox: str) -> Dict[str, Any]:
     for k in ("live_notify", "live_sort"):
         out[k] = d.get(k) is True
     try:
+        out["live_sort_at"] = int(d.get("live_sort_at") or 0)
+    except (TypeError, ValueError):
+        pass
+    try:
         out["shadow_days"] = max(1, min(90, int(d.get("shadow_days", 14))))
     except (TypeError, ValueError):
         pass
@@ -122,6 +128,8 @@ def put(user: str, mailbox: str, changes: Dict[str, Any], *, sort_released: bool
         elif k in ("always_notify", "never_notify"):
             cur[k] = _clean_list(v, cur[k])
         elif k in ("live_notify", "live_sort") and isinstance(v, bool):
+            if k == "live_sort" and v and not cur["live_sort"]:
+                cur["live_sort_at"] = int(time.time())             # only mail seen after this moment can be sorted: no sweep of the backlog
             cur[k] = v
         elif k == "shadow_days" and isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 90:
             cur["shadow_days"] = v

@@ -106,11 +106,11 @@ def _user_block(item: Dict[str, Any]) -> str:
 
 
 def require_local(model: str) -> None:
-    """The filter reads mail with a LOCAL model only, whatever the mailbox allows for the rest of the AI layer: a cloud or bring-your-own-key
+    """The filter reads mail with a LOCAL model only (an alias named `local-*`, as the triage job requires), whatever the mailbox allows for the rest of the AI layer: a cloud or bring-your-own-key
     alias is refused (fails closed). The older `/ai/triage` route keeps `core.gate` and the mailbox's own `ai_cloud` choice."""
-    from ... import llm
+    from ... import llm, mail_triage
     from .. import assist as AI
-    if AI.is_cloud(model) or not llm.is_local_model(model):
+    if AI.is_cloud(model) or not llm.is_local_model(model) or not mail_triage.LOCAL_MODEL.match((model or "").split("/")[-1]):
         raise ApiError(403, "mail.filter_local_only", "the mail filter reads mail with a local model only")
 
 

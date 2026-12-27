@@ -108,6 +108,16 @@ async def post_feedback(req: FeedbackIn, p: Principal = Depends(require_principa
     return await R.feedback(box, await _store(box), mid, req.action)
 
 
+@router.get("/sorted")
+async def sorted_mail(account_id: str = Query(..., min_length=1, max_length=120), limit: int = Query(200, ge=1, le=500), p: Principal = Depends(require_principal)):
+    """The undo list: what the filter moved and can still put back (the id each message has now, its kind, the folder). No sender, no subject."""
+    uid = _person(p)
+    require_on()
+    _rate(uid, "filter", 60)
+    box = await _box(uid, account_id)
+    return {"account_id": box.id, "items": await asyncio.to_thread(R.sorted_list, uid, box.id, limit)}
+
+
 class RevertIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     account_id: str = _ACCOUNT

@@ -20,7 +20,7 @@ switch it on, mailbox by mailbox.
 |---|---|---|
 | 0 | your own feedback: block or allow a sender or a domain | `filtering/db.py`, per person and mailbox |
 | 1 | the mail server's own spam flag and score (`X-Spam-Status`, `X-Spam-Score`), SPF/DKIM/DMARC from the `Authentication-Results` the server stamped, provider spam labels, bulk and list headers | `mail_triage.classify` (reused) + `filtering/verdict.py` |
-| 2 | the sender's relationship: address book, earlier replies, a thread you took part in | `mail_triage.classify` (reused), address book for leftovers |
+| 2 | the sender's relationship: contacts, an address you wrote to before, a thread you took part in (from the mailbox's own copy), the address book for leftovers | `mail_triage.classify` (reused), address book for leftovers |
 | 3 | the **local** model, only for what is still undecided, then clamped by code | `ai/triage.py` (M6) |
 
 The filter consumes the server's spam score and authentication results; it does not recompute them. `Authentication-Results` is read only
@@ -35,8 +35,9 @@ model says, and an allow-listed sender does not rescue a spoof); a known person 
 
 ## Privacy
 
-- The model is **local only**. The filter refuses a cloud or bring-your-own-key model **even when the mailbox allows cloud for the other
-  AI features**; the verdict then stays undecided and the push follows the `on_unknown` choice.
+- The model is **local only**: an alias named `local-*` that is not a paid or bring-your-own-key model. The filter refuses anything else **even
+  when the mailbox allows cloud for the other AI features**, and a reading by a cloud model made elsewhere (the live smart inbox) is never
+  kept as a filter verdict; the verdict then stays undecided and the push follows the `on_unknown` choice.
 - What is stored (`MAIL_FILTER_DB`, default `/data/mail_filter.sqlite`): sender and domain **hashes** (sha256 of the lower-cased
   address, cut to 24 hex characters), opaque message ids, labels, reason codes, per-day counts. **No subject, no body, no address, no
   display name.** Your always-list and never-list are kept as hashes too; the app shows them as `h:<id>`. Facts are purged after 14 days.
@@ -65,7 +66,8 @@ This breaks the read-only guarantee the triage job documents, so it is an explic
 3. the person's `live_sort` for that mailbox (shadow until they flip it),
 4. the three conditions of every ERI write: `MAIL_CLIENT_WRITES`, the mailbox's «let ERI organise this mailbox», the provider's scope.
 
-`MAIL_CLIENT_WRITES` is a live switch: turning it off stops the next move, with no restart.
+`MAIL_CLIENT_WRITES` is the live kill switch: turning it off stops the next move, with no restart. `MAIL_FILTER_ENABLED` and `MAIL_FILTER_SORT`
+are environment settings of the process (a change needs a restart).
 
 What it does and never does:
 
@@ -81,6 +83,7 @@ What it does and never does:
 - **Revert in one call:** `POST /v1/mail/filter/revert` puts back everything still sorted (optionally the last N hours, or listed
   messages) to the folder it came from. It needs the write conditions but **not** `MAIL_FILTER_SORT`, so switching the sort off never traps
   mail. Restored senders are held for 7 days so they are not sorted again.
+- Only mail the filter saw **after** you flipped `live_sort` can be sorted: the backlog is never swept up.
 - Audit trail: `audit` rows (ids never, counts and codes only): `sort`, `revert`, `feedback:<action>`, `policy`, `sort_blocked`.
 
 ## Notification gate
@@ -104,6 +107,7 @@ only the push is gated.
 | `GET policy?account_id=` / `PUT policy` | `mode` tag_only\|sort, `notify` all\|important_only\|none, `on_unknown`, `sort_labels`, `folders`, `always_notify`, `never_notify`, `live_notify`, `live_sort`, `shadow_days`. Lists take addresses, domains or the `h:<id>` the server gave back |
 | `POST feedback` | `{account_id, message_id, action}`, action: `not_spam` `spam` `always_notify` `never_notify` `block_sender` `allow_sender` (layer 0; `not_spam` on a sorted message also restores it) |
 | `POST revert` | `{account_id, since_hours?, message_ids?}` |
+| `GET sorted?account_id=` | the undo list: what the filter moved and can still put back (`id` it has now, `kind`, `folder`, `from_folder`, `at`); no sender, no subject |
 | `GET report` | per mailbox of the person: shadow counts and label shares, aggregates only |
 | `GET /v1/mail/features` | `mail_filter: true\|false` |
 

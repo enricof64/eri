@@ -13,7 +13,8 @@
 
 THE SORT IS THE ONE PLACE THIS FILTER WRITES TO A MAILBOX, and it is opt-in four times over: the operator's `MAIL_FILTER_SORT`, the
 mailbox's `mode: sort`, the person's `live_sort`, and the three conditions of `write/actions.py` (`MAIL_CLIENT_WRITES`, the person's
-`write_enabled`, the provider's scope). It issues `move` and nothing else (no delete, no spam, no trash, no flag), only into a folder that
+`write_enabled`, the provider's scope). `MAIL_CLIENT_WRITES` is the LIVE kill switch (read at every call, no restart); the two filter switches are
+environment settings read by the process. It issues `move` and nothing else (no delete, no spam, no trash, no flag), only into a folder that
 already exists and is neither Trash nor Spam (providers purge those), through `actions.apply` with `actor="filter"` so every move is in
 the action audit and the echo ledger. Its own ledger (`db.moved`) keeps old id, new id and source folder so `revert` can put everything
 back, one call, long after the 24 hours of the undo records. A server that does not report a moved message's new id gets ONE canary
@@ -32,7 +33,7 @@ from ... import instance as _inst
 from ... import mail_triage
 from ...errors import ApiError
 from .. import backend as B
-from ..ai import triage as TR
+from ..ai import core, triage as TR
 from ..write import actions as W
 from . import db, policy as P, verdict as VD
 
@@ -55,7 +56,8 @@ def enabled() -> bool:
 
 
 def sort_released() -> bool:
-    """The operator's half of the sort (off by default, read live like `MAIL_CLIENT_WRITES`: turning it off stops the next pass)."""
+    """The operator's half of the sort (off by default; an environment setting, so a change needs a restart: the live kill switch of every
+    write is `MAIL_CLIENT_WRITES`, which the sort also needs)."""
     return _flag("MAIL_FILTER_SORT")
 
 
@@ -88,6 +90,39 @@ def _contacts() -> set:
     if hit is None or hit[0] != m:
         hit = _HASHES[p] = (m, mail_triage._load_hashes(p))
     return hit[1]
+
+
+_REL: Dict[Tuple[str, str], Tuple[float, set, set]] = {}
+REL_TTL_S = 600
+REL_OWN_MAX = 600
+
+
+def _store_relations(box: Any, st: Any, now: Optional[float] = None) -> Tuple[set, set]:
+    """({hash of an address the person wrote to}, {threads with a message of the person's}) from the mailbox's own copy (Sent is synced),
+    bounded and cached per mailbox for `REL_TTL_S`. Hashes only leave this function."""
+    if st is None:
+        return set(), set()
+    t = now if now is not None else time.time()
+    key = (box.user, box.id)
+    hit = _REL.get(key)
+    if hit and t - hit[0] < REL_TTL_S:
+        return hit[1], hit[2]
+    from email.utils import getaddresses
+    replied: set = set()
+    threads: set = set()
+    try:
+        rows = st.meta.execute("SELECT mid, thread FROM message WHERE own=1 ORDER BY date DESC LIMIT ?", (REL_OWN_MAX,)).fetchall()
+        for r in rows:
+            if r["thread"]:
+                threads.add(r["thread"])
+            m = st.get(r["mid"]) or {}
+            for _n, a in getaddresses(list(m.get("to") or []) + list(m.get("cc") or [])):
+                if "@" in a:
+                    replied.add(db.h(a.lower()))
+    except Exception as e:  # noqa: BLE001 - a store problem leaves the relationship layer with the address book only
+        log.info("mail filter: relations skipped (%s)", type(e).__name__)
+    _REL[key] = (t, replied, threads)
+    return replied, threads
 
 
 def _own(box: Any) -> Tuple[str, ...]:
@@ -140,7 +175,7 @@ def _count_decision(user: str, mailbox: str, fact: Dict[str, Any]) -> None:
 
 # ── observe: at upsert time, where the headers are ──────────────────────────
 
-def observe(box: Any, env: B.Envelope, now: Optional[float] = None) -> None:
+def observe(box: Any, env: B.Envelope, now: Optional[float] = None, st: Any = None) -> None:
     """Never raises. One fact per message id, once."""
     try:
         if not enabled() or env.msg is None:
@@ -154,12 +189,13 @@ def observe(box: Any, env: B.Envelope, now: Optional[float] = None) -> None:
         addr = (env.from_addr or "").strip().lower()
         if not addr or addr in _own(box):
             return
-        rel = mail_triage.Relations(contacts=_contacts(), own=_own(box))
+        replied, threads = _store_relations(box, st)
+        rel = mail_triage.Relations(contacts=_contacts(), replied_to=replied, owner_threads=threads, own=_own(box))
         legacy = mail_triage.classify(env.msg, rel, _legacy_fb(user, mb))
         hf = VD.header_facts(env.msg.headers)
         rt = hf.get("reply_to") or ""
         hf["rt_mismatch"] = bool(rt) and rt.rpartition("@")[2] != addr.rpartition("@")[2]
-        known = db.h(addr) in rel.contacts
+        known = db.h(addr) in rel.contacts or db.h(addr) in rel.replied_to or bool(env.msg.thrid and env.msg.thrid in rel.owner_threads)
         item = VD.item_of(mid=env.id, from_name=env.from_name, from_addr=addr, subject=env.subject, snippet=env.snippet, hf=hf, known=known, list_id=env.list_id)
         fv = VD.decide(item, hf, legacy)
         pol = P.get(user, mb)
@@ -238,6 +274,10 @@ def record_results(user: str, box: Any, results: List[Dict[str, Any]]) -> None:
     try:
         if not enabled():
             return
+        try:
+            TR.require_local(core.model_for("fast"))              # a reading by a cloud model never feeds the gate or the sort
+        except ApiError:
+            return
         for r in results:
             fact = db.fact_get(user, box.id, str(r["id"]))
             if fact and not fact.get("decided"):
@@ -264,7 +304,7 @@ def enrich(user: str, box: Any, items: List[Dict[str, Any]]) -> None:
                 it["reply_to"] = "reply@mismatch.invalid"
             if hf.get("list") and not it.get("list_unsubscribe"):
                 it["list_unsubscribe"] = "list"
-            if f.get("decided") and f.get("layer", 2) < 2:
+            if f.get("decided") and f.get("layer", 2) < 2 and f.get("label") in TR.LABELS:       # `spam` is the store's own label, not an M6 one
                 it["decided"] = {"label": f["label"], "confidence": f["conf"], "reason": f["reason"], "layer": f["layer"], "signals": f.get("signals") or []}
     except Exception as e:  # noqa: BLE001
         log.info("mail filter: enrich skipped (%s)", type(e).__name__)
@@ -311,10 +351,10 @@ async def notify_ids(box: Any, st: Any, ids: List[str], *, chat: Any = None) -> 
         keep: List[str] = []
         for i in ids:
             ok, why = push_decision(pol, facts.get(i))
-            await asyncio.to_thread(db.bump, user, mb, "would_notify" if ok else "would_silence")
-            if not ok:
-                await asyncio.to_thread(db.bump, user, mb, "silence:" + why)
-            if i in facts:
+            if i in facts:                                           # only mail the filter observed counts (not mail the person sent, not old mail)
+                await asyncio.to_thread(db.bump, user, mb, "would_notify" if ok else "would_silence")
+                if not ok:
+                    await asyncio.to_thread(db.bump, user, mb, "silence:" + why)
                 await asyncio.to_thread(db.fact_patch, user, mb, i, gate="notify" if ok else "silent")
             if ok:
                 keep.append(i)
@@ -401,6 +441,8 @@ async def sort_pass(box: Any, st: Any) -> Dict[str, Any]:
         want: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
         for mid, f in cands:
             k = f.get("ws")
+            if f.get("ts", 0) < pol["live_sort_at"]:
+                continue                                              # mail that arrived before the person flipped `live_sort` is never swept up
             if not k or f.get("sorted") or k not in targets or f.get("sh") in held or not f.get("decided"):
                 continue
             if sum(len(v) for v in want.values()) >= MAX_SORT_PER_PASS:
@@ -500,11 +542,21 @@ async def revert(box: Any, st: Any, *, since_ts: float = 0.0, ids: Optional[List
     return {"reverted": back, "failed": failed, "remaining": left}
 
 
+def sorted_list(user: str, mailbox: str, limit: int = 200) -> List[Dict[str, Any]]:
+    """What the filter moved and can still put back: the id the message has NOW, its kind, the target folder, when. No sender, no subject."""
+    keys = {r["new_id"]: r for r in db.moved_list(user, mailbox, state="moved", limit=max(1, min(500, limit)))}
+    return [{"id": r["new_id"], "kind": r["bucket"], "folder": r["dst"], "from_folder": r["src"], "at": r["ts"]} for r in keys.values()]
+
+
 async def after_sync(box: Any, st: Any, *, chat: Any = None) -> None:
     """After a sync: bounded model work for leftovers, then the sort. Never raises."""
     try:
         if not enabled():
             return
+        today = db.day_of()
+        if db.state_get(box.user, box.id, "purged") != today:
+            await asyncio.to_thread(db.purge)
+            await asyncio.to_thread(db.state_set, box.user, box.id, "purged", today)
         facts = await asyncio.to_thread(db.fact_recent, box.user, box.id, time.time() - SORT_AGE_S, 200)
         todo = [m for m, f in facts if not f.get("decided")]
         if todo:

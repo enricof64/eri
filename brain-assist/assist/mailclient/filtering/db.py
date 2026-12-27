@@ -162,6 +162,7 @@ class Merged:
 # ── facts ───────────────────────────────────────────────────────────────────
 
 def fact_put(user: str, mailbox: str, mid: str, doc: Dict[str, Any]) -> None:
+    doc = dict(doc, ts=doc.get("ts") or int(time.time()))           # when the filter first saw the message
     _run("INSERT OR REPLACE INTO fact VALUES (?,?,?,?,?)", (user, mailbox, mid, int(time.time()), json.dumps(doc, sort_keys=True)), write=True)
 
 

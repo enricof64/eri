@@ -398,7 +398,7 @@ async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
         with st.bulk():                                          # one commit for the page, not two per message
             for e in envs:
                 st.upsert(e, verdict_of(e, box))
-                filtering_runtime.observe(box, e)                   # the mail filter's facts (off unless MAIL_FILTER_ENABLED; never raises)
+                filtering_runtime.observe(box, e, st=st)                   # the mail filter's facts (off unless MAIL_FILTER_ENABLED; never raises)
     await asyncio.to_thread(go)
 
 

@@ -70,6 +70,8 @@ def test_policy_round_trip_status_contract_and_the_sort_release(client):
     assert sorty.status_code == 409 and sorty.json()["error"]["code"] == "mail.filter_sort_off"           # the operator has not released it
     assert call(client, "GET", f"/policy?account_id={GM.name}").json()["notify"] == "all"                    # per mailbox
     assert call(client, "GET", "/report").json()["mailboxes"][0]["shadow"]["counts"]["seen"] == 0
+    assert call(client, "GET", f"/sorted?account_id={IM.name}").json() == {"account_id": IM.name, "items": []}
+    assert call(client, "GET", f"/sorted?account_id={IM.name}", tok="sbmcp_frank").status_code == 404
 
 
 def test_feedback_validates_and_a_revert_with_nothing_sorted_is_a_no_op(client):
