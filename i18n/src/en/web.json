@@ -11196,5 +11196,21 @@
   "finance.activity.err.key": "A category name is letters, digits, dash, underscore or dot, up to 40.",
   "finance.activity.err.rule": "Give a merchant or a word of the description, up to 80 characters.",
   "finance.activity.err.rate": "Give a percentage between 0.01 and 100, like 15.5.",
-  "finance.activity.err.amount": "Give an amount, like 120.00."
+  "finance.activity.err.amount": "Give an amount, like 120.00.",
+  "mail.app.write.title.new": "New message",
+  "mail.app.write.title.reply": "Reply",
+  "mail.app.write.title.reply_all": "Reply all",
+  "mail.app.write.title.forward": "Forward",
+  "mail.app.write.loading": "Preparing the message...",
+  "mail.app.write.pick": "Write from which mailbox?",
+  "mail.app.write.busy": "This message is about to be sent. Undo it first if you want to stop it.",
+  "mail.app.write.err.generic": "The message could not be prepared: try again.",
+  "mail.app.write.err.reply_not_enabled": "Sending is not switched on for this mailbox. Turn it on in Settings > Signatures and sending.",
+  "mail.app.write.err.unsupported": "This mailbox cannot send from here.",
+  "mail.app.write.err.file_readonly": "A mailbox imported from a file has no address to write from.",
+  "mail.app.write.err.write_off": "Writing is switched off on this server.",
+  "mail.app.write.err.write_disabled": "Writing is not allowed for this mailbox.",
+  "mail.app.write.err.not_found": "The message you want to answer was not found.",
+  "mail.app.write.err.bad_ids": "Pick the message to answer first.",
+  "mail.app.write.err.rate": "Too many requests: wait a moment and try again."
 }

@@ -13613,6 +13613,28 @@
           "template_body": "A template needs a text of up to 8000 characters.",
           "template_subject": "The subject is too long."
         }
+      },
+      "write": {
+        "title": {
+          "new": "New message",
+          "reply": "Reply",
+          "reply_all": "Reply all",
+          "forward": "Forward"
+        },
+        "loading": "Preparing the message...",
+        "pick": "Write from which mailbox?",
+        "busy": "This message is about to be sent. Undo it first if you want to stop it.",
+        "err": {
+          "generic": "The message could not be prepared: try again.",
+          "reply_not_enabled": "Sending is not switched on for this mailbox. Turn it on in Settings > Signatures and sending.",
+          "unsupported": "This mailbox cannot send from here.",
+          "file_readonly": "A mailbox imported from a file has no address to write from.",
+          "write_off": "Writing is switched off on this server.",
+          "write_disabled": "Writing is not allowed for this mailbox.",
+          "not_found": "The message you want to answer was not found.",
+          "bad_ids": "Pick the message to answer first.",
+          "rate": "Too many requests: wait a moment and try again."
+        }
       }
     }
   },

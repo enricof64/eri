@@ -8,6 +8,7 @@
  * lands on a newer screen. Privacy: search text, filters and senders live in memory only (never in the hash or storage).
  */
 import { parseRoute, routeHref } from './router.js';
+import { createComposer, writable } from './compose-ui.js';
 import { loadPrefs, savePref, nextTheme } from './prefs.js';
 import { toRows, filterRows, groupByDay, emptySel, selToggle, selRange, selAll, step, bulkOps, whyNot, applyLocal, rowKey } from './model.js';
 import { keyAction, WRITE_ACTIONS } from './keys.js';
@@ -91,6 +92,23 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const order = () => visible().map(r => r.key);
   const isListRoute = () => !['search', 'settings', 'agents', 'new-senders', 'legacy', 'snoozed'].includes(S.route.name);
   const hidden = () => !!prefs.hidden;
+  // writing (a card of the card store, mounted by the card UI): offered only when the page can mount cards and a mailbox of the person can send
+  const composer = createComposer({ doc, root, source, h, toast, loadCards: deps.cards || null, accounts: () => S.accounts, hidden });
+  function setCompose() {
+    const on = !!(source.compose && deps.cards && writable(S.accounts).length);
+    if (on === !!S.caps.compose) return;
+    S.caps = { ...S.caps, compose: on };
+    const b = $('ma-compose-btn');
+    if (b) { b.removeAttribute('aria-disabled'); if (!on) b.setAttribute('aria-disabled', 'true'); b.title = t(on ? 'mail.app.compose' : 'mail.app.soon.compose.title'); }
+    if (S.thread && S.thread.messages) paintReading();
+  }
+  const writeFrom = mode => {
+    if (!S.caps.compose) { toast(t('mail.app.soon.compose.title')); return; }
+    if (mode === 'new') { composer.open({ mode, mailbox: S.account || '' }); return; }
+    const th = S.thread, last = th && th.messages && th.messages[th.messages.length - 1];
+    if (!last) return;
+    composer.open({ mode, mailbox: th.mailbox, messageId: last.id });
+  };
 
   function toast(text, undo) {
     const el = $('ma-toast');
@@ -218,6 +236,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   // ── data ───────────────────────────────────────────────────────────────────────────────────────────────
   async function loadAccounts(signal) {
     S.accounts = await source.accounts({ signal });
+    setCompose();
   }
 
   async function loadList({ append = false, signal } = {}) {
@@ -519,6 +538,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (el.dataset.readAct) {
       const a = el.dataset.readAct;
       if (a === 'explain') { explainMessage(); return; }
+      if (a === 'reply' || a === 'reply_all' || a === 'forward') { writeFrom(a); return; }
       if (el.getAttribute('aria-disabled') === 'true') { toast(t(a === 'ask' ? 'mail.app.read.ask_soon' : 'mail.app.soon.compose.title')); return; }
       act(a, targetRows()); return;
     }
@@ -565,7 +585,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (a === 'unread') { S.unread = !S.unread; reload(); }
     else if (a === 'reset-filters') { S.account = ''; S.view = 'all'; S.unread = false; reload(); }
     else if (a === 'back') nav.set(routeHref(S.route.name));
-    else if (a === 'compose') toast(t('mail.app.soon.compose.title'));
+    else if (a === 'compose') writeFrom('new');
   });
   on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
   on($('ma-linkpop'), 'mousedown', e => { if (e.target === $('ma-linkpop')) closeLinkPop(); });
@@ -602,6 +622,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (action === 'palette') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
     if (palette.isOpen() || !$('ma-linkpop').hidden) return;
     if ($('ma-folders') && !$('ma-folders').hidden) return;
+    if ($('ma-composer')) return;                                  // typing in a message is not a shortcut
     if (!$('ma-help').hidden) { if (action === 'back' || action === 'help') { e.preventDefault(); closeHelp(); } return; }
     const rows = visible();
     const ord = rows.map(r => r.key);
@@ -619,7 +640,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       case 'go_inbox': nav.set(routeHref('inbox')); break;
       case 'go_new': nav.set(routeHref('new-senders')); break;
       case 'go_agents': nav.set(routeHref('agents')); break;
-      case 'snooze': case 'move_to': case 'label': case 'reply': case 'reply_all': case 'forward': case 'compose': toast(t(`mail.app.soon.${action === 'snooze' ? 'snooze' : action === 'move_to' || action === 'label' ? 'labels' : 'compose'}.title`)); break;
+      case 'reply': case 'reply_all': case 'forward': case 'compose': e.preventDefault(); writeFrom(action === 'compose' ? 'new' : action); break;
+      case 'snooze': case 'move_to': case 'label': toast(t(`mail.app.soon.${action === 'snooze' ? 'snooze' : action === 'move_to' || action === 'label' ? 'labels' : 'compose'}.title`)); break;
       default: break;
     }
   });

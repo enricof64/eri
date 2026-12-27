@@ -62,7 +62,7 @@ export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false,
   const toolbarHtml = toolsHtml(h, prefs, themeChoice);
   const sideHtml = embed ? '' :
     `<aside class="ma-side"><div class="ma-brand"><span class="ma-mark" aria-hidden="true"></span>${escHtml(h.t('mail.app.brand'))}</div>` +
-    `<button type="button" class="ma-btn ma-compose" data-act="compose" aria-disabled="true" title="${escHtml(h.t('mail.app.soon.compose.title'))}">${icon('edit')}<span>${escHtml(h.t('mail.app.compose'))}</span></button>` +
+    `<button type="button" class="ma-btn ma-compose" id="ma-compose-btn" data-act="compose" aria-disabled="true" title="${escHtml(h.t('mail.app.soon.compose.title'))}">${icon('edit')}<span>${escHtml(h.t('mail.app.compose'))}</span></button>` +
     `<nav aria-label="${escHtml(h.t('mail.app.nav.label'))}" id="ma-nav">${navListHtml}</nav>` +
     `<div class="ma-sync" id="ma-sync" role="status"></div></aside>`;
   const embedNavHtml = embed ? `<nav class="ma-embed-nav" aria-label="${escHtml(h.t('mail.app.nav.label'))}" id="ma-nav">${navListHtml}</nav>` : '';

@@ -142,7 +142,8 @@ function toolbarHtml(h, ctx) {
   const b = (act, ic, key, soon) => `<button type="button" class="ma-icon-btn" data-read-act="${escHtml(act)}" aria-label="${escHtml(h.t(key))}" title="${escHtml(h.t(key))}"${soon ? ' aria-disabled="true"' : ''}>${icon(ic)}</button>`;
   const doHtml = [['archive', 'folder', 'mail.app.act.archive'], ['trash', 'delete', 'mail.app.act.trash'], ['spam', 'flag', 'mail.app.act.spam'], ['read', 'mark_chat_unread', 'mail.app.act.unread'], ['star', 'label', 'mail.app.act.star']].map(a => b(...a)).join('');
   const explainBtnHtml = ctx.caps && ctx.caps.explain ? b('explain', 'help', 'mail.app.read.explain') : '';
-  const soonHtml = [['reply', 'keyboard_return', 'mail.app.keys.reply', true], ['forward', 'arrow_forward', 'mail.app.keys.forward', true], ['ask', 'auto_awesome', 'mail.app.read.ask', true]].map(a => b(...a)).join('');
+  const wr = !(ctx.caps && ctx.caps.compose);          // no mailbox can write, or this page cannot mount the card: the buttons say «coming soon»
+  const soonHtml = [['reply', 'keyboard_return', 'mail.app.keys.reply', wr], ['reply_all', 'reply_all', 'mail.app.keys.reply_all', wr], ['forward', 'arrow_forward', 'mail.app.keys.forward', wr], ['ask', 'auto_awesome', 'mail.app.read.ask', true]].map(a => b(...a)).join('');
   return `<div class="ma-read-tools" role="toolbar" aria-label="${escHtml(h.t('mail.app.read.tools'))}">${doHtml}<span class="ma-sep" aria-hidden="true"></span>${explainBtnHtml}${soonHtml}</div>`;
 }
 

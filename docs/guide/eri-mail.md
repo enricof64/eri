@@ -103,8 +103,9 @@ Then:
 1. Write a reply or a new mail. ERI builds a **card**.
 2. Press **Send**. A short undo window runs (10 seconds by default). Then the mail leaves.
 
-Replying from a Gmail connected through the API is **not enabled yet** in the client. Gmail's own sending path is behind the switches
-above and has not been checked against a real mailbox.
+In the new web client, **Write**, **Reply**, **Reply all** and **Forward** open the card in a dialog (the buttons stay greyed out, with a
+«coming soon» note, until one of your mailboxes can send). If you close the dialog while the 10-second undo window is running, it stays open
+so you can still undo. Gmail's own sending path is behind the switches above and has not been checked against a real mailbox.
 
 ## Rules
 

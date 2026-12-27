@@ -11334,5 +11334,21 @@
   "finance.activity.err.key": "Il nome di una categoria è fatto di lettere, cifre, trattino, trattino basso o punto, fino a 40.",
   "finance.activity.err.rule": "Indica un esercente o una parola della descrizione, fino a 80 caratteri.",
   "finance.activity.err.rate": "Indica una percentuale tra 0,01 e 100, come 15,5.",
-  "finance.activity.err.amount": "Indica un importo, come 120,00."
+  "finance.activity.err.amount": "Indica un importo, come 120,00.",
+  "mail.app.write.title.new": "Nuovo messaggio",
+  "mail.app.write.title.reply": "Rispondi",
+  "mail.app.write.title.reply_all": "Rispondi a tutti",
+  "mail.app.write.title.forward": "Inoltra",
+  "mail.app.write.loading": "Preparo il messaggio...",
+  "mail.app.write.pick": "Da quale casella vuoi scrivere?",
+  "mail.app.write.busy": "Questo messaggio sta per partire. Annullalo prima se vuoi fermarlo.",
+  "mail.app.write.err.generic": "Non è stato possibile preparare il messaggio: riprova.",
+  "mail.app.write.err.reply_not_enabled": "L'invio non è acceso per questa casella. Accendilo in Impostazioni > Firme e invio.",
+  "mail.app.write.err.unsupported": "Da questa casella non si può inviare da qui.",
+  "mail.app.write.err.file_readonly": "Una casella importata da file non ha un indirizzo da cui scrivere.",
+  "mail.app.write.err.write_off": "La scrittura è spenta su questo server.",
+  "mail.app.write.err.write_disabled": "La scrittura non è consentita per questa casella.",
+  "mail.app.write.err.not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
+  "mail.app.write.err.bad_ids": "Scegli prima il messaggio a cui rispondere.",
+  "mail.app.write.err.rate": "Troppe richieste: aspetta un momento e riprova."
 }
