@@ -51,6 +51,15 @@ interface AudioPlayback {
      */
     fun playedMs(): Long? = null
 
+    /**
+     * The player tells why an answer it was given could not be heard (the track died, the audio stalled, the
+     * route took nothing): a short code, once per answer. Default: never.
+     */
+    fun setTroubleListener(listener: ((String) -> Unit)?) {}
+
+    /** Plays the last answer again from the start («tap to play» after a trouble); false = nothing to replay. */
+    fun replayLast(): Boolean = false
+
     fun release() {}
 }
 

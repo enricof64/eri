@@ -109,6 +109,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.R
+import io.github.enricof64.eri.shared.text.PlainText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -402,6 +403,7 @@ private fun OverlayContent(
                 onRequestMic = onRequestMic,
                 onDismissMic = { micDismissed = true; controller.session.enterTextMode() },
                 onConfirm = controller.session::resolveConfirmation,
+                onReplay = controller.session::replayAnswer,
                 onClose = onClose,
                 vision = vision,
                 onGallery = { onMedia(AssistMediaActivity.MODE_GALLERY) },
@@ -447,6 +449,7 @@ private fun Pill(
     onRequestMic: () -> Unit,
     onDismissMic: () -> Unit,
     onConfirm: (Boolean) -> Unit,
+    onReplay: () -> Unit = {},
     onClose: () -> Unit,
     vision: AssistVision? = null,
     onGallery: () -> Unit = {},
@@ -490,14 +493,14 @@ private fun Pill(
             AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 if (keyboard) {
                     ChatBody(
-                        state, input, needMic, maxBody, onInput, onSend, onFocusInput, onRequestMic, onDismissMic, onConfirm, onClose,
+                        state, input, needMic, maxBody, onInput, onSend, onFocusInput, onRequestMic, onDismissMic, onConfirm, onClose, onReplay,
                     )
                 } else {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = maxBody).verticalScroll(rememberScrollState())
                             .padding(start = Space.lg, end = Space.lg, top = Space.lg),
                     ) {
-                        ExpandedBody(state, needMic, onRequestMic, onDismissMic, onConfirm, onClose)
+                        ExpandedBody(state, needMic, onRequestMic, onDismissMic, onConfirm, onClose, onReplay)
                     }
                 }
             }
@@ -631,6 +634,28 @@ private fun ContinueInChatButton(onClick: () -> Unit) {
     }
 }
 
+/** The answer is Markdown: the chat's renderer, with the labels the chat uses for code blocks. */
+@Composable
+private fun AnswerMarkdown(md: String) {
+    val labels = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
+        copyCode = stringResource(Res.string.work_md_copy_code),
+        copied = stringResource(Res.string.work_md_copied),
+        code = stringResource(Res.string.work_md_code),
+    )
+    io.github.enricof64.eri.ui.components.ChatMarkdown(md, labels, Modifier.fillMaxWidth())
+}
+
+/** The spoken answer was not heard (the player said why): a visible hint and a «play» button. */
+@Composable
+private fun AudioTroubleRow(why: String, onReplay: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.sm).testTag("assist_audio_trouble")) {
+        Icon(Icons.Rounded.WarningAmber, null, tint = BrainTheme.colors.rose, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(Space.sm))
+        Text(stringResource(R.string.overlay_audio_trouble, why), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        androidx.compose.material3.TextButton(onClick = onReplay) { Text(stringResource(R.string.overlay_audio_play)) }
+    }
+}
+
 private data class BarLine(val text: String, val secondary: Boolean = false, val quote: Boolean = false, val tentative: Boolean = false)
 
 /** SPEC §91: what is being said, tentative; the line has room for two rows, so the newest words win. */
@@ -650,23 +675,23 @@ private fun barLine(s: VoiceState, testWav: Boolean): BarLine {
         VoicePhase.CONNECTING -> BarLine("Mi collego…", secondary = true)
         VoicePhase.LISTENING -> when {
             status != null -> BarLine(status, secondary = true)
-            s.followup && s.answer.isNotBlank() -> BarLine(s.answer)
+            s.followup && s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
             else -> BarLine(if (testWav) "Ti ascolto… (WAV di prova)" else "Ti ascolto…", secondary = true)
         }
         VoicePhase.HEARING ->
             if (s.partialTranscript.isNotBlank()) tentativeLine(s.partialTranscript) else BarLine("Ti ascolto…", secondary = true)
         VoicePhase.THINKING -> when {
-            s.answer.isNotBlank() -> BarLine(s.answer)
+            s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
             status != null -> BarLine(status, secondary = true)
             s.transcript.isNotBlank() -> BarLine("«${s.transcript}»", secondary = true, quote = true)
             s.partialTranscript.isNotBlank() -> tentativeLine(s.partialTranscript)
             else -> BarLine("Ci penso…", secondary = true)
         }
-        VoicePhase.SPEAKING -> BarLine(s.answer.ifBlank { "…" })
+        VoicePhase.SPEAKING -> BarLine(PlainText.fromMarkdown(s.answer).ifBlank { "…" })
         VoicePhase.CONFIRMING -> BarLine("Serve la tua conferma", secondary = true)
         VoicePhase.ERROR -> BarLine(s.error ?: "Qualcosa non va", secondary = true)
         VoicePhase.IDLE -> when {
-            s.answer.isNotBlank() -> BarLine(s.answer)
+            s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
             !s.micAvailable && !testWav -> BarLine("Scrivi, o consenti il microfono", secondary = true)
             else -> BarLine("Tocca il microfono o scrivi", secondary = true)
         }
@@ -681,6 +706,7 @@ private fun ExpandedBody(
     onDismissMic: () -> Unit,
     onConfirm: (Boolean) -> Unit,
     onClose: () -> Unit,
+    onReplay: () -> Unit = {},
 ) {
     if (needMic) {
         MicRationaleCard(permanentlyDenied = false, onAllow = onRequestMic, onOpenSettings = onRequestMic, onLater = onDismissMic)
@@ -712,15 +738,16 @@ private fun ExpandedBody(
                 )
             }
         }
-        Text(state.answer, style = MaterialTheme.typography.bodyLarge)
+        AnswerMarkdown(state.answer)
         Spacer(Modifier.height(Space.md))
     }
-    TurnExtras(state, onConfirm, onClose)
+    TurnExtras(state, onConfirm, onClose, onReplay)
 }
 
 /** Confirmation card, permission chip and error row: the same in voice and text mode. */
 @Composable
-private fun TurnExtras(state: VoiceState, onConfirm: (Boolean) -> Unit, onClose: () -> Unit) {
+private fun TurnExtras(state: VoiceState, onConfirm: (Boolean) -> Unit, onClose: () -> Unit, onReplay: () -> Unit = {}) {
+    state.audioTrouble?.let { AudioTroubleRow(it, onReplay) }
     state.pendingAction?.let { ConfirmCard(it, onConfirm, listening = state.confirmListening) }
     PermissionChipFor(state.lastAction, Modifier.padding(bottom = Space.sm))
     state.error?.let {
@@ -782,6 +809,7 @@ private fun ChatBody(
     onDismissMic: () -> Unit,
     onConfirm: (Boolean) -> Unit,
     onClose: () -> Unit,
+    onReplay: () -> Unit = {},
 ) {
     val lines = chatLines(state)
     val list = rememberLazyListState()
@@ -816,7 +844,7 @@ private fun ChatBody(
             }
             Spacer(Modifier.height(Space.md))
         }
-        TurnExtras(state, onConfirm, onClose)
+        TurnExtras(state, onConfirm, onClose, onReplay)
         OutlinedTextField(
             value = input, onValueChange = onInput,
             placeholder = { Text(stringResource(Res.string.assist_write, assistantLabel())) },
@@ -841,7 +869,10 @@ private fun ChatBubble(line: ChatLine) {
         Modifier.fillMaxWidth().padding(start = if (line.fromUser) 48.dp else 0.dp, end = if (line.fromUser) 0.dp else 48.dp),
         contentAlignment = if (line.fromUser) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Text(
+        if (!line.fromUser && !line.secondary) {
+            // ERI's reply is Markdown (bold, lists): the chat's own renderer
+            Box(Modifier.padding(vertical = Space.xs)) { AnswerMarkdown(line.text) }
+        } else Text(
             line.text,
             style = MaterialTheme.typography.bodyMedium,
             fontStyle = if (line.secondary) FontStyle.Italic else FontStyle.Normal,

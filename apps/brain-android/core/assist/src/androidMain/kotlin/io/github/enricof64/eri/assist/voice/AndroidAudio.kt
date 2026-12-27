@@ -27,6 +27,7 @@ import io.github.enricof64.eri.shared.assist.voice.AudioCapture
 import io.github.enricof64.eri.shared.assist.voice.AudioPlayback
 import io.github.enricof64.eri.shared.assist.voice.EnergyVad
 import io.github.enricof64.eri.shared.assist.voice.Pcm
+import io.github.enricof64.eri.shared.assist.voice.PlaybackStallDetector
 import io.github.enricof64.eri.shared.assist.voice.VoiceActivityDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -51,6 +52,9 @@ private const val TAG = "BrainVoice"
 
 /** SPEC §897.4: a pause between two audio blocks of one answer that is worth a log line. */
 private const val GAP_LOG_MS = 2_000L
+
+/** The whole last answer is kept for «play again»: 8 MB = ~170 s of 24 kHz speech. */
+private const val MAX_REPLAY_BYTES = 8 * 1024 * 1024
 
 fun Context.hasMicPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -238,7 +242,20 @@ class TrackPlayback(
      * la voce di ERI esce come guida vocale (USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).
      */
     private val usage: Int = AudioAttributes.USAGE_VOICE_COMMUNICATION,
+    /**
+     * With a [context] and [takeFocus]: the answer asks for transient audio focus that lets others duck
+     * (a navigation app keeps talking, lower), instead of playing without any focus.
+     */
+    context: Context? = null,
+    private val takeFocus: Boolean = false,
 ) : AudioPlayback {
+    private val am: AudioManager? = context?.getSystemService(AudioManager::class.java)
+    private var focus: AudioFocusRequest? = null
+    private val stall = PlaybackStallDetector()
+    @Volatile private var troubleListener: ((String) -> Unit)? = null
+    @Volatile private var troubleSent = false
+    private val answerPcm = java.io.ByteArrayOutputStream()
+
     private class Chunk(val gen: Int, val pcm: ByteArray)
 
     private val queue = LinkedBlockingQueue<Chunk>()
@@ -265,8 +282,54 @@ class TrackPlayback(
     private val levels = ArrayDeque<Pair<Long, Float>>()
     private var writer: Thread? = null
 
+    override fun setTroubleListener(listener: ((String) -> Unit)?) { troubleListener = listener }
+
+    /** Once per answer: logs the reason and tells the listener (the card shows «play»). */
+    private fun trouble(why: String) {
+        if (troubleSent) return
+        troubleSent = true
+        Log.w(TAG, "voce: la risposta non si sente ($why) uscita=${routeInfo()}")
+        troubleListener?.invoke(why)
+    }
+
+    private fun routeInfo(): String =
+        runCatching { track?.routedDevice?.let { "${it.type}/${it.productName}" } ?: "nessuna" }.getOrDefault("?")
+
+    private fun requestFocus() {
+        val a = am ?: return
+        if (!takeFocus || focus != null) return
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { change -> Log.i(TAG, "voce: focus audio cambiato ($change)") }
+            .build()
+        val r = runCatching { a.requestAudioFocus(req) }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        // not granted (a call, an exclusive holder): the audio is still played, only the log tells
+        Log.i(TAG, "voce: focus audio richiesto → ${if (r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) "concesso" else "NON concesso ($r)"}")
+        focus = req
+    }
+
+    private fun abandonFocus() {
+        val f = focus ?: return
+        focus = null
+        runCatching { am?.abandonAudioFocusRequest(f) }
+    }
+
+    override fun replayLast(): Boolean {
+        val pcm = synchronized(lock) { answerPcm.toByteArray() }
+        if (pcm.isEmpty() || released) return false
+        val r = rate
+        stop()
+        start(r)
+        write(pcm)
+        ending = true
+        Log.i(TAG, "voce: riascolto manuale della risposta (${pcm.size / 2 * 1000L / r} ms)")
+        return true
+    }
+
     override fun start(sampleRate: Int) {
         synchronized(lock) {
+            troubleSent = false; stall.reset(); answerPcm.reset()
+            requestFocus()
             ending = false; rebuffering = false
             answerStart = queuedFrames
             lastBlockNs = 0L; rebufferSinceNs = 0L
@@ -319,6 +382,7 @@ class TrackPlayback(
                 i = end
             }
             queuedFrames += shorts.size
+            if (answerPcm.size() < MAX_REPLAY_BYTES) answerPcm.write(pcm)
             while (levels.size > 400) levels.removeFirst()
         }
         queue.offer(Chunk(g, pcm))
@@ -334,7 +398,11 @@ class TrackPlayback(
                 val n = try {
                     t.write(c.pcm, off, c.pcm.size - off, AudioTrack.WRITE_NON_BLOCKING)
                 } catch (e: IllegalStateException) { -1 }
-                if (n < 0) break
+                if (n < 0) {
+                    // the track is dead (a route change, a Bluetooth reconnect): never silent any more
+                    trouble("write_failed:$n")
+                    break
+                }
                 if (n == 0) { pump(); Thread.sleep(8) } else { off += n; writtenFrames += n / 2 }
             }
             pump()
@@ -346,11 +414,13 @@ class TrackPlayback(
         val t = track ?: return
         val head = runCatching { t.playbackHeadPosition.toLong() and 0xFFFFFFFFL }.getOrDefault(0L)
         val buffered = writtenFrames - head
+        if (stall.stalled(System.currentTimeMillis(), head, buffered, playing)) trouble("stalled")
         runCatching {
             if (!playing) {
                 val need = rate.toLong() * (if (rebuffering) 300 else 450) / 1000
                 if (buffered > 0 && (buffered >= need || ending)) {
                     t.play(); playing = true
+                    Log.i(TAG, "voce: play() uscita=${routeInfo()} stato=${t.playState} focus=${if (focus != null) "chiesto" else "no"}")
                     val since = rebufferSinceNs
                     if (since != 0L) {
                         rebufferSinceNs = 0L
@@ -363,13 +433,19 @@ class TrackPlayback(
                 rebufferSinceNs = System.nanoTime()
                 underruns++
                 Log.i(TAG, "voce: riserva esaurita, riaccumulo (vuoti: $underruns)")
+            } else if (ending && buffered <= 0 && queue.isEmpty()) {
+                abandonFocus()   // a replay has no drain(): the others get their volume back here
             }
         }
     }
 
     override suspend fun drain() {
-        ending = true   // fine risposta: si suona quello che c'è anche sotto la soglia
         val g = gen
+        try { drainAnswer(g) } finally { if (g == gen) abandonFocus() }   // done speaking: the others get their volume back
+    }
+
+    private suspend fun drainAnswer(g: Int) {
+        ending = true   // fine risposta: si suona quello che c'è anche sotto la soglia
         val deadline = System.currentTimeMillis() + 2_000 + queuedFrames * 1000 / rate
         while (g == gen && System.currentTimeMillis() < deadline) {
             val t = track ?: return
@@ -436,6 +512,7 @@ class TrackPlayback(
 
     private fun closeTrack() {
         playing = false
+        abandonFocus()
         track?.let { runCatching { it.pause(); it.flush() }; it.release() }
         track = null
     }

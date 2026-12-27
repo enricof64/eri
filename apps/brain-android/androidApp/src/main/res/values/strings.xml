@@ -171,4 +171,6 @@
     <string name="share_title">Share with %1$s</string>
     <string name="share_reply_hint">Reply to %1$s…</string>
     <string name="pill_notif_title">%1$s is listening</string>
+    <string name="overlay_audio_trouble">Voice not heard (%1$s)</string>
+    <string name="overlay_audio_play">Play</string>
 </resources>
