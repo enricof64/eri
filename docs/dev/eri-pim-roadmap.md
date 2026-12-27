@@ -178,6 +178,23 @@ idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ing
 - The person decides: `GET /v1/people-ingest/candidates`, `POST .../{id}/confirm` with `{person_id}` (a link, nothing more; the next run
   writes the days), `POST .../{id}/dismiss` (never asked again). Personal space only: a service token, an agent token and a work space are refused.
 - Status in the job outcome: `ok`, `off`, `inert` (the backend is not `pim`, the ingest flag or `pim.interactions` is off), `error`.
+- **Short summaries of a day (`summaries`, its own opt-in, off).** Counts say that something happened; a summary says what it was about.
+  Three switches, all off: the person's `summaries: true` (`PUT /v1/people-ingest/prefs`, separate from `enabled` and from the sources,
+  so counts-only stays available), `PEOPLE_SUMMARIES=on` on brain-assist (and `PEOPLE_SUMMARIES_MAX`, default 40 a run) and
+  `PEOPLE_INGEST_SUMMARIES=on` on eri-brain-api. After the counts pass, for each entry the server matched to ONE contact (a candidate or an
+  unmatched address never gets one) the job makes one summary of the day: messaging reads the day's message texts of the 1:1 room, mail the
+  subject and preview of the day's messages with that address (one entry per address and day, not per thread), both IN MEMORY, cut to
+  280 characters a message, 80 messages and 6000 characters a day. The model is the background-job model of the person's settings, no tools,
+  the messages wrapped as untrusted data; a cloud model is refused for private text unless the install allows it. The answer (at most 300
+  characters, third person, facts, decisions, dates, open questions; no quotes, no addresses, links, account-like numbers or phone numbers,
+  and only a neutral label for health, money and legal matters) is cleaned by code, then cleaned again by the server, and written into the
+  `description` of the same interaction row (the counts stay in `summary`). **Messages are never stored**: the job's store keeps, per entry,
+  the hash of the day's inputs, the hash of the text it wrote and a state. A summary is regenerated only when the day's inputs change; a
+  day older than 2 days is written once and then frozen. A person who edits or clears the text of an entry owns it from then on: the job
+  says which text it wrote last (`prev_note_hash`), a row that no longer holds it answers `pinned` and is never touched again. A model that
+  is down leaves the counts and the entry is tried again next run; `{"dry_run": true}` returns how many entries are due and calls no model.
+  Limits: the model can still get a neutral label wrong, so the owner can edit or clear any entry; two addresses of one card on one day
+  share one row and the fuller summary wins; a mail thread that runs over several days is one entry per day.
 - **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
   anything that sends.
 

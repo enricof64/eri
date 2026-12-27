@@ -12,7 +12,12 @@ eri-pim's own interaction route:
 * an address that matches nobody is dropped (counted); an address that matches **several** contacts, or only by its national
   number, is **never guessed**: the answer says `candidate` with the contact ids and writes nothing, so the collector can ask the
   person (the "to confirm" list). Only a person's decision turns a candidate into a row (a later call names the `person_id`);
-* photos are not copied or pointed at: `photos/sync-all` repeats the C4 counts-only sync for every linked contact.
+* photos are not copied or pointed at: `photos/sync-all` repeats the C4 counts-only sync for every linked contact;
+* a SHORT SUMMARY of the day (`note`, at most 300 characters, written by the collector from messages it read and did not keep)
+  may ride on an item, behind its own switch `PEOPLE_INGEST_SUMMARIES=on`. It goes into the row's `description` (the counts stay in
+  `summary`), only for an item that matches ONE contact exactly (a candidate or an unmatched address never gets one). The route never sees the messages. A summary the person edited or cleared in the
+  row is theirs: the collector says which text it wrote last (`prev_note_hash`), and a row that no longer holds it answers
+  `pinned` and is left alone.
 
 Off unless `PEOPLE_INGEST=on` (read at every call). Needs the native backend (`CRM_BACKEND=pim`) and the service's own
 `pim.interactions` switch (off: answers `inert`). NOTHING here can send: no import of an outbound module, no write to a mailbox or
@@ -42,6 +47,7 @@ SOURCES = {"messaging": "message", "mail": "mail"}      # the C2 `source` and th
 MAX_ITEMS = 500
 MAX_CONTACTS = 3000                                      # the index is built from the cards: a bigger book is refused, not cut
 MAX_COUNT = 100_000
+NOTE_MAX = 300
 _PARALLEL = 8
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}$")
 
@@ -51,6 +57,37 @@ def on() -> bool:
 
 
 # ── pure rules (no I/O, no clock) ─────────────────────────────────────────────────────────
+
+def summaries_on() -> bool:
+    return on() and os.getenv("PEOPLE_INGEST_SUMMARIES", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+_NOTE_EMAIL = re.compile(r"[^\s@<>]{1,64}@[^\s@<>]{1,190}")
+_NOTE_URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
+_NOTE_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){3,8}\b")
+_NOTE_DIGITS = re.compile(r"(?<![\d])\d(?:[\s.\-]?\d){8,}(?![\d])")      # 9 or more digits in a run: a phone, a card, an account
+_NOTE_DATE = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\b")         # a date is a fact worth keeping
+_NOTE_QUOTES = str.maketrans({c: "" for c in '"«»“”„‟'})
+
+
+def clean_note(v: Any) -> str:
+    """The last gate before a summary is stored: one line, no control characters, no quotation marks (a summary does not quote), no
+    address, link, account-like or phone-like run of digits; at most `NOTE_MAX` characters. Pure."""
+    s = re.sub(r"[\x00-\x1f\x7f]+", " ", str(v or ""))
+    s = _NOTE_URL.sub("", s)
+    s = _NOTE_EMAIL.sub("", s)
+    s = _NOTE_IBAN.sub("", s)
+    dates: List[str] = []
+    s = _NOTE_DATE.sub(lambda m: dates.append(m.group(0)) or f"\x00{len(dates) - 1}\x00", s)
+    s = _NOTE_DIGITS.sub("", s)
+    s = re.sub(r"\x00(\d+)\x00", lambda m: dates[int(m.group(1))], s)
+    s = " ".join(s.translate(_NOTE_QUOTES).split())
+    return s[:NOTE_MAX].rstrip()
+
+
+def note_hash(v: Any) -> str:
+    return hashlib.sha256(str(v or "").encode("utf-8")).hexdigest()[:16]
+
 
 def norm_email(v: Any) -> Optional[str]:
     s = str(v or "").strip().lower()
@@ -128,6 +165,8 @@ def merge_days(items: List["Item"]) -> List["Item"]:
     for it in items:
         k = (it.target_key(), it.day, "")
         if k in out:
+            if len(it.note) > len(out[k].note):
+                out[k].note, out[k].prev_note_hash = it.note, it.prev_note_hash      # one summary per row: the fuller one
             out[k].n_in = min(MAX_COUNT, out[k].n_in + it.n_in)
             out[k].n_out = min(MAX_COUNT, out[k].n_out + it.n_out)
         else:
@@ -146,6 +185,8 @@ class Item(BaseModel):
     tag: str = Field(default="", max_length=64)       # the collector's own opaque label, echoed back (it never carries an address)
     n_in: int = Field(default=0, ge=0, le=MAX_COUNT)
     n_out: int = Field(default=0, ge=0, le=MAX_COUNT)
+    note: str = Field(default="", max_length=2000)    # the day's short summary (cleaned and cut to NOTE_MAX here); never a message
+    prev_note_hash: Optional[str] = Field(default=None, max_length=32)   # the hash of the note the collector wrote last ("" = none yet)
 
     def target_key(self) -> str:
         if self.person_id is not None:
@@ -198,19 +239,36 @@ async def build_index(act: Any, uid: str, *, with_emails: bool) -> Index:
     return ix
 
 
-async def _write(act: Any, uid: str, source: str, pid: int, it: Item) -> str:
-    """`written` | `existing` | `updated`: one interaction of the day, a pointer made of a hash and counts."""
+async def _write(act: Any, uid: str, source: str, pid: int, it: Item, note: str = "") -> Tuple[str, Dict[str, str]]:
+    """`(status, note result)`. status: `written` | `existing` | `updated`: one interaction of the day, a pointer made of a hash and
+    counts. The note result (only when a note rode on the item): `{"status": written|updated|unchanged|pinned, "hash": ...}`."""
     key = it.target_key()
     body = {"user_id": uid, "summary": summary_of(it.n_in, it.n_out), "kind": SOURCES[source], "source": source,
             "date": it.day, "external_ref": ref_of(source, it.day, key)}
+    if note:
+        body["description"] = note                    # used only when the row is created here
     row = await _pim.call(act, "POST", f"/v1/pim/people/{pid}/interactions", body=body)
-    if (row or {}).get("created"):
-        return "written"
-    if (row or {}).get("summary") != body["summary"] and (row or {}).get("id") is not None:
+    created = bool((row or {}).get("created"))
+    if created:
+        status = "written"
+    elif (row or {}).get("summary") != body["summary"] and (row or {}).get("id") is not None:
         await _pim.call(act, "PATCH", f"/v1/pim/interactions/{int(row['id'])}", params={"user_id": uid},
                          body={"summary": body["summary"]})
-        return "updated"
-    return "existing"
+        status = "updated"
+    else:
+        status = "existing"
+    if not note:
+        return status, {}
+    cur = str((row or {}).get("description") or "")
+    if created or cur == note:
+        return status, {"status": "written" if created else "unchanged", "hash": note_hash(note)}
+    prev = it.prev_note_hash
+    if (cur == "" and prev is None) or (cur != "" and prev is not None and note_hash(cur) == prev):
+        if (row or {}).get("id") is None:
+            return status, {"status": "pinned", "hash": note_hash(cur)}
+        await _pim.call(act, "PATCH", f"/v1/pim/interactions/{int(row['id'])}", params={"user_id": uid}, body={"description": note})
+        return status, {"status": "updated" if cur else "written", "hash": note_hash(note)}
+    return status, {"status": "pinned", "hash": note_hash(cur)}      # the person edited or cleared it (or we lost track): theirs now
 
 
 @router.post("/v1/people/ingest")
@@ -227,6 +285,9 @@ async def people_ingest(req: IngestReq, act=Depends(any_actor)):
         if (it.person_id is None) == (not (it.email or it.phone)) or (it.email and it.phone):
             raise HTTPException(422, "each item names a person_id or one address",
                                 headers={"X-Error-Code": "people.ingest_bad_item"})
+    for it in req.items:
+        if it.note:
+            it.note = clean_note(it.note) if summaries_on() else ""
     items = merge_days(req.items)
     need_email = any(i.email for i in items)
     need_phone = any(i.phone for i in items)
@@ -246,7 +307,9 @@ async def people_ingest(req: IngestReq, act=Depends(any_actor)):
                 r["status"] = "would_write"
             else:
                 try:
-                    r["status"] = await _write(act, uid, req.source, ids[0], it)
+                    r["status"], nres = await _write(act, uid, req.source, ids[0], it, it.note)
+                    if nres:
+                        r["note"], r["note_hash"] = nres["status"], nres["hash"]
                 except HTTPException as e:
                     if e.status_code == 404 and e.detail == "pim.interactions_disabled":
                         return {"user_id": uid, "inert": True, "results": []}

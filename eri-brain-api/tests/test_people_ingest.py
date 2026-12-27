@@ -51,7 +51,7 @@ class Stand:
         if method == "PATCH":
             for r in self.rows.values():
                 if path.endswith(f"/{r['id']}"):
-                    r["summary"] = body["summary"]
+                    r.update(body)
             return {}
         raise AssertionError(path)
 
@@ -192,3 +192,74 @@ def test_the_module_cannot_send_anything():
     src = Path(pi.__file__).read_text()
     for word in ("send_text", "smtp", "sendmail", "wa_outbound", "eri-wa-outbound", "outbox", "reply("):
         assert word not in src.lower().replace("send_invitations", ""), word
+
+
+# ── summaries (the day's short text, behind its own switch) ──────────────────────────────────
+
+NOTE = "Dora and the user agreed to meet on 2026-12-28 at the park; the user will bring the map; open question: who books lunch."
+
+
+def put_note(client, note, prev=None, n_in=3, person=5):
+    it = {"person_id": person, "day": DAY, "n_in": n_in, "tag": "p5", "note": note}
+    if prev is not None:
+        it["prev_note_hash"] = prev
+    return post(client, {"source": "messaging", "items": [it]}).json()
+
+
+def test_note_is_ignored_while_its_switch_is_off(client, stand, monkeypatch):
+    monkeypatch.delenv("PEOPLE_INGEST_SUMMARIES", raising=False)
+    got = put_note(client, NOTE)
+    assert got["counts"] == {"written": 1} and "note" not in got["results"][0]
+    assert [b.get("description") for (m, p, b) in stand.calls if m == "POST" and p.endswith("/interactions")] == [None]
+
+
+def test_note_is_written_once_and_is_idempotent(client, stand, monkeypatch):
+    monkeypatch.setenv("PEOPLE_INGEST_SUMMARIES", "on")
+    first = put_note(client, NOTE)["results"][0]
+    assert first["note"] == "written" and first["note_hash"] == pi.note_hash(NOTE)
+    row = next(iter(stand.rows.values()))
+    assert row["description"] == NOTE and row["summary"] == "×3 (↓3 ↑0)"       # counts stay in `summary`
+    again = put_note(client, NOTE, prev=first["note_hash"])["results"][0]
+    assert again["note"] == "unchanged"
+    assert not [c for c in stand.calls if c[0] == "PATCH"]
+
+
+def test_a_changed_day_rewrites_the_note_only_when_the_row_still_holds_ours(client, stand, monkeypatch):
+    monkeypatch.setenv("PEOPLE_INGEST_SUMMARIES", "on")
+    h = put_note(client, NOTE)["results"][0]["note_hash"]
+    new = put_note(client, "A later exchange moved the meeting to the 29th.", prev=h, n_in=6)["results"][0]
+    assert new["note"] == "updated" and next(iter(stand.rows.values()))["description"].startswith("A later")
+
+
+def test_a_person_edit_or_clear_pins_the_note(client, stand, monkeypatch):
+    monkeypatch.setenv("PEOPLE_INGEST_SUMMARIES", "on")
+    h = put_note(client, NOTE)["results"][0]["note_hash"]
+    row = next(iter(stand.rows.values()))
+    row["description"] = "my own words"                                        # the person edited it
+    pinned = put_note(client, "Something else", prev=h)["results"][0]
+    assert pinned["note"] == "pinned" and row["description"] == "my own words"
+    row["description"] = ""                                                    # the person cleared it
+    assert put_note(client, "Something else", prev=h)["results"][0]["note"] == "pinned" and row["description"] == ""
+    row["description"] = "text of a lost store"
+    assert put_note(client, "Something else")["results"][0]["note"] == "pinned"   # no memory of what we wrote: never overwrite
+
+
+def test_note_is_cleaned_and_cut(client, stand, monkeypatch):
+    monkeypatch.setenv("PEOPLE_INGEST_SUMMARIES", "on")
+    dirty = 'She said "call me" at +1 555 010 0111 or dora@example.org, see https://example.org/x?t=1 account FR76 3000 6000 0112 3456 7890 189. ' + "x" * 400
+    got = put_note(client, dirty)["results"][0]
+    row = next(iter(stand.rows.values()))["description"]
+    assert got["note"] == "written" and len(row) <= 300
+    for bad in ('"', "@", "http", "555", "FR76", "3456"):
+        assert bad not in row
+
+
+def test_a_candidate_never_gets_a_note_and_dry_run_writes_nothing(client, stand, monkeypatch):
+    monkeypatch.setenv("PEOPLE_INGEST_SUMMARIES", "on")
+    cand = post(client, {"source": "mail", "items": [{"email": "shared@example.org", "day": DAY, "n_in": 1, "note": NOTE}]}).json()
+    assert cand["counts"] == {"candidate": 1} and not stand.rows
+    hit = post(client, {"source": "mail", "items": [{"email": SECRET_MAIL, "day": DAY, "n_in": 1, "note": NOTE}]}).json()
+    assert hit["results"][0]["note"] == "written"           # an exact address match carries the note too
+    stand.rows.clear()
+    dry = post(client, {"source": "messaging", "dry_run": True, "items": [{"person_id": 5, "day": DAY, "n_in": 1, "note": NOTE}]}).json()
+    assert dry["counts"] == {"would_write": 1} and not stand.rows and "note" not in dry["results"][0]

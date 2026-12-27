@@ -5,6 +5,9 @@ counts and days only: never an address, a name or a text.**
 `candidates`: an address that could not be matched with certainty (several contacts, or a number without its country): one row per
 (person, hash), state `pending` | `dismissed` | `linked`. `links`: a person's decision, hash -> contact id; the next run sends the
 days of that address as the contact's.
+
+`summaries`: for each entry the job gave a short text (source, day, target): the hash of the day's inputs, the hash of the text it
+wrote and a state (`ok` | `empty` | `pinned`). Hashes only: the text itself lives in the contact's row, the messages nowhere.
 """
 from __future__ import annotations
 
@@ -27,6 +30,8 @@ CREATE TABLE IF NOT EXISTS cursors (user_id TEXT NOT NULL, source TEXT NOT NULL,
     PRIMARY KEY (user_id, source));
 CREATE TABLE IF NOT EXISTS links (user_id TEXT NOT NULL, key_hash TEXT NOT NULL, person_id INTEGER NOT NULL, created REAL NOT NULL,
     PRIMARY KEY (user_id, key_hash));
+CREATE TABLE IF NOT EXISTS summaries (user_id TEXT NOT NULL, skey TEXT NOT NULL, day TEXT NOT NULL, inputs_hash TEXT NOT NULL,
+    note_hash TEXT NOT NULL, state TEXT NOT NULL, updated REAL NOT NULL, PRIMARY KEY (user_id, skey));
 """
 _LOCK = threading.Lock()
 _READY: set = set()
@@ -110,6 +115,7 @@ def dismiss(user_id: str, cid: str) -> None:
 
 def prune(days: int = 400) -> None:
     _run("DELETE FROM candidates WHERE state='pending' AND updated < ?", (time.time() - days * 86400,))
+    _run("DELETE FROM summaries WHERE updated < ?", (time.time() - days * 86400,))
 
 
 def cursor(user_id: str, source: str) -> Optional[str]:
@@ -121,3 +127,15 @@ def cursor(user_id: str, source: str) -> Optional[str]:
 def set_cursor(user_id: str, source: str, day: str) -> None:
     _run("INSERT INTO cursors (user_id,source,day,updated) VALUES (?,?,?,?) ON CONFLICT(user_id,source) DO UPDATE SET day=excluded.day, updated=excluded.updated",
          (user_id, source, day, time.time()))
+
+
+def summary(user_id: str, skey: str) -> Optional[Dict[str, Any]]:
+    r = _run("SELECT day, inputs_hash, note_hash, state FROM summaries WHERE user_id=? AND skey=?", (user_id, skey), many=True)
+    return r[0] if r else None
+
+
+def set_summary(user_id: str, skey: str, day: str, inputs_hash: str, note_hash: str, state: str) -> None:
+    _run("INSERT INTO summaries (user_id,skey,day,inputs_hash,note_hash,state,updated) VALUES (?,?,?,?,?,?,?) "
+         "ON CONFLICT(user_id,skey) DO UPDATE SET day=excluded.day, inputs_hash=excluded.inputs_hash, note_hash=excluded.note_hash, "
+         "state=excluded.state, updated=excluded.updated", (user_id, skey, day, inputs_hash, note_hash, state, time.time()))
+
