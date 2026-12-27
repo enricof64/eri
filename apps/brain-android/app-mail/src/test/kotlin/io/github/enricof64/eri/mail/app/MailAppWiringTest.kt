@@ -76,7 +76,21 @@ class MailAppWiringTest {
         a.window.markSecure()
         assertTrue(a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0, "FLAG_SECURE")
         val src = File("src/main/kotlin/io/github/enricof64/eri/mail/app/MainActivity.kt").readText()
-        assertTrue(src.indexOf("window.markSecure()") in 1 until src.indexOf("setContent {"), "markSecure must come before setContent")
+        assertTrue(src.indexOf("window.setScreenshotsAllowed(") in 1 until src.indexOf("setContent {"), "the screenshot policy must be applied before setContent")
+    }
+
+    @Test fun screenshotsAreAllowedByDefaultAndTheChoiceIsLocalAndLive() {
+        val c = MailContainer(app, TestKeys::cipher)
+        assertTrue(c.screenshots.allowed.value, "default allowed (owner decision)")
+        val w = Robolectric.buildActivity(android.app.Activity::class.java).create().get().window
+        w.setScreenshotsAllowed(c.screenshots.allowed.value)
+        assertEquals(0, w.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        c.screenshots.setAllowed(false)
+        w.setScreenshotsAllowed(c.screenshots.allowed.value)
+        assertTrue(w.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0, "blocked again")
+        assertFalse(MailContainer(app, TestKeys::cipher).screenshots.allowed.value, "a re-created activity reads the stored choice")
+        assertTrue(app.getSharedPreferences("mail_lock", 0).all.keys.none { it.contains("screenshot") })
+        c.screenshots.setAllowed(true)
     }
 
     @Test fun theCacheLivesOutOfBackupsAndSigningOutDeletesFileAndKey() {

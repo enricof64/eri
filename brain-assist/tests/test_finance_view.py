@@ -77,7 +77,7 @@ def claims(tok):
 def test_off_by_default(client, finance, monkeypatch):
     monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
     assert client.get("/v1/finance/view/net-worth", headers=A).json()["error"]["code"] == "finance.view_disabled"
-    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "reason": "finance.view_disabled"}
+    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "enabled": False, "reason": "finance.view_disabled"}
     assert finance == []                                         # nothing was forwarded
 
 
@@ -89,6 +89,7 @@ def test_needs_a_signed_in_person(client, finance):
 def test_status_reports_the_capabilities(client, finance):
     d = client.get("/v1/finance/view/status", headers=A).json()
     assert d["available"] and d["provider"] == "wealthfolio" and d["capabilities"] == {"net_worth": True, "app_writes": False}
+    assert d["enabled"] is True, "the apps read `enabled`: without it every app shows «Finance is not active»"
 
 
 def test_status_says_whether_the_apps_may_write(client, finance, monkeypatch):
@@ -134,7 +135,7 @@ def test_only_the_contract_paths_are_forwarded(client, finance):
 def test_no_finance_service_registered(client, finance, monkeypatch):
     monkeypatch.setenv("FINANCE_VIEW_BASE", "http://other:8000")
     assert client.get("/v1/finance/view/net-worth", headers=A).json()["error"]["code"] == "finance.unavailable"
-    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "reason": "finance.unavailable"}
+    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "enabled": False, "reason": "finance.unavailable"}
 
 
 def test_household_is_a_contract_path_and_its_consent_is_the_one_write(client, finance):

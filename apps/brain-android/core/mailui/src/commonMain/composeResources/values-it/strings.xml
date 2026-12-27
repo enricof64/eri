@@ -121,6 +121,8 @@
     <string name="privacy_title">Privacy</string>
     <string name="privacy_lock_toggle">Blocca l'app</string>
     <string name="privacy_lock_hint">Chiede impronta, volto o blocco schermo quando apri l'app.</string>
+    <string name="privacy_screenshots_toggle">Consenti screenshot</string>
+    <string name="privacy_screenshots_hint">Screenshot e registrazioni dello schermo possono mostrare dati privati. La scelta vale solo per questa app su questo telefono.</string>
     <string name="privacy_idle_now">Sempre</string>
     <string name="privacy_idle_1m">Dopo 1 min</string>
     <string name="privacy_idle_5m">Dopo 5 min</string>

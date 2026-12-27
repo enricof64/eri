@@ -26,6 +26,7 @@ import io.github.enricof64.eri.brainshell.sections.ChipRow
 import io.github.enricof64.eri.brainshell.sections.SectionHeader
 import io.github.enricof64.eri.finance.BudgetController
 import io.github.enricof64.eri.finance.FinanceApi
+import io.github.enricof64.eri.finance.isOn
 import io.github.enricof64.eri.finance.FinanceDemoSource
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.FinanceReason
@@ -123,7 +124,7 @@ internal fun FinanceHome(module: FinanceModule, onAsk: (String) -> Unit, classic
         loaded is FinanceLoad.Unavailable -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             FinanceStateCard(loaded.reason, onRetry = { reload++ })
         }
-        loaded is FinanceLoad.Ready && !loaded.data.enabled -> Column(Modifier.fillMaxSize()) {
+        loaded is FinanceLoad.Ready && !loaded.data.isOn -> Column(Modifier.fillMaxSize()) {
             androidx.compose.material3.Text(
                 stringResource(Res.string.fin_legacy_note), style = BrainType.meta, color = BrainTheme.colors.t3,
                 modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.sm),
