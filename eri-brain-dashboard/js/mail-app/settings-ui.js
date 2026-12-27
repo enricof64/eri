@@ -8,18 +8,20 @@ import { blankRule, formToRule, ruleToForm } from '../mail/rules-model.js';
 import { errorKind } from './states.js';
 import { createImporter } from './import-ui.js';
 import { blankTemplates, createTemplates } from './templates-ui.js';
+import { blankSend, createSendSettings } from './send-settings-ui.js';
 import { blankMs, applyStatus, applyStart, applyPoll, applyFailure } from './microsoft-connect.js';
 
 const cssEsc = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
 
 export function createSettings(host, d) {
   const { source, h, win } = d;
-  const st = { section: 'accounts', templates: blankTemplates(), ms: blankMs(), jobs: {}, loading: false, error: '', att: { loading: false, boxes: {}, filing: { loading: false, supported: true, error: '', rules: [], tree: [] } },
+  const st = { section: 'accounts', templates: blankTemplates(), send: blankSend(), ms: blankMs(), jobs: {}, loading: false, error: '', att: { loading: false, boxes: {}, filing: { loading: false, supported: true, error: '', rules: [], tree: [] } },
     rules: { mailbox: '', rules: [], loading: false, error: '', supported: true, previews: {}, form: null, accounts: [], hidden: false } };
   let alive = true;
   const accounts = () => d.accounts();
   const imp = createImporter({ st, source, paint: () => paint(), h, win, accounts, reloadAccounts: () => d.reloadAccounts(), hidden: () => d.hidden() });
   const tpl = createTemplates({ st, source, paint: () => paint(), confirm: m => win.confirm(m), h });
+  const snd = createSendSettings({ st, source, paint: () => paint(), reloadAccounts: () => d.reloadAccounts() });
   let probed = false;
   const paint = () => {
     if (!alive) return;
@@ -95,6 +97,7 @@ export function createSettings(host, d) {
     else if (section === 'rules') await loadRules();
     else if (section === 'import') await imp.load();
     else if (section === 'attachments') await loadAttachments();
+    else if (section === 'signatures') { st.send = blankSend(); st.loading = true; paint(); try { await d.reloadAccounts(); } catch (e) { st.error = errorKind(e); } st.loading = false; paint(); }
     else if (section === 'templates') { st.templates.loading = true; paint(); await tpl.load(); st.templates.loading = false; paint(); }
     else paint();
   }
@@ -166,6 +169,7 @@ export function createSettings(host, d) {
   });
 
   host.addEventListener('submit', e => {
+    if (e.target.matches('[data-send-form]')) { e.preventDefault(); snd.submit(e.target); return; }
     if (e.target.matches('[data-tpl-form]')) { e.preventDefault(); tpl.submit(e.target); return; }
     if (!e.target.matches('[data-rule-form]')) return;
     e.preventDefault();

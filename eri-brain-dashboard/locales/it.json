@@ -12986,7 +12986,7 @@
           "accounts": "Account e sincronizzazione",
           "rules": "Regole e filtri",
           "labels": "Etichette",
-          "signatures": "Firme",
+          "signatures": "Firme e invio",
           "vacation": "Risposta automatica",
           "appearance": "Aspetto",
           "import": "Importa da file",
@@ -13750,6 +13750,32 @@
           "template_name": "Un modello ha bisogno di un nome fino a 80 caratteri.",
           "template_body": "Un modello ha bisogno di un testo fino a 8000 caratteri.",
           "template_subject": "L'oggetto è troppo lungo."
+        }
+      },
+      "send": {
+        "intro": "Per casella: la firma aggiunta ai messaggi che scrivi, gli altri indirizzi da cui puoi inviare e per quanto tempo puoi annullare un invio. Da questa pagina non parte nessuna mail.",
+        "state": {
+          "on": "ERI può preparare messaggi da questa casella perché tu li invii. Ognuno aspetta comunque un tuo clic.",
+          "blocked": "Hai permesso l'invio, ma il provider o il server non lo consentono ancora per questa casella.",
+          "off": "L'invio da questa casella è spento. Accendilo qui sotto se vuoi inviare da qui.",
+          "operator": "L'amministratore del server non ha ancora abilitato l'invio, quindi per ora questa casella resta in sola lettura."
+        },
+        "signature": "Firma",
+        "aliases": "Altri indirizzi da cui puoi inviare (uno per riga)",
+        "aliases_hint": "Fino a {max} indirizzi. Un messaggio parte solo dall'indirizzo di questa casella o da uno di questi.",
+        "undo": "Tempo per annullare dopo Invia (secondi, da 5 a 30)",
+        "allow": "Consenti l'invio da questa casella",
+        "allow_hint": "È un interruttore tuo. Deve consentirlo anche il server, e ogni messaggio aspetta comunque il tuo clic su Invia.",
+        "save": "Salva",
+        "saved": "Salvato.",
+        "none": "Nessuna tua casella può ancora inviare.",
+        "err": {
+          "generic": "Non è stato possibile salvare le impostazioni: riprova.",
+          "aliases_many": "Al massimo {max} altri indirizzi.",
+          "aliases_bad": "Uno degli altri indirizzi non è valido.",
+          "signature_long": "La firma è troppo lunga (al massimo 1500 caratteri).",
+          "undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
+          "file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."
         }
       }
     }

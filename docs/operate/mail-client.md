@@ -248,7 +248,7 @@ through SMTP as before. Nothing in this section is on by default.
 Per mailbox the person also sets: the undo window (`undo_s`, 5-30 s, default 10), a signature (plain text, put into the text of a new
 card above any quote, never added behind their back at send time) and their send-as addresses (`aliases`: only those can be the From;
 reading Gmail's own list needs a settings scope ERI does not ask for). A Gmail address that sends through the API is not offered a
-second time through its IMAP twin.
+second time through its IMAP twin. The new web client has a page for all four (Settings > Signatures and sending: signature, other addresses, undo window and the person's own send switch; it only calls `PATCH /v1/mail/mailboxes/{id}`, so the operator's switches above still decide whether anything can leave).
 
 Send later: `mode: "later"` with `at` (epoch seconds) or a preset (`later_today`, `tomorrow`, `weekend`, `next_week`) and the
 person's time zone. The queue is the card store itself (SQLite, `MAIL_CARD_STORE`), so it survives a restart; a scheduler pass runs every
