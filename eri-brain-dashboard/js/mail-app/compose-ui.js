@@ -36,8 +36,8 @@ export function composerHtml(h, st) {
   const closeHtml = `<button type="button" class="ma-icon-btn" data-cmp="close" aria-label="${escHtml(h.t('mail.app.close'))}">${icon('close')}</button>`;
   let bodyHtml;
   if (st.phase === 'pick') {
-    const btns = st.choices.map(a => `<button type="button" class="ma-btn" data-cmp="from" data-id="${escHtml(a.id)}">${escHtml(a.label)} <span class="ma-muted">${escHtml(st.hidden ? '••••••' : a.address)}</span></button>`).join(' ');
-    bodyHtml = `<p class="ma-muted">${escHtml(h.t('mail.app.write.pick'))}</p><p>${btns}</p>`;
+    const btnsHtml = st.choices.map(a => `<button type="button" class="ma-btn" data-cmp="from" data-id="${escHtml(a.id)}">${escHtml(a.label)} <span class="ma-muted">${escHtml(st.hidden ? '••••••' : a.address)}</span></button>`).join(' ');
+    bodyHtml = `<p class="ma-muted">${escHtml(h.t('mail.app.write.pick'))}</p><p>${btnsHtml}</p>`;
   } else if (st.phase === 'loading') bodyHtml = `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.write.loading'))}</p>`;
   else if (st.phase === 'error') bodyHtml = `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t(`mail.app.write.err.${errorKey({ code: st.error })}`))}</span></p>`;
   else bodyHtml = `<div class="mail-card-slot" data-mail-card="${escHtml(st.card.id)}" data-nonce="${escHtml(st.card.nonce)}"></div>`;
