@@ -205,3 +205,26 @@ def test_the_queue_is_published_to_the_service_only(client, world):
     r = client.get("/v1/internal/forgotten-docs", headers=CALLERS["service-all"])
     assert r.status_code == 200 and r.json() == {"docs": [{"user": "bob", "source": "pim", "doc_id": "pim:12"}]}
     assert client.get("/v1/internal/forgotten-docs", headers=BOB).status_code in (401, 403)
+
+
+def test_the_trash_purge_names_its_retention_and_a_restored_person_is_left_alone(world, monkeypatch):
+    log, state = world
+    monkeypatch.setenv("PIM_TRASH_PURGE", "on")
+    state["trash"] = [{"scope": "bob", "id": 12}]
+    PF.purge_deleted_contacts("live")
+    sent = [e[2] for e in log if e[1:2] == ("/v1/pim/admin/forget-person",)]
+    assert sent == [{"scope": "bob", "person_id": 12, "dry_run": False, "only_if_trashed_days": 30}]
+    # restored between the list and the delete: the refs say so, nothing is touched
+    log.clear()
+    state["refs"] = {"found": True, "kind": "external", "deleted": False, "legacy_ref": None}
+    r = PF.purge_deleted_contacts("live")
+    assert r["purged"] == 0 and not [e for e in log if e[0] in ("rag_delete", "assist")]
+    # restored after the refs check: eri-pim answers skipped and the person is not reported as purged
+    log.clear()
+    state["refs"] = {"found": True, "kind": "external", "deleted": True, "legacy_ref": None}
+    monkeypatch.setattr(PF, "_pim_call", lambda path, body: {"skipped": True, "removed": 0} if path.endswith("forget-person") else
+                        ({"found": True, "kind": "external", "deleted": True} if path.endswith("person-refs") else
+                         {"people": [{"scope": "bob", "id": 12}]}))
+    monkeypatch.setattr(PF, "_assist", lambda b: {"counts": {}})
+    r = PF.purge_deleted_contacts("live")
+    assert r["eligible"] == 1 and r["purged"] == 0

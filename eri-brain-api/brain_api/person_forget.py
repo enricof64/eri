@@ -149,7 +149,7 @@ def _assist(path_body: Dict[str, Any]) -> Dict[str, Any]:
 
 # ── the operation ────────────────────────────────────────────────────────────
 
-def forget(scope: str, person_id: int, live: bool, actor: str, via: str) -> Dict[str, Any]:
+def forget(scope: str, person_id: int, live: bool, actor: str, via: str, only_if_trashed_days: int = 0) -> Dict[str, Any]:
     """The report of a dry run or the forget itself. Raises an HTTP error only for what cannot be a report (eri-pim not in use,
     the person not found, the person is the account holder)."""
     if not (ID_RE.match(scope or "") and isinstance(person_id, int) and person_id >= 1):
@@ -164,6 +164,10 @@ def forget(scope: str, person_id: int, live: bool, actor: str, via: str) -> Dict
         raise _err(404, "forget.not_found", "no such person")
     if refs.get("kind") == "self":
         raise _err(409, "forget.is_self", "this person is you: it cannot be forgotten")
+    if only_if_trashed_days and not refs.get("deleted"):
+        # the trash purge: the person was restored since the list was made, nothing is touched
+        return {"target": {"scope": scope, "person_id": person_id, "in_trash": False}, "mode": "live" if live else "dry_run",
+                "layers": {}, "failed": {}, "skipped": {"person": "no longer in the trash"}, "not_removed": [], "status": "skipped"}
     target = f"{scope}:{person_id}"
     docs = _doc_ids(scope, person_id, refs.get("legacy_ref"))
     report: Dict[str, Any] = {"target": {"scope": scope, "person_id": person_id, "in_trash": bool(refs.get("deleted"))},
@@ -214,7 +218,13 @@ def forget(scope: str, person_id: int, live: bool, actor: str, via: str) -> Dict
             return int(_pim_call("/v1/pim/admin/forget-person", {"scope": scope, "person_id": person_id, "dry_run": True}).get("removed", 0) or 0)
 
         def _pim_erase() -> int:
-            return int(_pim_call("/v1/pim/admin/forget-person", {"scope": scope, "person_id": person_id, "dry_run": False}).get("removed", 0) or 0)
+            body = {"scope": scope, "person_id": person_id, "dry_run": False}
+            if only_if_trashed_days:
+                body["only_if_trashed_days"] = int(only_if_trashed_days)       # eri-pim re-checks the trash inside its transaction
+            d = _pim_call("/v1/pim/admin/forget-person", body)
+            if d.get("skipped"):
+                report["skipped"]["pim_contacts"] = "restored from the trash: not deleted"
+            return int(d.get("removed", 0) or 0)
         step("pim_contacts", _pim_count, _pim_erase)
     if live and not report["failed"] and had_backup["n"]:
         try:                                                 # the folder was emptied: write today's copy again (best effort)
@@ -223,6 +233,8 @@ def forget(scope: str, person_id: int, live: bool, actor: str, via: str) -> Dict
             report["not_removed"].append("The copies of the contacts were removed but today's copy could not be written again; "
                                          "the nightly job writes it")
     report["status"] = "dry_run" if not live else ("erased" if not report["failed"] else "partial")
+    if live and "pim_contacts" in report["skipped"] and not report["failed"]:
+        report["status"] = "skipped"
     if live:
         _audit_row(actor, via, target, "person.forget.done" if not report["failed"] else "person.forget.partial",
                    {"scope": scope, "layers": report["layers"], "failed": sorted(report["failed"])})
@@ -293,7 +305,7 @@ def purge_deleted_contacts(mode_: str, limit: int = 50) -> Dict[str, Any]:
     failed = 0
     for scope, pid in people:
         try:
-            r = forget(scope, pid, True, actor="system", via="retention")
+            r = forget(scope, pid, True, actor="system", via="retention", only_if_trashed_days=days)
             if r["status"] == "erased":
                 rep["purged"] += 1
             else:
