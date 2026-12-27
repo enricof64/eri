@@ -23,9 +23,10 @@ The **Allocation** is where you split that 750 across your flexible envelopes (d
 place that sets a month's targets.
 
 - **Already taken out by your recurring costs** (the lines with a lock) come from your own recurring items, reserves, goals and
-  debts. They are not envelopes: you cannot take money from them and you do not edit them here.
+  debts. They are not envelopes: you cannot take money from them and you do not edit them here. The apps list them read only
+  above the envelopes, the same as the web.
 - **Free margin, by envelope** is the rest. The title shows the free margin and how much you assigned. You may leave part of it
-  unassigned. (The Android and iOS apps call the same amount the *spendable month*.)
+  unassigned.
 - If your targets add up to more than the free margin, a banner says so and **nothing changes by itself**. Choose **Reduce in
   proportion** (it shows the result first and never goes below what you already spent) or **Edit by hand**.
 - **Use the suggested split** fills the fields with the median of your last three full months per envelope, scaled down to fit.
