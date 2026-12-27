@@ -58,7 +58,7 @@ private fun parse(o: JsonObject): ServerSide.On = ServerSide.On(
 /**
  * Settings → «Urgent calls»: the person's switch (off by default; the server keeps the same choice), what the server will enforce
  * (quiet hours, daily limit), and what Android needs for the call to open over the lock screen (full-screen access, notifications).
- * The app never changes Do Not Disturb: the page only explains how the person lets the assistant ring through it.
+ * The app never changes Do Not Disturb: the page says whether the call can ring through it today, and opens the system screens where the person decides.
  */
 @Composable
 fun UrgentCallSettingsSection(modifier: Modifier = Modifier) {
@@ -114,7 +114,41 @@ fun UrgentCallSettingsSection(modifier: Modifier = Modifier) {
                 }
             }) { Text(stringResource(R.string.urgent_call_fsi_button)) }
         }
-        Text(stringResource(R.string.urgent_call_dnd, name), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+        val dnd = remember(refresh) { UrgentCallDnd.verdict(context) }
+        val contact = remember(refresh) { UrgentCallDnd.contactState(context) }
+        val overrides = remember(refresh) { UrgentCallDnd.channelOverrides(context) }
+        val verdictText = when (dnd) {
+            DndVerdict.NOT_ACTIVE -> stringResource(R.string.urgent_call_dnd_off)
+            DndVerdict.RINGS -> stringResource(R.string.urgent_call_dnd_rings, name)
+            DndVerdict.NEEDS_CONTACT -> stringResource(R.string.urgent_call_dnd_needs_contact, name)
+            DndVerdict.NEEDS_STARRED_CONTACT -> stringResource(R.string.urgent_call_dnd_needs_starred, name)
+            DndVerdict.BLOCKED -> stringResource(R.string.urgent_call_dnd_blocked, name)
+        }
+        Text(stringResource(R.string.urgent_call_dnd_title), style = MaterialTheme.typography.titleSmall)
+        Text(verdictText, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
+        Text(stringResource(R.string.urgent_call_dnd_how, name), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+        val contactLine = when (contact) {
+            UrgentCallDnd.ContactState.STARRED -> R.string.urgent_call_contact_starred
+            UrgentCallDnd.ContactState.PRESENT -> R.string.urgent_call_contact_not_starred
+            UrgentCallDnd.ContactState.MISSING -> R.string.urgent_call_contact_missing
+            UrgentCallDnd.ContactState.UNKNOWN -> null
+        }
+        if (contactLine != null) Text(stringResource(contactLine, name), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+        val note = stringResource(R.string.urgent_call_contact_note, name)
+        OutlinedButton(onClick = {
+            runCatching { context.startActivity(UrgentCallDnd.addContactIntent(name, note)) }
+        }) { Text(stringResource(R.string.urgent_call_contact_button, name)) }
+        OutlinedButton(onClick = {
+            UrgentCallNotifier.createChannel(context)
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, UrgentCallNotifier.CHANNEL)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }) { Text(stringResource(if (overrides) R.string.urgent_call_channel_button_on else R.string.urgent_call_channel_button)) }
         OutlinedButton(onClick = {
             runCatching { context.startActivity(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text(stringResource(R.string.urgent_call_dnd_button)) }

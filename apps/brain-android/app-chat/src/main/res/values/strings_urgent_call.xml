@@ -14,7 +14,20 @@
     <string name="urgent_call_fsi_hint">Android has turned off full-screen calls for this app, so a call would only appear as a card at the top of the screen, not over the lock screen. You can allow it in the system settings.</string>
     <string name="urgent_call_fsi_button">Open the setting</string>
     <string name="urgent_call_notif_hint">Notifications are off for this app, so a call could not be shown. Turn them on in the system settings.</string>
-    <string name="urgent_call_dnd">Do Not Disturb filters these calls like any call. To let %1$s ring through, add a contact with that name to your phone, mark it as a favourite (star) and allow calls from starred contacts in Do Not Disturb. This app never changes Do Not Disturb.</string>
+    <string name="urgent_call_dnd_title">Do Not Disturb</string>
+    <string name="urgent_call_dnd_off">Do Not Disturb is off now, so a call from %1$s would ring normally.</string>
+    <string name="urgent_call_dnd_rings">Do Not Disturb is on, and a call from %1$s can ring through it.</string>
+    <string name="urgent_call_dnd_needs_contact">Do Not Disturb is on and lets calls through only from your contacts. A call from %1$s will be silenced until %1$s is a contact.</string>
+    <string name="urgent_call_dnd_needs_starred">Do Not Disturb is on and lets calls through only from starred contacts. A call from %1$s will be silenced until %1$s is a starred contact.</string>
+    <string name="urgent_call_dnd_blocked">Do Not Disturb is on and lets no calls through, so a call from %1$s will be silenced. Allow calls in Do Not Disturb, or let the call channel override it.</string>
+    <string name="urgent_call_dnd_how">Two ways to let %1$s ring at night. First: add %1$s as a contact (the button below opens a new contact, already filled in), star it, and allow calls from starred contacts in Do Not Disturb. Second: switch on Override Do Not Disturb for the call channel. This app never changes Do Not Disturb by itself.</string>
+    <string name="urgent_call_contact_starred">The contact %1$s is in your phone and starred.</string>
+    <string name="urgent_call_contact_not_starred">The contact %1$s is in your phone but not starred: open it and tap the star.</string>
+    <string name="urgent_call_contact_missing">There is no contact %1$s in your phone yet.</string>
+    <string name="urgent_call_contact_note">Your assistant. Star this contact so its urgent calls ring through Do Not Disturb. The address is a placeholder: nothing is ever sent to it.</string>
+    <string name="urgent_call_contact_button">Add %1$s as a contact</string>
+    <string name="urgent_call_channel_button">Override Do Not Disturb for calls</string>
+    <string name="urgent_call_channel_button_on">Override is on (open channel settings)</string>
     <string name="urgent_call_dnd_button">Open Do Not Disturb settings</string>
 
     <string name="urgent_call_channel">Urgent calls</string>
