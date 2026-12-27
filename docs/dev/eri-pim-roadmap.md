@@ -139,6 +139,38 @@ no body, subject, address or name. A second run writes nothing; a day that grew 
 never copied or pointed at. Logs carry counts only; canaries are in `test_people_ingest.py`. Nothing in the module can send (a test reads
 the source). The collectors (messaging bridge, mail) and the list of candidates to confirm are brain-assist's `people-ingest` job.
 
+### C2 ingest, the collecting job (brain-assist `people-ingest`, off until a person turns it on)
+
+`POST /v1/internal/jobs/people-ingest` (optional body `{users, dry_run}`) through `run-job.sh`; a daily cron line is enough, the run is
+idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ingest/prefs`; sources `messaging` and `mail`, a window of
+1-60 days, default 14):
+
+- **Turning it on (each step is a separate opt-in, all off in code):** (1) brain-api: `PEOPLE_INGEST=on`, `CRM_BACKEND=pim` and the service's
+  `pim.interactions` switch; (2) the person: `PUT /v1/people-ingest/prefs` with `{"enabled": true, "sources": {"messaging": true, "mail": true}}`
+  (both sources default to `false`, so each channel is switched on by itself); (3) a cron line for the job. `{"dry_run": true}` runs the
+  whole job and returns counts only: nothing is written, no candidate is stored, the cursor stays where it is.
+- **Incremental.** A cursor per person and source (`PEOPLE_INGEST_STORE`, table `cursors`) moves only after a source was read to the end
+  and handed over; the next run reads back to the cursor plus 2 days of overlap (never more than `window_days`). The server writes one
+  interaction per contact, source and day with a hash key, so re-reading is harmless. No model is involved anywhere.
+- **Work mailboxes are never read.** Only a mailbox of kind `personal` feeds the CRM (the mailbox `kind` of spec 941 is the work flag:
+  `personal` by default, `work`, `shared`). A `work` or `shared` one, a row with `work: true`, the agent's own mailbox and an imported
+  file archive are skipped. A mailbox added later is `personal` unless it is flagged: give its mailbox row `kind: work` (see
+  `docs/operate/mail-client.md`: the row is where the kind is read from today) before, or right after, connecting a work address, and the
+  next run leaves it out.
+- **One row per person, channel and day** (not per message): date, channel (`message` or `mail`), a counts-only line `×N (↓in ↑out)` and a hash pointer.
+  A message from an unknown sender never creates a person: it is matched against existing contacts only (exact e-mail, full international phone).
+- **messaging (WhatsApp, through the bridge rooms):** the 1:1 rooms of the bridge that the Matrix sync already maps to a contact exactly; groups, newsletters, excluded contacts
+  and rooms without a match are skipped (groups are left out: no safe rule for who a group message is with). Only the number of messages per day and direction is counted (at most 6 pages of 100 events per room).
+- **mail (personal mailboxes only):** the stored mail items the triage labelled `people`; counterparty = the sender of a received mail, the recipients of a sent one
+  (at most 3: more is a list, not a conversation). Headers only, at most 20000 messages per mailbox and run.
+- Items go to `POST /v1/people/ingest` in batches of 500. An address that comes back as `candidate` is kept in `PEOPLE_INGEST_STORE` as a
+  masked label (`d***@example.org`), a hash, the contact ids it could be, and counts and days: **no address, name or text**.
+- The person decides: `GET /v1/people-ingest/candidates`, `POST .../{id}/confirm` with `{person_id}` (a link, nothing more; the next run
+  writes the days), `POST .../{id}/dismiss` (never asked again). Personal space only: a service token, an agent token and a work space are refused.
+- Status in the job outcome: `ok`, `off`, `inert` (the backend is not `pim`, the ingest flag or `pim.interactions` is off), `error`.
+- **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
+  anything that sends.
+
 ## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
 
 Its own switch, next to the others: a row `pim.photos` in `brain_settings` with `{"enabled": true}` (no migration seeds it; read on every

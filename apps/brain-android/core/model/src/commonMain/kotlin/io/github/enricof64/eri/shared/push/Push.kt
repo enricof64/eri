@@ -37,6 +37,8 @@ data class PushMessage(
     val lock: String? = null,
     /** A check-in (SPEC §775): the quick answers a notification carries as buttons (`yes`, `snooze`, `no`). */
     val checkin: CheckinPush? = null,
+    /** The assistant calls the person (`type` = `urgent_call`, docs/operate/urgent-call.md): the call's id, reason and expiry. */
+    @SerialName("urgent_call") val urgentCall: UrgentCallPush? = null,
 ) {
     /** The server allows the full text on the lock screen (never for a work space). */
     val fullOnLock: Boolean get() = lock == "public"
@@ -74,6 +76,7 @@ data class PushMessage(
                             deepLink = m.deepLink?.takeIf { it.startsWith("brain://") },
                             notificationId = m.notificationId?.take(64)?.takeIf { it.isNotBlank() },
                             checkin = m.checkin?.clean(),
+                            urgentCall = m.urgentCall?.clean(),
                             approval = m.approval?.takeIf { io.github.enricof64.eri.shared.model.ApprovalLogic.validId(it.id) }
                                 ?.let { a -> a.copy(openLink = a.openLink?.takeIf { it.startsWith("brain://") && it.length <= 200 }) },
                         )

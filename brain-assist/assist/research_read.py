@@ -346,7 +346,7 @@ async def read_chain(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[s
     failure of one falls through to the next.
 
     Returns (text, why, reader): stops at first successful reader.
-    reader is "reddit_archive" | "direct" | "firecrawl" | "crawl4ai" | "reader" | "".
+    reader is "reddit_archive" | "direct" | "firecrawl" | "crawl4ai" | "paid" | "reader" | "".
     """
     whys = []
 
@@ -370,6 +370,14 @@ async def read_chain(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[s
         text, why = await (firecrawl if name == "firecrawl" else crawl4ai)(url, limit, terms)
         if text:
             return text, "", name
+        whys.append(why)
+
+    # Paid scraping API: only for a public URL and within today's share of the credits
+    from . import read_paid
+    if read_paid.configured():
+        text, why = await read_paid.read(url, limit, terms)
+        if text:
+            return text, "", "paid"
         whys.append(why)
 
     # Try fallback reader if configured

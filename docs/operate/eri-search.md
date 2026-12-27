@@ -167,13 +167,33 @@ Searching returns addresses; reading a page is a separate chain used by `read_ur
    `CRAWL4AI_URL` (a self-hosted Crawl4AI, `CRAWL4AI_API_TOKEN` if it asks for one, `CRAWL4AI_FILTER` `raw` by default or `fit`);
    `WEB_READER` chooses: `auto` (every configured one, Firecrawl first, so a failure of one falls through to the other),
    `firecrawl` or `crawl4ai` (only that one);
-3. the optional **last-resort reader** at `RESEARCH_READER_URL` (off by default; it sends the page address to that service, so name only one you run or trust).
+3. a **paid scraping API** (`FIRECRAWL_API_KEY`, off without it and without `SEARCH_FIRECRAWL_MONTHLY_CREDITS`), see below;
+4. the optional **last-resort reader** at `RESEARCH_READER_URL` (off by default; it sends the page address to that service, so name only one you run or trust).
 
 A reader that answers a short anti-bot notice instead of the page is treated as a failure and the chain goes on. A reader that
 fails with a retryable status is tried twice. The reason of every failed link is kept and shown when nothing could read the page,
 for example `crawl4ai_timeout`, `firecrawl_429`, `thin`. Crawl4AI has no search, so the search fallback stays with Firecrawl
 whatever `WEB_READER` says; `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays set. Contract: SPEC
 sections 929 and 948. Check: read a page that needs scripts and look at which reader the step timeline names.
+
+### The paid link and its daily budget
+
+The paid link is the only one that sends a page address to an outside company, so it is guarded twice and metered.
+
+- **Budget.** `SEARCH_FIRECRAWL_MONTHLY_CREDITS` (the credits of your plan) and `SEARCH_FIRECRAWL_RENEWAL_DAY` (day of the month
+  they renew, default 25; a day past the end of a short month means its last day). Each day may spend
+  `credits left at the start of the day / days until renewal`, rounded up, so a quiet day leaves more to the following ones and
+  a heavy day cannot eat the month. `SEARCH_FIRECRAWL_CREDITS_PER_READ` (default 1) is what one read counts; a call is counted
+  when it is sent, whatever the answer. Counters live in `/data/read_paid_budget.json` (`READ_PAID_STORE`); when that file
+  cannot be written the link stays off (it cannot keep the cap). Check the figures on your provider's dashboard.
+- **Private addresses never leave.** Before any call the address must be `http(s)`, on port 80 or 443, without credentials, a
+  dotted public name (no `localhost`, single-label names, `.local`, `.internal`, `.lan`, `.home.arpa`, `.ts.net` and similar,
+  no numeric IP spellings such as `127.1`) or a public IP, and **every** address its name resolves to must be public (loopback,
+  RFC 1918, link-local, CGNAT/Tailscale, IPv6 local ranges refused), so a name pointing inside is refused. If the provider reports
+  that it was redirected to a private address, the answer is dropped.
+- **Fail closed.** No key, no credits, budget used, private address or an unwritable counter: no outside call, and the reason
+  (`paid_off`, `paid_budget`, `paid_private_url`, `paid_thin`...) is listed when nothing could read the page.
+- `SEARCH_FIRECRAWL_API_URL` (default the provider's public API) changes the endpoint; the key is sent as a bearer header only.
 
 ## Where the settings are today
 

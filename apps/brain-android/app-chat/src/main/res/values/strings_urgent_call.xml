@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The assistant calls the person for something urgent (docs/operate/urgent-call.md): Settings page, call screens, notifications -->
+<resources>
+    <string name="urgent_call_title">Urgent calls from %1$s</string>
+    <string name="urgent_call_summary_on">On</string>
+    <string name="urgent_call_summary_off">Off</string>
+    <string name="urgent_call_intro">When something truly urgent comes up that you asked for, %1$s can ring your phone like an incoming call: on the lock screen, on a headset and in the car. It is rare on purpose, and it is off until you turn it on.</string>
+    <string name="urgent_call_switch">Let %1$s call me for urgent things</string>
+    <string name="urgent_call_switch_why">%1$s rings only for what you set up or ask for yourself, never because of an email, a web page or a message from someone else. The ringing screen shows only a short reason; details come after you answer.</string>
+    <string name="urgent_call_policy">Quiet hours %1$s to %2$s: no calls, unless you allowed one automation. At most %3$d calls a day, %4$d minutes apart. A call you miss is tried once more after 10 minutes, then you get a message in the chat.</string>
+    <string name="urgent_call_server_checking">Checking the server…</string>
+    <string name="urgent_call_server_off">The administrator of this server has not turned this feature on, so nothing will ring yet.</string>
+    <string name="urgent_call_server_unknown">The server could not be reached to check this feature.</string>
+    <string name="urgent_call_fsi_hint">Android has turned off full-screen calls for this app, so a call would only appear as a card at the top of the screen, not over the lock screen. You can allow it in the system settings.</string>
+    <string name="urgent_call_fsi_button">Open the setting</string>
+    <string name="urgent_call_notif_hint">Notifications are off for this app, so a call could not be shown. Turn them on in the system settings.</string>
+    <string name="urgent_call_dnd">Do Not Disturb filters these calls like any call. To let %1$s ring through, add a contact with that name to your phone, mark it as a favourite (star) and allow calls from starred contacts in Do Not Disturb. This app never changes Do Not Disturb.</string>
+    <string name="urgent_call_dnd_button">Open Do Not Disturb settings</string>
+
+    <string name="urgent_call_channel">Urgent calls</string>
+    <string name="urgent_call_channel_desc">The assistant calling you for something urgent</string>
+    <string name="urgent_call_text">Urgent: %1$s</string>
+    <string name="urgent_call_answer">Answer</string>
+    <string name="urgent_call_decline">Decline</string>
+    <string name="urgent_call_ongoing">Call in progress</string>
+    <string name="urgent_call_hangup">Hang up</string>
+    <string name="urgent_call_missed_title">Missed call from %1$s</string>
+    <string name="urgent_call_callback">Call back</string>
+    <string name="urgent_call_answer_seed">I picked up your urgent call: %1$s. What is it about?</string>
+    <string name="urgent_call_callback_seed">I am calling you back about: %1$s</string>
+</resources>
