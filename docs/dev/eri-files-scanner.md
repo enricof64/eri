@@ -39,6 +39,27 @@ existing `camerax` version; it now also goes into `:core:filesui` (so the ERI Fi
 **APK size:** about 0 for the main app (CameraX is already there); the ERI Files app gains the CameraX libraries, roughly 1 to 2 MB before
 R8 (estimate, not measured on a release build), plus about 40 KB of our code.
 
+## Against what scanners usually offer
+
+Checked against the feature set that document scanners commonly have (no product is named; the list is what people expect):
+
+| Feature | State |
+|---|---|
+| Live preview with the outline of the sheet | done |
+| Auto-capture when the sheet is steady | done (optional, off by default) |
+| Manual shutter, several pages in a row | done |
+| Automatic edge detection and perspective correction | done (limits below) |
+| Manual corner adjustment | done |
+| Rotate, reorder, delete, retake, add a page | done |
+| Filters: original, enhanced document, grey, black and white | done |
+| One multi-page PDF, editable name, size presets | done |
+| Import existing photos | done (gallery, several at once) |
+| Export as separate images | not done (PDF only) |
+| Flash / torch, tap to focus | not done |
+| Text layer (OCR) in the PDF | not done here; the server pipeline reads the uploaded file |
+| Curl, glare and shadow removal | not done (only light levelling) |
+| Magnifier while dragging a corner | not done |
+
 ## How it works
 
 All of it is plain Kotlin in `commonMain` (it also compiles for iOS; the screens are Android only for now).
@@ -49,11 +70,15 @@ All of it is plain Kotlin in `commonMain` (it also compiles for iOS; the screens
 - `PerspectiveWarp`: homography of the four corners to a rectangle, bilinear sampling, long side capped at 2480 px.
 - `ScanFilters`: paper level estimated by block maxima (ink is thinner than a block), divided out; Otsu threshold for black and white.
 - `ScanPdf`: a dependency-free PDF writer, one JPEG per page (`DCTDecode`) on an A4-width page of the picture's aspect. Quality and
-  size are the three presets above.
+  size are the three presets above. **Deviation from "reuse the existing writer":** the old one draws bitmaps through Android's `PdfDocument`,
+  which has no JPEG quality setting and stores pages losslessly (large files); a real two-page file written by this code opens in two
+  independent parsers (checked with PyMuPDF and pypdf on the file the test leaves in `build/reports/sample-scan.pdf`).
 - `ScanSession`: the page list and its edits (move, delete, replace), serialised to the cache folder.
 - Memory: detection runs on a 320 px copy, live frames on the camera's 640x480 Y plane, the editor on copies of at most about 1100 px,
   and export decodes one page at a time (long side kept between 2480 and 4960 px by the decoder's power-of-two sampling), then
-  straightens it to at most 2480 px. All of it runs off the main thread.
+  straightens it to at most 2480 px. All of it runs off the main thread. **Known limit:** on a 50 MP photo the export briefly holds the
+  decoded bitmap and its pixel array (about 100 MB); the app is not asked for a large heap.
+- Saving the state file never deletes photos (a photo can be on disk before it is a page); leftovers are swept only when the scanner is opened.
 
 ## Quality check (generated scenes only)
 

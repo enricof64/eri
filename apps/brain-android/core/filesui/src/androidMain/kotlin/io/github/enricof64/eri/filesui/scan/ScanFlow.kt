@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.github.enricof64.eri.filesui.AndroidIncomingFiles
 import io.github.enricof64.eri.filesui.PickedFile
 import io.github.enricof64.eri.filesui.resources.Res
@@ -67,6 +70,7 @@ import io.github.enricof64.eri.filesui.resources.docscan_save
 import io.github.enricof64.eri.filesui.resources.docscan_saving
 import io.github.enricof64.eri.filesui.resources.scan_file_prefix
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -103,12 +107,13 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
     val lock = remember { Mutex() }
     val prefix = stringResource(Res.string.scan_file_prefix)
 
-    fun update(s: ScanSession) { session = s; scope.launch(Dispatchers.IO) { store.save(s) } }
+    val version = remember { longArrayOf(0L) }
+    fun update(s: ScanSession) { session = s; val v = ++version[0]; scope.launch(Dispatchers.IO) { store.save(s, v) } }
     fun finish() { stage = Stage.CLOSED; naming = false; retake = -1; session = ScanSession(); selected = 0; scope.launch(Dispatchers.IO) { store.clear() } }
 
     /** A photo file arrived (camera or gallery): find the sheet, then append the page or replace the retaken one. */
-    fun arrived(file: File) {
-        scope.launch {
+    fun arrived(file: File): Job {
+        return scope.launch {
             lock.withLock {
                 val q = withContext(Dispatchers.IO) { ScanBitmaps.detectCorners(file.absolutePath) }
                 val page = ScanPage(file.name, q)
@@ -122,13 +127,20 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
         }
     }
 
+    // coming back from the system settings with the camera now allowed
+    val owner = remember(context) { context.findOwner() }
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) granted = hasCamera(context) }
+        owner?.lifecycle?.addObserver(obs)
+        onDispose { owner?.lifecycle?.removeObserver(obs) }
+    }
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
             for (u in uris) {
                 val f = withContext(Dispatchers.IO) { copyIn(context, u, store.newPageFile()) } ?: continue
-                arrived(f)
+                arrived(f).join()   // one at a time: the next copy starts after this page is in the session
             }
             if (stage == Stage.CAMERA && retake >= 0) stage = Stage.EDITOR
         }
@@ -210,7 +222,7 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
         }
     }
     return {
-        session = store.load()
+        session = store.load(sweep = true)
         selected = 0; retake = -1
         stage = if (session.pages.isEmpty()) Stage.CAMERA else Stage.EDITOR
     }
