@@ -407,6 +407,14 @@ async def contacts(user_id: str, query: str = "", limit: int = 20) -> dict:
                       params={"user_id": user_id, "query": query, "limit": limit})
 
 
+async def pim_commitment_propose(user_id: str, person_id: int, text: str, direction: str, due: str = "") -> dict:
+    """A commitment for a contact. The service token writes it as `proposed` (source `agent`): only a person moves it to `open` in the CRM."""
+    body: Dict[str, Any] = {"text": text, "direction": direction}
+    if due:
+        body["due"] = due
+    return await _req("POST", _m(f"/v1/pim/people/{int(person_id)}/commitments"), params={"user_id": user_id}, json=body, timeout=15)
+
+
 async def crm_create_contact(user_id: str, fields: Dict[str, Any]) -> dict:
     """A new Monica contact (`first_name`, `last_name`, `phone`, `email`, `birthdate`) for `user_id`."""
     return await _req("POST", _m("/v1/crm/contacts"), json={**fields, "user_id": user_id}, timeout=30)

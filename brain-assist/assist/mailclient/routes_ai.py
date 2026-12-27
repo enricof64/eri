@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth import Principal, require_principal
@@ -42,6 +42,7 @@ class PrefsIn(BaseModel):
     style_learning: Optional[bool] = None
     triage_live: Optional[bool] = None
     reply_cloud: Optional[bool] = None
+    semantic_index: Optional[bool] = None
 
 
 @router.put("/mailboxes/{mailbox}/ai")
@@ -61,6 +62,12 @@ async def ai_prefs(mailbox: str, req: PrefsIn, p: Principal = Depends(require_pr
             flags.require("triage_live")                       # the operator's switch first: a server that has not switched it on says so
         elif before and not ch["triage_live"]:
             await _guard(_smart_off(uid, box))                 # switching off takes the labels away: the rollback is part of the switch
+    if ch.get("semantic_index") is False:
+        from .ai import semindex
+        semindex.forget(uid, box)                              # switching the index off forgets its vectors
+    if ch.get("semantic_index"):
+        from .ai import flags
+        flags.require("semantic")
     vault.set_prefs(uid, box.id, ch)
     return _state(uid, box)
 
@@ -180,6 +187,86 @@ async def post_smart_replies(mailbox: str, tid: str, p: Principal = Depends(requ
     _rate(uid, "ai-gen", 60)
     box = await _box(uid, mailbox)
     return await _guard(DR.smart(uid, box, _check_ref(tid)))
+
+
+# ── extraction proposals (behind MAIL_AI_EXTRACT) ─────────────────────────────────────────────────────────────────────────────────
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract")
+async def post_extract(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    """Dates, tasks and commitments found in the thread, as proposals. Nothing is created until the person accepts one."""
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai-gen", 30)
+    return await _guard(EX.run(uid, await _box(uid, mailbox), _check_ref(tid)))
+
+
+@router.get("/mailboxes/{mailbox}/threads/{tid}/ai/extract")
+async def get_extract(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai", 60)
+    return EX.peek(uid, await _box(uid, mailbox), _check_ref(tid))
+
+
+class ExtractDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(..., max_length=8)
+    title: Optional[str] = Field(None, max_length=160)
+    text: Optional[str] = Field(None, max_length=300)
+    start: Optional[str] = Field(None, max_length=16)
+    end: Optional[str] = Field(None, max_length=16)
+    due: Optional[str] = Field(None, max_length=10)
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract/{pid}")
+async def post_extract_decision(mailbox: str, tid: str, pid: str, req: ExtractDecisionIn, p: Principal = Depends(require_principal)):
+    """The person accepts (optionally with a corrected title or date) or dismisses one proposal. Accepting is what creates the event, task or commitment."""
+    from .ai import extract as EX, flags
+    flags.require("extract")
+    uid = _person(p)
+    _rate(uid, "ai", 30)
+    edits = {k: v for k, v in req.model_dump().items() if k != "action" and v}
+    return await _guard(EX.decide(uid, await _box(uid, mailbox), _check_ref(tid), pid[:8], req.action, edits))
+
+
+# ── the opt-in semantic index (behind MAIL_AI_SEMANTIC and the mailbox's own `semantic_index`) ─────────────────────────────────
+
+@router.get("/mailboxes/{mailbox}/ai/semantic")
+async def get_semantic(mailbox: str, q: str = Query("", max_length=300), limit: int = Query(20, ge=1, le=50), p: Principal = Depends(require_principal)):
+    """Without `q`: the state of the index. With `q`: message ids and scores (never text) of the mail closest in meaning."""
+    from .ai import flags, semindex
+    flags.require("semantic")
+    uid = _person(p)
+    _rate(uid, "ai", 60)
+    box = await _box(uid, mailbox)
+    if not q:
+        return semindex.status(uid, box)
+    return await _guard(semindex.search(uid, box, q, limit))
+
+
+@router.post("/mailboxes/{mailbox}/ai/semantic/backfill")
+async def post_semantic_backfill(mailbox: str, p: Principal = Depends(require_principal)):
+    """Index the newest mail that has no vector yet (up to 50 per call)."""
+    import asyncio
+    from . import service as V
+    from .ai import flags, semindex
+    flags.require("semantic")
+    uid = _person(p)
+    _rate(uid, "ai-gen", 6)
+    box = await _box(uid, mailbox)
+    st = await asyncio.to_thread(V._open_store, box)
+    return await _guard(semindex.backfill(uid, box, st))
+
+
+@router.delete("/mailboxes/{mailbox}/ai/semantic")
+async def delete_semantic(mailbox: str, p: Principal = Depends(require_principal)):
+    from .ai import flags, semindex
+    flags.require("semantic")
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    return {"forgotten": semindex.forget(uid, await _box(uid, mailbox))}
 
 
 class RewriteIn(BaseModel):
