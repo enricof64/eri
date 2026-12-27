@@ -365,6 +365,68 @@ def test_process_call_end_to_end_and_undo(client, fake):
     assert client.get(f"/v1/calls/{cid}", headers=h).status_code == 404
 
 
+def _entry_routes(fake, status=200):
+    w = {"entry": [], "remove": []}
+    fake.routes["POST mem0/v1/people/call-entry"] = lambda r: (w["entry"].append(json.loads(r.content)),
+                                                               httpx.Response(status, json={"status": "written"}))[1]
+    fake.routes["POST mem0/v1/people/call-entry/remove"] = lambda r: (w["remove"].append(json.loads(r.content)),
+                                                                      httpx.Response(200, json={"status": "removed"}))[1]
+    return w
+
+
+def test_a_call_is_one_entry_of_the_contacts_timeline_only_when_switched_on(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    e = _entry_routes(fake)
+    fake.stt_text = "Allora le mando il preventivo entro lunedi."
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h).json()["id"]
+    assert _run() == cid
+    assert e["entry"] == []                                               # off by default: the call is saved as before
+    # a second call with the switch on
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    name2 = "20260913_101010.000+0200_in_+33639980001.ogg"
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid2 = _upload(client, h, name=name2).json()["id"]
+    assert _run() == cid2
+    assert len(e["entry"]) == 1
+    body = e["entry"][0]
+    assert body["person_id"] == 123 and body["call_id"] == cid2 and body["day"] == "2026-09-13" and body["user_id"] == "erin"
+    assert body["summary"] == SUMMARY["summary"] and "mandare il preventivo (2026-09-15)" in body["details"]
+    assert "1.200" not in json.dumps(body) and "Allora" not in json.dumps(body)       # no amounts, no transcript
+    # undo takes it off the timeline again
+    u = client.post(f"/v1/calls/{cid2}/undo", headers=h)
+    assert u.status_code == 200 and u.json()["undo"]["timeline"] == "removed"
+    assert e["remove"] == [{"user_id": "erin", "person_id": 123, "call_id": cid2}]
+
+
+def test_a_refused_timeline_entry_never_fails_the_call(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    _entry_routes(fake, status=503)
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    fake.stt_text = "Allora le mando il preventivo."
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h).json()["id"]
+    assert _run() == cid
+    assert client.get(f"/v1/calls/{cid}", headers=h).json()["status"] == "done"
+
+
+def test_a_call_with_an_unknown_number_writes_no_timeline_entry(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    e = _entry_routes(fake)
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    fake.stt_text = "Pronto?"
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h, name="20260914_090000.000+0200_in_+33600000000.ogg").json()["id"]
+    assert _run() == cid
+    assert e["entry"] == []
+
+
 def test_recording_kept_then_expires_at_seven_days_only_facts_stay(client, fake, monkeypatch):
     """Whole path with the audio kept for the retention window: upload -> transcript -> facts in the CRM
     timeline -> day 8 purge deletes the audio file AND the raw transcript, the summary and the activity stay."""

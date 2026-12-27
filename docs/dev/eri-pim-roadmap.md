@@ -195,7 +195,8 @@ idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ing
   is down leaves the counts and the entry is tried again next run; `{"dry_run": true}` returns how many entries are due and calls no model.
   Limits: the model can still get a neutral label wrong, so the owner can edit or clear any entry; two addresses of one card on one day
   share one row and the fuller summary wins; a mail thread that runs over several days is one entry per day.
-- **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
+- **Calls in the same timeline (`PEOPLE_INGEST_CALLS`, off).** A recorded call or an after-call note becomes ONE `call_note` entry (kind `call`) through `POST /v1/people/call-entry`, idempotent by a hash of the call id; the call's short summary is its text, commitments, dates and follow-ups its description (cleaned, 300 characters, no amounts, never the transcript); the undo of the call removes it (`/v1/people/call-entry/remove`). See `docs/dev/call-recording-pipeline.md`.
+- **Not part of it:** call logs (the call pipeline adds its entries, see above), commitments (proposals stay in C3),
   anything that sends.
 
 ## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
