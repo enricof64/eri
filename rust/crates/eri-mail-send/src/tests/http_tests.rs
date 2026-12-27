@@ -267,3 +267,65 @@ async fn bad_input_is_a_stable_code() {
         "mail.mailbox"
     );
 }
+
+#[tokio::test]
+async fn golden_idem_a_pending_claim_is_in_progress_and_old_records_are_pruned() {
+    let (a, e, clock, _s) = boot("http-idem-claim", true).await;
+    let h = [
+        ("x-eri-person", "alice"),
+        ("x-eri-actor-kind", "person"),
+        ("idempotency-key", "k-p"),
+    ];
+    let path = "/v1/mail/outbox/mailboxes/box1/cards";
+    let hb = {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(body().as_bytes())
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<String>()
+    };
+    let now = T0;
+    // another request holds the key (pending claim, empty answer)
+    e.out
+        .with(|db| {
+            db.execute(
+                "INSERT INTO http_idem(person, scope, key, body_hash, answer, ts) VALUES ('alice','create:box1','k-p',?1,'',?2)",
+                rusqlite::params![hb, now],
+            )
+        })
+        .unwrap();
+    let (st, v) = call(a, "POST", path, &h, &body()).await;
+    assert_eq!(
+        (st, v["error"]["code"].as_str()),
+        (409, Some("mail.in_progress"))
+    );
+    // a claim nobody finished is taken over after the pending window
+    clock.advance(121);
+    let (st, v) = call(a, "POST", path, &h, &body()).await;
+    assert_eq!(st, 200);
+    // a failed call frees the key: it is not an answer to replay
+    let bad = body(); // a valid body, but for a mailbox that does not exist: the call itself fails after the claim
+    let h2 = [
+        ("x-eri-person", "alice"),
+        ("x-eri-actor-kind", "person"),
+        ("idempotency-key", "k-bad"),
+    ];
+    let (st, _) = call(a, "POST", "/v1/mail/outbox/mailboxes/nope/cards", &h2, &bad).await;
+    assert_ne!(st, 200);
+    let n: i64 = e
+        .out
+        .with(|db| {
+            db.query_row(
+                "SELECT COUNT(*) FROM http_idem WHERE key='k-bad'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(n, 0);
+    // a day later the finished record is pruned by the next claim
+    clock.advance(86_400 + 1);
+    let (st, w) = call(a, "POST", path, &h, &body()).await;
+    assert_eq!(st, 200);
+    assert_ne!(v["id"], w["id"]);
+}

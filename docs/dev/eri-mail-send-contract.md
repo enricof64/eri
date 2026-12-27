@@ -91,10 +91,10 @@ pending(kind=no_reply) --reply arrives in thread before due--> cancelled ; --due
 ## 4. Limits and safety
 
 - Recipients: To+Cc at most 20; subject 200; body 8000 chars (card), attachments per the attachment limits and ClamAV gate (a file is never sent unscanned).
-- Rate: per person 5 sends/min and 100/day (configurable); per provider quota counter (Gmail daily); per-recipient limit (default 10 messages/day to one address); drafts 20/min.
+- Rate (all buckets of one send, the conditional state change and the recording are ONE transaction: the state change first, then every bucket counted, then recorded together; a refusal or a lost race rolls everything back and consumes no token): per person 5 sends/min and 100/day (configurable); per provider quota counter (Gmail daily); per-recipient limit (default 10 messages/day to one address); drafts 20/min.
 - «Recipient not seen before» and «external domain» are warnings on the card, never blockers.
 - Audit lines: opaque card ref, mailbox ref, attempt, state, outcome code, size class. Never addresses, subjects, bodies or token material. Privacy canary: planted address/subject strings must be absent from logs, audit rows and error texts.
-- All mutating endpoints take `Idempotency-Key` persisted in the durable store (not memory); same key + same body = first answer, other body = 422 `mail.idempotency_mismatch`.
+- All mutating endpoints take `Idempotency-Key` persisted in the durable store (not memory); same key + same body = first answer, other body = 422 `mail.idempotency_mismatch`. The key is CLAIMED atomically (one transaction: rows older than 24 h are pruned, then the key is read and, when absent, written as pending): a concurrent request with the same key is `409 mail.in_progress`, a pending claim older than 120 s is taken over, a failed call releases the key.
 
 ## 5. HTTP endpoints (person session only; same auth as ERI Mail)
 
@@ -111,7 +111,7 @@ All routes live under `/v1/mail/outbox` (the Python card routes `/v1/mail/cards/
 | not built yet | `POST /mailboxes/{m}/compose` (reply/forward prefill from the store), `PUT/DELETE /mailboxes/{m}/drafts/{id}`, `POST /mailboxes/{m}/snooze`; the person's settings (`send_enabled`, `signature`, `aliases`, `undo_s`) come from the connector registry |
 
 Errors: `{error:{code,message}}`; stable codes: `mail.write_disabled`, `mail.write_off`, `mail.scope_needed`, `mail.needs_reauth`, `mail.rate`,
-`mail.recipients`, `mail.from_alias`, `mail.attach_gate`, `mail.state`, `mail.nonce`, `mail.person_only`, `mail.idempotency_mismatch`.
+`mail.recipients`, `mail.from_alias`, `mail.attach_gate`, `mail.state`, `mail.nonce`, `mail.person_only`, `mail.idempotency_mismatch`, `mail.in_progress`.
 
 ## 6. Golden fixtures to port (invented data)
 

@@ -10,6 +10,20 @@
 pub mod actorauth;
 pub mod send_wiring;
 
+/// Read a key file as the Python store does (`crypto.load_master`): refused when the mode gives ANY access to "other"
+/// (`mode & 0o007`), so a world-readable key stops the service until it is `0600`. The error names no path and no content.
+pub fn read_key_file(path: &std::path::Path) -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(path)
+        .map_err(|_| "the key file cannot be read".to_string())?
+        .permissions()
+        .mode();
+    if mode & 0o007 != 0 {
+        return Err("the key file is accessible to everybody: make it mode 0600".to_string());
+    }
+    std::fs::read_to_string(path).map_err(|_| "the key file cannot be read".to_string())
+}
+
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
@@ -295,4 +309,30 @@ async fn verify(
         }
     }
     next.run(req).await
+}
+
+#[cfg(test)]
+mod key_file_tests {
+    use super::read_key_file;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_key_file_open_to_others_is_refused_like_the_python_store() {
+        let d = std::env::temp_dir().join(format!("eri-mail-keymode-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("key");
+        std::fs::write(&f, "invented-key\n").unwrap();
+        for (mode, ok) in [
+            (0o600, true),
+            (0o640, true),
+            (0o604, false),
+            (0o602, false),
+            (0o601, false),
+            (0o644, false),
+        ] {
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(mode)).unwrap();
+            assert_eq!(read_key_file(&f).is_ok(), ok, "mode {mode:o}");
+        }
+        assert!(read_key_file(&d.join("missing")).is_err());
+    }
 }

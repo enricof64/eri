@@ -82,8 +82,7 @@ fn run() -> Result<(), String> {
     let key_file = eri_config::require(&env, "ERI_MAIL_KEY_FILE").map_err(|e| e.to_string())?;
     let boxes_file =
         eri_config::require(&env, "ERI_MAIL_MAILBOXES_FILE").map_err(|e| e.to_string())?;
-    let key_text = std::fs::read_to_string(&key_file)
-        .map_err(|_| "the key file cannot be read".to_string())?;
+    let key_text = eri_mail_server::read_key_file(std::path::Path::new(&key_file))?;
     let master = MasterKey::from_key_text(&key_text)
         .map_err(|_| "the key file is not a valid store key".to_string())?;
     let boxes = std::fs::read_to_string(&boxes_file)

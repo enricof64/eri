@@ -107,6 +107,11 @@ fn rig(mode: &str) -> Rig {
     std::fs::create_dir_all(&outbox).unwrap();
     let (port, got) = fake_smtp();
     std::fs::write(dir.join("send.key"), "ab".repeat(32)).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt; // the key file must not be open to others (as the Python store checks)
+        std::fs::set_permissions(dir.join("send.key"), std::fs::Permissions::from_mode(0o600))
+            .unwrap();
+    }
     let boxes = json!({"ada": {"box1": {
         "address": "ada@example.test", "aliases": ["ada.work@example.test"], "send_enabled": true, "undo_s": 5,
         "smtp": {"host": "127.0.0.1", "port": port, "tls": "plain", "insecure_plain": true}

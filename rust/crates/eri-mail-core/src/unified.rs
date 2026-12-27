@@ -24,6 +24,10 @@ pub struct Chip {
     pub label: String,
     pub address: String,
     pub provider: String,
+    /// `mailboxes.json` `mode`: `index` (default) and `full` read the store; anything else (`live`) is listed as not included,
+    /// reason `live`, as the oracle does (`unified.mailboxes_of`). An archive from a file would be `full` in Python; the chip table
+    /// does not carry that kind yet.
+    pub mode: String,
 }
 
 impl Chip {
@@ -86,6 +90,7 @@ impl Service {
                     label: c["label"].as_str().unwrap_or("").into(),
                     address: c["address"].as_str().unwrap_or("").into(),
                     provider: c["provider"].as_str().unwrap_or("").into(),
+                    mode: c["mode"].as_str().unwrap_or("index").into(),
                 })
                 .collect();
             persons.insert(p.clone(), chips);
@@ -107,12 +112,14 @@ impl Service {
             .filter(|c| only.is_empty() || only.contains(&c.id))
             .map(|c| Mbx {
                 chip: c.clone(),
-                store: ReadStore::open(&self.base, &self.master, person, &c.id).map_err(
-                    |e| match e {
+                store: if matches!(c.mode.as_str(), "index" | "full") {
+                    ReadStore::open(&self.base, &self.master, person, &c.id).map_err(|e| match e {
                         OpenError::NoStore => "no_store",
                         OpenError::Unavailable | OpenError::TooOld => "store_unavailable",
-                    },
-                ),
+                    })
+                } else {
+                    Err("live")
+                },
             })
             .collect()
     }
@@ -717,13 +724,25 @@ impl Service {
         if !address.contains('@') {
             return Err(MailError::new(400, "mail.bad_address"));
         }
-        let mut n = 0;
+        // All or none: every store opens its write transaction first (in the order of the person's chips), the pin is applied
+        // to each, and only then does the first COMMIT happen. Any failure before that rolls every store back. SQLite has no
+        // commit across files: a crash or I/O error BETWEEN two COMMITs can still leave a pin on one mailbox only (the write is
+        // idempotent, so repeating the request completes it).
+        let mut txs = Vec::new();
         for m in self.mailboxes_of(person, &[]) {
             if let Ok(st) = &m.store {
-                st.pin_sender(address, category)
+                let mut t = st
+                    .pin_begin()
                     .map_err(|_| MailError::new(500, "mail.store_unavailable"))?;
-                n += 1;
+                t.apply(address, category)
+                    .map_err(|_| MailError::new(500, "mail.store_unavailable"))?;
+                txs.push(t);
             }
+        }
+        let n = txs.len();
+        for t in txs {
+            t.commit()
+                .map_err(|_| MailError::new(500, "mail.store_unavailable"))?;
         }
         Ok(n)
     }

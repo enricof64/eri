@@ -37,7 +37,9 @@ def main() -> None:
                  containers=tuple(m.get("containers", ["INBOX"])), irt=m.get("in_reply_to", ""), refs=m.get("references", []),
                  att=m.get("att", False), list_id=m.get("list_id", ""))
         w.st(m["person"], m["mailbox"]).upsert(e, tuple(m["verdict"]) if m.get("verdict") else None)
-    boxes = {p: [{"id": b.id, "label": b.label, "address": b.address, "provider": b.provider} for b in bs] for p, bs in w.boxes.items()}
+    modes = ds.get("modes", {})            # the asked mode of a mailbox (`live` is listed, never read); absent = `index`
+    boxes = {p: [{"id": b.id, "label": b.label, "address": b.address, "provider": b.provider, **({"mode": modes[b.id]} if b.id in modes else {})}
+                 for b in bs] for p, bs in w.boxes.items()}
     w.close()
     json.dump({"persons": boxes}, open(out / "mailboxes.json", "w"), indent=1)
     print("ok", out)

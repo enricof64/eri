@@ -106,9 +106,12 @@ pub fn build_golden_stores(dataset_json: &str, out: &Path) -> Result<(), String>
             let own = ds["own"][id].as_str().ok_or("own address")?.to_string();
             let w = Writer::create(&base, &master, person, id, std::slice::from_ref(&own))?;
             std::fs::write(w.dir.join(INVENTED_MARKER), b"fixture\n").map_err(|e| e.to_string())?;
-            list.push(
-                json!({"id": id, "label": id.to_uppercase(), "address": own, "provider": "imap"}),
-            );
+            let mut chip =
+                json!({"id": id, "label": id.to_uppercase(), "address": own, "provider": "imap"});
+            if let Some(mode) = ds["modes"][id].as_str() {
+                chip["mode"] = json!(mode); // the asked mode (`live` is listed, not read); absent = `index`
+            }
+            list.push(chip);
             writers.insert((person.clone(), id.to_string()), w);
         }
         chips.insert(person.clone(), Value::Array(list));
