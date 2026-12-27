@@ -4,13 +4,13 @@ Contract: [SPEC §822](../brain-assist/spec/0822-tiered-retention-raw-data.md). 
 memories and graph entities are kept for good; raw call audio and transcripts, the verbatim text of voice-diary
 entries, raw coding-session events (and, if a person asks, the server copy of SMS) are deleted automatically after
 N days, **only once their summary exists**. Each person sets N per class in *Settings → Memory access → Raw data
-retention* (default 90, `0` = forever).
+retention* (default 90, calls 7, `0` = forever).
 
 ## What is covered, and the default of each class
 
 | Class | What expires | Default | Kept | Where |
 |---|---|---|---|---|
-| `calls` | call audio and the raw transcript | 90 days | summary, notes in the contact, diary entry | brain-assist |
+| `calls` | call audio and the raw transcript | **7 days** (`CALL_RECORDING_RETENTION_DAYS`, 0 = forever) | summary, commitments and dates in the contact's timeline, diary entry | brain-assist |
 | `journal_audio` | the verbatim text of a voice-diary entry | 90 days | analysis, mood, themes, facts | eri-brain-api |
 | `capture` | raw coding-session events | 90 days | session summary, lessons | eri-brain-api |
 | `sms` | the server copy of text messages | **0 (never)** unless the person or `PHONE_SMS_RETENTION_DAYS` sets it | the phone keeps the originals | eri-brain-api |

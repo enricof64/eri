@@ -309,6 +309,34 @@ def test_process_call_end_to_end_and_undo(client, fake):
     assert client.get(f"/v1/calls/{cid}", headers=h).status_code == 404
 
 
+def test_recording_kept_then_expires_at_seven_days_only_facts_stay(client, fake, monkeypatch):
+    """Whole path with the audio kept for the retention window: upload -> transcript -> facts in the CRM
+    timeline -> day 8 purge deletes the audio file AND the raw transcript, the summary and the activity stay."""
+    import time
+    from brain_core import retention as R
+    from assist import retention_calls
+    monkeypatch.setenv("CALLS_KEEP_AUDIO", "1")
+    h = _tok(fake)
+    _monica(fake)
+    w = _writes(fake)
+    fake.stt_text = "Allora le mando il preventivo entro lunedì, sono milleduecento euro."
+    fake.llm_reply(json.dumps(SUMMARY))
+    cid = _upload(client, h).json()["id"]
+    audio = calls.get(cid)["audio_path"]
+    assert _run() == cid
+    assert os.path.exists(audio) and calls.get_transcript(cid)          # kept during the window
+    assert len(w["act"]) == 1
+    now = time.time()
+    calls._exec("UPDATE calls SET created=? WHERE id=?", (now - 6 * 86400, cid))
+    assert R.run_class(retention_calls.ADAPTER, {}, "live", now=now).purged == 0   # day 6: still there
+    assert os.path.exists(audio)
+    calls._exec("UPDATE calls SET created=? WHERE id=?", (now - 8 * 86400, cid))
+    assert R.run_class(retention_calls.ADAPTER, {}, "live", now=now).purged == 1   # day 8: the default of 7
+    assert not os.path.exists(audio) and calls.get_transcript(cid) == ""
+    row = calls.get(cid)
+    assert row["audio_path"] is None and row["summary"] and "preventivo" in row["summary"]
+
+
 def test_undo_partial_failure_is_reported(client, fake):
     h = _tok(fake)
     _monica(fake)
