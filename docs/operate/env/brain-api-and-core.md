@@ -217,6 +217,8 @@ switches are off by default and are read at every call, so setting one back to `
 |---|---|---|
 | `CRM_BACKEND` | `external` | `external` or `pim`: where `/v1/crm/*` reads and writes, and where `/v1/ask` looks up contacts. A request goes to exactly one of them. |
 | `CALENDAR_BACKEND` | `external` | `external` or `pim`: the same for `/v1/calendar/*`, `/v1/today`, the timeline and the calendar layer of `/v1/ask`. |
+| `BIRTHDAY_CALENDAR_EVENTS` | off | `1` makes each contact whose birthday switch is on a yearly all-day event (one per contact, UID `eri-birthday-<id>`, free time, no alarm) in the person's own calendar, kept in step with the switch and the card's date. Needs both backends on `pim`. Off: nothing is written to any calendar. |
+| `BIRTHDAY_CALENDAR_NAME` | `Personale` | Display name of the calendar those events go to (it must exist and be writable). |
 | `PIM_API` | `off` | `on` opens `/v1/pim/{people,relations,aliases,interactions,commitments,sched}/...`: a direct pass-through to the service (relations, the heatmap, interactions, commitments), signed like `/v1/crm`. Off, the routes answer 404 `pim.api_off`. The service keeps its own switches (`pim.relations`, `pim.interactions`). |
 | `PEOPLE_INGEST` | `off` | `on` opens `POST /v1/people/ingest` (day counts of messages and mail per contact, written as interactions; ambiguous addresses are returned as candidates, never guessed) and `POST /v1/people/photos/sync-all`. Needs `CRM_BACKEND=pim` and the service's `pim.interactions` switch. See `docs/dev/eri-pim-roadmap.md`, "C2 ingest". |
 | `ERI_PIM_URL` | `http://eri-pim:8800` | Address of the service's internal API (never publish it). Used only when a backend is `pim`. |

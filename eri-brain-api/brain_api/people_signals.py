@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from . import pim_client as _pim
+from .birthday_events import TAG as BIRTHDAY_TAG
 from .identity import _guard_service
 
 router = APIRouter()
@@ -72,7 +73,9 @@ async def _one(act: Any, uid: str, pid: int, today: date, commitments: List[Dict
         c = (card or {}).get("contact") or {}
         out["name"] = str(c.get("complete_name") or c.get("first_name") or "")[:120]
         bd = (((c.get("information") or {}).get("dates") or {}).get("birthdate") or {}).get("date")
-        out["birthday_in"] = days_to_birthday(bd, today) if bd else None
+        # a heads-up only for the contacts whose birthday switch is on: no switch, no reminder
+        opted = BIRTHDAY_TAG in ((card or {}).get("tags") or [])
+        out["birthday_in"] = days_to_birthday(bd, today) if bd and opted else None
         return out
 
 

@@ -170,6 +170,14 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
         q: Dict[str, Any] = {"user_id": uid}
         if params.get("tag") is not None:
             q["tag"] = params["tag"]
+        if not params.get("dry_run"):
+            # the yearly birthday events of the person's calendar follow the contacts' birthday switch (a no-op, `disabled`,
+            # unless BIRTHDAY_CALENDAR_EVENTS is on in eri-brain-api); never a reason to skip the greetings
+            try:
+                sync = await brain._req("POST", brain._m("/v1/crm/birthday-events/sync"), params={"user_id": uid}, timeout=60)
+                out.setdefault("calendar", {})[uid] = (sync or {}).get("status") if isinstance(sync, dict) else None
+            except ApiError as e:
+                out.setdefault("calendar", {})[uid] = f"error:{e.code}"
         try:
             d = await brain._req("GET", brain._m("/v1/crm/birthdays-today"), params=q, timeout=60)
         except ApiError as e:

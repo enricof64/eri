@@ -283,6 +283,23 @@ async fn birthdays_come_from_one_source_and_never_triple() {
     )
     .await;
     assert_eq!(today["count"], json!(2));
+    // `all=1` lists every card with a birthday (today or not), with the month and the day as numbers; without it nothing changes
+    let (_, every) = json_http(
+        api.addr,
+        "GET",
+        "/v1/crm/birthdays-today?tag=&all=1",
+        &[("x-eri-person", "alice")],
+        None,
+    )
+    .await;
+    let rows = every["birthdays"].as_array().unwrap();
+    assert!(rows.len() >= 2, "{every}");
+    assert!(
+        rows.iter()
+            .all(|r| r["month"].is_u64() && r["day"].is_u64()),
+        "{every}"
+    );
+    assert!(today["birthdays"][0].get("month").is_none());
     // the reminders list (merged with the birthdays on the app's screen) does not list the old yearly birthday record again,
     // but still lists a reminder that is not a birthday
     db.admin.execute("INSERT INTO pim.reminder (person_id, title, initial_date, frequency_type, frequency_number) VALUES (2, 'Return the book', '2027-01-15', 'one_time', 1)", &[]).await.unwrap();
