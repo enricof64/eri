@@ -11196,5 +11196,14 @@
   "finance.activity.err.key": "A category name is letters, digits, dash, underscore or dot, up to 40.",
   "finance.activity.err.rule": "Give a merchant or a word of the description, up to 80 characters.",
   "finance.activity.err.rate": "Give a percentage between 0.01 and 100, like 15.5.",
-  "finance.activity.err.amount": "Give an amount, like 120.00."
+  "finance.activity.err.amount": "Give an amount, like 120.00.",
+  "mail.app.act.move": "Move to...",
+  "mail.app.done.move": "Moved {n}.",
+  "mail.app.done.label": "Label added to {n}.",
+  "mail.app.move.title": "Move {n} to...",
+  "mail.app.move.loading": "Loading the folders...",
+  "mail.app.move.none": "This mailbox has no folder to move to.",
+  "mail.app.move.label_only": "Add the label only",
+  "mail.app.move.err.generic": "The folders could not be loaded: try again.",
+  "mail.app.move.err.one_mailbox": "Pick messages from one mailbox at a time to move them."
 }

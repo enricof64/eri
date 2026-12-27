@@ -11334,5 +11334,14 @@
   "finance.activity.err.key": "Il nome di una categoria è fatto di lettere, cifre, trattino, trattino basso o punto, fino a 40.",
   "finance.activity.err.rule": "Indica un esercente o una parola della descrizione, fino a 80 caratteri.",
   "finance.activity.err.rate": "Indica una percentuale tra 0,01 e 100, come 15,5.",
-  "finance.activity.err.amount": "Indica un importo, come 120,00."
+  "finance.activity.err.amount": "Indica un importo, come 120,00.",
+  "mail.app.act.move": "Sposta in...",
+  "mail.app.done.move": "Spostati {n}.",
+  "mail.app.done.label": "Etichetta aggiunta a {n}.",
+  "mail.app.move.title": "Sposta {n} in...",
+  "mail.app.move.loading": "Carico le cartelle...",
+  "mail.app.move.none": "Questa casella non ha cartelle in cui spostare.",
+  "mail.app.move.label_only": "Aggiungi solo l'etichetta",
+  "mail.app.move.err.generic": "Non è stato possibile caricare le cartelle: riprova.",
+  "mail.app.move.err.one_mailbox": "Per spostare, scegli messaggi di una sola casella alla volta."
 }

@@ -12893,14 +12893,17 @@
         "star": "Stella",
         "read": "Segna come letta",
         "unread": "Segna come non letta",
-        "snooze": "Posticipa"
+        "snooze": "Posticipa",
+        "move": "Sposta in..."
       },
       "done": {
         "archive": "Archiviate {n}.",
         "trash": "Cestinate {n}.",
         "spam": "Segnalate {n} come spam.",
         "star": "Stella cambiata su {n}.",
-        "read": "Stato di lettura cambiato su {n}."
+        "read": "Stato di lettura cambiato su {n}.",
+        "move": "Spostati {n}.",
+        "label": "Etichetta aggiunta a {n}."
       },
       "off": {
         "unsupported": "Questa casella non si può organizzare da qui.",
@@ -13750,6 +13753,16 @@
           "template_name": "Un modello ha bisogno di un nome fino a 80 caratteri.",
           "template_body": "Un modello ha bisogno di un testo fino a 8000 caratteri.",
           "template_subject": "L'oggetto è troppo lungo."
+        }
+      },
+      "move": {
+        "title": "Sposta {n} in...",
+        "loading": "Carico le cartelle...",
+        "none": "Questa casella non ha cartelle in cui spostare.",
+        "label_only": "Aggiungi solo l'etichetta",
+        "err": {
+          "generic": "Non è stato possibile caricare le cartelle: riprova.",
+          "one_mailbox": "Per spostare, scegli messaggi di una sola casella alla volta."
         }
       }
     }
