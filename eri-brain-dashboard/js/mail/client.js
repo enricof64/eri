@@ -56,6 +56,10 @@ export function createClient({ transport } = {}) {
     templates: opts => call('/templates', opts),
     templateSave: (body, id, opts) => (id ? call(`/templates/${enc(id)}`, { method: 'PUT', body, ...opts }) : call('/templates', { method: 'POST', body, ...opts })),
     templateDelete: (id, opts) => call(`/templates/${enc(id)}`, { method: 'DELETE', ...opts }),
+    /** M9 5: saved searches (off unless the server says so): the list, save, delete. The text goes in the body, never in a URL. */
+    savedSearches: opts => call('/saved-searches', opts),
+    savedSearchSave: (body, opts) => call('/saved-searches', { method: 'POST', body, ...opts }),
+    savedSearchDelete: (id, opts) => call(`/saved-searches/${enc(id)}`, { method: 'DELETE', ...opts }),
     invite: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/invite`, opts),
     /** M9 1b: a DRAFT card that answers the invitation (accept | decline | tentative). Sends nothing; `cardSend` is the person's click. */
     inviteAnswer: (id, mid, response, opts) => call(`${box(id)}/messages/${enc(mid)}/invite/answer`, { method: 'POST', body: { response }, ...opts }),

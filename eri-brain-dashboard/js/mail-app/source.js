@@ -129,7 +129,7 @@ function liveSource(client) {
       return f;
     },
     /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
-    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true, signals: f.signals === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false, signals: false }; } },
+    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true, signals: f.signals === true, savedSearches: f.saved_searches === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false, signals: false, savedSearches: false }; } },
     /** Answering an invitation (M9 1b): `prepare` makes a draft card, `send` is the person's own click on it, `undo` stops it inside the window. */
     inviteAnswer: {
       prepare: (mailbox, mid, response, opts) => client.inviteAnswer(mailbox, mid, response, opts),
@@ -148,6 +148,12 @@ function liveSource(client) {
     /** What the person's own address book says about a sender (M9 2), and recipient suggestions from it (M9 3, for the composer to come). */
     senderCard: address => client.senderCard(address),
     suggestContacts: q => client.suggestContacts(q).then(d => (d && d.contacts) || []),
+    /** Saved searches (M9 5): `list` answers `[]`, `save` and `remove` fail, while the server has them off (the page only offers them when `flags` says on). */
+    saved: {
+      list: async opts => ((await client.savedSearches(opts)) || {}).saved || [],
+      save: (name, text, opts) => client.savedSearchSave({ name, text }, opts),
+      remove: (id, opts) => client.savedSearchDelete(id, opts),
+    },
     /** Reply templates (M9 5): the list answers 404 while the server has them off. */
     templates: { list: opts => client.templates(opts), save: (body, id, opts) => client.templateSave(body, id, opts), remove: (id, opts) => client.templateDelete(id, opts) },
     /** The safety signals of a message (M9 6): facts with stable codes, `[]` when there is nothing to say. */
