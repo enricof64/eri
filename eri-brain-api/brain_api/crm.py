@@ -4,10 +4,11 @@
 import asyncio
 import httpx
 import os
+import re
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
@@ -228,6 +229,38 @@ async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive:
                            "frequency_type": rm.get("frequency_type")} for rm in reminders][:50],
             "tags": [t.get("name") for t in (base.get("tags") or []) if t.get("name")],
         }
+
+_LEGACY_MONICA_ID = re.compile(r"(?:^|:)crm:(\d+)$")
+
+
+def _legacy_monica_ids(user_id: str, person_id: int) -> Dict[str, Any]:
+    """Which old-CRM contact id(s) a person of eri-pim came from (`pim.person.legacy_ref` = `<source>:crm:<id>`). A person
+    created in eri-pim has none. A read of the single writer's table, never a write."""
+    from .store import get_pg_conn
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT legacy_ref FROM pim.person WHERE id = %s AND owner_scope = %s", (person_id, user_id))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {"found": False, "monica_ids": []}
+    m = _LEGACY_MONICA_ID.search(row[0] or "")
+    return {"found": True, "monica_ids": [int(m.group(1))] if m else []}
+
+
+@router.get("/v1/crm/contacts/{contact_id}/legacy-ids")
+async def crm_contact_legacy_ids(contact_id: int, user_id: str = "", act = Depends(any_actor)):
+    """The ids under which the indexed documents of this contact are keyed. Document ids are `monica:<old CRM id>` (a frozen copy
+    of the old CRM) and `pim:<id>` (eri-pim's own source). With the external CRM the id is the old one; with eri-pim it is the
+    NEW id and the old one is `legacy_ref`: deleting `monica:<new id>` could hit another contact's document."""
+    user_id = _guard_scope(act, user_id)
+    if not _via_pim():
+        return {"backend": "external", "pim_id": None, "found": True, "monica_ids": [contact_id]}
+    out = await asyncio.to_thread(_legacy_monica_ids, user_id, contact_id)
+    return {"backend": "pim", "pim_id": contact_id, **out}
+
 
 @router.post("/v1/crm/notes")
 async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
@@ -663,3 +696,24 @@ async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depen
             raise HTTPException(502, f"Monica update contact: HTTP {r.status_code} {r.text[:300]}")
         crm_invalidate(req.user_id)
         return r.json().get("data", {})
+
+
+class CrmImport(BaseModel):
+    user_id: str = ""
+    vcf: str = Field(..., min_length=1, max_length=16_000_000)    # the text of a vCard file (one or many cards)
+    apply: bool = False                                           # false: the preview only, nothing is written
+
+
+@router.post("/v1/crm/import")
+async def crm_import(req: CrmImport, act = Depends(any_actor)):
+    """The contacts of a vCard file, with a PREVIEW first: without `apply` nothing is written and the answer counts what would
+    happen (new, duplicates by phone or email and of whom, repeats in the file, invalid, groups). With `apply: true` only the new
+    cards are added (no image comes in). Native contacts backend only."""
+    req.user_id = _guard_scope(act, req.user_id)
+    if not _via_pim():
+        raise HTTPException(503, "importing contacts needs the native contacts backend (CRM_BACKEND=pim)",
+                            headers={"X-Error-Code": "contacts.pim_required"})
+    out = await _pim.call(act, "POST", "/v1/crm/contacts-import", body=req.model_dump())
+    if isinstance(out, dict) and out.get("created"):
+        crm_invalidate(req.user_id)
+    return out

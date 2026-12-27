@@ -339,3 +339,64 @@ def test_a_list_without_assist_never_skips_the_layer_when_the_assistant_is_confi
     monkeypatch.setenv("ERI_MODULES", "finance")
     body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
     assert "assist_stores" not in body["skipped"] and "/v1/internal/erase" in [c[0] for c in world]
+
+
+# ── purge one source from the document index ─────────────────────────────────
+
+@pytest.fixture
+def rag(monkeypatch):
+    calls = []
+
+    def fake_call(base, path, headers, body, who):
+        calls.append((path, body))
+        return {"counts": {"chunks": 653, "documents": 120}, "removed": 653}
+    monkeypatch.setattr(E, "_call", fake_call)
+    return calls
+
+
+def _audit():
+    return [p for q, p in FAKE_DB.executed if "INSERT INTO brain_admin_audit" in " ".join(q.split())]
+
+
+def test_purge_source_is_a_dry_run_unless_the_source_name_is_confirmed(client, rag):
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy"})
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["mode"] == "dry_run" and b["removed"] == 653 and b["counts"]["documents"] == 120
+    assert rag == [("/v1/admin/purge-source", {"source": "legacy", "user_id": "", "dry_run": True})]
+    assert any("markdown" in n for n in b["not_removed"])           # the mirror folder is the owner's step, said every time
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "legacy"})
+    assert r.json()["mode"] == "live" and rag[-1][1]["dry_run"] is False
+    acts = [row[3] for row in _audit()]
+    assert acts == ["rag.purge_source.dry_run", "rag.purge_source.begin", "rag.purge_source.done"]
+    assert "653" in repr(_audit()[-1]) and "title" not in repr(_audit())
+
+
+def test_purge_source_refuses_a_wrong_confirmation_and_everybody_but_an_admin(client, rag):
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "other"})
+    assert r.status_code == 422 and not rag
+    for who in (MEMBER, SERVICE, CALLERS["no-token"]):
+        assert client.post("/v1/admin/rag/purge-source", headers=who, json={"source": "legacy", "confirm": "legacy"}).status_code in (401, 403)
+    assert not rag
+    for bad in ("../x", "a b", "X'; --"):
+        assert client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": bad}).status_code == 422
+
+
+def test_purge_source_says_so_when_the_index_is_down(client, monkeypatch):
+    def down(*a, **k):
+        raise E.Unreachable("the document index unreachable (ConnectError)")
+    monkeypatch.setattr(E, "_call", down)
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "legacy"})
+    assert r.status_code == 502
+    assert _audit()[-1][3] == "rag.purge_source.failed"
+
+
+def test_the_cli_counts_by_default_and_needs_the_exact_name_to_remove(rag, capsys):
+    from brain_api import admin_cli
+    assert admin_cli._run(["rag-purge-source", "legacy"]) == 0
+    assert '"mode": "dry_run"' in capsys.readouterr().out and rag[-1][1]["dry_run"] is True
+    assert admin_cli._run(["rag-purge-source", "legacy", "--apply"]) == 2
+    assert admin_cli._run(["rag-purge-source", "legacy", "--apply", "--confirm", "nope"]) == 2
+    assert len(rag) == 1
+    assert admin_cli._run(["rag-purge-source", "legacy", "--user", "bob", "--apply", "--confirm", "legacy"]) == 0
+    assert rag[-1][1] == {"source": "legacy", "user_id": "bob", "dry_run": False}

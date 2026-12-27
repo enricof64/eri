@@ -2003,6 +2003,53 @@ def erase_scope(req: EraseScopeRequest, act = Depends(require_service)):
         return {"user_id": user, "dry_run": bool(req.dry_run), "counts": counts, "removed": sum(counts.values())}
     finally: conn.close()
 
+class PurgeSourceRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=80)
+    user_id: str = ""            # empty = every user's documents of that source
+    dry_run: bool = True
+
+
+@app.post("/v1/admin/purge-source")
+def purge_source(req: PurgeSourceRequest, act = Depends(require_service)):
+    """Remove every indexed document of ONE source (chunks and vectors), for one user or for all of them, plus the queued
+    ingest jobs of that source. For a source that was switched off and whose frozen copy must go (called by eri-brain-api's
+    `/v1/admin/rag/purge-source` after an administrator's confirmation, never by a person directly). `dry_run` (the default)
+    only counts. Idempotent. Tombstones are left alone: they record documents a person deleted on purpose, and a purge must not
+    forget that. With no user, the source's status row goes too (it describes the source as a whole).
+    The answer carries counts, never a title or a document id."""
+    source = (req.source or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,79}", source):
+        raise HTTPException(422, "source is not a plain identifier")
+    user = (req.user_id or "").strip().lower()
+    if user and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", user):
+        raise HTTPException(422, "user_id is not a plain identifier")
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        where, args = "payload->>'source' = %s", [source]
+        if user:
+            where += " AND payload->>'user_id' = %s"
+            args.append(user)
+        cur.execute(f"SELECT count(*) FROM eri_rag WHERE {where}", args)
+        counts = {"chunks": int((cur.fetchone() or (0,))[0] or 0)}
+        cur.execute(f"SELECT count(DISTINCT payload->>'doc_id') FROM eri_rag WHERE {where}", args)
+        counts["documents"] = int((cur.fetchone() or (0,))[0] or 0)
+        stmts = [("chunks", f"DELETE FROM eri_rag WHERE {where}", args)]
+        cur.execute(f"SELECT count(*) FROM ingest_jobs WHERE {where} AND status IN ('queued','running')", args)
+        counts["queued_jobs"] = int((cur.fetchone() or (0,))[0] or 0)
+        stmts.append(("queued_jobs", f"DELETE FROM ingest_jobs WHERE {where} AND status IN ('queued','running')", args))
+        if not user:
+            cur.execute("SELECT count(*) FROM ingest_source_status WHERE source = %s", [source])
+            counts["status_rows"] = int((cur.fetchone() or (0,))[0] or 0)
+            stmts.append(("status_rows", "DELETE FROM ingest_source_status WHERE source = %s", [source]))
+        if not req.dry_run:
+            for _name, sql, a in stmts:
+                cur.execute(sql, a)
+        conn.commit(); cur.close()
+        return {"source": source, "user_id": user, "dry_run": bool(req.dry_run), "counts": counts,
+                "removed": counts["chunks"] + counts["queued_jobs"] + counts.get("status_rows", 0)}
+    finally: conn.close()
+
 class ExportScopeRequest(BaseModel):
     user_id: str
     offset: int = Field(0, ge=0)

@@ -21,6 +21,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-secretary-switch-on.md](mail-secretary-switch-on.md) | Checklist to hand an assistant mailbox to the stranger-facing secretary: server header check, aliases, per-call dry run, ceilings, baseline, 14-day watch, rollback. |
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
 | [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
+| [rag-purge-source.md](rag-purge-source.md) | Purge one switched-off source from the document index: dry run first, confirm with the exact name, what is not removed (the Markdown mirror, tombstones, backups). |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |

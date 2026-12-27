@@ -12,9 +12,11 @@
 //! * **transparent**, and marked `X-ERI-NO-SCHEDULING:TRUE`: a derived event is a fact about a contact, never a meeting;
 //! * **without** any attendee or organiser line and without a scheduling method line: nobody is ever invited to a birthday.
 
+mod due;
 mod reconcile;
 
-pub use reconcile::{Stats, purge, reconcile};
+pub use due::{DUE_DISPLAY_NAME, DUE_SLUG, DueTask, derive_due};
+pub use reconcile::{Stats, purge, purge_due, reconcile, reconcile_due};
 
 use chrono::{Datelike, NaiveDate};
 use eri_pim_core::content::{Line, escape_text, write_line};
@@ -162,7 +164,7 @@ fn says(label: &str, words: &[&str]) -> bool {
     l.is_empty() || words.iter().any(|w| l.contains(w))
 }
 
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     let t: String = s
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -184,7 +186,7 @@ fn start_of(day: Day) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(year, u32::from(day.month), u32::from(day.day))
 }
 
-fn ymd(d: NaiveDate) -> String {
+pub(crate) fn ymd(d: NaiveDate) -> String {
     format!("{:04}{:02}{:02}", d.year(), d.month(), d.day())
 }
 

@@ -438,6 +438,12 @@ async def contact(user_id: str, contact_id: int, include_sensitive: bool = False
     return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"), params=params)
 
 
+async def crm_legacy_ids(user_id: str, contact_id: int) -> dict:
+    """Under which ids the indexed documents of a contact are keyed (`GET /v1/crm/contacts/{id}/legacy-ids`): the old CRM's id for
+    `monica:<id>`, the contact's own id for `pim:<id>`. An older server answers 404 (ApiError): the caller decides."""
+    return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}/legacy-ids"), params={"user_id": user_id}, timeout=10)
+
+
 async def people_card(user_id: str, person_id: int) -> dict:
     """The person card of eri-brain-api (`GET /v1/people/{id}/card`: summary, last interaction, important info, is_self).
     404/502/503 (an older server, `CRM_BACKEND` not `pim`) reach the caller as `ApiError`: a card without them is still a card."""

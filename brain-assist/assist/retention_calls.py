@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tiered retention (SPEC §822), the `calls` class and the nightly job.
 
-Raw: the call's audio file and its transcript (`/data/raw`). Kept forever: the summary, the Monica activity,
+Raw: the call's audio file and its transcript (`/data/raw`), and the verbatim text of an after-call note. Kept forever: the summary, the Monica activity,
 the diary entry and the facts made from the call. A call is DISTILLED when its summary exists (or when there
 was nothing to distil: the contact is excluded, or the recording was empty). An old call that is not distilled
 is reported and, if it failed, put back in the queue; its audio and transcript are never touched.
@@ -31,7 +31,8 @@ class Calls(R.ClassAdapter):
     def candidates(self, user: str, before: float, limit: int) -> List[R.Candidate]:
         rows = calls._exec(
             "SELECT id, created, status, summary, COALESCE(keep,0) AS keep FROM calls WHERE user_id=? AND created < ? "
-            "AND (audio_path IS NOT NULL OR (COALESCE(transcript_chars,0) > 0 AND transcript_purged_at IS NULL)) "
+            "AND (audio_path IS NOT NULL OR (COALESCE(transcript_chars,0) > 0 AND transcript_purged_at IS NULL) "
+            "OR COALESCE(note_text,'') <> '') "
             "ORDER BY created LIMIT ?", (user, before, limit))
         out = []
         for r in rows:
@@ -53,7 +54,14 @@ class Calls(R.ClassAdapter):
             n = calls.drop_transcript(cid)
             calls._exec("UPDATE calls SET transcript_chars=0, transcript_purged_at=? WHERE id=?", (_now(), cid))
             return n
-        return [("audio_file", audio), ("transcript", transcript)]
+        def note_text(cid: str) -> int:
+            # the owner's typed or dictated after-call note: verbatim text, same window as the transcript, and only
+            # once the summary exists (the candidate gate); the summary and the facts stay
+            had = bool(calls._exec("SELECT 1 FROM calls WHERE id=? AND COALESCE(note_text,'') <> ''", (cid,)))
+            if had:
+                calls._exec("UPDATE calls SET note_text=NULL WHERE id=?", (cid,))
+            return 1 if had else 0
+        return [("audio_file", audio), ("transcript", transcript), ("note_text", note_text)]
 
     def retry_distill(self, user: str, cand: R.Candidate) -> bool:
         # a failed call goes back in the queue; the worker produces the summary, the next night purges
@@ -114,6 +122,12 @@ async def job(params: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "error", "delivered": 0, "detail": f"prefs unavailable ({type(e).__name__})"}
     mode_ = R.effective_mode(mine, d.get("mode") or "dry_run")
     limit = int(params.get("limit") or 200)
+    orphans = 0
+    if mode_ == "live":
+        try:
+            orphans = calls.sweep_orphan_transcripts()     # a transcript whose call is gone has no owner to expire it
+        except Exception as e:  # noqa: BLE001
+            log.warning("retention: orphan transcript sweep failed (%s)", type(e).__name__)
     reports: List[Dict[str, Any]] = []
     for ad in ADAPTERS:
         try:
@@ -130,6 +144,6 @@ async def job(params: Dict[str, Any]) -> Dict[str, Any]:
     undist = sum(int(r.get("undistilled") or 0) for r in reports)
     errs = [r["class"] for r in reports if r.get("error") or r.get("failed")]
     detail = (f"mode={mode_} " + " ".join(f"{r['class']}:{r.get('purged', 0)}/{r.get('eligible', 0)}" for r in reports)
-              + (f" UNDISTILLED={undist}" if undist else "") + (f" FAILED={','.join(errs)}" if errs else ""))
+              + (f" ORPHAN_TRANSCRIPTS={orphans}" if orphans else "") + (f" UNDISTILLED={undist}" if undist else "") + (f" FAILED={','.join(errs)}" if errs else ""))
     log.info("retention-report %s", detail)
     return {"status": "error" if errs else "ok", "delivered": 0, "detail": detail, "classes": reports}

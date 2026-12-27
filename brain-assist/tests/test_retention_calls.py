@@ -71,7 +71,7 @@ def test_legacy_transcripts_are_moved_out_of_the_main_db_and_vacuumed():
 def test_purge_removes_audio_and_transcript_but_keeps_summary():
     path = _call("old", 200)
     rep = R.run_class(retention_calls.ADAPTER, {}, "live", now=NOW)
-    assert rep.purged == 1 and rep.layers == {"audio_file": 1, "transcript": 1}
+    assert rep.purged == 1 and rep.layers == {"audio_file": 1, "transcript": 1, "note_text": 0}
     r = calls.get("old")
     assert not os.path.exists(path) and r["transcript"] == "" and r["summary"] and r["transcript_purged_at"]
     assert calls.public(r)["transcript_purged"] is True
@@ -155,3 +155,42 @@ def test_default_is_seven_days_audio_and_transcript_go_summary_stays():
     assert calls.get_transcript("old") == ""
     assert "send the plan" in calls.get("old")["summary"]                       # the distilled facts stay
     assert R.days_for({}, "calls") == 7
+
+
+def _note(cid, age_days, status="done", summary='{"summary": "x"}', text="verbatim after-call words", user="erin"):
+    calls._exec("INSERT INTO calls(id,user_id,principal,filename,status,summary,created,kind,note_text) VALUES (?,?,?,?,?,?,?,?,?)",
+                (cid, user, "{}", cid + ".txt", status, summary, NOW - age_days * D, "note", text))
+
+
+def test_note_text_expires_with_the_transcript_once_the_summary_exists():
+    _note("n1", 200)
+    _note("n2", 200, status="failed", summary=None)          # no summary yet: the words are all there is
+    _note("n3", 3)                                           # inside the window
+    rep = R.run_class(retention_calls.ADAPTER, {}, "live", now=NOW)
+    assert rep.purged == 1 and rep.layers.get("note_text") == 1
+    assert not calls.get("n1")["note_text"] and calls.get("n1")["summary"]        # the summary stays
+    assert calls.get("n2")["note_text"] and calls.get("n3")["note_text"]
+    assert R.run_class(retention_calls.ADAPTER, {}, "live", now=NOW).purged == 0   # idempotent
+
+
+def test_note_text_is_not_left_in_a_free_page():
+    _note("n1", 200, text="distinctive-words-xyz " * 5)
+    R.run_class(retention_calls.ADAPTER, {}, "live", now=NOW)
+    assert b"distinctive-words-xyz" not in open(calls._cfg()["store"], "rb").read()
+
+
+def test_note_text_dry_run_changes_nothing():
+    _note("n1", 200)
+    rep = R.run_class(retention_calls.ADAPTER, {}, "dry_run", now=NOW)
+    assert rep.eligible == 1 and rep.purged == 0 and calls.get("n1")["note_text"]
+
+
+def test_transcripts_carry_their_owner_and_orphans_are_swept():
+    _call("c1", 1, user="erin")
+    rc = sqlite3.connect(calls._cfg()["raw_store"])
+    assert rc.execute("SELECT user_id FROM call_transcripts WHERE call_id='c1'").fetchone()[0] == "erin"
+    rc.execute("INSERT INTO call_transcripts(call_id, transcript, stored) VALUES ('ghost','words',1)")
+    rc.commit()
+    rc.close()
+    assert calls.sweep_orphan_transcripts() == 1
+    assert calls.get_transcript("ghost") == "" and calls.get_transcript("c1")
