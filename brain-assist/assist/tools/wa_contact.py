@@ -28,7 +28,6 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from .. import assistant_identity, calls, idempotency, lang, mail_rules, wa_outbound
-from ..channels import whatsapp as wa
 from ..errors import ApiError
 from ..tool_core import ServerTool, ToolContext, register, report
 
@@ -61,6 +60,12 @@ def _purge() -> None:
     now = time.time()
     for k in [k for k, d in DRAFTS.items() if now - d.created > DRAFT_TTL_S]:
         DRAFTS.pop(k, None)
+
+
+def _wa():
+    """The channel module, imported late: a module-level import would close an import cycle (channels -> orchestrator -> tools)."""
+    from ..channels import whatsapp
+    return whatsapp
 
 
 def _visible(p) -> bool:
@@ -104,7 +109,7 @@ def _choices(c: Dict[str, Dict[str, Any]]) -> str:
 
 
 def _ready() -> str:
-    ch = wa.CHANNEL
+    ch = _wa().CHANNEL
     if ch is None:
         return "WhatsApp is not set up here: not sent."
     st = (ch.bridge_state or {}).get("state")
@@ -115,7 +120,7 @@ def _ready() -> str:
 
 def _blocked(e164: str) -> bool:
     from ..channels import identity
-    ch = wa.CHANNEL
+    ch = _wa().CHANNEL
     conf = ch.conf if ch is not None else identity.config()
     return identity.norm_id(e164) in set(conf.whatsapp.secretary.blocklist)
 
@@ -135,17 +140,17 @@ async def _send(ctx: ToolContext, d: Draft) -> str:
     if over:
         wa_outbound.record(p.user_id, d.contact_id, d.e164, d.sender, "refused", False, len(d.text))
         return over
-    bridge = wa.CHANNEL.bridge
+    bridge = _wa().CHANNEL.bridge
     try:
         if not await bridge.lookup_number(d.e164):
             wa_outbound.record(p.user_id, d.contact_id, d.e164, d.sender, "not_on_whatsapp", False, len(d.text))
             return f"Not sent: {who} is not on WhatsApp (a landline or a wrong number). Nothing went out."
         await wa_outbound.pace()
         await bridge.send_to_number(d.e164, d.text)
-    except wa.NotOnWhatsApp:
+    except _wa().NotOnWhatsApp:
         wa_outbound.record(p.user_id, d.contact_id, d.e164, d.sender, "not_on_whatsapp", False, len(d.text))
         return f"Not sent: {who} is not on WhatsApp. Nothing went out."
-    except wa.BridgeError as e:
+    except _wa().BridgeError as e:
         wa_outbound.record(p.user_id, d.contact_id, d.e164, d.sender, "failed", False, len(d.text))
         report(source="wa-bridge", err="wa.send_failed")
         log.warning("wa third-party send failed: %s", str(e)[:120])
@@ -226,10 +231,10 @@ async def _tool(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if over:
         return over
     try:
-        if not await wa.CHANNEL.bridge.lookup_number(e164):
+        if not await _wa().CHANNEL.bridge.lookup_number(e164):
             return (f"{c['name']} ({wa_outbound.mask(e164)}) is not on WhatsApp (a landline or an old number): "
                     "nothing prepared. Tell the user.")
-    except wa.BridgeError:
+    except _wa().BridgeError:
         return "Could not check the number with WhatsApp right now: not prepared. Try again in a moment."
     new = wa_outbound.is_new_recipient(p.user_id, e164)
     body = text
