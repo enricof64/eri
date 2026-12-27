@@ -19,6 +19,11 @@ eri-pim's own interaction route:
   row is theirs: the collector says which text it wrote last (`prev_note_hash`), and a row that no longer holds it answers
   `pinned` and is left alone.
 
+* a recorded call (or an after-call note) is ONE entry too: `POST /v1/people/call-entry` writes a `call_note` row (kind `call`) whose
+  `external_ref` is a hash of the call id, so a retry writes nothing twice, and `POST /v1/people/call-entry/remove` takes it away again
+  (the undo of a call). Behind its own switch `PEOPLE_INGEST_CALLS=on`. The transcript never travels here: only the call's short summary
+  and its commitments and dates, cleaned like a day's summary.
+
 Off unless `PEOPLE_INGEST=on` (read at every call). Needs the native backend (`CRM_BACKEND=pim`) and the service's own
 `pim.interactions` switch (off: answers `inert`). NOTHING here can send: no import of an outbound module, no write to a mailbox or
 a messaging account (a test reads the source for it).
@@ -57,6 +62,10 @@ def on() -> bool:
 
 
 # ── pure rules (no I/O, no clock) ─────────────────────────────────────────────────────────
+
+def calls_on() -> bool:
+    return on() and os.getenv("PEOPLE_INGEST_CALLS", "off").strip().lower() in ("on", "1", "true", "yes")
+
 
 def summaries_on() -> bool:
     return on() and os.getenv("PEOPLE_INGEST_SUMMARIES", "off").strip().lower() in ("on", "1", "true", "yes")
@@ -353,3 +362,84 @@ async def photos_sync_all(req: SyncAllReq, act=Depends(any_actor)):
             failed += 1
     log.info("people photos sync-all: synced=%d failed=%d", done, failed)
     return {"user_id": uid, "linked": len(pids), "synced": done, "failed": failed}
+
+
+# ── calls: one entry per call ─────────────────────────────────────────────────────────────
+
+CALL_TEXT_MAX = 300
+
+
+def call_ref(call_id: str) -> str:
+    return "call:" + hashlib.sha256(str(call_id).encode("utf-8")).hexdigest()[:16]
+
+
+class CallEntryReq(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: str = ""
+    person_id: int = Field(ge=1)
+    call_id: str = Field(min_length=1, max_length=80)
+    day: str = Field(max_length=10)
+    summary: str = Field(default="", max_length=2000)       # the call's short summary (cleaned and cut here)
+    details: str = Field(default="", max_length=2000)       # commitments and dates, one line (cleaned and cut here)
+
+
+class CallRemoveReq(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: str = ""
+    person_id: int = Field(ge=1)
+    call_id: str = Field(min_length=1, max_length=80)
+
+
+def _needs_calls() -> None:
+    _needs()
+    if not calls_on():
+        raise HTTPException(404, "call entries are off", headers={"X-Error-Code": "people.calls_off"})
+
+
+@router.post("/v1/people/call-entry")
+async def call_entry(req: CallEntryReq, act=Depends(any_actor)):
+    """One timeline entry for a call, idempotent by call id: `written` | `existing`. `summary` is the entry's text, `details` its
+    description. Never a transcript; a person who edits the row owns it (a second call with the same id changes nothing)."""
+    uid = _guard_service(act, req.user_id)
+    _needs_calls()
+    try:
+        date.fromisoformat(req.day)
+    except ValueError:
+        raise HTTPException(422, "day must be YYYY-MM-DD", headers={"X-Error-Code": "people.ingest_bad_day"}) from None
+    text = clean_note(req.summary)
+    if not text:
+        raise HTTPException(422, "a call entry needs a summary", headers={"X-Error-Code": "people.calls_need_summary"})
+    body = {"user_id": uid, "summary": text, "description": clean_note(req.details), "kind": "call", "source": "call_note",
+            "date": req.day, "external_ref": call_ref(req.call_id)}
+    try:
+        row = await _pim.call(act, "POST", f"/v1/pim/people/{req.person_id}/interactions", body=body)
+    except HTTPException as e:
+        if e.status_code == 404 and e.detail == "pim.interactions_disabled":
+            return {"user_id": uid, "inert": True}
+        if e.status_code in (403, 404):
+            return {"user_id": uid, "status": "refused"}
+        raise
+    status = "written" if (row or {}).get("created") else "existing"
+    log.info("people call entry: %s", status)
+    return {"user_id": uid, "status": status, "person_id": req.person_id}
+
+
+@router.post("/v1/people/call-entry/remove")
+async def call_entry_remove(req: CallRemoveReq, act=Depends(any_actor)):
+    """The undo of a call: takes its entry off the timeline (`removed` | `none`). Looks only at the person's `call_note` rows."""
+    uid = _guard_service(act, req.user_id)
+    _needs_calls()
+    try:
+        d = await _pim.call(act, "GET", f"/v1/pim/people/{req.person_id}/interactions",
+                            params={"user_id": uid, "source": "call_note", "limit": 500})
+    except HTTPException as e:
+        if e.status_code in (403, 404):
+            return {"user_id": uid, "status": "none"}
+        raise
+    ref = call_ref(req.call_id)
+    n = 0
+    for r in (d or {}).get("interactions") or []:
+        if r.get("external_ref") == ref and isinstance(r.get("id"), int):
+            await _pim.call(act, "DELETE", f"/v1/pim/interactions/{r['id']}", params={"user_id": uid})
+            n += 1
+    return {"user_id": uid, "status": "removed" if n else "none"}

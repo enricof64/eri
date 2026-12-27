@@ -121,6 +121,16 @@ themselves.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 
+### C2 timeline box on the contact page (web)
+
+The contact page shows the interactions of the person as one box of fixed height that scrolls on its own (the page does not grow with it), newest
+first, grouped by month. Each entry has a kind icon and label, the date, the source and: for a day of messages or mails the counts line read as
+"12 messages (8 received, 4 sent)" and the short summary the ingest stored (`description`); for a note or a call its own text. A transcript or an
+imported row never shows a body. Filter: all, mail, calls, messages (and the other kinds), plus the source. The filter is asked of the server
+(`kind`, `source`), «load more» pages through `GET /v1/pim/people/{id}/interactions?to=<oldest day shown>&limit=100` and merges by id. The person
+may edit or clear the summary of a messaging or mail entry (`PATCH /v1/pim/interactions/{id}` with `description`, at most 300 characters): the ingest
+then treats the text as theirs and leaves it alone.
+
 ## C2 ingest (`POST /v1/people/ingest`, `POST /v1/people/photos/sync-all` on eri-brain-api; off until `PEOPLE_INGEST=on`)
 
 A collector hands eri-brain-api **day counts, never text** (`{person_id | email | phone, day, n_in, n_out, tag?}`, at most 500 items, source
@@ -185,7 +195,8 @@ idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ing
   is down leaves the counts and the entry is tried again next run; `{"dry_run": true}` returns how many entries are due and calls no model.
   Limits: the model can still get a neutral label wrong, so the owner can edit or clear any entry; two addresses of one card on one day
   share one row and the fuller summary wins; a mail thread that runs over several days is one entry per day.
-- **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
+- **Calls in the same timeline (`PEOPLE_INGEST_CALLS`, off).** A recorded call or an after-call note becomes ONE `call_note` entry (kind `call`) through `POST /v1/people/call-entry`, idempotent by a hash of the call id; the call's short summary is its text, commitments, dates and follow-ups its description (cleaned, 300 characters, no amounts, never the transcript); the undo of the call removes it (`/v1/people/call-entry/remove`). See `docs/dev/call-recording-pipeline.md`.
+- **Not part of it:** call logs (the call pipeline adds its entries, see above), commitments (proposals stay in C3),
   anything that sends.
 
 ## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
@@ -392,7 +403,7 @@ What the call screen of the phone and the contacts page show about one person, a
 the owner talked with them, and the **important information**. Names in the examples are invented.
 
 - **"This is me" (self).** The owner is also a contact. `pim.person.kind = 'self'` (migration 0033) already was "the person I am" for
-  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `PUT /v1/pim/people/{id}/self` marks a
+  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `POST /v1/pim/people/{id}/self` marks a
   contact, `DELETE` unmarks it; at most one person per personal scope is `self` (the previous one goes back to `external` in the same
   transaction, and the answer names it). A person's act (`403 pim.person_required` for an agent, a service or an impersonation), only
   in the caller's own scope (`422 pim.self_personal_only` in a shared book: there "I" is a `member`, which this route never touches),

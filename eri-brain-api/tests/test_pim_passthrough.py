@@ -67,7 +67,8 @@ def test_heatmap_goes_through_signed_with_the_resolved_user(client, pim):
     ("POST", "/v1/pim/relations"), ("PATCH", "/v1/pim/relations/3"), ("DELETE", "/v1/pim/relations/3"),
     ("GET", "/v1/pim/people/7/tree"), ("POST", "/v1/pim/people/7/interactions"),
     ("PATCH", "/v1/pim/interactions/9"), ("POST", "/v1/pim/people/7/commitments"), ("GET", "/v1/pim/commitments"),
-    ("POST", "/v1/pim/people/merge"), ("GET", "/v1/pim/note-review"), ("GET", "/v1/pim/note-review/notes"),
+    ("POST", "/v1/pim/people/merge"), ("POST", "/v1/pim/people/7/self"), ("DELETE", "/v1/pim/people/7/self"),
+    ("GET", "/v1/pim/note-review"), ("GET", "/v1/pim/note-review/notes"),
     ("POST", "/v1/pim/note-review"), ("POST", "/v1/pim/import-review/dismiss")])
 def test_every_method_reaches_the_service(client, pim, method, path):
     kw = {"json": {"summary": "coffee"}} if method in ("POST", "PATCH") else {}
