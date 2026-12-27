@@ -21,7 +21,7 @@ function fakeHost() {
     querySelector(sel) {
       const m = /\[data-slot="(\w+)"\]/.exec(sel);
       if (m) return slots[m[1]];
-      const f = /\[data-pim-form="(\w+)"\]$/.exec(sel);
+      const f = /\[data-pim-form="([\w-]+)"\]$/.exec(sel);
       if (f) return { querySelectorAll: () => Object.entries(fields[f[1]] || {}).map(([name, value]) => ({ name, value })) };
       return null;
     },
@@ -118,7 +118,7 @@ test('commitments: a proposal is confirmed by a person; done and dismiss close a
   assert.match(m.slots.cm.innerHTML, /1 closed commitment/);
 });
 
-test('timeline: the kind filter narrows without a request; a new entry needs words and lands at the top', async () => {
+test('timeline: the kind filter narrows (the server filters, so paging stays right); a new entry needs words and lands at the top', async () => {
   const m = await mount();
   await m.click('ix-kind', { kind: 'meeting' });
   assert.ok(!/Sunday call/.test(m.slots.ix.innerHTML));
@@ -159,4 +159,34 @@ test('mergeChoice reads one chosen card per group and the cards that fold into i
   const groups = [[{ id: 4 }, { id: 8 }], [{ id: 1 }, { id: 2 }]];
   const root = { querySelector: (sel) => (sel === 'input[name="keep-0"]:checked' ? { value: '8' } : null) };
   assert.deepEqual(mergeChoice(groups, root).map((x) => [x.keep.id, x.drop.map((d) => d.id)]), [[8, [4]]]);
+});
+
+test('timeline: a long history comes in pages, «load more» goes on from the oldest day, and the end hides the button', async () => {
+  const src = demoSource({ today: TODAY });
+  const all = Array.from({ length: 130 }, (_, i) => ({ id: 1000 + i, person_id: 4, summary: `Entry ${i}`, description: '', date: new Date(Date.UTC(2026, 11, 20) - i * 86400000).toISOString().slice(0, 10), kind: 'note', source: 'manual' }));
+  const asked = [];
+  src.interactions = async (id, f = {}) => { asked.push({ ...f }); return { person_id: id, interactions: all.filter((r) => !f.to || r.date <= f.to).slice(0, 100) }; };
+  const m = await mount(src);
+  assert.match(m.slots.ix.innerHTML, /data-pim="ix-more"/);
+  assert.match(m.slots.ix.innerHTML, /cr-tl-scroll/);
+  await m.click('ix-more');
+  assert.equal(asked.at(-1).to, all[99].date);                           // from the oldest day shown
+  assert.match(m.slots.ix.innerHTML, /Entry 129/);
+  assert.ok(!/data-pim="ix-more"/.test(m.slots.ix.innerHTML));         // 30 new rows < a page: the end
+  await m.click('ix-kind', { kind: 'mail' });
+  assert.equal(asked.at(-1).kind, 'mail'); assert.equal(asked.at(-1).to, undefined);   // a new filter starts again from the newest
+});
+
+test('timeline: the person edits or clears the short text of a day of messages', async () => {
+  const m = await mount();
+  assert.match(m.slots.ix.innerHTML, /asked which pear tree to prune/);
+  await m.click('ixt-edit', { id: '3' });
+  assert.match(m.slots.ix.innerHTML, /<textarea[^>]*name="text"/);
+  m.fields['ix-text'] = { text: '  My own words about the garden  ' };
+  await m.click('ixt-save', { id: '3' });
+  assert.match(m.slots.ix.innerHTML, /My own words about the garden/);
+  assert.ok(!/asked which pear tree/.test(m.slots.ix.innerHTML) && !/<textarea/.test(m.slots.ix.innerHTML));
+  await m.click('ixt-clear', { id: '3' });
+  assert.ok(!/My own words/.test(m.slots.ix.innerHTML));
+  assert.match(m.slots.ix.innerHTML, /12 messages/);                    // the counts stay
 });

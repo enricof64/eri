@@ -142,3 +142,29 @@ test('duplicateGroups: same name in another order or with accents; one-off names
   assert.equal(M.mergePlan({ id: 1 }, { id: 1 }), null);
   assert.deepEqual(M.mergePlan({ id: 1 }, { id: 2 }, { interactions: 3 }), { keep: 1, drop: 2, interactions: 3, commitments: 0, relations: 0 });
 });
+
+// ── the timeline box: counts, short text, paging ─────────────────────────────────────────────────
+
+test('the counts line of the ingest is read as numbers; anything else is not', () => {
+  assert.deepEqual(M.ixCounts('×12 (↓8 ↑4)'), { n: 12, in: 8, out: 4 });
+  assert.equal(M.ixCounts('Sunday call. She wants the recipe.'), null);
+  assert.equal(M.ixCounts('×x (↓8 ↑4)'), null);
+  assert.equal(M.ixCounts(undefined), null);
+});
+
+test('an entry shows its short text only for the sources meant to carry one, never a transcript or an import', () => {
+  const row = { id: 1, kind: 'message', source: 'messaging', date: '2026-12-20', summary: '×3 (↓2 ↑1)', description: '  Agreed   to meet\non Saturday.  ' };
+  const e = M.entryView(row);
+  assert.equal(e.title, ''); assert.deepEqual(e.counts, { n: 3, in: 2, out: 1 }); assert.equal(e.text, 'Agreed to meet on Saturday.'); assert.equal(e.editable, true);
+  const note = M.entryView({ id: 2, kind: 'call', source: 'call_note', date: '2026-12-20', summary: 'Call about the tart', description: 'x'.repeat(900) });
+  assert.equal(note.counts, null); assert.equal(note.title, 'Call about the tart'); assert.equal(note.text.length, 320); assert.equal(note.editable, false);
+  for (const source of ['call_transcript', 'import', 'photo']) assert.equal(M.entryView({ id: 3, kind: 'call', source, date: '2026-12-20', summary: 's', description: 'RAW BODY' }).text, '', source);
+});
+
+test('pages merge by id and the next page starts from the oldest day loaded', () => {
+  const a = [{ id: 3, date: '2026-12-20' }, { id: 2, date: '2026-12-10' }];
+  const b = [{ id: 2, date: '2026-12-10' }, { id: 1, date: '2026-11-30' }];
+  assert.deepEqual(M.mergeById(a, b).map((r) => r.id), [3, 2, 1]);
+  assert.equal(M.oldestDay(M.mergeById(a, b)), '2026-11-30');
+  assert.equal(M.oldestDay([]), '');
+});

@@ -37,7 +37,9 @@ export function liveSource({ call, user }) {
     addRelation: (b) => pim('/relations', {}, { method: 'POST', body: body(b) }),
     confirmRelation: (id) => pim(`/relations/${id}`, {}, { method: 'PATCH', body: body({}) }),
     removeRelation: (id) => pim(`/relations/${id}`, {}, { method: 'DELETE' }),
-    interactions: (id, f = {}) => pim(`/people/${id}/interactions`, { source: f.source, kind: f.kind, limit: 100 }),
+    interactions: (id, f = {}) => pim(`/people/${id}/interactions`, { source: f.source, kind: f.kind, to: f.to, limit: 100 }),
+    /** Edits the short text of an entry (an empty text clears it: the person's words from then on). */
+    setInteractionText: (id, text) => pim(`/interactions/${id}`, {}, { method: 'PATCH', body: body({ description: String(text || '').slice(0, 300) }) }),
     addInteraction: (id, b) => pim(`/people/${id}/interactions`, {}, { method: 'POST', body: body(b) }),
     commitments: (id) => pim(`/people/${id}/commitments`),
     allCommitments: (status) => pim('/commitments', { status }),
@@ -157,7 +159,13 @@ export function demoSource({ today = localToday() } = {}) {
     },
     async confirmRelation(id) { const r = rels.find((x) => x.id === Number(id)); if (!r) throw nope(404, 'not found'); r.source = 'manual'; return edge(r); },
     async removeRelation(id) { const n = rels.length; rels = rels.filter((x) => x.id !== Number(id)); if (n === rels.length) throw nope(404, 'not found'); return { deleted: 1 }; },
-    async interactions(id, f = {}) { need(id); return { person_id: Number(id), interactions: ix.filter((i) => i.person_id === Number(id) && (!f.source || i.source === f.source) && (!f.kind || i.kind === f.kind)) }; },
+    async interactions(id, f = {}) {
+      need(id);
+      const rows = ix.filter((i) => i.person_id === Number(id) && (!f.source || i.source === f.source) && (!f.kind || i.kind === f.kind) && (!f.to || i.date <= f.to))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      return { person_id: Number(id), interactions: f.limit ? rows.slice(0, f.limit) : rows };
+    },
+    async setInteractionText(id, text) { const r = ix.find((x) => x.id === Number(id)); if (!r) throw nope(404, 'not found'); r.description = String(text || '').slice(0, 300); return r; },
     async addInteraction(id, b) { need(id); const row = { id: ++seq, person_id: Number(id), summary: b.summary, description: b.description || '', date: b.date || today, occurred_at: null, kind: b.kind || 'note', source: b.source || 'manual', external_ref: null, recording_consent: null }; ix.push(row); return { ...row, created: true }; },
     async commitments(id) { need(id); return { commitments: cm.filter((c) => c.person_id === Number(id)) }; },
     async allCommitments(status) { return { commitments: cm.filter((c) => !status || c.status === status) }; },
