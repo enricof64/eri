@@ -99,3 +99,26 @@ def test_the_sql_is_vetted_idempotent_and_holds_nothing_private():
         run(pg._run("DROP TABLE finance.person_setting", {}, False))                   # only the vetted statements run
     with pytest.raises(StoreError):
         run(ps.PgSettingStore("").all())
+
+
+def test_pg_setting_store_creates_schema_once_and_a_missing_table_reads_as_no_rows():
+    import asyncio
+    from finance_agent.native import person_setting as ps
+
+    class Fake(ps.PgSettingStore):
+        def __init__(self):
+            super().__init__("dsn")
+            self.ensured = 0
+            self.reads = 0
+
+        async def ensure_schema(self):
+            self.ensured += 1
+            raise ps.StoreError("not allowed to create")      # a role without CREATE
+
+        async def _run(self, sql, params, fetch):
+            self.reads += 1
+            raise ps.MissingRelation("missing")
+
+    st = Fake()
+    assert asyncio.run(st.all()) == {} and asyncio.run(st.all()) == {}
+    assert (st.ensured, st.reads) == (1, 2)
