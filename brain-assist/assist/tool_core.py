@@ -331,7 +331,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "hub_search", "hub_describe", "hub_propose_install",
              # find/read files in the server folders, no project link needed: in coda, only the people
              # of PROJECT_FOLDER_LOCAL_USERS (`allow`), so nobody else's prefix changes
-             "server_files"]
+             "server_files",
+             # a WhatsApp text to another person, two-step, off by default (WHATSAPP_THIRD_PARTY_SEND): in coda, owner only
+             "send_whatsapp_to_contact"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

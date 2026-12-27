@@ -43,7 +43,7 @@ def test_non_streaming_completion(client, fake):
     from assist.tools import CANONICAL, REGISTRY
     from assist.tools.booking import BOOKING_TOOL_NAMES as BOOKING        # SPEC 952: offered only with a published booking address
     assert [t["function"]["name"] for t in req["tools"]] == [n for n in CANONICAL if n in REGISTRY
-                                                             and n not in ("whatsapp_trust", "python", "generate_image",
+                                                             and n not in ("whatsapp_trust", "send_whatsapp_to_contact", "python", "generate_image",
                                                                       "hub_search", "hub_describe", "hub_propose_install",
                                                                       "drive_search", "drive_read",  # SPEC §862: only for people with Drive
                                                                       "server_files",  # only with server folders configured

@@ -91,7 +91,7 @@ def test_offered_last_of_the_canonical_block(runner, client, fake):
     """Prompt cache: `python` was the LAST canonical tool, so the prefix up to it
     is unchanged; it changes once, for what comes after it (leggi_documento, §163;
     camera_privacy, §187)."""
-    assert tools.CANONICAL[-8:] == ["python", "leggi_documento", "camera_privacy", "generate_image",
+    assert tools.CANONICAL[-9:-1] == ["python", "leggi_documento", "camera_privacy", "generate_image",
                                     "hub_search", "hub_describe", "hub_propose_install", "server_files"]
     fake.llm_reply("ok")
     assert _post(client, "ciao").status_code == 200

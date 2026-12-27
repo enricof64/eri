@@ -150,6 +150,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     "share_revoke": Rev(IRREVERSIBLE),
     # irreversible: nothing recalls it
     "mail_send": Rev(IRREVERSIBLE),
+    "send_whatsapp_to_contact": Rev(IRREVERSIBLE),   # a delivered WhatsApp text cannot be recalled
     "urgent_call": Rev(IRREVERSIBLE),            # a ring that happened cannot be recalled (a cancel only stops it)
     "leave_message": Rev(IRREVERSIBLE),
     "azione_server": Rev(IRREVERSIBLE),

@@ -568,7 +568,8 @@ def test_tools_present_with_kiwix_url(kiwix_reset):
            if n not in ("piano_lavoro", "github_repo", "elenca_documenti", "conta_documenti",
                          "estrai_da_documenti", "save_skill",
                              "leggi_documento", "camera_privacy",
-                             "hub_search", "hub_describe", "hub_propose_install", "server_files")]
+                             "hub_search", "hub_describe", "hub_propose_install", "server_files",
+                             "send_whatsapp_to_contact")]
     assert tail[-2:] == ["cerca_wiki", "leggi_wiki"]
 
 

@@ -36,7 +36,8 @@ def test_offers_all_server_and_device_tools():
                         "camera_privacy",  # camera privacy mode (SPEC §187)
                         "generate_image",  # picture generation (SPEC §711), off unless configured
                         "hub_search", "hub_describe", "hub_propose_install",  # the public Hub (SPEC §852)
-                        "server_files"]  # server folders without a project link
+                        "server_files",  # server folders without a project link
+                        "send_whatsapp_to_contact"]  # WhatsApp to another person (off unless enabled)
             if n in REGISTRY and (n in r.server_tools or not n.startswith("drive_"))]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

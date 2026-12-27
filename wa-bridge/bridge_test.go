@@ -169,6 +169,17 @@ type fakeWA struct {
 	parts      []Participant
 	partsErr   error
 	partsCalls int
+	onWA       map[string]string // digits -> jid; absent = not on WhatsApp
+	lookups    []string
+}
+
+func (f *fakeWA) LookupNumber(_ context.Context, phone string) (string, bool, error) {
+	if f.st.State != "connected" {
+		return "", false, ErrNotConnected
+	}
+	f.lookups = append(f.lookups, phone)
+	j, ok := f.onWA[phone]
+	return j, ok, nil
 }
 
 func (f *fakeWA) Status() Status { return f.st }
@@ -570,5 +581,62 @@ func TestArchiveEventBecomesAnInboundOfKindArchive(t *testing.T) {
 	items := b.queue.Wait(context.Background(), 0, time.Millisecond)
 	if len(items) != 1 || items[0].Kind != "archive" || items[0].Chat != chat.String() || items[0].Archived == nil || !*items[0].Archived {
 		t.Fatalf("unexpected: %+v", items)
+	}
+}
+
+func TestAPISendToNumber(t *testing.T) {
+	f := &fakeWA{st: Status{State: "connected"}, onWA: map[string]string{"447700900123": "nova@s.whatsapp.net"}}
+	h := (&API{wa: f, queue: NewQueue(10), token: testToken}).Handler()
+	body := map[string]string{"phone": "+447700900123", "text": "hello"}
+	if rr := do(t, h, "POST", "/send-to-number", "", body); rr.Code != 401 {
+		t.Fatalf("no auth must be 401, got %d", rr.Code)
+	}
+	if rr := do(t, h, "POST", "/send-to-number", testToken, body); rr.Code != 200 || len(f.sent) != 1 || f.sent[0] != "nova@s.whatsapp.net|hello" {
+		t.Fatalf("send %d %v", rr.Code, f.sent)
+	}
+	// not on WhatsApp: 404 and nothing sent
+	if rr := do(t, h, "POST", "/send-to-number", testToken, map[string]string{"phone": "+447700900999", "text": "x"}); rr.Code != 404 || len(f.sent) != 1 {
+		t.Fatalf("not on whatsapp %d %v", rr.Code, f.sent)
+	}
+	// recipient shape is strict: no JIDs, no groups, no bare or spaced numbers
+	for _, bad := range []string{"123456@g.us", "nova@s.whatsapp.net", "447700900123", "+44 7700 900123", "+0447700900123", "+1234567", "+4477009001234567", "+44abc", ""} {
+		if rr := do(t, h, "POST", "/send-to-number", testToken, map[string]string{"phone": bad, "text": "x"}); rr.Code != 422 {
+			t.Fatalf("recipient %q must be 422, got %d", bad, rr.Code)
+		}
+	}
+	if rr := do(t, h, "POST", "/send-to-number", testToken, map[string]string{"phone": "+447700900123", "text": "  "}); rr.Code != 422 {
+		t.Fatalf("empty text must be 422, got %d", rr.Code)
+	}
+	if rr := do(t, h, "POST", "/send-to-number", testToken, map[string]string{"phone": "+447700900123", "text": strings.Repeat("a", 4001)}); rr.Code != 422 {
+		t.Fatalf("too long must be 422, got %d", rr.Code)
+	}
+	if len(f.sent) != 1 {
+		t.Fatalf("rejected requests must not send: %v", f.sent)
+	}
+	f.st.State = "logged_out"
+	if rr := do(t, h, "POST", "/send-to-number", testToken, body); rr.Code != 503 {
+		t.Fatalf("logged out must be 503, got %d", rr.Code)
+	}
+}
+
+func TestAPILookupNumber(t *testing.T) {
+	f := &fakeWA{st: Status{State: "connected"}, onWA: map[string]string{"447700900123": "nova@s.whatsapp.net"}}
+	h := (&API{wa: f, queue: NewQueue(10), token: testToken}).Handler()
+	if rr := do(t, h, "POST", "/lookup-number", "", map[string]string{"phone": "+447700900123"}); rr.Code != 401 {
+		t.Fatalf("no auth must be 401, got %d", rr.Code)
+	}
+	rr := do(t, h, "POST", "/lookup-number", testToken, map[string]string{"phone": "+447700900123"})
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"on_whatsapp":true`) {
+		t.Fatalf("lookup %d %s", rr.Code, rr.Body.String())
+	}
+	rr = do(t, h, "POST", "/lookup-number", testToken, map[string]string{"phone": "+447700900999"})
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"on_whatsapp":false`) {
+		t.Fatalf("lookup %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := do(t, h, "POST", "/lookup-number", testToken, map[string]string{"phone": "bad"}); rr.Code != 422 {
+		t.Fatalf("bad phone must be 422, got %d", rr.Code)
+	}
+	if len(f.sent) != 0 {
+		t.Fatalf("lookup must never send: %v", f.sent)
 	}
 }

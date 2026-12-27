@@ -169,6 +169,10 @@ class BridgeError(Exception):
     pass
 
 
+class NotOnWhatsApp(BridgeError):
+    """The bridge asked WhatsApp and that number has no account (a landline, a typo)."""
+
+
 class Bridge:
     """HTTP client of the sidecar (goes through http.client(): fake in tests)."""
 
@@ -225,6 +229,23 @@ class Bridge:
         if mentions:
             body["mentions"] = mentions
         return (await self._post("/send", body)).get("id", "")
+
+    async def lookup_number(self, phone: str) -> bool:
+        """Does this E.164 number have a WhatsApp account? Sends nothing."""
+        return bool((await self._post("/lookup-number", {"phone": phone}, timeout=20)).get("on_whatsapp"))
+
+    async def send_to_number(self, phone: str, text: str) -> str:
+        """Text to a THIRD PERSON by phone number (E.164). The bridge resolves it and refuses a number with no account."""
+        try:
+            r = await http.client().post(f"{self.url}/send-to-number", json={"phone": phone, "text": text},
+                                         headers=self._h(), timeout=45)
+        except httpx.HTTPError as e:
+            raise BridgeError(f"/send-to-number: {type(e).__name__}")
+        if r.status_code == 404 and "wa.not_on_whatsapp" in r.text:
+            raise NotOnWhatsApp("not on whatsapp")
+        if r.status_code >= 400:
+            raise BridgeError(f"/send-to-number: HTTP {r.status_code}")
+        return str(r.json().get("id", ""))
 
     async def participants(self, chat: str) -> List[dict]:
         try:

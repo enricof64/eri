@@ -20,6 +20,7 @@ import (
 type WA interface {
 	Status() Status
 	SendText(ctx context.Context, chat, text string, mentions []string) (string, error)
+	LookupNumber(ctx context.Context, phone string) (string, bool, error)
 	SendAudio(ctx context.Context, chat string, audio []byte, mime string, seconds uint32) (string, error)
 	SendImage(ctx context.Context, chat string, img []byte, mime, caption string) (string, error)
 	Typing(ctx context.Context, chat string, on, audio bool) error
@@ -81,6 +82,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /status", a.auth(a.status))
 	mux.HandleFunc("GET /messages", a.auth(a.messages))
 	mux.HandleFunc("POST /send", a.auth(a.send))
+	mux.HandleFunc("POST /lookup-number", a.auth(a.lookupNumber))
+	mux.HandleFunc("POST /send-to-number", a.auth(a.sendToNumber))
 	mux.HandleFunc("POST /send-audio", a.authLimit(maxAudioBody, a.sendAudio))
 	mux.HandleFunc("POST /send-image", a.authLimit(maxImageBody, a.sendImage))
 	mux.HandleFunc("POST /typing", a.auth(a.typing))
@@ -204,6 +207,82 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "mentions": ment})
+}
+
+// e164Digits accepts "+" followed by 8 to 15 digits (first one not 0) and
+// returns the digits only. Nothing else (spaces, letters, JIDs, group ids)
+// gets through: the recipient of a third-party send is always a plain phone
+// number, resolved to a JID by WhatsApp itself.
+func e164Digits(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	d, ok := strings.CutPrefix(s, "+")
+	if !ok || len(d) < 8 || len(d) > 15 || d[0] == '0' {
+		return "", false
+	}
+	for _, c := range d {
+		if c < '0' || c > '9' {
+			return "", false
+		}
+	}
+	return d, true
+}
+
+const maxThirdPartyText = 4000
+
+// lookupNumber says whether a phone number has a WhatsApp account. Nothing is sent.
+func (a *API) lookupNumber(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Phone string `json:"phone"`
+	}
+	d, ok := "", false
+	if err := decode(r, &in); err == nil {
+		d, ok = e164Digits(in.Phone)
+	}
+	if !ok {
+		fail(w, http.StatusUnprocessableEntity, "request.invalid", "phone must be E.164 (+ and 8-15 digits)")
+		return
+	}
+	_, on, err := a.wa.LookupNumber(r.Context(), d)
+	if err != nil {
+		sendErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"on_whatsapp": on})
+}
+
+// sendToNumber writes a text to a THIRD PERSON from this account. The
+// recipient is a phone number only (never a JID, never a group); the bridge
+// resolves it with WhatsApp and refuses a number that has no account.
+// Authorisation, consent and caps are brain-assist's job; this only keeps the
+// recipient shape strict.
+func (a *API) sendToNumber(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Phone string `json:"phone"`
+		Text  string `json:"text"`
+	}
+	d, ok := "", false
+	if err := decode(r, &in); err == nil {
+		d, ok = e164Digits(in.Phone)
+	}
+	if !ok || strings.TrimSpace(in.Text) == "" || len([]rune(in.Text)) > maxThirdPartyText {
+		fail(w, http.StatusUnprocessableEntity, "request.invalid", "phone (E.164) and text (up to 4000 characters) are required")
+		return
+	}
+	jid, on, err := a.wa.LookupNumber(r.Context(), d)
+	if err != nil {
+		sendErr(w, err)
+		return
+	}
+	if !on {
+		fail(w, http.StatusNotFound, "wa.not_on_whatsapp", "that number has no WhatsApp account")
+		return
+	}
+	id, err := a.wa.SendText(r.Context(), jid, in.Text, nil)
+	if err != nil {
+		sendErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
 
 func (a *API) sendAudio(w http.ResponseWriter, r *http.Request) {

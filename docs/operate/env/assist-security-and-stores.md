@@ -152,3 +152,19 @@ The assistant can ring a person's phone like an incoming call. Everything is off
 | `URGENT_CALL_WORKER` | `1` | The sweeper that marks unanswered rings as missed and sends the one retry. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
 | `URGENT_CALL_TICK_S` | `15` | Seconds between two sweeps. Minimum 1. |
 
+## WhatsApp to other people (off by default)
+
+The assistant can text a person from the owner's address book ("send a message to Nova") **from the assistant's own WhatsApp number** (the number wa-bridge is paired with). It is a two-step tool: it prepares a draft with the recipient (number partly masked) and the exact text, and sends only after the owner's explicit yes in their next message. The first message to a number starts with a one-line introduction ("Hi, I'm <assistant>, <owner>'s assistant.") in the owner's language; later messages do not. Sending from the owner's *own* number is not available yet.
+
+**Ban risk.** WhatsApp bans numbers that message many people who did not expect it, especially new numbers. Keep volumes low, only write to people who know the owner, and do not enlarge the caps on a fresh number. A banned assistant number takes the whole WhatsApp channel down.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `WHATSAPP_THIRD_PARTY_SEND` | off | Kill switch. Unset or `0`: the tool refuses with a clear message, even for a draft already prepared. Set `1` to enable. |
+| `WHATSAPP_THIRD_PARTY_NEW_PER_DAY` | `20` | Per person, in the last 24 h: how many numbers never written to before may receive a first message. |
+| `WHATSAPP_THIRD_PARTY_MSGS_PER_DAY` | `100` | Per person, in the last 24 h: how many messages to other people in total. |
+| `WHATSAPP_THIRD_PARTY_GAP_S` | `4` | Minimum pause in seconds between two sends. |
+| `WHATSAPP_THIRD_PARTY_JITTER_S` | `3` | Random extra pause (0 to this many seconds) added to the gap. |
+| `WA_OUTBOUND_STORE` | `/data/wa-outbound.sqlite` | SQLite file with the audit log (one row per attempt: who, contact id, last 2 digits, time, result, text length; never the text or the full number) and a salted hash of each number already written to. |
+
+Never-contact list: numbers in `secretary.blocklist` of `channels.json` are never written to (the same list that silences them as inbound senders). Numbers the bridge reports as not on WhatsApp (landlines, typos) and groups are never written to. A reply from the person arrives on the normal inbound path: an unknown sender is handled by the secretary role (the reply is kept for the owner with `leave_message`), a trusted contact by name; the assistant does not treat it as a continuation of the owner's chat.

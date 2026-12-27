@@ -87,7 +87,7 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
 
 
 # Import for side effect: each module registers its own tools.
-from . import brain_tools, web, home, camera, weather, background, mail, location, ops, files  # noqa: E402,F401
+from . import brain_tools, web, home, camera, weather, background, mail, location, ops, files, wa_contact  # noqa: E402,F401
 from . import ops_azione  # noqa: E402,F401  (dopo ops: ne usa i controlli)
 from . import agenda  # noqa: E402,F401  (ERI Agenda, SPEC §35)
 from . import booking  # noqa: E402,F401  (ERI Booking, SPEC 952)

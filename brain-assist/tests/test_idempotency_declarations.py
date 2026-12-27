@@ -16,6 +16,7 @@ from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, o
 # "key": an effect OUTSIDE ERI (or a job / approval / reminder that fires one) that is harmful
 # twice. The dispatcher claims a key before running the handler.
 KEY = {
+    "send_whatsapp_to_contact": "texts another person on WhatsApp (two-step: the draft is single-use and the send needs the next turn's yes)",
     "mail_send": "sends a mail (the assistant's own mailbox sends at once; the user's goes through a draft)",
     "calendar_add": "writes a calendar event (draft + confirm_id; the confirm call is single-use)",
     "booking_types": "creates, changes or removes a public booking type (draft + confirm_id; the confirm call is single-use)",

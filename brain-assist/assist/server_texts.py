@@ -31,6 +31,9 @@ TEXTS = {
                                  "(no reply, text not kept). Direct: {dm}, groups: {grp}.",
                            "fr": "{n} messages d'inconnus bloqués en 24 h car ils visent l'assistant "
                                  "(pas de réponse, texte non conservé). Privés : {dm}, groupes : {grp}."},
+    "wa_third_intro": {"it": "Ciao, sono {assistant}, l'assistente di {owner}.",
+                       "en": "Hi, I'm {assistant}, {owner}'s assistant.",
+                       "fr": "Bonjour, je suis {assistant}, l'assistant(e) de {owner}."},
     "wa_limit_title": {"it": "WhatsApp: limite raggiunto", "en": "WhatsApp: limit reached",
                        "fr": "WhatsApp : limite atteinte"},
     "wa_limit_trusted": {"it": "{who} ha superato il limite di messaggi dei contatti fidati: per ora non rispondo più.",
