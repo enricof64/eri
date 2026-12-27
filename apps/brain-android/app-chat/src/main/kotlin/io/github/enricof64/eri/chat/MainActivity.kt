@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        io.github.enricof64.eri.chat.voice.VoiceDoor.shared.onReturn = { moveTaskToBack(true) }
         if (savedInstanceState == null) handle(intent)
         setContent {
             BrainAppTheme {
@@ -124,6 +125,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // SPEC brain-assist §182: the settings changed on the web reach this phone
         chatContainer.appSettings.syncInBackground()
+    }
+
+    override fun onDestroy() {
+        io.github.enricof64.eri.chat.voice.VoiceDoor.shared.onReturn = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,6 +194,8 @@ class MainActivity : ComponentActivity() {
             text = intent.getStringExtra(EXTRA_SEED_TEXT)?.take(MAX_SEED_CHARS).orEmpty(),
             send = !intent.getStringExtra(EXTRA_SEED_TEXT).isNullOrBlank(),
         )
+        if (req.voice && intent.getBooleanExtra(EXTRA_FROM_DOOR, false)) io.github.enricof64.eri.chat.voice.VoiceDoor.shared.arm()
+        else io.github.enricof64.eri.chat.voice.VoiceDoor.shared.disarm()
         val profiles = chatContainer.profiles
         val target = req.profileId?.takeIf { id -> profiles.state.value.profiles.any { it.id == id } }
         lifecycleScope.launch {
@@ -204,13 +212,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PROFILE_ID = "io.github.enricof64.eri.chat.extra.PROFILE_ID"
         const val EXTRA_AGENT_ID = "io.github.enricof64.eri.chat.extra.AGENT_ID"
         const val EXTRA_VOICE = "io.github.enricof64.eri.chat.extra.VOICE"
+        /** With [EXTRA_VOICE]: the call was asked by another app of the family; hanging up goes back to it ([io.github.enricof64.eri.chat.voice.VoiceDoor]). */
+        const val EXTRA_FROM_DOOR = "io.github.enricof64.eri.chat.extra.FROM_DOOR"
         /** With [EXTRA_VOICE]: a first message sent as the voice chat opens (the answered urgent call says why it rang). */
         const val EXTRA_SEED_TEXT = "io.github.enricof64.eri.chat.extra.SEED_TEXT"
         private const val MAX_SEED_CHARS = 300
         /** Per-install secret that proves an `ACTION_NEW_CHAT` intent was built by this app ([NewChatGuard]). */
         const val EXTRA_NONCE = "io.github.enricof64.eri.chat.extra.NONCE"
 
-        fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false, seedText: String? = null): Intent =
+        fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false, seedText: String? = null, fromDoor: Boolean = false): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_NEW_CHAT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -219,6 +229,7 @@ class MainActivity : ComponentActivity() {
                     profileId?.let { putExtra(EXTRA_PROFILE_ID, it) }
                     agentId?.let { putExtra(EXTRA_AGENT_ID, it) }
                     if (voice) putExtra(EXTRA_VOICE, true)
+                    if (voice && fromDoor) putExtra(EXTRA_FROM_DOOR, true)
                     seedText?.takeIf { it.isNotBlank() }?.let { putExtra(EXTRA_SEED_TEXT, it) }
                 }
     }

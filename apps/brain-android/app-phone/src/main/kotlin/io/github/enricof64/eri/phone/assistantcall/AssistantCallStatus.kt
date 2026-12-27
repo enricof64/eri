@@ -34,4 +34,7 @@ object AssistantCallLifecycle {
      * call in `onDestroy`, so it is not a hang-up here; the permission prompt can stop the screen before the call began.
      */
     fun endOnStop(changingConfigurations: Boolean, callStarted: Boolean): Boolean = callStarted && !changingConfigurations
+
+    /** A screen restored from a saved state (rotation, process death) has no live call: it must close, not sit there with a dead hang-up. */
+    fun showsCall(restored: Boolean): Boolean = !restored
 }

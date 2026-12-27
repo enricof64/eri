@@ -45,4 +45,8 @@ class AssistantCallLifecycleTest {
     @Test fun leavingTheScreenHangsUp() = assertEquals(true, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, true))
     @Test fun aRotationIsNotAHangUp() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(true, true))
     @Test fun nothingToEndBeforeTheCallBegan() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, false))
+    @Test fun aRestoredScreenHasNoCall() {
+        assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.showsCall(true))
+        assertEquals(true, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.showsCall(false))
+    }
 }
