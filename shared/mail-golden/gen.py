@@ -42,7 +42,12 @@ class MP:
 
 def build(ds, tmp):
     from pathlib import Path
-    w = World(MP(), Path(tmp), {p: [(m, ds["own"][m]) for m in mbs] for p, mbs in ds["persons"].items()})
+    mp = MP()
+    w = World(mp, Path(tmp), {p: [(m, ds["own"][m]) for m in mbs] for p, mbs in ds["persons"].items()})
+    modes = ds.get("modes", {})              # mailbox id -> asked mode; the default is `index`, `live` is listed but not read
+    if modes:
+        w_mode = lambda box: (modes.get(box.id, "index"), None)  # noqa: E731
+        mp.setattr(U.V, "mode_of", w_mode)
     for m in ds["messages"]:
         e = env_(m["id"], minutes=m["minutes"], subject=m["subject"], snippet=m.get("snippet", ""), seen=m.get("seen", True),
                  flagged=m.get("flagged", False), frm=m["from"], to=tuple(m.get("to", ["owner@example.test"])),

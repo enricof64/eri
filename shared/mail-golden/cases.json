@@ -563,6 +563,32 @@
      "category": null
     }
    }
+  },
+  {
+   "name": "inbox_live_mode_mailbox",
+   "person": "grace",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "counts": "true"
+    }
+   },
+   "note": "a mailbox in live mode is listed as not included (reason live) and its mail is not read from the store"
+  },
+  {
+   "name": "search_live_mode_mailbox",
+   "person": "grace",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "note",
+     "sort": "date"
+    }
+   },
+   "note": "search skips the live mailbox with reason live"
   }
  ],
  "errors": [

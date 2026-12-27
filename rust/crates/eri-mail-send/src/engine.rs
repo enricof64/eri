@@ -8,7 +8,7 @@
 use crate::clock::Clock;
 use crate::error::{ApiError, Outcome, SendError};
 use crate::message::{self, Draft};
-use crate::outbox::{Card, Outbox};
+use crate::outbox::{Card, Outbox, Take, take_all_in};
 use crate::schedule;
 use crate::sender::{Authority, Prepared, SendResult, Sender};
 use eri_mail_core::crypto::random_bytes;
@@ -293,52 +293,42 @@ impl Engine {
         Ok(v)
     }
 
-    fn limits(&self, person: &str, info: &MailboxInfo, d: &Draft) -> Result<(), ApiError> {
-        let now = self.now();
-        let refuse = || ApiError::new(429, "mail.rate");
-        if !self
-            .out
-            .take(person, "send", "", now, self.cfg.per_min, self.cfg.per_day)
-            .map_err(api)?
-        {
-            return Err(refuse());
-        }
-        if self.cfg.provider_day > 0
-            && !self
-                .out
-                .take(
-                    "*",
-                    &format!("prov:{}", info.provider),
-                    "",
-                    now,
-                    0,
-                    self.cfg.provider_day,
-                )
-                .map_err(api)?
-        {
-            return Err(refuse());
+    /// The buckets one send consumes, in the order the oracle checks them. They are recorded together with the state change
+    /// (`send`), so a refused or lost race leaves no token behind.
+    fn limits<'a>(&self, person: &'a str, info: &MailboxInfo, d: &Draft) -> Vec<Take<'a>> {
+        let mut v = vec![Take::new(
+            person,
+            "send",
+            "",
+            self.cfg.per_min,
+            self.cfg.per_day,
+            "mail.rate",
+        )];
+        if self.cfg.provider_day > 0 {
+            v.push(Take::new(
+                "*",
+                &format!("prov:{}", info.provider),
+                "",
+                0,
+                self.cfg.provider_day,
+                "mail.rate",
+            ));
         }
         let mut seen = HashSet::new();
         for a in d.to.iter().chain(&d.cc) {
             let r = self.out.opaque(a);
-            if seen.insert(r.clone())
-                && self.cfg.per_recipient_day > 0
-                && !self
-                    .out
-                    .take(
-                        person,
-                        &format!("rcpt:{r}"),
-                        &r,
-                        now,
-                        0,
-                        self.cfg.per_recipient_day,
-                    )
-                    .map_err(api)?
-            {
-                return Err(ApiError::new(429, "mail.rate_recipient"));
+            if seen.insert(r.clone()) && self.cfg.per_recipient_day > 0 {
+                v.push(Take::new(
+                    person,
+                    &format!("rcpt:{r}"),
+                    &r,
+                    0,
+                    self.cfg.per_recipient_day,
+                    "mail.rate_recipient",
+                ));
             }
         }
-        Ok(())
+        v
     }
 
     pub fn send(&self, person: &str, id: &str, req: SendReq) -> Result<Value, ApiError> {
@@ -395,26 +385,40 @@ impl Engine {
                 Some((t, l.tz.clone()))
             }
         };
-        self.limits(person, &info, &draft)?;
+        let takes = self.limits(person, &info, &draft);
         let payload = self
             .out
             .seal_draft(&c.mailbox, &c.id, &draft)
             .map_err(api)?;
-        let n = match due {
-            None => {
-                let window = info.undo_s.clamp(5, 30);
-                self.out.with(|db| db.execute(
-                    "UPDATE cards SET state='sending', attempt=attempt+1, tries=0, send_at=?1, due_utc=NULL, tz='', result='', payload=?2, \
-                     lease_until=NULL, resolved=0, updated=?3 WHERE id=?4 AND person=?5 AND state IN ('draft','undone','failed')",
-                    params![now + window, payload, now, id, person])).map_err(api)?
-            }
-            Some((t, tz)) => self.out.with(|db| db.execute(
-                "UPDATE cards SET state='scheduled', due_utc=?1, tz=?2, result='', payload=?3, updated=?4 \
-                 WHERE id=?5 AND person=?6 AND state IN ('draft','undone','failed')",
-                params![t, tz, payload, now, id, person])).map_err(api)?,
-        };
-        if n == 0 {
-            return Err(ApiError::new(409, "mail.state"));
+        // ONE transaction: the conditional state change first (a lost race is a 409 and consumes nothing), then every
+        // bucket together (a refusal rolls the state change back).
+        let res = self
+            .out
+            .with_tx(|db| {
+                let n = match &due {
+                    None => {
+                        let window = info.undo_s.clamp(5, 30);
+                        db.execute(
+                            "UPDATE cards SET state='sending', attempt=attempt+1, tries=0, send_at=?1, due_utc=NULL, tz='', result='', payload=?2, \
+                             lease_until=NULL, resolved=0, updated=?3 WHERE id=?4 AND person=?5 AND state IN ('draft','undone','failed')",
+                            params![now + window, payload, now, id, person])?
+                    }
+                    Some((t, tz)) => db.execute(
+                        "UPDATE cards SET state='scheduled', due_utc=?1, tz=?2, result='', payload=?3, updated=?4 \
+                         WHERE id=?5 AND person=?6 AND state IN ('draft','undone','failed')",
+                        params![t, tz, payload, now, id, person])?,
+                };
+                if n == 0 {
+                    return Ok((Err(("mail.state", 409)), false));
+                }
+                match take_all_in(db, now, &takes)? {
+                    Some(i) => Ok((Err((takes[i].code, 429)), false)),
+                    None => Ok((Ok(()), true)),
+                }
+            })
+            .map_err(api)?;
+        if let Err((code, status)) = res {
+            return Err(ApiError::new(status, code));
         }
         self.get(person, id)
     }

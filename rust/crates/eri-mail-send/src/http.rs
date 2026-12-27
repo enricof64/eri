@@ -111,29 +111,74 @@ fn hash(b: &[u8]) -> String {
         .collect()
 }
 
-/// The first answer for this key, or `None` (the call proceeds). A key reused with another body is refused.
-fn idem_lookup(
+/// What the idempotency record says about a key.
+enum Idem {
+    /// This request owns the key (a pending claim was written): run, then `idem_store` or `idem_release`.
+    Claimed,
+    /// The first answer, to replay.
+    Replay(Value),
+}
+
+/// A claim nobody finished (a crash between claim and answer) can be taken over after this long.
+const IDEM_PENDING_S: i64 = 120;
+
+/// Claim the key, atomically (one `BEGIN IMMEDIATE` transaction: expired rows are pruned, then the row is read and, when absent,
+/// inserted as pending with an empty answer). A second request with the same key while the first runs is `409
+/// mail.in_progress`; a key reused with another body is refused.
+fn idem_claim(
     e: &Engine,
     person: &str,
     scope: &str,
     key: &str,
     body: &Bytes,
-) -> Result<Option<Value>, ApiError> {
+) -> Result<Idem, ApiError> {
     let h = hash(body);
-    let hit: Option<(String, String)> = e.out.with(|db| db.query_row(
-        "SELECT body_hash, answer FROM http_idem WHERE person=?1 AND scope=?2 AND key=?3 AND ts>?4",
-        params![person, scope, key, e.cfg_now() - 86_400], |r| Ok((r.get(0)?, r.get(1)?))).optional()).map_err(|_| ApiError::new(503, "mail.outbox_unavailable"))?;
-    match hit {
-        None => Ok(None),
-        Some((bh, _)) if bh != h => Err(ApiError::new(422, "mail.idempotency_mismatch")),
-        Some((_, a)) => Ok(serde_json::from_str(&a).ok()),
-    }
+    let now = e.cfg_now();
+    e.out
+        .with_tx(|db| {
+            db.execute("DELETE FROM http_idem WHERE ts<=?1", params![now - 86_400])?;
+            let hit: Option<(String, String, i64)> = db
+                .query_row(
+                    "SELECT body_hash, answer, ts FROM http_idem WHERE person=?1 AND scope=?2 AND key=?3",
+                    params![person, scope, key],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            let verdict = match hit {
+                Some((bh, _, _)) if bh != h => Err(ApiError::new(422, "mail.idempotency_mismatch")),
+                Some((_, a, ts)) if a.is_empty() && now - ts < IDEM_PENDING_S => {
+                    Err(ApiError::new(409, "mail.in_progress"))
+                }
+                Some((_, a, _)) if !a.is_empty() => Ok(Idem::Replay(
+                    serde_json::from_str(&a).unwrap_or(Value::Null),
+                )),
+                _ => {
+                    db.execute(
+                        "INSERT OR REPLACE INTO http_idem(person, scope, key, body_hash, answer, ts) VALUES (?1,?2,?3,?4,'',?5)",
+                        params![person, scope, key, h, now],
+                    )?;
+                    Ok(Idem::Claimed)
+                }
+            };
+            Ok((verdict, true)) // the prune commits whatever the verdict
+        })
+        .map_err(|_| ApiError::new(503, "mail.outbox_unavailable"))?
 }
 
 fn idem_store(e: &Engine, person: &str, scope: &str, key: &str, body: &Bytes, answer: &Value) {
     let _ = e.out.with(|db| db.execute(
-        "INSERT OR REPLACE INTO http_idem(person, scope, key, body_hash, answer, ts) VALUES (?1,?2,?3,?4,?5,?6)",
-        params![person, scope, key, hash(body), answer.to_string(), e.cfg_now()]));
+        "UPDATE http_idem SET answer=?4, ts=?5 WHERE person=?1 AND scope=?2 AND key=?3 AND body_hash=?6",
+        params![person, scope, key, answer.to_string(), e.cfg_now(), hash(body)]));
+}
+
+/// The call failed: the key is free again (an error is not an answer to replay).
+fn idem_release(e: &Engine, person: &str, scope: &str, key: &str) {
+    let _ = e.out.with(|db| {
+        db.execute(
+            "DELETE FROM http_idem WHERE person=?1 AND scope=?2 AND key=?3 AND answer=''",
+            params![person, scope, key],
+        )
+    });
 }
 
 async fn run<F>(app: &App, h: &HeaderMap, scope: String, body: Bytes, f: F) -> Response
@@ -152,15 +197,24 @@ where
     let out = tokio::task::spawn_blocking(move || {
         let v = parse(&body)?;
         if let Some(k) = &key
-            && let Some(prior) = idem_lookup(&eng, &who, &scope, k, &body)?
+            && let Idem::Replay(prior) = idem_claim(&eng, &who, &scope, k, &body)?
         {
             return Ok(prior);
         }
-        let a = f(&eng, &who, v)?;
-        if let Some(k) = &key {
-            idem_store(&eng, &who, &scope, k, &body, &a);
+        match f(&eng, &who, v) {
+            Ok(a) => {
+                if let Some(k) = &key {
+                    idem_store(&eng, &who, &scope, k, &body, &a);
+                }
+                Ok(a)
+            }
+            Err(er) => {
+                if let Some(k) = &key {
+                    idem_release(&eng, &who, &scope, k);
+                }
+                Err(er)
+            }
         }
-        Ok(a)
     })
     .await;
     match out {

@@ -799,18 +799,47 @@ impl ReadStore {
         out
     }
 
-    /// Pin (or with `None` unpin) a sender's category in this mailbox. The one WRITE of this slice: a DML statement on the
-    /// existing `sender_pref` table through a separate read-write connection. No DDL.
+    /// Pin (or with `None` unpin) a sender's category in this mailbox: one transaction on its own.
     pub fn pin_sender(&self, address: &str, category: Option<&str>) -> Result<(), rusqlite::Error> {
+        let mut p = self.pin_begin()?;
+        p.apply(address, category)?;
+        p.commit()
+    }
+
+    /// Open the write half of a pin: a separate read-write connection with a `BEGIN IMMEDIATE` transaction already holding the
+    /// writer lock (so a Python writer on the same store waits, or this call fails after the busy timeout, never interleaves).
+    /// DML on the existing `sender_pref` table only: no DDL.
+    pub fn pin_begin(&self) -> Result<PinTx, rusqlite::Error> {
         let conn = Connection::open_with_flags(
             self.dir.join("meta.db"),
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        Ok(PinTx {
+            conn,
+            key: self.key.clone(),
+            mailbox: self.mailbox.clone(),
+            done: false,
+        })
+    }
+}
+
+/// An open `BEGIN IMMEDIATE` transaction for sender pins on one mailbox. Dropping it without `commit` rolls back.
+pub struct PinTx {
+    conn: Connection,
+    key: Vec<u8>,
+    mailbox: String,
+    done: bool,
+}
+
+impl PinTx {
+    pub fn apply(&mut self, address: &str, category: Option<&str>) -> Result<(), rusqlite::Error> {
         let h = crypto::mac(&self.key, address);
         match category {
             None => {
-                conn.execute("DELETE FROM sender_pref WHERE sender_hash=?", [&h])?;
+                self.conn
+                    .execute("DELETE FROM sender_pref WHERE sender_hash=?", [&h])?;
             }
             Some(c) => {
                 let plain = json!({"a": address.trim().to_lowercase()}).to_string();
@@ -819,13 +848,27 @@ impl ReadStore {
                 let ts = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs() as i64);
-                conn.execute(
+                self.conn.execute(
                     "INSERT INTO sender_pref(sender_hash, category, enc, ts) VALUES (?,?,?,?) ON CONFLICT(sender_hash) DO UPDATE SET category=excluded.category, ts=excluded.ts",
                     rusqlite::params![h, c, sealed, ts],
                 )?;
             }
         }
         Ok(())
+    }
+
+    pub fn commit(mut self) -> Result<(), rusqlite::Error> {
+        self.conn.execute_batch("COMMIT")?;
+        self.done = true;
+        Ok(())
+    }
+}
+
+impl Drop for PinTx {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
     }
 }
 
