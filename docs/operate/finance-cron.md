@@ -61,3 +61,8 @@ A renewed consent is a **new session with new account ids**. Rehearse it once, o
    history before the boundary date and the feed after it are disjoint by construction).
 4. Only then archive the old connection. The tooling for step 2 is by hand today: a helper that prints the old-to-new mapping is not built (it would need one counted
    bank call to read the new session).
+
+## Budget day and ledger outage
+
+* The daily call budget counts on the bank's calendar day, not on the UTC day: `FINANCE_BUDGET_TZ` (default `Europe/Paris`). A run just after local midnight and the morning run are the same budget day, so a 1-call-per-day bank is not asked twice. The "again after" time the status shows is the start of the next budget day. After deploying, the first local-midnight hour may count one call against the new day; this is harmless.
+* When the raw ledger is on but its store cannot start, the sync job and the CLI stop before any bank call, print `error: raw ledger: ...`, and the job exits 1 with `failed=1` so the cron alerts. An unattended pass never runs without the ledger.

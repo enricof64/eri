@@ -354,7 +354,8 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             await rs.ensure_schema()
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
-            print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
+            print(f"error: raw ledger: {e}: no bank call was made")     # a pass without the ledger would leave a gap in it
+            return 1
     from . import derive
     deriver = None
     try:

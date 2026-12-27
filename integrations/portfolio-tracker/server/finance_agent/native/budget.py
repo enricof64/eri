@@ -51,8 +51,31 @@ def _utc(now: Optional[datetime]) -> datetime:
     return n if n.tzinfo else n.replace(tzinfo=timezone.utc)
 
 
+DEFAULT_BUDGET_TZ = "Europe/Paris"
+
+
+def budget_tz(env: Optional[Dict[str, str]] = None):
+    """The time zone whose calendar day the call budget counts on: the bank's own day, not UTC (a run at 00:05 local time and the
+    next one at 06:17 are the same bank day, and with a 1-call policy the second must be refused). `FINANCE_BUDGET_TZ`, default
+    Europe/Paris; an unknown name falls back to the default rather than to UTC."""
+    import os
+    from zoneinfo import ZoneInfo
+    name = ((os.environ if env is None else env).get("FINANCE_BUDGET_TZ") or DEFAULT_BUDGET_TZ).strip()
+    try:
+        return ZoneInfo(name)
+    except Exception:  # noqa: BLE001 - ZoneInfoNotFoundError, ValueError on a malformed key
+        return ZoneInfo(DEFAULT_BUDGET_TZ)
+
+
 def day_of(now: datetime) -> date:
-    return _utc(now).astimezone(timezone.utc).date()
+    return _utc(now).astimezone(budget_tz()).date()
+
+
+def day_end(now: datetime) -> datetime:
+    """The first instant of the next budget day (UTC)."""
+    tz = budget_tz()
+    nxt = datetime.combine(day_of(now) + timedelta(days=1), datetime.min.time(), tzinfo=tz)
+    return nxt.astimezone(timezone.utc)
 
 
 # ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────────

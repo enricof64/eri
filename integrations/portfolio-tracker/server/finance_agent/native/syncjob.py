@@ -521,7 +521,7 @@ def status_from_env(env: Optional[Dict[str, str]] = None) -> PgSyncStatus:
     return PgSyncStatus(dsn_from_env(env))
 
 
-async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - thin wrapper over run_pass
+async def _main(argv: Optional[List[str]] = None) -> int:  # thin wrapper over run_pass
     import argparse
     from . import budget, providers, rawcrypto
     from .store import PgStore, dsn_from_env
@@ -573,7 +573,10 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             await rs.ensure_schema()
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
-            print(f"error: raw ledger: {e}")
+            # the ledger is on but cannot start: a pass now would leave a gap in it. No bank call; a failed pass the cron alerts on.
+            print(f"error: raw ledger: {e}: no bank call was made")
+            print("persons=0 connections=0 synced=0 not_due=0 failed=1 alarms_sent=0 alarms_pending=0")
+            return 1
     from . import derive
     deriver = None
     try:

@@ -105,7 +105,7 @@ def test_status_after_the_budget_is_used_says_when_it_may_run_again(w):
     assert post(c, "/sync", json={}).status_code == 200
     t = c.get("/native/status", headers=CAROL).text
     assert "already synced today" in t or "allowance" in t
-    assert "again after 2026-10-13 00:00 UTC" in t
+    assert "again after 2026-10-12 22:00 UTC" in t
 
 
 def test_status_with_the_native_store_off_still_answers_in_both_modes(client, monkeypatch):
@@ -150,7 +150,7 @@ def test_sync_runs_once_then_the_guard_defers_with_a_time(w):
     again = post(c, "/sync", json={}).json()
     assert again["calls"] == 0 and again["inserted"] == 0 and len(Fake.asked) == 1
     f = again["deferred"][0]
-    assert f["code"] == "already_synced_today" and f["next_allowed"] == "2026-10-13 00:00 UTC" and "already synced today" in f["message"]
+    assert f["code"] == "already_synced_today" and f["next_allowed"] == "2026-10-12 22:00 UTC" and "already synced today" in f["message"]
     chk = post(c, "/sync/check", json={}).json()
     assert chk["planned_calls"] == 0 and chk["deferred"][0]["code"] == "already_synced_today"
 

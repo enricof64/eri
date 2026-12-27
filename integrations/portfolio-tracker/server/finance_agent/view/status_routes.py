@@ -85,11 +85,11 @@ async def ledger_for(request: Request) -> Optional[budget.CallLedger]:
 
 
 def next_allowed(code: str, until: Optional[datetime], now: datetime) -> Optional[datetime]:
-    """When a deferred account may be tried again, when that is knowable: the end of a block, or the next UTC day."""
+    """When a deferred account may be tried again, when that is knowable: the end of a block, or the start of the next budget day (the bank's day, default Europe/Paris)."""
     if code in ("blocked", "rate_limited", "min_interval"):
         return until
     if code in ("daily_budget", "already_synced_today"):
-        return datetime.combine(budget.day_of(now) + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)
+        return budget.day_end(now)
     return None
 
 
