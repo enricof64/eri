@@ -4,6 +4,7 @@
 import asyncio
 import httpx
 import os
+import re
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -228,6 +229,38 @@ async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive:
                            "frequency_type": rm.get("frequency_type")} for rm in reminders][:50],
             "tags": [t.get("name") for t in (base.get("tags") or []) if t.get("name")],
         }
+
+_LEGACY_MONICA_ID = re.compile(r"(?:^|:)crm:(\d+)$")
+
+
+def _legacy_monica_ids(user_id: str, person_id: int) -> Dict[str, Any]:
+    """Which old-CRM contact id(s) a person of eri-pim came from (`pim.person.legacy_ref` = `<source>:crm:<id>`). A person
+    created in eri-pim has none. A read of the single writer's table, never a write."""
+    from .store import get_pg_conn
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT legacy_ref FROM pim.person WHERE id = %s AND owner_scope = %s", (person_id, user_id))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {"found": False, "monica_ids": []}
+    m = _LEGACY_MONICA_ID.search(row[0] or "")
+    return {"found": True, "monica_ids": [int(m.group(1))] if m else []}
+
+
+@router.get("/v1/crm/contacts/{contact_id}/legacy-ids")
+async def crm_contact_legacy_ids(contact_id: int, user_id: str = "", act = Depends(any_actor)):
+    """The ids under which the indexed documents of this contact are keyed. Document ids are `monica:<old CRM id>` (a frozen copy
+    of the old CRM) and `pim:<id>` (eri-pim's own source). With the external CRM the id is the old one; with eri-pim it is the
+    NEW id and the old one is `legacy_ref`: deleting `monica:<new id>` could hit another contact's document."""
+    user_id = _guard_scope(act, user_id)
+    if not _via_pim():
+        return {"backend": "external", "pim_id": None, "found": True, "monica_ids": [contact_id]}
+    out = await asyncio.to_thread(_legacy_monica_ids, user_id, contact_id)
+    return {"backend": "pim", "pim_id": contact_id, **out}
+
 
 @router.post("/v1/crm/notes")
 async def crm_add_note(req: CrmNote, act = Depends(any_actor)):

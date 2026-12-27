@@ -106,6 +106,8 @@ class World:
         fake.routes["GET mem0/v1/crm/contacts/12"] = lambda r: httpx.Response(200, json={
             "contact": {"id": 12}, "notes_error": False,
             "notes": [{"id": i, "body": b} for i, b in self.notes.items()]})
+        fake.routes["GET mem0/v1/crm/contacts/12/legacy-ids"] = lambda r: httpx.Response(
+            200, json={"backend": "external", "pim_id": None, "found": True, "monica_ids": [12]})
         fake.routes["DELETE mem0/v1/crm/notes/5"] = self._del_note
         fake.routes["DELETE rag/v1/source/monica:12"] = self._del_rag
         fake.routes["GET rag/v1/document"] = lambda r: httpx.Response(
@@ -181,3 +183,45 @@ def test_the_tombstone_holds_a_salted_hash_never_the_text(monkeypatch):
     cs.tombstone("erin", 12, salted)
     row = cs.get("erin", 12, salted)
     assert "Test" not in json.dumps(row)
+
+
+# ── which documents belong to the contact: the old id and the new id ─────────
+
+def _pim_ids(world, fake, monica_ids, backend="pim"):
+    fake.routes["GET mem0/v1/crm/contacts/12/legacy-ids"] = lambda r: httpx.Response(
+        200, json={"backend": backend, "pim_id": 12 if backend == "pim" else None, "found": True, "monica_ids": monica_ids})
+
+
+def test_with_the_crm_in_eri_pim_forget_deletes_the_old_id_document_not_the_new_id_one(fake, world):
+    """The contact is 12 in eri-pim and 7 in the old CRM: `monica:12` is somebody else's document and must stay."""
+    _pim_ids(world, fake, [7])
+    world.rag = {"monica:12": "someone else", "monica:7": f"# Fake\n{cf.normalize(SENS_TEXT)}", "pim:12": "# Fake\nnew source"}
+    gone = []
+    for key in ("monica:12", "monica:7", "pim:12"):
+        fake.routes[f"DELETE rag/v1/source/{key}"] = (lambda k: lambda r: (gone.append(k), httpx.Response(200, json={"deleted": 1}))[1])(key)
+    rep = asyncio.run(crm_forget.forget_fact("erin", 12, fact_id=FID))
+    assert sorted(gone) == ["monica:7", "pim:12"]
+    assert rep["layers"]["rag_monica_doc"] == {"deleted": 1} and rep["layers"]["rag_pim_doc"] == {"deleted": 1}
+
+
+def test_a_contact_that_never_came_from_the_old_crm_touches_no_monica_document(fake, world):
+    _pim_ids(world, fake, [])
+    gone = []
+    for key in ("monica:12", "pim:12"):
+        fake.routes[f"DELETE rag/v1/source/{key}"] = (lambda k: lambda r: (gone.append(k), httpx.Response(200, json={"deleted": 1}))[1])(key)
+    rep = asyncio.run(crm_forget.forget_fact("erin", 12, fact_id=FID))
+    assert gone == ["pim:12"] and rep["layers"]["rag_monica_doc"] == {"deleted": 0}
+
+
+def test_an_older_server_without_the_id_route_deletes_no_document_on_a_guess(fake, world):
+    fake.routes["GET mem0/v1/crm/contacts/12/legacy-ids"] = lambda r: httpx.Response(404, json={"detail": "not found"})
+    gone = []
+    fake.routes["DELETE rag/v1/source/monica:12"] = lambda r: (gone.append("monica:12"), httpx.Response(200, json={"deleted": 1}))[1]
+    rep = asyncio.run(crm_forget.forget_fact("erin", 12, fact_id=FID))
+    assert not gone and str(rep["layers"]["rag_monica_doc"]).startswith("error:legacy_ids")
+    assert rep["layers"]["monica_note"] == "deleted" and set(world.mems) == {"m2", "m3"}      # the rest still went
+
+
+def test_the_external_crm_keeps_deleting_monica_by_the_contact_id(fake, world):
+    rep = asyncio.run(crm_forget.forget_fact("erin", 12, fact_id=FID))
+    assert rep["layers"]["rag_monica_doc"] == {"deleted": 1} and rep["layers"]["rag_pim_doc"] == {"deleted": 0}
