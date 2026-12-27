@@ -3816,7 +3816,13 @@
       "add_reminder_short": "Reminder",
       "fact_role": "Role",
       "fact_birthday": "Birthday",
-      "fact_nickname": "Nickname"
+      "fact_nickname": "Nickname",
+      "you": "You",
+      "nick_first": "Show the nickname first",
+      "this_is_me": "This is me",
+      "not_me": "Not me",
+      "self_set": "Marked as you",
+      "self_cleared": "No longer marked as you"
     },
     "messaggi": {
       "search": "Search your SMS",

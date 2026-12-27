@@ -3871,7 +3871,13 @@
       "add_reminder_short": "Promemoria",
       "fact_role": "Ruolo",
       "fact_birthday": "Compleanno",
-      "fact_nickname": "Soprannome"
+      "fact_nickname": "Soprannome",
+      "you": "Tu",
+      "nick_first": "Mostra prima il soprannome",
+      "this_is_me": "Questo sono io",
+      "not_me": "Non sono io",
+      "self_set": "Segnato come te",
+      "self_cleared": "Non più segnato come te"
     },
     "messaggi": {
       "search": "Cerca nei tuoi SMS",

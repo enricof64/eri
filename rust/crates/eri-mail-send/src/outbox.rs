@@ -214,27 +214,36 @@ impl Outbox {
         per_min: u32,
         per_day: u32,
     ) -> Result<bool, &'static str> {
-        self.with(|c| {
-            c.execute("DELETE FROM events WHERE ts<?1", params![now - 86_400 * 2])?;
-            let min: u32 = c.query_row(
-                "SELECT COUNT(*) FROM events WHERE person=?1 AND kind=?2 AND ts>?3",
-                params![person, kind, now - 60],
-                |r| r.get(0),
-            )?;
-            let day: u32 = c.query_row(
-                "SELECT COUNT(*) FROM events WHERE person=?1 AND kind=?2 AND ts>?3",
-                params![person, kind, now - 86_400],
-                |r| r.get(0),
-            )?;
-            if (per_min > 0 && min >= per_min) || (per_day > 0 && day >= per_day) {
-                return Ok(false);
+        let t = [Take::new(person, kind, rf, per_min, per_day, "")];
+        self.with(|c| take_all_in(c, now, &t).map(|r| r.is_none()))
+    }
+
+    /// Run `f` in one `BEGIN IMMEDIATE` transaction under the mutex: it commits when `f` answers `(_, true)` and rolls back on
+    /// `(_, false)` or an error. A refused request therefore leaves neither a state change nor a consumed token behind.
+    pub fn with_tx<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> rusqlite::Result<(T, bool)>,
+    ) -> Result<T, &'static str> {
+        let g = self.db.lock().map_err(|_| "outbox.lock")?;
+        g.execute_batch("BEGIN IMMEDIATE")
+            .map_err(|_| "outbox.db")?;
+        match f(&g) {
+            Ok((v, true)) => {
+                if g.execute_batch("COMMIT").is_err() {
+                    let _ = g.execute_batch("ROLLBACK");
+                    return Err("outbox.db");
+                }
+                Ok(v)
             }
-            c.execute(
-                "INSERT INTO events(person, kind, ref, ts) VALUES (?1,?2,?3,?4)",
-                params![person, kind, rf, now],
-            )?;
-            Ok(true)
-        })
+            Ok((v, false)) => {
+                let _ = g.execute_batch("ROLLBACK");
+                Ok(v)
+            }
+            Err(_) => {
+                let _ = g.execute_batch("ROLLBACK");
+                Err("outbox.db")
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)] // one audit line = these eight facts, all opaque or numeric
@@ -305,4 +314,62 @@ impl Outbox {
             .map(|_| ())
         })
     }
+}
+
+/// One rate-limit bucket to consume: who, which counter, the per-minute and per-day ceilings (0 = none), and the error code a
+/// refusal answers with.
+pub struct Take<'a> {
+    pub person: &'a str,
+    pub kind: String,
+    pub rf: String,
+    pub per_min: u32,
+    pub per_day: u32,
+    pub code: &'static str,
+}
+
+impl<'a> Take<'a> {
+    pub fn new(
+        person: &'a str,
+        kind: &str,
+        rf: &str,
+        per_min: u32,
+        per_day: u32,
+        code: &'static str,
+    ) -> Self {
+        Take {
+            person,
+            kind: kind.to_string(),
+            rf: rf.to_string(),
+            per_min,
+            per_day,
+            code,
+        }
+    }
+}
+
+/// All-or-nothing: count every bucket first and record them only when none is full. `Some(i)` = bucket `i` refused, nothing
+/// was recorded. Call it inside the transaction that also does the state change.
+pub fn take_all_in(c: &Connection, now: i64, ts: &[Take]) -> rusqlite::Result<Option<usize>> {
+    c.execute("DELETE FROM events WHERE ts<?1", params![now - 86_400 * 2])?;
+    for (i, t) in ts.iter().enumerate() {
+        let count = |since: i64| -> rusqlite::Result<u32> {
+            c.query_row(
+                "SELECT COUNT(*) FROM events WHERE person=?1 AND kind=?2 AND ts>?3",
+                params![t.person, t.kind, since],
+                |r| r.get(0),
+            )
+        };
+        if (t.per_min > 0 && count(now - 60)? >= t.per_min)
+            || (t.per_day > 0 && count(now - 86_400)? >= t.per_day)
+        {
+            return Ok(Some(i));
+        }
+    }
+    for t in ts {
+        c.execute(
+            "INSERT INTO events(person, kind, ref, ts) VALUES (?1,?2,?3,?4)",
+            params![t.person, t.kind, t.rf, now],
+        )?;
+    }
+    Ok(None)
 }

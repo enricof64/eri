@@ -40,6 +40,10 @@ pub fn routes() -> Router<App> {
         .route("/v1/pim/people/{id}/tree", get(tree))
         .route("/v1/pim/people/{id}/aliases", get(aliases).post(add_alias))
         .route("/v1/pim/aliases/{id}", delete(remove_alias))
+        .route(
+            "/v1/pim/people/{id}/self",
+            axum::routing::put(set_self).delete(clear_self),
+        )
 }
 
 type R<T> = Result<T, Response>;
@@ -690,6 +694,75 @@ async fn remove_alias(
             ok(json!({"deleted": 1}))
         }
         Ok(false) => detail(404, "not found"),
+        Err(e) => db(e),
+    }
+}
+
+// ── "this is me" ─────────────────────────────────────────────────────────────
+
+/// The scope must be the caller's own: "I" is a person of one's own address book. In a shared book a user is a `member`
+/// person, which is not this route's business.
+fn own_scope(c: &Ctx) -> R<()> {
+    if c.scope == c.act.person {
+        Ok(())
+    } else {
+        Err(detail(422, "pim.self_personal_only"))
+    }
+}
+
+/// `PUT /v1/pim/people/{id}/self`: mark this contact as the person "I" am (the one `my father` is resolved from). A person's act:
+/// an agent or a service gets `403 pim.person_required`. Whoever was marked before is unmarked; the answer names them.
+async fn set_self(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    Path(id): Path<i64>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let c = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    if !is_person(&c.act) {
+        return detail(403, "pim.person_required");
+    }
+    if let Err(r) = own_scope(&c) {
+        return r;
+    }
+    match app.store.set_self(&c.scope, id).await {
+        Ok(prev) => {
+            app.mirror.touch();
+            ok(json!({"person_id": id, "is_self": true, "previous": prev.filter(|x| *x != id)}))
+        }
+        Err(e) => db(e),
+    }
+}
+
+/// `DELETE /v1/pim/people/{id}/self`: this contact is not "me" (any more). A person's act too.
+async fn clear_self(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    Path(id): Path<i64>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let c = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    if !is_person(&c.act) {
+        return detail(403, "pim.person_required");
+    }
+    if let Err(r) = own_scope(&c) {
+        return r;
+    }
+    match app.store.clear_self(&c.scope, id).await {
+        Ok(changed) => {
+            if changed {
+                app.mirror.touch();
+            }
+            ok(json!({"person_id": id, "is_self": false, "changed": changed}))
+        }
         Err(e) => db(e),
     }
 }

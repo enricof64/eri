@@ -4,7 +4,7 @@
 Stdlib only: brain-assist copies this single file into its image (`brain_core/retention.py`), eri-brain-api
 imports it from the package. Two things live here and nowhere else, so every service agrees on them:
 
-* the POLICY: which classes exist, the per-person number of days (0 = keep forever, default 90), the
+* the POLICY: which classes exist, the per-person number of days (0 = keep forever, default 90; 7 for call recordings), the
   mode switch `RETENTION_MODE=off|dry_run|live`, the age buckets and the content-free audit line;
 * the ENGINE: `run_class()` walks the candidates of one class and applies the four safety rules in a
   fixed order (keep flag, distillation gate, age, mode), and `purge_layers()` deletes ONE item from
@@ -45,6 +45,19 @@ _RANK = {m: i for i, m in enumerate(MODES)}
 DAY = 86400.0
 
 
+def _call_recording_default() -> int:
+    """Days a call recording (audio + raw transcript) is kept when the person never chose: 7 (owner decision
+    2026-12-27: the extracted facts are the keepsake, the recording is a working copy).
+    `CALL_RECORDING_RETENTION_DAYS` overrides it for the whole instance (read when the module loads, so set it on
+    brain-assist AND eri-brain-api); a person's own value in Settings still wins. 0 = forever."""
+    raw = os.environ.get("CALL_RECORDING_RETENTION_DAYS", "").strip()
+    try:
+        n = int(float(raw)) if raw else 7
+    except ValueError:
+        return 7
+    return 7 if n < 0 else min(n, 3650)
+
+
 @dataclass(frozen=True)
 class ClassSpec:
     id: str
@@ -55,7 +68,7 @@ class ClassSpec:
 
 
 CLASSES: Dict[str, ClassSpec] = {c.id: c for c in (
-    ClassSpec("calls", "assist", DEFAULT_DAYS, "summary",
+    ClassSpec("calls", "assist", _call_recording_default(), "summary",
               ("audio_file", "transcript")),
     ClassSpec("journal_audio", "eri-brain-api", DEFAULT_DAYS, "analysis",
               ("graph_cache", "memory_text")),

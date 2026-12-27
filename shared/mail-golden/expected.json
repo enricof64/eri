@@ -7536,6 +7536,257 @@
    }
   },
   {
+   "name": "inbox_live_mode_mailbox",
+   "note": "a mailbox in live mode is listed as not included (reason live) and its mail is not read from the store",
+   "person": "grace",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "counts": "true"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:16",
+       "last_id": "i:g1",
+       "thread_id": "",
+       "subject": "Grace indexed note",
+       "snippet": "",
+       "from": {
+        "name": "Hal",
+        "addr": "hal@example.test"
+       },
+       "participants": [
+        "Hal"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "mailbox": {
+        "id": "gi",
+        "label": "GI",
+        "address": "grace@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "accounts": [
+      {
+       "id": "gi",
+       "label": "GI",
+       "address": "grace@example.test",
+       "provider": "imap",
+       "included": true,
+       "reason": null
+      },
+      {
+       "id": "gl",
+       "label": "GL",
+       "address": "grace@live.example.test",
+       "provider": "imap",
+       "included": false,
+       "reason": "live"
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "gi",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 1,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "gl",
+        "included": false,
+        "reason": "live"
+       }
+      ]
+     },
+     "counts": {
+      "total": {
+       "conversations": 1,
+       "unread": 0,
+       "starred": 0,
+       "snoozed": 0,
+       "views": {
+        "people": 0,
+        "transactional": 0,
+        "notification": 0,
+        "newsletter": 0,
+        "promo": 0,
+        "spam": 0,
+        "unknown": 1,
+        "needs_reply": 0,
+        "attachments": 0,
+        "unread": 0
+       }
+      },
+      "accounts": {
+       "gi": {
+        "conversations": 1,
+        "unread": 0,
+        "starred": 0,
+        "snoozed": 0,
+        "views": {
+         "people": 0,
+         "transactional": 0,
+         "notification": 0,
+         "newsletter": 0,
+         "promo": 0,
+         "spam": 0,
+         "unknown": 1,
+         "needs_reply": 0,
+         "attachments": 0,
+         "unread": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "search_live_mode_mailbox",
+   "note": "search skips the live mailbox with reason live",
+   "person": "grace",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "note",
+     "sort": "date"
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "items": [
+      {
+       "cid": "$cid:16",
+       "last_id": "i:g1",
+       "thread_id": "",
+       "subject": "Grace indexed note",
+       "snippet": "",
+       "from": {
+        "name": "Hal",
+        "addr": "hal@example.test"
+       },
+       "participants": [
+        "Hal"
+       ],
+       "date": "2026-12-01T08:05:00+00:00",
+       "first_date": "2026-12-01T08:05:00+00:00",
+       "count": 1,
+       "unread": 0,
+       "starred": false,
+       "has_att": false,
+       "labels": [
+        "INBOX"
+       ],
+       "category": "unknown",
+       "pinned_category": false,
+       "needs_reply": false,
+       "snoozed_until": null,
+       "match": {
+        "id": "i:g1",
+        "subject": "Grace indexed note",
+        "snippet": "",
+        "from": {
+         "name": "Hal",
+         "addr": "hal@example.test"
+        },
+        "date": "2026-12-01T08:05:00+00:00"
+       },
+       "highlights": {
+        "subject": [
+         [
+          14,
+          18
+         ]
+        ],
+        "snippet": [],
+        "from": []
+       },
+       "mailbox": {
+        "id": "gi",
+        "label": "GI",
+        "address": "grace@example.test",
+        "provider": "imap"
+       }
+      }
+     ],
+     "next_cursor": null,
+     "mode": "text",
+     "sort": "date",
+     "skipped": [
+      {
+       "id": "gl",
+       "reason": "live"
+      }
+     ],
+     "coverage": {
+      "complete": false,
+      "mailboxes": [
+       {
+        "id": "gi",
+        "included": true,
+        "reason": null,
+        "complete": false,
+        "stored": 1,
+        "oldest": "2026-12-01T08:05:00+00:00",
+        "gaps": 0,
+        "sync_gaps": 0,
+        "sync_gap_reasons": {},
+        "index": {
+         "search": true,
+         "recipients": true
+        }
+       },
+       {
+        "id": "gl",
+        "included": false,
+        "reason": "live"
+       }
+      ]
+     },
+     "semantic": {
+      "available": false,
+      "used": false
+     },
+     "query": {
+      "terms": 1
+     }
+    }
+   }
+  },
+  {
    "name": "err_bad_view",
    "person": "erin",
    "request": {
