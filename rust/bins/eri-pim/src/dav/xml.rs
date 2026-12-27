@@ -74,6 +74,8 @@ pub struct Req {
     pub calendar_data: bool,
     /// `<D:set><D:prop>` values of a PROPPATCH / MKCALENDAR: (local name, text)
     pub set_values: Vec<(String, String)>,
+    /// every property a `PROPPATCH` names, in document order: `(namespace, local name, is a removal, text value)`
+    pub prop_ops: Vec<(String, String, bool, String)>,
     /// the `comp name=` of a `supported-calendar-component-set`
     pub comps: Vec<String>,
 }
@@ -104,6 +106,15 @@ impl P {
         let parent = self.stack.last().cloned().unwrap_or_default();
         if parent.0 == DAV && parent.1 == "prop" && !self.in_filter {
             self.req.props.push((ns.clone(), local.clone()));
+        }
+        // a property of a `<D:set>` or `<D:remove>` (PROPPATCH): kept even when empty, so a refusal can name it
+        if parent.0 == DAV && parent.1 == "prop" && !self.in_filter {
+            let remove = self.stack.iter().any(|(n, l)| n == DAV && l == "remove");
+            if remove || self.stack.iter().any(|(n, l)| n == DAV && l == "set") {
+                self.req
+                    .prop_ops
+                    .push((ns.clone(), local.clone(), remove, String::new()));
+            }
         }
         match (ns.as_str(), local.as_str()) {
             (CAL, "calendar-data") if !self.in_filter => self.req.calendar_data = true,
@@ -177,6 +188,18 @@ impl P {
 
     fn close(&mut self, ns: &str, local: &str) {
         let t = std::mem::take(&mut self.text);
+        if self
+            .stack
+            .last()
+            .is_some_and(|(n, l)| n == DAV && l == "prop")
+            && let Some(op) = self.req.prop_ops.last_mut()
+            && op.0 == ns
+            && op.1 == local
+            && !op.2
+            && op.3.is_empty()
+        {
+            op.3 = t.trim().to_string();
+        }
         // the value of a property inside `<D:set><D:prop>`
         if self
             .stack
@@ -292,6 +315,8 @@ pub fn status_line(code: u16) -> &'static str {
         200 => "HTTP/1.1 200 OK",
         403 => "HTTP/1.1 403 Forbidden",
         404 => "HTTP/1.1 404 Not Found",
+        409 => "HTTP/1.1 409 Conflict",
+        424 => "HTTP/1.1 424 Failed Dependency",
         507 => "HTTP/1.1 507 Insufficient Storage",
         _ => "HTTP/1.1 500 Internal Server Error",
     }
