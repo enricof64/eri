@@ -46,4 +46,17 @@ class AssistantFavouriteTest {
         assertEquals(AssistantFavourite.Tap.START_CALL, AssistantFavourite.tap(chatInstalled = true))
         assertEquals(AssistantFavourite.Tap.CHAT_MISSING, AssistantFavourite.tap(chatInstalled = false))
     }
+
+    @Test fun refreshIsThrottledButNeverStuck() {
+        assertTrue(AssistantFavourite.refreshDue(null, 1_000))
+        assertFalse(AssistantFavourite.refreshDue(1_000, 1_000 + AssistantFavourite.REFRESH_MIN_GAP_MS - 1))
+        assertTrue(AssistantFavourite.refreshDue(1_000, 1_000 + AssistantFavourite.REFRESH_MIN_GAP_MS))
+        assertTrue(AssistantFavourite.refreshDue(5_000, 1_000)) // clock went back
+    }
+
+    @Test fun lastCachedNameSurvivesUntilSomethingBetterArrives() {
+        // a failed refresh leaves the cached value in place: the display keeps it, ERI only when nothing is known
+        assertEquals("Vesper", AssistantFavourite.displayName("Vesper"))
+        assertEquals("ERI", AssistantFavourite.displayName(null))
+    }
 }
