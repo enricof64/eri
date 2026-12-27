@@ -268,7 +268,7 @@ Owner's decision, 09/11: ERI Telefono becomes his **default phone app**. Call sc
 
 Samsung's recorder does not run while ERI is the default, so the Shizuku recorder must hold up:
 
-- **Automatic recording:** off / all / unknown numbers / chosen contacts («Registra sempre» in the contact sheet). It is device-bound (Shizuku is this phone's), so the setting is local.
+- **Automatic recording:** off / all / unknown numbers / chosen contacts («Registra sempre» in the contact sheet). It is device-bound (Shizuku is this phone's), so the setting is local. **The «never record» list wins over every mode** (and over «Registra sempre»): the contacts the caller index flags `excluded` are kept on the phone (encrypted; refreshed whenever ERI Telefono loads its lists, once per app start) and the rule skips them BEFORE a recording starts, not only after the upload. The server keeps its own exclusion (nothing transcribed, audio deleted). Until the first index fetch the list is empty: the server side is then the only guard. A manual «Registra» press is still the person's own choice.
 - **When it starts:** once per call, when the call first becomes active; never on an emergency call.
 - **Indicator:** the ongoing-call notification says «● Registrazione in corso», and the screen shows the red dot and «VOCI VERE».
 - **When it cannot start** (Shizuku off, not allowed, not connected, the modem refuses): a notification says «Questa chiamata non viene registrata» with the reason. A silent miss is the worst failure.

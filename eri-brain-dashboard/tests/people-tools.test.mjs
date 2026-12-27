@@ -9,7 +9,7 @@ const T = (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k);
 function fakeHost() {
   const listeners = {};
   return { hidden: true, innerHTML: '', addEventListener: (n, f) => { listeners[n] = f; }, removeEventListener: (n) => { delete listeners[n]; },
-    click: (kind) => listeners.click({ target: { closest: () => ({ dataset: { toolExport: kind }, disabled: false }) } }) };
+    click: (kind) => listeners.click({ target: { closest: (sel) => (kind === 'import' ? (sel === '[data-tool-import]' ? {} : null) : (sel === '[data-tool-export]' ? { dataset: { toolExport: kind }, disabled: false } : null)) } }) };
 }
 
 test('the file name keeps only safe characters and a real day', () => {
@@ -56,4 +56,16 @@ test('a refusal or an empty answer is said, never saved', async () => {
   mountTools(h2, { t: T, user: () => 'nova', toast: (m) => toasts.push(m), save: (...a) => saved.push(a), call: async () => ({ count: 0, vcf: '' }) });
   await h2.click('vcf');
   assert.equal(saved.length, 0);
+});
+
+test('the Import vCard button opens the dialog and nothing is asked of the server yet', async () => {
+  const host = fakeHost();
+  let opened = 0; const calls = [];
+  const bk = { querySelector: () => ({ innerHTML: '', textContent: '', disabled: true }), addEventListener() {}, remove() {} };
+  mountTools(host, { t: T, user: () => 'nova', toast() {}, call: async (p) => { calls.push(p); return {}; }, modal: () => { opened += 1; return bk; } });
+  assert.match(exportHtml(T), /data-tool-import/);
+  const listeners = host;
+  await listeners.click('import');
+  assert.equal(opened, 1);
+  assert.equal(calls.length, 0, 'opening the dialog asks nothing of the server');
 });

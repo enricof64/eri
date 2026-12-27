@@ -118,3 +118,34 @@ fn an_agent_can_never_reach_a_decided_state_by_any_path() {
         }
     }
 }
+
+#[test]
+fn a_never_record_person_gets_no_call_entry() {
+    let never: Vec<String> = NEVER_RECORD_TAGS.iter().map(|t| t.to_string()).collect();
+    let flagged = vec!["Family".to_string(), "Privato".to_string()];
+    let plain = vec!["family".to_string()];
+    // call_note carries no consent field: the flag is what stops it
+    assert_eq!(
+        check_never_record("call_note", &flagged, &never),
+        Err(IxError::NeverRecord)
+    );
+    assert_eq!(
+        check_never_record("call_transcript", &flagged, &never),
+        Err(IxError::NeverRecord)
+    );
+    assert_eq!(IxError::NeverRecord.code(), "pim.never_record");
+    // a person without the tag, and sources that are not calls, are untouched
+    assert_eq!(check_never_record("call_note", &plain, &never), Ok(()));
+    assert_eq!(check_never_record("manual", &flagged, &never), Ok(()));
+    assert_eq!(check_never_record("mail", &flagged, &never), Ok(()));
+    // an empty list never refuses; the list is the owner's to set
+    assert_eq!(check_never_record("call_note", &flagged, &[]), Ok(()));
+    assert_eq!(
+        check_never_record(
+            "call_note",
+            &["x-never".to_string()],
+            &["X-Never".to_string()]
+        ),
+        Err(IxError::NeverRecord)
+    );
+}

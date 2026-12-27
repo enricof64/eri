@@ -232,9 +232,9 @@ async def contact_note_delete(user_id: str, note_id: int) -> dict:
 
 
 async def birthdays_today(user_id: str) -> dict:
-    # empty tag = all contacts, not only those with notification enabled
+    # only the contacts the person asked to be reminded of (the default tag): no switch, no reminder
     return await _req("GET", _m("/v1/crm/birthdays-today"), timeout=30,
-                      params={"user_id": user_id, "tag": ""})
+                      params={"user_id": user_id})
 
 
 async def crm_reminders(user_id: str, days: int) -> dict:

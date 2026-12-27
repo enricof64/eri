@@ -129,6 +129,21 @@ async def scopes_extra(store: NativeStore) -> Dict[str, Conto]:
     return out
 
 
+async def _alias_map(request: Any) -> Dict[str, str]:
+    """{wrapper account id: native account id} from the alias table. Fails closed: no map means nothing is dropped from the scope."""
+    from .. import scopes
+    if not scopes._load_file().conti:
+        return {}                                   # no file accounts, nothing to drop: no lookup
+    try:
+        src = getattr(request.app.state, "alias_source", None)
+        if src is None:
+            from .feedstore import alias_source_from_env
+            src = alias_source_from_env()
+        return dict(await src.aliases())
+    except (StoreError, OSError, ValueError):
+        return {}
+
+
 async def bind_scopes(request: Any) -> None:
     """App-level dependency: the native accounts of this request join `scopes.load()`; a store that is down is
     remembered so the cash-flow routes answer 503 (not 403 «no account enabled») to people who live there."""
@@ -138,9 +153,11 @@ async def bind_scopes(request: Any) -> None:
         scopes.bind({})
         return
     try:
-        scopes.bind(await scopes_extra(st))
+        extra = await scopes_extra(st)
     except StoreError:
         scopes.bind({}, store_down=True)
+        return
+    scopes.bind(extra, aliased=await _alias_map(request))
 
 
 def store_from_env(env: Optional[Dict[str, str]] = None) -> NativeStore:

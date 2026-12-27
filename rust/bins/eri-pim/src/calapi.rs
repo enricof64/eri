@@ -110,6 +110,9 @@ async fn open(
     let cals: Vec<CalInfo> = cals
         .into_iter()
         .filter(|c| c.components.iter().any(|k| k == "VEVENT"))
+        // the task-deadlines calendar is a view for a phone's calendar app (CalDAV only): here the tasks are already their own
+        // list, so listing it would show every deadline twice in the brief, the assistant and the booking busy time
+        .filter(|c| !(c.source == "import" && c.slug == eri_pim_dates::DUE_SLUG))
         .collect();
     if cals.is_empty() {
         return Err(detail(

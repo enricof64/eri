@@ -851,7 +851,7 @@ fn valid_slug(s: &str) -> bool {
         && s.len() <= 64
         && !s.contains(['/', '~', '\\'])
         && !s.starts_with('.')
-        && s != eri_pim_dates::SLUG
+        && !eri_pim_core::mirror::is_derived_slug(s)
 }
 
 /// `MKCALENDAR` in the person's own home (iOS creates calendars and reminder lists this way).

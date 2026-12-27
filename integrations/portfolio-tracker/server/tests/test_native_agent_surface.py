@@ -105,7 +105,7 @@ def test_status_after_the_budget_is_used_says_when_it_may_run_again(w):
     assert post(c, "/sync", json={}).status_code == 200
     t = c.get("/native/status", headers=CAROL).text
     assert "already synced today" in t or "allowance" in t
-    assert "again after 2026-10-13 00:00 UTC" in t
+    assert "again after 2026-10-12 22:00 UTC" in t
 
 
 def test_status_with_the_native_store_off_still_answers_in_both_modes(client, monkeypatch):
@@ -150,7 +150,7 @@ def test_sync_runs_once_then_the_guard_defers_with_a_time(w):
     again = post(c, "/sync", json={}).json()
     assert again["calls"] == 0 and again["inserted"] == 0 and len(Fake.asked) == 1
     f = again["deferred"][0]
-    assert f["code"] == "already_synced_today" and f["next_allowed"] == "2026-10-13 00:00 UTC" and "already synced today" in f["message"]
+    assert f["code"] == "already_synced_today" and f["next_allowed"] == "2026-10-12 22:00 UTC" and "already synced today" in f["message"]
     chk = post(c, "/sync/check", json={}).json()
     assert chk["planned_calls"] == 0 and chk["deferred"][0]["code"] == "already_synced_today"
 
@@ -200,3 +200,11 @@ def test_sync_for_a_person_whose_bank_data_comes_from_the_external_workflow(w, m
         r = c.post(P + path, json={})                           # alice: Wealthfolio linked, not listed: wrapper, nothing linked natively
         assert r.status_code == 404 and "external workflow" in r.json()["detail"] and "cannot trigger" in r.json()["detail"]
     assert Fake.asked == []
+
+
+def test_sync_now_in_derive_mode_without_a_working_deriver_writes_nothing(w, monkeypatch):
+    c, st, _ledger = w
+    for k in ("FINANCE_DERIVE_ENABLED", "FINANCE_RAW_ENABLED"):
+        monkeypatch.setenv(k, "1")
+    d = post(c, "/sync", json={}).json()
+    assert d["inserted"] == 0 and Fake.asked == [] and any("derive_required" in e for e in d["errors"])

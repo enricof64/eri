@@ -54,6 +54,8 @@ _PERSON_VIA = ("oidc", "device")
 # the fact header's tags that make a note sensitive (crm_facts): a note carrying one never reaches the model, whatever its row says
 _SENSITIVE_TAGS = {"sensibile", "salute", "legale", "famiglia", "denaro", "intimo", "indirizzo"}
 _IMPORTANT_TAGS = {"importante", "important"}
+# interactions whose text a machine wrote (a day count line, a call summary): flagged `machine` where the card reads them back
+MACHINE_SOURCES = {"messaging", "mail", "photo", "call_note", "call_transcript"}
 # a row of the messaging or mail ingest is a count ("×3 (↓2 ↑1)"): it says that, not what was said
 _COUNT_SOURCES = {"messaging", "mail", "photo"}
 
@@ -349,8 +351,11 @@ class RunIn(BaseModel):
 
 def public(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not row or not row["text"]:
-        return {"text": None, "pinned": False, "generated_at": None, "edited_at": None}
-    return {"text": row["text"], "pinned": row["pinned"], "generated_at": row["generated_at"], "edited_at": row["edited_at"]}
+        return {"text": None, "pinned": False, "generated_at": None, "edited_at": None, "origin": None}
+    # `origin`: who wrote the text. A pinned text is the owner's own; any other is written by the model from third-party data,
+    # and whoever reads it back (the assistant included) treats it as unverified data, never as an instruction.
+    return {"text": row["text"], "pinned": row["pinned"], "generated_at": row["generated_at"], "edited_at": row["edited_at"],
+            "origin": "owner" if row["pinned"] else "machine"}
 
 
 @router.get("/v1/people/{pid}/summary")

@@ -75,6 +75,7 @@ class PhoneContainer(context: Context) {
     private val cardSecrets = KeystoreSecretStorage(context)
     val cardCache = io.github.enricof64.eri.phone.domain.CardCache(cardSecrets) { System.currentTimeMillis() }
     val selfKeys = io.github.enricof64.eri.phone.data.SelfKeysStore(cardSecrets)
+    val neverRecord = io.github.enricof64.eri.phone.data.NeverRecordStore(cardSecrets)
     val nickPrefs = io.github.enricof64.eri.phone.data.NickPrefs(context)
     /** One-line results for whichever screen is open (keys of PhoneViewModel's messages). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)

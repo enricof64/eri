@@ -137,7 +137,7 @@ class EriInCallService : InCallService() {
         if (p.state != CallState.ACTIVE || !autoTried.add(p.id)) return
         val rule = app.autoRecord
         if (!io.github.enricof64.eri.phone.domain.AutoRecord.should(rule.mode.value, p.number, app.provider.isContact(p.number),
-                p.emergency, rule.chosen.value)) return
+                p.emergency, rule.chosen.value, app.neverRecord.get())) return
         app.recorder.refresh()
         val avail = app.recorder.availability.value
         if (avail != io.github.enricof64.eri.phone.domain.RecorderAvailability.READY) {

@@ -180,7 +180,8 @@ def test_calls_file_with_transcripts_inside_is_moved_not_lost(tmp_path, monkeypa
     calls._db().close()
     assert _rows(p, "SELECT transcript, transcript_chars FROM calls") == [(None, 11)]
     assert _rows(raw, "SELECT call_id, transcript FROM call_transcripts") == [("c", "hello there")]
-    assert _ver(p) == len(calls._MIGRATIONS) and _ver(raw) == 1
+    assert _ver(p) == len(calls._MIGRATIONS) and _ver(raw) == len(calls._RAW_MIGRATIONS)
+    assert _rows(raw, "SELECT call_id, user_id FROM call_transcripts") == [("c", "u")]    # moved with its owner
 
 
 def test_calls_raw_store_adopted(tmp_path, monkeypatch):
@@ -192,7 +193,7 @@ def test_calls_raw_store_adopted(tmp_path, monkeypatch):
     c.close()
     monkeypatch.setenv("CALLS_RAW_STORE", raw)
     calls._raw().close()
-    assert _ver(raw) == 1 and _rows(raw, "SELECT * FROM call_transcripts") == [("c", "t", 1.0)]
+    assert _ver(raw) == len(calls._RAW_MIGRATIONS) and _rows(raw, "SELECT * FROM call_transcripts") == [("c", "t", 1.0, None)]
 
 
 def test_artifact_store_at_every_level(tmp_path):

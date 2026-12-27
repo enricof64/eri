@@ -644,3 +644,56 @@ def erase_deleted_space(scope_id: str, actor: str = "system", space_id: str = ""
     t = Target("space", _lc(scope_id), [_lc(scope_id), _own.work_agent_scope(_lc(scope_id))],
                space_ids=[space_id] if SPACE_ID_RE.match(space_id or "") else [])
     return run(t, True, actor=actor or "system", via="delete_space")
+
+
+# ── purge ONE source from the document index (a frozen copy of a service that is gone) ─────────────────────────────
+
+SOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
+
+
+def purge_source(source: str, user_id: str = "", live: bool = False, actor: str = "system", via: str = "") -> Dict[str, Any]:
+    """Count (`live=False`) or remove every indexed document of `source` (all users, or `user_id`), through eri-rag-api. Counts
+    only, in the answer and in the audit rows (`rag.purge_source.*`): never a title or a document id."""
+    src, user = (source or "").strip().lower(), (user_id or "").strip().lower()
+    if not SOURCE_RE.match(src):
+        raise _err(422, "purge.source", "source must be a plain identifier")
+    if user and not ID_RE.match(user):
+        raise _err(422, "purge.user", "user_id must be a plain identifier")
+    target = f"{src}@{user or '*'}"
+    if live:
+        _audit_row(actor, via, target, "rag.purge_source.begin", {"source": src, "user": user or "*"})
+    try:
+        d = _call(RAG_API, "/v1/admin/purge-source", _REST_H,
+                  {"source": src, "user_id": user, "dry_run": not live}, "the document index")
+    except Unreachable as e:
+        if live:
+            _audit_row(actor, via, target, "rag.purge_source.failed", {"source": src, "error": "unreachable"})
+        raise _err(502, "purge.unreachable", str(e)) from e
+    report = {"source": src, "user_id": user, "mode": "live" if live else "dry_run", "counts": d.get("counts") or {},
+              "removed": int(d.get("removed", 0) or 0),
+              "not_removed": [
+                  "the Markdown mirror of the source under the ingest volume (markdown/<source>/): the ingest container "
+                  "owns it, remove the folder by hand (docs/operate/rag-purge-source.md)",
+                  "documents that were deleted on purpose (their tombstones are kept so they do not come back)",
+                  BACKUP_NOTE]}
+    _audit_row(actor, via, target, "rag.purge_source.done" if live else "rag.purge_source.dry_run",
+               {"source": src, "user": user or "*", "counts": report["counts"]})
+    log.info("rag purge-source: source=%s mode=%s removed=%s", src, report["mode"], report["removed"])
+    return report
+
+
+class PurgeSourceIn(BaseModel):
+    source: str = Field(min_length=1, max_length=80)
+    user_id: str = Field(default="", max_length=64)
+    confirm: str = ""                 # the exact source name: absent = dry run
+
+
+@router.post("/v1/admin/rag/purge-source")
+def rag_purge_source(req: PurgeSourceIn, act=Depends(admin_only)):
+    """Dry run unless `confirm` equals `source`. Administrators only, never through «configura come» or a service token."""
+    if getattr(act, "impersonator", ""):
+        raise _err(403, "purge.impersonation", "not available while acting as somebody else")
+    live = bool(req.confirm) and req.confirm.strip().lower() == req.source.strip().lower()
+    if req.confirm and not live:
+        raise _err(422, "purge.confirm_mismatch", "`confirm` must be the exact source name; leave it out for a dry run")
+    return purge_source(req.source, req.user_id, live, actor=act.user_id, via=act.via)

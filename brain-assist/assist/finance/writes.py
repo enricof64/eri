@@ -57,6 +57,22 @@ def enabled() -> bool:
     return flag in ("1", "true", "yes", "on") and finance_view.enabled()
 
 
+def writes_users() -> Optional[frozenset]:
+    """`FINANCE_WRITES_USERS`: comma-separated person ids allowed to use the finance writes. Unset or empty: everybody (the old
+    behaviour of `FINANCE_WRITES_ENABLED`). Set: only those people; the switch stays off for everyone else."""
+    raw = (os.environ.get("FINANCE_WRITES_USERS") or "").strip()
+    names = frozenset(x.strip().lower() for x in raw.split(",") if x.strip())
+    return names or None
+
+
+def enabled_for(user: str) -> bool:
+    """The writes are on for THIS person: the global switch, and the person is on the allow list when there is one."""
+    if not enabled():
+        return False
+    allow = writes_users()
+    return allow is None or str(user or "").strip().lower() in allow
+
+
 def per_hour() -> int:
     try:
         return max(1, int(os.environ.get("FINANCE_WRITES_PER_HOUR", "20")))
@@ -78,6 +94,8 @@ def _gate(p: Principal) -> str:
     if getattr(p, "space", None) is not None or p.unrestricted:
         raise ApiError(403, "finance.personal_only", "finance writes are asked from your own session")
     who = str(spaces.person(p) or p.user_id)
+    if not enabled_for(who):
+        raise ApiError(404, "finance.writes_disabled", "finance writes from the apps are not enabled for you on this server")
     q, now = _ASKED[who], time.time()
     while q and q[0] < now - 3600:
         q.popleft()
@@ -466,7 +484,7 @@ async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_fina
 @router.get("/link/{approval_id}")
 async def link_address(approval_id: str, p: Principal = Depends(require_finance_principal)):
     """The bank's consent address of an approved `start_link`, once. 404 when it was already read, expired, or is not yours."""
-    if not enabled():
+    if not enabled_for(str(spaces.person(p) or p.user_id)):
         raise ApiError(404, "finance.writes_disabled", "finance writes from the apps are not enabled on this server")
     now = time.time()
     for k in [k for k, v in _LINKS.items() if v[1] < now]:
@@ -536,7 +554,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     owner, op = str(row.get("owner") or ""), pl.get("op")
     if op not in _OPS or not owner or str(pl.get("owner")) != owner:
         return False, f"Not done: {label}", "the request does not belong to its requester"
-    if not enabled():
+    if not enabled_for(owner):
         return False, f"Not done: {label}", "finance writes are not enabled on this server"
     try:
         if op in PORTFOLIO_OPS:

@@ -12,7 +12,7 @@ no RAG/e-mail class (nothing raw is indexed today; §822.5 says what a future on
 
 | class | owner | raw (expires) | kept for good | the gate: «distilled» when |
 |---|---|---|---|---|
-| `calls` | brain-assist | audio file, transcript | summary, Monica activity, diary entry, facts (P7b) | summary exists and status `done`/`undone`; or nothing to distil (`empty`, `excluded`) |
+| `calls` | brain-assist | audio file, transcript, after-call note text | summary, Monica activity, diary entry, facts (P7b) | summary exists and status `done`/`undone`; or nothing to distil (`empty`, `excluded`) |
 | `journal_audio` | mem0-api | verbatim text + `raw_transcript` of a voice-diary entry | the entry with its summary/mood/themes/people, the distilled facts | `analysis.summary` exists |
 | `capture` | mem0-api | `capture_events` (SPEC §810) | the session summary and the lessons | `capture_sessions.summarized_at` is set |
 | `sms` | mem0-api | `brain_phone_sms` (server copy) | — (the phone keeps the originals) | n/a: default **0** (never), expires only if the person (or the legacy `PHONE_SMS_RETENTION_DAYS`) says so |
@@ -40,7 +40,7 @@ summarised — at most 5 model calls per class per run; 4. `RETENTION_MODE=off|d
 **Lockstep.** `purge_layers(ref, [(layer, fn)])` deletes one item from every layer in order, **raw row last**;
 a layer that raises stops the walk and the item is retried next night (every layer is idempotent), so an item is
 never reported purged while a layer still holds a copy. Layers touched:
-`calls`: audio file (a file that cannot be removed keeps the transcript), then the raw transcript;
+`calls`: audio file (a file that cannot be removed keeps the transcript), then the raw transcript, then the verbatim text of an after-call note (`note_text`, same window, only once the summary exists);
 `journal_audio`: `mem_graph_cache` row (so the graph rebuilds from the summary text; **unverified**: whether
 the Kuzu store drops a node that no cache row mentions any more), then ONE statement replaces the entry's
 vector (embedded from the summary), `data` and `hash` and removes `raw_transcript` (mem0's own `update()` is not
@@ -81,7 +81,7 @@ summary after N days), Monica notes, the graph, the coding-session summaries and
 call audio, call transcripts, exported chat archives kept for processing, raw coding events, SMS copies.
 
 * **Files.** Everything raw is written under one directory, `ERI_RAW_DIR` (default `/data/raw`,
-  `brain_core/rawpaths.py`): `raw/calls-audio/`, `raw/calls-raw.sqlite` (the transcripts, a SEPARATE sqlite file:
+  `brain_core/rawpaths.py`): `raw/calls-audio/`, `raw/calls-raw.sqlite` (the transcripts, each row carries the owner id so an erasure finds it; the nightly job also removes transcripts whose call no longer exists, a SEPARATE sqlite file:
   `calls.sqlite` keeps summaries only, and its old transcripts are moved out and VACUUMed on first start),
   `raw/onboarding-import.sqlite` (an imported chat export, deleted after 7 days). One restic exclude covers it.
   `tests/test_raw_convention.py` fails if a known exporter's default path is outside `/data/raw`, if a module

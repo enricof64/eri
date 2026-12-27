@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentActivity
 import io.github.enricof64.eri.mail.app.sync.MailSyncScheduler
 import io.github.enricof64.eri.mailui.MailApp
 import io.github.enricof64.eri.mailui.MailAppEnv
+import io.github.enricof64.eri.profileshare.ProfileImportBridge
 import io.github.enricof64.eri.ui.oidc.OidcRedirects
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import java.util.TimeZone
@@ -64,6 +65,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Mail never goes to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
         // of this single-activity app (the gate, the demo and the real mail alike).
+        // FragmentActivity on an old fragment (BiometricPrompt): «Use the ERI Brain profile» must use the classic request code
+        ProfileImportBridge.useClassicResult()
         window.markSecure()
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
@@ -89,6 +92,12 @@ class MainActivity : FragmentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) { MailApp(env) }
             }
         }
+    }
+
+    // the classic result of «Use the ERI Brain profile» (see ProfileImportBridge)
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!ProfileImportBridge.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onNewIntent(intent: Intent) {
