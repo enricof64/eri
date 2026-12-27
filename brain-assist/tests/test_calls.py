@@ -497,6 +497,24 @@ def test_excluded_contact_is_not_transcribed(client, fake):
     assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
 
 
+def test_contact_flagged_after_the_index_was_cached_is_still_excluded(client, fake):
+    """The index is cached for a while: a contact flagged «never record» a minute ago must hold for the next call."""
+    import copy
+    h = _tok(fake)
+    _monica(fake)
+    assert client.get("/v1/app/caller/index", headers=h).status_code == 200      # cached: contact 123 is NOT excluded
+    flagged = copy.deepcopy(INDEX)
+    for e in flagged["entries"]:
+        if str(e.get("contact_id")) == "123":
+            e["tags"] = list(e.get("tags") or []) + ["privato"]
+    fake.routes["GET mem0/v1/crm/phone-index"] = lambda r: httpx.Response(200, json=flagged)
+    cid = _upload(client, h).json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "excluded" and r["audio_deleted"] == 1 and not r["transcript"]
+    assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
 def test_summary_fallback_when_model_breaks_schema(client, fake):
     h = _tok(fake)
     _monica(fake)
@@ -627,3 +645,13 @@ def test_a_normal_recording_still_decodes(monkeypatch):
     monkeypatch.setitem(sys.modules, "av", _FakeAv(declared_s=5, frames=5))
     duration, chunks = calls._split_audio("x.m4a", 300)
     assert duration == 5.0 and chunks is None
+
+
+def test_a_recording_waits_when_the_caller_index_cannot_be_read(client, fake):
+    """No index and no old copy: nobody can say whether the contact is «never record», so the audio is kept and retried."""
+    h = _tok(fake)                                       # no phone-index route: the fake answers 404 -> 503
+    cid = _upload(client, h).json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "queued" and r["attempts"] == 1 and not r["transcript"] and not r["summary"]
+    assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
