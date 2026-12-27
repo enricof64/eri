@@ -179,11 +179,12 @@ def test_an_rsvp_reaches_the_service_as_the_signed_in_person_and_a_token_arrives
     assert r.status_code == 403 and r.json()["detail"] == "pim.person_required"
 
 
-def test_the_mail_handoff_is_not_a_person_route_the_service_answers_403(client, pim):
-    """`/v1/pim/sched/inbound` takes a service credential only (the mail layer's call). Through a person's session the Brain just
-    forwards it signed as that person and eri-pim refuses: the 403 comes back untouched, nothing is recorded."""
-    pim.reply = lambda req: httpx.Response(403, json={"detail": "pim.service_only"})
-    r = client.post("/v1/pim/sched/inbound", headers=CALLERS["oidc-bob"],
-                    json={"user_id": "bob", "sender": "org@example.test", "ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"})
-    assert r.status_code == 403 and r.json()["detail"] == "pim.service_only"
-    assert pim.seen[-1]["actor"]["service"] is False
+def test_the_mail_handoff_never_goes_through_a_persons_session(client, pim):
+    """`/v1/pim/sched/inbound` takes a service credential only (the mail service signs its own service actor straight to eri-pim,
+    like the sync runner): through the Brain it is a 404 that never leaves the process, whoever asks."""
+    n = len(pim.seen)
+    for h in (CALLERS["oidc-bob"], CALLERS["bob-token"]):
+        r = client.post("/v1/pim/sched/inbound", headers=h,
+                        json={"user_id": "bob", "sender": "org@example.test", "ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"})
+        assert r.status_code == 404, h
+    assert len(pim.seen) == n

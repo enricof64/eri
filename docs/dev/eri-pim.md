@@ -647,7 +647,8 @@ uploads the same event again do not call this code (`tests/sched_rsvp.rs` re-upl
 
 **The hand-off contract for the mail layer (`/v1/pim/sched/inbound`).** One call per mail that carries a calendar part, made by the mail
 service with its own service credential (a person's session, an agent token or an impersonation gets `403 pim.service_only`; through the
-Brain's `/v1/pim/{...}` pass-through the call is signed as that person and is refused the same way). Body: `{"user_id": <the mailbox's owner>, "sender": <the address the mail layer has *verified* as the author>, "mime": <the whole
+Brain's `/v1/pim/{...}` pass-through the route does not exist: a `404` that never leaves the process, like `sync/runner`, so the mail service signs its own
+service actor straight to eri-pim). Body: `{"user_id": <the mailbox's owner>, "sender": <the address the mail layer has *verified* as the author>, "mime": <the whole
 RFC 5322 mail>}` or `{"user_id", "sender", "ics"}` when it already holds the calendar text. `sender` is the only identity eri-pim trusts: the
 organizer or attendee a calendar *names* is compared with it and never the other way round, and everything in the mail (title, notes,
 attendee lines) is untrusted text. Answers: `200 {"applied": true}` (a REPLY from the verified attendee, recorded on the organizer's event;
@@ -656,8 +657,8 @@ item); `404 pim.disabled`; `403 pim.service_only`; `422` for a missing field, no
 the calendar's own, or text that is not a scheduling message; `500 pim.database`. The call never sends anything and never accepts for the
 person: an invitation becomes an event only when the person accepts it (`POST /v1/pim/sched/inbox/{id}/accept`), and the answer to the
 organizer is the person's separate act (`POST /v1/pim/sched/rsvp`, above). A mail layer that retries a failed call is safe (idempotent).
-Tests: `tests/sched_imip.rs` (Rust side) and `tests/test_pim_passthrough.py` (the Brain forwards `rsvp` as the person and cannot be used
-for `inbound`).
+Tests: `tests/sched_imip.rs` (Rust side) and `tests/test_pim_passthrough.py` (the Brain forwards `rsvp` as the person and does not carry
+`inbound` at all).
 
 (Attendees on `/v1/calendar` writes are done: guests and linked people, invitations only with `send_invitations`, `tests/calendar_guests.rs`.)
 
