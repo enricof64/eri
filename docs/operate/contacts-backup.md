@@ -62,6 +62,9 @@ The `.vcf` file is the standard format every contacts app reads. Nothing needs E
 - **Windows or any webmail address book**: use its **Import contacts** function and the `.vcf` file (the CSV also works where the
   vCard does not).
 
+- **Back into ERI**: the contacts page has **Import vCard** (preview first, nothing written until you confirm); see
+  [bringing your contacts into ERI](../guide/importing-contacts.md).
+
 The CSV is meant for a spreadsheet or an import wizard that asks for columns; if you open it in a spreadsheet, check the first column
 before you save it back.
 

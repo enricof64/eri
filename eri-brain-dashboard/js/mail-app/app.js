@@ -8,6 +8,7 @@
  * lands on a newer screen. Privacy: search text, filters and senders live in memory only (never in the hash or storage).
  */
 import { parseRoute, routeHref } from './router.js';
+import { createMover } from './move-ui.js';
 import { createComposer, writable } from './compose-ui.js';
 import { loadPrefs, savePref, nextTheme } from './prefs.js';
 import { toRows, filterRows, groupByDay, emptySel, selToggle, selRange, selAll, step, bulkOps, whyNot, applyLocal, rowKey } from './model.js';
@@ -93,6 +94,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const order = () => visible().map(r => r.key);
   const isListRoute = () => !['search', 'settings', 'agents', 'new-senders', 'legacy', 'snoozed'].includes(S.route.name);
   const hidden = () => !!prefs.hidden;
+  const mover = createMover({ doc, root, source, h, toast, apply: (kind, rows, { target }) => act(kind === 'label' ? 'label' : 'move', rows, { target }) });
   // writing (a card of the card store, mounted by the card UI): offered only when the page can mount cards and a mailbox of the person can send
   const composer = createComposer({ doc, root, source, h, toast, loadCards: deps.cards || null, accounts: () => S.accounts, hidden });
   function setCompose() {
@@ -426,12 +428,13 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   }
 
   // ── actions ────────────────────────────────────────────────────────────────────────────────────────────
-  async function act(action, rows, { silent = false, force = '' } = {}) {
+  async function act(action, rows, { silent = false, force = '', target = '' } = {}) {
     if (!rows.length) return;
     const why = whyNot(S.accounts, rows);
     if (why) { toast(t(`mail.app.off.${why}`)); return; }
+    if (action === 'move' && !target) { mover.open(rows); return; }          // the picker comes first; its choice calls act again with a target
     const keys = rows.map(r => r.key);
-    const groups = bulkOps(force || action, rows);
+    const groups = bulkOps(force || action, rows, target);
     const before = S.rows;
     if (!silent) { S.rows = applyLocal(S.rows, force || action, keys); if (['archive', 'trash', 'spam'].includes(action)) { S.sel = emptySel(); if (S.route.id && keys.includes(`${S.route.mailbox}/${S.route.id}`)) nav.set(routeHref(S.route.name)); } paintList(); }
     const undos = [];
@@ -623,7 +626,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (action === 'palette') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
     if (palette.isOpen() || !$('ma-linkpop').hidden) return;
     if ($('ma-folders') && !$('ma-folders').hidden) return;
-    if ($('ma-composer')) return;                                  // typing in a message is not a shortcut
+    if ($('ma-composer') || $('ma-mover')) return;                 // typing in a message, or the picker, owns the keyboard
     if (!$('ma-help').hidden) { if (action === 'back' || action === 'help') { e.preventDefault(); closeHelp(); } return; }
     const rows = visible();
     const ord = rows.map(r => r.key);
@@ -641,8 +644,9 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       case 'go_inbox': nav.set(routeHref('inbox')); break;
       case 'go_new': nav.set(routeHref('new-senders')); break;
       case 'go_agents': nav.set(routeHref('agents')); break;
+      case 'move_to': case 'label': e.preventDefault(); act('move', targetRows()); break;
       case 'reply': case 'reply_all': case 'forward': case 'compose': e.preventDefault(); writeFrom(action === 'compose' ? 'new' : action); break;
-      case 'snooze': case 'move_to': case 'label': toast(t(`mail.app.soon.${action === 'snooze' ? 'snooze' : action === 'move_to' || action === 'label' ? 'labels' : 'compose'}.title`)); break;
+      case 'snooze': toast(t('mail.app.soon.snooze.title')); break;
       default: break;
     }
   });

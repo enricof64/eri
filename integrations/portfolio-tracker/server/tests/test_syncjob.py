@@ -322,3 +322,32 @@ def test_health_route_and_the_hidden_openapi(w):
 def test_routes_need_the_view_flag_and_the_native_store(client, monkeypatch):
     monkeypatch.delenv("FINANCE_VIEW_ENABLED", raising=False)
     assert client.get(P + "/status", headers=CAROL).status_code == 404
+
+
+def test_assist_notifier_uses_the_scoped_route_with_its_own_secret(tmp_path, monkeypatch):
+    """The finance agent must call ONLY the notify-only route, with the secret from its token file (never the internal token route)."""
+    import httpx
+    tok = tmp_path / "tok"
+    tok.write_text("route-secret\n")
+    seen = []
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            seen.append((url, headers, json))
+            return httpx.Response(200)
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    n = syncjob.AssistNotifier.from_env({"FINANCE_NOTIFY_URL": "http://assist.example.org:8790/", "FINANCE_NOTIFY_TOKEN_FILE": str(tok)})
+    assert run(n("carol", "Bank sync failing", "provider_error")) is True
+    url, headers, payload = seen[0]
+    assert url == "http://assist.example.org:8790/v1/internal/finance-notify"
+    assert headers == {"Authorization": "Bearer route-secret"}
+    assert payload["user_id"] == "carol" and payload["severity"] == "warning"

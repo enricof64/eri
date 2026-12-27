@@ -135,7 +135,38 @@ async fn serve() -> Result<(), String> {
         if !special_dates {
             eri_pim_dates::purge(&pool).await?;
         }
+        // task deadlines as a read-only calendar: its own flag, off by default (docs/dev/eri-pim-due-calendar.md). Same rule: off
+        // removes only the derived calendar, before the mirror writer starts.
+        let due_calendar = eri_config::flag(&Env, "ERI_PIM_DUE_CALENDAR");
+        if !due_calendar {
+            eri_pim_dates::purge_due(&pool).await?;
+        }
         tokio::spawn(mirror_writer::run(app.clone(), interval));
+        if due_calendar {
+            let every = Duration::from_secs(
+                eri_config::parse_or(&Env, "ERI_PIM_DUE_CALENDAR_INTERVAL", 60u64)
+                    .map_err(|e| e.to_string())?
+                    .max(5),
+            );
+            let name = eri_config::get_or(
+                &Env,
+                "ERI_PIM_DUE_CALENDAR_NAME",
+                eri_pim_dates::DUE_DISPLAY_NAME,
+            );
+            let tz = app.local_tz;
+            let pool = pool.clone();
+            let mirror = app.mirror.clone();
+            tokio::spawn(async move {
+                loop {
+                    match eri_pim_dates::reconcile_due(&pool, &name, tz).await {
+                        Ok(s) if s.put + s.deleted > 0 => mirror.wake.notify_one(),
+                        Ok(_) => {}
+                        Err(_) => eri_obs::tracing::error!("task deadlines: the pass failed"),
+                    }
+                    tokio::time::sleep(every).await;
+                }
+            });
+        }
         if special_dates {
             let every = Duration::from_secs(
                 eri_config::parse_or(&Env, "ERI_PIM_SPECIAL_DATES_INTERVAL", 60u64)

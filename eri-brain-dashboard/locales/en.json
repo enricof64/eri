@@ -3572,6 +3572,32 @@
       },
       "card_live": "Live brain"
     },
+    "crm_review": {
+      "card_title": "Notes to review",
+      "global_title": "Review imported notes",
+      "hint": "Imported notes stay out of search and the assistant until you decide. Confirm a note to let it in, or keep it private.",
+      "banner_one": "{count} imported note is waiting for your review.",
+      "banner_other": "{count} imported notes are waiting for your review.",
+      "import_banner_one": "{count} contact was created from the old list without a card.",
+      "import_banner_other": "{count} contacts were created from the old list without a card.",
+      "import_hint": "A card was made for each of them from its fields. Look the card over, or dismiss them all once you have.",
+      "card_import": "This card was made from the old contact list's fields. Look it over, then dismiss this reminder.",
+      "review": "Review",
+      "hide": "Hide",
+      "more": "Show more",
+      "confirm": "Confirm",
+      "keep_private": "Keep private",
+      "dismiss": "Dismiss",
+      "confirm_all": "Confirm all ({count})",
+      "keep_all": "Keep all private ({count})",
+      "dismiss_all": "Dismiss all ({count})",
+      "again_one": "Click again: {count} item",
+      "again_other": "Click again: {count} items",
+      "cancel": "Cancel",
+      "done_one": "{count} item updated.",
+      "done_other": "{count} items updated.",
+      "failed": "Could not save: {message}"
+    },
     "crm": {
       "region": "Contacts",
       "search_placeholder": "Search contacts…",
@@ -3588,9 +3614,9 @@
       "pick": "Pick a contact",
       "pick_hint": "Their history, and what the brain knows about them, opens here.",
       "edit": "Edit the contact",
-      "birthday_notify": "Birthday reminder",
-      "bday_on": "Birthday reminder on",
-      "bday_off": "Birthday reminder off",
+      "birthday_notify": "Remind me of this person's birthday",
+      "bday_on": "I will remind you of their birthday",
+      "bday_off": "No reminder for their birthday",
       "sec_activity": "Recent activity",
       "no_activity": "Nothing recorded yet.",
       "sec_heat": "Contact heatmap",
@@ -3781,6 +3807,35 @@
       "pim_turns_one": "turns {count}",
       "pim_turns_other": "turns {count}",
       "pim_load_failed": "Could not load this part: {message}",
+      "import_vcard": "Import vCard",
+      "imp_title": "Import contacts from a vCard file",
+      "imp_hint": "Choose a .vcf file exported from your other contacts app. You see what would happen first; nothing is added until you confirm. Contacts that are already here are never changed, and pictures are not imported.",
+      "imp_pick": "vCard file",
+      "imp_confirm": "Add the new contacts",
+      "imp_confirm_n": "Add {count} new contacts",
+      "imp_reading": "Checking {count} contacts…",
+      "imp_nothing": "No contact found in this file.",
+      "imp_failed": "Could not import: {message}",
+      "imp_done": "Added {count} contacts",
+      "imp_unnamed": "(no name)",
+      "imp_truncated": "Only the first rows are listed; the counts cover the whole file.",
+      "imp_count_new": "new",
+      "imp_count_duplicate": "already here",
+      "imp_count_repeat_in_file": "repeated in the file",
+      "imp_count_invalid": "cannot be read",
+      "imp_count_group": "groups (skipped)",
+      "imp_row_new": "{name}: new",
+      "imp_row_duplicate": "{name}: already here as {other} (same {by})",
+      "imp_row_repeat": "{name}: repeated in the file (same {by})",
+      "imp_row_invalid": "{name}: not read ({reason})",
+      "imp_row_group": "{name}: a group, skipped",
+      "imp_by_phone": "phone number",
+      "imp_by_email": "email address",
+      "imp_by_name": "name",
+      "imp_reason_not_a_card": "not a vCard",
+      "imp_reason_unsupported_version": "an old file format: export again as vCard 3.0 or 4.0",
+      "imp_reason_too_large": "too large",
+      "imp_reason_no_name": "no name and no number",
       "pim_filters": "Filter the list",
       "pim_f_company": "Company",
       "pim_f_any_company": "Any company",
@@ -12773,14 +12828,17 @@
         "star": "Star",
         "read": "Mark read",
         "unread": "Mark unread",
-        "snooze": "Snooze"
+        "snooze": "Snooze",
+        "move": "Move to..."
       },
       "done": {
         "archive": "Archived {n}.",
         "trash": "Moved {n} to trash.",
         "spam": "Reported {n} as spam.",
         "star": "Star changed on {n}.",
-        "read": "Read state changed on {n}."
+        "read": "Read state changed on {n}.",
+        "move": "Moved {n}.",
+        "label": "Label added to {n}."
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
@@ -13677,6 +13735,16 @@
           "not_found": "The message you want to answer was not found.",
           "bad_ids": "Pick the message to answer first.",
           "rate": "Too many requests: wait a moment and try again."
+        }
+      },
+      "move": {
+        "title": "Move {n} to...",
+        "loading": "Loading the folders...",
+        "none": "This mailbox has no folder to move to.",
+        "label_only": "Add the label only",
+        "err": {
+          "generic": "The folders could not be loaded: try again.",
+          "one_mailbox": "Pick messages from one mailbox at a time to move them."
         }
       }
     }
