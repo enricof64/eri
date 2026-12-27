@@ -72,7 +72,7 @@ FORBIDDEN = [
     ("GET", "/v1/admin/export/user/alice", {}), ("GET", "/v1/me/export", {}),
     ("POST", "/v1/memory-access/grants", {"json": {}}), ("POST", "/v1/users/alice/grants", {"json": {}}),
     ("POST", "/v1/users/", {"json": {}}), ("POST", "/v1/users/alice/google/connect", {"json": {}}),
-    ("GET", "/v1/internal/groups/family/members", {}), ("GET", "/v1/internal/erased-users", {}),
+    ("GET", "/v1/internal/groups/family/members", {}), ("GET", "/v1/internal/erased-users", {}), ("GET", "/v1/internal/forgotten-docs", {}),
     ("GET", "/v1/internal/notes/abc", {}), ("POST", "/v1/internal/spaces/sp1/projects?as_user=alice", {"json": {}}),
 ]
 

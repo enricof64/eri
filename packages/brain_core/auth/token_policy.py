@@ -42,10 +42,10 @@ def idle_default_days(environ: Optional[Mapping[str, str]] = None) -> int:
 
 def exempt_names(environ: Optional[Mapping[str, str]] = None) -> List[str]:
     """Names the policy never touches: the stack's own credentials (BRAIN_SERVICE_TOKEN_NAMES, default `internal-services`)
-    and the read-only one. Only plain names are kept (they are written into SQL)."""
+   , the read-only one and the assistant's own. Only plain names are kept (they are written into SQL)."""
     env = os.environ if environ is None else environ
     raw = str(env.get("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
-    names = [n.strip().lower() for n in raw] + ["internal-services-ro"]
+    names = [n.strip().lower() for n in raw] + ["internal-services-ro", "internal-assist"]
     return sorted({n for n in names if _NAME_OK.fullmatch(n)})
 
 

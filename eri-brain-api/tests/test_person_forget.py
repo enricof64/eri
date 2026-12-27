@@ -182,3 +182,26 @@ def test_the_nightly_retention_run_carries_the_deleted_contacts_class(world, mon
     monkeypatch.setattr(RET, "load_prefs", lambda user=None: {})
     out = RET.run_all("dry_run")
     assert out[-1]["class"] == "deleted_contacts" and out[-1]["enabled"] is False
+
+
+def test_a_live_forget_queues_the_markdown_copies_even_when_the_index_held_nothing(client, world, monkeypatch):
+    monkeypatch.setattr(PF, "_rag_delete", lambda doc, src, user: 0)
+    b = client.post("/v1/people/12/forget", headers=BOB, json={"confirm": "12"}).json()
+    assert b["status"] == "erased"
+    keys = [p[0] for q, p in FAKE_DB.executed if "INSERT INTO brain_settings" in " ".join(q.split()) and "forgotten-doc:" in str(p[0])]
+    assert keys == ["forgotten-doc:bob:pim:pim:12", "forgotten-doc:bob:monica:monica:77"]
+    # the report no longer says the files are already gone: they are queued for the ingest cycle
+    assert any("queued durably" in n and "next cycle" in n for n in b["not_removed"])
+
+
+def test_a_dry_run_queues_nothing(client, world):
+    client.post("/v1/people/12/forget", headers=BOB, json={})
+    assert not [1 for q, p in FAKE_DB.executed if "forgotten-doc:" in str(p)]
+
+
+def test_the_queue_is_published_to_the_service_only(client, world):
+    FAKE_DB.handler = lambda sql, params: [({"user": "bob", "source": "pim", "doc_id": "pim:12"},), ({"junk": 1},)] \
+        if "forgotten-doc" in str(params) else None
+    r = client.get("/v1/internal/forgotten-docs", headers=CALLERS["service-all"])
+    assert r.status_code == 200 and r.json() == {"docs": [{"user": "bob", "source": "pim", "doc_id": "pim:12"}]}
+    assert client.get("/v1/internal/forgotten-docs", headers=BOB).status_code in (401, 403)

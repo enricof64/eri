@@ -390,6 +390,25 @@ _SERVICE_TOKEN_NAMES = {n.strip().lower() for n in
                         (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
                         if n.strip()}
 
+ASSIST_TOKEN_NAME = "internal-assist"
+
+
+def is_assist_credential(request, act) -> bool:
+    """Is this request made with the assistant's own credential (the token row named `internal-assist`, unbound, scope `all`,
+    registered from BRAIN_REST_TOKEN_ASSIST)? The one non-person caller that may read or edit sensitive CRM notes. Resolved by
+    the name of the verified row, like the service tokens above; any doubt is False."""
+    from brain_core.auth.actor import VIA_MCP_TOKEN
+    from brain_core.auth.headers import bearer as _bearer
+    if request is None or getattr(act, "via", "") != VIA_MCP_TOKEN or not getattr(act, "unrestricted", False) \
+            or getattr(act, "bound_space", ""):
+        return False
+    try:
+        name = (_verify_mcp_local(_bearer(request.headers)) or {}).get("name") or ""
+    except Exception:  # noqa: BLE001 - a verification failure is not a grant
+        return False
+    return name.strip().lower() == ASSIST_TOKEN_NAME
+
+
 def require_service(request: Request, act = Depends(any_actor)):
     """Dependency: only a service credential (container to container).
 

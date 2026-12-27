@@ -54,6 +54,9 @@ class Settings:
     brain_rest_token: str = ""
     # Optional read-only service token (docs/dev/service-token-narrowing.md, stage 1): reads use it when set.
     brain_rest_token_ro: str = ""
+    # Optional dedicated credential (eri-brain-api registers it as `internal-assist`): the only service credential the core
+    # lets read or edit sensitive CRM notes. Unset = those notes stay filtered out.
+    brain_rest_token_assist: str = ""
     litellm_base: str = "http://litellm:4000/v1"
     litellm_key: str = ""
     assistant_name: str = "ERI"
@@ -251,6 +254,7 @@ class Settings:
             rag_api=e.get("RAG_API_URL", "http://eri-rag-api:8771").rstrip("/"),
             brain_rest_token=e.get("BRAIN_REST_TOKEN", "").strip(),
             brain_rest_token_ro=e.get("BRAIN_REST_TOKEN_RO", "").strip(),
+            brain_rest_token_assist=e.get("BRAIN_REST_TOKEN_ASSIST", "").strip(),
             # THE LLM endpoint: any OpenAI-compatible server (LiteLLM, llama-swap, vLLM, Ollama...). `LLM_BASE_URL` /
             # `LLM_API_KEY` are the neutral names; LITELLM_BASE / LITELLM_KEY keep working
             litellm_base=(e.get("LLM_BASE_URL") or e.get("LITELLM_BASE") or e.get("ERI_STACK_LLM_BASE_URL") or "http://litellm:4000/v1").strip().rstrip("/"),

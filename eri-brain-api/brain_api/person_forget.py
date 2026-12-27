@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 
 from . import pim_client as _pim
 from .config import RAG_API, _REST_H
+from .identity import require_service
 from .erase import (ID_RE, Skipped, Unreachable, _audit_row, _call, _err, _pim_call, _run as _sql, assist_base,
                     module_enabled, _assist_token)
 
@@ -42,7 +43,8 @@ log = logging.getLogger("brain.forget")
 
 NOT_REMOVED = [
     "The offsite snapshots and database dumps keep older copies until they age out (docs/privacy/retention-and-erasure.md)",
-    "The Markdown mirror of the indexed contact document is removed by the ingest container at its next pass",
+    "The Markdown copy of the indexed contact document lives on a volume only the ingest container owns: the ids are queued "
+    "durably (`GET /v1/internal/forgotten-docs`) and it removes the files at the start of its next cycle, not before",
     "What the person wrote or said about this contact elsewhere: memories, journal entries, chats and the records of calls. "
     "They are the person's own records; delete them with their own tools",
 ]
@@ -93,10 +95,47 @@ def _doc_ids(scope: str, person_id: int, legacy_ref: Optional[str]) -> List[Tupl
     return docs
 
 
+FORGOTTEN_DOC_KEY = "forgotten-doc:"   # brain_settings rows: the Markdown copy of these documents must go (ingest sweeps them)
+
+
+def _queue_markdown_sweep(scope: str, docs: List[Tuple[str, str]]) -> int:
+    """Durable list of forgotten document ids: the Markdown mirror is a volume only eri-brain-ingest owns, so it learns what to
+    delete from `/v1/internal/forgotten-docs`, even if the document was already gone from the index."""
+    n = 0
+    for source, doc_id in docs:
+        n += _sql("INSERT INTO brain_settings(key, value) VALUES (%s, jsonb_build_object('user', %s::text, 'source', %s::text, "
+                  "'doc_id', %s::text)) ON CONFLICT (key) DO UPDATE SET updated_at = now()",
+                  (f"{FORGOTTEN_DOC_KEY}{scope}:{source}:{doc_id}", scope, source, doc_id), False)
+    return n
+
+
+@router.get("/v1/internal/forgotten-docs")
+def forgotten_docs(act=Depends(require_service)):
+    """`{user, source, doc_id}` of documents whose person was forgotten: eri-brain-ingest removes their Markdown copy."""
+    from .store import get_pg_conn
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT value FROM brain_settings WHERE key LIKE %s", (FORGOTTEN_DOC_KEY + "%",))
+            out = []
+            for (v,) in cur.fetchall():
+                if isinstance(v, dict) and all(isinstance(v.get(k), str) for k in ("user", "source", "doc_id")):
+                    out.append({"user": v["user"], "source": v["source"], "doc_id": v["doc_id"]})
+            return {"docs": sorted(out, key=lambda d: (d["user"], d["source"], d["doc_id"]))}
+    finally:
+        conn.close()
+
+
 def _summary_rows(scope: str, person_id: int, delete: bool) -> int:
     if delete:
         return _sql("DELETE FROM people_summary WHERE user_id = %s AND person_id = %s", (scope, person_id), False)
     return _sql("SELECT count(*) FROM people_summary WHERE user_id = %s AND person_id = %s", (scope, person_id), True)
+
+
+def _forget_docs(scope: str, docs: List[Tuple[str, str]]) -> int:
+    removed = sum(_rag_delete(d, s, scope) for s, d in docs)
+    _queue_markdown_sweep(scope, docs)           # also when the index held nothing: the Markdown copy may still be on disk
+    return removed
 
 
 def _assist(path_body: Dict[str, Any]) -> Dict[str, Any]:
@@ -152,7 +191,7 @@ def forget(scope: str, person_id: int, live: bool, actor: str, via: str) -> Dict
 
     ok = step("rag_documents",
               lambda: sum(_rag_chunks(d, s, scope) for s, d in docs),
-              lambda: sum(_rag_delete(d, s, scope) for s, d in docs))
+              lambda: _forget_docs(scope, docs))
     ok = step("people_summary", lambda: _summary_rows(scope, person_id, False), lambda: _summary_rows(scope, person_id, True)) and ok
     had_backup = {"n": 0}
 

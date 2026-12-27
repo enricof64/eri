@@ -21,8 +21,8 @@ def test_default_hides_sensitive():
 
 def test_sensitive_ok_only_owner_no_space_explicit(monkeypatch):
     monkeypatch.setattr(crm, "MONICA_OWNER", "alice")
-    personal = types.SimpleNamespace(space=None)
-    work = types.SimpleNamespace(space=object())
+    personal = types.SimpleNamespace(space=None, via="oidc", impersonator="", service=False)
+    work = types.SimpleNamespace(space=object(), via="oidc", impersonator="", service=False)
     assert crm.sensitive_ok(personal, "alice", True)
     assert not crm.sensitive_ok(personal, "alice", False)       # not asked
     assert not crm.sensitive_ok(personal, "bob", True)          # another user's CRM
@@ -75,7 +75,7 @@ def fake_monica(monkeypatch):
 
 
 def test_endpoint_default_strips_and_flags_read_failure(fake_monica):
-    act = types.SimpleNamespace(space=None)
+    act = types.SimpleNamespace(space=None, via="oidc", impersonator="", service=False)
     d = asyncio.run(crm.crm_get_contact(9, user_id="alice", include_sensitive=False, act=act))
     assert [n["id"] for n in d["notes"]] == [2, 3] and d["notes_error"] is False
     d = asyncio.run(crm.crm_get_contact(9, user_id="alice", include_sensitive=True, act=act))
@@ -87,6 +87,9 @@ def test_endpoint_default_strips_and_flags_read_failure(fake_monica):
 
 class _Act:
     space = None
+    via = "oidc"
+    impersonator = ""
+    service = False
 
     def ensure_scope(self, u): ...
 
@@ -102,3 +105,57 @@ def test_patch_sensitive_refused_outside_owner(fake_monica):
     with pytest.raises(Exception) as e:
         asyncio.run(crm.crm_patch_note(1, crm.CrmNotePatch(text="x", user_id="bob"), act=_Act()))
     assert getattr(e.value, "status_code", 0) == 403
+
+
+# ── who is asking: a person or the assistant's own credential, never a shared service credential ──
+
+def _act(**kw):
+    base = dict(space=None, via="", impersonator="", service=False, read_only=False)
+    base.update(kw)
+    return types.SimpleNamespace(**base)
+
+
+ACTORS = {
+    "person (own session)": (_act(via="oidc"), True),
+    "assistant credential": (_act(via="mcp-token"), True),
+    "person via configure-as": (_act(via="oidc", impersonator="root"), False),
+    "shared service token": (_act(via="service-token", service=True), False),
+    "mcp preset token": (_act(via="service-token", service=True), False),
+    "personal mcp token": (_act(via="mcp-token"), False),
+    "read-only service token": (_act(via="mcp-token", read_only=True), False),
+    "admin secret": (_act(via="admin-token"), False),
+    "lan port": (_act(via="lan"), False),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(ACTORS))
+def test_sensitive_notes_only_for_a_person_or_the_assistant_credential(monkeypatch, kind):
+    monkeypatch.setattr(crm, "MONICA_OWNER", "alice")
+    act, allowed = ACTORS[kind]
+    assist = kind == "assistant credential"           # resolved from the verified token name by the route (see below)
+    assert crm.sensitive_ok(act, "alice", True, assist) is allowed, kind
+    assert not crm.sensitive_ok(act, "alice", False, assist)
+
+
+def test_a_service_token_gets_the_sensitive_notes_filtered_out(fake_monica):
+    act = _act(via="service-token", service=True)
+    d = asyncio.run(crm.crm_get_contact(9, user_id="alice", include_sensitive=True, act=act))
+    assert [n["id"] for n in d["notes"]] == [2, 3]
+
+
+def test_only_the_assist_credential_edits_a_sensitive_note(fake_monica, monkeypatch):
+    act = types.SimpleNamespace(**{**vars(_act(via="service-token", service=True)), "ensure_scope": lambda u: u})
+    from brain_api import identity
+    with pytest.raises(Exception) as e:
+        asyncio.run(crm.crm_patch_note(1, crm.CrmNotePatch(text="x", user_id="alice"), act=act))
+    assert getattr(e.value, "status_code", None) == 403 and _Client.puts == []
+    ok = types.SimpleNamespace(**{**vars(_act(via="mcp-token", unrestricted=True, bound_space="")), "ensure_scope": lambda u: u})
+    req = types.SimpleNamespace(headers={"authorization": "Bearer sbmcp_invented"})
+    for name, expect in (("internal-assist", 1), ("internal-services-ro", 0), ("mcp-brain-a", 0), ("someone-else", 0)):
+        _Client.puts = []
+        monkeypatch.setattr(identity, "_verify_mcp_local", lambda tok, n=name: {"name": n})
+        try:
+            asyncio.run(crm.crm_patch_note(1, crm.CrmNotePatch(text="x", user_id="alice"), act=ok, request=req))
+        except Exception as e:   # noqa: BLE001
+            assert getattr(e, "status_code", None) == 403
+        assert len(_Client.puts) == expect, name
