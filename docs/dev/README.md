@@ -43,6 +43,7 @@ pages assume you have read it.
 | [apple-ids-needed.md](apple-ids-needed.md) | the Apple identifiers and profiles an account holder creates once |
 | [go-public-checklist.md](go-public-checklist.md), [going-public.md](going-public.md) | the GitHub settings the workflows depend on, and the runbook of the switch to public (done) |
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
+| [third-party.md](third-party.md) | register of vendored, patched and pinned third-party components, the periodic review and the Pi compat gate |
 | [toolchains.md](toolchains.md) | the shared offline toolchain cache of the sandboxes: manifest, weekly update, Swift/xtool, the iOS SDK step, the agent catalog |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
 | [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |

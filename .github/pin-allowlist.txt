@@ -27,3 +27,4 @@ eri-brain-ingest/Dockerfile | pip-variable | INGEST_EXTRAS | opt-in copyleft ext
 
 # Throwaway smoke stack: the image is built on the spot and tagged with a random per-run suffix (never pulled, never published).
 scripts/smoke/docker-compose.yml | image-floating | tmp-eri-smoke-bin:\$\{SMOKE_RAND\} | own image built locally for one smoke run, tag = per-run random suffix; removed on exit
+.github/workflows/third-party-compat-gate.yml | npm-no-lock | npm install --package-lock-only | the manual compat gate resolves a CANDIDATE Pi version into a throw-away checkout (nothing is committed); the real bump commits the lock files
