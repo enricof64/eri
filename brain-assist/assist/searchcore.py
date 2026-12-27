@@ -158,14 +158,13 @@ class CapTracker:
                 "providers": {n: {"used": counts.get(n, 0), "cap": caps.get(n, 0)} for n in names}}
 
 
-# ── result cache ────────────────────────────────────────────────────────────
 # ── query normalisation and freshness classes (mirrors rust/bins/eri-search/src/cache.rs) ──
 _STOP = frozenset((
     "a an the of in on at for and or is are was were be what whats how do does did can i me my with by about "
-    "il lo la le gli un uno una l d dell dello della dei degli delle di del e o per che come cosa con su sul sulla "
+    "il lo la le gli un uno una l d dell dello della dei degli delle di del e o per che come cosa con su sul sulla "  # i18n:allow multilingual stopwords
     "nel nella nei sono").split())
 # "from A to B" is not "from B to A": a query with one of these keeps its word order in the key
-_ORDER = frozenset("from to vs versus da verso contro before after prima dopo tra fra between".split())
+_ORDER = frozenset("from to vs versus da verso contro before after prima dopo tra fra between".split())  # i18n:allow multilingual order words
 _NEWS = frozenset((
     "weather forecast snow snowfall news headlines breaking latest meteo neve piste ultime ultima actualites neige "
     "today oggi").split())
@@ -253,6 +252,7 @@ def cache_key(lang: str, query: str, n: int) -> str:
     return hashlib.sha256(f"{(lang or '').strip().lower()}\x00{normalise_query(query)}\x00{int(n)}".encode("utf-8")).hexdigest()[:32]
 
 
+# ── result cache ────────────────────────────────────────────────────────────
 class JsonCacheFile:
     """The persisted half of the cache: `{key: {"t": epoch, "r": response}}`, one atomic file."""
 
