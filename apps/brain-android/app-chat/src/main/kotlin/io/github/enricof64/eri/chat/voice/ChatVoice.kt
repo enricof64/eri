@@ -306,5 +306,7 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
         scope = null; session = null; route = null; playback = null
         r?.exit()
         if (sess != null && s != null) sess.close { s.cancel() } else s?.cancel()
+        // started from another app's «call the assistant»: hanging up goes back there, not to a chat page nobody asked for
+        VoiceDoor.shared.ended()
     }
 }
