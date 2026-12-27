@@ -111,6 +111,7 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         space: cfg.space.clone(),
         token: cfg.token.clone(),
         token_keychain: None,
+        token_external: true,
         device: cfg.device.clone(),
         first_sync: cfg.adopt,
         case_insensitive: cfg.case_insensitive,
@@ -127,7 +128,10 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
             ));
         }
         cur.url = c.url;
+        // the app holds the token and sends it on every pass: it is not kept in the folder (shared storage can be read by other apps),
+        // and a folder set up by an earlier version loses the copy it had
         cur.token = c.token;
+        cur.token_external = true;
         cur.device = c.device;
         cur.ca_file = c.ca_file;
         app::save_config(&place.area, &cur).map_err(|e| fail("io", e))?;
@@ -143,8 +147,8 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         app::resolve_folder(&mut c, ca.as_deref()).map_err(|e| fail("bad_config", e))?;
         app::init(&place, &c).map_err(|e| fail("io", e))?;
     }
-    let mut s =
-        Session::open(&place, cfg.confirm_mass_delete).map_err(|e| fail("bad_config", e))?;
+    let mut s = Session::open_with_token(&place, cfg.confirm_mass_delete, Some(cfg.token.clone()))
+        .map_err(|e| fail("bad_config", e))?;
     let o = s.sync_once(cfg.rounds.clamp(1, 200)).map_err(|e| {
         if e.contains("already working") {
             fail("busy", e)

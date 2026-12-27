@@ -26,6 +26,10 @@ pub struct Config {
     /// The Keychain item that holds the token (read at start through `/usr/bin/security`, the secret never on a command line).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_keychain: Option<KeychainRef>,
+    /// The caller hands the token over on every run (the Android library): the file never holds it, because shared storage can be read
+    /// by other apps. Without a token from the caller such a folder cannot start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub token_external: bool,
     pub device: String,
     /// The folder's own files are the user's to upload on the very first sync.
     pub first_sync: bool,
@@ -154,7 +158,7 @@ pub fn load_config(area: &Path) -> Result<Config, String> {
     })?;
     let mut c: Config = serde_json::from_str(&t)
         .map_err(|e| format!("unreadable {}: {e}", config_path(area).display()))?;
-    if c.token.is_empty() {
+    if c.token.is_empty() && !c.token_external {
         let r = c
             .token_keychain
             .as_ref()
@@ -170,18 +174,22 @@ pub fn save_config(area: &Path, c: &Config) -> Result<(), String> {
     let tmp = p.with_extension("json.tmp");
     // a token that lives in the Keychain was read into `c` for this process only: it never goes back into the file
     let mut c = c.clone();
-    if c.token_keychain.is_some() {
+    if c.token_keychain.is_some() || c.token_external {
         c.token.clear();
     }
-    std::fs::write(
-        &tmp,
-        serde_json::to_vec_pretty(&c).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); // it holds the device token
+        use std::io::Write;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            o.mode(0o600); // born private: it may hold the device token, so there is no window with the default mode
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); // a leftover file keeps its old mode otherwise
+        }
+        let mut f = o.open(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(&serde_json::to_vec_pretty(&c).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
     }
     std::fs::rename(tmp, p).map_err(|e| e.to_string())
 }
@@ -407,7 +415,22 @@ pub struct Session {
 
 impl Session {
     pub fn open(place: &Place, confirm_mass_delete: bool) -> Result<Session, String> {
-        let c = load_config(&place.area)?;
+        Session::open_with_token(place, confirm_mass_delete, None)
+    }
+
+    /// `token`: the device token the caller holds, used instead of the one in the file (a folder with `token_external` has none there).
+    pub fn open_with_token(
+        place: &Place,
+        confirm_mass_delete: bool,
+        token: Option<String>,
+    ) -> Result<Session, String> {
+        let mut c = load_config(&place.area)?;
+        if let Some(t) = token.filter(|t| !t.is_empty()) {
+            c.token = t;
+        }
+        if c.token.is_empty() {
+            return Err("the sync configuration has no token".into());
+        }
         let mut store = SqliteState::open(&place.area.join("state.sqlite"))?;
         let plan = PlanCfg {
             device: c.device.clone(),

@@ -110,6 +110,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 space: arg(a, "space").ok_or("--space is required")?,
                 token,
                 token_keychain: keychain,
+                token_external: false,
                 device,
                 first_sync: flag(a, "adopt"),
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
