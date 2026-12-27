@@ -284,6 +284,7 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
 | `ERI_PIM_SHARED_SCOPES` | comma list of the shared scopes an admin (or an unrestricted token) may reach besides their own | `family` |
+| `ERI_PIM_ADMIN_SECRET` (or `_FILE`) | a separate secret for `/v1/pim/admin/*` and `export.zip` (at least 32 bytes, different from `ERI_PIM_ACTOR_SECRET`); see `docs/operate/configuration.md` | unset: the ordinary secret, with a startup warning |
 | `ERI_PIM_ADMIN_BREAK_GLASS` | the audited exception: while on, an admin may reach ANOTHER person's personal scope (every such access logs a warning). Off = the owner only | off |
 | `ERI_PIM_NEVER_RECORD_TAGS` | tags that mean «never record»: a call-derived interaction (`call_note`, `call_transcript`) about a person with one of them is refused, `403 pim.never_record` | `chiamate-escluse,privato` |
 | `ERI_PIM_SCHED_MODE` / `ERI_PIM_SCHED_KILL` / `ERI_PIM_SCHED_DOMAINS` / `ERI_PIM_SCHED_DAILY_LIMIT` / `ERI_PIM_SCHED_BURST_LIMIT` | scheduling (phase 6): mode `off` (default), `dry_run` or `live`; the kill switch; the domains hosted here; the limits | off / unset / none / 50 / 30 |

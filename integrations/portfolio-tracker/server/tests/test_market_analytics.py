@@ -73,17 +73,39 @@ def test_portfolio_returns_constant_weights():
     assert an.series_from_returns([0.1, -0.1], 100) == pytest.approx([100, 110, 99])
 
 
-def test_stress_scenario_with_proxy_and_missing():
+def test_stress_scenario_uses_the_stand_in_of_the_holdings_own_class_and_never_an_equity_index_for_bonds():
     prices = {"A": {"2020-02-19": 100.0, "2020-03-23": 70.0},
-              "B": {"2021-01-04": 10.0, "2021-02-01": 11.0}}       # B did not exist in 2020
-    proxy = {"2020-02-19": 3000.0, "2020-03-23": 2250.0}
-    r = an.stress_scenario(prices, {"A": 0.6, "B": 0.4}, "2020-02-19", "2020-03-23", proxy)
-    assert r["return"] == pytest.approx(0.6 * -0.30 + 0.4 * -0.25)
-    assert r["proxied"] == ["B"] and r["coverage"] == pytest.approx(1.0)
-    r = an.stress_scenario(prices, {"A": 0.6, "B": 0.4}, "2020-02-19", "2020-03-23", None)
-    assert r["missing"] == ["B"] and r["return"] == pytest.approx(-0.30) and r["coverage"] == pytest.approx(0.6)
+              "B": {"2021-01-04": 10.0, "2021-02-01": 11.0},          # B did not exist in 2020
+              "C": {"2021-01-04": 50.0, "2021-02-01": 51.0}}          # neither did C
+    equity = {"2020-02-19": 3000.0, "2020-03-23": 2250.0}               # -25%
+    bond = {"2020-02-19": 100.0, "2020-03-23": 98.0}                    # -2%
+    proxies = {"equity": equity, "bond": bond}
+    w = {"A": 0.5, "B": 0.3, "C": 0.2}
+    r = an.stress_scenario(prices, w, "2020-02-19", "2020-03-23", proxies, {"A": "equity", "B": "equity", "C": "bond"})
+    assert r["return"] == pytest.approx(0.5 * -0.30 + 0.3 * -0.25 + 0.2 * -0.02)
+    assert r["proxied"] == ["B", "C"] and r["proxy_class"] == {"B": "equity", "C": "bond"} and r["coverage"] == pytest.approx(1.0)
+    # an unclassified holding, or a class with no stand-in, is NOT stressed (and not given an equity number); weights renormalise over the rest
+    r = an.stress_scenario(prices, w, "2020-02-19", "2020-03-23", proxies, {"A": "equity", "B": None, "C": "crypto"})
+    assert r["missing"] == ["B", "C"] and r["return"] == pytest.approx(-0.30) and r["coverage"] == pytest.approx(0.5)
+    r = an.stress_scenario(prices, w, "2020-02-19", "2020-03-23", None, None)
+    assert r["missing"] == ["B", "C"] and r["return"] == pytest.approx(-0.30)
+    # money market: assumed unchanged
+    r = an.stress_scenario(prices, {"A": 0.5, "B": 0.5}, "2020-02-19", "2020-03-23", {"money_market": an.FLAT}, {"A": "equity", "B": "money_market"})
+    assert r["return"] == pytest.approx(0.5 * -0.30) and r["proxied"] == ["B"]
     r = an.stress_scenario({}, {"A": 1.0}, "2020-02-19", "2020-03-23", None)
     assert r["return"] is None
+
+
+def test_asset_class_comes_from_the_labels_and_the_first_specific_label_wins():
+    assert an.classify_asset("", "", "Euro Government Bond 1-3y UCITS ETF") == "bond"
+    assert an.classify_asset("Equity", "", "Global Aggregate Bond") == "equity"     # an explicit class beats the name
+    assert an.classify_asset("", "", "Euro Money Market Fund") == "money_market"
+    assert an.classify_asset("", "", "MSCI World UCITS ETF") == "equity"
+    assert an.classify_asset("", "", "Physical Gold ETC") == "commodity"
+    assert an.classify_asset("", "", "Bitcoin ETP") == "crypto"
+    assert an.classify_asset("", "", "Listed Real Estate Index Fund") == "real_estate"
+    assert an.classify_asset("", "", "Mystery Fund") is None
+    assert set(an.STAND_INS) == {"equity", "bond", "money_market", "real_estate", "commodity", "crypto"}
 
 
 def test_shock_grid_by_asset_class():
@@ -123,3 +145,16 @@ def test_overlap_lower_bound():
     b = [{"name": "Apple Inc", "weight_pct": 3.0, "isin": "US0378331005"}, {"name": "x", "weight_pct": 4.0}]
     o = an.overlap(a, b)
     assert o["overlap_pct"] == pytest.approx(3.0 + 2.0) and len(o["common"]) == 2
+
+
+def test_monte_carlo_from_history_matches_the_intended_cagr_not_a_second_drag():
+    cagr, sigma, years = 0.058, 0.15, 10
+    mu = an.arithmetic_from_cagr(cagr, sigma)
+    assert mu == pytest.approx(1.058 * math.exp(0.01125) - 1) and mu > cagr
+    # closed form of the model: the median path grows at (1+mu) * exp(-sigma^2/2) = 1 + cagr
+    assert (1 + mu) * math.exp(-0.5 * sigma ** 2) == pytest.approx(1 + cagr)
+    ok = an.monte_carlo(100000, 0, years, mu, sigma, 1, paths=4000, seed=11)["percentiles"][50]
+    assert ok == pytest.approx(100000 * (1 + cagr) ** years, rel=0.05)                        # seeded: the simulated median sits on the intended CAGR
+    old = an.monte_carlo(100000, 0, years, cagr, sigma, 1, paths=4000, seed=11)["percentiles"][50]
+    assert old / ok == pytest.approx(math.exp(-0.5 * sigma ** 2 * years), rel=0.05)           # feeding the CAGR straight in pays the drag twice (about -11% at 10 years)
+    assert an.arithmetic_from_cagr(0.05, 0.0) == pytest.approx(0.05)                          # no volatility: nothing to convert

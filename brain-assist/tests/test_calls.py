@@ -497,6 +497,21 @@ def test_excluded_contact_is_not_transcribed(client, fake):
     assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
 
 
+def test_number_shared_by_two_contacts_is_excluded_when_any_is_flagged(client, fake):
+    """Two contacts on one number, the unflagged one sorted first (the index sorts by contact id): the flag of the second still holds."""
+    shared = {"entries": [
+        {"contact_id": 5, "name": "Nova", "phone": "+33 7 00 00 00 01", "tags": []},
+        {"contact_id": 9, "name": "Luna", "phone": "+33 7 00 00 00 01", "tags": ["privato"]}]}
+    h = _tok(fake)
+    _monica(fake)
+    fake.routes["GET mem0/v1/crm/phone-index"] = lambda r: httpx.Response(200, json=shared)
+    cid = _upload(client, h, name="20261001_080102+0200_in_+33700000001.ogg").json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "excluded" and r["audio_deleted"] == 1 and not r["transcript"]
+    assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
 def test_contact_flagged_after_the_index_was_cached_is_still_excluded(client, fake):
     """The index is cached for a while: a contact flagged «never record» a minute ago must hold for the next call."""
     import copy

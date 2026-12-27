@@ -401,6 +401,8 @@ def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[
                 continue
             if (i, rec.raw_id) in different:
                 continue
+            if r.id_stability == STABLE and _booked_under_other_id(rec, r, p):
+                continue                  # the provider promises stable ids and already booked that record under another one: a different movement
             window = PENDING_WINDOW_DAYS if (rec.pending_only() and r.status == "booked") else fuzzy_days
             gap = min(abs((d - rd).days) for d in days for rd in (rec.booked_at, rec.value_at) if rd)
             if gap > window:
@@ -418,7 +420,7 @@ def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[
         crosswise = _crosswise(rows[i], rec)
         lo, hi = span[rows[i].account_ref]
         unlisted = rec.booked_at != rows[i].booked_at and not crosswise and lo <= rec.booked_at <= hi
-        if s >= AUTO_SCORE and len(mine) == 1 and not unlisted:
+        if s >= AUTO_SCORE and len(mine) == 1 and not unlisted and not _booked_under_other_id(rec, rows[i], prep[i]):
             join(i, rec, "fuzzy", s)
         else:
             ask.setdefault(i, mine)
@@ -451,6 +453,13 @@ def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[
         out[i] = item(i, NEW, "surplus" if pool else "new", occurrence=n)
 
     return Plan(tuple(out[i] for i in sorted(out)))
+
+
+def _booked_under_other_id(rec: Record, row: Row, p: dict) -> bool:
+    """The record already has a BOOKED sighting from the row's provider under a different provider id. With stable ids that is another
+    movement; with session ids it may be a re-link, so a fuzzy join is never automatic: a person is asked."""
+    return p["kind"] == "provider" and row.status == "booked" and any(
+        s.provider == row.provider and s.status == "booked" and s.txn_id != p["txn"] for s in rec.sightings)
 
 
 def _same_sighting(rec: Record, row: Row, txn: str) -> bool:

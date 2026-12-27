@@ -273,7 +273,7 @@ class CallRecorderClient(context: Context) {
         if (s == null) { onStarted(CaptureMode.FAILED); return }
         val now = System.currentTimeMillis()
         val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
-        val f = File(dir, "rec-$now.aac")
+        val f = File(dir, io.github.enricof64.eri.phone.domain.RecordingBacklog.audioName(now))
         resetCalibration()
         val mode = runCatching {
             val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)

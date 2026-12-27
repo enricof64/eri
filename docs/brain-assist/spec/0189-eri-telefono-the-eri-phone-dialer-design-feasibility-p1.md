@@ -702,3 +702,9 @@ The owner's feedback came from two screenshots of a real call with «Carol», no
 
 **Tests.** `InCallMotionTest` (`LevelBars`: fixed positions, rises with the level, settles to near-zero at silence, deterministic for a seed); `GapsTest` (`afterCallView`'s four cases). Not verified on a real device this round (none available here) — the owner should re-check the ring, the photo and the meter on the Fold 8 before this merges.
 
+### Recordings left on the phone, the never-record list, the assistant call screen
+
+- **Failed uploads are retried, then dropped.** A recording whose upload failed stays in the app's private recordings folder together with a small details file (number, direction, duration). At app start and every six hours with a network (WorkManager), `RecordingBacklog` decides per file: retry when it is recent and has its details; delete when older than three days, when it is too short to be worth sending, or when its audio is gone; never touch the recording in progress or one under two minutes old. A recording that ends in an error with next to no audio is deleted at once. Older files without details are not guessed at: they age out. Logs carry counts only.
+- **Never-record list freshness.** The list is refreshed at app start, in the same six-hourly job, and whenever the app screen loads its lists. It is not fetched at the start of an incoming call: the answer would arrive after the auto-record decision, so a contact flagged in the last few hours may still be recorded on the phone until the next refresh. The server side stays the guard: it excludes a call when ANY contact sharing the number is flagged.
+- **Assistant call screen.** Leaving the screen (Home, Recents, screen off) ends the voice session in `onStop`, which releases the microphone and audio focus.
+- **Open (owner decision pending):** whether and how the other party is told that a call is being recorded. Nothing is spoken or shown to them today.

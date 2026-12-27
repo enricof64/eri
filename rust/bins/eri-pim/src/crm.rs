@@ -547,10 +547,20 @@ async fn delete_note(
     RawQuery(q): RawQuery,
 ) -> Response {
     let p = pairs(q);
-    let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+    let (act, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
         Err(r) => return r,
     };
+    // the same rule as reading and editing: a sensitive note is not deleted by a caller that may not see it
+    match app.store.note(&scope, id).await {
+        Ok(Some(n)) => {
+            if note_is_sensitive(&n.sensitivity, &n.body) && !sensitive_ok(&act, &scope, true) {
+                return detail(403, "sensitive note: owner in a personal context only");
+            }
+        }
+        Ok(None) => return detail(404, "note not found"),
+        Err(e) => return db(e),
+    }
     match app.store.delete_note(&scope, id).await {
         Ok(true) => {
             app.mirror.touch();

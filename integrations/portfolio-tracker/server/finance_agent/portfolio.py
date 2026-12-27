@@ -163,7 +163,9 @@ def holding_rows(holdings: Iterable[Dict[str, Any]], names: Dict[str, str]) -> L
                      "quantita": f(h.get("quantity")), "valore": mv, "costo": cb,
                      "pl": mv - cb if cb else base(h.get("unrealizedGain")),
                      "pl_pct": (mv / cb - 1) if cb else f(h.get("unrealizedGainPct")),
-                     "valuta": ins.get("currency") or h.get("localCurrency") or "", "asof": h.get("asOfDate")})
+                     "valuta": ins.get("currency") or h.get("localCurrency") or "", "asof": h.get("asOfDate"),
+                     "classe": str(ins.get("assetClass") or h.get("assetClass") or ""),
+                     "sottoclasse": str(ins.get("assetSubclass") or h.get("assetSubclass") or ins.get("assetKind") or "")})
     return sorted(rows, key=lambda r: -r["valore"])
 
 

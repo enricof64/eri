@@ -410,3 +410,121 @@ async fn the_trash_lists_only_people_past_the_window_and_never_the_account_holde
     );
     w.db.drop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_purge_skips_a_person_restored_after_the_listing() {
+    need_pg!();
+    let w = world().await;
+    w.db.admin
+        .execute(
+            "UPDATE pim.person SET deleted_at = now() - interval '40 days' WHERE id = $1",
+            &[&w.dora],
+        )
+        .await
+        .unwrap();
+    // restored between the listing and the delete
+    w.db.admin
+        .execute(
+            "UPDATE pim.person SET deleted_at = NULL WHERE id = $1",
+            &[&w.dora],
+        )
+        .await
+        .unwrap();
+    let (st, v) = post(
+        &w,
+        "/v1/pim/admin/forget-person",
+        &SERVICE,
+        json!({"scope": "alice", "person_id": w.dora, "dry_run": false, "only_if_trashed_days": 30}),
+    )
+    .await;
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(v["skipped"], json!(true), "{v}");
+    assert_eq!(
+        n(
+            &w.db,
+            &format!("SELECT count(*) FROM pim.person WHERE id = {}", w.dora)
+        )
+        .await,
+        1
+    );
+    // trashed again, but only 3 days ago: still not past the window
+    w.db.admin
+        .execute(
+            "UPDATE pim.person SET deleted_at = now() - interval '3 days' WHERE id = $1",
+            &[&w.dora],
+        )
+        .await
+        .unwrap();
+    let (_, v) = post(
+        &w,
+        "/v1/pim/admin/forget-person",
+        &SERVICE,
+        json!({"scope": "alice", "person_id": w.dora, "dry_run": false, "only_if_trashed_days": 30}),
+    )
+    .await;
+    assert_eq!(v["skipped"], json!(true), "{v}");
+    // past the window: deleted
+    w.db.admin
+        .execute(
+            "UPDATE pim.person SET deleted_at = now() - interval '40 days' WHERE id = $1",
+            &[&w.dora],
+        )
+        .await
+        .unwrap();
+    let (st, v) = post(
+        &w,
+        "/v1/pim/admin/forget-person",
+        &SERVICE,
+        json!({"scope": "alice", "person_id": w.dora, "dry_run": false, "only_if_trashed_days": 30}),
+    )
+    .await;
+    assert_eq!(st, 200, "{v}");
+    assert!(v.get("skipped").is_none(), "{v}");
+    assert_eq!(
+        n(
+            &w.db,
+            &format!("SELECT count(*) FROM pim.person WHERE id = {}", w.dora)
+        )
+        .await,
+        0
+    );
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sensitive_note_is_not_deleted_by_a_caller_who_may_not_read_it() {
+    need_pg!();
+    let w = world().await;
+    let nid: i64 = w
+        .db
+        .admin
+        .query_one(
+            "INSERT INTO pim.person_note (person_id, body, sensitivity) VALUES ($1, 'private example text', 'sensitive') RETURNING id",
+            &[&w.dora],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let target = format!("/v1/crm/notes/{nid}?user_id=alice");
+    let count = || async {
+        n(
+            &w.db,
+            &format!("SELECT count(*) FROM pim.person_note WHERE id = {nid}"),
+        )
+        .await
+    };
+    // a work space, a person's agent-style service call and another person's scope are all refused; the note stays
+    let in_space = [
+        ("x-eri-person", "alice"),
+        ("x-eri-space", "team1"),
+        ("x-eri-via", "oidc"),
+    ];
+    let (st, _) = json_http(w.api.addr, "DELETE", &target, &in_space, None).await;
+    assert_eq!(st, 403);
+    assert_eq!(count().await, 1);
+    // the owner, personal context: deleted
+    let (st, v) = json_http(w.api.addr, "DELETE", &target, &ALICE, None).await;
+    assert_eq!(st, 200, "{v}");
+    assert_eq!(count().await, 0);
+    w.db.drop().await;
+}

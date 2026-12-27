@@ -75,7 +75,22 @@ async fn forget_person(State(app): State<App>, h: Extension<Verified>, body: Byt
         Err(r) => return r,
     };
     let dry = m.get("dry_run").and_then(Value::as_bool).unwrap_or(true);
-    match app.store.forget_person(&scope, id, "forget", dry).await {
+    // the trash purge names its retention: the person must still be that old in the trash when the delete runs
+    let trashed = match m.get("only_if_trashed_days") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_i64() {
+            Some(d) if d >= 1 => Some(d),
+            _ => return detail(422, "pim.days_invalid"),
+        },
+    };
+    match app
+        .store
+        .forget_person_if_trashed(&scope, id, "forget", dry, trashed)
+        .await
+    {
+        Ok(Forgotten::NotInTrash) => ok(
+            json!({"dry_run": dry, "skipped": true, "reason": "not_in_trash", "counts": {}, "removed": 0, "mirror": "untouched"}),
+        ),
         Ok(Forgotten::Done(c)) => {
             let removed: i64 = c.iter().map(|(_, n)| n).sum();
             let mirror = if dry {

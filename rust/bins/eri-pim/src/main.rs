@@ -90,7 +90,20 @@ async fn serve() -> Result<(), String> {
         mirror: std::sync::Arc::new(MirrorShared::default()),
     };
     let auth = match actorauth::ActorAuth::new(&secret, actorauth::system_now()) {
-        Ok(a) => a,
+        Ok(a) => match eri_config::secret(&Env, "ERI_PIM_ADMIN_SECRET")
+            .map_err(|e| e.to_string())?
+            .filter(|s| !s.is_empty())
+        {
+            Some(adm) => a.with_admin_secret(&adm)?,
+            None => {
+                if enabled {
+                    eri_obs::tracing::warn!(
+                        "ERI_PIM_ADMIN_SECRET is not set: the administrative routes (erase, forget, export) verify with the same secret as the task client; set a separate secret on this service and on the orchestrator"
+                    );
+                }
+                a
+            }
+        },
         Err(e) if enabled => return Err(e),
         Err(_) => actorauth::ActorAuth::new(
             &format!(

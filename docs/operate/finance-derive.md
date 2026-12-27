@@ -36,7 +36,25 @@ Output is counts and opaque ids only. Run `preview` first; the numbers to expect
 ## Schema and rollback
 
 `native/schema_derive.sql` (additive, applied by the command itself, twice is fine). Rollback: `native/schema_derive_rollback.sql` drops the link
-(`raw_id`, `normaliser_version`); no transaction is deleted. Turning the flag off is enough in normal life.
+(`raw_id`, `normaliser_version`); no transaction is deleted. Turning the flag off is enough in normal life: the direct write first checks the rows the derive layer
+inserted (`raw:<id>` fingerprints) by the same key as the first attach tier (day, signed amount, folded text, as a multiset) and does not write a
+second copy of them. A derived copy whose text differs from the bank's current text is not recognised; the next derive run attaches or flags it.
+
+## When rows wait for a person
+
+In derive mode a bank row reaches `finance.transaction` only through the ledger. Two situations stop that and are reported, not hidden:
+
+* `derive: needs_review`: the account has ledger records near a legacy-only row of the same amount. The account is not written (see `apply`).
+* the ledger is unsure about a downloaded row (a doubtful match, including a similar payment next to an older record under another bank id).
+
+Either one sets the account health to `needs_review` (an attention card, not a bank-connection error), makes the connection result
+`needs_review` in the sync job (not counted as a failure, no backoff), sends one notification a day while it lasts, and shows up in the job
+summary as `needs_review=N`. Look with `derive preview`, then `derive apply --allow-needs-review`. A doubtful row that has left the re-read window
+is not queued: asking the person for those is a follow-up. Rows written directly while derive mode is on (an account with no ledger path that day)
+are counted in `direct_in_derive` of the sync summary; the next derive run attaches them.
+
+The job summary line is `persons connections synced not_due failed alarms_sent alarms_pending needs_review`; `syncjob run` stops after
+`FINANCE_SYNC_PASS_TIMEOUT_MINUTES` (default 20) with a non-zero exit.
 
 ## Limits of this first slice
 
