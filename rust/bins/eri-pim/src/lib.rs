@@ -18,6 +18,7 @@ pub mod admin;
 pub mod calapi;
 pub mod contact;
 pub mod contacts_export;
+pub mod contacts_import;
 pub mod crm;
 pub mod dav;
 pub mod import_cmd;
