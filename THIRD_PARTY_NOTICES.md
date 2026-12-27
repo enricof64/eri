@@ -80,7 +80,7 @@ to it.
 
 | Path | Component | Version | Licence | Copyright |
 |---|---|---|---|---|
-| `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`); also bundled, with its `LICENSE`, in the `eri` CLI package (`@enricof64/eri-pi/advisor/`, SPEC §480) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
+| `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, **copied with ERI changes** (crash detector and crash offer, marked in the source; list in `VENDORED.md` and in `docs/dev/third-party.md`); also bundled, with its `LICENSE`, in the `eri` CLI package (`@enricof64/eri-pi/advisor/`, SPEC §480) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
 | `eri-brain-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
 | `eri-brain-dashboard/vendor/pdfjs/` | [PDF.js](https://mozilla.github.io/pdf.js/) (legacy build, worker, JBIG2 and JPEG 2000 JS fallbacks), unmodified | 6.5.438 | Apache-2.0; `wasm/jbig2_nowasm_fallback.js` BSD-3-Clause (PDFium), `wasm/openjpeg_nowasm_fallback.js` BSD-2-Clause (OpenJPEG); texts in `vendor/pdfjs/LICENSE` and `vendor/pdfjs/wasm/LICENSE_*` | © Mozilla Foundation; PDFium Authors; OpenJPEG contributors |
 | `eri-brain-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
@@ -400,7 +400,7 @@ build tools only, not shipped.
 | Package | Image | Licence |
 |---|---|---|
 | `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
-| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`apps/eri-cli/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
+| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner; © 2026 Earendil Inc.) | `code-sandbox`; the `eri` CLI (`apps/eri-cli/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`: the upstream MIT text with both copyright lines, the earlier holder first) | MIT |
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
 | `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
 | `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |
