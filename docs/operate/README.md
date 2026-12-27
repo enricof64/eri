@@ -22,6 +22,8 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
 | [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
 | [rag-purge-source.md](rag-purge-source.md) | Purge one switched-off source from the document index: dry run first, confirm with the exact name, what is not removed (the Markdown mirror, tombstones, backups). |
+| [rag-relink-source.md](rag-relink-source.md) | Move indexed documents to their new identity in place (no re-embedding): mapping file, dry run with counts per person, apply with a backup, revert, what is not covered. |
+| [calendar-repoint.md](calendar-repoint.md) | Switch every consumer of the old calendar server to the native calendar: the list, the flags, the order, the rollback. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
