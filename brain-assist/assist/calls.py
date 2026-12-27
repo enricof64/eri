@@ -852,6 +852,34 @@ def _details_text(s: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def timeline_entries_on() -> bool:
+    """One entry per call on the contact's timeline (the people service). Off by default; the server has its own switch."""
+    return os.getenv("PEOPLE_INGEST_CALLS", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+def _timeline_details(s: Dict[str, Any]) -> str:
+    """Commitments, dates and follow-ups of a call on one line, without the amounts and without a transcript word."""
+    parts = [f"{c['what']}" + (f" ({c['due']})" if c.get("due") else "") for c in s.get("commitments") or []]
+    parts += [f"{d['date']} {d['what']}".strip() for d in s.get("dates") or []]
+    parts += list(s.get("follow_ups") or [])
+    return " · ".join(p for p in parts if p)[:600]
+
+
+async def _timeline_entry(cid: str, uid: str, contact: Optional[Dict[str, Any]], day: str, summary: Dict[str, Any]) -> str:
+    """The call as ONE entry of the contact's timeline, idempotent by call id (a retry writes nothing twice). Best effort: the call is
+    already saved elsewhere, so a refusal is a log line with the code and never an error. Returns `written` | `existing` | `skipped`."""
+    if not contact or not timeline_entries_on():
+        return "skipped"
+    try:
+        res = await _req("POST", _m("/v1/people/call-entry"), timeout=20, json={
+            "user_id": uid, "person_id": int(contact["contact_id"]), "call_id": cid, "day": day,
+            "summary": str(summary.get("summary") or "")[:600], "details": _timeline_details(summary)})
+        return str((res or {}).get("status") or "skipped") if isinstance(res, dict) else "skipped"
+    except (ApiError, ValueError, TypeError) as e:
+        log.info("chiamata %s: voce della cronologia non scritta (%s)", cid, getattr(e, "code", type(e).__name__))
+        return "skipped"
+
+
 def _first_id(res: Any) -> Optional[str]:
     if isinstance(res, dict):
         if res.get("id") is not None:
@@ -969,6 +997,8 @@ async def run_call(cid: str) -> Dict[str, Any]:
         except ApiError as e:
             log.warning("chiamata %s: voce di diario non salvata (%s)", cid, e.code)
         facts_status = await _publish_fact(cid, uid, owner, who, day, contact, summary) if is_note else None
+        if ok:                       # a fallback summary (the model failed) is not a fact worth a timeline entry
+            await _timeline_entry(cid, uid, contact, day, summary)
         _exec("UPDATE calls SET status='done', finished=?, monica_activity_id=?, journal_id=?, error=?, "
               "facts_status=COALESCE(?, facts_status) WHERE id=?",
               (time.time(), act_id, jid, None if ok else "summary_fallback", facts_status, cid))
@@ -1315,6 +1345,13 @@ async def undo_call(cid: str, p: Principal = Depends(require_principal)):
             report["journal"] = "deleted"
         except ApiError as e:
             report["journal"] = "gone" if e.status_code == 404 else "failed"
+    if r.get("contact_id") and timeline_entries_on():
+        try:
+            await _req("POST", _m("/v1/people/call-entry/remove"), timeout=20,
+                       json={"user_id": uid, "person_id": int(r["contact_id"]), "call_id": cid})
+            report["timeline"] = "removed"
+        except (ApiError, ValueError, TypeError):
+            report["timeline"] = "failed"
     if "failed" in report.values():
         _exec("UPDATE calls SET undo=? WHERE id=?", (json.dumps(report), cid))
         raise ApiError(502, "calls.undo_partial",
