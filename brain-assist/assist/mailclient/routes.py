@@ -158,7 +158,7 @@ async def features(p: Principal = Depends(require_principal)):
     """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
     uid = _person(p)
     _rate(uid, "features", 60)
-    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled(), "saved_searches": _saved_searches.enabled()}
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled(), "saved_searches": _saved_searches.enabled(), "mail_filter": routes_filter.features()}
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/invite")
@@ -279,7 +279,7 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_contacts, routes_copy, routes_events, routes_filing, routes_import, routes_rules, routes_saved, routes_signals, routes_templates, routes_unified, routes_unsub, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_contacts, routes_copy, routes_events, routes_filing, routes_filter, routes_import, routes_rules, routes_saved, routes_signals, routes_templates, routes_unified, routes_unsub, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
 router.include_router(routes_filing.router)      # attachments into ERI Files: proposals the person approves (SPEC §941.3.8)
@@ -297,3 +297,4 @@ router.include_router(routes_ai.router)         # M6: proposals only (docs/dev/e
 router.include_router(routes_ai_agents.router)  # M6: the agents page and Explain, both behind switches that are off by default
 router.include_router(routes_events.router)      # M3: the person's event stream (SSE), off unless MAIL_EVENTS_ENABLED
 router.include_router(routes_agents.router)      # SPEC §941.5F: read-only, three GETs
+router.include_router(routes_filter.router)      # the mail filter: policy, feedback, status, revert (off unless MAIL_FILTER_ENABLED)

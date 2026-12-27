@@ -74,3 +74,11 @@ Triage metadata is the foundation for the plan's `MailBackend` (JMAP adapter for
 ### 820.6 Environment
 
 `MAIL_TRIAGE_MODE` (`off` default | `dry_run`; any other value is `off`; no `live`), `MAIL_TRIAGE_DAYS` (60), `MAIL_TRIAGE_MODEL` (`local-nothink`, must match `local-*`), `MAIL_TRIAGE_L3_CAP` (200), `MAIL_TRIAGE_PAUSE_S` (0.4), `MAIL_TRIAGE_DIR` (`$DATA_DIR/mail_triage`). Job: `POST /v1/internal/jobs/mail-triage` with `{"mailbox": "<name>", "days": 60}`.
+
+
+### 820.7 Consolidation (the mail filter)
+
+The three triage pieces (this job, the M6 label layer, the deterministic rules) now feed ONE live path: layers 0-2 of this document are the
+first stage of the M6 triage, with the server's spam flag and score and SPF/DKIM/DMARC consumed there, the local model only for what stays
+unknown, and a per-mailbox policy (tag only or sort, notification gate, shadow counters) on top. Spec, privacy and the one opt-in write: `docs/brain-assist/mail-filter.md`.
+This job is unchanged and stays read-only (`dry_run`); its `feedback.json` is still read, after the per-person feedback rows.

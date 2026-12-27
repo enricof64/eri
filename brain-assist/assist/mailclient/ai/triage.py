@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from ...errors import ApiError
 from ...untrusted import wrap_untrusted
 from . import core, port, vault
 
@@ -104,22 +105,46 @@ def _user_block(item: Dict[str, Any]) -> str:
                                     f"{', '.join(flags) or 'none'}\n\n{text}")
 
 
-async def classify(uid: str, box: Any, item: Dict[str, Any], *, background: bool = True, chat: Any = None, use_cache: bool = True) -> Dict[str, Any]:
-    """One verdict: `{id, label, confidence, reason, layer, cached, usage}`. `layer` 1 = decided by headers, 2 = the model."""
+def require_local(model: str) -> None:
+    """The filter reads mail with a LOCAL model only, whatever the mailbox allows for the rest of the AI layer: a cloud or bring-your-own-key
+    alias is refused (fails closed). The older `/ai/triage` route keeps `core.gate` and the mailbox's own `ai_cloud` choice."""
+    from ... import llm
+    from .. import assist as AI
+    if AI.is_cloud(model) or not llm.is_local_model(model):
+        raise ApiError(403, "mail.filter_local_only", "the mail filter reads mail with a local model only")
+
+
+async def classify(uid: str, box: Any, item: Dict[str, Any], *, background: bool = True, chat: Any = None, use_cache: bool = True,
+                   local_only: bool = False, annotate: bool = True) -> Dict[str, Any]:
+    """One verdict: `{id, label, confidence, reason, layer, cached, usage}`. `layer`: 0 the person's own feedback, 1 decided by rules and
+    headers, 2 the model. An item may carry `decided` (`{label, confidence, reason, layer, signals}`), the answer the filter's layers 0-4
+    already gave (`filtering/verdict.py`): it is used as is, no model is asked and no cached model answer can override it.
+    `local_only` refuses a non-local model whatever the mailbox allows; `annotate=False` writes no annotation (a shadow run)."""
     sig = signals(item)
+    dec = item.get("decided") if isinstance(item.get("decided"), dict) else None
+    usage = {"prompt": 0, "completion": 0}
+    if dec:
+        label, conf, reason, layer = dec["label"], float(dec["confidence"]), core.clean(dec.get("reason"), 100), int(dec.get("layer", 1))
+        sigs = [str(x) for x in dec.get("signals") or []]
+        out = {"id": item["id"], "label": label, "confidence": conf, "reason": reason, "layer": layer, "signals": sigs, "usage": usage}
+        if annotate:
+            await _annotate(box, item, out)
+        return dict(out, cached=False)
     model = core.model_for("fast")
-    core.gate(model, box.audience)
+    if local_only:
+        require_local(model)
+    audience = {} if local_only else box.audience
+    core.gate(model, audience)
     if use_cache:
         hit = vault.get(uid, box.id, KIND, _key(item, model))
         if hit:
             return dict(hit, cached=True)
     pre = prefilter(sig)
-    usage = {"prompt": 0, "completion": 0}
     if pre:
         label, conf, reason = pre
         layer = 1
     else:
-        res = await core.call("triage", "fast", SYSTEM, _user_block(item), audience=box.audience, max_tokens=160, background=background, chat=chat, temperature=0.0)
+        res = await core.call("triage", "fast", SYSTEM, _user_block(item), audience=audience, max_tokens=160, background=background, chat=chat, temperature=0.0)
         v = validate(res["data"])
         usage = {"prompt": int(res["usage"].get("prompt_tokens") or 0), "completion": int(res["usage"].get("completion_tokens") or 0)}
         label, conf, reason = v if v else ("fyi", 0.2, "no clear answer")
@@ -127,11 +152,16 @@ async def classify(uid: str, box: Any, item: Dict[str, Any], *, background: bool
         layer = 2
     out = {"id": item["id"], "label": label, "confidence": conf, "reason": reason, "layer": layer, "signals": [k for k, v in sig.items() if v], "usage": usage}
     vault.put(uid, box.id, KIND, _key(item, model), dict(out, cached=False), ttl_s=90 * 86400)
+    if annotate:
+        await _annotate(box, item, out)
+    return dict(out, cached=False)
+
+
+async def _annotate(box: Any, item: Dict[str, Any], out: Dict[str, Any]) -> None:
     try:
         await port.core().put_annotation(box, item["id"], "triage", {k: out[k] for k in ("label", "confidence", "reason", "layer")})
     except Exception:  # noqa: BLE001
         pass
-    return dict(out, cached=False)
 
 
 async def run_batch(uid: str, box: Any, items: List[Dict[str, Any]], *, max_items: int = 50, chat: Any = None) -> Dict[str, Any]:
@@ -157,7 +187,7 @@ async def run_batch(uid: str, box: Any, items: List[Dict[str, Any]], *, max_item
             if getattr(e, "code", "") == "mail.ai_cloud_off":
                 raise
             continue
-        fresh += 0 if r["cached"] or r["layer"] == 1 else 1
+        fresh += 0 if r["cached"] or r["layer"] < 2 else 1
         results.append(r)
     return {"state": "done" if not stopped else "partial", "stopped": stopped, "results": results, "fresh_calls": fresh, "errors": errors,
             "tokens": sum(r["usage"]["prompt"] + r["usage"]["completion"] for r in results)}

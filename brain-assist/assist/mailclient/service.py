@@ -29,6 +29,8 @@ from .adapters import gmail_imap
 from .adapters.imap import ImapAdapter, ImapConfig
 from .adapters.jmap import JmapAdapter, JmapConfig
 from .write import ledger as _ledger
+from . import filtering
+from .filtering import db as filtering_db, runtime as filtering_runtime
 
 log = logging.getLogger("brain-assist.mailclient")
 
@@ -256,6 +258,8 @@ def verdict_of(env: B.Envelope, box: Box) -> Tuple[str, float, str, int]:
     try:
         d = mail_triage.triage_dir()
         fb = mail_triage.Feedback(os.path.join(d, "feedback.json"))
+        if filtering.enabled():                                  # the person's own feedback first (layer 0), then the legacy single-owner file
+            fb = filtering_db.Merged(box.user, box.id, fb)
         rel = mail_triage.Relations(contacts=mail_triage._load_hashes(os.path.join(d, "contacts.hashes")),
                                     own=tuple(a.lower() for a in (box.address,) if a))
         v = mail_triage.classify(env.msg, rel, fb) if env.msg is not None else None
@@ -308,6 +312,7 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             await asyncio.to_thread(_reindex_step, st)             # a search index the code dropped or fell behind on: refilled, bounded per sync
             from .ai import smart                                  # the live smart inbox: triage of the new mail, BEFORE the rules so `ai_label` sees it
             await smart.scan_new(box, st)                          # (off unless both switches are on; never raises; at most 10 messages per sync)
+            await filtering_runtime.after_sync(box, st)            # the mail filter: leftovers to the local model, then the opt-in sort (off unless MAIL_FILTER_ENABLED; never raises)
             from .ai import semindex                               # the opt-in semantic index: new mail only, a few at a time (off unless both switches are on; never raises)
             await semindex.scan_new(box, st)
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
@@ -393,6 +398,7 @@ async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
         with st.bulk():                                          # one commit for the page, not two per message
             for e in envs:
                 st.upsert(e, verdict_of(e, box))
+                filtering_runtime.observe(box, e)                   # the mail filter's facts (off unless MAIL_FILTER_ENABLED; never raises)
     await asyncio.to_thread(go)
 
 
