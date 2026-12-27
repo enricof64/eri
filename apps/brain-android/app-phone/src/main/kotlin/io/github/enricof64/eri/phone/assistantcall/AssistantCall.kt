@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.phone.assistantcall
+
+import android.content.Context
+import android.util.Log
+import io.github.enricof64.eri.assist.voice.CommunicationRoute
+import io.github.enricof64.eri.assist.voice.LazySileroVad
+import io.github.enricof64.eri.assist.voice.MicCapture
+import io.github.enricof64.eri.assist.voice.TrackPlayback
+import io.github.enricof64.eri.phone.BuildConfig
+import io.github.enricof64.eri.phone.PhoneContainer
+import io.github.enricof64.eri.shared.assist.voice.AssistVoiceSession
+import io.github.enricof64.eri.shared.assist.voice.VoiceConfig
+import io.github.enricof64.eri.shared.assist.voice.VoicePhase
+import io.github.enricof64.eri.shared.assist.voice.VoiceState
+import io.github.enricof64.eri.shared.model.AssistMode
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * A hands-free VOICE call with the assistant, run inside ERI Telefono: the same [AssistVoiceSession] ERI Chat's voice
+ * mode and the Assist pill use (VAD turn-taking over the assistant socket, STT -> assistant -> TTS, barge-in), on the
+ * same Android audio (communication mode, jitter-buffered playback). The turns go to the person's daily assistant
+ * conversation (no `client` in the hello, like the pill), so they show up in the assistant's history.
+ *
+ * Lives as long as the call screen: [end] (hang up, screen left) closes the socket and gives the audio back.
+ */
+class AssistantCall(private val context: Context, private val app: PhoneContainer) {
+    private val appContext = context.applicationContext
+
+    data class UiState(val voice: VoiceState = VoiceState(), val muted: Boolean = false, val earpiece: Boolean = false, val routeToggle: Boolean = false)
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var scope: CoroutineScope? = null
+    private var session: AssistVoiceSession? = null
+    private var route: CommunicationRoute? = null
+    private var playback: TrackPlayback? = null
+
+    val active: Boolean get() = session != null
+
+    /** What the assistant is saying right now, 0..1 (drives the level of the screen if wanted). */
+    fun outputLevel(): Float = playback?.level() ?: 0f
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun start() {
+        if (active) return
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+        val prefs = appContext.getSharedPreferences("assistant_call", Context.MODE_PRIVATE)
+        val r = CommunicationRoute(appContext, preferEarpiece = prefs.getBoolean("earpiece", false), takeFocus = true)
+        val out = TrackPlayback()
+        val sess = AssistVoiceSession(
+            scope = s,
+            connect = { hello -> app.repository.assistSocket().connect(hello) },
+            hello = ClientMessage.Hello(
+                deviceId = deviceId(),
+                appVersion = BuildConfig.VERSION_NAME,
+                lang = Locale.getDefault().language.ifBlank { "it" },
+                mode = AssistMode.APP,
+                tts = true,
+            ),
+            capture = MicCapture(appContext),
+            vad = LazySileroVad(appContext),
+            playback = out,
+            // a call has time: wait longer for the next sentence than the pill does
+            config = VoiceConfig(firstListenMs = 10_000, followupMs = 12_000, followupQuestionMs = 15_000),
+            onMicActive = { on -> if (on) r.enter() else r.exit() },
+            log = { Log.i(TAG, it) },
+            contextProvider = {
+                ClientMessage.Context(
+                    localTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+                    timezone = ZoneId.systemDefault().id,
+                )
+            },
+        )
+        scope = s; session = sess; route = r; playback = out
+        s.launch { r.state.collect { rs -> _state.value = _state.value.copy(routeToggle = rs.toggleAvailable, earpiece = rs.earpiece) } }
+        s.launch { sess.state.collect { v -> _state.value = _state.value.copy(voice = v) } }
+        sess.start(listenNow = true)
+    }
+
+    /** Mute / unmute the microphone; unmuting while nothing goes on listens again. */
+    fun toggleMute() {
+        val st = _state.value
+        val sess = session ?: return
+        val muted = !st.muted
+        _state.value = st.copy(muted = muted)
+        sess.setMicAvailable(!muted)
+        if (!muted && st.voice.phase in setOf(VoicePhase.IDLE, VoicePhase.ERROR)) sess.toggleMic()
+    }
+
+    /** Loudspeaker <-> earpiece; remembered for the next call. */
+    fun toggleSpeaker() {
+        val r = route ?: return
+        val on = !r.state.value.earpiece
+        r.setEarpiece(on)
+        appContext.getSharedPreferences("assistant_call", Context.MODE_PRIVATE).edit().putBoolean("earpiece", on).apply()
+    }
+
+    /** Hang up: socket closed, audio mode and focus given back. */
+    fun end() {
+        val s = scope
+        val sess = session
+        val r = route
+        scope = null; session = null; route = null; playback = null
+        _state.value = UiState()
+        r?.exit()
+        if (sess != null && s != null) sess.close { s.cancel() } else s?.cancel()
+    }
+
+    private fun deviceId(): String = PrefsKeyValueStorage(appContext).let { kv ->
+        kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
+    }
+
+    private companion object {
+        const val TAG = "AssistantCall"
+        const val KEY_DEVICE_ID = "phone.device_id"
+    }
+}
