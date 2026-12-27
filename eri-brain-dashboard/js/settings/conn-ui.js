@@ -8,7 +8,7 @@
  */
 import { escHtml } from '../ui.js';
 import { t } from '../i18n.js';
-import { iconFor, iconUrl, monogram } from './conn-icons.js';
+import { iconFor, iconSvg, monogram } from './conn-icons.js';
 import { STATUS } from './conn-model.js';
 
 /** Logo tile. `kind` picks the vendored mark; without one, a monogram of `label`. */
@@ -16,7 +16,7 @@ export function tileHtml(kind, label, size = '') {
   const ic = iconFor(kind);
   const cls = `conn-tile${size ? ` conn-tile--${size}` : ''}`;
   if (!ic) return `<span class="${escHtml(cls)} conn-tile--mono" aria-hidden="true">${escHtml(monogram(label))}</span>`;
-  return `<span class="${escHtml(cls)}" style="--brand:${escHtml(ic.color)};--logo:url('${escHtml(iconUrl(ic.mark))}')" aria-hidden="true"><i></i></span>`;
+  return `<span class="${escHtml(cls)}" style="--brand:${escHtml(ic.color)}" aria-hidden="true">` + iconSvg(ic.mark) + '</span>';
 }
 
 const CHIP = { [STATUS.CONNECTED]: 'ok', [STATUS.ATTENTION]: 'warn', [STATUS.OFF]: 'off' };

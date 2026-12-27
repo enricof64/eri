@@ -5,7 +5,8 @@
  * One map: `kind` (the connector key of the catalog, or the id of a special
  * connection such as `github` or `google`) → the vendored mark in
  * vendor/brand-icons/ (Simple Icons 16.41.0, CC0, see the README there) and the
- * brand colour. The mark is drawn as a CSS mask, so it is tinted by CSS and
+ * brand colour. The mark is inlined as SVG path data (conn-icon-paths.js; no file
+ * or network fetch) and drawn with `currentColor`, so it is tinted by CSS and
  * works on light and dark; the colour is only a hint, mixed with the ink colour
  * of the theme so that a near-black brand stays readable on the dark theme.
  *
@@ -13,6 +14,8 @@
  * tile. Nothing here draws or edits a logo. Logos are trademarks of their
  * owners, used only to identify the service.
  */
+
+import { ICON_PATHS } from './conn-icon-paths.js';
 
 /** @type {Record<string, {mark: string, color: string}>} */
 export const CONN_ICONS = {
@@ -36,8 +39,6 @@ export const CONN_ICONS = {
   monica: { mark: 'monica', color: '#2C2B29' },
 };
 
-const ICON_DIR = new URL('../../vendor/brand-icons/', import.meta.url);
-
 /** The registry entry of a kind, or null (→ monogram). `forge:github` style ids resolve by their prefix. */
 export function iconFor(kind) {
   const k = String(kind || '');
@@ -52,5 +53,5 @@ export function monogram(label) {
     : words[0].charAt(0).toUpperCase() + words[0].slice(1, 2).toLowerCase();
 }
 
-/** URL of a vendored mark. */
-export const iconUrl = mark => new URL(`${mark}.svg`, ICON_DIR).href;
+/** Inline `<svg>` of a mark: `currentColor`, decorative (the service name is always written next to it). */
+export const iconSvg = mark => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="${ICON_PATHS[mark] || ''}"/></svg>`;

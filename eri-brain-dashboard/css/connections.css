@@ -8,8 +8,7 @@
   border-radius: calc(var(--sz) * .3); border: 1px solid var(--line);
   background: color-mix(in oklab, var(--brand, var(--t2)) 13%, var(--s2));
   color: color-mix(in oklab, var(--brand, var(--t2)) 62%, var(--t1)); }
-.conn-tile i { width: 56%; height: 56%; background: currentColor; display: block;
-  -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
+.conn-tile svg { width: 56%; height: 56%; display: block; fill: currentColor; }
 .conn-tile--mono { background: var(--s2); color: var(--t2); font: 600 calc(var(--sz) * .36)/1 var(--font-mono); letter-spacing: .02em; }
 .conn-tile--lg { --sz: 52px; }
 

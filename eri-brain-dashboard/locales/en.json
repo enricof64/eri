@@ -2930,7 +2930,7 @@
         "clear_search": "Clear search",
         "error": "The connections could not be loaded: {message}",
         "retry": "Try again",
-        "group_other": "Other",
+        "group_rest": "Other",
         "special": "Accounts and sign-ins",
         "trademark": "Logos are trademarks of their owners, used only to identify the service."
       }

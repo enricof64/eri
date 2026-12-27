@@ -274,7 +274,7 @@ function groupedCards(entries, cards) {
   const byKey = new Map(entries.map(([k], i) => [k, cards[i]]));
   if (!entries.length) return stateHtml('empty', t('tab.sistema.hub.empty'));
   return groupByCategory(entries, CATEGORY_ORDER).map(g =>
-    groupHtml(g.category === 'other' ? t('tab.sistema.hub.group_other') : t(`tab.sistema.cat.kind.${g.category}`, null, g.category),
+    groupHtml(g.category === 'other' ? t('tab.sistema.hub.group_rest') : t(`tab.sistema.cat.kind.${g.category}`, null, g.category),
       g.items.map(([k]) => byKey.get(k)))).join('');
 }
 

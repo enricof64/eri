@@ -5,7 +5,8 @@ Monochrome single-path SVGs taken unmodified from the npm package
 `sha512-29nOUWjDlGmcPn2IOPbYRsvDDPnQgtI3WHv2Fm/BD4eVe8rtdf+h07v4rAEco0B/jx9H3vsFjPbKZzrbzs/xbQ=`).
 The package is CC0-1.0 (`LICENSE.md` next to this file). Only the files the UI uses
 are kept; `js/settings/conn-icons.js` maps each connection kind to one of them and
-to its brand colour, and draws it as a CSS mask so it can be tinted for light and dark.
+to its brand colour, and draws it as an inline `<svg>` (`currentColor`) so it can be tinted for light and dark. The path data is
+inlined in `js/settings/conn-icon-paths.js`; a test checks it equals these files.
 
 Marks whose per-icon licence in the package data is not CC0 (some are CC-BY-SA or GPL)
 are deliberately NOT vendored: those services get a monogram tile instead.

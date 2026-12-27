@@ -2,12 +2,13 @@
 // Connections page: status, identity line, grouping, search and the logo registry.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { statusOf, STATUS, identityOf, hostOf, matches, groupByCategory, CATEGORY_ORDER } from '../js/settings/conn-model.js';
-import { CONN_ICONS, iconFor, monogram } from '../js/settings/conn-icons.js';
+import { CONN_ICONS, iconFor, iconSvg, monogram } from '../js/settings/conn-icons.js';
+import { ICON_PATHS } from '../js/settings/conn-icon-paths.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -55,6 +56,19 @@ test('every registered logo exists as a vendored file, and the notice lists the 
   const svg = readFileSync(join(dir, 'github.svg'), 'utf8');
   assert.match(svg, /<path d="/);
   assert.doesNotMatch(svg, /<script|href=/i);
+});
+
+test('the inlined paths equal the vendored files, one per file, and render as a decorative currentColor svg', () => {
+  const dir = join(here, '..', 'vendor', 'brand-icons');
+  const files = readdirSync(dir).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4)).sort();
+  assert.deepEqual(Object.keys(ICON_PATHS).sort(), files);
+  for (const f of files) assert.equal(ICON_PATHS[f], readFileSync(join(dir, `${f}.svg`), 'utf8').match(/<path d="([^"]+)"/)[1], f);
+  for (const { mark } of Object.values(CONN_ICONS)) {
+    const out = iconSvg(mark);
+    assert.match(out, /^<svg [^>]*fill="currentColor"[^>]*aria-hidden="true"/);
+    assert.match(out, /<path d="[^"]{20,}"\/>/, mark);
+    assert.doesNotMatch(out, /href|<script|<image|url\(/i);
+  }
 });
 
 test('no logo without a CC0 licence is vendored (those services get a monogram)', () => {
