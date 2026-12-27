@@ -11,7 +11,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Awaitable, Callable, Dict, List, NamedTuple, Optional, Sequence
 
-from .. import reply_quote, agents, attachments, brain, egress, longjob, project_folders, prompt, research_brief, steps, vision, warmcache
+from .. import reply_quote, agents, attachments, brain, egress, longjob, public_search, project_folders, prompt, research_brief, steps, vision, warmcache
 from ..history import service as history
 from ..auth import Principal, is_shared_account, shared_principal
 from .. import spaces as spaces_mod
@@ -300,6 +300,7 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         # SPEC §872: every agent can report a gap to the coding side; plain ERI too, so the block stays the same
         from ..tickets import report as ticket_report      # local: the module registers a tool and imports `tools`
         r.server_tools = ticket_report.offer(r.server_tools, p)
+        r.server_tools = public_search.offer(r.server_tools)        # PUBLIC_SEARCH_SUBAGENT, last
         # SPEC §422: an agent with its scratchpad notes on gets agent_notes_rewrite, last (a real turn of
         # that agent only; AgentTurn.allows refuses it again at execution)
         if agent_notes.turn_has_notes(agent):

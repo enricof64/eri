@@ -15,6 +15,7 @@ from assist.tools import REGISTRY
 BROWSER = "needs a live browser session and page the eval cannot simulate (no browser fixture yet)"
 BACKLOG = "no case yet: backlog of the 2026-11-29 audit (§1.3), to write with a free GPU to check it against"
 EXCEPTIONS = {
+    "public_web_search": "offered only with PUBLIC_SEARCH_SUBAGENT after a private read; its gate is covered by tests/test_public_search.py",
     "use_tool": "the pack dispatcher: exercised by every pack case, the scorer looks through it to the inner tool",
     "load_tools": "the pack loader: exercised by every pack case (`packs`, `router_preload`), never a goal in itself",
     "ask_caller": "offered only inside a consult sub-turn (a specialist's question back to ERI): never in an eval turn",

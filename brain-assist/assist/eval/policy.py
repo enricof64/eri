@@ -23,7 +23,7 @@ from typing import Any, Dict, Iterable
 # (wakes battery cameras), camera_privacy (SPEC §187), terapia_*.
 READ_ONLY = frozenset({
     "ask_brain", "task_list", "calendar_list", "calendar_free", "agenda_brief",
-    "contact_info", "home_state", "weather", "web_search", "read_url",
+    "contact_info", "home_state", "weather", "web_search", "public_web_search", "read_url",
     "research_status", "background_task_status", "mail_search", "mail_read", "mail_read_attachment", "mail_show", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list",
     "mail_accounts", "location", "nearby_places", "stato_server", "load_skill",
     "hub_search", "hub_describe",

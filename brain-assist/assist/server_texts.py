@@ -11,6 +11,8 @@ from __future__ import annotations
 from .lang import default_lang
 
 TEXTS = {
+    "public_search_card": {"it": "Cerca sul web: {query}", "en": "Search the web: {query}",
+                           "fr": "Rechercher sur le web : {query}"},
     # ── WhatsApp channel ────────────────────────────────────────────────────
     # ── urgent call (the assistant rings the person) ────────────────────────
     "urgent_missed_title": {"it": "Chiamata urgente persa", "en": "Missed urgent call", "fr": "Appel urgent manqué"},

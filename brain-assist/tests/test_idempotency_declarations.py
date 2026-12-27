@@ -73,7 +73,7 @@ NATURAL = {
     "mail_read", "mail_read_attachment", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
     "project_diagram", "project_diagrams", "project_files", "server_files", "python", "run_code", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
-    "ticket_update", "weather", "web_search", "whatsapp_trust",
+    "ticket_update", "weather", "web_search", "public_web_search", "whatsapp_trust",
     "hub_search", "hub_describe", "hub_propose_install",   # SPEC §852: a proposal only shows a card (duplicates refused)
     # SPEC §936: each only validates and shows a `finance_write` card; an identical pending card is refused as a duplicate and a refused one
     # is not asked again for 30 minutes. The effect runs once, on the person's approval.

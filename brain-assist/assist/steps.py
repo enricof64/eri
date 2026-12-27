@@ -331,7 +331,7 @@ class LoopGuard:
         """Record an executed call; the repeat count when it makes a loop (once per tool)."""
         n = self.calls[name] = self.calls.get(name, 0) + 1
         short_name = name.rsplit("__", 1)[-1]
-        if short_name == "web_search":
+        if short_name in ("web_search", "public_web_search"):
             self.not_found = 0
             self.fails["read_url"] = 0         # a new search is a new approach
         elif short_name == "read_url":

@@ -30,7 +30,7 @@ DeltaCb = Optional[Callable[[str], Awaitable[None]]]
 StatusCb = Optional[Callable[[str], Awaitable[None]]]
 
 
-STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…",
+STATUS_TEXT = {"web_search": "Cerco sul web…", "public_web_search": "Cerco sul web…", "read_url": "Leggo la pagina…",
                "ask_brain": "Guardo nel Brain…", "weather": "Controllo il meteo…",
                "home_state": "Guardo la casa…", "home_control": "Eseguo…",
                "calendar_list": "Guardo l'agenda…", "task_list": "Guardo i task…",

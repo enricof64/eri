@@ -50,7 +50,7 @@ CACHE_TTL = 60.0
 #: Memory and documents of the space, the web, the chat's own cards; since
 #: PR 7 (SPEC §54) also the work that runs later, whose stores now keep the
 #: space: background tasks, Deep Search and follow-ups.
-SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", "read_url",
+SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", "public_web_search", "read_url",
                          "artifact", "convert_file", "create_office_file", "ask_user", "load_skill", "save_skill", "timer",
                          "delegate_task", "background_task_status", "deep_research",
                          "research_status", "follow_up",
