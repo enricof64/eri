@@ -86,6 +86,7 @@ import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.T9
 import io.github.enricof64.eri.phone.domain.T9Hit
+import io.github.enricof64.eri.phone.domain.AssistantFavourite
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -148,6 +149,9 @@ fun KeypadScreen(
     onVoicemail: () -> Unit = {},
     /** DESIGN.md §4 (Fold): this screen is the list pane, 68dp keys instead of 76dp. */
     compact: Boolean = false,
+    /** The assistant's name (cached `/v1/me`); typing it shows the pinned voice-call row. Null = no row (previews, tests). */
+    assistantName: String? = null,
+    onAssistant: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
@@ -225,6 +229,9 @@ fun KeypadScreen(
             }
             // further matches UNDER the pill: a compact scrollable list (≈3 rows), collapsible
             Column(Modifier.fillMaxWidth().weight(1f)) {
+                if (assistantName != null && AssistantFavourite.matchesQuery(number, assistantName)) {
+                    AssistantRow(AssistantFavourite.displayName(assistantName), onAssistant, Modifier.padding(vertical = 4.dp))
+                }
                 if (restHits.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clip(CircleShape).clickable { showHits = !showHits }.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {

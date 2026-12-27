@@ -72,7 +72,11 @@ import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.data.CallWatch
 import io.github.enricof64.eri.phone.data.EriMessaggiLink
+import io.github.enricof64.eri.phone.data.EriChatCall
 import io.github.enricof64.eri.phone.data.EriPill
+import io.github.enricof64.eri.phone.domain.AssistantFavourite
+import io.github.enricof64.eri.shared.model.AssistantNames
+import io.github.enricof64.eri.shared.profile.assistantName
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.data.RoleGate
 import io.github.enricof64.eri.phone.data.FullScreen
@@ -223,6 +227,17 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun pill(n: String? = null) {
         val i = EriPill.intent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE, n)
         if (i == null) Toast.makeText(ctx, noPill, Toast.LENGTH_SHORT).show() else runCatching { ctx.startActivity(i) }
+    }
+    // The assistant's name as cached from /v1/me (never stored by this app): re-read when the profile state changes.
+    val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    val assistantName = remember(profileState) { app.profiles.assistantName() }
+    val chatMissing = androidx.compose.ui.res.stringResource(R.string.assistant_chat_missing, AssistantNames.isolate(assistantName))
+    fun callAssistant() {
+        val i = EriChatCall.intent(ctx, BuildConfig.CHAT_PACKAGE)
+        when (AssistantFavourite.tap(chatInstalled = i != null)) {
+            AssistantFavourite.Tap.START_CALL -> runCatching { ctx.startActivity(i) }
+            AssistantFavourite.Tap.CHAT_MISSING -> Toast.makeText(ctx, chatMissing, Toast.LENGTH_LONG).show()
+        }
     }
     fun withWrite(run: () -> Unit) {
         if (writer.canWrite()) run() else { pendingWrite = run; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
@@ -430,6 +445,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                         onAddContact = { addContact(it) }, onAddToExisting = { pickingFor = it }, onOrbLongPress = { pill(number) },
                                         onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
                                         compact = wideDetailTab,
+                                        assistantName = assistantName, onAssistant = ::callAssistant,
                                         // The Fold's list pane has no floating pill under it any more (PhoneNavRail
                                         // is to its left, not underneath): 40dp plain breathing room, not the old
                                         // 140dp pill clearance. Narrow's 110dp (full-screen, pill still at the
@@ -498,13 +514,15 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                     Box(Modifier.width(400.dp).fillMaxHeight()) {
                                         FavouritesListScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                                             { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
-                                            wide = true, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                                            wide = true, selectedId = selectedContactId, onSelect = { selectedContactId = it },
+                                            assistantName = assistantName, onAssistant = ::callAssistant)
                                     }
                                     Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
                                 } else FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                                     { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
                                     onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it },
-                                    onAdd = { switchTab(Tab.CONTACTS) }, onRemove = { ct -> setStarred(ct.id, false) })
+                                    onAdd = { switchTab(Tab.CONTACTS) }, onRemove = { ct -> setStarred(ct.id, false) },
+                                    assistantName = assistantName, onAssistant = ::callAssistant)
                             }
                         }
                     }

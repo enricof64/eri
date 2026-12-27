@@ -123,6 +123,22 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- «Call the assistant» from the other apps of the family (ERI Telefono's Favourites row): opens the
+             voice mode on a new chat. Only apps signed with OUR key can start it (signature permission). -->
+        <activity
+            android:name=".VoiceCallActivity"
+            android:exported="true"
+            android:permission="${brainSharePermission}"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="io.github.enricof64.eri.action.START_VOICE_CALL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- «Condividi con ERI»: text, links, images, PDFs, audio and any file from other apps
              (ACTION_SEND / ACTION_SEND_MULTIPLE), and the Direct Share targets of the recent
              agents. A light sheet over the sharing app; no storage permission: only the
