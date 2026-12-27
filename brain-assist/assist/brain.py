@@ -438,6 +438,12 @@ async def contact(user_id: str, contact_id: int, include_sensitive: bool = False
     return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"), params=params)
 
 
+async def people_card(user_id: str, person_id: int) -> dict:
+    """The person card of eri-brain-api (`GET /v1/people/{id}/card`: summary, last interaction, important info, is_self).
+    404/502/503 (an older server, `CRM_BACKEND` not `pim`) reach the caller as `ApiError`: a card without them is still a card."""
+    return await _req("GET", _m(f"/v1/people/{int(person_id)}/card"), params={"user_id": user_id}, timeout=10)
+
+
 async def crm_patch_note(user_id: str, note_id: int, text: Optional[str] = None,
                          tags: Optional[List[str]] = None) -> dict:
     body: Dict[str, Any] = {"user_id": user_id}

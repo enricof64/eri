@@ -126,7 +126,8 @@ async fn everyone(app: &App, scope: &str) -> R<Vec<(PersonView, Contact)>> {
 
 fn slim(p: &PersonView, c: &Contact) -> Value {
     json!({"id": p.id, "name": c.complete_name(), "complete_name": c.complete_name(),
-           "first_name": c.first, "last_name": opt(&c.last), "job": opt(&c.job), "company": opt(&c.company),
+           "first_name": c.first, "last_name": opt(&c.last), "nickname": opt(&c.nickname), "is_self": p.kind == "self",
+           "job": opt(&c.job), "company": opt(&c.company),
            "description": opt(&p.description), "last_updated": p.updated_at})
 }
 
@@ -764,7 +765,8 @@ async fn phone_index(
     let mut entries = Vec::new();
     for (p, c) in &all {
         for phone in c.phones.iter().filter(|v| !v.trim().is_empty()) {
-            entries.push(json!({"contact_id": p.id, "name": c.complete_name(), "phone": phone.trim(), "description": opt(&p.description),
+            entries.push(json!({"contact_id": p.id, "name": c.complete_name(), "first_name": c.first, "last_name": opt(&c.last),
+                                "nickname": opt(&c.nickname), "is_self": p.kind == "self", "phone": phone.trim(), "description": opt(&p.description),
                                 "job": opt(&c.job), "company": opt(&c.company), "birthdate": c.birthdate_iso(), "tags": p.tags}));
         }
     }

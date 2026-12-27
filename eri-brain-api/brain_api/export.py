@@ -166,6 +166,7 @@ def build_zip(person: str, scopes: List[str]):
         layer("documents", lambda: manifest["files"].__setitem__("documents.jsonl", _jsonl(zf, "documents.jsonl", _documents(scopes))))
         simple("brain_notes", "notes.jsonl", "owner = ANY(%s)")
         simple("brain_phone_sms", "sms.jsonl", "user_id = ANY(%s)")
+        simple("people_summary", "people_summary.jsonl", "user_id = ANY(%s)")
         simple("memory_proposals", "proposals.jsonl", "user_id = ANY(%s)")
         simple("memory_extract_queue", "extract_queue.jsonl", "user_id = ANY(%s)")
         simple("brain_insights", "insights.jsonl", "user_id = ANY(%s)")
