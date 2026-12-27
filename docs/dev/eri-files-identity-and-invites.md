@@ -18,7 +18,7 @@ on a separate public domain) is a different service and is not in this page.
 | Credential | Who it is | Lifetime | Where it comes from / how it is checked |
 |---|---|---|---|
 | session token (`eyJ...`, compact JWS) | the person in `sub`, with the readable `rd` and writable `wr` scopes of the claims, from device `dev` | at most 15 min (`exp - iat <= ERI_FILES_SESSION_MAX_TTL`, 600 s as minted) | brain-assist `POST /v1/files/session`; the Files server checks the Ed25519 signature OFFLINE against the cached JWKS (`/v1/broker/jwks`), by `kid` |
-| device token (`erif_...`) | a device that belongs to one person (`device.owner`) | until revoked | `eri-files device-add` or `POST /v1/files/devices`; hashed with BLAKE3 in this server; the Basic password of WebDAV clients |
+| device token (`erif_...`) | a device that belongs to one person (`device.owner`) | until revoked or its `expires` (30 days for the owner scope, a year otherwise); a row with no expiry is refused, and the server gives it one at start | `eri-files device-add` or `POST /v1/files/devices`; hashed with BLAKE3 in this server; the Basic password of WebDAV clients |
 | ERI token (`sbmcp_...`) | the person | long | **legacy path**: verified at eri-brain-api. Off by default as soon as `ERI_FILES_SESSION_JWKS_URL` is set (`ERI_FILES_ACCEPT_ERI_TOKENS=1` re-enables it for a mixed period) |
 | identity header of the authenticating proxy | the person | per request | accepted ONLY on the internal listener |
 
@@ -156,3 +156,11 @@ migration test (`v9_gives_old_devices_...`) builds a v8 database by hand and mig
 until accepted, only the right person answers, decline, withdraw, duplicates, who may offer what, a folder offer and a folder deleted before the answer,
 the signed notification against a local receiver (the HMAC is checked against the RFC 4231 vector in `notify.rs`), per-person devices, read-only
 devices, and the golden table `shared/authz-golden/files-offers.jsonl` (principal x route x case), regenerated with `ERI_FILES_GOLDEN_WRITE=1`.
+
+## Who can mint a device (closing SEC-M6 / SEC-L6)
+
+A device credential is minted only by a **person**: an interactive login (identity header) or a short-lived session that carries the explicit `devices`
+step-up claim. A device token (`erif_`) and a long-lived ERI token (`sbmcp_`) can never mint another device (`devices_blocked`), so a stolen credential
+cannot keep itself alive by creating a successor. A device row with no expiry (written by a build older than v10) is not a permanent credential: the
+authentication query refuses it, and `Store::repair_device_expiry` (run at every start, no schema change) gives it the default lifetime of its scope, at
+least 30 days from the repair. Tests: `bins/eri-files-server/src/auth.rs` (`a_device_and_an_eri_token_cannot_mint_devices_...`).
