@@ -17,7 +17,7 @@
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
 //! `127.0.0.1:8800`), `ERI_PIM_DAV_LISTEN` (default `127.0.0.1:8801`: the CardDAV listener), `ERI_PIM_EXPORT_DIR`,
 //! `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` (address ranges), `ERI_PIM_DAV_RATE` (requests per token per minute, 600),
-//! `ERI_PIM_DAV_LOCKOUT` (failed logins per 5 minutes before a 429, 10), `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
+//! `ERI_PIM_DAV_LOCKOUT` (failed logins per 5 minutes before a 429, 10), `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_TOMBSTONE_DAYS` (90, never lower) and `ERI_PIM_PRUNE_INTERVAL` (3600 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
 //! The service never runs DDL and exits if another writer holds the lock.
 
 mod health;
@@ -142,6 +142,19 @@ async fn serve() -> Result<(), String> {
             eri_pim_dates::purge_due(&pool).await?;
         }
         tokio::spawn(mirror_writer::run(app.clone(), interval));
+        // old tombstones: the floor of the sync tokens moves up, a device below it starts over (never under 90 days)
+        eri_pim_server::ops::spawn_pruner(
+            app.store.clone(),
+            app.mirror.clone(),
+            eri_config::parse_or(&Env, "ERI_PIM_TOMBSTONE_DAYS", 90i64)
+                .map_err(|e| e.to_string())?,
+            Duration::from_secs(
+                eri_config::parse_or(&Env, "ERI_PIM_PRUNE_INTERVAL", 3600u64)
+                    .map_err(|e| e.to_string())?
+                    .max(60),
+            ),
+            app.export_dir.is_some(),
+        );
         if due_calendar {
             let every = Duration::from_secs(
                 eri_config::parse_or(&Env, "ERI_PIM_DUE_CALENDAR_INTERVAL", 60u64)

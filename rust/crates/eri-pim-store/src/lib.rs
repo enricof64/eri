@@ -19,6 +19,7 @@ pub mod links;
 pub mod merge;
 pub mod mirror;
 pub mod note_review;
+pub mod ops;
 pub mod people;
 pub mod photos;
 pub mod relations;

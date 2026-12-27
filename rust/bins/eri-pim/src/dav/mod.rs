@@ -82,7 +82,13 @@ pub struct Dav {
 }
 
 pub fn router(d: Dav) -> Router {
-    Router::new().fallback(handle).with_state(d)
+    Router::new()
+        .fallback(handle)
+        .layer(axum::middleware::from_fn_with_state(
+            d.mirror.clone(),
+            crate::ops::track_dav,
+        ))
+        .with_state(d)
 }
 
 const SEG: &AsciiSet = &NON_ALPHANUMERIC
@@ -438,7 +444,12 @@ async fn handle(
         }
     }
     let (label, out) = dispatch(&d, &who, &parts.method, &parts.headers, r, &bytes).await;
+    let rid = parts
+        .extensions
+        .get::<crate::ops::RequestId>()
+        .map_or("", |r| r.0.as_str());
     eri_obs::tracing::info!(
+        request_id = rid,
         token = who.token,
         method = method.as_str(),
         route = label,
