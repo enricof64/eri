@@ -163,7 +163,7 @@
     <string name="action_trash">Elimina</string>
     <string name="action_more">Altro</string>
     <string name="action_close">Chiudi</string>
-    <string name="cannot_send_hint">Da questa casella non si può inviare dall\'app. Attiva l\'invio in ERI Brain.</string>
+    <string name="cannot_send_hint">Da questa casella non si può inviare dall'app. Attiva l'invio in ERI Brain.</string>
     <string name="done_trash">Spostata nel cestino</string>
     <string name="done_restore">Ripristinata</string>
     <string name="done_spam">Spostata in spam</string>
@@ -228,10 +228,10 @@
     <string name="assist_regenerate">Riprova</string>
     <string name="assist_undo">Annulla</string>
     <string name="assist_dismiss">Nascondi</string>
-    <string name="assist_unavailable">L\'assistente di scrittura non è disponibile ora.</string>
-    <string name="assist_failed">L\'assistente non ha risposto (%1$s).</string>
+    <string name="assist_unavailable">L'assistente di scrittura non è disponibile ora.</string>
+    <string name="assist_failed">L'assistente non ha risposto (%1$s).</string>
     <string name="assist_summary_title">Riassunto</string>
-    <string name="assist_note">L\'assistente non invia mai nulla. La posta è letta solo dal modello del tuo server.</string>
+    <string name="assist_note">L'assistente non invia mai nulla. La posta è letta solo dal modello del tuo server.</string>
     <string name="thread_blocked">I contenuti remoti sono bloccati.</string>
     <string name="thread_show_formatted">Mostra formattato</string>
     <string name="thread_show_text">Mostra testo semplice</string>
@@ -268,11 +268,11 @@
     <string name="settings_signature_save">Salva la firma</string>
     <string name="settings_signature_saved">Firma salvata</string>
     <string name="settings_signature_failed">Non riesco a salvare la firma (%1$s).</string>
-    <string name="settings_tone">Tono predefinito dell\'assistente di scrittura</string>
+    <string name="settings_tone">Tono predefinito dell'assistente di scrittura</string>
     <string name="settings_images">Immagini remote e tracker restano bloccati in ogni messaggio.</string>
     <string name="search_scope_here">Qui</string>
     <string name="search_scope_all">Ovunque</string>
-    <string name="alerts_sync_hint_fallback">Serve solo se l\'avviso del server qui sopra non è attivo: controlla circa ogni 30 minuti. Si spegne da solo quando l\'avviso è attivo.</string>
+    <string name="alerts_sync_hint_fallback">Serve solo se l'avviso del server qui sopra non è attivo: controlla circa ogni 30 minuti. Si spegne da solo quando l'avviso è attivo.</string>
     <string name="reading_pane_empty">Scegli una conversazione per leggerla qui.</string>
     <string name="policy_sort">Sposta la posta indesiderata in cartelle</string>
     <string name="policy_sort_hint">Solo se hai scelto le cartelle in ERI Brain e il server lo permette; altrimenti la posta viene solo etichettata.</string>

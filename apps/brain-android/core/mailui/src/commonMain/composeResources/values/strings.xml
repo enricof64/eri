@@ -241,7 +241,7 @@
     <string name="assist_unavailable">The writing assistant is not available right now.</string>
     <string name="assist_failed">The assistant could not answer (%1$s).</string>
     <string name="assist_summary_title">Summary</string>
-    <string name="assist_note">The assistant never sends anything. Your mail is read by your own server\'s model only.</string>
+    <string name="assist_note">The assistant never sends anything. Your mail is read by your own server's model only.</string>
     <string name="thread_blocked">Remote content is blocked.</string>
     <string name="thread_show_formatted">Show formatted</string>
     <string name="thread_show_text">Show plain text</string>
