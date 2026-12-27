@@ -5,18 +5,24 @@
 //! tags, compares their ETags with the stored ones and writes the difference, one `sync_seq` step and one change-log row per
 //! object, in one transaction: an unchanged calendar costs two reads and no write, and a device sees exactly what changed.
 
-use crate::{DISPLAY_NAME, HIDE_TAG, PersonDates, SLUG, Special, card_dates, derive, parse_day};
+use crate::{
+    DISPLAY_NAME, DUE_SLUG, Derived, DueTask, HIDE_TAG, PersonDates, SLUG, Special, card_dates,
+    derive, derive_due, parse_day,
+};
 use deadpool_postgres::Pool;
 use eri_pim_core::{etag, ical};
 use std::collections::BTreeMap;
 
 const WHO: &str = "special-dates";
+const WHO_DUE: &str = "due-dates";
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Stats {
     pub scopes: usize,
     pub put: usize,
     pub deleted: usize,
+    /// open tasks with a due date that repeat and are therefore not listed (the deadline calendar only)
+    pub skipped_recurring: usize,
 }
 
 fn db<E: std::fmt::Display>(_: E) -> String {
@@ -129,11 +135,25 @@ async fn inputs(c: &deadpool_postgres::Object, scope: &str) -> Result<Vec<Person
 async fn one_scope(pool: &Pool, scope: &str) -> Result<(usize, usize), String> {
     let mut c = pool.get().await.map_err(db)?;
     let want = derive(&inputs(&c, scope).await?);
+    write_collection(&mut c, scope, SLUG, DISPLAY_NAME, WHO, &want).await
+}
+
+/// Bring ONE derived collection of one scope to `want`: create it when there is something to show, write the difference, one
+/// `sync_seq` step and one change-log row per object, all in one transaction. A collection with that slug that a person made
+/// (`source` is not `import`) is never touched.
+async fn write_collection(
+    c: &mut deadpool_postgres::Object,
+    scope: &str,
+    slug: &str,
+    display_name: &str,
+    who: &str,
+    want: &[Derived],
+) -> Result<(usize, usize), String> {
     let tx = c.transaction().await.map_err(db)?;
     let row = tx
         .query_opt(
             "SELECT id, source FROM pim.calendar WHERE owner_scope = $1 AND slug = $2 FOR UPDATE",
-            &[&scope, &SLUG],
+            &[&scope, &slug],
         )
         .await
         .map_err(db)?;
@@ -149,7 +169,7 @@ async fn one_scope(pool: &Pool, scope: &str) -> Result<(usize, usize), String> {
             .query_one(
                 "INSERT INTO pim.calendar (owner_scope, slug, display_name, components, source, sort_order)
                  VALUES ($1, $2, $3, '{VEVENT}', 'import', 100) RETURNING id",
-                &[&scope, &SLUG, &DISPLAY_NAME],
+                &[&scope, &slug, &display_name],
             )
             .await
             .map_err(db)?
@@ -166,7 +186,7 @@ async fn one_scope(pool: &Pool, scope: &str) -> Result<(usize, usize), String> {
         .map(|r| (r.get(0), r.get(1)))
         .collect();
     let (mut put, mut deleted) = (0, 0);
-    for d in &want {
+    for d in want {
         let new_etag = etag(&d.raw);
         if have.get(&d.href) == Some(&new_etag) {
             continue;
@@ -185,7 +205,7 @@ async fn one_scope(pool: &Pool, scope: &str) -> Result<(usize, usize), String> {
         )
         .await
         .map_err(db)?;
-        log(&tx, cal, &d.href, "put").await?;
+        log(&tx, cal, &d.href, "put", who).await?;
         put += 1;
     }
     for href in have.keys().filter(|h| !want.iter().any(|d| &d.href == *h)) {
@@ -195,7 +215,7 @@ async fn one_scope(pool: &Pool, scope: &str) -> Result<(usize, usize), String> {
         )
         .await
         .map_err(db)?;
-        log(&tx, cal, href, "delete").await?;
+        log(&tx, cal, href, "delete", who).await?;
         deleted += 1;
     }
     tx.commit().await.map_err(db)?;
@@ -207,6 +227,7 @@ async fn log(
     cal: i64,
     href: &str,
     op: &str,
+    who: &str,
 ) -> Result<(), String> {
     let seq: i64 = tx
         .query_one(
@@ -218,9 +239,68 @@ async fn log(
         .get(0);
     tx.execute(
         "INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by) VALUES ('calendar', $1, $2, $3, $4, $5)",
-        &[&cal, &seq, &href, &op, &WHO],
+        &[&cal, &seq, &href, &op, &who],
     )
     .await
     .map_err(db)?;
     Ok(())
+}
+
+// ── the task-deadlines calendar (docs/dev/eri-pim-due-calendar.md) ───────────────────────────────────────────────────────────
+
+/// Remove the derived deadline calendars (the flag was turned off). Only collections this crate made are removed.
+pub async fn purge_due(pool: &Pool) -> Result<usize, String> {
+    let c = pool.get().await.map_err(db)?;
+    let n = c
+        .execute(
+            "DELETE FROM pim.calendar WHERE slug = $1 AND source = 'import'",
+            &[&DUE_SLUG],
+        )
+        .await
+        .map_err(db)?;
+    Ok(n as usize)
+}
+
+/// Bring the deadline calendar of every person up to date. A person's calendar lists the open, dated tasks of the lists they own
+/// and of the lists shared with them (the same lists their task app shows); a person who has none has no calendar. `name` is the
+/// display name, `tz` the zone that decides which day a UTC due time falls on. Safe to run again and again.
+pub async fn reconcile_due(pool: &Pool, name: &str, tz: chrono_tz::Tz) -> Result<Stats, String> {
+    let mut stats = Stats::default();
+    let scopes: Vec<String> = {
+        let c = pool.get().await.map_err(db)?;
+        c.query(
+            "SELECT owner_scope FROM pim.calendar WHERE 'VTODO' = ANY(components)
+             UNION SELECT a.user_id FROM pim.calendar_acl a JOIN pim.calendar c ON c.id = a.calendar_id WHERE 'VTODO' = ANY(c.components)
+             UNION SELECT owner_scope FROM pim.calendar WHERE slug = $1 AND source = 'import' ORDER BY 1",
+            &[&DUE_SLUG],
+        )
+        .await
+        .map_err(db)?
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+    };
+    for scope in scopes {
+        let mut c = pool.get().await.map_err(db)?;
+        let tasks: Vec<DueTask> = c
+            .query(
+                "SELECT c.id::text, o.raw FROM pim.cal_object o JOIN pim.calendar c ON c.id = o.calendar_id
+                  WHERE o.component = 'VTODO' AND 'VTODO' = ANY(c.components)
+                    AND (c.owner_scope = $1 OR EXISTS (SELECT 1 FROM pim.calendar_acl a WHERE a.calendar_id = c.id AND a.user_id = $1))
+                  ORDER BY c.id, o.href",
+                &[&scope],
+            )
+            .await
+            .map_err(db)?
+            .iter()
+            .map(|r| DueTask { list: r.get(0), raw: r.get(1) })
+            .collect();
+        let out = derive_due(&tasks, tz);
+        let (p, d) = write_collection(&mut c, &scope, DUE_SLUG, name, WHO_DUE, &out.events).await?;
+        stats.scopes += 1;
+        stats.put += p;
+        stats.deleted += d;
+        stats.skipped_recurring += out.skipped_recurring;
+    }
+    Ok(stats)
 }
