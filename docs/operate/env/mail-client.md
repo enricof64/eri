@@ -32,6 +32,13 @@ Boolean switches accept `1`, `true`, `yes`, `on`, case-insensitive; anything els
 | `MAIL_WATCH_POLL_S` | `120` | Seconds between polls of a mailbox without IDLE (30 to 3600). |
 | `MAIL_WATCH_GMAIL_S` | `45` | Seconds between history polls of a Gmail mailbox (30 to 3600). |
 | `MAIL_JMAP_ENABLED` | off | A connector mailbox whose row says `protocol: jmap` and has a `jmap_url` is read and organised (flags, moves, labels) through JMAP instead of IMAP. The server host is checked like an IMAP host at every session. |
+| `MAIL_FILTER_ENABLED` | off | The mail filter (`docs/brain-assist/mail-filter.md`): labels every new message, counts what it WOULD sort or silence (shadow), serves `/v1/mail/filter/*`. Changes nothing until a person flips `live_notify` or `live_sort` for a mailbox. |
+| `MAIL_FILTER_SORT` | off | The operator's release of the filter's sort (the one write: a move into a folder the person named, never a delete). Also needs `MAIL_CLIENT_WRITES`, the mailbox's own switch, `mode: sort` and `live_sort`. |
+| `MAIL_FILTER_WAIT_S` | `6` | Seconds a push waits for the local model's verdict on a leftover before the mailbox's `on_unknown` applies (0 to 30). |
+| `MAIL_FILTER_MIN_CONF` | `0.7` | Confidence under which a verdict is never acted on (never sorted). |
+| `MAIL_FILTER_SPAM_SCORE` | `8.0` | The mail server's own spam score from which a message counts as spam (its yes/no flag always counts). |
+| `MAIL_FILTER_OBSERVE_AGE_H` | `72` | Mail older than this many hours is not observed by the filter. |
+| `MAIL_FILTER_DB` | `/data/mail_filter.sqlite` | The filter's SQLite file: hashes, labels and counts only, never mail text. |
 
 ## The agents' mailboxes page
 

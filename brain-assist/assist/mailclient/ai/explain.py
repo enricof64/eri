@@ -80,9 +80,9 @@ def facts_of(text: str) -> List[Dict[str, str]]:
 
 def rule_of(sig: Dict[str, Any], layer: int, reason: str) -> str:
     """Which fixed rule of the code decided or limited this verdict, '' when it was the model's own call."""
-    if layer == 1:
-        return "phish_auth_lure" if sig.get("auth_fail") and sig.get("lure") else "phish_reply_lure"
     r = reason or ""
+    if layer == 1 and r.startswith(("failed sender authentication", "reply address differs")):
+        return "phish_auth_lure" if sig.get("auth_fail") and sig.get("lure") else "phish_reply_lure"
     if r.startswith("the text tries to instruct"):
         return "clamp_steering"
     if r.startswith("bulk headers from"):
@@ -122,7 +122,7 @@ async def explain_message(uid: str, box: Any, item: Dict[str, Any], *, chat: Any
     hit = vault.get(uid, box.id, KIND, key)
     if hit:
         return dict(out, **{k: hit[k] for k in ("summary", "citations", "warnings", "model")}, cached=True)
-    evidence = (f"Label: {verdict['label']} (decided by {'the headers alone' if verdict['layer'] == 1 else 'a reading of the text'}; reason: {verdict['reason']}). "
+    evidence = (f"Label: {verdict['label']} (decided by {'the rules and headers alone' if verdict['layer'] < 2 else 'a reading of the text'}; reason: {verdict['reason']}). "
                 if verdict else "No label has been given yet. ") + "Signals: " + (", ".join(f["code"] for f in out["factors"]) or "none") + "."
     try:
         res = await core.call("explain", "fast", SYSTEM, evidence + "\n" + wrap_untrusted("e-mail", f"Subject: {core.clean(item.get('subject'), 160)}\n\n{text[:2400]}"),
