@@ -35,6 +35,24 @@ class SecureWindowTest {
     }
 
     @Test
+    fun screenshotsAreAllowedByDefaultAndTheChoiceIsLocalAndLive() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val c = FinanceContainer(ctx, TestKeys::cipher)
+        assertTrue(c.screenshots.allowed.value, "default allowed (owner decision)")
+        val w = Robolectric.buildActivity(android.app.Activity::class.java).create().get().window
+        w.setScreenshotsAllowed(c.screenshots.allowed.value)
+        assertEquals(0, w.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        c.screenshots.setAllowed(false)
+        w.setScreenshotsAllowed(c.screenshots.allowed.value)
+        assertTrue(w.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0, "blocked again")
+        // a new process / re-created activity reads the stored choice; the lock's own file is untouched
+        assertFalse(FinanceContainer(ctx, TestKeys::cipher).screenshots.allowed.value)
+        assertTrue(ctx.getSharedPreferences("finance_lock", 0).all.keys.none { it.contains("screenshot") })
+        c.screenshots.setAllowed(true)
+        assertTrue(FinanceContainer(ctx, TestKeys::cipher).screenshots.allowed.value)
+    }
+
+    @Test
     fun signingOutDeletesTheCacheFile() {
         val c = FinanceContainer(RuntimeEnvironment.getApplication(), TestKeys::cipher)
         c.cacheFor("p-1").put("p-1|status?", io.github.enricof64.eri.finance.CachedPayload("{}", 1))
@@ -48,8 +66,8 @@ class SecureWindowTest {
     @Test
     fun theActivityMarksTheWindowBeforeSetContent() {
         val src = File("src/main/kotlin/io/github/enricof64/eri/finance/app/MainActivity.kt").readText()
-        val secure = src.indexOf("window.markSecure()")
-        assertTrue(secure > 0 && secure < src.indexOf("setContent {"), "markSecure must come before setContent")
+        val secure = src.indexOf("window.setScreenshotsAllowed(")
+        assertTrue(secure > 0 && secure < src.indexOf("setContent {"), "the screenshot policy must be applied before setContent")
     }
 
     @Test

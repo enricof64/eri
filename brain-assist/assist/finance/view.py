@@ -160,17 +160,21 @@ def _params(request: Request) -> Dict[str, str]:
 
 @router.get("/status")
 async def status(p: Principal = Depends(require_finance_principal)):
-    """Whether the screens apply to this person. `{available, reason, contract_version?, provider?, capabilities?}`."""
+    """Whether the screens apply to this person. `{available, enabled, reason, contract_version?, provider?, mode?, periods?, capabilities?}`."""
     if not enabled():
-        return {"available": False, "reason": "finance.view_disabled"}
+        return {"available": False, "enabled": False, "reason": "finance.view_disabled"}
     try:
         d = await _call(p, "status", {})
     except ApiError as e:
-        return {"available": False, "reason": e.code}
+        return {"available": False, "enabled": False, "reason": e.code}
     from . import screen_writes, writes as finance_writes  # SPEC §919, §949: imported here, they import this module
-    return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
-            "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled(),
+    # `enabled` is what the apps read (contract: `FinanceStatus.enabled`); `available` stays for the web page. Both say the same thing.
+    out = {"available": True, "enabled": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
+           "provider": d.get("provider"), "mode": d.get("mode"), "periods": d.get("periods") or [], "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled(),
                                                          **({"app_screen_writes": True} if screen_writes.enabled() else {})}}
+    if d.get("portfolio"):
+        out["portfolio"] = d["portfolio"]
+    return out
 
 
 @router.put("/household/consent")

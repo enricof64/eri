@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import io.github.enricof64.eri.mail.app.sync.MailSyncScheduler
 import io.github.enricof64.eri.mailui.MailApp
 import io.github.enricof64.eri.mailui.MailAppEnv
@@ -63,11 +65,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Mail never goes to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
+        // Unless the person allows screenshots (settings, default allowed), mail never goes to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
         // of this single-activity app (the gate, the demo and the real mail alike).
         // FragmentActivity on an old fragment (BiometricPrompt): «Use the ERI Brain profile» must use the classic request code
         ProfileImportBridge.useClassicResult()
-        window.markSecure()
+        // the stored choice first (before any frame), then every change from the settings, at once
+        window.setScreenshotsAllowed(container.screenshots.allowed.value)
+        lifecycleScope.launch { container.screenshots.allowed.collect { window.setScreenshotsAllowed(it) } }
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         val env = MailAppEnv(
@@ -86,6 +90,7 @@ class MainActivity : FragmentActivity() {
             alerts = container.alerts,
             beforeSignOut = container::beforeSignOut,
             sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
+            screenshots = container.screenshots,
         )
         setContent {
             BrainAppTheme {
@@ -116,5 +121,10 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** FLAG_SECURE: no screenshot, no screen recording, a blank recents thumbnail. Called before `setContent`, so no frame is ever unprotected. */
+/** FLAG_SECURE: no screenshot, no screen recording, a blank recents thumbnail. */
 internal fun Window.markSecure() = setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+
+/** The user setting «Allow screenshots»: allowed clears FLAG_SECURE, not allowed marks the window secure. Nothing else about the window changes. */
+internal fun Window.setScreenshotsAllowed(allowed: Boolean) {
+    if (allowed) clearFlags(WindowManager.LayoutParams.FLAG_SECURE) else markSecure()
+}

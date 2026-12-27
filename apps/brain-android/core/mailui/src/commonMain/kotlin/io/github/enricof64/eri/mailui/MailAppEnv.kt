@@ -34,4 +34,6 @@ class MailAppEnv(
     val beforeSignOut: suspend (profileId: String) -> Unit = {},
     /** ERI Brain's package on this phone, to offer "Use the ERI Brain profile" (the same-key share, Android only); null = no such button. */
     val sharingPackage: String? = null,
+    /** «Allow screenshots» (a local setting): null = the host has none and the row is not drawn (iOS). */
+    val screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null,
 )

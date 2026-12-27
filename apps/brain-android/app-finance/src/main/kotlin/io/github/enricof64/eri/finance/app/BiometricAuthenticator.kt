@@ -73,6 +73,14 @@ class PrefsLockSettings(context: Context) : LockSettings {
         set(v) { prefs.edit().putLong("idle_ms", v).apply() }
 }
 
+/** The screenshot choice in its own app-private file (not the lock file, which holds only the lock's two keys). Not secret, not backed up. */
+class PrefsScreenshotSettings(context: Context) : io.github.enricof64.eri.ui.privacy.ScreenshotSettings {
+    private val prefs: SharedPreferences = context.getSharedPreferences("finance_privacy", Context.MODE_PRIVATE)
+    override var allowed: Boolean
+        get() = prefs.getBoolean("allow_screenshots", io.github.enricof64.eri.ui.privacy.ScreenshotPolicy.DEFAULT_ALLOWED)
+        set(v) { prefs.edit().putBoolean("allow_screenshots", v).apply() }
+}
+
 /** The foreground activity the prompt attaches to; weak, so a destroyed activity is never kept. */
 class ForegroundActivity {
     private var ref = WeakReference<FragmentActivity>(null)

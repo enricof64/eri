@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.FinanceSection
 import io.github.enricof64.eri.finance.FinanceStatus
+import io.github.enricof64.eri.finance.isOn
+import io.github.enricof64.eri.finance.offReason
 import io.github.enricof64.eri.finance.supports
 import io.github.enricof64.eri.finance.visibleSections
 import io.github.enricof64.eri.financeui.resources.*
@@ -113,7 +115,7 @@ private fun LockScreen(lock: AppLockController, reason: LockReason) {
 
 /** Settings: the lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */
 @Composable
-internal fun PrivacySettings(lock: AppLockController) {
+internal fun PrivacySettings(lock: AppLockController, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null) {
     val config by lock.config.collectAsState()
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Text(stringResource(Res.string.privacy_title), style = BrainType.label, color = BrainTheme.colors.t2)
@@ -129,6 +131,14 @@ internal fun PrivacySettings(lock: AppLockController) {
                 lock::setIdleTimeoutMs, Modifier.fillMaxWidth().padding(top = Space.sm),
             )
             Text(stringResource(Res.string.privacy_idle_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.xs))
+        }
+        if (screenshots != null) {
+            val allowed by screenshots.allowed.collectAsState()
+            Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.privacy_screenshots_toggle), style = BrainType.body, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+                Switch(checked = allowed, onCheckedChange = screenshots::setAllowed)
+            }
+            Text(stringResource(Res.string.privacy_screenshots_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
     }
 }
@@ -251,7 +261,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
                     CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp)
                 }
                 loaded is FinanceLoad.Unavailable && !session.demo -> StateCard(loaded.reason, onRetry = { reload++ })
-                loaded is FinanceLoad.Ready && !session.demo && !loaded.data.enabled -> StateCard(io.github.enricof64.eri.finance.FinanceReason.DISABLED, onRetry = { reload++ })
+                loaded is FinanceLoad.Ready && !session.demo && !loaded.data.isOn -> StateCard(loaded.data.offReason(), onRetry = { reload++ })
                 open != null -> DetailScreen(session, open)
                 else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open)
             }
@@ -259,7 +269,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     }
     // the page may ask for cards (sync, renew, remove) only where the server says it takes the app's writes; the demo answers them itself
     val writes = session.demo || ((loaded as? FinanceLoad.Ready)?.data?.supports(io.github.enricof64.eri.finance.FinanceCapability.APP_WRITES) == true)
-    if (settings) FinanceSettingsScreen(env.appLock, session, writes) { settings = false }
+    if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots) { settings = false }
     if (about) FinanceAboutDialog(env.version) { about = false }
     }
 }

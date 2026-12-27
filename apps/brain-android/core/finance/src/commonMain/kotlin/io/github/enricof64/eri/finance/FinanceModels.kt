@@ -449,6 +449,8 @@ data class Overview(
 @Serializable
 data class FinanceStatus(
     val enabled: Boolean = false,
+    /** What the brain-assist proxy answers (`available`, then `enabled` since the fix): an answer with either says the screens are on. */
+    val available: Boolean? = null,
     @SerialName("contract_version") val contractVersion: String = "1",
     val provider: String? = null,
     val capabilities: Map<String, Boolean> = emptyMap(),
