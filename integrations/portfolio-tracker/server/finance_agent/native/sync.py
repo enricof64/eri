@@ -354,13 +354,9 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             await rs.ensure_schema()
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
-<<<<<<< HEAD
             print(f"error: raw ledger: {e}: no bank call was made")     # a pass without the ledger would leave a gap in it
             return 1
-=======
-            print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
     from . import derive
->>>>>>> origin/main
     deriver = None
     try:
         deriver = await derive.deriver_for(store, raw, dsn_from_env())   # SPEC §925 C8-a: the native store is copied from the ledger
