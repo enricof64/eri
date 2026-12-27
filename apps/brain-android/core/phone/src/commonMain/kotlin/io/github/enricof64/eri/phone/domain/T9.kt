@@ -12,6 +12,8 @@ data class PhoneContact(
     val numbers: List<String>,
     val starred: Boolean = false,
     val photoUri: String? = null,
+    /** The address book's Nickname field (vCard NICKNAME): typing it finds the contact like the name does. */
+    val nickname: String? = null,
 )
 
 /** Where a T9 query matched, for the highlight: [nameRange] in the name, or [number] + [numberRange]. */
@@ -81,11 +83,15 @@ object T9 {
     fun match(query: String, c: PhoneContact): T9Hit? = match(query.filter { it in '0'..'9' }, Indexed.of(c))
 
     /** A contact with its keys computed once (when the address book loads), so a key press only compares strings. */
-    class Indexed private constructor(val contact: PhoneContact, internal val words: List<Word>, internal val initials: String, internal val digits: List<String>) {
+    class Indexed private constructor(
+        val contact: PhoneContact, internal val words: List<Word>, internal val initials: String, internal val digits: List<String>,
+        internal val nickWords: List<Word>,
+    ) {
         companion object {
             fun of(c: PhoneContact): Indexed {
                 val ws = words(c.name)
-                return Indexed(c, ws, ws.joinToString("") { it.keys.take(1) }, c.numbers.map { n -> n.filter { it in '0'..'9' } })
+                return Indexed(c, ws, ws.joinToString("") { it.keys.take(1) }, c.numbers.map { n -> n.filter { it in '0'..'9' } },
+                    c.nickname?.let { words(it) }.orEmpty())
             }
         }
     }
@@ -117,6 +123,10 @@ object T9 {
                 if (rest.isEmpty() && j > i) return T9Hit(c, 800 - i, ws[i].start until end)
             }
             if (ix.initials.startsWith(q)) return T9Hit(c, 600)
+        }
+        // the nickname answers like a name word (no highlight: the range would point into the other string)
+        ix.nickWords.forEachIndexed { i, w ->
+            if (w.keys.startsWith(q)) return T9Hit(c, 950 - i)
         }
         var best: T9Hit? = null
         for ((k, n) in c.numbers.withIndex()) {
@@ -152,7 +162,7 @@ object T9 {
         val parts = fold(query).split(' ').filter { it.isNotBlank() }
         if (parts.isEmpty()) return contacts
         return contacts.filter { c ->
-            val names = fold(c.name).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            val names = fold(c.name + " " + c.nickname.orEmpty()).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
             parts.all { p ->
                 names.any { it.startsWith(p) } ||
                     (p.all { it.isDigit() } && c.numbers.any { it.filter(Char::isDigit).contains(p) })
