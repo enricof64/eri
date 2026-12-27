@@ -2919,7 +2919,7 @@
       },
       "hub": {
         "title": "Collegamenti",
-        "intro": "I servizi da cui ERI può leggere e su cui può agire, con i tuoi account. Collegane uno per sbloccare ciò che porta.",
+        "intro": "I servizi da cui l’assistente può leggere e su cui può agire, con i tuoi account. Collegane uno per sbloccare ciò che porta.",
         "search": "Cerca collegamenti",
         "search_ph": "Cerca per nome o categoria",
         "add": "Aggiungi collegamento",

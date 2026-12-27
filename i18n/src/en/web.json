@@ -11092,7 +11092,7 @@
   "tab.sistema.search.token_calls": "{n} paid calls this month",
   "tab.sistema.search.revoke": "Revoke",
   "tab.sistema.hub.title": "Connections",
-  "tab.sistema.hub.intro": "The services ERI can read from and act on, with your own accounts. Connect one to unlock what it brings.",
+  "tab.sistema.hub.intro": "The services your assistant can read from and act on, with your own accounts. Connect one to unlock what it brings.",
   "tab.sistema.hub.search": "Search connections",
   "tab.sistema.hub.search_ph": "Search by name or category",
   "tab.sistema.hub.add": "Add connection",

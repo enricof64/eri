@@ -2904,7 +2904,7 @@
       },
       "hub": {
         "title": "Connections",
-        "intro": "The services ERI can read from and act on, with your own accounts. Connect one to unlock what it brings.",
+        "intro": "The services your assistant can read from and act on, with your own accounts. Connect one to unlock what it brings.",
         "search": "Search connections",
         "search_ph": "Search by name or category",
         "add": "Add connection",

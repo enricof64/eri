@@ -11232,7 +11232,7 @@
   "tab.sistema.search.token_calls": "{n} chiamate a pagamento questo mese",
   "tab.sistema.search.revoke": "Revoca",
   "tab.sistema.hub.title": "Collegamenti",
-  "tab.sistema.hub.intro": "I servizi da cui ERI può leggere e su cui può agire, con i tuoi account. Collegane uno per sbloccare ciò che porta.",
+  "tab.sistema.hub.intro": "I servizi da cui l’assistente può leggere e su cui può agire, con i tuoi account. Collegane uno per sbloccare ciò che porta.",
   "tab.sistema.hub.search": "Cerca collegamenti",
   "tab.sistema.hub.search_ph": "Cerca per nome o categoria",
   "tab.sistema.hub.add": "Aggiungi collegamento",
