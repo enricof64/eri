@@ -224,14 +224,14 @@ pub async fn render(app: &App) -> String {
             }
             metric(
                 &mut o,
-                "eri_pim_sched_ledger_rows",
+                "eri_pim_ledger_rows",
                 "gauge",
                 "scheduling ledger rows by status",
             );
             for (s, n) in &c.ledger {
                 // the status is a fixed set from the schema's CHECK; still keep the label shape safe
                 if s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
-                    let _ = writeln!(o, "eri_pim_sched_ledger_rows{{status=\"{s}\"}} {n}");
+                    let _ = writeln!(o, "eri_pim_ledger_rows{{status=\"{s}\"}} {n}");
                 }
             }
         }
