@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
 import io.github.enricof64.eri.financeui.FinanceApp
 import io.github.enricof64.eri.financeui.FinanceAppEnv
+import io.github.enricof64.eri.profileshare.ProfileImportBridge
 import io.github.enricof64.eri.ui.oidc.OidcRedirects
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 
@@ -42,6 +43,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Balances never go to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
         // of this single-activity app (the gate, the demo and the real data alike).
+        // FragmentActivity on an old fragment (BiometricPrompt): «Use the ERI Brain profile» must use the classic request code
+        ProfileImportBridge.useClassicResult()
         window.markSecure()
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
@@ -64,6 +67,12 @@ class MainActivity : FragmentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) { FinanceApp(env) }
             }
         }
+    }
+
+    // the classic result of «Use the ERI Brain profile» (see ProfileImportBridge)
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!ProfileImportBridge.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onNewIntent(intent: Intent) {
