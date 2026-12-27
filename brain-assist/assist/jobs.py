@@ -617,6 +617,13 @@ async def job_people_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
     return await runner.job(params)
 
 
+async def job_people_ingest(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Roadmap C2 ingest: day counts of messages and mail per contact into the interactions; what cannot be matched with certainty
+    waits for a person. Off for everybody until a person turns it on; nothing is ever sent."""
+    from .people_ingest import runner
+    return await runner.job(params)
+
+
 async def job_filing_scan(params: Dict[str, Any]) -> Dict[str, Any]:
     """SPEC §999: look at each person's filing inbox and make decision cards. Nothing is moved; off while FILING_MODE is off."""
     from .filing import jobs as filing_jobs
@@ -641,6 +648,7 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "filing-audit": job_filing_audit,
     "compleanni": job_compleanni,
     "people-proactive": job_people_proactive,
+    "people-ingest": job_people_ingest,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
     "mail-triage": job_mail_triage,
