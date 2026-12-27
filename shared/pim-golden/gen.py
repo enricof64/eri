@@ -459,7 +459,8 @@ def run_step(step, world):
     global WRITE_FAIL
     r = step["request"]
     method, path, q, body = r["method"], r["path"], r.get("query") or {}, r.get("body") or {}
-    act = types.SimpleNamespace(space=object() if step["actor"]["space"] else None)
+    # the oracle's caller is a signed-in person: the sensitive-note rule asks "is a person asking?" as well as "whose CRM?"
+    act = types.SimpleNamespace(space=object() if step["actor"]["space"] else None, via="oidc", impersonator="", service=False)
     Client.world = world
     world.fail_notes = bool(step.get("fail_notes"))
     WRITE_FAIL = bool(step.get("fail_write"))

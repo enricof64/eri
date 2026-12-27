@@ -129,7 +129,9 @@ async def forget_fact(user_id: str, contact_id: int, fact_id: Optional[str] = No
         except ApiError as e:
             rep["layers"]["monica_note"] = "already_gone" if e.status_code == 404 else f"error:{e.code}"
     else:
-        rep["layers"]["monica_note"] = "already_gone"
+        # no note id: the fact was not among the notes this caller may read (a sensitive note of a person who is not the
+        # owner of the CRM is filtered out), so it is NOT known to be gone
+        rep["layers"]["monica_note"] = "unverified:note_not_visible"
     docs, why = await _rag_docs(user_id, contact_id)
     if docs is None:
         rep["layers"]["rag_monica_doc"] = why

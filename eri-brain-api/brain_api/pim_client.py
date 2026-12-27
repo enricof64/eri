@@ -17,6 +17,7 @@ a caller.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import uuid
@@ -57,8 +58,45 @@ def seg(value: Any) -> str:
     return quote(str(value), safe="")
 
 
+def _secret_from(name: str) -> str:
+    v = os.getenv(name, "").strip()
+    if v:
+        return v
+    f = os.getenv(name + "_FILE", "").strip()
+    if f:
+        try:
+            with open(f, encoding="utf-8") as fh:
+                return fh.read().strip()
+        except OSError:
+            return ""
+    return ""
+
+
+def is_admin_path(path: str) -> bool:
+    """The routes eri-pim verifies with its administrative secret (erase, forget, export)."""
+    return path.startswith("/v1/pim/admin/") or path == "/v1/pim/export.zip"
+
+
+_warned_admin = False
+
+
+def signing_secret(path: str) -> str:
+    """The secret a call to `path` is signed with: ERI_PIM_ADMIN_SECRET(_FILE) for the administrative routes when set, else the
+    ordinary one (with a one-time warning). Only this module reads the admin secret: the assistant's task client never does."""
+    global _warned_admin
+    if is_admin_path(path):
+        admin = _secret_from("ERI_PIM_ADMIN_SECRET")
+        if admin:
+            return admin
+        if not _warned_admin:
+            _warned_admin = True
+            logging.getLogger("brain.pim").warning("ERI_PIM_ADMIN_SECRET is not set: administrative calls to eri-pim are signed with "
+                                                   "the ordinary secret")
+    return os.getenv("ERI_PIM_ACTOR_SECRET", "")
+
+
 def _request(act: Any, method: str, path: str, params: Optional[Dict[str, Any]], body: Optional[Dict[str, Any]]):
-    secret = os.getenv("ERI_PIM_ACTOR_SECRET", "")
+    secret = signing_secret(path)
     if not secret:
         raise HTTPException(503, "eri-pim is selected but ERI_PIM_ACTOR_SECRET is not set")
     base = os.getenv("ERI_PIM_URL", "http://eri-pim:8800").rstrip("/")

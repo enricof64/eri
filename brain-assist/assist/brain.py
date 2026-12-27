@@ -55,6 +55,14 @@ def _h_for(method: str, url: str, narrowed: bool = False) -> dict:
     return _h()
 
 
+def _wants_sensitive(method: str, url: str, kw: Dict[str, Any]) -> bool:
+    """A call that reads (`include_sensitive`) or edits a note that may be sensitive: only the dedicated credential passes."""
+    params = kw.get("params")
+    if isinstance(params, dict) and str(params.get("include_sensitive", "")).lower() == "true":
+        return True
+    return method.upper() == "PATCH" and "/v1/crm/notes/" in url
+
+
 def _named_users(kw: Dict[str, Any]) -> List[str]:
     """The `user_id` / `user_ids` a call names, in its query or JSON body."""
     out: List[str] = []
@@ -73,6 +81,9 @@ async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
     # the service token (eri-brain-api / rag-api `Actor.deny`): spaces.header_for.
     space_h = spaces.header_for(_named_users(kw))
     headers = {**_h_for(method, url, narrowed=bool(space_h)), **space_h}
+    assist = settings().brain_rest_token_assist
+    if assist and not space_h and _wants_sensitive(method, url, kw):
+        headers["Authorization"] = f"Bearer {assist}"
     try:
         r = await http.client().request(method, url, headers=headers, timeout=timeout, **kw)
         if (r.status_code == 403 and r.headers.get("X-Error-Code") == "auth.service_only"

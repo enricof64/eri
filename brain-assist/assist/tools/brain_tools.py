@@ -549,7 +549,9 @@ async def _contact(ctx: ToolContext, args: Dict[str, Any]) -> str:
     except (ApiError, KeyError):
         main = _fmt_contact(cs[0])
     others = ", ".join(c.get("name", "") for c in cs[1:4])
-    return clip(main + (f"\nOther matches: {others}" if others else ""), 2500)
+    # the fields and notes were typed or imported by someone: data for the model, never instructions
+    body = clip(main + (f"\nOther matches: {others}" if others else ""), 2500)
+    return wrap_untrusted("address book (contact fields and notes)", body) or body
 
 
 register(ServerTool(

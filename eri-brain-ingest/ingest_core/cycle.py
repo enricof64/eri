@@ -15,7 +15,7 @@ from ingest_core import parity
 from ingest_core import switch
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
-from ingest_core.erased import fetch_erased, sweep_erased
+from ingest_core.erased import fetch_erased, fetch_forgotten_docs, sweep_erased, sweep_forgotten_docs
 from ingest_core.scopes import refresh_shared_config
 from ingest_core.sources.affine import ingest_affine
 from ingest_core.sources.calendar import ingest_calendar
@@ -216,6 +216,7 @@ async def _run_cycle():
     parity.start_cycle()
     parity.save_input("state", load_state())
     refresh_shared_config()
+    sweep_forgotten_docs(fetch_forgotten_docs())   # contacts forgotten one by one: their Markdown copy goes
     sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")
     jobs = _jobs()

@@ -90,6 +90,7 @@ async def _register_service_token():
     import asyncio
     await asyncio.to_thread(tokens.register_service_token)
     await asyncio.to_thread(tokens.register_readonly_service_token)      # optional BRAIN_REST_TOKEN_RO
+    await asyncio.to_thread(tokens.register_assist_token)                # optional BRAIN_REST_TOKEN_ASSIST
 
 @app.on_event("startup")
 async def _google_mirror_worker():

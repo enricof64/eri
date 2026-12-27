@@ -7,7 +7,7 @@ import os
 import re
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
@@ -153,16 +153,27 @@ async def _monica_all_pages(c, url: str, headers: dict, max_pages: int = MONICA_
     return out
 
 
-def sensitive_ok(act, user_id: str, include_sensitive: bool) -> bool:
+def sensitive_ok(act, user_id: str, include_sensitive: bool, assist: bool = False) -> bool:
     """SPEC §190.4: notes tagged `sensibile` leave this API only to the owner of
-    that CRM, in the personal space, and only when the caller asks explicitly
+    that CRM (a signed-in person, or the assistant's dedicated credential), in the personal space, and only when the caller asks explicitly
     (`include_sensitive=true`). The caller (brain-assist) asks only from a
     private 1:1 owner context; everything else gets the default: no sensitive note."""
     if not include_sensitive:
         return False
     if getattr(act, "space", None) is not None:
         return False
+    # Who is asking: a signed-in person (own session, no impersonation) or the assistant's dedicated credential. The shared
+    # service token, the MCP preset tokens and personal MCP tokens are never "a person asking".
+    person = (getattr(act, "via", "") == "oidc" and not getattr(act, "impersonator", "")
+              and not getattr(act, "service", False))
+    if not (person or assist):
+        return False
     return (user_id or "").strip().lower() == (MONICA_OWNER or "").strip().lower()
+
+
+def _is_assist(request, act) -> bool:
+    from .identity import is_assist_credential
+    return is_assist_credential(request, act)
 
 
 def shape_notes(notes: list, include_sensitive: bool) -> list:
@@ -184,12 +195,12 @@ def shape_notes(notes: list, include_sensitive: bool) -> list:
 
 @router.get("/v1/crm/contacts/{contact_id}")
 async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive: bool = False,
-                          act = Depends(any_actor)):
+                          act = Depends(any_actor), request: Request = None):
     user_id = _guard_scope(act, user_id)
     if _via_pim():
-        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if sensitive_ok(act, user_id, include_sensitive) else None})
+        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if sensitive_ok(act, user_id, include_sensitive, _is_assist(request, act)) else None})
     _crm_ready(user_id)
-    include_sensitive = sensitive_ok(act, user_id, include_sensitive)
+    include_sensitive = sensitive_ok(act, user_id, include_sensitive, _is_assist(request, act))
     notes_failed = []
     async with httpx.AsyncClient(timeout=30) as c:
         async def _sub(path: str):
@@ -276,7 +287,7 @@ async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
         return r.json().get("data", {})
 
 @router.patch("/v1/crm/notes/{note_id}")
-async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor)):
+async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor), request: Request = None):
     req.user_id = _guard_scope(act, req.user_id)
     if _via_pim():
         return await _pim.call(act, "PATCH", f"/v1/crm/notes/{note_id}", body=req.model_dump(exclude_none=True))
@@ -293,7 +304,7 @@ async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_acto
         cur = r.json().get("data", {})
         old = str(cur.get("body") or "")
         was_sensitive = crm_facts.is_sensitive(old)
-        if was_sensitive and not sensitive_ok(act, req.user_id, True):
+        if was_sensitive and not sensitive_ok(act, req.user_id, True, _is_assist(request, act)):
             raise HTTPException(403, "sensitive note: owner in a personal context only")
         body = crm_facts.edit_note(old, text=req.text, tags=req.tags)
         cid = (cur.get("contact") or {}).get("id") or cur.get("contact_id")

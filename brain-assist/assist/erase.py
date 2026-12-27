@@ -434,5 +434,8 @@ async def forget_person_route(req: ForgetPersonIn, request: Request):
         out = await contacts_backup.job({"users": [uid]})
         return {"counts": {}, "backup": out.get("users", {}).get(uid, {}).get("status", "error")}
     counts = store.forget_person(uid, req.person_id, req.dry_run)
+    if not req.dry_run:
+        from . import warmcache
+        warmcache.invalidate()      # a warm agenda read may still hold the person (birthdays): drop it
     counts["backup_files"] = contacts_backup.forget_files(uid, req.dry_run)["files"]
     return {"dry_run": req.dry_run, "counts": counts}

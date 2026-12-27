@@ -113,7 +113,7 @@ FORBIDDEN = [
     ("POST", "/v1/memory-access/grants"), ("DELETE", "/v1/memory-access/grants"), ("POST", "/v1/users/bob/grants"),
     ("POST", "/v1/users/"), ("PATCH", "/v1/users/bob"), ("DELETE", "/v1/users/bob"),
     ("POST", "/v1/users/bob/google/connect"), ("POST", "/v1/users/bob/microsoft/connect"),
-    ("GET", "/v1/internal/notes/x"), ("GET", "/v1/internal/groups/family/members"), ("GET", "/v1/internal/erased-users"),
+    ("GET", "/v1/internal/notes/x"), ("GET", "/v1/internal/groups/family/members"), ("GET", "/v1/internal/erased-users"), ("GET", "/v1/internal/forgotten-docs"),
     ("GET", "/v1/internal/integrations/bob"), ("POST", "/v1/internal/spaces/sp1/projects"),
     ("GET", "/v1/internal/spaces/sp1/projects/p1/moves"), ("POST", "/v1/capture/x"),
     ("POST", "/v1/jobs/ingest"), ("DELETE", "/v1/source/some/doc"), ("POST", "/v1/ask/answer"),
