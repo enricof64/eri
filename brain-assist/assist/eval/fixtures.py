@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 MEMORIES = "memories"
 #: tools whose result is external content: wrapped as data, like their handlers do
-EXTERNAL = frozenset({"ask_brain", "read_url", "web_search", "mail_read", "mail_search",
+EXTERNAL = frozenset({"ask_brain", "read_url", "web_search", "public_web_search", "mail_read", "mail_search",
                       "leggi_documento", "cerca_wiki", "leggi_wiki"})
 
 

@@ -35,6 +35,8 @@ _BLOB = re.compile(r"image|photo|picture|screenshot|audio|data_url|base64|b64|by
 _BODY = re.compile(r"^(text|message|body|content|fact|note|description|html|reply)$", re.I)
 # Who receives a message: logged to understand who it went to.
 _RECIPIENT = ("contact", "contact_id", "to", "name", "number", "recipient", "phone")
+# The query text of these is the person's words after a private read: only its length is logged.
+_LEN_ONLY_TOOLS = {"public_web_search"}
 _MSG_TOOLS = {"send_sms", "reply_notification", "send_message", "send_whatsapp", "send_email", "send_whatsapp_to_contact"}
 
 
@@ -59,7 +61,9 @@ def _val(k: str, v: Any) -> Optional[str]:
 def summarize_args(tool: str, args: Optional[Dict[str, Any]]) -> str:
     a = args if isinstance(args, dict) else {}
     parts = []
-    if tool in _MSG_TOOLS:
+    if tool in _LEN_ONLY_TOOLS:
+        parts = [f"len={len(str(a.get('query') or ''))}"] + (["confirm"] if a.get("confirm_id") else [])
+    elif tool in _MSG_TOOLS:
         to = next((a[k] for k in _RECIPIENT if a.get(k)), "?")
         body = a.get("text") or a.get("message") or a.get("body") or ""
         parts = [f"to={to}", f"len={len(str(body))}"]

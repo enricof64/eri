@@ -225,7 +225,7 @@ TOOL_PACK: Dict[str, str] = {t: p.id for p in PACKS.values() for t in p.tools}
 # the app's level-0 rules already run the predictable phone commands, so what
 # reaches the server is the unpredictable rest a keyword preload would miss).
 PILL_CORE = ("ask_brain", "remember", "journal_note", "contact_info", "weather", "web_search",
-             "read_url", "load_skill", "cerca_wiki", "leggi_wiki", "home_state", "home_control",
+             "public_web_search", "read_url", "load_skill", "cerca_wiki", "leggi_wiki", "home_state", "home_control",
              "camera_look", "camera_privacy", "timer")
 _PILL_AGENDA_WORDS = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
                          r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",

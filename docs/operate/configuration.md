@@ -664,6 +664,9 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `WEB_SEARCH_CACHE_TTL_VOLATILE_S` | no | `1800` | Reuse time of prices, quotes, scores, traffic and availability queries |
 | `WEB_SEARCH_CACHE_TTL_EVERGREEN_S` | no | `172800` | Reuse time of how-to, reference and academic queries (48 h) |
 | `WEB_SEARCH_CACHE_MAX` | no | `500` | Most entries kept (10-5000), oldest first |
+| `PUBLIC_SEARCH_SUBAGENT` | no | `0` | Kill switch of `public_web_search`, the gated way to search the public web in a turn that already read private data (`web_search` stays refused there). `0`/unset: the tool is not offered and the old behaviour is unchanged. See [Web search](../install/web-search.md#public-search-after-a-private-read) |
+| `PUBLIC_SEARCH_PER_TURN` | no | `3` | Most `public_web_search` calls that actually search in one turn (`0` = no limit) |
+| `PUBLIC_SEARCH_PER_DAY` | no | `30` | Most such searches per person per day (UTC; `0` = no limit). Counted in `PUBLIC_SEARCH_STORE` (default `/data/public_search_daily.json`) |
 | `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
 | `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
 | `CRAWL4AI_URL` | no | (empty) | Base URL of a Crawl4AI server (e.g. `http://crawl4ai:11235`), an alternative web reader for research (SPEC §929). Empty = off |

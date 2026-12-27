@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from .. import agents, history, idempotency, llm, steps, toollog, undo_log
+from .. import agents, history, idempotency, llm, public_search, steps, toollog, undo_log
 from .. import voice as _voice
 from .. import spaces as spaces_mod
 from ..tools import packs as packs_mod
@@ -487,7 +487,7 @@ async def _exec_tool_inner(ctx: ToolContext, call: dict) -> tuple:
     if ctx.private_read and name in egress.EGRESS_AFTER_PRIVATE:
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "private-egress-denied", None, None, 0,
                              False, "private.egress_denied")
-        return (call.get("id") or "", name, egress.AFTER_PRIVATE_DENIED.format(name=name), False, 0, entry)
+        return (call.get("id") or "", name, egress.denied_text(name), False, 0, entry)
     if ctx.tainted and ctx.principal.space is not None and name in spaces_mod.TAINT_DENIED:
         # fence-removal plan: personal data was read in this conversation; nothing may persist into the project now
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "tainted-denied", None, None, 0, False,
@@ -564,6 +564,8 @@ async def _exec_tool_inner(ctx: ToolContext, call: dict) -> tuple:
             close_report(token)
             broker_mod.SPACE.reset(sp_token)
     raw_out = out
+    if ok and egress.is_private_read(name) and isinstance(raw_out, str):
+        ctx.private_words |= public_search.vocab_of(raw_out)       # what only a document said (public_web_search gate)
     plain_refusal = ok and idempotency.refused(raw_out)       # SPEC §235: for the undo log only
     out = _tool_output(tool, name, out, ok)
     ms = round((time.perf_counter() - t0) * 1000)
