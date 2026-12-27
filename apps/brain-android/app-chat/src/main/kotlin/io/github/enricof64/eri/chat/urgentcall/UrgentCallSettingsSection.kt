@@ -118,7 +118,7 @@ fun UrgentCallSettingsSection(modifier: Modifier = Modifier) {
         val contact = remember(refresh) { UrgentCallDnd.contactState(context) }
         val overrides = remember(refresh) { UrgentCallDnd.channelOverrides(context) }
         val verdictText = when (dnd) {
-            DndVerdict.NOT_ACTIVE -> stringResource(R.string.urgent_call_dnd_off)
+            DndVerdict.NOT_ACTIVE -> stringResource(R.string.urgent_call_dnd_off, name)
             DndVerdict.RINGS -> stringResource(R.string.urgent_call_dnd_rings, name)
             DndVerdict.NEEDS_CONTACT -> stringResource(R.string.urgent_call_dnd_needs_contact, name)
             DndVerdict.NEEDS_STARRED_CONTACT -> stringResource(R.string.urgent_call_dnd_needs_starred, name)
