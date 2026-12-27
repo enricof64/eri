@@ -178,6 +178,8 @@ struct RawCache {
     enabled: bool,
     max_entries: usize,
     persist: bool,
+    /// ceiling, in seconds, for the answers to time-sensitive queries (weather, prices, scores, news, "today")
+    volatile_ttl_secs: i64,
 }
 
 impl Default for RawCache {
@@ -185,7 +187,8 @@ impl Default for RawCache {
         RawCache {
             enabled: true,
             max_entries: 2000,
-            persist: false,
+            persist: true,
+            volatile_ttl_secs: 1800,
         }
     }
 }
@@ -364,11 +367,11 @@ pub struct ProfileCfg {
 
 /// name, kind of query, default TTL, default result count. Fixed set; the config may change order, TTL and count.
 const PROFILES: &[(&str, QType, i64, Option<usize>)] = &[
-    ("general", QType::General, 3600, None),
+    ("general", QType::General, 86_400, None),
     ("news", QType::News, 1200, None),
-    ("deep", QType::General, 3600, Some(20)),
-    ("academic", QType::General, 86_400, None),
-    ("code", QType::Code, 86_400, None),
+    ("deep", QType::General, 86_400, Some(20)),
+    ("academic", QType::General, 172_800, None),
+    ("code", QType::Code, 172_800, None),
     ("local", QType::Local, 1200, None),
     ("reference", QType::Encyclopedic, 172_800, None),
 ];
@@ -378,6 +381,7 @@ pub struct CacheCfg {
     pub enabled: bool,
     pub max_entries: usize,
     pub persist: bool,
+    pub volatile_ttl_secs: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -627,6 +631,7 @@ impl Config {
                 enabled: raw.cache.enabled,
                 max_entries: raw.cache.max_entries.clamp(1, 100_000),
                 persist: raw.cache.persist,
+                volatile_ttl_secs: raw.cache.volatile_ttl_secs.clamp(1, 30 * 86_400),
             },
             budget_ceiling: if raw.budget.monthly_ceiling.is_finite() {
                 raw.budget.monthly_ceiling.max(0.0)

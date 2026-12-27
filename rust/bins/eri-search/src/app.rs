@@ -103,6 +103,7 @@ struct Params {
     freshness: Option<Freshness>,
     categories: Option<String>,
     profile: Option<String>,
+    refresh: bool,
 }
 
 fn language(s: &str) -> Option<String> {
@@ -123,6 +124,23 @@ fn categories(s: &str) -> Option<String> {
         .take(4)
         .collect();
     (!c.is_empty()).then(|| c.join(","))
+}
+
+/// How old the answer is, in seconds; null when an entry from an older version carries no time.
+fn age(s: &crate::engine::Served, now: i64) -> Value {
+    if s.fetched_at <= 0 {
+        Value::Null
+    } else {
+        json!((now - s.fetched_at).max(0))
+    }
+}
+
+fn fetched(s: &crate::engine::Served) -> Value {
+    if s.fetched_at <= 0 {
+        Value::Null
+    } else {
+        json!(crate::time::iso(s.fetched_at))
+    }
 }
 
 /// Who is calling, and may they, now. The same 401 for no token, a wrong one, a revoked one and a stranger.
@@ -218,6 +236,7 @@ async fn run(app: &Arc<App>, who: &Caller, p: Params) -> Result<(Served, Query),
         freshness: p.freshness,
         categories: p.categories,
         profile,
+        refresh: p.refresh,
         now: app.engine.clock.now(),
     };
     let to = Duration::from_millis(cfg.request_timeout_ms);
@@ -310,9 +329,13 @@ async fn searxng_search(
         freshness: m.get("time_range").and_then(|t| Freshness::parse(t)),
         categories: m.get("categories").and_then(|c| categories(c)),
         profile: m.get("profile").cloned(),
+        refresh: m
+            .get("fresh")
+            .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes")),
     };
     match run(&app, &who, p).await {
         Ok((srv, q)) => {
+            let (cached, age_s) = (srv.cached, age(&srv, app.engine.clock.now()));
             let a = srv.answered;
             let cat = if app
                 .engine
@@ -326,7 +349,19 @@ async fn searxng_search(
             } else {
                 "general"
             };
-            Json(searxng_json(&q.text, &a.out, a.provider, cat)).into_response()
+            // the golden SearXNG shape stays as it is: freshness travels in headers
+            let mut resp = Json(searxng_json(&q.text, &a.out, a.provider, cat)).into_response();
+            let hs = resp.headers_mut();
+            hs.insert(
+                "x-eri-cached",
+                if cached { "1" } else { "0" }
+                    .parse()
+                    .expect("static header"),
+            );
+            if let Some(n) = age_s.as_i64() {
+                hs.insert("x-eri-age-s", n.to_string().parse().expect("number"));
+            }
+            resp
         }
         Err(r) => r,
     }
@@ -348,6 +383,9 @@ struct NativeReq {
     categories: Option<String>,
     #[serde(default)]
     profile: Option<String>,
+    /// bypass the cache for this call (the answer is still stored)
+    #[serde(default)]
+    fresh: bool,
 }
 
 async fn native_search(
@@ -388,12 +426,15 @@ async fn native_search(
         freshness,
         categories: r.categories.as_deref().and_then(categories),
         profile: r.profile,
+        refresh: r.fresh,
     };
     match run(&app, &who, p).await {
         Ok((srv, q)) => Json(json!({
             "query": q.text,
             "provider": srv.answered.provider,
             "cached": srv.cached,
+            "fetched_at": fetched(&srv),
+            "age_s": age(&srv, app.engine.clock.now()),
             "repeated": srv.repeats > 1,
             "degraded": srv.answered.degraded,
             "count": srv.answered.out.hits.len(),

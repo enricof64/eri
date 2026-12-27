@@ -26,6 +26,8 @@ callers (deep research, the caller lookup) read them unchanged.
 """
 from __future__ import annotations
 
+import asyncio
+import contextvars
 import json
 import logging
 import os
@@ -300,6 +302,8 @@ async def _gateway(q: str, lang: str, n: int, s: Any) -> SearchResponse:
     params: Dict[str, Any] = {"q": q, "format": "json"}
     if re.fullmatch(r"[a-z]{2}", lang or ""):
         params["language"] = lang
+    if _FRESH.get():
+        params["fresh"] = "1"      # the gateway skips its own cache read too
     headers = {"Authorization": f"Bearer {s.eri_search_token}"} if getattr(s, "eri_search_token", "") else {}
     r = await _send(GATEWAY, "GET", f"{s.eri_search_url}/search", params=params, headers=headers)
     if r.status_code in (401, 403):
@@ -317,6 +321,11 @@ async def _gateway(q: str, lang: str, n: int, s: Any) -> SearchResponse:
     for ib in (d.get("infoboxes") or [])[:1]:
         out.infoboxes.append({"infobox": str(ib.get("infobox", "")), "content": _clip(ib.get("content"))})
     out.results = _rows(d)[:n]
+    # freshness travels in headers: the SearXNG-shaped body stays as it is
+    age = r.headers.get("x-eri-age-s") if getattr(r, "headers", None) is not None else None
+    if age and age.isdigit():
+        out.fetched_at = time.time() - int(age)
+    out.cached = (r.headers.get("x-eri-cached") == "1") if getattr(r, "headers", None) is not None else False
     return out
 
 
@@ -337,6 +346,7 @@ def reset_fallback() -> None:
     """Forget the negative cache, the per-turn counts, the logged-once flags and the result cache (tests)."""
     global _cache
     _cache = None
+    _flights.clear()
     _chain_state.clear()
     _down_until.clear()
     _turn_calls.clear()
@@ -344,6 +354,9 @@ def reset_fallback() -> None:
 
 
 _cache: Optional["searchcore.ResultCache"] = None
+_FRESH: "contextvars.ContextVar[bool]" = contextvars.ContextVar("web_search_fresh", default=False)
+# concurrent identical searches share one provider call (the gateway does the same on its side)
+_flights: Dict[str, "asyncio.Future"] = {}
 
 
 def _cache_path() -> str:
@@ -354,11 +367,21 @@ def _cache_path() -> str:
 def _result_cache(s: Any) -> "searchcore.ResultCache":
     """The process-wide result cache (SPEC §931). Holds a query HASH and public results, nothing per person."""
     global _cache
-    ttl = max(0, int(getattr(s, "web_search_cache_ttl_s", 1800) or 0))
+    ttl = max(0, int(getattr(s, "web_search_cache_ttl_s", 86400) or 0))
     if _cache is None or _cache.file.path != _cache_path():
         _cache = searchcore.ResultCache(ttl, searchcore.JsonCacheFile(_cache_path()))
     _cache.ttl_s = float(ttl)
+    _cache.max_entries = int(getattr(s, "web_search_cache_max", 500) or 500)
     return _cache
+
+
+def ttl_policy(s: Any) -> "searchcore.TtlPolicy":
+    """Reuse time by freshness class, from the settings (`WEB_SEARCH_CACHE_TTL_*`)."""
+    g = lambda n, d: float(getattr(s, n, d) or d)  # noqa: E731
+    return searchcore.TtlPolicy(default=float(getattr(s, "web_search_cache_ttl_s", 86400) or 0),
+                                news=g("web_search_cache_ttl_news_s", 1200),
+                                volatile=g("web_search_cache_ttl_volatile_s", 1800),
+                                evergreen=g("web_search_cache_ttl_evergreen_s", 172800))
 
 
 def _store_path() -> str:
@@ -486,11 +509,17 @@ async def _fallback(q: str, lang: str, n: int, s: Any, primary: str, turn: str) 
 
 
 async def search(query: str, *, language: str = "", n: int = 6,
-                 provider: Optional[str] = None, s: Any = None, turn: str = "") -> SearchResponse:
+                 provider: Optional[str] = None, s: Any = None, turn: str = "",
+                 fresh: bool = False, personal: bool = False) -> SearchResponse:
     """Run one search on the active provider; when it gives nothing or fails in a
     retryable way, the `WEB_SEARCH_FALLBACK` providers (SPEC §931). Raises `SearchError`
     only when the primary failed and no fallback answered. `turn` bounds the
-    fallback calls of one user turn."""
+    fallback calls of one user turn.
+
+    Cache: shared by every user (the key holds no person), the reuse time depends on how fast the answer goes stale
+    (`searchcore.time_class`). `fresh` skips the read (the new answer is still stored) and is passed on to the gateway;
+    `personal` (the query came from the person's own data) neither reads nor stores. Concurrent identical searches
+    share one call. The response says `cached` and when it was fetched."""
     from .config import settings
     s = s or settings()
     chained = provider is None and bool(chain_names(s))
@@ -498,7 +527,7 @@ async def search(query: str, *, language: str = "", n: int = 6,
     if chained:
         if not name:
             err = SearchError(NO_KEY, "")
-            err.skipped = [(n, searchcore.SKIP_NO_KEY) for n in chain_names(s)]
+            err.skipped = [(n_, searchcore.SKIP_NO_KEY) for n_ in chain_names(s)]
             raise err
     else:
         if not name or name not in _IMPL:
@@ -507,17 +536,74 @@ async def search(query: str, *, language: str = "", n: int = 6,
             raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
-    ck, cache = "", None
-    if provider is None:      # an explicitly chosen provider is a different question: not cached
-        cache = _result_cache(s)
-        ck = searchcore.cache_key(lang, q, n)
+
+    async def run() -> SearchResponse:
+        tok = _FRESH.set(bool(fresh or personal))
+        try:
+            r = await (_search_chain(q, lang, n, s, turn) if chained else _search_uncached(q, lang, n, s, name, turn))
+        finally:
+            _FRESH.reset(tok)
+        if r.fetched_at <= 0:
+            r.fetched_at = time.time()
+        return r
+
+    if provider is not None:       # an explicitly chosen provider is a different question: not cached
+        return await run()
+    cache = _result_cache(s)
+    if cache.ttl_s <= 0:
+        return await run()
+    if personal:
+        cache.bypassed += 1
+        log.info("web_search cache=personal_bypass")
+        return await run()
+    ck = searchcore.cache_key(lang, q, n)
+    cls, ttl = ttl_policy(s).for_query(q)
+    if fresh:
+        cache.bypassed += 1
+        log.info("web_search cache=fresh_bypass class=%s", cls)
+    else:
         hit = cache.get(ck)
         if hit is not None:
+            log.info("web_search cache=hit class=%s age_s=%s", cls, hit.age_s())
             return hit      # no provider call, no counter, no per-turn spend
-    resp = await (_search_chain(q, lang, n, s, turn) if chained else _search_uncached(q, lang, n, s, name, turn))
-    if cache is not None and resp.results:
-        cache.put(ck, resp)
-    return resp
+        flight = _flights.get(ck)
+        if flight is not None:
+            try:
+                kind, val = await asyncio.shield(flight)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - the leader went away: run on our own
+                kind, val = "gone", None
+            if kind == "ok":
+                cache.shared += 1
+                log.info("web_search cache=shared class=%s", cls)
+                return searchcore.clone(val)
+            if kind == "err":
+                raise val
+    lead = None
+    if not fresh:
+        lead = asyncio.get_running_loop().create_future()
+        _flights[ck] = lead
+    try:
+        resp = await run()
+    except SearchError as e:
+        if lead is not None:
+            lead.set_result(("err", e))
+        raise
+    except BaseException:
+        if lead is not None and not lead.done():
+            lead.set_result(("gone", None))
+        raise
+    else:
+        if lead is not None:
+            lead.set_result(("ok", searchcore.clone(resp)))
+        if resp.results:
+            cache.put(ck, resp, ttl)
+        log.info("web_search cache=miss class=%s stored=%s", cls, bool(resp.results))
+        return resp
+    finally:
+        if lead is not None and _flights.get(ck) is lead:
+            del _flights[ck]
 
 
 async def _search_chain(q: str, lang: str, n: int, s: Any, turn: str) -> SearchResponse:

@@ -189,14 +189,15 @@ def relaxed(query: str) -> str:
     return " ".join(_OPERATORS.sub(" ", query).split())
 
 
-async def _search(query: str, stats: Optional[Dict[str, int]] = None, n: int = 8, turn: str = "") -> tuple:
+async def _search(query: str, stats: Optional[Dict[str, int]] = None, n: int = 8, turn: str = "",
+                  personal: bool = False) -> tuple:
     """(results, backend) — backend "searxng", "firecrawl", or "" when both
     failed. No result: once more without quotes and operators."""
     stats = stats if stats is not None else {}
-    rows, backend = await _search_once(query, stats, n, turn)
+    rows, backend = await _search_once(query, stats, n, turn, personal)
     loose = relaxed(query)
     if not rows and backend and loose and loose != query:
-        rows, backend2 = await _search_once(loose, stats, n, turn)
+        rows, backend2 = await _search_once(loose, stats, n, turn, personal)
         backend = backend2 or backend
         log.info("research search relaxed results=%d", len(rows))
     return rows, backend
@@ -212,7 +213,7 @@ def _blocked_engines(data: Any) -> List[str]:
     return out
 
 
-async def _search_once(query: str, stats: Dict[str, int], n: int = 8, turn: str = "") -> tuple:
+async def _search_once(query: str, stats: Dict[str, int], n: int = 8, turn: str = "", personal: bool = False) -> tuple:
     """One search on the configured provider (SPEC §830.5), then Firecrawl when
     it gave nothing. Rows keep the SearXNG keys (title, url, content)."""
     from . import websearch
@@ -220,7 +221,7 @@ async def _search_once(query: str, stats: Dict[str, int], n: int = 8, turn: str 
     ok = False
     if name:
         try:
-            resp = await websearch.search(query, n=n, turn=turn)
+            resp = await websearch.search(query, n=n, turn=turn, personal=personal)
             ok = True
             if resp.results:
                 return resp.results, resp.provider or name
@@ -446,7 +447,7 @@ async def _note(x: dict, topic: str, lim: Limits, tid: str, system: str = SYSTEM
 async def run(topic: str, model: str, out: dict | None = None, *,
               entities: Sequence[str] = (), progress: Progress = None,
               tid: str = "", limits: Optional[Limits] = None,
-              person: Optional[str] = None) -> tuple[str, int]:
+              person: Optional[str] = None, personal: bool = False) -> tuple[str, int]:
     """The report and the steps used. `out` (SPEC §37.1), when given, receives
     `sources` (numbered like the report's [n]), `note` (the report for the
     conversation, without the bibliography the chat shows as chips), `steps`
@@ -455,6 +456,7 @@ async def run(topic: str, model: str, out: dict | None = None, *,
     `progress`: async sink of the stages, for a live timeline (no content is
     logged; the sink receives queries and URLs, the person's own data).
     `limits`: research_limits.limits() (env + preset) when not given.
+    `personal`: the brief was informed by the person's own memories: its searches skip the shared result cache.
 
     v2 (SPEC §76.6, 2026-10-25): a layered plan, then up to `rounds` rounds
     re-planned from what is still missing; sources ranked by authority with a
@@ -494,7 +496,7 @@ async def run(topic: str, model: str, out: dict | None = None, *,
                 continue
             queries.append(query)
             await _emit(progress, phase="search", query=query, round=round_no)
-            rows, backend = await _search(query, stats, lim.search_results, tid)
+            rows, backend = await _search(query, stats, lim.search_results, tid, personal)
             steps = out["steps"] = steps + 1
             if not backend:
                 stats["search_failed"] += 1

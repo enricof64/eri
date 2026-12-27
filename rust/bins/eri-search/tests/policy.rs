@@ -471,6 +471,7 @@ async fn the_persisted_cache_survives_a_restart() {
         freshness: None,
         categories: None,
         profile: None,
+        refresh: false,
         now: T0,
     };
     let who = eri_search::clients::Caller {
@@ -487,6 +488,89 @@ async fn the_persisted_cache_survives_a_restart() {
     // the usage counters were persisted too
     assert_eq!(e2.store.used("brave", T0).month, 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn refresh_bypasses_the_cache_and_volatile_queries_expire_early() {
+    use eri_search::config::Config;
+    use eri_search::engine::Engine;
+    use eri_search::providers::Query;
+    use eri_search::time::Clock;
+    let r = rig().await;
+    let toml = r.toml("[server]\ndata_dir = \":memory:\"\n");
+    let (clock, now) = Clock::fixed(T0);
+    let e = Engine::new(Config::from_toml(&toml, KEYS).unwrap(), clock).unwrap();
+    let mk = |text: &str, refresh: bool| Query {
+        text: text.into(),
+        language: None,
+        count: 10,
+        page: 1,
+        freshness: None,
+        categories: None,
+        profile: None,
+        refresh,
+        now: T0,
+    };
+    let who = eri_search::clients::Caller {
+        name: "t".into(),
+        rate_per_min: 0,
+        budget: 0,
+    };
+    // an evergreen question: cached, equivalent spellings share the entry, and a refresh asks the provider again
+    let a = e
+        .search(&mk("how a heat pump works", false), &who)
+        .await
+        .unwrap();
+    assert!(!a.cached);
+    let b = e
+        .search(&mk("How a Heat-Pump works?", false), &who)
+        .await
+        .unwrap();
+    assert!(b.cached);
+    assert_eq!(b.fetched_at, T0);
+    assert_eq!(r.brave.count(), 1);
+    now.store(T0 + 3 * 3600, Ordering::SeqCst);
+    assert!(
+        e.search(&mk("how a heat pump works", false), &who)
+            .await
+            .unwrap()
+            .cached,
+        "a general answer lives a day"
+    );
+    let c = e
+        .search(&mk("how a heat pump works", true), &who)
+        .await
+        .unwrap();
+    assert!(!c.cached);
+    assert_eq!(c.fetched_at, T0 + 3 * 3600);
+    assert_eq!(r.brave.count(), 2);
+    // the refreshed answer is stored: the next plain call is a hit
+    assert!(
+        e.search(&mk("how a heat pump works", false), &who)
+            .await
+            .unwrap()
+            .cached
+    );
+    // a time-sensitive question lives at most volatile_ttl_secs (30 minutes)
+    now.store(T0, Ordering::SeqCst);
+    let before = r.brave.count();
+    e.search(&mk("bitcoin price today", false), &who)
+        .await
+        .unwrap();
+    assert!(
+        e.search(&mk("bitcoin price today", false), &who)
+            .await
+            .unwrap()
+            .cached
+    );
+    now.store(T0 + 1801, Ordering::SeqCst);
+    assert!(
+        !e.search(&mk("bitcoin price today", false), &who)
+            .await
+            .unwrap()
+            .cached
+    );
+    assert_eq!(r.brave.count(), before + 2);
 }
 
 #[tokio::test]

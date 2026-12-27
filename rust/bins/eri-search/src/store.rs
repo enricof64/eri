@@ -207,6 +207,14 @@ impl Store {
         );
     }
 
+    /// Keep at most `max` rows, the ones that expire last; the file cannot grow without bound.
+    pub fn cache_trim(&self, max: usize) {
+        let _ = self.conn().execute(
+            "DELETE FROM cache WHERE key NOT IN (SELECT key FROM cache ORDER BY expires DESC LIMIT ?1)",
+            params![max as i64],
+        );
+    }
+
     pub fn cache_load(&self, now: i64, limit: usize) -> Vec<(String, i64, String)> {
         let db = self.conn();
         let Ok(mut st) = db.prepare("SELECT key, expires, body FROM cache WHERE expires > ?1 ORDER BY expires DESC LIMIT ?2") else {

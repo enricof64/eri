@@ -14,6 +14,9 @@ use tokio::sync::oneshot;
 pub struct Cached {
     pub provider: String,
     pub out: ProviderOut,
+    /// when the provider answered (unix seconds); 0 for an entry stored before this field existed
+    #[serde(default)]
+    pub at: i64,
 }
 
 /// The normalised query plus every parameter that changes the answer, hashed.
@@ -35,39 +38,183 @@ pub fn key(
     h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Near-identical variants share a key: lowercase, single spaces, no punctuation around the words, and no tracking parameters
-/// (`utm_*`, `fbclid`, `gclid`, `ref`) in the URLs a query may contain.
-pub fn normalise(text: &str) -> String {
-    let words: Vec<String> = text
-        .split_whitespace()
-        .map(|w| {
-            let w = w.trim_matches(|c: char| {
-                matches!(
-                    c,
-                    '?' | '!' | '.' | ',' | ';' | ':' | '"' | '\'' | '(' | ')'
-                )
-            });
-            match w.split_once('?') {
-                Some((base, qs)) if base.contains("://") => {
-                    let keep: Vec<&str> = qs
-                        .split('&')
-                        .filter(|p| {
-                            let k = p.split('=').next().unwrap_or("");
-                            !(k.starts_with("utm_") || matches!(k, "fbclid" | "gclid" | "ref"))
-                        })
-                        .collect();
-                    if keep.is_empty() {
-                        base.to_string()
-                    } else {
-                        format!("{base}?{}", keep.join("&"))
-                    }
-                }
-                _ => w.to_string(),
+/// Words that carry no search intent, dropped from the cache key only (never from the query that is sent). English and Italian,
+/// accent-folded. Words that change the meaning (`not`, `no`, `non`, `senza`, `without`) and the order words below stay.
+const STOPWORDS: &[&str] = &[
+    "a", "an", "the", "of", "in", "on", "at", "for", "and", "or", "is", "are", "was", "were", "be",
+    "what", "whats", "how", "do", "does", "did", "can", "i", "me", "my", "with", "by", "about",
+    "il", "lo", "la", "le", "gli", "i", "un", "uno", "una", "l", "d", "dell", "dello", "della",
+    "dei", "degli", "delle", "di", "del", "e", "o", "per", "che", "come", "cosa", "con", "su",
+    "sul", "sulla", "nel", "nella", "nei", "sono",
+];
+
+/// A query with one of these words keeps its word order in the key: "from A to B" is not "from B to A".
+const ORDER_WORDS: &[&str] = &[
+    "from", "to", "vs", "versus", "da", "verso", "contro", "before", "after", "prima", "dopo",
+    "tra", "fra", "between",
+];
+
+fn fold(c: char) -> char {
+    match c {
+        '\u{e0}'..='\u{e5}' | '\u{c0}'..='\u{c5}' => 'a',
+        '\u{e7}' | '\u{c7}' => 'c',
+        '\u{e8}'..='\u{eb}' | '\u{c8}'..='\u{cb}' => 'e',
+        '\u{ec}'..='\u{ef}' | '\u{cc}'..='\u{cf}' => 'i',
+        '\u{f1}' | '\u{d1}' => 'n',
+        '\u{f2}'..='\u{f6}' | '\u{d2}'..='\u{d6}' => 'o',
+        '\u{f9}'..='\u{fc}' | '\u{d9}'..='\u{dc}' => 'u',
+        '\u{fd}' | '\u{ff}' | '\u{dd}' => 'y',
+        c => c,
+    }
+}
+
+/// A URL token without its tracking parameters (`utm_*`, `fbclid`, `gclid`, `ref`), lowercase, no edge punctuation.
+fn url_token(w: &str) -> String {
+    let w = w.trim_matches(|c: char| {
+        matches!(
+            c,
+            '?' | '!' | '.' | ',' | ';' | ':' | '"' | '\'' | '(' | ')'
+        )
+    });
+    let w = w.to_lowercase();
+    match w.split_once('?') {
+        Some((base, qs)) => {
+            let keep: Vec<&str> = qs
+                .split('&')
+                .filter(|p| {
+                    let k = p.split('=').next().unwrap_or("");
+                    !(k.starts_with("utm_") || matches!(k, "fbclid" | "gclid" | "ref"))
+                })
+                .collect();
+            if keep.is_empty() {
+                base.to_string()
+            } else {
+                format!("{base}?{}", keep.join("&"))
             }
-        })
-        .filter(|w| !w.is_empty())
+        }
+        None => w,
+    }
+}
+
+/// The words of a query as the cache sees them: casefolded, accents folded, punctuation turned into spaces (`+ # @ $ % :` stay,
+/// so `c++`, `#tag` and `site:` survive), URLs kept whole minus their tracking parameters.
+pub fn tokens(text: &str) -> Vec<String> {
+    let mut out = vec![];
+    for w in text.split_whitespace() {
+        if w.contains("://") {
+            let u = url_token(w);
+            if !u.is_empty() {
+                out.push(u);
+            }
+            continue;
+        }
+        let s: String = w
+            .chars()
+            .flat_map(|c| c.to_lowercase())
+            .map(fold)
+            .map(|c| {
+                if c.is_alphanumeric() || matches!(c, '+' | '#' | '@' | '$' | '%' | ':') {
+                    c
+                } else {
+                    ' '
+                }
+            })
+            .collect();
+        out.extend(
+            s.split_whitespace()
+                .map(|x| x.trim_matches(':'))
+                .filter(|x| !x.is_empty())
+                .map(str::to_string),
+        );
+    }
+    out
+}
+
+/// The cache form of a query. Near-identical variants share it: case, accents, punctuation, spacing, common stopwords, word order
+/// (unless the query has an order word, see `ORDER_WORDS`) and tracking parameters do not matter. Used for the key only.
+pub fn normalise(text: &str) -> String {
+    let all = tokens(text);
+    let directional = text.contains("->")
+        || text.contains('\u{2192}')
+        || all.iter().any(|t| ORDER_WORDS.contains(&t.as_str()));
+    let mut words: Vec<String> = all
+        .iter()
+        .filter(|t| !STOPWORDS.contains(&t.as_str()))
+        .cloned()
         .collect();
-    words.join(" ").to_lowercase()
+    if words.is_empty() {
+        words = all;
+    }
+    if !directional {
+        words.sort();
+    }
+    words.join(" ")
+}
+
+const VOLATILE: &[&str] = &[
+    "weather",
+    "forecast",
+    "snow",
+    "snowfall",
+    "today",
+    "tomorrow",
+    "tonight",
+    "now",
+    "current",
+    "currently",
+    "live",
+    "score",
+    "scores",
+    "price",
+    "prices",
+    "stock",
+    "stocks",
+    "crypto",
+    "bitcoin",
+    "ethereum",
+    "quote",
+    "quotes",
+    "traffic",
+    "availability",
+    "available",
+    "latest",
+    "breaking",
+    "news",
+    "headlines",
+    "meteo",
+    "neve",
+    "piste",
+    "oggi",
+    "domani",
+    "stasera",
+    "adesso",
+    "ora",
+    "prezzo",
+    "prezzi",
+    "quotazione",
+    "quotazioni",
+    "borsa",
+    "traffico",
+    "disponibilita",
+    "disponibile",
+    "ultime",
+    "ultima",
+    "punteggio",
+    "diretta",
+    "demain",
+    "aujourd",
+    "actualites",
+    "prix",
+    "neige",
+];
+const VOLATILE_PREFIX: &[&str] = &["previsio", "notizi", "forecast"];
+
+/// True when the answer to this query goes stale within the hour or so (weather, prices, scores, news, traffic, "today"):
+/// such a query is cached for a short time only, whatever its profile says. Cheap word lists, no model.
+pub fn time_sensitive(text: &str) -> bool {
+    tokens(text)
+        .iter()
+        .any(|t| VOLATILE.contains(&t.as_str()) || VOLATILE_PREFIX.iter().any(|p| t.starts_with(p)))
 }
 
 struct Entry<T> {
@@ -237,10 +384,44 @@ mod tests {
             k("see https://example.org/a?utm_source=x&id=7"),
             k("see https://example.org/a?id=7&utm_medium=y")
         );
+        // accents, punctuation, stopwords and word order do not matter
+        assert_eq!(
+            k("Qual è il Caffè migliore, a Torino?"),
+            k("caffe torino migliore qual")
+        );
+        assert_eq!(k("what is the best laptop"), k("best laptop"));
+        assert_eq!(k("laptop best"), k("best laptop"));
+        // meaning does stay apart
+        assert_ne!(k("laptop with ssd"), k("laptop without ssd"));
+        assert_ne!(k("train from paris to lyon"), k("train from lyon to paris"));
+        assert_ne!(k("c++ vector"), k("c vector"));
+        assert_eq!(k("the"), k("The?"));
         assert_ne!(k("best laptops 2026"), k("best laptops 2027"));
         assert_ne!(
             key("a", &None, 10, 1, "", &None),
             key("a", &None, 5, 1, "", &None)
         );
+    }
+
+    #[test]
+    fn volatile_queries_are_recognised() {
+        for q in [
+            "weather in Nova today",
+            "previsioni meteo Luna domani",
+            "bitcoin price",
+            "ultime notizie sciopero",
+            "snow report piste",
+            "Luna FC live score",
+        ] {
+            assert!(time_sensitive(q), "{q}");
+        }
+        for q in [
+            "how does a heat pump work",
+            "storia della repubblica di Nova",
+            "rust borrow checker explained",
+            "ricetta torta di mele",
+        ] {
+            assert!(!time_sensitive(q), "{q}");
+        }
     }
 }

@@ -103,6 +103,8 @@ pub struct Query {
     pub categories: Option<String>,
     /// a caller profile (general, news, deep, academic, code, local, reference), or none: the classifier decides
     pub profile: Option<String>,
+    /// skip the cache read for this call (the answer is still stored): the caller wants fresh data
+    pub refresh: bool,
     pub now: i64,
 }
 
