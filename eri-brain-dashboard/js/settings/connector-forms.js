@@ -7,13 +7,15 @@ import { t } from '../i18n.js';
 import { adminMailboxRows } from '../tabs/mail-connect-model.js';
 import { integrationReason, integrationStateKey, integrationsById, sharedConfigured } from '../tabs/connectors-model.js';
 import { S, cField, cText, connectorsByScope, fmtDt, getIntegrations } from './core.js';
+import { CATEGORY_ORDER, groupByCategory, identityOf, statusOf, STATUS } from './conn-model.js';
+import { connCardHtml, groupHtml, stateHtml } from './conn-ui.js';
 
 // ── Connector forms, generated from the catalog ──────────────────────────────
 // No field is written here: label, type, required flag and help texts come from
 // packages/brain_core/connectors/. Adding a service to the project does not
 // require touching this file.
 
-function connectorCard(key, c, st, it) {
+function connectorCard(key, c, st, it, routingHtml = '') {
   const cfg = st?.config || {};
   const fromEnv = new Set(st?.from_env || []);
   const elsewhere = st?.elsewhere;
@@ -22,28 +24,12 @@ function connectorCard(key, c, st, it) {
   const serverProvided = !!(it && it.state === 'provided_by_server');
   const missing = serverProvided ? [] : (st?.missing || []);
   const ok = st?.configured && !missing.length;
-  let badgeHtml = '';
-  if (it) {
-    const badgeCls = it.state === 'needs_action' ? 'settings-warn' : (it.state === 'off' || it.state === 'unavailable') ? 'svc-unset' : 'svc-set';
-    badgeHtml = `<span class="${escHtml(badgeCls)}">● ${escHtml(t(integrationStateKey(it.state)))}</span>`;
-  } else {
-    badgeHtml = elsewhere ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_env'))}</span>`
-      : ok ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_linked'))}</span>`
-      : st?.configured ? `<span class="settings-warn">● ${escHtml(t('tab.sistema.svc.badge_incomplete'))}</span>`
-      : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`;
-  }
-
   const integrationNoteHtml = it && (it.state === 'provided_by_server' || it.reason === 'reuses') ? `<div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>` : '';
   const unlocksHtml = !it && !st?.configured && !elsewhere && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
   const envWarningHtml = !it && elsewhere ? `<div class="settings-note settings-warn settings-tight">${escHtml(t('tab.sistema.svc.env_warning'))}</div>` : '';
   const docsHtml = c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
 
-  return `
-    <div class="svc" data-svc="${escHtml(key)}">
-      <div class="svc-head">
-        <span>${escHtml(c.icon)}</span><span>${escHtml(cText(key, 'label', c.label))}</span>
-        <span style="margin-left:auto;font-size:var(--f-xs)">${badgeHtml}</span>
-      </div>
+  const inner = `
       <div class="settings-note settings-tight">
         ${escHtml(cText(key, 'summary', c.summary))}${docsHtml}
       </div>
@@ -81,10 +67,14 @@ function connectorCard(key, c, st, it) {
         ${Object.keys(cfg).length ? `<button class="btn btn-danger btn-sm" data-action="clear-service"
            data-svc="${escHtml(key)}" data-label="${escHtml(cText(key, 'label', c.label))}">${escHtml(t('tab.sistema.svc.unlink'))}</button>` : ''}
       </div>
-    </div>`;
-}
-
-// ── Multi-account connectors (e.g. Email: N mailboxes per person) ───────────
+    `;
+  const label = cText(key, 'label', c.label);
+  const status = statusOf({ it, configured: !!(st?.configured || elsewhere), missing });
+  return connCardHtml({ key, label, summary: cText(key, 'summary', c.summary), status,
+    identity: identityOf(c, cfg), inner: inner + routingHtml, category: c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '',
+    testable: !!(c.testable && c.scope === 'per_user' && Object.keys(cfg).length),
+    canDisconnect: Object.keys(cfg).length > 0 });
+}// ── Multi-account connectors (e.g. Email: N mailboxes per person) ───────────
 // Each instance has an id chosen by the person (`personale`, `lavoro`) and lives
 // in /v1/users/<u>/services/<key>/instances/<id>. Same fields as the catalog,
 // same rule for secrets: the GET masks them, the PATCH writes only what is filled.
@@ -117,25 +107,17 @@ function multiConnectorCard(key, c, st, it) {
   const inst = st?.instances || {};
   const ids = Object.keys(inst);
   const label = cText(key, 'label', c.label);
-  let badgeHtml = '';
-  if (it) {
-    const badgeCls = it.state === 'needs_action' ? 'settings-warn' : (it.state === 'off' || it.state === 'unavailable') ? 'svc-unset' : 'svc-set';
-    badgeHtml = `<span class="${escHtml(badgeCls)}">● ${escHtml(t(integrationStateKey(it.state)))}</span>`;
-  } else {
-    badgeHtml = ids.length
-      ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.multi_count', { count: ids.length }))}</span>`
-      : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`;
-  }
-  const rows = ids.map(iid => {
+  const rowsHtml = ids.map(iid => {
     const cfg = inst[iid].config || {};
     const missing = inst[iid].missing || [];
+    const fieldsHtml = (c.fields || []).map(f => instanceField(key, iid, cfg, f)).join('');
     const isDefault = ['1', 'true'].includes(String(cfg.default || '').toLowerCase());
     return `<details class="svc-inst" data-svc="${escHtml(key)}" data-inst="${escHtml(iid)}">
       <summary><b>${escHtml(iid)}</b> · ${escHtml(String(cfg.address || ''))}
         ${isDefault ? ` · ${escHtml(t('tab.sistema.svc.multi_default'))}` : ''}
         ${missing.length ? ` · <span class="settings-warn">${escHtml(t('tab.sistema.svc.missing', { fields: missing.join(', ') }))}</span>` : ''}
       </summary>
-      <div class="svc-fields">${(c.fields || []).map(f => instanceField(key, iid, cfg, f)).join('')}</div>
+      <div class="svc-fields">${fieldsHtml}</div>
       <div style="display:flex;gap:var(--s-2);margin-top:var(--s-3)">
         <button class="btn btn-primary btn-sm" data-action="save-instance" data-svc="${escHtml(key)}" data-inst="${escHtml(iid)}">${escHtml(t('common.save'))}</button>
         <button class="btn btn-sm" data-action="test-instance" data-svc="${escHtml(key)}" data-inst="${escHtml(iid)}">${escHtml(t('tab.sistema.svc.multi_test'))}</button>
@@ -148,17 +130,12 @@ function multiConnectorCard(key, c, st, it) {
   const unlocksHtml = !it && !ids.length && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
   const docsHtml = c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
 
-  return `
-    <div class="svc" data-svc="${escHtml(key)}" data-multi="1">
-      <div class="svc-head">
-        <span>${escHtml(c.icon)}</span><span>${escHtml(label)}</span>
-        <span style="margin-left:auto;font-size:var(--f-xs)">${badgeHtml}</span>
-      </div>
+  const inner = `
       <div class="settings-note settings-tight">
         ${escHtml(cText(key, 'summary', c.summary))}${docsHtml}
       </div>
       ${integrationNoteHtml}${unlocksHtml}
-      ${rows}
+      ${rowsHtml}
       ${room ? `<details class="svc-inst" data-svc="${escHtml(key)}" data-inst="">
         <summary>＋ ${escHtml(t('tab.sistema.svc.multi_add', { service: label }))}</summary>
         <div class="svc-field">
@@ -170,7 +147,13 @@ function multiConnectorCard(key, c, st, it) {
         <div class="svc-fields">${(c.fields || []).map(f => instanceField(key, '_new', {}, f)).join('')}</div>
         <button class="btn btn-primary btn-sm" data-action="save-instance" data-svc="${escHtml(key)}" data-inst="">${escHtml(t('common.save'))}</button>
       </details>` : ''}
-    </div>`;
+    `;
+  const anyMissing = ids.some(iid => (inst[iid].missing || []).length);
+  const first = ids.length ? (inst[ids[0]].config || {}) : {};
+  return connCardHtml({ key, label, summary: cText(key, 'summary', c.summary),
+    status: statusOf({ it, instances: ids.length, missing: anyMissing ? ['x'] : [] }),
+    identity: ids.length > 1 ? t('tab.sistema.svc.multi_count', { count: ids.length }) : identityOf(c, first),
+    inner, multi: true, category: c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '' });
 }
 
 // An administrator looking at somebody ELSE's mailboxes (SPEC §311.1): read-only rows and «Remove» only.
@@ -181,10 +164,10 @@ function mailAdminCard(key, c, st) {
       <div class="settings-note" role="status">${escHtml(t(r.status.key))}</div>
       <div class="set-form-row"><button class="btn btn-sm btn-danger" data-action="admin-remove-mailbox"
         data-svc="${escHtml(key)}" data-inst="${escHtml(r.id)}" data-name="${escHtml(r.name)}">${escHtml(t('tab.sistema.mail.admin_remove'))}</button></div></div>`).join('');
-  return `<div class="svc" data-svc="${escHtml(key)}" data-multi="1" data-admin-readonly="1">
-      <div class="svc-head"><span>${escHtml(c.icon)}</span><span>${escHtml(t('tab.sistema.mail.title'))}</span></div>
-      <div class="settings-note settings-tight">${escHtml(t('tab.sistema.mail.admin_note'))}</div>
-      ${rows || `<p class="settings-note">${escHtml(t('tab.sistema.mail.empty'))}</p>`}</div>`;
+  const inner = `<div class="settings-note settings-tight">${escHtml(t('tab.sistema.mail.admin_note'))}</div>
+      ${rows || `<p class="settings-note">${escHtml(t('tab.sistema.mail.empty'))}</p>`}`;
+  return connCardHtml({ key, label: t('tab.sistema.mail.title'), summary: t('tab.sistema.mail.admin_note'),
+    status: rows ? STATUS.CONNECTED : STATUS.OFF, identity: '', inner, multi: true, category: '' });
 }
 
 export async function adminRemoveMailbox(key, iid, name) {
@@ -267,20 +250,43 @@ export async function renderConnectorForms(uid, container) {
     services = svcs.services || {};
     intData = ints;
   } catch (e) {
-    container.innerHTML = `<div class="settings-err">${escHtml(t('tab.sistema.svc.unavailable', { message: e.message }))}</div>`;
+    container.innerHTML = stateHtml('error', t('tab.sistema.svc.unavailable', { message: e.message }), true);
     return;
   }
   const ints = integrationsById(intData);
   // her own page: the guided «Mail» card replaces the raw multi-account form (an administrator
   // looking at somebody else's modules keeps the generic one, with redacted addresses)
   const ownPage = container.id === 'my-connectors';
-  const cards = connectorsByScope('per_user').filter(([key]) => !(ownPage && key === 'email')).map(([key, c]) =>
+  const entries = connectorsByScope('per_user').filter(([key]) => !(ownPage && key === 'email'));
+  const cards = entries.map(([key, c]) =>
     key === 'email' && !ownPage && uid !== S.me?.user_id ? mailAdminCard(key, c, services[key])
       : (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key], ints[key]));
   const orphans = Object.entries(services).filter(([k, v]) => v.unknown)
     .map(([k, v]) => `<div class="settings-note settings-warn">
       ${escHtml(t('tab.sistema.svc.orphan', { key: k, config: JSON.stringify(v.config) }))}</div>`);
-  container.innerHTML = actingAsBanner(uid) + cards.join('') + orphans.join('');
+  container.innerHTML = actingAsBanner(uid) + groupedCards(entries, cards)
+    + orphans.join('');
+  restoreOpen(container);
+}
+
+/** Cards grouped by category, in the category order of the page. `cards[i]` belongs to `entries[i]`. */
+function groupedCards(entries, cards) {
+  const byKey = new Map(entries.map(([k], i) => [k, cards[i]]));
+  if (!entries.length) return stateHtml('empty', t('tab.sistema.hub.empty'));
+  return groupByCategory(entries, CATEGORY_ORDER).map(g =>
+    groupHtml(g.category === 'other' ? t('tab.sistema.hub.group_rest') : t(`tab.sistema.cat.kind.${g.category}`, null, g.category),
+      g.items.map(([k]) => byKey.get(k)))).join('');
+}
+
+// A save redraws the cards: the dialog the person was in is opened again, so the
+// confirmation toast and the new status are seen where the work was done.
+let openKey = '';
+export function rememberOpen(key) { openKey = key || ''; }
+function restoreOpen(container) {
+  if (!openKey) return;
+  const dlg = container.querySelector(`.conn-card[data-svc="${CSS.escape(openKey)}"] dialog.conn-dialog`);
+  openKey = '';
+  if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
 }
 
 // ── «On behalf of» log ───────────────────────────────────────────────────────
@@ -379,7 +385,8 @@ export async function clearService(key, label) {
   } catch (e) { toast(t('tab.sistema.error', { message: e.message })); }
 }
 
-async function reloadCurrentForms() {
+export async function reloadCurrentForms() {
+  rememberOpen(S.root?.querySelector('dialog.conn-dialog[open]')?.closest('.conn-card')?.dataset.svc);
   const mg = S.root?.querySelector('#mg-connectors');
   if (mg) {
     await renderConnectorForms(svcTargetUser, mg);
@@ -411,13 +418,14 @@ export async function renderSharedConnectors(container, filter = () => true) {
     let st = { config: {}, missing: [] };
     try { st = await api(`/v1/services/${encodeURIComponent(key)}`); } catch {}
     const routing = c.routing || {};
-    out.push(connectorCard(key, c, { ...st,
-        configured: sharedConfigured(st.config) }) +
-      (routing.label ? `<div class="settings-note" style="margin:-6px 0 var(--s-3) var(--s-3)">
+    const routingHtml = (routing.label ? `<div class="settings-note">
          <b>${escHtml(t('tab.sistema.conn.routing'))}</b> ${escHtml(t(`connector.${key}.routing.label`, null, routing.label))}${
            routing.help ? ' — ' + escHtml(t(`connector.${key}.routing.help`, null, routing.help)) : ''}
          ${routing.env ? `<br>${escHtml(t('tab.sistema.conn.routing_env', { env: routing.env }))}` : ''}
-       </div>` : ''));
+       </div>` : '');
+    out.push(connectorCard(key, c, { ...st, configured: sharedConfigured(st.config) }, undefined, routingHtml));
   }
-  container.innerHTML = out.join('');
+  const gridHtml = out.join('');
+  container.innerHTML = out.length ? `<div class="conn-grid">${gridHtml}</div>` : '';
+  restoreOpen(container);
 }

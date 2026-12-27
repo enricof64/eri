@@ -300,7 +300,12 @@ function focusService(key) {
   const el = S.root?.querySelector(`.svc[data-svc="${CSS.escape(key)}"], [data-int="${CSS.escape(key)}"]`);
   // `block: 'center'` and not 'start': at the top of the column the box would end
   // up under the topbar, which is overlaid and does not scroll.
-  if (el) el.scrollIntoView({ block: 'center' });
+  if (el) {
+    el.scrollIntoView({ block: 'center' });
+    // a connection card keeps its form in a dialog: a jump from the catalog opens it
+    const dlg = el.matches('.conn-card') ? el.querySelector('dialog.conn-dialog') : null;
+    if (dlg && !dlg.open && typeof dlg.showModal === 'function') dlg.showModal();
+  }
 }
 
 // ── Event delegation ─────────────────────────────────────────────────────────

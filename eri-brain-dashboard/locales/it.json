@@ -2916,6 +2916,38 @@
         "token_revoked": "revocato",
         "token_calls": "{n} chiamate a pagamento questo mese",
         "revoke": "Revoca"
+      },
+      "hub": {
+        "title": "Collegamenti",
+        "intro": "I servizi da cui l’assistente può leggere e su cui può agire, con i tuoi account. Collegane uno per sbloccare ciò che porta.",
+        "search": "Cerca collegamenti",
+        "search_ph": "Cerca per nome o categoria",
+        "add": "Aggiungi collegamento",
+        "add_title": "Aggiungi un collegamento",
+        "add_intro": "Scegli il servizio che vuoi collegare.",
+        "add_none": "Non c'è altro da aggiungere: tutti i servizi disponibili sono già collegati.",
+        "status": {
+          "connected": "Collegato",
+          "attention": "Richiede attenzione",
+          "off": "Non collegato"
+        },
+        "manage": "Gestisci",
+        "connect": "Collega",
+        "more": "Altre azioni per {name}",
+        "test": "Prova il collegamento",
+        "disconnect": "Scollega",
+        "close": "Chiudi",
+        "settings_of": "Impostazioni di {name}",
+        "account": "Account",
+        "no_account": "Nessun account collegato",
+        "empty": "Nessun collegamento da mostrare.",
+        "no_match": "Nessun risultato per “{query}”.",
+        "clear_search": "Cancella la ricerca",
+        "error": "Non sono riuscito a caricare i collegamenti: {message}",
+        "retry": "Riprova",
+        "group_rest": "Altro",
+        "special": "Account e accessi",
+        "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
       }
     },
     "journal": {
