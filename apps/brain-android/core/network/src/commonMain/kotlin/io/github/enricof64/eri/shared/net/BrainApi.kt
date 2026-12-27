@@ -275,6 +275,18 @@ class BrainApi(
     suspend fun ackNotifications(ids: List<String>, platform: String? = null, shownAt: Double? = null): JsonObject =
         postJson("/v1/app/notifications/ack", NotificationAck(ids, platform, shownAt), NotificationAck.serializer(), JsonObject.serializer())
 
+    /**
+     * The assistant rings the person (brain-assist docs/operate/urgent-call.md): what this phone tells the server about a call it was
+     * rung for, `answered`, `declined` or `missed`. 404 `urgent_call.not_found` = not this person's or not a call; 409 = it had expired.
+     */
+    suspend fun urgentCallResult(callId: String, outcome: String): JsonObject {
+        require(io.github.enricof64.eri.shared.push.UrgentCall.validId(callId)) { "bad call id" }
+        return postJson("/v1/app/urgent-call/$callId/result", UrgentCallResultBody(outcome), UrgentCallResultBody.serializer(), JsonObject.serializer())
+    }
+
+    /** The person's urgent-call policy as the server applies it (quiet hours, daily limit, cooldown). 404 `urgent_call.off` = the server has the feature off. */
+    suspend fun urgentCallSettings(): JsonObject = getJson("/v1/app/urgent-call/settings", JsonObject.serializer())
+
     /** SPEC §775: the answer of a check-in notification button (`yes`, `no`, `snooze`), without opening the app. [id] is a checked `[A-Za-z0-9_-]` id. */
     suspend fun answerCheckin(id: String, answer: String): JsonObject =
         postJson("/v1/checkins/$id/answer", CheckinAnswer(answer), CheckinAnswer.serializer(), JsonObject.serializer())
@@ -623,6 +635,9 @@ class BrainApi(
 /** Nome del file dentro `Content-Disposition`: niente virgolette né a capo (il resto passa in UTF-8). */
 internal fun multipartName(name: String): String =
     name.replace(Regex("[\"\\\\\r\n]"), "_").ifBlank { "file" }
+
+@kotlinx.serialization.Serializable
+data class UrgentCallResultBody(val outcome: String)
 
 @kotlinx.serialization.Serializable
 data class PairingRedeemIn(val code: String)

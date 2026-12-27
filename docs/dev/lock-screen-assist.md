@@ -48,3 +48,10 @@ holds for any assistant name (see `i18n-assistant-name.md`).
 
 The spoken reply uses the same voice chain as the rest of the app (`OfflineVoice.ttsChain`:
 the downloaded on-device voice first, the system voice last) through `LocalSpeaker`.
+
+## The assistant's urgent call on a locked phone
+
+An urgent call the assistant starts (`docs/dev/assistant-initiated-call.md`, `docs/operate/urgent-call.md`) rings over the lock
+screen and shows only the assistant's name and the short reason the server sent (a closed, private-detail-free line, at most 80
+characters). Answering opens the voice chat, which asks for the unlock first: nothing private is spoken while the phone is
+locked, and nothing that acts or sends is allowed from the lock screen (the rules above are unchanged).

@@ -248,6 +248,7 @@ class ChatApplication : Application() {
         io.github.enricof64.eri.chat.settings.ChatUiPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         // channels exist before the first notification (visible in Android settings)
         io.github.enricof64.eri.chat.push.ChatNotifier.createChannels(this)
+        io.github.enricof64.eri.chat.urgentcall.UrgentCallNotifier.createChannel(this)
         // a conversation back on screen: its notification goes
         io.github.enricof64.eri.chat.push.ChatFocus.focus.onOpened = { id -> io.github.enricof64.eri.chat.push.ChatNotifier.clearConversation(this, id) }
         // the connector recommends re-registering at every start (same endpoint, server upsert)
