@@ -98,7 +98,8 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_IDENTITY_HEADER`, `ERI_FILES_IDENTITY_MAP_FILE`, `ERI_FILES_IDENTITY_SHARED_SCOPES` | the header (default `X-Eri-User`), the JSON map `{"person@example.org":"alice"}` from e-mail to scope, scopes every identity also reads and writes (`family`) |
 | `ERI_FILES_BRAIN_API` | eri-brain-api base URL: Second Brain tokens (`sbmcp_...`) are verified there |
 | `ERI_FILES_COMPAT_FILE` | JSON of aliases and mounts for the compat root (private: names of people) |
-| `ERI_FILES_PIPELINE` | `on` runs the document pipeline on every new content (default off) |
+| `ERI_FILES_PIPELINE` | `1` (or `true`/`yes`: the switch reads nothing else, `on` does NOT turn it on) runs the document pipeline on every new content (default off). What the Info sheet of a file shows depends on it, see [eri-files-sort.md](eri-files-sort.md#what-the-info-sheet-needs) |
+| `ERI_FILES_SORT` | `0`/`false`/`no`/`off` turns off the "To sort" inbox and its suggestions (`/v1/files/sort`, [eri-files-sort.md](eri-files-sort.md)); default on. Suggestions that use a model need `ERI_FILES_LLM_URL` and a `local-*` `ERI_FILES_LLM_MODEL` |
 | `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
 | `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
 | `ERI_FILES_ASK` | `1` turns on `POST /v1/files/ask` (questions answered from file contents, docs/dev/eri-files-ask.md). Off by default (404); needs `ERI_FILES_RAG_URL` and an index written by stage 6 |

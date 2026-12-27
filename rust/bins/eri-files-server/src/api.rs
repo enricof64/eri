@@ -1242,6 +1242,16 @@ async fn ops(
                     continue;
                 }
             };
+            // the To sort folder is a system folder (docs/dev/eri-files-sort.md): it can be renamed or moved, never deleted
+            if op == "delete"
+                && s.lookup(sp.id, &p1)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| crate::sort::is_bound_inbox(&s, &m))
+            {
+                results.push(json!({"ok": false, "status": 409, "error": {"code": "system_folder", "message": "the To sort folder cannot be deleted"}}));
+                continue;
+            }
             // a delegated session never moves a file across a `.nobrain` boundary or into a place with another audience: that decision is
             // the person's, never the filer's
             if op == "move"

@@ -322,7 +322,7 @@ impl Store {
         // names the API uses as a first path segment: a space called so would be unreachable
         if matches!(
             name,
-            "devices" | "invites" | "shared" | "spaces" | "stats" | "search"
+            "devices" | "invites" | "shared" | "spaces" | "stats" | "search" | "sort"
         ) {
             return Err(Error::InvalidName);
         }

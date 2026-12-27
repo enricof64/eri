@@ -25,6 +25,7 @@ pub mod session;
 pub mod share;
 pub mod sharelinks;
 pub mod sharesettings;
+pub mod sort;
 pub mod uploads;
 
 use auth::{Auth, Cred, Principal};
@@ -135,6 +136,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .merge(api::routes())
         .merge(browse::routes())
         .merge(ask::routes())
+        .merge(sort::routes())
         .merge(share::routes())
         .merge(sharelinks::routes())
         .fallback(dav_entry)
