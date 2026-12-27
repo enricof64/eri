@@ -180,7 +180,7 @@ export function toConfirmHtml(h, v) {
   const li = v.items.map((c) => `<li class="cr-cand">
     <div><strong>${escHtml(c.label)}</strong> <span class="cr-chip">${escHtml(h.t(`tab.crm.pim_src_${c.source}`, null, c.source))}</span>
       <span class="cr-hint">${escHtml(h.t('tab.crm.pim_cand_count', { count: c.n }))} · ${escHtml(day(h, c.last_day))}</span></div>
-    <p class="cr-hint">${escHtml(h.t(c.why === 'near' ? 'tab.crm.pim_cand_why_near' : 'tab.crm.pim_cand_why_many'))}</p>
+    <p class="cr-hint">${escHtml(h.t(c.why === 'near' ? 'tab.crm.pim_cand_no_prefix' : 'tab.crm.pim_cand_ambiguous'))}</p>
     <div class="cr-cand-acts">${(c.suggested || []).map((s) => btnHtml('cr-btn cr-btn--sm', 'cand-confirm', h.t('tab.crm.pim_cand_is', { name: s.name || String(s.person_id) }), `data-id="${escHtml(c.id)}" data-person="${escHtml(s.person_id)}"`)).join('')}
       ${btnHtml('cr-btn cr-btn--sm', 'cand-dismiss', h.t('tab.crm.pim_cand_nobody'), `data-id="${escHtml(c.id)}"`)}</div></li>`).join('');
   return `<section class="cr-block cr-pim" id="cr-cand" aria-labelledby="cr-cand-h"><h3 class="cr-label" id="cr-cand-h">${escHtml(h.t('tab.crm.pim_cand_title', { count: v.items.length }))}</h3>
