@@ -18,7 +18,8 @@
         "dockerfile",
         "docker-compose"
       ],
-      "groupName": "base images"
+      "groupName": "base images",
+      "dependencyDashboardApproval": true
     },
     {
       "matchManagers": [
@@ -68,7 +69,8 @@
       "matchDatasources": [
         "docker"
       ],
-      "groupName": "base images"
+      "groupName": "base images",
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Pi: one pin for the code-sandbox image and the eri CLI (ADR 0006, pin-check `pi-pin-diverged`), one PR for both locks, not every release",
@@ -76,6 +78,7 @@
         "@earendil-works/**"
       ],
       "groupName": "Pi",
+      "dependencyDashboardApproval": true,
       "minimumReleaseAge": "3 days",
       "schedule": [
         "before 6am on monday"
@@ -85,7 +88,16 @@
       "matchManagers": [
         "gomod"
       ],
-      "groupName": "wa-bridge (Go)"
+      "groupName": "wa-bridge (Go)",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Vendored or pinned third-party components (docs/dev/third-party.md): no PR until someone ticks the update on the Dependency Dashboard.",
+      "matchPackageNames": [
+        "@fission-ai/openspec",
+        "@colbymchenry/codegraph"
+      ],
+      "dependencyDashboardApproval": true
     },
     {
       "matchPackageNames": [

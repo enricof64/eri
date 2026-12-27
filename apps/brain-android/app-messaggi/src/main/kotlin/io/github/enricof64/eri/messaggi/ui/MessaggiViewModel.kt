@@ -351,7 +351,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         _bridgeStatus.value = null
         _bridges.value = emptyList()
         resetInboxAsk()
-        viewModelScope.launch { app.profiles.remove(id) }
+        viewModelScope.launch { app.accounts.logout(id) }
     }
 
     /** Clears the one-shot router target once `MessaggiApp`'s routing effect has acted on it

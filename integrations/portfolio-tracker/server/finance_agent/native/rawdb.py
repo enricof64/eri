@@ -14,6 +14,8 @@ message that names the missing ones. Rows are read in short date windows, so no 
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import os
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -172,7 +174,7 @@ class PgLegacySource:
         except ImportError as e:  # pragma: no cover - in requirements.txt
             raise SourceError("psycopg is missing") from e
         try:
-            conn = await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
+            conn = await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
                                                          row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise SourceError(f"the legacy database is not reachable ({type(e).__name__})") from None
