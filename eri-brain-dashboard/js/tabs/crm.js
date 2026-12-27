@@ -161,7 +161,8 @@ export async function init(el) {
   });
 
   await startPim();
-  mountTools(root.querySelector('#crm-tools'), { t, user: () => state.user, call: (path, o) => api(path, { space: false, ...o }), toast, err: errMessage });
+  mountTools(root.querySelector('#crm-tools'), { t, user: () => state.user, call: (path, o) => api(path, { space: false, ...o }), toast, err: errMessage, modal,
+    onImported: async () => { crmAll = null; await loadContacts(); } });
   await loadContacts();
 }
 

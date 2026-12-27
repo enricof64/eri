@@ -51,7 +51,7 @@ export function previewHtml(t, p) {
     .map(([k, n]) => `<li><strong>${escHtml(n || 0)}</strong> ${escHtml(t(`tab.crm.imp_count_${k}`))}</li>`).join('');
   const rows = (p.preview || []).filter((r) => r.status !== 'new').map((r) => `<li>${escHtml(rowText(t, r))}</li>`).join('');
   const more = p.preview_truncated ? `<p class="cr-hint">${escHtml(t('tab.crm.imp_truncated'))}</p>` : '';
-  return `<ul class="cr-imp-counts">${counts}</ul>${rows ? `<ul class="cr-imp-rows">${rows}</ul>` : ''}${more}`;
+  return '<ul class="cr-imp-counts">' + counts + '</ul>' + (rows ? '<ul class="cr-imp-rows">' + rows + '</ul>' : '') + more;
 }
 
 /** The body of the two calls (preview and apply): the same text, the person, and whether to write. */

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * The tools of the contacts page that work on the WHOLE address book (not on one person): today "Export all contacts", which
- * saves every contact of the person as a vCard 4.0 file or a CSV file that any contacts app can import. A controller around
- * the route `GET /v1/crm/export`; nothing is stored in the browser, the file is built from the answer and offered as a download.
+ * The tools of the contacts page that work on the WHOLE address book (not on one person): "Export all contacts", which
+ * saves every contact of the person as a vCard 4.0 file or a CSV file that any contacts app can import (the route
+ * `GET /v1/crm/export`; nothing is stored in the browser, the file is built from the answer and offered as a download), and
+ * "Import vCard" (`import.js`: preview first, nothing written until the person confirms).
  *
  * `call(path, opts)` and `save(name, mime, text)` are injected so a test needs neither network nor a document.
  */
+import { openImport } from './import.js';
+
 /** The text of a label, safe inside HTML (this module must load without a document). */
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -27,6 +30,7 @@ export function exportHtml(t) {
   return `<div class="cr-tools-row" role="group" aria-label="${escHtml(t('tab.crm.export_group'))}">`
     + `<span class="cr-tools-label">${escHtml(t('tab.crm.export_all'))}</span>`
     + Object.entries(KINDS).map(([k, v]) => `<button type="button" class="cr-btn cr-btn--sm" data-tool-export="${escHtml(k)}">${escHtml(t(v.key))}</button>`).join('')
+    + `<button type="button" class="cr-btn cr-btn--sm" data-tool-import="1">${escHtml(t('tab.crm.import_vcard'))}</button>`
     + '</div>';
 }
 
@@ -50,6 +54,10 @@ export function mountTools(host, h) {
   host.hidden = false;
   let busy = false;
   const onClick = async (e) => {
+    if (e.target.closest('[data-tool-import]')) {
+      if (h.modal) openImport({ ...h, done: h.onImported });
+      return;
+    }
     const b = e.target.closest('[data-tool-export]');
     if (!b || busy) return;
     const kind = b.dataset.toolExport;

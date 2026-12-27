@@ -152,6 +152,7 @@ const INDIRECT = {
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
   'js/calendar/source.js': [['/v1/pim', 'mem0'], ['/v1/tasks/', 'mem0'], ['/v1/crm/', 'mem0']],   // the invitation inbox, the tasks pane, the people to link
+  'js/people/import.js': [['/v1/crm/', 'mem0']],   // the vCard import: a preview, then the confirmed write (the person's own address book)
   'js/people/tools.js': [['/v1/crm/', 'mem0']],   // the whole-address-book export (a download of the person's own contacts)
   'js/people/source.js': [['/v1/pim', 'mem0'], ['/v1/people/', 'mem0']],   // the PIM pass-through and the photo routes of eri-brain-api
   'js/second-factor.js': [['/v1/auth/2fa', 'mem0']],       // the ERI-held second factor, eri-brain-api
