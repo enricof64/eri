@@ -185,7 +185,8 @@ _DOMAIN = re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b")
 # Words an ordinary query starts with; capitalised only because it starts a sentence. Not names.
 _OPENERS = frozenset((
     "search find look show tell give get list latest recent current how what when where who which why is are can does do "
-    "will should explain compare define cerca trova mostra dimmi come cosa quando dove chi quale perche perché quanto "
+    "will should explain compare define "
+    "cerca trova mostra dimmi come cosa quando dove chi quale perche perché quanto "  # i18n:allow multilingual query openers
     "qual quali cherche trouve montre comment quoi quand ou où qui quel quelle pourquoi combien").split())
 # Domain labels that say nothing about the person.
 _GENERIC_LABELS = frozenset(("www", "com", "org", "net", "gov", "edu", "eu", "int", "info", "io", "co", "fr", "it",
