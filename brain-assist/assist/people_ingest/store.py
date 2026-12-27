@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS candidates (
     first_day TEXT NOT NULL, last_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL,
     UNIQUE (user_id, key_hash)
 );
+CREATE TABLE IF NOT EXISTS cursors (user_id TEXT NOT NULL, source TEXT NOT NULL, day TEXT NOT NULL, updated REAL NOT NULL,
+    PRIMARY KEY (user_id, source));
 CREATE TABLE IF NOT EXISTS links (user_id TEXT NOT NULL, key_hash TEXT NOT NULL, person_id INTEGER NOT NULL, created REAL NOT NULL,
     PRIMARY KEY (user_id, key_hash));
 """
@@ -108,3 +110,14 @@ def dismiss(user_id: str, cid: str) -> None:
 
 def prune(days: int = 400) -> None:
     _run("DELETE FROM candidates WHERE state='pending' AND updated < ?", (time.time() - days * 86400,))
+
+
+def cursor(user_id: str, source: str) -> Optional[str]:
+    """The last day (UTC, YYYY-MM-DD) a source was read to the end for this person, or None before the first run."""
+    r = _run("SELECT day FROM cursors WHERE user_id=? AND source=?", (user_id, source), many=True)
+    return r[0]["day"] if r else None
+
+
+def set_cursor(user_id: str, source: str, day: str) -> None:
+    _run("INSERT INTO cursors (user_id,source,day,updated) VALUES (?,?,?,?) ON CONFLICT(user_id,source) DO UPDATE SET day=excluded.day, updated=excluded.updated",
+         (user_id, source, day, time.time()))

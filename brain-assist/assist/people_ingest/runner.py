@@ -8,6 +8,7 @@ could not be matched as a candidate to confirm. **Nothing is ever sent, and noth
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Dict, List
 
 from .. import brain
@@ -67,8 +68,11 @@ async def run_user(uid: str, dry_run: bool = False) -> Dict[str, Any]:
         if not cfg["sources"].get(source):
             continue
         try:
-            raw = await fn(uid, cfg["window_days"])
+            today = rules.day_of_ts(time.time())
+            raw = await fn(uid, rules.window_for(store.cursor(uid, source), today, cfg["window_days"]))
             r = await run_source(uid, source, raw, dry_run)
+            if r["status"] == "ok" and not dry_run:
+                store.set_cursor(uid, source, today)         # only after the whole source went through
         except ApiError as e:
             code = getattr(e, "upstream_code", "") or e.code
             if code in ("people.ingest_off", "people.pim_required"):

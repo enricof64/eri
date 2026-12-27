@@ -25,6 +25,8 @@ async def mail_items(uid: str, window_days: int) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     own: List[str] = []
     for box in await service.boxes_of(uid):
+        if not rules.box_allowed(box):
+            continue                # a work or shared mailbox, the agent's own, an imported archive: never feeds the CRM
         try:
             st = service.store_for(box)
             ids = (await asyncio.to_thread(st.all_ids, since))[:MAX_MAIL]

@@ -145,9 +145,23 @@ the source). The collectors (messaging bridge, mail) and the list of candidates 
 idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ingest/prefs`; sources `messaging` and `mail`, a window of
 1-60 days, default 14):
 
-- **messaging:** the 1:1 rooms of the bridge that the Matrix sync already maps to a contact exactly; groups, newsletters, excluded contacts
-  and rooms without a match are skipped. Only the number of messages per day and direction is counted (at most 6 pages of 100 events per room).
-- **mail:** the stored mail items the triage labelled `people`; counterparty = the sender of a received mail, the recipients of a sent one
+- **Turning it on (each step is a separate opt-in, all off in code):** (1) brain-api: `PEOPLE_INGEST=on`, `CRM_BACKEND=pim` and the service's
+  `pim.interactions` switch; (2) the person: `PUT /v1/people-ingest/prefs` with `{"enabled": true, "sources": {"messaging": true, "mail": true}}`
+  (both sources default to `false`, so each channel is switched on by itself); (3) a cron line for the job. `{"dry_run": true}` runs the
+  whole job and returns counts only: nothing is written, no candidate is stored, the cursor stays where it is.
+- **Incremental.** A cursor per person and source (`PEOPLE_INGEST_STORE`, table `cursors`) moves only after a source was read to the end
+  and handed over; the next run reads back to the cursor plus 2 days of overlap (never more than `window_days`). The server writes one
+  interaction per contact, source and day with a hash key, so re-reading is harmless. No model is involved anywhere.
+- **Work mailboxes are never read.** Only a mailbox of kind `personal` feeds the CRM (the mailbox `kind` of spec 941 is the work flag:
+  `personal` by default, `work`, `shared`). A `work` or `shared` one, a row with `work: true`, the agent's own mailbox and an imported
+  file archive are skipped. A mailbox added later is `personal` unless it is flagged: give its mailbox row `kind: work` (see
+  `docs/operate/mail-client.md`: the row is where the kind is read from today) before, or right after, connecting a work address, and the
+  next run leaves it out.
+- **One row per person, channel and day** (not per message): date, channel (`message` or `mail`), a counts-only line `×N (↓in ↑out)` and a hash pointer.
+  A message from an unknown sender never creates a person: it is matched against existing contacts only (exact e-mail, full international phone).
+- **messaging (WhatsApp, through the bridge rooms):** the 1:1 rooms of the bridge that the Matrix sync already maps to a contact exactly; groups, newsletters, excluded contacts
+  and rooms without a match are skipped (groups are left out: no safe rule for who a group message is with). Only the number of messages per day and direction is counted (at most 6 pages of 100 events per room).
+- **mail (personal mailboxes only):** the stored mail items the triage labelled `people`; counterparty = the sender of a received mail, the recipients of a sent one
   (at most 3: more is a list, not a conversation). Headers only, at most 20000 messages per mailbox and run.
 - Items go to `POST /v1/people/ingest` in batches of 500. An address that comes back as `candidate` is kept in `PEOPLE_INGEST_STORE` as a
   masked label (`d***@example.org`), a hash, the contact ids it could be, and counts and days: **no address, name or text**.

@@ -9,7 +9,7 @@ from ..errors import ApiError
 from . import rules
 
 BLOCK = "people_ingest"
-DEFAULTS: Dict[str, Any] = {"enabled": False, "sources": {s: True for s in rules.SOURCES}, "window_days": 14}
+DEFAULTS: Dict[str, Any] = {"enabled": False, "sources": {s: False for s in rules.SOURCES}, "window_days": 14}   # each source is its own opt-in
 WINDOW = (1, 60)
 
 

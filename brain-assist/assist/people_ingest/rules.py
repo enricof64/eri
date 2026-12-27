@@ -36,6 +36,16 @@ def day_of_ts(ts: float, ms: bool = False) -> str:
     return datetime.fromtimestamp(ts / 1000 if ms else ts, tz=timezone.utc).strftime("%Y-%m-%d")
 
 
+def box_allowed(box: Any) -> bool:
+    """Only a PERSONAL mailbox feeds the CRM. The mailbox `kind` (`personal` by default, `work`, `shared`; spec 941) is the work flag: a
+    `work` or `shared` one is skipped, and so is a row that says `work: true`, the agent's own mailbox and an imported file archive.
+    A mailbox added later without a kind is personal; flag it `work` and the next run leaves it out."""
+    row = getattr(box, "row", None) or {}
+    if getattr(box, "kind", "personal") != "personal" or row.get("work") is True:
+        return False
+    return not (getattr(box, "is_agent", False) or getattr(box, "is_file", False))
+
+
 def mail_counts(rows: Iterable[Dict[str, Any]], own: Iterable[str]) -> List[Dict[str, Any]]:
     """`rows`: stored message items (`from`, `to`, `cc`, `date`, `triage`). Only messages the triage calls `people` count (no
     newsletters, no notifications). Counterparty = the sender of a received mail, the recipients of a sent one (at most
@@ -58,3 +68,18 @@ def mail_counts(rows: Iterable[Dict[str, Any]], own: Iterable[str]) -> List[Dict
         elif frm:
             acc.setdefault((frm, day), [0, 0])[0] += 1
     return [{"email": a, "day": d, "n_in": v[0], "n_out": v[1]} for (a, d), v in sorted(acc.items())]
+
+
+OVERLAP_DAYS = 2              # a run re-reads the last days before its cursor: late mail and late sync land, writes stay idempotent
+
+
+def window_for(cursor: Optional[str], today: str, max_days: int) -> int:
+    """Days to read back: all of `max_days` on the first run, else only what lies after the cursor plus a small overlap (never more
+    than `max_days`, never fewer than the overlap). Pure."""
+    if not cursor:
+        return max_days
+    try:
+        gap = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(cursor, "%Y-%m-%d")).days
+    except ValueError:
+        return max_days
+    return max(OVERLAP_DAYS, min(max_days, gap + OVERLAP_DAYS))

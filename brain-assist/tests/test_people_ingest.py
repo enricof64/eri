@@ -81,7 +81,7 @@ def test_off_until_a_person_turns_it_on(monkeypatch):
 
 def test_a_job_hands_over_counts_and_a_candidate_waits(client, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
-    assert client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False}}, headers=bearer(TOK)).status_code == 200
+    assert client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False, "mail": True}}, headers=bearer(TOK)).status_code == 200
     b = Brain(monkeypatch)
     mail(monkeypatch, MAIL)
     b.reply = lambda items: {"results": [{"day": i["day"], "tag": i["tag"], "status": "candidate", "why": "many", "person_ids": [5, 6]} for i in items]}
@@ -98,7 +98,7 @@ def test_a_job_hands_over_counts_and_a_candidate_waits(client, monkeypatch, capl
 
 
 def test_confirming_links_and_the_next_run_writes_for_the_contact(client, fake, monkeypatch):
-    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False}}, headers=bearer(TOK))
+    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False, "mail": True}}, headers=bearer(TOK))
     b = Brain(monkeypatch)
     mail(monkeypatch, MAIL)
     b.reply = lambda items: {"results": [{"day": i["day"], "tag": i["tag"], "status": "candidate", "why": "many", "person_ids": [5, 6]} for i in items]}
@@ -116,7 +116,7 @@ def test_confirming_links_and_the_next_run_writes_for_the_contact(client, fake, 
 
 
 def test_dismissed_is_never_asked_again(client, monkeypatch):
-    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False}}, headers=bearer(TOK))
+    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False, "mail": True}}, headers=bearer(TOK))
     b = Brain(monkeypatch)
     mail(monkeypatch, MAIL)
     b.reply = lambda items: {"results": [{"day": i["day"], "tag": i["tag"], "status": "candidate", "why": "near", "person_ids": [5]} for i in items]}
@@ -129,7 +129,7 @@ def test_dismissed_is_never_asked_again(client, monkeypatch):
 
 
 def test_inert_when_the_backend_says_so(client, monkeypatch):
-    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False}}, headers=bearer(TOK))
+    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False, "mail": True}}, headers=bearer(TOK))
     b = Brain(monkeypatch)
     mail(monkeypatch, MAIL)
     b.reply = lambda items: {"inert": True, "results": []}
@@ -159,3 +159,91 @@ def test_nothing_in_the_package_can_send():
         src = f.read_text().lower()
         for word in ("send_text", "smtp", "sendmail", "send_message", "outbox", "notify.notify", "wa_outbound"):
             assert word not in src, (f.name, word)
+
+
+class _Box:
+    def __init__(self, kind="personal", row=None, agent=False, file=False):
+        self.kind, self.row, self.is_agent, self.is_file = kind, row or {}, agent, file
+
+
+def test_only_a_personal_mailbox_feeds_the_crm():
+    assert rules.box_allowed(_Box())
+    assert not rules.box_allowed(_Box(kind="work"))
+    assert not rules.box_allowed(_Box(kind="shared"))
+    assert not rules.box_allowed(_Box(row={"work": True}))
+    assert not rules.box_allowed(_Box(agent=True)) and not rules.box_allowed(_Box(file=True))
+
+
+def test_mail_items_skip_a_work_mailbox(monkeypatch):
+    from assist.mailclient import service
+    seen = []
+
+    class St:
+        def all_ids(self, since):
+            return ["m1"]
+
+        def get(self, mid):
+            return {"from": {"addr": SECRET}, "to": ["erin@example.org"], "date": "2026-12-20T09:00:00Z", "triage": {"label": "people"}}
+
+    class Acc:
+        twin = None
+
+    def box(name, kind):
+        b = _Box(kind=kind)
+        b.address, b.acc, b.name = "erin@example.org", Acc(), name
+        return b
+
+    async def boxes_of(uid):
+        return [box("personal-1", "personal"), box("work-1", "work")]
+
+    def store_for(b):
+        seen.append(b.name)
+        return St()
+
+    monkeypatch.setattr(service, "boxes_of", boxes_of)
+    monkeypatch.setattr(service, "store_for", store_for)
+    out = asyncio.run(collect.mail_items("erin", 14))
+    assert seen == ["personal-1"] and out == [{"email": SECRET, "day": "2026-12-20", "n_in": 1, "n_out": 0}]
+
+
+def test_every_source_is_its_own_opt_in(client):
+    assert client.get("/v1/people-ingest/prefs", headers=bearer(TOK)).json()["sources"] == {"messaging": False, "mail": False}
+
+
+def test_window_is_incremental():
+    assert rules.window_for(None, "2026-12-27", 14) == 14
+    assert rules.window_for("2026-12-26", "2026-12-27", 14) == 3          # one day of news plus the overlap
+    assert rules.window_for("2026-12-27", "2026-12-27", 14) == 2
+    assert rules.window_for("2026-10-01", "2026-12-27", 14) == 14        # never more than the window
+    assert rules.window_for("garbage", "2026-12-27", 14) == 14
+
+
+def test_the_cursor_moves_only_after_a_real_clean_run(client, monkeypatch):
+    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"messaging": False, "mail": True}}, headers=bearer(TOK))
+    b = Brain(monkeypatch)
+    asked = []
+
+    async def f(uid, w):
+        asked.append(w)
+        return MAIL
+    monkeypatch.setattr(collect, "mail_items", f)
+    client.post(JOB, json={"dry_run": True}, headers=H)
+    assert store.cursor("erin", "mail") is None                           # a dry run reads, counts, and remembers nothing
+    client.post(JOB, json={}, headers=H)
+    assert store.cursor("erin", "mail") is not None and asked == [14, 14]
+    client.post(JOB, json={}, headers=H)
+    assert asked[-1] == 2                                                 # the next run reads only the overlap
+    b.reply = lambda items: {"inert": True, "results": []}
+    store.set_cursor("erin", "mail", "2026-12-01")
+    client.post(JOB, json={}, headers=H)
+    assert store.cursor("erin", "mail") == "2026-12-01"                   # an inert run does not advance it
+
+
+def test_a_dry_run_prints_counts_only(client, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    client.put("/v1/people-ingest/prefs", json={"enabled": True, "sources": {"mail": True, "messaging": False}}, headers=bearer(TOK))
+    Brain(monkeypatch)
+    mail(monkeypatch, MAIL)
+    r = client.post(JOB, json={"dry_run": True}, headers=H).json()
+    assert r["users"]["erin"]["sources"]["mail"]["counts"] == {"written": 1}
+    assert "zanzibar" not in json.dumps(r) and "zanzibar" not in caplog.text and store.pending("erin") == []
