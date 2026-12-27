@@ -30,7 +30,6 @@ export function chipHtml(status) {
  * manage dialog; the card keeps the `.svc[data-svc]` hooks the save/test handlers
  * look for. `actions` = which overflow actions exist.
  */
-wireDialogs();
 
 export function connCardHtml({ key, label, summary, status, identity, inner: innerHtml, multi = false, testable = false,
   canDisconnect = false, category = '', extraHtml = '' }) {
@@ -161,3 +160,6 @@ export function wireDialogs() {
     else closeDlg(b.closest('dialog'));
   });
 }
+
+// after the declarations above (a call higher up would hit the `let` before it is initialised)
+wireDialogs();

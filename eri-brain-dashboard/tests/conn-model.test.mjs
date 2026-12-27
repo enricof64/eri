@@ -82,3 +82,10 @@ test('monogram: a clean fallback, never a fake logo', () => {
   assert.equal(iconFor('prowlarr'), null);
   assert.equal(iconFor('forge:github').mark, 'github');
 });
+
+test('conn-ui.js evaluates without a temporal-dead-zone error (its module-level wiring runs after its declarations)', async () => {
+  const m = await import('../js/settings/conn-ui.js');
+  assert.equal(typeof m.wireDialogs, 'function');
+  assert.match(m.tileHtml('github', 'GitHub'), /<svg [^>]*aria-hidden="true"/);
+  assert.match(m.tileHtml('prowlarr', 'Prowlarr'), /conn-tile--mono/);
+});
