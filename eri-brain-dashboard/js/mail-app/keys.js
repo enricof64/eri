@@ -31,4 +31,4 @@ export function keyAction(ev, seq = '', enabled = true) {
 }
 
 /** Actions that change mail (blocked with a reason when the account is read-only). */
-export const WRITE_ACTIONS = ['archive', 'trash', 'spam', 'star', 'read', 'snooze'];
+export const WRITE_ACTIONS = ['archive', 'trash', 'spam', 'move', 'star', 'read', 'snooze'];

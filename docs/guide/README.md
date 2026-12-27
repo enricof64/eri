@@ -14,6 +14,7 @@ Short pages for people who use ERI. One task per page. Start here.
 | [ERI Share](eri-share.md) | send a file to someone outside ERI with a link, a password and an end date |
 | [ERI Archive](eri-archive.md) | the files on your phone and the Downloads of all your devices |
 | [ERI Finance: Budget and cash](finance-budget.md) | your month and your cash |
+| [Contacts: review what was imported](contacts-review.md) | confirm or keep private the notes that came with an import |
 | [ERI Mail](eri-mail.md) | read and organise your mail; the assistant as a secretary: [secretary](eri-mail-secretary.md) |
 | [ERI Search](eri-search.md) | how ERI looks things up on the web |
 | [Notes and wiki on Files](notes-and-wiki.md) | your own writing, kept as plain files |

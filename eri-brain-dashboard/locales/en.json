@@ -3572,6 +3572,32 @@
       },
       "card_live": "Live brain"
     },
+    "crm_review": {
+      "card_title": "Notes to review",
+      "global_title": "Review imported notes",
+      "hint": "Imported notes stay out of search and the assistant until you decide. Confirm a note to let it in, or keep it private.",
+      "banner_one": "{count} imported note is waiting for your review.",
+      "banner_other": "{count} imported notes are waiting for your review.",
+      "import_banner_one": "{count} contact was created from the old list without a card.",
+      "import_banner_other": "{count} contacts were created from the old list without a card.",
+      "import_hint": "A card was made for each of them from its fields. Look the card over, or dismiss them all once you have.",
+      "card_import": "This card was made from the old contact list's fields. Look it over, then dismiss this reminder.",
+      "review": "Review",
+      "hide": "Hide",
+      "more": "Show more",
+      "confirm": "Confirm",
+      "keep_private": "Keep private",
+      "dismiss": "Dismiss",
+      "confirm_all": "Confirm all ({count})",
+      "keep_all": "Keep all private ({count})",
+      "dismiss_all": "Dismiss all ({count})",
+      "again_one": "Click again: {count} item",
+      "again_other": "Click again: {count} items",
+      "cancel": "Cancel",
+      "done_one": "{count} item updated.",
+      "done_other": "{count} items updated.",
+      "failed": "Could not save: {message}"
+    },
     "crm": {
       "region": "Contacts",
       "search_placeholder": "Search contacts…",
@@ -3588,9 +3614,9 @@
       "pick": "Pick a contact",
       "pick_hint": "Their history, and what the brain knows about them, opens here.",
       "edit": "Edit the contact",
-      "birthday_notify": "Birthday reminder",
-      "bday_on": "Birthday reminder on",
-      "bday_off": "Birthday reminder off",
+      "birthday_notify": "Remind me of this person's birthday",
+      "bday_on": "I will remind you of their birthday",
+      "bday_off": "No reminder for their birthday",
       "sec_activity": "Recent activity",
       "no_activity": "Nothing recorded yet.",
       "sec_heat": "Contact heatmap",
@@ -3830,6 +3856,12 @@
       "fact_nickname": "Nickname",
       "you": "You",
       "nick_first": "Show the nickname first",
+      "export_group": "Save a copy of the address book",
+      "export_all": "Export all contacts",
+      "export_vcf": "vCard (.vcf)",
+      "export_csv": "CSV",
+      "export_done": "Saved: {count} contacts",
+      "export_failed": "Could not export the contacts: {message}",
       "this_is_me": "This is me",
       "not_me": "Not me",
       "self_set": "Marked as you",
@@ -12767,14 +12799,17 @@
         "star": "Star",
         "read": "Mark read",
         "unread": "Mark unread",
-        "snooze": "Snooze"
+        "snooze": "Snooze",
+        "move": "Move to..."
       },
       "done": {
         "archive": "Archived {n}.",
         "trash": "Moved {n} to trash.",
         "spam": "Reported {n} as spam.",
         "star": "Star changed on {n}.",
-        "read": "Read state changed on {n}."
+        "read": "Read state changed on {n}.",
+        "move": "Moved {n}.",
+        "label": "Label added to {n}."
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
@@ -13649,6 +13684,38 @@
           "signature_long": "The signature is too long (1500 characters at most).",
           "undo_range": "The undo window is between 5 and 30 seconds.",
           "file_readonly": "A mailbox imported from a file is read only: it has nothing to send from."
+        }
+      },
+      "write": {
+        "title": {
+          "new": "New message",
+          "reply": "Reply",
+          "reply_all": "Reply all",
+          "forward": "Forward"
+        },
+        "loading": "Preparing the message...",
+        "pick": "Write from which mailbox?",
+        "busy": "This message is about to be sent. Undo it first if you want to stop it.",
+        "err": {
+          "generic": "The message could not be prepared: try again.",
+          "reply_not_enabled": "Sending is not switched on for this mailbox. Turn it on in Settings > Signatures and sending.",
+          "unsupported": "This mailbox cannot send from here.",
+          "file_readonly": "A mailbox imported from a file has no address to write from.",
+          "write_off": "Writing is switched off on this server.",
+          "write_disabled": "Writing is not allowed for this mailbox.",
+          "not_found": "The message you want to answer was not found.",
+          "bad_ids": "Pick the message to answer first.",
+          "rate": "Too many requests: wait a moment and try again."
+        }
+      },
+      "move": {
+        "title": "Move {n} to...",
+        "loading": "Loading the folders...",
+        "none": "This mailbox has no folder to move to.",
+        "label_only": "Add the label only",
+        "err": {
+          "generic": "The folders could not be loaded: try again.",
+          "one_mailbox": "Pick messages from one mailbox at a time to move them."
         }
       }
     }

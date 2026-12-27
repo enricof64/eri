@@ -67,7 +67,9 @@ def test_heatmap_goes_through_signed_with_the_resolved_user(client, pim):
     ("POST", "/v1/pim/relations"), ("PATCH", "/v1/pim/relations/3"), ("DELETE", "/v1/pim/relations/3"),
     ("GET", "/v1/pim/people/7/tree"), ("POST", "/v1/pim/people/7/interactions"),
     ("PATCH", "/v1/pim/interactions/9"), ("POST", "/v1/pim/people/7/commitments"), ("GET", "/v1/pim/commitments"),
-    ("POST", "/v1/pim/people/merge"), ("POST", "/v1/pim/people/7/self"), ("DELETE", "/v1/pim/people/7/self")])
+    ("POST", "/v1/pim/people/merge"), ("POST", "/v1/pim/people/7/self"), ("DELETE", "/v1/pim/people/7/self"),
+    ("GET", "/v1/pim/note-review"), ("GET", "/v1/pim/note-review/notes"),
+    ("POST", "/v1/pim/note-review"), ("POST", "/v1/pim/import-review/dismiss")])
 def test_every_method_reaches_the_service(client, pim, method, path):
     kw = {"json": {"summary": "coffee"}} if method in ("POST", "PATCH") else {}
     r = client.request(method, path, headers=CALLERS["bob-token"], **kw)
@@ -188,3 +190,25 @@ def test_the_mail_handoff_never_goes_through_a_persons_session(client, pim):
                         json={"user_id": "bob", "sender": "org@example.test", "ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"})
         assert r.status_code == 404, h
     assert len(pim.seen) == n
+
+
+def test_the_note_review_routes_are_proxied_with_the_resolved_user_and_nothing_else_under_them(client, pim):
+    r = client.post("/v1/pim/note-review", headers=CALLERS["bob-token"],
+                    json={"action": "confirm", "all": True, "dry_run": True, "user_id": "bob"})
+    assert r.status_code == 200
+    (s,) = pim.seen
+    assert (s["method"], s["path"], s["actor"]["user_id"]) == ("POST", "/v1/pim/note-review", "bob")
+    assert s["body"] == {"action": "confirm", "all": True, "dry_run": True, "user_id": "bob"}
+    # another person's notes are not reachable by naming them
+    pim.seen.clear()
+    r = client.post("/v1/pim/note-review", headers=CALLERS["bob-token"], json={"action": "confirm", "all": True, "user_id": "alice"})
+    assert r.status_code == 403 and pim.seen == []
+    for p in ("/v1/pim/note-review//notes", "/v1/pim/import-reviews"):
+        assert client.get(p, headers=CALLERS["service-all"]).status_code in (404, 405), p
+    assert pim.seen == []
+
+
+def test_the_service_refusal_for_an_agent_is_passed_through(client, pim):
+    pim.reply = lambda req: httpx.Response(403, json={"detail": "pim.person_required"})
+    r = client.post("/v1/pim/note-review", headers=CALLERS["bob-token"], json={"action": "confirm", "all": True})
+    assert r.status_code == 403 and r.json()["detail"] == "pim.person_required"

@@ -11,7 +11,7 @@ from .journal import list_journal
 from .sessions import list_sessions
 from .calendar import _cal_local_tz, _calendar_events_scoped
 from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
-from .crm import crm_birthdays_today, crm_list_reminders
+from .crm import BIRTHDAY_NOTIFY_TAG, crm_birthdays_today, crm_list_reminders
 from .swr import swr
 
 router = APIRouter()
@@ -81,7 +81,8 @@ async def today_overview(user_id: str = ""):
         return await swr(f"today:{user_id}:tasks:{day}", 10.0, _fresh, max_stale=120.0)
 
     async def _sec_birthdays():
-        r = await crm_birthdays_today(user_id=user_id, tag="")
+        # only the contacts the person asked to be reminded of: no switch, no reminder (the contact card's birthday switch)
+        r = await crm_birthdays_today(user_id=user_id, tag=BIRTHDAY_NOTIFY_TAG)
         return r.get("birthdays", [])
 
     async def _sec_reminders():

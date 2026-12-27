@@ -33,7 +33,7 @@ from .identity import _guard_service as _guard_scope
 
 router = APIRouter()
 
-PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched", "sync"})
+PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched", "sync", "note-review", "import-review"})
 METHODS = ["GET", "POST", "PATCH", "DELETE"]
 
 

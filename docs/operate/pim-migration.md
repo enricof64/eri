@@ -76,6 +76,9 @@ External services stay **supported as optional connectors**: an *external addres
    hash of the expected `(UID, ETag)` pairs equals the target's); exit 4 if it fails. `eri-pim import verify ...` repeats it any time.
 7. **Review** `pim.import_review`: unmapped collections, CRM contacts without a card, ambiguous matches, UIDs taken by native
    records, photos over the 256 KiB cap, attachments stripped, `to_review` notes. Nothing is merged or published automatically.
+   A person settles the notes and the «contact had no card» items from the contacts page (a card's «Notes to review», or the
+   «Review imported notes» banner above the list): confirm a note to let it into search and the assistant, or keep it private;
+   the other items stay in the table for the operator. Each action leaves an audit row (`pim.review_audit`, ids only). No SQL needed.
 
 ## Rules the importer applies
 

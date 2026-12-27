@@ -71,3 +71,39 @@ the database (it needs `ERI_PIM_TEST_DSN`, as the other service tests).
 | `ERI_PIM_SPECIAL_DATES_INTERVAL` | seconds between two passes | 60 |
 
 It needs the service itself to be on (`ERI_PIM_ENABLED` and `pim.enabled`).
+
+## Birthday reminders are a per-contact choice
+
+The calendar above shows every birthday as a read-only list. A **reminder** is another thing, and it is the person's choice, contact by
+contact: the contact card has the switch **"Remind me of this person's birthday"** (the tag `notifica-compleanno`, set by
+`POST /v1/crm/contacts/{id}/birthday-notify`). A contact that has no such switch (every imported contact starts that way) gets **no
+reminder anywhere**:
+
+| Place | Rule |
+|---|---|
+| the daily `compleanni` job (push on the day) | only contacts with the switch |
+| the morning briefing (`/v1/today`, `birthdays`) and the app's birthday list (`/birthdays`) | only contacts with the switch (the briefing's "birthdays today" no longer lists everybody) |
+| the people proposals (a heads-up some days before) | only contacts with the switch (`/v1/people/signals`: `birthday_in` is null without it) |
+
+The data is the card's `BDAY`; nothing depends on any external CRM.
+
+### A yearly event in the person's own calendar (flag, off by default)
+
+With `BIRTHDAY_CALENDAR_EVENTS=1` on eri-brain-api (and `CRM_BACKEND=pim`, `CALENDAR_BACKEND=pim`), each contact with the switch also
+gets **one** yearly all-day event in the person's calendar (`BIRTHDAY_CALENDAR_NAME`, default `Personale`), written through the normal
+`/v1/calendar/events` route:
+
+- UID `eri-birthday-<contact id>`: one event per contact, never two; a retry does nothing;
+- `Birthday: <name>`, free time (never blocks the day), no alarm: the push of the `compleanni` job is the notification;
+- the date changed on the card -> the event is replaced; the switch is turned off (or the birthday is removed) -> the event is deleted;
+- only events whose UID starts with `eri-birthday-` are ever touched, so nothing the person wrote is changed;
+- it follows the switch at once (the toggle route reconciles that one contact) and the daily `compleanni` job reconciles all of them
+  (`POST /v1/crm/birthday-events/sync`, idempotent), so a date edited on a phone shows up the next day at the latest. No new cron line.
+- a leap-day birthday gives an event in leap years only (the repeat rule has no "last day of February");
+- a missing or read-only calendar is a status in the answer (`calendar.status`), never an error for the switch.
+
+The route `GET /v1/crm/birthdays-today?all=1` (every matching card with a birthday, with `month`, `day`, `year`) is what the reconcile reads, so a
+birthday without a year is kept.
+
+If `ERI_PIM_SPECIAL_DATES` is also on, the person sees an opted-in birthday twice (once in the read-only list, once in their calendar):
+tag the contact `hide-dates` to leave it out of the list, or keep one of the two flags off.

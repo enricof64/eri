@@ -23,5 +23,5 @@ the families table of the generated environment reference, [how to generate it](
 - `WA_TOKEN_<ID>`: the variable named by `token_env` of a person or group in the WhatsApp channels
   config ([pairing guide](../brain-assist/whatsapp-pairing.md)).
 - `MAIL_PW_<BOX>`: the variable a himalaya mailbox config reads with `auth.cmd = "printenv MAIL_PW_<BOX>"`.
-- `PUSH_ROUTE_SECRET_<ROUTE>`: the secret of one push route (`PUSH_ROUTE_SECRET_PUSH_<PERSON>`, `PUSH_ROUTE_SECRET_INFRA`).
+- `PUSH_ROUTE_SECRET_<ROUTE>`: the secret of one push route (`PUSH_ROUTE_SECRET_PUSH_<PERSON>`, `PUSH_ROUTE_SECRET_INFRA`, `PUSH_ROUTE_SECRET_SHARE_EVENTS`, `PUSH_ROUTE_SECRET_FINANCE_NOTIFY`).
 - Fake keys named in a test's model registry (for example an `api_key_env`) are fixtures, not variables.
