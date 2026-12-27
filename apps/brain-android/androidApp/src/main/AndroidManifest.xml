@@ -36,6 +36,8 @@
          (obbligatorio come tipo da Android 14). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Wake word: lets the person (by an explicit tap) exempt the app from battery optimisation so the system stops killing the listener. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Download dei modelli offline (P4a/P4b, centinaia di MB o GB): servizio in
          primo piano «dataSync» con notifica di avanzamento + wake lock parziale,
