@@ -1,6 +1,6 @@
 # The assistant calls the person (design, not built)
 
-Status: **design only**, nothing here is implemented. Written 2026-12-26 after the pinned
+Status: **being built, Android first** (server: `brain-assist/assist/urgent_call.py`, operator page `docs/operate/urgent-call.md`; ERI Chat on Android). iOS is a follow-up (section 4). The text below is the original design and is kept as written. Written 2026-12-26 after the pinned
 "call the assistant" Favourites row in ERI Telefono (the opposite direction: the person calls).
 Owner request: in the future the assistant may **call the person** (an incoming call) for
 something truly urgent, when an automation requires it. The word "assistant" below means the

@@ -49,7 +49,7 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     # ERI Note / ERI Task
     "note-reminder": "notes", "tasks:shared": "tasks",
     # Second Brain: everything about the person's day and the house
-    "job:compleanni": "brain", "needs_you": "brain", "checkin": "tasks", "checkins": "tasks",
+    "job:compleanni": "brain", "needs_you": "brain", "checkin": "tasks", "checkins": "tasks", "urgent_call": "chat",
     "calls": "brain", "location": "brain", "secretary": "brain", "mail": "brain",
     "tickets": "brain", "work-budget": "brain", "paperless_upload": "brain",
     "ops_devices": "brain", "booking:*": "brain", "wa-bridge": "brain", "internal:notify": "brain",

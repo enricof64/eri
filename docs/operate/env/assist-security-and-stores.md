@@ -133,3 +133,18 @@ Larger values cost model time and tokens on every call; lower them if a small mo
 | `ERI_PIM_ACTOR_SECRET` / `ERI_PIM_ACTOR_SECRET_FILE` | none | brain-assist: the secret (at least 32 bytes, the same value `eri-pim` and the Brain API hold) the Brain signs the actor of `TASKS_BACKEND=pim` with. Without it every task call answers 503 `tasks.pim_secret_missing`. |
 | `TASKS_DEFAULT_LIST_NAME` | `Inbox` | Name of the task list that is created when a person has no writable list of their own and no default list is chosen. An existing list named like "inbox", "tasks" or "reminders" is used first, so this only applies to a fresh account. |
 | `OSM_LANGUAGE` | unset: the server language followed by `,en` | Value of the `Accept-Language` header sent to the OpenStreetMap services for place lookups, for example `fr,en`. Set it if place names should come back in a language other than the server's (`ASSIST_LANG`). |
+
+## Urgent call (the assistant rings the person)
+
+The assistant can ring a person's phone like an incoming call. Everything is off unless `URGENT_CALL_ENABLED` is set; how to turn it on, the policy and the audit rows are in [urgent-call.md](../urgent-call.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `URGENT_CALL_ENABLED` | `0` (off) | Master switch. Off: every `/v1/app/urgent-call/...` route answers 404 `urgent_call.off`, the model tool is not registered and the sweeper does not start. On is still not enough to ring anybody: each person must also switch it on for themself in ERI Chat. |
+| `URGENT_CALL_STORE` | `/data/urgent_call.sqlite` | SQLite file with the calls, the audit rows, the registered automations, the quiet-hours choices and the global kill switch. |
+| `URGENT_CALL_DAILY_LIMIT` | `3` | Calls per person per local day. A retry does not count. |
+| `URGENT_CALL_COOLDOWN_S` | `1800` | Seconds between two calls to the same person. The automatic retry is exempt. |
+| `URGENT_CALL_QUIET_START` / `URGENT_CALL_QUIET_END` | `23:00` / `07:00` | Default quiet hours (`HH:MM`, in the instance timezone `ASSIST_TZ`). A person can set their own with `PUT /v1/app/urgent-call/settings`. |
+| `URGENT_CALL_WORKER` | `1` | The sweeper that marks unanswered rings as missed and sends the one retry. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
+| `URGENT_CALL_TICK_S` | `15` | Seconds between two sweeps. Minimum 1. |
+
