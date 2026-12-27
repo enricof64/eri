@@ -17,14 +17,18 @@ catalog, transitive npm packages) and ERI's own images are out of scope; see pin
 - Pin means exact version (plus integrity hash, digest or commit), never a range or a floating tag.
 - A local patch to a vendored copy is listed in the `patches` column and marked in the source.
   A missing hook in Pi is an upstream pull request first (ADR 0006), never a fork.
-- Renovate: the repository's Renovate config still has rules that open pull requests on their own
-  for some of these rows: the `Pi` group (`pi`), the `npm tools` group (`openspec`), the custom rule
-  for `ARG CODEGRAPH_VERSION` (`codegraph`), the `wa-bridge (Go)` group (`whatsmeow`) and the
-  `base images` group with digest pinning (every `img-*` row). Such a PR is a notification, not a
-  permission: it is reviewed, and for Pi it must pass the [Pi gate](#pi-compat-gate), like a manual
-  bump. No new rule is added for any component of this table.
+- Renovate: the rules for these rows (the `Pi` group, `openspec`, `codegraph`, the `wa-bridge (Go)`
+  group and the `base images` group with digest pinning) carry `dependencyDashboardApproval`: an
+  update only appears on the Dependency Dashboard and Renovate opens no PR until someone ticks it.
+  Vulnerability alerts are not changed. Procedure:
+  1. Tick the update on the Dependency Dashboard.
+  2. Run the compat gate (for Pi the [Pi gate](#pi-compat-gate); for the others the checks in the
+     `update` column).
+  3. In the Renovate PR (or a manual bump) update the register row: `pinned`, `compatibility_tag`,
+     `last_checked`.
 - Side effect: `scripts/third-party-check.py --check` fails on such a PR until the same PR also updates
-  the row (`pinned`, `compatibility_tag`, `last_checked`). That is intended: the register cannot
+  the row (`pinned`, `compatibility_tag`, `last_checked`); the `--check` gate can therefore be red on a
+  Renovate PR until the row is updated. That is intended: the register cannot
   silently fall behind the pins.
 
 ## Columns
