@@ -30,4 +30,9 @@ class FilesManagerTextsTest {
     @Test fun scanPageIsA4WideKeepingTheAspect() {
         assertEquals(595 to 841, AndroidDocumentScan.pageSize(1000, 1415))
     }
+
+    @Test fun scanThumbnailSampleKeepsLongSideNearTheStripSize() {
+        assertEquals(8, AndroidDocumentScan.sampleSize(3000, 4000, 256))
+        assertEquals(1, AndroidDocumentScan.sampleSize(200, 300, 256))
+    }
 }

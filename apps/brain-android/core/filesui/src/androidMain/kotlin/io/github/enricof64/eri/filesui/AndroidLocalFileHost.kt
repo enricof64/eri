@@ -19,6 +19,18 @@ import android.webkit.MimeTypeMap
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,6 +70,8 @@ import io.github.enricof64.eri.filesui.resources.scan_add_page
 import io.github.enricof64.eri.filesui.resources.scan_cancel
 import io.github.enricof64.eri.filesui.resources.scan_failed
 import io.github.enricof64.eri.filesui.resources.scan_file_prefix
+import io.github.enricof64.eri.filesui.resources.scan_no_camera
+import io.github.enricof64.eri.filesui.resources.scan_remove_page
 import io.github.enricof64.eri.filesui.resources.scan_finish
 import io.github.enricof64.eri.filesui.resources.scan_page_done
 import kotlinx.coroutines.Dispatchers
@@ -220,6 +234,7 @@ class AndroidLocalFileHost(
         var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
         var pending by rememberSaveable { mutableStateOf<String?>(null) }
         var failed by remember { mutableStateOf(false) }
+        var noCamera by remember { mutableStateOf(false) }
         val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
             val p = pending; pending = null
             if (ok && p != null && File(p).length() > 0) pages = pages + p else if (pages.isEmpty()) AndroidDocumentScan.clear(context)
@@ -227,7 +242,13 @@ class AndroidLocalFileHost(
         fun capture() {
             val f = AndroidDocumentScan.pageFile(context, pages.size + 1)
             pending = f.absolutePath
-            camera.launch(FileProvider.getUriForFile(context, context.packageName + ".erifiles", f))
+            // a phone without a camera app (or one that is disabled) has nobody to answer the intent: say so instead of crashing
+            try {
+                camera.launch(FileProvider.getUriForFile(context, context.packageName + ".erifiles", f))
+            } catch (e: android.content.ActivityNotFoundException) {
+                pending = null; noCamera = true
+                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
+            }
         }
         fun discard() { pages = emptyList(); AndroidDocumentScan.clear(context) }
         if (pages.isNotEmpty()) AlertDialog(
@@ -236,6 +257,21 @@ class AndroidLocalFileHost(
             text = {
                 Column {
                     Text(stringResource(Res.string.scan_page_done, pages.size))
+                    // one small thumbnail per page; tapping one removes it (a blurred page is retaken, not kept)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                        itemsIndexed(pages) { i, path ->
+                            val thumb by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { AndroidDocumentScan.thumbnail(path) } }
+                            val label = stringResource(Res.string.scan_remove_page, i + 1)
+                            Box(Modifier.size(width = 64.dp, height = 88.dp).clickable(onClickLabel = label) {
+                                pages = pages.filterIndexed { j, _ -> j != i }
+                                runCatching { File(path).delete() }
+                                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
+                            }) {
+                                thumb?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                                Icon(Icons.Default.Close, null, Modifier.align(Alignment.TopEnd).size(20.dp).background(androidx.compose.ui.graphics.Color(0xA0000000), CircleShape).padding(2.dp), tint = androidx.compose.ui.graphics.Color.White)
+                            }
+                        }
+                    }
                     TextButton({ discard() }) { Text(stringResource(Res.string.scan_cancel)) }
                 }
             },
@@ -256,6 +292,11 @@ class AndroidLocalFileHost(
                 }) { Text(stringResource(Res.string.scan_finish)) }
             },
             dismissButton = { TextButton({ capture() }) { Text(stringResource(Res.string.scan_add_page)) } },
+        )
+        if (noCamera) AlertDialog(
+            onDismissRequest = { noCamera = false },
+            text = { Text(stringResource(Res.string.scan_no_camera)) },
+            confirmButton = { TextButton({ noCamera = false }) { Text(stringResource(Res.string.dialog_ok)) } },
         )
         if (failed) AlertDialog(
             onDismissRequest = { failed = false },

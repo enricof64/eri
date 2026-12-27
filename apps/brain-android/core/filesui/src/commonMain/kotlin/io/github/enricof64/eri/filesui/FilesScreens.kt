@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -71,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -331,7 +333,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         state.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
         if (state.loading && state.entries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!state.loading && state.error == null && state.entries.isEmpty()) {
-            Text(stringResource(Res.string.folder_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Default.FolderOpen, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.folder_empty), style = MaterialTheme.typography.titleSmall)
+                if (may(FilesAction.UPLOAD)) Text(stringResource(Res.string.folder_empty_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
