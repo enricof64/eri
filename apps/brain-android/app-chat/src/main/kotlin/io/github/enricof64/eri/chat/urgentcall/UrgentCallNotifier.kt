@@ -25,7 +25,8 @@ import io.github.enricof64.eri.chat.push.ChatPushChannel
  */
 object UrgentCallNotifier {
     private const val TAG = "UrgentCall"
-    const val CHANNEL = "urgent_call_v1"
+    const val CHANNEL = "urgent_call_v2"
+    private const val CHANNEL_V1 = "urgent_call_v1"
     private const val ORB_ACCENT = 0xFFB3A6FF.toInt()
 
     fun createChannel(context: Context) {
@@ -39,7 +40,11 @@ object UrgentCallNotifier {
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 700, 500, 700, 500, 700)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            // honoured only when the person gave the app Do Not Disturb access; otherwise they switch «Override Do Not Disturb» on in the
+            // channel's own settings (the Settings page opens them). The app never asks for the special access.
+            setBypassDnd(true)
         }
+        nm.deleteNotificationChannel(CHANNEL_V1)
         nm.createNotificationChannel(ch)
     }
 
@@ -73,7 +78,7 @@ object UrgentCallNotifier {
     private fun voice(context: Context, profileId: String, seed: String): PendingIntent =
         PendingIntent.getActivity(context, seed.hashCode(), MainActivity.newChatIntent(context, profileId, voice = true, seedText = seed), flags())
 
-    private fun person(name: String): Person = Person.Builder().setName(name).setImportant(true).setBot(true).build()
+    private fun person(name: String): Person = Person.Builder().setName(name).setImportant(true).setBot(true).setUri(UrgentCallDnd.personUri).build()
 
     /** The ringing call. [expiresAtMs] takes it off the screen by itself when the 90 seconds are up. */
     fun showIncoming(context: Context, callId: String, name: String, reason: String, expiresAtMs: Long) {
@@ -82,14 +87,16 @@ object UrgentCallNotifier {
         val remaining = expiresAtMs - System.currentTimeMillis()
         if (remaining <= 0) return
         val full = screen(context, callId, UrgentCallActivity.ACTION_SHOW)
+        val caller = person(name)
         val b = NotificationCompat.Builder(context, CHANNEL)
+            .addPerson(caller) // what Do Not Disturb reads to match «contacts» and «starred contacts»
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setColor(ORB_ACCENT)
             .setContentTitle(name)
             .setContentText(context.getString(R.string.urgent_call_text, reason))
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
-                    person(name), broadcast(context, callId, UrgentCallReceiver.ACTION_DECLINE), screen(context, callId, UrgentCallActivity.ACTION_ANSWER),
+                    caller, broadcast(context, callId, UrgentCallReceiver.ACTION_DECLINE), screen(context, callId, UrgentCallActivity.ACTION_ANSWER),
                 ),
             )
             .setCategory(NotificationCompat.CATEGORY_CALL)

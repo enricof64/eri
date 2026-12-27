@@ -14,7 +14,20 @@
     <string name="urgent_call_fsi_hint">Android ha disattivato le chiamate a schermo intero per questa app: una chiamata comparirebbe solo come una scheda in alto, non sulla schermata di blocco. Puoi consentirlo nelle impostazioni di sistema.</string>
     <string name="urgent_call_fsi_button">Apri l\'impostazione</string>
     <string name="urgent_call_notif_hint">Le notifiche di questa app sono spente, quindi una chiamata non potrebbe essere mostrata. Accendile nelle impostazioni di sistema.</string>
-    <string name="urgent_call_dnd">Non disturbare filtra queste chiamate come tutte le altre. Per far squillare %1$s anche così, aggiungi in rubrica un contatto con quel nome, segnalo come preferito (stella) e consenti le chiamate dai contatti preferiti in Non disturbare. Questa app non cambia mai Non disturbare.</string>
+    <string name="urgent_call_dnd_title">Non disturbare</string>
+    <string name="urgent_call_dnd_off">Non disturbare è spento ora: una chiamata di %1$s squillerebbe normalmente.</string>
+    <string name="urgent_call_dnd_rings">Non disturbare è attivo e una chiamata di %1$s può squillare comunque.</string>
+    <string name="urgent_call_dnd_needs_contact">Non disturbare è attivo e lascia passare le chiamate solo dai tuoi contatti. Una chiamata di %1$s sarà silenziata finché %1$s non è un contatto.</string>
+    <string name="urgent_call_dnd_needs_starred">Non disturbare è attivo e lascia passare le chiamate solo dai contatti preferiti. Una chiamata di %1$s sarà silenziata finché %1$s non è un contatto preferito.</string>
+    <string name="urgent_call_dnd_blocked">Non disturbare è attivo e non lascia passare nessuna chiamata, quindi una chiamata di %1$s sarà silenziata. Consenti le chiamate in Non disturbare, oppure lascia che il canale delle chiamate lo scavalchi.</string>
+    <string name="urgent_call_dnd_how">Due modi per far squillare %1$s di notte. Primo: aggiungi %1$s ai contatti (il pulsante qui sotto apre un nuovo contatto già compilato), mettilo tra i preferiti e consenti le chiamate dai contatti preferiti in Non disturbare. Secondo: attiva «Ignora Non disturbare» per il canale delle chiamate. Questa app non cambia mai Non disturbare da sola.</string>
+    <string name="urgent_call_contact_starred">Il contatto %1$s è in rubrica ed è tra i preferiti.</string>
+    <string name="urgent_call_contact_not_starred">Il contatto %1$s è in rubrica ma non tra i preferiti: aprilo e tocca la stella.</string>
+    <string name="urgent_call_contact_missing">In rubrica non c\'è ancora un contatto %1$s.</string>
+    <string name="urgent_call_contact_note">Il tuo assistente. Metti questo contatto tra i preferiti perché le sue chiamate urgenti squillino anche con Non disturbare. L\'indirizzo è un segnaposto: non gli viene mai inviato nulla.</string>
+    <string name="urgent_call_contact_button">Aggiungi %1$s ai contatti</string>
+    <string name="urgent_call_channel_button">Ignora Non disturbare per le chiamate</string>
+    <string name="urgent_call_channel_button_on">Ignora attivo (apri le impostazioni del canale)</string>
     <string name="urgent_call_dnd_button">Apri le impostazioni di Non disturbare</string>
 
     <string name="urgent_call_channel">Chiamate urgenti</string>
