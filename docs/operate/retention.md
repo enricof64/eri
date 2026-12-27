@@ -17,6 +17,11 @@ retention* (default 90, calls 7, `0` = forever).
 | `feedback` | the question and answer copied into a «Not right» report | 180 days, after the diagnosis exists | verdict, ticket link | brain-assist |
 | `supersession` | the journal lines that record a replaced fact (old values) | 365 days | the current facts | eri-brain-api |
 
+**Contacts in the trash** are a separate rule (not a per-person class): a contact deleted from the address book only moves to the trash,
+and with `PIM_TRASH_PURGE=on` the same nightly run forgets for good, after `PIM_TRASH_RETENTION_DAYS` (default 30, `0` = keep), every
+contact that has been there longer. It follows the same `RETENTION_MODE` safety (counts until both containers say `live`) and is off by
+default. What "forget" removes, and what it cannot reach, is in [retention and erasure](../privacy/retention-and-erasure.md).
+
 Not covered by a class: chat history (`CHAT_HISTORY_RETENTION_DAYS`, optional), the trash (30 days), the messaging digest (14 days),
 push registrations (180 days unused), proactive state (30 days). Memories, documents, mail cards, WhatsApp and Matrix content
 have no automatic expiry: they go when the person deletes them or an administrator erases the person

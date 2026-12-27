@@ -409,3 +409,30 @@ def erase_route(req: EraseIn, request: Request):
         # a project's chats, tickets and files live in their own stores and are handled by the project delete route
         return {"removed": 0, "dry_run": req.dry_run, "stores": {}, "files": 0, "note": "project scope: nothing here"}
     return erase(req.user_ids, req.dry_run)
+
+
+class ForgetPersonIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=64)
+    person_id: int = Field(ge=1)
+    dry_run: bool = True
+    #: after the contact is gone from the address book: write today's copy again (the folder was emptied first)
+    refresh_backup: bool = False
+
+
+@router.post("/people/forget")
+async def forget_person_route(req: ForgetPersonIn, request: Request):
+    """The assistant's part of "forget this person" (called by eri-brain-api's orchestrator, service token): the contact's address
+    decisions in the people-ingest store and every copy of the contacts backup (the folder is emptied, then, with `refresh_backup`,
+    written again). Counts only."""
+    require_internal(request)
+    uid = req.user_id.strip().lower()
+    if not ID_RE.match(uid):
+        return {"counts": {}, "error": "user_id"}
+    from . import contacts_backup
+    from .people_ingest import store
+    if req.refresh_backup:
+        out = await contacts_backup.job({"users": [uid]})
+        return {"counts": {}, "backup": out.get("users", {}).get(uid, {}).get("status", "error")}
+    counts = store.forget_person(uid, req.person_id, req.dry_run)
+    counts["backup_files"] = contacts_backup.forget_files(uid, req.dry_run)["files"]
+    return {"dry_run": req.dry_run, "counts": counts}
