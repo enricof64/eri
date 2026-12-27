@@ -55,7 +55,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 /**
  * The in-phone voice call with the assistant (Favourites row): the orb, the assistant's name (the one the person
  * gave it, cached from `/v1/me`), what it is doing, mute / speaker / hang up. Needs the microphone (asked here the
- * first time) and an account; no ERI Chat involved. Leaving the screen hangs up.
+ * first time) and an account; no ERI Chat involved. Leaving the screen (Home, Recents, screen off) hangs up in [onStop]:
+ * the voice session closes and the microphone and audio focus are given back.
  */
 class AssistantCallActivity : ComponentActivity() {
     private var call: AssistantCall? = null
@@ -81,6 +82,16 @@ class AssistantCallActivity : ComponentActivity() {
     }
 
     private fun begin() { call?.start() }
+
+    override fun onStop() {
+        val c = call
+        if (c != null && AssistantCallLifecycle.endOnStop(isChangingConfigurations, c.active)) {
+            c.end()
+            // nothing left to show: a dead call screen must not wait in Recents
+            if (!isFinishing) finish()
+        }
+        super.onStop()
+    }
 
     override fun onDestroy() {
         call?.end()

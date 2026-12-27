@@ -25,3 +25,13 @@ object AssistantCallModel {
         AssistantCallStatus.FAILED -> OrbMode.ERROR
     }
 }
+
+/** When the in-phone assistant call must end because its screen went away. Pure, tested. */
+object AssistantCallLifecycle {
+    /**
+     * Called from `onStop` (the screen is no longer visible: Home, Recents, screen off). Not from `onPause`, which also fires
+     * while the screen is still visible in split-screen or behind a dialog. A rotation recreates the activity and ends the
+     * call in `onDestroy`, so it is not a hang-up here; the permission prompt can stop the screen before the call began.
+     */
+    fun endOnStop(changingConfigurations: Boolean, callStarted: Boolean): Boolean = callStarted && !changingConfigurations
+}
