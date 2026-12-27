@@ -28,6 +28,7 @@ private fun FavouritesGridPreviewContent() {
     FavouritesScreen(
         contacts = previewFavourites, granted = true, onGrant = {},
         channelOf = ::previewChannel, onCall = {}, onOpen = {}, onAdd = {},
+        assistantName = "Nova", onAssistant = {},
     )
 }
 
@@ -36,7 +37,7 @@ private fun FavouritesListPreviewContent(selectedId: Long? = null) {
     FavouritesListScreen(
         contacts = previewFavourites, granted = true, onGrant = {},
         channelOf = ::previewChannel, onOpen = {},
-        wide = true, selectedId = selectedId,
+        wide = true, selectedId = selectedId, assistantName = "Nova", onAssistant = {},
     )
 }
 
@@ -50,6 +51,15 @@ internal fun FavouritesDarkPreview() {
 @Composable
 internal fun FavouritesLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { FavouritesGridPreviewContent() }
+}
+
+/** Nothing starred and no address-book permission: the pinned assistant row is still there (fallback name «ERI»). */
+@Preview(name = "Preferiti — assistant only (default name)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 400)
+@Composable
+internal fun FavouritesAssistantOnlyPreview() {
+    BrainTheme(ThemeMode.DARK) {
+        FavouritesScreen(contacts = emptyList(), granted = false, onGrant = {}, channelOf = ::previewChannel, onCall = {}, onOpen = {}, onAdd = {})
+    }
 }
 
 /**

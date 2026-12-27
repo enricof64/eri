@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.domain.AssistantFavourite
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecentCall
@@ -91,6 +92,8 @@ import io.github.enricof64.eri.phone.domain.RecentGroup
 import io.github.enricof64.eri.phone.domain.RecentKind
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.T9
+import io.github.enricof64.eri.shared.model.AssistantNames
+import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainDashedEmpty
 import io.github.enricof64.eri.ui.components.BrainSearchField
@@ -498,14 +501,24 @@ fun FavouritesScreen(
     onAdd: () -> Unit,
     /** Long-press menu «Togli dai preferiti»; null = long-press just opens the Scheda, as before. */
     onRemove: ((PhoneContact) -> Unit)? = null,
+    /** The pinned assistant row: its name (the cached `/v1/me` one, null = default) and the tap that starts the voice call. */
+    assistantName: String? = null,
+    onAssistant: () -> Unit = {},
 ) {
-    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
+    // The assistant row needs no contacts permission: it is pinned even before the address book is allowed.
+    if (!granted) return Column(Modifier.fillMaxSize()) {
+        AssistantRow(AssistantFavourite.displayName(assistantName), onAssistant, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
+    }
     val c = BrainTheme.colors
     val favs = remember(contacts) { contacts.filter { it.starred } }
+    val aName = AssistantFavourite.displayName(assistantName)
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 140.dp)) {
         // The hint spans the row above the Aggiungi tile instead of replacing the grid outright
         // (the old screen's early-return did that) — an empty Preferiti must still show the one
         // way to fill it, not just a sentence with no grid underneath.
+        // Pinned, not removable, always the first cell (AssistantFavourite.items): never part of `favs`.
+        item(key = AssistantFavourite.ROW_KEY) { AssistantTile(aName, onAssistant) }
         if (favs.isEmpty()) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
             Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp))
@@ -552,6 +565,48 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
     }
 }
 
+/** The pinned assistant cell of the phone grid: same card geometry as [FavouriteCard], the ERI orb instead of a photo. */
+@Composable
+private fun AssistantTile(name: String, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    val label = AssistantNames.isolate(name)
+    val cd = androidx.compose.ui.res.stringResource(R.string.assistant_call_cd, label)
+    Column(
+        Modifier.fillMaxWidth().height(FAV_TILE_HEIGHT).padding(6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .clickable(onClickLabel = cd, role = Role.Button, onClick = onClick).semantics { contentDescription = cd }
+            .padding(vertical = 14.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        EriOrb(size = 64.dp, animate = false)
+        Text(label, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Rounded.Call, null, tint = c.t3, modifier = Modifier.size(12.dp))
+            Text(stringResource(R.string.assistant_call_label), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+        }
+    }
+}
+
+/** The pinned assistant row (Fold list pane, keypad search, no-permission state): orb, name, «voice call». */
+@Composable
+internal fun AssistantRow(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    val label = AssistantNames.isolate(name)
+    val cd = androidx.compose.ui.res.stringResource(R.string.assistant_call_cd, label)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .clickable(onClickLabel = cd, role = Role.Button, onClick = onClick).semantics { contentDescription = cd }
+            .heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        EriOrb(size = 40.dp, animate = false)
+        Text(label, style = BrainType.body.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp), color = c.t1,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Rounded.Call, null, tint = c.t3, modifier = Modifier.size(18.dp))
+    }
+}
+
 /** The trailing "Aggiungi" cell (DESIGN.md §3): same card geometry as [FavouriteCard], dashed. */
 @Composable
 private fun FavouriteAddTile(onClick: () -> Unit) {
@@ -585,17 +640,28 @@ fun FavouritesListScreen(
     wide: Boolean = false,
     selectedId: Long? = null,
     onSelect: (Long) -> Unit = {},
+    /** The pinned assistant row (see [FavouritesScreen]). */
+    assistantName: String? = null,
+    onAssistant: () -> Unit = {},
 ) {
-    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
+    val aName = AssistantFavourite.displayName(assistantName)
+    if (!granted) return Column(Modifier.fillMaxSize()) {
+        AssistantRow(aName, onAssistant, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
+    }
     val favs = remember(contacts) { contacts.filter { it.starred } }
     if (favs.isEmpty()) {
-        Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(40.dp))
+        Column(Modifier.fillMaxSize()) {
+            AssistantRow(aName, onAssistant, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(40.dp))
+        }
         return
     }
     // FavouritesListScreen is the Fold-only list pane (always `wide`): same trim as Recenti/Contatti.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (wide) 40.dp else 140.dp)) {
+        item(key = AssistantFavourite.ROW_KEY) { AssistantRow(aName, onAssistant, Modifier.padding(bottom = 8.dp)) }
         item(key = "favs") {
             val shape = RoundedCornerShape(Radii.tile)
             Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {

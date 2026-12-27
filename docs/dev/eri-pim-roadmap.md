@@ -76,7 +76,7 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
 |---|---|
 | C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
 | **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
-| **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; no ingest from the messaging bridge, mail or the photo service is part of it) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
+| **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; the ingest from the messaging bridge, mail and the photo service is described in "C2 ingest" below) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
 | **C3 Proactive signals** (Python / AI side; built, behind a per-person setting, off by default, see below) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
 | **C4 Photo link** (built, behind `pim.photos`, off by default, see below) | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
 | **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. **The contract and the plumbing are in [eri-contacts-c5-outbound.md](eri-contacts-c5-outbound.md) (crate `eri-wa-outbound`): unreachable and off until a person flips it in a later reviewed PR.** |
@@ -121,6 +121,56 @@ themselves.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 
+## C2 ingest (`POST /v1/people/ingest`, `POST /v1/people/photos/sync-all` on eri-brain-api; off until `PEOPLE_INGEST=on`)
+
+A collector hands eri-brain-api **day counts, never text** (`{person_id | email | phone, day, n_in, n_out, tag?}`, at most 500 items, source
+`messaging` or `mail`). The route needs `CRM_BACKEND=pim` (`503 people.pim_required`) and the service's `pim.interactions` switch (off:
+`{"inert": true}`). It matches an address to a contact **exactly** (an e-mail address; a phone written in full international form) and writes
+one interaction per contact, source and day through eri-pim's own route: summary `×3 (↓2 ↑1)`, `external_ref` `ing:<source>:<day>:<hash>`,
+no body, subject, address or name. A second run writes nothing; a day that grew gets its summary updated.
+
+| Verdict | What happens |
+|---|---|
+| one contact | written (`written`, `existing`, `updated`); `dry_run` answers `would_write` |
+| several contacts, or a phone only by its national number | `candidate` with the contact ids: **nothing is written, nothing is guessed**; only a person's choice turns it into a row (a later call names the `person_id`) |
+| nobody | `unmatched`: dropped, counted |
+
+`photos/sync-all` repeats the C4 counts-only photo-day sync for every linked contact (the periodic sync C4 lists as not done); photos are
+never copied or pointed at. Logs carry counts only; canaries are in `test_people_ingest.py`. Nothing in the module can send (a test reads
+the source). The collectors (messaging bridge, mail) and the list of candidates to confirm are brain-assist's `people-ingest` job.
+
+### C2 ingest, the collecting job (brain-assist `people-ingest`, off until a person turns it on)
+
+`POST /v1/internal/jobs/people-ingest` (optional body `{users, dry_run}`) through `run-job.sh`; a daily cron line is enough, the run is
+idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ingest/prefs`; sources `messaging` and `mail`, a window of
+1-60 days, default 14):
+
+- **Turning it on (each step is a separate opt-in, all off in code):** (1) brain-api: `PEOPLE_INGEST=on`, `CRM_BACKEND=pim` and the service's
+  `pim.interactions` switch; (2) the person: `PUT /v1/people-ingest/prefs` with `{"enabled": true, "sources": {"messaging": true, "mail": true}}`
+  (both sources default to `false`, so each channel is switched on by itself); (3) a cron line for the job. `{"dry_run": true}` runs the
+  whole job and returns counts only: nothing is written, no candidate is stored, the cursor stays where it is.
+- **Incremental.** A cursor per person and source (`PEOPLE_INGEST_STORE`, table `cursors`) moves only after a source was read to the end
+  and handed over; the next run reads back to the cursor plus 2 days of overlap (never more than `window_days`). The server writes one
+  interaction per contact, source and day with a hash key, so re-reading is harmless. No model is involved anywhere.
+- **Work mailboxes are never read.** Only a mailbox of kind `personal` feeds the CRM (the mailbox `kind` of spec 941 is the work flag:
+  `personal` by default, `work`, `shared`). A `work` or `shared` one, a row with `work: true`, the agent's own mailbox and an imported
+  file archive are skipped. A mailbox added later is `personal` unless it is flagged: give its mailbox row `kind: work` (see
+  `docs/operate/mail-client.md`: the row is where the kind is read from today) before, or right after, connecting a work address, and the
+  next run leaves it out.
+- **One row per person, channel and day** (not per message): date, channel (`message` or `mail`), a counts-only line `×N (↓in ↑out)` and a hash pointer.
+  A message from an unknown sender never creates a person: it is matched against existing contacts only (exact e-mail, full international phone).
+- **messaging (WhatsApp, through the bridge rooms):** the 1:1 rooms of the bridge that the Matrix sync already maps to a contact exactly; groups, newsletters, excluded contacts
+  and rooms without a match are skipped (groups are left out: no safe rule for who a group message is with). Only the number of messages per day and direction is counted (at most 6 pages of 100 events per room).
+- **mail (personal mailboxes only):** the stored mail items the triage labelled `people`; counterparty = the sender of a received mail, the recipients of a sent one
+  (at most 3: more is a list, not a conversation). Headers only, at most 20000 messages per mailbox and run.
+- Items go to `POST /v1/people/ingest` in batches of 500. An address that comes back as `candidate` is kept in `PEOPLE_INGEST_STORE` as a
+  masked label (`d***@example.org`), a hash, the contact ids it could be, and counts and days: **no address, name or text**.
+- The person decides: `GET /v1/people-ingest/candidates`, `POST .../{id}/confirm` with `{person_id}` (a link, nothing more; the next run
+  writes the days), `POST .../{id}/dismiss` (never asked again). Personal space only: a service token, an agent token and a work space are refused.
+- Status in the job outcome: `ok`, `off`, `inert` (the backend is not `pim`, the ingest flag or `pim.interactions` is off), `error`.
+- **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
+  anything that sends.
+
 ## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
 
 Its own switch, next to the others: a row `pim.photos` in `brain_settings` with `{"enabled": true}` (no migration seeds it; read on every
@@ -164,7 +214,7 @@ service that ignored the filter could never hand us anybody's photos.
   request log (which carries the path) is kept off in the module. Canaries (a service person id, an account, a refused id, the key, a
   path and a caption of a photo) are in `log_redaction.rs` and `test_people_photos.py`, on the good and the refused paths.
 - **Not done here:** a client that shows any of it, the same link for other photo services (`provider` is checked against a list of one),
-  a periodic sync (the sync is a call; a cron line can make it nightly).
+  a periodic sync (`photos/sync-all` above is the call a cron line makes nightly).
 
 ## Merging two people (`POST /v1/pim/people/merge`, off until `pim.relations` is on)
 

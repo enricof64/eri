@@ -41,6 +41,8 @@
         <package android:name="${secondBrainPackage}" />
         <!-- Obj 4: the "ERI Message" row on the contact card (EriMessaggiLink) -->
         <package android:name="${messaggiPackage}" />
+        <!-- the pinned «call the assistant» Favourites row (EriChatCall) -->
+        <package android:name="${chatPackage}" />
         <!-- «Chiama con»: WhatsApp and WhatsApp Business (SPEC §189.4) -->
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
