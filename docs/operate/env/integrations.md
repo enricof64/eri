@@ -220,6 +220,8 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_DUE_CALENDAR` / `ERI_PIM_DUE_CALENDAR_NAME` | `0` / `Task deadlines` | The derived, read-only deadlines calendar (open tasks with a due date, per person), for a phone's calendar app; the name is what the person sees ([eri-pim-due-calendar.md](../../dev/eri-pim-due-calendar.md)). |
 | `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
 | `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
+| `ERI_PIM_SHARED_SCOPES` | `family` | Comma separated shared scopes that an admin or an unrestricted token may reach in addition to their own. Another person's personal scope (their timeline, notes, commitments, calendar) is never reachable through the admin flag. |
+| `ERI_PIM_ADMIN_BREAK_GLASS` | off | `1` lets an admin reach another person's personal scope in eri-pim; every such access writes a warning line (no content). Leave it off; turn it on only for a supervised recovery and off again. A service credential and an explicit grant are not affected. |
 | `ERI_PIM_NEVER_RECORD_TAGS` | `chiamate-escluse,privato` | Comma separated tags that mean «never record» for a person: a call-derived timeline entry (`call_note`, `call_transcript`) about them is refused (`403 pim.never_record`). Keep it equal to `CALLS_EXCLUDE_TAGS` of brain-assist. |
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |

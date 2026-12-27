@@ -50,17 +50,66 @@ impl Actor {
     /// May the caller act on `scope`'s personal services? A person's address book and calendar are the person's own (or a shared
     /// group's they belong to): a read-only grant opens memories and documents, never the live service behind them, so this is
     /// the WRITE right for reads too (the rule of the Brain's `_guard_service`).
+    ///
+    /// An admin (or an unrestricted token) does NOT open another person's personal scope: a person's timeline, notes, commitments
+    /// and calendar are the owner's. The broad right covers the caller's own scope and the shared scopes
+    /// (`ERI_PIM_SHARED_SCOPES`, default `family`); another person's scope is reachable only with the explicit break-glass setting
+    /// `ERI_PIM_ADMIN_BREAK_GLASS` on, and every such access leaves a log line. A service credential (container to container)
+    /// keeps acting for the persons it is scoped to; an explicit grant of a scope (`write_scopes`) still counts.
     pub fn can_use(&self, scope: &str) -> bool {
+        let shared = shared_scopes();
+        let glass = break_glass();
+        let ok = self.can_use_with(scope, &shared, glass);
+        if ok && glass && self.crosses_personal(scope, &shared) {
+            // identifiers only (who, whose), never content: the audit line of the exception
+            eri_obs::tracing::warn!(
+                caller = %self.person,
+                scope = %scope.trim().to_lowercase(),
+                admin = self.admin,
+                "pim: break-glass access to another person's scope"
+            );
+        }
+        ok
+    }
+
+    /// The rule of [`Actor::can_use`] with its two settings passed in (pure, so the tests need no environment).
+    pub fn can_use_with(&self, scope: &str, shared: &[String], break_glass: bool) -> bool {
         let u = scope.trim().to_lowercase();
         if u.is_empty() || self.deny.contains(&u) {
             return false;
         }
-        if self.admin || self.unrestricted() {
-            return true;
-        }
         let ws = self.write_scopes.as_ref().unwrap_or(&self.scopes);
+        let broad = self.admin || self.unrestricted();
+        if self.service {
+            return broad || ws.contains(&u);
+        }
+        if broad {
+            return !self.crosses_personal(&u, shared) || break_glass;
+        }
         ws.contains(&u)
     }
+
+    /// Is `scope` another person's personal scope (not the caller's own, not a shared one)?
+    fn crosses_personal(&self, scope: &str, shared: &[String]) -> bool {
+        let u = scope.trim().to_lowercase();
+        u != self.person && !shared.contains(&u)
+    }
+}
+
+/// The shared scopes an admin may reach (comma list, lowercase): `ERI_PIM_SHARED_SCOPES`, default `family`.
+fn shared_scopes() -> Vec<String> {
+    let l = eri_config::list(&eri_config::Env, "ERI_PIM_SHARED_SCOPES");
+    if l.is_empty() {
+        vec!["family".to_string()]
+    } else {
+        l.into_iter().map(|s| s.to_lowercase()).collect()
+    }
+}
+
+/// The audited exception: an admin may read another person's scope while this is on. Off by default; read at every call, so it is
+/// a switch and not a restart.
+fn break_glass() -> bool {
+    eri_config::flag(&eri_config::Env, "ERI_PIM_ADMIN_BREAK_GLASS")
 }
 
 /// Why a request has no caller. For the log; the client always reads the same 403.
@@ -172,4 +221,87 @@ fn from_value(v: &Value) -> Option<Actor> {
         },
         deny: strings(v.get("deny")?)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actor(person: &str, admin: bool, service: bool, scopes: &[&str]) -> Actor {
+        Actor {
+            person: person.into(),
+            admin,
+            service,
+            via: "oidc".into(),
+            scopes: scopes.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn shared() -> Vec<String> {
+        vec!["family".to_string()]
+    }
+
+    #[test]
+    fn an_admin_reads_their_own_and_the_shared_scopes_only() {
+        let a = actor("nova", true, false, &["all"]);
+        assert!(a.can_use_with("nova", &shared(), false));
+        assert!(a.can_use_with("FAMILY", &shared(), false));
+        assert!(
+            !a.can_use_with("luna", &shared(), false),
+            "another person's scope is theirs"
+        );
+    }
+
+    #[test]
+    fn break_glass_is_the_only_way_in_and_it_is_explicit() {
+        let a = actor("nova", true, false, &["all"]);
+        assert!(a.can_use_with("luna", &shared(), true));
+        assert!(a.crosses_personal("luna", &shared()));
+        assert!(!a.crosses_personal("nova", &shared()));
+        assert!(!a.crosses_personal("family", &shared()));
+    }
+
+    #[test]
+    fn an_unrestricted_token_is_no_better_than_an_admin() {
+        let a = actor("nova", false, false, &["all"]);
+        assert!(!a.can_use_with("luna", &shared(), false));
+        assert!(a.can_use_with("nova", &shared(), false));
+    }
+
+    #[test]
+    fn a_member_keeps_exactly_what_the_brain_granted() {
+        let a = actor("nova", false, false, &["nova", "family"]);
+        assert!(
+            a.can_use_with("nova", &shared(), false) && a.can_use_with("family", &shared(), false)
+        );
+        assert!(!a.can_use_with("luna", &shared(), false));
+        let mut ro = actor("nova", false, false, &["nova", "family"]);
+        ro.write_scopes = Some(vec!["nova".into()]);
+        assert!(
+            ro.can_use_with("nova", &shared(), false)
+                && !ro.can_use_with("family", &shared(), false)
+        );
+        // an explicit grant of someone's scope (the Brain's decision) still counts
+        let g = actor("nova", false, false, &["nova", "luna"]);
+        assert!(g.can_use_with("luna", &shared(), false));
+    }
+
+    #[test]
+    fn a_service_credential_keeps_acting_for_the_persons_it_is_scoped_to() {
+        let s = actor("nova", true, true, &["all"]);
+        assert!(s.can_use_with("luna", &shared(), false));
+        let t = actor("nova", false, true, &["luna"]);
+        assert!(
+            t.can_use_with("luna", &shared(), false) && !t.can_use_with("nova", &shared(), false)
+        );
+    }
+
+    #[test]
+    fn deny_wins_over_everything_and_empty_is_nothing() {
+        let mut a = actor("nova", true, true, &["all"]);
+        a.deny = vec!["luna".into()];
+        assert!(!a.can_use_with("luna", &shared(), true));
+        assert!(!a.can_use_with("  ", &shared(), true));
+    }
 }

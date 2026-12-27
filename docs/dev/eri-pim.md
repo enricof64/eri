@@ -283,6 +283,8 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_TOMBSTONE_DAYS` / `ERI_PIM_PRUNE_INTERVAL` | change-log rows older than this many days (never below 90) are pruned every this many seconds (never below 60), after the mirror and every sync link have handled them | 90 / 3600 |
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
+| `ERI_PIM_SHARED_SCOPES` | comma list of the shared scopes an admin (or an unrestricted token) may reach besides their own | `family` |
+| `ERI_PIM_ADMIN_BREAK_GLASS` | the audited exception: while on, an admin may reach ANOTHER person's personal scope (every such access logs a warning). Off = the owner only | off |
 | `ERI_PIM_NEVER_RECORD_TAGS` | tags that mean «never record»: a call-derived interaction (`call_note`, `call_transcript`) about a person with one of them is refused, `403 pim.never_record` | `chiamate-escluse,privato` |
 | `ERI_PIM_SCHED_MODE` / `ERI_PIM_SCHED_KILL` / `ERI_PIM_SCHED_DOMAINS` / `ERI_PIM_SCHED_DAILY_LIMIT` / `ERI_PIM_SCHED_BURST_LIMIT` | scheduling (phase 6): mode `off` (default), `dry_run` or `live`; the kill switch; the domains hosted here; the limits | off / unset / none / 50 / 30 |
 | `ERI_PIM_SCHED_ADDRESSES` | `person=address` pairs, comma separated: the addresses a person's calendar answers for (`calendar-user-address-set`, the organizer check of a free/busy request, the attendee line an answer is sent for) | none |
@@ -515,7 +517,7 @@ binary (signed requests, an encoded UID, the family scope, an outsider refused) 
 
 **`/v1/crm` for the family scope.** A shared group is an address book and a calendar like any other (`provision family`). Who may use
 them is read from the signed actor with the rule of the Brain's services guard: the caller's own scope, a scope in `scopes` that is also
-writable (`write_scopes`, so a read-only grant does not open it), nothing in `deny`, administrators and service credentials without limit.
+writable (`write_scopes`, so a read-only grant does not open it), nothing in `deny`, and service credentials without limit. An administrator (or an unrestricted token) reaches their own scope and the shared ones (`ERI_PIM_SHARED_SCOPES`), NOT another person's personal scope: that needs the explicit, logged break-glass setting `ERI_PIM_ADMIN_BREAK_GLASS`. Unit tests: `actorauth::tests`.
 Tests: `the_family_address_book_and_calendar_follow_the_actors_scopes`.
 
 **The signed actor.** `eri-actorsig` (the proposed contract of #197, carried unchanged in this branch's first commit: merge #197 first and
