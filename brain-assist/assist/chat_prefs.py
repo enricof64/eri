@@ -13,7 +13,7 @@ SPEC §152), `content_language` (it|en|fr|None — the language of what ERI writ
 contacts, briefs, digests, notifications, call summaries; not the language they type; `lang.person_language`).
 GET returns every field (`pinned_models`: null until the person pins or unpins, SPEC §73.3); PUT accepts any subset, omitted/null leaves it unchanged, empty
 string "" clears reasoning_level, default_model, projects_space and feedback_project. The server stores all;
-the clients decide how to apply them. A JSON file in /data, like the notification preferences.
+the clients decide how to apply them (`call_greeting` / `call_greeting_phrase`, the opening line of a voice call, are applied by the server itself: `call_greeting.py`). A JSON file in /data, like the notification preferences.
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import lang, sampling
+from . import call_greeting as _greeting
 from .auth import Principal, require_principal
 
 log = logging.getLogger("brain-assist.chat_prefs")
@@ -47,6 +48,8 @@ DEFAULTS: Dict[str, Any] = {
     "pinned_models": None,     # SPEC §73.3: the person's pinned cloud models, in order; None = never customised
     "content_language": None,  # SPEC §Language policy: language of what ERI WRITES for this person (it|en|fr); None = not chosen yet
     "today_widgets": None,     # SPEC §835: the widgets of «Oggi», enabled and in order; None = the default set
+    "call_greeting": "informal",   # the spoken opening of a voice call: formal | informal | playful | off (call_greeting.py)
+    "call_greeting_phrase": None,  # the person's own opening phrase (wins over the style when set); None = none
 }
 MAX_TODAY_WIDGETS_IN = 24
 ANIMATIONS = ("playful", "calm", "off")
@@ -150,6 +153,10 @@ def get(user_id: str) -> Dict[str, Any]:
         out["today_widgets"] = clean_widgets(raw["today_widgets"])
     if raw.get("animations") in ANIMATIONS:
         out["animations"] = raw["animations"]
+    if raw.get("call_greeting") in _greeting.STYLES:
+        out["call_greeting"] = raw["call_greeting"]
+    if _greeting.clean_phrase(raw.get("call_greeting_phrase")):
+        out["call_greeting_phrase"] = _greeting.clean_phrase(raw["call_greeting_phrase"])
     if not out.get("default_model"):
         # the owner's default model for ERI Chat (Settings, «Local models»), when this person may use it
         from . import local_models, model_registry
@@ -177,6 +184,8 @@ async def put(
     today_widgets: Optional[list] = None,
     reset_today_widgets: bool = False,
     board: Optional[bool] = None,
+    call_greeting: Optional[str] = None,
+    call_greeting_phrase: Optional[str] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -231,6 +240,20 @@ async def put(
                 if code is None:
                     raise ValueError(f"unsupported content_language {content_language!r}")
                 mine["content_language"] = code
+        if call_greeting is not None:
+            if call_greeting == "":
+                mine.pop("call_greeting", None)
+            else:
+                style = _greeting.normalize_style(call_greeting)
+                if style is None:
+                    raise ValueError(f"unsupported call_greeting {call_greeting!r}")
+                mine["call_greeting"] = style
+        if call_greeting_phrase is not None:     # "" clears it
+            phrase = _greeting.clean_phrase(call_greeting_phrase)
+            if phrase:
+                mine["call_greeting_phrase"] = phrase
+            else:
+                mine.pop("call_greeting_phrase", None)
         if pinned_models is not None:           # [] = «no pins» on purpose; never customised = the key is absent
             mine["pinned_models"] = clean_pins(pinned_models)
         if reset_today_widgets:                  # back to the default set (the key is removed)
@@ -264,6 +287,9 @@ class PrefsIn(BaseModel):
     # SPEC §835: unknown ids are dropped, not refused; the length bound is on the raw list
     today_widgets: Optional[List[Annotated[str, StringConstraints(max_length=40)]]] = Field(None, max_length=MAX_TODAY_WIDGETS_IN)
     reset_today_widgets: bool = False
+    # the spoken opening of a voice call (SPEC §37.3 addendum, docs/brain-assist/call-greeting.md); "" clears
+    call_greeting: Optional[str] = Field(None, max_length=10, pattern=r"^(|formal|informal|playful|off)$")
+    call_greeting_phrase: Optional[str] = Field(None, max_length=200)
     board: Optional[bool] = None      # SPEC §915: the chat board for this person (needs CHAT_BOARD_ENABLED too)
 
 
@@ -294,6 +320,8 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.today_widgets,
         req.reset_today_widgets,
         board=req.board,
+        call_greeting=req.call_greeting,
+        call_greeting_phrase=req.call_greeting_phrase,
     )
 
 

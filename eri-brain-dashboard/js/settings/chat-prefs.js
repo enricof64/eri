@@ -7,7 +7,7 @@ import { escHtml, toast } from '../ui.js';
 import { menuHtml } from '../chat/model-menu.js';
 import { t, lang as uiLang } from '../i18n.js';
 import { effectivePins, movePin, togglePin } from '../chat/model-pins.js';
-import { CONTENT_LANGUAGES, effectiveContentLanguage, levelChoices, modelChoices, normalizePrefs, prefsPatch, projectsSpaceChoices, samplingChoices } from '../tabs/chat-prefs-model.js';
+import { CALL_GREETINGS, CONTENT_LANGUAGES, effectiveContentLanguage, levelChoices, modelChoices, normalizePrefs, prefsPatch, projectsSpaceChoices, samplingChoices } from '../tabs/chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
 import { renderSelfReview } from '../tabs/self-review.js';
 import { projects as workProjects } from '../work/api.js';
@@ -133,6 +133,11 @@ export async function renderChatPrefs(body) {
     + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.content_language_note'))}</div>`
     + select('chat-animations', 'animations', t('tab.sistema.chatprefs.animations_label'),
       ['playful', 'calm', 'off'].map(v => option(v, t(`tab.sistema.chatprefs.animations_${v}`), prefs.animations === v)).join(''))
+    + select('chat-call-greeting', 'call_greeting', t('tab.sistema.chatprefs.greeting_label'),
+      CALL_GREETINGS.map(v => option(v, t(`tab.sistema.chatprefs.greeting_${v}`), prefs.callGreeting === v)).join(''))
+    + `<div class="settings-row settings-row--center"><label class="settings-key settings-key--auto" for="chat-call-greeting-phrase">${escHtml(t('tab.sistema.chatprefs.greeting_phrase_label'))}</label>`
+      + `<input id="chat-call-greeting-phrase" data-pref="call_greeting_phrase" class="search-input" type="text" maxlength="80" value="${escHtml(prefs.callGreetingPhrase)}" placeholder="${escHtml(t('tab.sistema.chatprefs.greeting_phrase_placeholder'))}"></div>`
+    + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.greeting_note'))}</div>`
     + '<div class="settings-row settings-row--center"><span class="settings-key settings-key--auto">'
       + escHtml(t('tab.sistema.chatprefs.default_model_label')) + '</span>' + modelMenu + '</div>'
     + pinsBlock(registry, prefs, t)

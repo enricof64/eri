@@ -51,7 +51,7 @@ _URLS = re.compile(r"https?://\S+")
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
 # SPEC §161: announced in `ready.features`; a phone sends these only when listed
 # SPEC §224: `first_audio` is the phone telling when the answer's first sample played
-FEATURES = ("audio_pause", "played", "first_audio", "ephemeral")
+FEATURES = ("audio_pause", "played", "first_audio", "ephemeral", "greet")
 
 
 def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
@@ -347,6 +347,8 @@ class Conn:
         # approval requests shown here that this client can approve.
         self.viewing = True
         self.shown_approvals: set = set()
+        # the spoken opening of a call (`greet`) is given once per connection
+        self.greeted = False
 
     async def send(self, obj: dict) -> None:
         async with self.lock:
@@ -1160,6 +1162,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                                                            reasoning_level=reasoning_level,
                                                            share=shared, reply_to=reply, style=msg.get("style")),
                    user_text=text)
+    elif t == "greet":
+        await _greet(conn, msg, turn_id)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
         conn.drop_early()
@@ -1369,6 +1373,45 @@ async def dispatch(conn: Conn, msg: dict) -> None:
 
 _EPHEMERAL_NO = ("attach",)
 _EPHEMERAL_NO_KEYS = ("conversation_id", "agent_draft", "reply_to", "share")
+
+
+def _greeting_line(conn: Conn, msg: dict) -> Optional[str]:
+    """The opening line of a call for this person (None = say nothing): their `call_greeting` style or own phrase."""
+    from .. import call_greeting, chat_prefs, lang  # function-local: the import-cycle ratchet
+    prefs = chat_prefs.get(conn.p.user_id)
+    hour = msg.get("hour")
+    return call_greeting.pick(
+        prefs.get("call_greeting"), prefs.get("call_greeting_phrase"), lang.person_language(conn.p),
+        name=call_greeting.first_name(conn.p.display_name),
+        hour=hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+
+
+async def _greet(conn: Conn, msg: dict, turn_id: str) -> None:
+    """`greet`: the client opened a voice call and asks for the spoken opening. Answered like a turn (`audio_start`,
+    voice frames, `audio_end`, `done`), so every client plays it with the code it has; the line is not stored in any
+    conversation. A second `greet` on the same connection, an ephemeral chat, or a style of `off` gets a bare `done`
+    (nothing to play), which the client takes as «ready to listen»."""
+    assert conn.p is not None
+    line = None
+    if not conn.greeted and conn.sess is not None and not conn.sess.ephemeral and conn.tts:
+        try:
+            line = _greeting_line(conn, msg)
+        except Exception:  # noqa: BLE001 — a greeting must never break the call
+            log.exception("greeting not built")
+    conn.greeted = True
+
+    async def run_greeting(run: "turns.TurnRun") -> None:
+        t0 = time.perf_counter()
+        if line:
+            sp = Speaker(run, turn_id, t0, run.conn is not None)
+            conn.speaker = run.speaker = sp
+            sp.feed(line)
+            await run.emit({"type": "text_done", "turn_id": turn_id, "text": line})
+            await sp.finish()
+        await run.emit({"type": "done", "turn_id": turn_id, "expect_followup": False, "greeting": bool(line),
+                        "timings": {"total": round((time.perf_counter() - t0) * 1000)}})
+
+    conn.start(turn_id, run_greeting)
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:
