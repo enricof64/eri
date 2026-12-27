@@ -76,6 +76,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   (source.flags ? source.flags() : Promise.resolve({})).catch(() => ({})).then(f => {
     if (f.unsubscribe && source.unsubscribe) S.caps = { ...S.caps, unsubscribe: true };
     if (f.contacts) { S.caps = { ...S.caps, contacts: true }; if (S.thread && S.thread.messages) cards.load(S.thread, true); }
+    if (f.savedSearches && source.saved) { S.caps = { ...S.caps, savedSearches: true }; if (S.route.name === 'search') source.saved.list().then(l => { S.search.saved = l; paintSearch(); }).catch(() => {}); }
     if (f.signals) { S.caps = { ...S.caps, signals: true }; if (S.thread && S.thread.messages) sigs.load(S.thread, true); }
     if (!f.invites) return;
     S.caps = { ...S.caps, invites: true, inviteAnswers: !!f.inviteAnswers && !!source.inviteAnswer };

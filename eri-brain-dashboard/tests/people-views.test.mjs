@@ -105,3 +105,27 @@ test('every literal tab.crm key used by the people screens exists in both catalo
     for (const k of M.IX_KINDS) assert.ok(`tab.crm.heat_kind_${k}` in cat);
   }
 });
+
+for (const lang of ['en', 'it']) {
+  test(`timeline box in ${lang}: a scrolling region, counts, the short text, the kind filter, load more; no raw body`, () => {
+    const h = peopleH(lang);
+    const ix = [
+      { id: 1, date: '2026-12-20', kind: 'message', source: 'messaging', summary: '×12 (↓8 ↑4)', description: 'Agreed to meet on Saturday <b>at ten</b>.' },
+      { id: 2, date: '2026-12-19', kind: 'mail', source: 'mail', summary: '×1 (↓1 ↑0)', description: '' },
+      { id: 3, date: '2026-12-18', kind: 'call', source: 'call_transcript', summary: 'Long call', description: 'RAW TRANSCRIPT SECRET' },
+    ];
+    const html = V.interactionsHtml(h, { view: M.timelineView(ix), kind: '', source: '', form: false, today: TODAY, more: true });
+    assert.match(html, /class="cr-tl-scroll" role="region" tabindex="0"/);
+    assert.match(html, lang === 'en' ? /12 messages \(↓8 received, ↑4 sent\)/ : /12 messaggi \(↓8 ricevuti, ↑4 inviati\)/);
+    assert.match(html, lang === 'en' ? /1 mail \(/ : /1 mail \(/);
+    assert.match(html, /Agreed to meet on Saturday &lt;b&gt;at ten&lt;\/b&gt;/);
+    assert.ok(!html.includes('<b>') && !html.includes('RAW TRANSCRIPT'));
+    assert.match(html, /data-pim="ix-more"/);
+    assert.match(html, /data-kind="" aria-pressed="true"/);                                  // «All» is the pressed filter
+    for (const k of ['mail', 'call', 'message']) assert.match(html, new RegExp(`data-kind="${k}"`));
+    assert.match(html, /data-pim="ixt-edit"/);                                              // a day of messages can be edited; a call cannot
+    assert.equal((html.match(/data-pim="ixt-edit"/g) || []).length, 2);
+    const editing = V.interactionsHtml(h, { view: M.timelineView(ix), kind: '', source: '', form: false, today: TODAY, editing: 1 });
+    assert.match(editing, /data-pim-form="ix-text"/); assert.match(editing, /maxlength="300"/);
+  });
+}

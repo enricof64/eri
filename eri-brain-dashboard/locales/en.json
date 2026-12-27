@@ -3727,6 +3727,17 @@
       "pim_ix_add": "Add an entry",
       "pim_ix_empty": "Nothing on the timeline yet.",
       "pim_ix_filter": "Filter by kind",
+      "pim_ix_all": "All",
+      "pim_ix_n_message_one": "{count} message (↓{in} received, ↑{out} sent)",
+      "pim_ix_n_message_other": "{count} messages (↓{in} received, ↑{out} sent)",
+      "pim_ix_n_mail_one": "{count} mail (↓{in} received, ↑{out} sent)",
+      "pim_ix_n_mail_other": "{count} mails (↓{in} received, ↑{out} sent)",
+      "pim_ix_text": "Short summary",
+      "pim_ix_edit": "Edit summary",
+      "pim_ix_write": "Write a summary",
+      "pim_ix_clear": "Clear summary",
+      "pim_ix_more": "Load more",
+      "pim_ix_loading": "Loading…",
       "pim_ix_source": "Where it came from",
       "pim_any_source": "Any source",
       "pim_ix_summary": "What happened",
@@ -12849,7 +12860,7 @@
           "accounts": "Accounts and sync",
           "rules": "Rules and filters",
           "labels": "Labels",
-          "signatures": "Signatures",
+          "signatures": "Signatures and sending",
           "vacation": "Vacation reply",
           "appearance": "Appearance",
           "import": "Import from a file",
@@ -13612,6 +13623,32 @@
           "template_name": "A template needs a name of up to 80 characters.",
           "template_body": "A template needs a text of up to 8000 characters.",
           "template_subject": "The subject is too long."
+        }
+      },
+      "send": {
+        "intro": "Per mailbox: the signature added to the messages you write, the other addresses you may send as, and how long you can undo a send. Nothing is sent from this page.",
+        "state": {
+          "on": "Messages can be prepared from this mailbox for you to send. Each one still waits for your own click.",
+          "blocked": "You allowed sending, but the provider or the server does not allow it yet for this mailbox.",
+          "off": "Sending from this mailbox is off. Switch it on below if you want to send from it.",
+          "operator": "The server administrator has not released sending yet, so this mailbox stays read only for now."
+        },
+        "signature": "Signature",
+        "aliases": "Other addresses you may send as (one per line)",
+        "aliases_hint": "Up to {max} addresses. A message can only be sent from this mailbox's own address or from one of these.",
+        "undo": "Undo window after Send (seconds, 5 to 30)",
+        "allow": "Allow sending from this mailbox",
+        "allow_hint": "This is your own switch. The server must also allow it, and every message still needs your click on Send.",
+        "save": "Save",
+        "saved": "Saved.",
+        "none": "No mailbox of yours can send yet.",
+        "err": {
+          "generic": "The settings could not be saved: try again.",
+          "alias_count": "At most {max} other addresses.",
+          "alias_bad": "One of the other addresses is not a valid address.",
+          "signature_long": "The signature is too long (1500 characters at most).",
+          "undo_range": "The undo window is between 5 and 30 seconds.",
+          "file_readonly": "A mailbox imported from a file is read only: it has nothing to send from."
         }
       },
       "write": {
