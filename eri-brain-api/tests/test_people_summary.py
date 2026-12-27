@@ -83,17 +83,21 @@ def test_the_card_has_the_summary_the_last_contact_and_the_important_info():
     row = {"text": "Nova is a baker.", "pinned": False, "inputs_hash": "old", "generated_at": "2026-12-01T10:00:00+00:00", "edited_at": None}
     c = pc.build(r, row, TODAY, True)
     assert c["is_self"] is False and c["nickname"] == "Novi" and c["name"] == "Nova Example"
-    assert c["last"] == {"date": "2026-12-25", "kind": "message", "source": "messaging", "text": "×2 (↓1 ↑1)", "counts": True}
+    assert c["last"] == {"date": "2026-12-25", "kind": "message", "source": "messaging", "text": "×2 (↓1 ↑1)", "counts": True, "machine": True}
     assert c["important"]["birthday"] == {"month_day": "03-14", "in_days": 77, "age": 42}
     assert c["important"]["relations"] == [{"code": "parent", "side": None, "term_gender": None}]   # this person is the PARENT of the owner
     assert [m["text"] for m in c["important"]["commitments"]] == ["lend the ladder"]
     assert c["important"]["notes"] == ["allergic to nuts"]
     assert c["summary"]["text"] == "Nova is a baker." and c["summary"]["stale"] is True
+    assert c["summary"]["origin"] == "machine"                      # an unpinned text was written by the model: unverified data
+    r2 = raw(interactions=[{"id": 3, "date": "2026-12-26", "kind": "note", "source": "manual", "summary": "typed by the owner"}])
+    assert pc.build(r2, None, TODAY, True)["last"]["machine"] is False
 
 
 def test_a_pinned_summary_is_never_stale_and_off_means_no_summary():
     row = {"text": "mine", "pinned": True, "inputs_hash": "", "generated_at": None, "edited_at": "2026-12-02T10:00:00+00:00"}
     assert pc.build(raw(), row, TODAY, True)["summary"]["stale"] is False
+    assert pc.build(raw(), row, TODAY, True)["summary"]["origin"] == "owner"        # the owner's own words
     assert pc.build(raw(), row, TODAY, False)["summary"] is None
 
 
