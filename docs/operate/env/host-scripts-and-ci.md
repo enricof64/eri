@@ -87,6 +87,7 @@ Each push route of brain-assist has an HMAC secret read from `PUSH_ROUTE_SECRET_
 |---|---|---|
 | `PUSH_ROUTE_SECRET_PUSH_ERIN` | none | Test only: set by `brain-assist/tests/test_internal.py` and `test_approvals.py` for a fictional person. Real installs use `PUSH_ROUTE_SECRET_PUSH_<ID>` for the primary user. |
 | `PUSH_ROUTE_SECRET_PUSH_GIULIA` | none | Test only: set by `brain-assist/tests/test_internal.py` for a second fictional person. |
+| `PUSH_ROUTE_SECRET_FINANCE_NOTIFY` | none (route closed, HTTP 403) | Secret of `POST /v1/internal/finance-notify`, the notify-only route the finance agent uses for its bank-sync alarms (also `finance-notify` in `PUSH_ROUTE_SECRETS_FILE`). Sent as a bearer or as `X-Hub-Signature-256`. It opens nothing else: not jobs, status, erase or export. The finance agent reads it from the file named by `FINANCE_NOTIFY_TOKEN_FILE`. At most 10 requests a minute, body 4 KiB, notification text 500 characters. |
 
 ## CI variables set by GitHub Actions
 
