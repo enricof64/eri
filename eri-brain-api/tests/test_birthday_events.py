@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The yearly birthday event of a contact who asked for a reminder: idempotent, replaced when the date changes, deleted when the
 switch goes off, never touches an event it did not make. Invented people; eri-pim is replaced by a stand."""
+import asyncio
+
 import conftest  # noqa: F401  (puts the service on sys.path)
 import pytest
 from fastapi import HTTPException
@@ -55,72 +57,65 @@ def row(i, name, month, day, year=None):
     return {"id": i, "name": name, "month": month, "day": day, "year": year}
 
 
-async def run(act="alice", only=None):
-    return await be.reconcile(object(), act, only_id=only)
+def run(act="alice", only=None):
+    return asyncio.run(be.reconcile(object(), act, only_id=only))
 
 
-@pytest.mark.asyncio
-async def test_one_event_per_opted_in_contact_and_a_second_run_writes_nothing(stand):
+def test_one_event_per_opted_in_contact_and_a_second_run_writes_nothing(stand):
     stand.rows = [row(5, "Nova Lindqvist", 8, 21, 1991), row(6, "Luna Okoye", 7, 2)]
-    first = await run()
+    first = run()
     assert first["status"] == "ok" and first["created"] == 2
     ev = stand.events["eri-birthday-5"]
     assert ev["start"] == "1991-08-21"
     assert ev["summary"] == "Birthday: Nova Lindqvist"
     assert stand.events["eri-birthday-6"]["start"] == "2000-07-02"          # year unknown: a leap year, same every year
     before = len(stand.writes)
-    again = await run()
+    again = run()
     assert again["created"] == 0 and again["unchanged"] == 2 and len(stand.writes) == before
 
 
-@pytest.mark.asyncio
-async def test_a_changed_date_replaces_the_event_and_a_switch_off_deletes_it(stand):
+def test_a_changed_date_replaces_the_event_and_a_switch_off_deletes_it(stand):
     stand.rows = [row(5, "Nova Lindqvist", 8, 21, 1991)]
-    await run()
+    run()
     stand.rows = [row(5, "Nova Lindqvist", 8, 22, 1991)]
-    r = await run()
+    r = run()
     assert r["updated"] == 1 and stand.events["eri-birthday-5"]["start"] == "1991-08-22"
     stand.rows = []                                                          # the switch is off: the contact is no longer listed
-    r = await run()
+    r = run()
     assert r["deleted"] == 1 and stand.events == {}
 
 
-@pytest.mark.asyncio
-async def test_only_its_own_events_are_ever_touched(stand):
+def test_only_its_own_events_are_ever_touched(stand):
     stand.events = {"urn:uuid:keep-me-1234": {"uid": "urn:uuid:keep-me-1234", "summary": "Dentist", "start": "2027-01-05"}}
     stand.rows = []
-    r = await run()
+    r = run()
     assert r["deleted"] == 0 and "urn:uuid:keep-me-1234" in stand.events
 
 
-@pytest.mark.asyncio
-async def test_the_toggle_of_one_contact_leaves_the_others_alone(stand):
+def test_the_toggle_of_one_contact_leaves_the_others_alone(stand):
     stand.rows = [row(5, "Nova Lindqvist", 8, 21, 1991), row(6, "Luna Okoye", 7, 2)]
     stand.events = {"eri-birthday-7": {"uid": "eri-birthday-7", "summary": "Birthday: Old", "start": "2000-01-01"}}
-    r = await run(only=5)
+    r = run(only=5)
     assert r["created"] == 1 and "eri-birthday-6" not in stand.events and "eri-birthday-7" in stand.events
 
 
-@pytest.mark.asyncio
-async def test_off_by_default_writes_and_reads_nothing(stand, monkeypatch):
+def test_off_by_default_writes_and_reads_nothing(stand, monkeypatch):
     monkeypatch.delenv("BIRTHDAY_CALENDAR_EVENTS")
     stand.rows = [row(5, "Nova Lindqvist", 8, 21, 1991)]
-    r = await run()
+    r = run()
     assert r["status"] == "disabled" and stand.writes == [] and stand.events == {}
 
 
-@pytest.mark.asyncio
-async def test_a_missing_calendar_is_a_status_not_an_error(stand):
+def test_a_missing_calendar_is_a_status_not_an_error(stand):
     stand.rows = [row(5, "Nova Lindqvist", 8, 21, 1991)]
     stand.no_calendar = True
-    r = await run()
+    r = run()
     assert r["status"] == "error" and r["created"] == 0
 
 
-@pytest.mark.asyncio
-async def test_needs_the_native_backends(stand, monkeypatch):
+def test_needs_the_native_backends(stand, monkeypatch):
     monkeypatch.setenv("CALENDAR_BACKEND", "external")
-    assert (await run())["status"] == "needs_pim"
+    assert (run())["status"] == "needs_pim"
 
 
 def test_a_row_without_a_date_is_skipped():
