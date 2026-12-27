@@ -162,10 +162,10 @@ def test_only_switched_on_active_items_have_a_reserve_and_funding_is_virtual_unt
     got = read([item(reserve_mode="sinking")])
     r = got["reserves"][0]
     assert (r["due"], r["planned"], r["funded"], r["need"], r["runway_periods"], r["status"]) == ("2027-04-14", 614.18, 0.0, 614.18, 3, "on_track")
-    assert r["set_aside_this_payday"] == 204.73 and r["next_payday"] == "2027-01-25" and got["estimate"] is True and got["engine"] == "python"
-    assert got["totals"]["set_aside_this_payday"] == 204.73 and "moved" in got["basis"]
+    assert r["set_aside_this_payday"] == 55.84 and r["next_payday"] == "2027-01-25" and got["estimate"] is True and got["engine"] == "python"
+    assert got["totals"]["set_aside_this_payday"] == 55.84 and "moved" in got["basis"]
     pay = read([item(reserve_mode="sinking")], earmarks=[Earmark("aaaaaaaaaaaa", "sav", 20000)])["reserves"][0]
-    assert (pay["funded"], pay["need"]) == (200.0, 414.18) and pay["earmarked_so_far"] == round(pay["set_aside_this_payday"], 2)
+    assert (pay["funded"], pay["need"]) == (200.0, 414.18) and pay["earmarked_so_far"] == 302.51
 
 
 def test_irregular_items_are_capped_against_the_discretionary_spending_through_the_whole_path():
@@ -370,7 +370,7 @@ def test_the_route_end_to_end_one_person_never_sees_another_and_the_cap_comes_fr
         assert c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True, "irregular_cap_bp": 500}, headers=h).status_code == 200
     d = c.get(P + "/cashflow/reserves").json()
     assert d["capability"] == "cashflow" and d["estimate"] is True and [r["sid"] for r in d["reserves"]] == ["aaaaaaaaaaaa"] and "MARKERBO" not in json.dumps(d)
-    assert d["reserves"][0]["set_aside_this_payday"] == 204.73
+    assert d["reserves"][0]["set_aside_this_payday"] == 55.84
     assert "MARKERBO" not in c.get(P + "/cashflow/reserves").text
     body = {"operation": "reserve_set", "args": {"sid": "aaaaaaaaaaaa", "action": "clear"}}
     p = c.post(P + "/native/plan/prepare", json=body)
@@ -475,3 +475,39 @@ def test_with_only_the_reserves_part_on_internal_transfers_are_left_out_of_the_o
 def test_the_flag_text_names_the_new_pieces_and_nothing_new_is_read_from_the_environment():
     guide = (Path(__file__).resolve().parents[4] / "docs" / "operate" / "finance-plan.md").read_text()
     assert "reserve_set" in guide and "earmark_set" in guide and "schema_plan_cf4" in guide and flags.cashflow_part("RESERVES", {}) is False
+
+
+# ── the sinking fund accrues evenly from the previous occurrence and carries forward ───────────────────────────────────
+
+def _monthly_paydays(first, n):
+    out, y, m = [], first.year, first.month
+    for _ in range(n):
+        out.append(date(y, m, 27))
+        m += 1
+        if m > 12:
+            m, y = 1, y + 1
+    return out
+
+
+def test_an_annual_reserve_of_1200_due_in_december_holds_about_700_in_july_and_never_drops():
+    due = date(2027, 12, 31)
+    paydays = _monthly_paydays(date(2027, 1, 27), 12)
+    held = []
+    for month in range(1, 13):
+        today = date(2027, month, 2)
+        start = date(2026, 12, 27) if month == 1 else date(2027, month - 1, 27)
+        ahead = [p for p in paydays if p >= today]
+        held.append(CRes.sinking_accrued_cents(120000, due, "annual", today, start, ahead)[1])
+    assert held[0] == 10000 and held[6] == 70000 and held[11] == 120000      # 100 after the January payday, 700 after July, the whole 1 200 for December
+    assert held == sorted(held) and all(b - a == 10000 for a, b in zip(held, held[1:]))        # non-decreasing: 100 a month, no cliff at the due date
+    before, end = CRes.sinking_accrued_cents(120000, due, "annual", date(2027, 7, 2), date(2027, 6, 27), [p for p in paydays if p >= date(2027, 7, 2)])
+    assert (before, end) == (60000, 70000)                                      # this payday sets 100.00 aside, on top of what the earlier ones held
+    assert CRes.sinking_accrued_cents(120000, due, "annual", date(2027, 12, 30), date(2027, 11, 27), []) == (120000, 120000)     # nothing left to spread: all due
+
+
+def test_the_reserve_read_carries_the_accrual_into_earmarked_so_far_and_the_spendable_term():
+    pay = {"period": {"start": "2027-06-27", "end": "2027-07-27"}, "streams": [{"primary": True, "rule": "day_of_month", "anchor": {"day": 27}}]}
+    it = item(reserve_mode="sinking", flags={"planned_cents": 120000}, next_due="2027-12-31", first_seen="2025-12-31", last_seen="2026-12-31")
+    got = run(CRes.read(*make([it]), "alice", [], date(2027, 7, 2), pay))
+    r = got["reserves"][0]
+    assert (r["earmarked_so_far"], r["set_aside_this_payday"]) == (700.0, 100.0)
