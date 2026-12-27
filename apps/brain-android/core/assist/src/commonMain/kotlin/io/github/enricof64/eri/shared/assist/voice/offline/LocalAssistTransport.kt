@@ -94,7 +94,7 @@ class LocalAssistTransport(
             is ClientMessage.File, is ClientMessage.FileStart, is ClientMessage.FileChunk,
             is ClientMessage.FileEnd, ClientMessage.EndSession, is ClientMessage.Attach, is ClientMessage.View -> Unit
             // SPEC §161: server-side hints (the local Ready announces no features)
-            is ClientMessage.AudioPause, is ClientMessage.AudioResume, is ClientMessage.Played, is ClientMessage.FirstAudio -> Unit
+            is ClientMessage.AudioPause, is ClientMessage.AudioResume, is ClientMessage.Played, is ClientMessage.FirstAudio, is ClientMessage.Greet -> Unit
         }
     }
 

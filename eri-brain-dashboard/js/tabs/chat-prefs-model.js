@@ -25,6 +25,7 @@
  * }
  */
 export const CONTENT_LANGUAGES = ['it', 'en', 'fr'];
+export const CALL_GREETINGS = ['informal', 'formal', 'playful', 'off'];
 
 /** The language to preselect for the person: the stored one, else their UI language when ERI writes it, else English. */
 export function effectiveContentLanguage(stored, uiLang) {
@@ -48,6 +49,9 @@ export function normalizePrefs(raw) {
     samplingCode: raw.sampling_code || '',
     // SPEC §312: progress-list animations
     animations: ['playful', 'calm', 'off'].includes(raw.animations) ? raw.animations : 'playful',
+    // the spoken opening of a voice call (server-side, `call_greeting.py`): formal | informal | playful | off; own phrase wins
+    callGreeting: CALL_GREETINGS.includes(raw.call_greeting) ? raw.call_greeting : 'informal',
+    callGreetingPhrase: typeof raw.call_greeting_phrase === 'string' ? raw.call_greeting_phrase : '',
     // language of what ERI writes for the person (it|en|fr); '' = not chosen yet
     contentLanguage: CONTENT_LANGUAGES.includes(raw.content_language) ? raw.content_language : '',
     // SPEC §73.3: the pinned cloud models, in order; null = never customised
@@ -152,6 +156,8 @@ export function prefsPatch(field, value) {
     'sampling_code': 'sampling_code',
     'animations': 'animations',
     'content_language': 'content_language',
+    'call_greeting': 'call_greeting',
+    'call_greeting_phrase': 'call_greeting_phrase',
     'pinned_models': 'pinned_models',
   };
   const key = map[field];

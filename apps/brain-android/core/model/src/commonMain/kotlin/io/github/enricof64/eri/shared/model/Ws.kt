@@ -182,6 +182,18 @@ sealed class ClientMessage {
         @SerialName("speech_end_to_first_sample_ms") val speechEndToFirstSampleMs: Long,
     ) : ClientMessage()
 
+    /**
+     * A voice call just opened: ask the server for its spoken opening («Hello, I'm listening»). The server answers like
+     * a turn (`audio_start`, voice frames, `audio_end`, `done`) or with a bare `done` when the person turned the
+     * greeting off. Sent once per call, only when `ready.features` lists `greet` ([WsProtocol.FEATURE_GREET]).
+     * [hour] is the phone's local hour 0..23 (the server has no clock of the person's).
+     */
+    @Serializable @SerialName("greet")
+    data class Greet(
+        @SerialName("turn_id") val turnId: String,
+        val hour: Int? = null,
+    ) : ClientMessage()
+
     @Serializable @SerialName("text")
     data class Text(
         @SerialName("turn_id") val turnId: String,
@@ -576,6 +588,8 @@ object WsCodec {
 object WsProtocol {
     /** `ready.features`: the client may send [ClientMessage.FirstAudio]. */
     const val FEATURE_FIRST_AUDIO = "first_audio"
+    /** `ready.features`: the client may send [ClientMessage.Greet] when a voice call opens. */
+    const val FEATURE_GREET = "greet"
     const val ERROR_RESTARTING = "server.restarting"
     const val ERROR_INTERRUPTED = "interrupted"
     /** The WebSocket close code of «service restart» (RFC 6455 registry). */
