@@ -20,8 +20,8 @@ export const editable = accounts => (accounts || []).filter(a => a.owner_kind !=
 /** Turn the form's raw text into the PATCH body; returns `{ ok, body }` or `{ ok: false, error }`. */
 export function readSend(raw) {
   const aliases = String(raw.aliases || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
-  if (aliases.length > MAX_ALIASES) return { ok: false, error: 'aliases_many' };
-  if (aliases.some(x => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x))) return { ok: false, error: 'aliases_bad' };
+  if (aliases.length > MAX_ALIASES) return { ok: false, error: 'alias_count' };
+  if (aliases.some(x => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x))) return { ok: false, error: 'alias_bad' };
   const signature = String(raw.signature || '').replace(/\r\n/g, '\n').replace(/\u0000/g, '');
   if (signature.length > MAX_SIGNATURE) return { ok: false, error: 'signature_long' };
   const undo = Math.round(Number(raw.undo_s));
@@ -36,22 +36,22 @@ function cardHtml(h, a, ss, hidden) {
   return `<section class="ma-card" data-send-card="${escHtml(a.id)}"><h3>${escHtml(a.label)} <span class="ma-muted">${escHtml(hidden ? '••••••' : a.address)}</span></h3>` +
     `<p class="ma-muted" role="status">${escHtml(h.t(`mail.app.send.state.${state}`))}</p>` +
     `<form class="ma-sendform" data-send-form data-mailbox="${escHtml(a.id)}">` +
-    `<label class="ma-field"><span>${escHtml(h.t('mail.app.send.signature'))}</span><textarea data-f="signature" rows="4" maxlength="${MAX_SIGNATURE}">${escHtml(s.signature || '')}</textarea></label>` +
+    `<label class="ma-field"><span>${escHtml(h.t('mail.app.send.signature'))}</span><textarea data-f="signature" rows="4" maxlength="${Number(MAX_SIGNATURE)}">${escHtml(s.signature || '')}</textarea></label>` +
     `<label class="ma-field"><span>${escHtml(h.t('mail.app.send.aliases'))}</span><textarea data-f="aliases" rows="3" spellcheck="false">${escHtml((s.aliases || []).join('\n'))}</textarea></label>` +
     `<p class="ma-muted">${escHtml(h.t('mail.app.send.aliases_hint', { max: MAX_ALIASES }))}</p>` +
-    `<label class="ma-field"><span>${escHtml(h.t('mail.app.send.undo'))}</span><input type="number" data-f="undo_s" min="${UNDO_MIN}" max="${UNDO_MAX}" step="1" value="${escHtml(String(s.undo_s || 10))}"></label>` +
+    `<label class="ma-field"><span>${escHtml(h.t('mail.app.send.undo'))}</span><input type="number" data-f="undo_s" min="${Number(UNDO_MIN)}" max="${Number(UNDO_MAX)}" step="1" value="${escHtml(String(s.undo_s || 10))}"></label>` +
     `<label class="ma-switch"><input type="checkbox" data-f="send_enabled"${s.enabled ? ' checked' : ''}${s.operator ? '' : ' disabled'}> <span>${escHtml(h.t('mail.app.send.allow'))}</span></label>` +
     `<p class="ma-muted">${escHtml(h.t('mail.app.send.allow_hint'))}</p>` +
     `<p><button type="submit" class="ma-btn ma-primary"${busy ? ' disabled' : ''}>${icon('check_circle')}<span>${escHtml(h.t('mail.app.send.save'))}</span></button></p></form></section>`;
 }
 
 export function sendPageHtml(h, accounts, ss, { hidden = false } = {}) {
-  const head = `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.set.nav.signatures'))}</h2></div>`;
+  const headHtml = `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.set.nav.signatures'))}</h2></div>`;
   const list = editable(accounts);
-  const err = ss.error ? `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t(`mail.app.send.err.${['aliases_many', 'aliases_bad', 'signature_long', 'undo_range', 'file_readonly'].includes(ss.error) ? ss.error : 'generic'}`, { max: MAX_ALIASES }))}</span></p>` : '';
-  const ok = ss.saved ? `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.send.saved'))}</p>` : '';
-  const body = list.length ? list.map(a => cardHtml(h, a, ss, hidden)).join('') : `<p class="ma-muted">${escHtml(h.t('mail.app.send.none'))}</p>`;
-  return `${head}<p class="ma-muted">${escHtml(h.t('mail.app.send.intro'))}</p>${err}${ok}${body}`;
+  const errHtml = ss.error ? `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t(`mail.app.send.err.${['alias_count', 'alias_bad', 'signature_long', 'undo_range', 'file_readonly'].includes(ss.error) ? ss.error : 'generic'}`, { max: MAX_ALIASES }))}</span></p>` : '';
+  const okHtml = ss.saved ? `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.send.saved'))}</p>` : '';
+  const bodyHtml = list.length ? list.map(a => cardHtml(h, a, ss, hidden)).join('') : `<p class="ma-muted">${escHtml(h.t('mail.app.send.none'))}</p>`;
+  return `${headHtml}<p class="ma-muted">${escHtml(h.t('mail.app.send.intro'))}</p>${errHtml}${okHtml}${bodyHtml}`;
 }
 
 /** Wire the form: `submit(form)` validates, saves and reloads the accounts. */

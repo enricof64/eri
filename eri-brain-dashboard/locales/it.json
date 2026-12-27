@@ -13755,7 +13755,7 @@
       "send": {
         "intro": "Per casella: la firma aggiunta ai messaggi che scrivi, gli altri indirizzi da cui puoi inviare e per quanto tempo puoi annullare un invio. Da questa pagina non parte nessuna mail.",
         "state": {
-          "on": "ERI può preparare messaggi da questa casella perché tu li invii. Ognuno aspetta comunque un tuo clic.",
+          "on": "Da questa casella si possono preparare messaggi perché tu li invii. Ognuno aspetta comunque un tuo clic.",
           "blocked": "Hai permesso l'invio, ma il provider o il server non lo consentono ancora per questa casella.",
           "off": "L'invio da questa casella è spento. Accendilo qui sotto se vuoi inviare da qui.",
           "operator": "L'amministratore del server non ha ancora abilitato l'invio, quindi per ora questa casella resta in sola lettura."
@@ -13771,8 +13771,8 @@
         "none": "Nessuna tua casella può ancora inviare.",
         "err": {
           "generic": "Non è stato possibile salvare le impostazioni: riprova.",
-          "aliases_many": "Al massimo {max} altri indirizzi.",
-          "aliases_bad": "Uno degli altri indirizzi non è valido.",
+          "alias_count": "Al massimo {max} altri indirizzi.",
+          "alias_bad": "Uno degli altri indirizzi non è valido.",
           "signature_long": "La firma è troppo lunga (al massimo 1500 caratteri).",
           "undo_range": "Il tempo per annullare va da 5 a 30 secondi.",
           "file_readonly": "Una casella importata da file è in sola lettura: non ha da dove inviare."

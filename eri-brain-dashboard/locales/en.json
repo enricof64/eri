@@ -13617,7 +13617,7 @@
       "send": {
         "intro": "Per mailbox: the signature added to the messages you write, the other addresses you may send as, and how long you can undo a send. Nothing is sent from this page.",
         "state": {
-          "on": "ERI may prepare messages from this mailbox for you to send. Each one still waits for your own click.",
+          "on": "Messages can be prepared from this mailbox for you to send. Each one still waits for your own click.",
           "blocked": "You allowed sending, but the provider or the server does not allow it yet for this mailbox.",
           "off": "Sending from this mailbox is off. Switch it on below if you want to send from it.",
           "operator": "The server administrator has not released sending yet, so this mailbox stays read only for now."
@@ -13633,8 +13633,8 @@
         "none": "No mailbox of yours can send yet.",
         "err": {
           "generic": "The settings could not be saved: try again.",
-          "aliases_many": "At most {max} other addresses.",
-          "aliases_bad": "One of the other addresses is not a valid address.",
+          "alias_count": "At most {max} other addresses.",
+          "alias_bad": "One of the other addresses is not a valid address.",
           "signature_long": "The signature is too long (1500 characters at most).",
           "undo_range": "The undo window is between 5 and 30 seconds.",
           "file_readonly": "A mailbox imported from a file is read only: it has nothing to send from."

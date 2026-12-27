@@ -27,7 +27,7 @@ test('only a person\'s own mailbox with a send block is editable; the page escap
 test('state words: on, blocked, off, and the operator has not released sending (the switch is disabled)', () => {
   const h = makeH();
   const mk = send => sendPageHtml(h, [{ ...A, send }], blankSend());
-  assert.ok(mk({ operator: true, enabled: true, available: true }).includes('may prepare messages'));
+  assert.ok(mk({ operator: true, enabled: true, available: true }).includes('Messages can be prepared'));
   assert.ok(mk({ operator: true, enabled: true, available: false }).includes('does not allow it yet'));
   assert.ok(mk({ operator: true, enabled: false, available: false }).includes('is off'));
   const op = mk({ operator: false, enabled: false, available: false });
@@ -37,8 +37,8 @@ test('state words: on, blocked, off, and the operator has not released sending (
 test('readSend: aliases are split, checked, lowercased and de-duplicated; the limits are the server\'s', () => {
   const ok = readSend({ signature: 'a\r\nb', aliases: 'X@Alias.example, x@alias.example;\ny@alias.example', undo_s: '15', send_enabled: true });
   assert.deepEqual(ok, { ok: true, body: { signature: 'a\nb', aliases: ['x@alias.example', 'y@alias.example'], undo_s: 15, send_enabled: true } });
-  assert.equal(readSend({ aliases: 'not an address', undo_s: 10 }).error, 'aliases_bad');
-  assert.equal(readSend({ aliases: Array.from({ length: 11 }, (_, i) => `a${i}@x.example`).join('\n'), undo_s: 10 }).error, 'aliases_many');
+  assert.equal(readSend({ aliases: 'not an address', undo_s: 10 }).error, 'alias_bad');
+  assert.equal(readSend({ aliases: Array.from({ length: 11 }, (_, i) => `a${i}@x.example`).join('\n'), undo_s: 10 }).error, 'alias_count');
   assert.equal(readSend({ signature: 'x'.repeat(1501), undo_s: 10 }).error, 'signature_long');
   assert.equal(readSend({ undo_s: 4 }).error, 'undo_range');
   assert.equal(readSend({ undo_s: 31 }).error, 'undo_range');
@@ -58,7 +58,7 @@ test('submit saves through the source, reloads the accounts and says so; a bad f
   assert.equal(st.send.saved, 'm1'); assert.equal(st.send.busy, '');
   calls.length = 0;
   await c.submit(form({ signature: 'S', aliases: 'nope', undo_s: '10' }));
-  assert.deepEqual(calls, []); assert.equal(st.send.error, 'aliases_bad');
+  assert.deepEqual(calls, []); assert.equal(st.send.error, 'alias_bad');
   const bad = createSendSettings({ st, source: { saveSend: async () => { throw Object.assign(new Error('x'), { code: 'mail.file_readonly' }); } }, paint: () => {}, reloadAccounts: async () => {} });
   await bad.submit(form({ signature: '', aliases: '', undo_s: '10' }));
   assert.equal(st.send.error, 'file_readonly');
