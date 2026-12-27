@@ -344,6 +344,7 @@ fn the_inbox_is_bound_hidden_from_the_brain_and_cannot_be_deleted() {
         &json!({"locale": "it"}),
     );
     assert_eq!(v2["folder"]["name"], "To sort");
+    assert_eq!(v2["folder"]["path"], "To sort");
     // delete is refused, with a code the app can show
     let (st, v) = call(
         &s,

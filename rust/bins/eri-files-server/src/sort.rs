@@ -360,7 +360,8 @@ fn status_json(app: &App, pr: &Principal) -> Result<Value, ApiErr> {
         .collect();
     Ok(json!({
         "enabled": true, "analysis": analysis, "count": count, "items": items,
-        "folder": {"space": sp.name, "id": uuid_str(&inbox.uid), "name": inbox.name},
+        "folder": {"space": sp.name, "id": uuid_str(&inbox.uid), "name": inbox.name,
+                   "path": app.store.path_of(inbox.id).map(|p| p.join("/")).unwrap_or_else(|_| inbox.name.clone())},
     }))
 }
 

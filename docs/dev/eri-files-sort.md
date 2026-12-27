@@ -48,6 +48,18 @@ Folders are offered (and accepted by `move`) only in spaces the person owns or m
 them, or that they reach only through a granted folder, contributes nothing. A destination read by other people (another owner, space
 members, a folder grant) is flagged `shared` and needs `confirm_audience`.
 
+## The app (Android, `core/files` + `core/filesui`)
+
+* The **Spaces** screen shows a **To sort** row with the number of files waiting, only when `GET /v1/files/sort` answers (the kill
+  switch or an older server hides it). The Italian label is **Da sistemare**, the filing assistant's word for the same folder.
+* The review list (`FilesSortUi.kt`, logic in `SortController`): per file a thumbnail, name, what the server read (type, sender), up to
+  two suggested folders as one-tap **Move to ...** buttons with the reason in plain words, **Other folder...** (the usual folder picker,
+  any space the person may write) and **Not now**. **Suggest folders** asks for the files without an answer; the selection and
+  **Move N selected** take the top suggestion of each, never a folder other people can see (those wait for a one-by-one confirmation).
+* **Add** (the plus in the list) uploads files straight into To sort; `open` makes the folder first.
+* Not done: the share sheet and the document scanner still ask for a folder as before. `SortController.open()` and the folder in
+  `SortStatus` are the seam a "Save to To sort" target needs.
+
 ## Analysis (what the suggestions and the Info sheet need)
 
 `suggest` never runs OCR or a model on a file inside the request. For a file the pipeline has not read: with `ERI_FILES_PIPELINE=1` it
