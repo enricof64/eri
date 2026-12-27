@@ -84,6 +84,7 @@ test('monogram: a clean fallback, never a fake logo', () => {
 });
 
 test('conn-ui.js evaluates without a temporal-dead-zone error (its module-level wiring runs after its declarations)', async () => {
+  globalThis.document ??= { documentElement: {}, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
   const m = await import('../js/settings/conn-ui.js');
   assert.equal(typeof m.wireDialogs, 'function');
   assert.match(m.tileHtml('github', 'GitHub'), /<svg [^>]*aria-hidden="true"/);
