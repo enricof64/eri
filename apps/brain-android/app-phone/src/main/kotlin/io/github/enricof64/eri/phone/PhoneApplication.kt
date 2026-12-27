@@ -34,6 +34,10 @@ import io.github.enricof64.eri.phone.incall.CallNotifications
 import io.github.enricof64.eri.phone.incall.SafeMode
 import io.github.enricof64.eri.phone.domain.RecordingUpload
 import io.github.enricof64.eri.phone.recording.RecordingState
+import io.github.enricof64.eri.phone.domain.NeverRecord
+import io.github.enricof64.eri.phone.domain.RecordingBacklog
+import io.github.enricof64.eri.phone.domain.RecordingMeta
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
@@ -100,6 +104,13 @@ class PhoneContainer(context: Context) {
             noteOutbox.load()
             if (noteOutbox.pending()) io.github.enricof64.eri.phone.data.NoteUploadWorker.schedule(appContext)
         }
+        // recordings left on the phone by a failed upload, and a fresh «never record» list; then again every few hours
+        val ctx = context
+        scope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(20_000) // let the start-up work and the network settle
+            runCatching { io.github.enricof64.eri.phone.data.RecordingBacklogSweep.run(this@PhoneContainer) }
+            io.github.enricof64.eri.phone.data.RecordingBacklogWorker.schedule(ctx)
+        }
         // a Wi-Fi calling switched off by ERI and not put back (crash, kill): put it back now
         scope.launch(Dispatchers.IO) {
             if (wifiGuard.pendingRestore() && io.github.enricof64.eri.phone.incall.CallsRegistry.ui.value.isEmpty()) {
@@ -112,23 +123,47 @@ class PhoneContainer(context: Context) {
     /** A finished recording goes straight to the Brain's call import (P7b): transcript, summary, caller card. */
     private suspend fun upload(r: RecordingState) {
         if (r.discarded) { recorder.consume(deleteFile = true); return }
+        // an error and next to no audio: nothing worth sending or keeping
+        if (r.error != null && r.durationMs <= 3_000) { recorder.consume(deleteFile = true); messages.tryEmit("recording_failed"); return }
         // a recording that stopped with an error is still sent when it holds audio: ADTS keeps
         // everything up to the last frame (the call dropping mid-read is the common case)
-        val ok = (r.error == null || r.durationMs > 3_000) && runCatching {
-            val api = brain() ?: error("no profile")
-            val bytes = withContext(Dispatchers.IO) { r.file.readBytes() }
-            val ts = Instant.ofEpochMilli(r.startedAtMillis).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
-            // a VoIP recording goes up without a number, named by its app (§189.27)
-            if (r.voipPackage != null)
-                api.uploadCall(bytes, RecordingUpload.voipFilename(r.voipPackage, r.startedAtMillis), RecordingUpload.MIME,
-                    "in", null, ts, r.durationMs / 1000.0)
-            else
-                api.uploadCall(bytes, RecordingUpload.filename(r.number, r.startedAtMillis), RecordingUpload.MIME,
-                    RecordingUpload.direction(r.outgoing), r.number, ts, r.durationMs / 1000.0)
-        }.isSuccess
-        // a failed upload keeps the file for the next attempt (the server dedups by file name)
+        val meta = RecordingMeta(r.number, r.outgoing, r.durationMs, r.voipPackage)
+        val ok = sendRecording(r.file, r.startedAtMillis, meta)
+        // a failed upload keeps the file AND its details: the backlog sweep retries it (the server dedups by file name)
+        if (!ok) withContext(Dispatchers.IO) {
+            runCatching { File(r.file.parentFile, RecordingBacklog.metaName(r.startedAtMillis)).writeText(meta.encode()) }
+        }
         recorder.consume(deleteFile = ok)
         messages.tryEmit(if (ok) "recording_sent" else "recording_failed")
+    }
+
+    /** Sends one recording file; true when the Brain took it. */
+    suspend fun sendRecording(file: File, startedAtMillis: Long, meta: RecordingMeta): Boolean = runCatching {
+        val api = brain() ?: error("no profile")
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val ts = Instant.ofEpochMilli(startedAtMillis).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
+        // a VoIP recording goes up without a number, named by its app (§189.27)
+        if (meta.voipPackage != null)
+            api.uploadCall(bytes, RecordingUpload.voipFilename(meta.voipPackage, startedAtMillis), RecordingUpload.MIME,
+                "in", null, ts, meta.durationMs / 1000.0)
+        else
+            api.uploadCall(bytes, RecordingUpload.filename(meta.number, startedAtMillis), RecordingUpload.MIME,
+                RecordingUpload.direction(meta.outgoing), meta.number, ts, meta.durationMs / 1000.0)
+    }.isSuccess
+
+    /** Where recordings are written (and left when an upload fails). */
+    fun recordingsDir(): File = File(context.noBackupFilesDir, "recordings")
+
+    /**
+     * Refreshes the «never record» list from the server, so a cold incoming call does not use an old one. Keeps the old list
+     * when the server cannot be reached. The in-call service does not call this at call start: the answer would arrive after
+     * the auto-record decision, so the list is only as fresh as the last app start / background run (see the phone docs).
+     */
+    suspend fun refreshNeverRecord() {
+        val api = brain() ?: return
+        val entries = runCatching { api.callerIndex().entries }.getOrNull() ?: return
+        val never = NeverRecord.keys(entries)
+        if (never != neverRecord.get()) neverRecord.set(never)
     }
 
     /**

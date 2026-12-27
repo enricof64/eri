@@ -40,3 +40,9 @@ class AssistantCallModelTest {
         assertEquals(OrbMode.IDLE, AssistantCallModel.orb(AssistantCallStatus.MUTED))
     }
 }
+
+class AssistantCallLifecycleTest {
+    @Test fun leavingTheScreenHangsUp() = assertEquals(true, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, true))
+    @Test fun aRotationIsNotAHangUp() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(true, true))
+    @Test fun nothingToEndBeforeTheCallBegan() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, false))
+}

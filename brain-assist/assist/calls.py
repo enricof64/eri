@@ -998,7 +998,8 @@ async def run_call(cid: str) -> Dict[str, Any]:
             try:
                 # a fresh index, not the cached one: «never record» set a minute ago must hold for this call
                 m = lookup(await _fresh_index(uid), r["number"])
-                contact = m[0] if m else None
+                # several contacts can share one number: the call is excluded when ANY of them is flagged «never record»
+                contact = next((e for e in m if e.get("excluded")), m[0] if m else None)
             except ApiError as e:
                 # no index, not even an old one: nobody can say whether this contact is «never record». A recording waits
                 # (audio kept, retried) instead of being transcribed and written down for a contact who may be excluded
