@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.phone.domain
 
+import io.github.enricof64.eri.shared.model.CallerIndexEntry
+
 /**
  * Codes typed on the keypad that are not phone numbers (SPEC §189.20). As the default
  * dialer ERI must handle them like Samsung Phone does:
@@ -34,13 +36,31 @@ enum class AutoRecordMode(val wire: String) { OFF("off"), ALL("all"), UNKNOWN("u
     companion object { fun of(s: String?) = entries.firstOrNull { it.wire == s } ?: OFF }
 }
 
+/**
+ * The «never record» list: the contacts the server flags as excluded in the caller index (`excluded`), by the last digits of
+ * their numbers (the same key the index uses). Synced to the phone so the rule is applied BEFORE a recording starts, not only
+ * after the upload.
+ */
+object NeverRecord {
+    fun keys(entries: List<CallerIndexEntry>): Set<String> =
+        entries.filter { it.excluded }.map { it.key }.filter { it.isNotBlank() }.toSet()
+
+    fun contains(number: String, keys: Set<String>): Boolean =
+        keys.isNotEmpty() && (ChannelChoices.keyOf(number)?.let { it in keys } == true)
+}
+
 object AutoRecord {
     /**
      * Start recording this call by itself? Never an emergency call; [chosen] = the match keys
-     * of the contacts marked «Registra sempre».
+     * of the contacts marked «Registra sempre»; [never] = the keys of the excluded contacts (the «never record» list), which
+     * win over every mode, «Registra sempre» included.
      */
-    fun should(mode: AutoRecordMode, number: String, isContact: Boolean, emergency: Boolean, chosen: Set<String>): Boolean {
+    fun should(
+        mode: AutoRecordMode, number: String, isContact: Boolean, emergency: Boolean, chosen: Set<String>,
+        never: Set<String> = emptySet(),
+    ): Boolean {
         if (emergency || number.isBlank()) return false
+        if (NeverRecord.contains(number, never)) return false
         return when (mode) {
             AutoRecordMode.OFF -> false
             AutoRecordMode.ALL -> true

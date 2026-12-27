@@ -220,6 +220,7 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_DUE_CALENDAR` / `ERI_PIM_DUE_CALENDAR_NAME` | `0` / `Task deadlines` | The derived, read-only deadlines calendar (open tasks with a due date, per person), for a phone's calendar app; the name is what the person sees ([eri-pim-due-calendar.md](../../dev/eri-pim-due-calendar.md)). |
 | `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
 | `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
+| `ERI_PIM_NEVER_RECORD_TAGS` | `chiamate-escluse,privato` | Comma separated tags that mean «never record» for a person: a call-derived timeline entry (`call_note`, `call_transcript`) about them is refused (`403 pim.never_record`). Keep it equal to `CALLS_EXCLUDE_TAGS` of brain-assist. |
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
 | `ERI_PIM_DAV_ACTOR_ALLOW` | empty (off) | Address ranges (matched on the connecting peer itself, never a forwarded address; keep them inside `ERI_PIM_DAV_ALLOW`) from which the Brain's signed actor may use the DAV listener, for task lists only. Empty: the listener accepts device tokens only. Needed by `TASKS_BACKEND=pim`. |

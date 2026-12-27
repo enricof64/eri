@@ -544,6 +544,18 @@ async def phone_index(user_id: str, force: bool = False) -> Dict[str, Any]:
     return out
 
 
+async def _fresh_index(uid: str) -> Dict[str, Any]:
+    """The index for the exclusion check of a call: refreshed, so a contact flagged «never record» a minute ago is excluded; if
+    the refresh fails, the last one we had (even if its time is up) is better than no check at all."""
+    try:
+        return await phone_index(uid, force=True)
+    except ApiError:
+        hit = _INDEX.get(uid)
+        if hit:
+            return hit[1]
+        raise
+
+
 def lookup(index: Dict[str, Any], number: Optional[str]) -> List[Dict[str, Any]]:
     key = match_key(number)
     if not key:
@@ -984,10 +996,17 @@ async def run_call(cid: str) -> Dict[str, Any]:
         contact: Optional[Dict[str, Any]] = None
         if r.get("mkey"):
             try:
-                m = lookup(await phone_index(uid), r["number"])
+                # a fresh index, not the cached one: «never record» set a minute ago must hold for this call
+                m = lookup(await _fresh_index(uid), r["number"])
                 contact = m[0] if m else None
             except ApiError as e:
-                log.warning("chiamata %s: indice non disponibile (%s), proseguo senza contatto", cid, e.code)
+                # no index, not even an old one: nobody can say whether this contact is «never record». A recording waits
+                # (audio kept, retried) instead of being transcribed and written down for a contact who may be excluded
+                if r.get("kind") == call_notes.KIND_NOTE:      # the owner's own typed note has no audio to wait with
+                    log.warning("chiamata %s: indice non disponibile (%s), proseguo senza contatto", cid, e.code)
+                else:
+                    log.warning("chiamata %s: indice non disponibile (%s), la chiamata attende", cid, e.code)
+                    raise RuntimeError("caller index unavailable") from e
         if contact and contact.get("excluded"):
             _delete_audio(r)
             _exec("UPDATE calls SET status='excluded', contact_id=?, contact_name=?, finished=?, note_text=NULL "

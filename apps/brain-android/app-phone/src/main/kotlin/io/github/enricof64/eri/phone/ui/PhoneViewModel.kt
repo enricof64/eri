@@ -202,7 +202,11 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         selfAsked = true
         safeScope.launch {
             val api = app.brain() ?: return@launch
-            val keys = runCatching { SelfContacts.keys(api.callerIndex().entries) }.getOrNull() ?: return@launch
+            val entries = runCatching { api.callerIndex().entries }.getOrNull() ?: return@launch
+            // the «never record» list is refreshed from the same fetch, so an auto-record decision never waits for the server
+            val never = io.github.enricof64.eri.phone.domain.NeverRecord.keys(entries)
+            if (never != app.neverRecord.get()) app.neverRecord.set(never)
+            val keys = SelfContacts.keys(entries)
             if (keys != selfKeys) {
                 selfKeys = keys
                 app.selfKeys.set(keys)
@@ -253,7 +257,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         val action = app.calls.plan(number, ch, simId)
         // §189.26: a call the auto-record rule will record goes out on cellular, if the person allowed switching
         if (action is DialAction.Cellular && !action.prefillOnly && app.wifiGuard.autoSwitch && app.recorder.enabled &&
-            io.github.enricof64.eri.phone.domain.AutoRecord.should(app.autoRecord.mode.value, number, app.provider.isContact(number), false, app.autoRecord.chosen.value)) {
+            io.github.enricof64.eri.phone.domain.AutoRecord.should(app.autoRecord.mode.value, number, app.provider.isContact(number), false, app.autoRecord.chosen.value, app.neverRecord.get())) {
             safeScope.launch(Dispatchers.IO) {
                 val sub = app.wifiGuard.subFor(app.calls.handles().firstOrNull { it.id == simId })
                 if (io.github.enricof64.eri.phone.domain.WifiRecord.switchBeforeCall(true, true, app.recorder.wifiCalling(sub))) {

@@ -22,6 +22,22 @@ class SelfKeysStore(private val secrets: SecretStorage) {
     }
 }
 
+/**
+ * The «never record» list (number keys of the contacts the server flags as excluded), kept encrypted like the owner's keys so
+ * the auto-record rule can read it offline, before a recording starts.
+ */
+class NeverRecordStore(private val secrets: SecretStorage) {
+    fun get(): Set<String> = secrets.get(SLOT)?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+    fun set(keys: Set<String>) {
+        if (keys.isEmpty()) secrets.remove(SLOT) else secrets.put(SLOT, keys.joinToString(","))
+    }
+
+    private companion object {
+        const val SLOT = "phone.never_record_keys.v1"
+    }
+}
+
 /** «Show the nickname first»: a per-phone display choice (the nickname is the main name, the real name below; off: the other way). */
 class NickPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("person_card", Context.MODE_PRIVATE)
