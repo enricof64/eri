@@ -126,6 +126,28 @@ the assistant orders.
 By design, mail text goes to a cloud model only when the mailbox's audience allows it. That setting is **off**, and there is no
 screen to change it yet.
 
+## Things found in a mail: dates, tasks, promises
+
+When your administrator has switched it on, ERI can read one conversation and **propose** the dates, tasks and promises in it. Each
+proposal shows the exact passage of the mail it comes from; a proposal without such a passage is dropped. Nothing is created until
+you accept it, and you can correct the title or the date first. Accepting a date adds an event to your calendar, a task goes to your
+tasks, and a promise is written for the sender's contact as a proposal that you still open yourself. Dismissed proposals do not come
+back. This always runs on your own server's model, never in the cloud. A mail cannot give the assistant orders: its text is only read.
+The setting *Extraction* in the mailbox's assistant settings turns it off for that mailbox.
+
+## Search by meaning (optional)
+
+Off unless you opt in, mailbox by mailbox, and only when your administrator allows it. ERI then keeps one small numeric fingerprint
+per message, made on your server from the subject, the sender's name and the preview, so you can search by meaning and not only by
+words. Search answers which messages are closest, never their text. The fingerprints are stored encrypted, only for your account.
+Switching the setting off, or erasing the assistant's data for the mailbox, deletes them at once; the fingerprints can also be erased on their own
+without switching the setting off.
+
+## The daily brief
+
+If the brief's mail section is on, and your administrator allows it, one extra line says how many messages are waiting for a reply and
+how many proposals wait for your decision. Only counts: no sender or subject.
+
 ## See what the assistant's own mailboxes did
 
 If the assistant has an address of its own, the robot icon in the Mail header opens a timeline of what it did with each mail:
