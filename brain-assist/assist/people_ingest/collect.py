@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..errors import ApiError
 from . import rules
@@ -18,8 +18,9 @@ MAX_PAGES = 6              # pages of 100 events per room and run
 PAGE = 100
 
 
-async def mail_items(uid: str, window_days: int) -> List[Dict[str, Any]]:
-    """Day counts per address from the person's own mail stores (only messages the triage calls `people`)."""
+async def mail_items(uid: str, window_days: int, texts: Optional[Dict[Tuple[str, str], list]] = None) -> List[Dict[str, Any]]:
+    """Day counts per address from the person's own mail stores (only messages the triage calls `people`). With `texts` (the person
+    turned summaries on) the subject and the preview of each message are also kept IN MEMORY for the model, by (`e:<address>`, day)."""
     from ..mailclient import service
     since = (datetime.now(timezone.utc) - timedelta(days=window_days)).strftime("%Y-%m-%d")
     rows: List[Dict[str, Any]] = []
@@ -37,12 +38,13 @@ async def mail_items(uid: str, window_days: int) -> List[Dict[str, Any]]:
                     rows.append(r)
         except Exception as e:  # noqa: BLE001 - one unreadable mailbox must not stop the others; the code only, never the text
             log.warning("people-ingest: a mailbox could not be read (%s)", type(e).__name__)
-    return rules.mail_counts(rows, own)
+    return rules.mail_counts(rows, own, texts)
 
 
-async def messaging_items(uid: str, window_days: int) -> List[Dict[str, Any]]:
+async def messaging_items(uid: str, window_days: int, texts: Optional[Dict[Tuple[str, str], list]] = None) -> List[Dict[str, Any]]:
     """Day counts per contact from the bridged 1:1 rooms the Matrix sync already maps to a contact EXACTLY (a room with no match, a
-    group, a newsletter or an excluded contact is skipped)."""
+    group, a newsletter or an excluded contact is skipped). With `texts` (summaries on) the text of each message is also kept IN
+    MEMORY for the model, by (`p<contact id>`, day); a picture or a file is only noted as such."""
     from ..matrix import client as mx
     from ..matrix import monica_sync as ms
     if not mx.configured() or not ms.owner_mxid():
@@ -89,7 +91,12 @@ async def messaging_items(uid: str, window_days: int) -> List[Dict[str, Any]]:
                         if float(ts) < cutoff_ms:
                             return
                         mine = ms.is_own_sender(str(ev["sender"]), st, owner, keys)
-                        acc.setdefault((pid, rules.day_of_ts(float(ts), ms=True)), [0, 0])[1 if mine else 0] += 1
+                        day = rules.day_of_ts(float(ts), ms=True)
+                        acc.setdefault((pid, day), [0, 0])[1 if mine else 0] += 1
+                        if texts is not None:
+                            cont = ev.get("content") or {}
+                            body = cont.get("body") if cont.get("msgtype") in ("m.text", "m.notice", "m.emote") else "[attachment]"
+                            rules.add_text(texts, f"p{pid}", day, float(ts) / 1000, "out" if mine else "in", str(body or ""))
                     token = page.get("end")
                     if not token or len(chunk) < PAGE:
                         return

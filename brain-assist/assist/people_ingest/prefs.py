@@ -9,14 +9,14 @@ from ..errors import ApiError
 from . import rules
 
 BLOCK = "people_ingest"
-DEFAULTS: Dict[str, Any] = {"enabled": False, "sources": {s: False for s in rules.SOURCES}, "window_days": 14}   # each source is its own opt-in
+DEFAULTS: Dict[str, Any] = {"enabled": False, "sources": {s: False for s in rules.SOURCES}, "window_days": 14, "summaries": False}   # each source is its own opt-in
 WINDOW = (1, 60)
 
 
 def get(user_id: str) -> Dict[str, Any]:
     raw = notify.user_section(user_id, BLOCK)
     out: Dict[str, Any] = {"enabled": raw.get("enabled") is True, "sources": dict(DEFAULTS["sources"]),
-                           "window_days": DEFAULTS["window_days"]}
+                           "window_days": DEFAULTS["window_days"], "summaries": raw.get("summaries") is True}
     for s in rules.SOURCES:
         if isinstance((raw.get("sources") or {}).get(s), bool):
             out["sources"][s] = raw["sources"][s]
@@ -32,9 +32,9 @@ async def put(user_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in (fields or {}).items():
         if v is None:
             continue
-        if k == "enabled":
+        if k in ("enabled", "summaries"):
             if not isinstance(v, bool):
-                raise ApiError(422, "people_ingest.enabled", "enabled must be true or false")
+                raise ApiError(422, f"people_ingest.{k}", f"{k} must be true or false")
             block[k] = v
         elif k == "sources":
             if not isinstance(v, dict) or any(s not in rules.SOURCES or not isinstance(b, bool) for s, b in v.items()):
