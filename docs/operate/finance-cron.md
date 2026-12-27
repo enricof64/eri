@@ -22,7 +22,7 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 
 * **Sync first, once a day**, at a time that does not collide with any other consumer of the same bank session (the budget guard makes a second run the same day a no-op,
   but the bank's own allowance is shared). Run the jobs that read the synced data **after** it, in the order of the table: feed, prices, then (if you use it) the plan's
-  transfer matcher (`finance_agent.plan.run match`, see `docs/operate/finance-plan.md`).
+  transfer matcher (`finance_agent.plan.run match`, see `docs/operate/finance-plan.md`). The sync job already runs `finance_agent.plan.run link` itself after a pass that synced something (own-account transfers, counts only); run it by hand with `--horizon-days 400` to backfill.
 * Take the table's step 2 and 6 as **operator actions**, not cron lines: they are phases of the cutover runbook (`docs/operate/finance-cutover.md`), run by a person
   who reads the preview first.
 * One crontab line per job, each with its own `flock` so a slow run never overlaps the next, and a log that never contains an amount or a description (the jobs
