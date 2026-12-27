@@ -665,8 +665,12 @@ def stt_language(lang: Optional[str]) -> Optional[str]:
 async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = SERVER_DEFAULT,
                      mime: str = "audio/wav", timeout: float = 60, prompt: Optional[str] = None) -> str:
     """`lang=None` leaves language recognition to Whisper (P7: calls
-    are in Italian OR French)."""
+    are in Italian OR French).
+
+    The audio is personal (a call, a voice note, a dictation): it goes through the same private-data gate as the text
+    models, so a cloud STT alias is refused unless the install allowed cloud models for private data."""
     s = settings()
+    assert_private_ok(s.stt_model)
     lang = resolve(lang)
     data = {"model": s.stt_model}
     lang = stt_language(lang)
@@ -692,6 +696,7 @@ async def _transcribe_direct(audio: bytes, filename: str, lang: Optional[str], m
                              prompt: Optional[str], timeout: float) -> Dict[str, Any]:
     """Direct STT on speaches: `verbose_json` (segments with probabilities)."""
     s = settings()
+    assert_private_ok(s.stt_direct_model)
     data = {"model": s.stt_direct_model, "response_format": "verbose_json", "temperature": "0"}
     lang = stt_language(lang)
     if lang:
@@ -825,6 +830,7 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
     if prompt and person:
         prompt = _config.stt_prompt_for(person) or prompt
     if s.stt_base:
+        assert_private_ok(s.stt_direct_model)
         data = {"model": s.stt_direct_model, "response_format": "json", "temperature": "0"}
         lang = stt_language(lang)
         if lang:

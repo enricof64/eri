@@ -18,7 +18,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..tasks import service as task_service
 from ..tasks import tools as task_tools
-from ..untrusted import wrap_untrusted
+from ..untrusted import machine_block, wrap_untrusted
 from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import packs as packs_mod
 
@@ -482,6 +482,16 @@ register(ServerTool(
 
 
 # ── contatti ─────────────────────────────────────────────────────────────────
+def _note_line(body: str) -> str:
+    """One note of a contact. A fact the assistant itself distilled (a `[eri-fact:...]` header the owner has not edited) is
+    machine-written: it reaches the model as a tagged data block, never as the owner's word or an instruction."""
+    from brain_core import crm_facts
+    p = crm_facts.parse_note(body)
+    if p and not p.get("manual") and not p.get("broken") and p.get("text"):
+        return "note: " + machine_block("fact written by the assistant", str(p["text"])[:200])
+    return f"note: {body[:200]}"
+
+
 def _fmt_contact(d: dict) -> str:
     """`d` is the response from /v1/crm/contacts/{id}: {contact, fields,
     addresses, activities, notes, reminders, tags}; or a list entry."""
@@ -515,7 +525,7 @@ def _fmt_contact(d: dict) -> str:
     for n in (d.get("notes") or [])[:3]:
         body = n.get("body") if isinstance(n, dict) else str(n)
         if body:
-            out.append(f"note: {body[:200]}")
+            out.append(_note_line(body))
     for a in (d.get("activities") or [])[:3]:
         if isinstance(a, dict):
             out.append(f"activity {str(a.get('happened_at', ''))[:10]}: {(a.get('summary') or '')[:120]}")

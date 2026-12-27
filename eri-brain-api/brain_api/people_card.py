@@ -62,7 +62,8 @@ def last_interaction(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     r = max(rows, key=lambda i: (_when(i), int(i.get("id") or 0)))
     counts = r.get("source") in _sum._COUNT_SOURCES
     return {"date": str(r.get("date") or _when(r))[:10], "kind": str(r.get("kind") or "") or None, "source": r.get("source"),
-            "text": _sum._t(r.get("summary"), 160) or None, "counts": counts}
+            "text": _sum._t(r.get("summary"), 160) or None, "counts": counts,
+            "machine": r.get("source") in _sum.MACHINE_SOURCES}
 
 
 def important_notes(notes: List[Dict[str, Any]]) -> List[str]:
