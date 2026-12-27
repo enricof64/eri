@@ -12,6 +12,7 @@
 
 pub mod cal;
 pub mod dav;
+pub mod erase;
 pub mod import;
 pub mod interactions;
 pub mod links;

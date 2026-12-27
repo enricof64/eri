@@ -37,6 +37,21 @@ def on(domain: str) -> bool:
     return os.getenv(_FLAGS[domain], "external").strip().lower() == "pim"
 
 
+def system_actor() -> Any:
+    """The credential between containers, for the calls only the service may make (erase, export, retention): scope `all`,
+    never an administrator, `service` true. The call that uses it has already been authorised by the route that made it."""
+    from brain_core.auth.actor import SCOPE_ALL, VIA_SERVICE_TOKEN, Actor
+
+    from .identity import registry
+    return Actor(user_id=registry().get("primary") or "enrico", is_admin=False, via=VIA_SERVICE_TOKEN, email="",
+                 scopes=[SCOPE_ALL], service=True)
+
+
+def configured() -> bool:
+    """Is the Brain able to talk to eri-pim at all (the shared secret is set)?"""
+    return bool(os.getenv("ERI_PIM_ACTOR_SECRET", ""))
+
+
 def seg(value: Any) -> str:
     """One path segment, encoded: a UID may hold a space, an `@` or a slash."""
     return quote(str(value), safe="")
@@ -85,6 +100,19 @@ def call_sync(act: Any, method: str, path: str, *, params: Optional[Dict[str, An
     except httpx.HTTPError as e:
         raise _unreachable(e) from e
     return _answer(r)
+
+
+def call_bytes_sync(act: Any, method: str, path: str, *, params: Optional[Dict[str, Any]] = None,
+                    body: Optional[Dict[str, Any]] = None) -> bytes:
+    """Like `call_sync`, for an answer that is a file (the export zip) rather than JSON."""
+    url, headers, content = _request(act, method, path, params, body)
+    try:
+        r = httpx.request(method, url, headers=headers, content=content, timeout=120.0)
+    except httpx.HTTPError as e:
+        raise _unreachable(e) from e
+    if r.status_code >= 400:
+        _answer(r)
+    return r.content
 
 
 async def call(act: Any, method: str, path: str, *, params: Optional[Dict[str, Any]] = None,

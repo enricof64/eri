@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from .config import RAG_API, _REST_H
-from .erase import ASSIST_ABSENT, ID_RE, Unreachable, assist_base, module_enabled, _assist_token, _audit_row, _call, _err, resolve_target
+from .erase import ASSIST_ABSENT, ID_RE, PIM_ABSENT, Unreachable, assist_base, module_enabled, _assist_token, _audit_row, _call, _err, resolve_target
 from .identity import _lc, registry
 from .store import get_pg_conn
 
@@ -52,6 +52,9 @@ What is here
   documents.jsonl every indexed document chunk: source, id, title, date, text.
   notes.jsonl, sms.jsonl, proposals.jsonl, insights.jsonl, capture.jsonl, settings.json
   assist.json     the assistant's own stores: chats, calls, push registrations, preferences...
+  pim/            your contacts and calendars: every card as a vCard (and one combined file), every event as iCalendar,
+                  and pim/brain-data/<you>.json with the people, their notes, the timeline, commitments, photo links,
+                  relations, reminders and special dates (machine-readable JSON). Device passwords are not in it.
 
 What is NOT here
   - Embeddings (vectors): numbers derived from the text above, not readable data.
@@ -113,6 +116,26 @@ def _assist(scopes: List[str]) -> Dict[str, Any]:
         raise Unreachable("brain-assist: ASSIST_INTERNAL_TOKEN is not configured on eri-brain-api")
     return _call(base, "/v1/internal/export", {"Authorization": f"Bearer {tok}"}, {"user_ids": scopes},
                  "brain-assist").get("stores") or {}
+
+
+def _pim_files(scopes: List[str]) -> List[Tuple[str, bytes]]:
+    """The scopes' data in eri-pim as `(path, bytes)` in the mirror's own layout, or raises Skipped/Unreachable."""
+    from . import pim_client as _pim
+    if not _pim.configured():
+        raise Unreachable(PIM_ABSENT)
+    from .erase import PIM_OFF
+    try:
+        blob = _pim.call_bytes_sync(_pim.system_actor(), "POST", "/v1/pim/admin/export-scope", body={"scopes": scopes})
+    except HTTPException as e:
+        raise Unreachable(PIM_OFF if (e.status_code == 404 and str(e.detail) == "pim.disabled")
+                          else f"eri-pim answered HTTP {e.status_code}") from e
+    out: List[Tuple[str, bytes]] = []
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        for name in z.namelist():
+            if name.endswith("/") or ".." in name.split("/") or name.startswith("/"):
+                continue
+            out.append((name, z.read(name)))
+    return out
 
 
 def _jsonl(zf: zipfile.ZipFile, name: str, rows: Iterable[Dict[str, Any]]) -> int:
@@ -178,6 +201,24 @@ def build_zip(person: str, scopes: List[str]):
             zf.writestr("settings.json", json.dumps(rows, ensure_ascii=False, default=str, indent=1))
             manifest["files"]["settings.json"] = len(rows)
         layer("settings", settings)
+
+        def pim():
+            from . import pim_client as _pim
+            if not _pim.configured():
+                manifest["skipped"]["pim"] = PIM_ABSENT
+                return
+            from .erase import PIM_OFF
+            try:
+                files = _pim_files(scopes)
+            except Unreachable as e:
+                if str(e) == PIM_OFF:               # switched off: nothing there to export, said as a skip, not a failure
+                    manifest["skipped"]["pim"] = PIM_OFF
+                    return
+                raise
+            for name, data in files:
+                zf.writestr("pim/" + name, data)
+            manifest["files"]["pim"] = len(files)
+        layer("pim", pim)
 
         def assist():
             if not module_enabled("assist"):
