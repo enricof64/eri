@@ -325,3 +325,28 @@ def test_the_new_writes_are_off_with_the_flag(client, world, monkeypatch):
     monkeypatch.setenv("FINANCE_WRITES_ENABLED", "0")
     assert client.post("/v1/finance/view/sync", json={}, headers=A).status_code == 404
     assert client.post("/v1/finance/view/connections/remove", json={"ref": "0123456789ab"}, headers=A).status_code == 404
+
+
+def test_the_write_allow_list_opens_the_writes_for_the_listed_person_only(client, world, monkeypatch):
+    body = {"institution_id": "XX:Example Bank", "country": "fr"}
+    monkeypatch.setenv("FINANCE_WRITES_USERS", "bob")
+    r = client.post("/v1/finance/view/link/start", json=body, headers=A)                 # alice is not on the list
+    assert r.status_code == 404 and r.json()["error"]["code"] == "finance.writes_disabled"
+    assert not cards
+    assert client.get("/v1/finance/view/link/some-id", headers=A).status_code == 404
+    ok, _title, text = run(finance_writes.execute_approved({"kind": "finance_write", "label": "x", "owner": "alice",
+                                                            "payload": json.dumps({"op": "add_account", "owner": "alice"})}))
+    assert not ok and "not enabled" in text
+    monkeypatch.setenv("FINANCE_WRITES_USERS", " Alice , bob ")
+    assert finance_writes.enabled_for("alice") and finance_writes.enabled_for("BOB") and not finance_writes.enabled_for("carol")
+    assert client.post("/v1/finance/view/link/start", json=body, headers=A).status_code == 202
+
+
+def test_without_the_allow_list_the_switch_keeps_its_old_meaning(monkeypatch):
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "1")
+    monkeypatch.delenv("FINANCE_WRITES_USERS", raising=False)
+    assert finance_writes.enabled_for("anyone")
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "")
+    monkeypatch.setenv("FINANCE_WRITES_USERS", "alice")
+    assert not finance_writes.enabled_for("alice")                      # the list narrows the switch, it never turns it on
