@@ -244,16 +244,29 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         val now = System.currentTimeMillis()
         if (!AssistantFavourite.refreshDue(nameLastAt, now)) return@LaunchedEffect
         nameLastAt = now
-        runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(AssistantFavourite.REFRESH_TIMEOUT_MS) { app.repository.refreshAssistantName(id) }
+        // `/v1/me` straight (not refreshAssistantName, which hides a failure behind the cached name): a failure is
+        // logged and does NOT start the 30 s throttle, so the next tab switch or resume asks again.
+        try {
+            val me = kotlinx.coroutines.withTimeout(AssistantFavourite.REFRESH_TIMEOUT_MS) { app.repository.apiFor(id).me() }
+            app.repository.applyMe(id, me)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            nameLastAt = null
+            android.util.Log.w("EriPhone", "assistant name refresh failed: ${e::class.simpleName} ${(e as? io.github.enricof64.eri.shared.net.BrainApiException)?.code.orEmpty()}")
         }
     }
-    val chatMissing = androidx.compose.ui.res.stringResource(R.string.assistant_chat_missing, AssistantNames.isolate(assistantName))
+    val noAccount = androidx.compose.ui.res.stringResource(R.string.assistant_call_no_account, AssistantNames.isolate(assistantName))
     fun callAssistant() {
-        val i = EriChatCall.intent(ctx, BuildConfig.CHAT_PACKAGE)
-        when (AssistantFavourite.tap(chatInstalled = i != null)) {
-            AssistantFavourite.Tap.START_CALL -> runCatching { ctx.startActivity(i) }
-            AssistantFavourite.Tap.CHAT_MISSING -> Toast.makeText(ctx, chatMissing, Toast.LENGTH_LONG).show()
+        val chat = EriChatCall.intent(ctx, BuildConfig.CHAT_PACKAGE)
+        when (AssistantFavourite.tap(hasProfile = profileState.active != null, chatInstalled = chat != null)) {
+            // the call runs inside this app (own call screen, same assistant socket as Chat's voice mode)
+            AssistantFavourite.Tap.START_CALL -> runCatching {
+                ctx.startActivity(android.content.Intent(ctx, io.github.enricof64.eri.phone.assistantcall.AssistantCallActivity::class.java))
+            }
+            // no account on this phone: ERI Chat may have one
+            AssistantFavourite.Tap.CHAT_CALL -> runCatching { ctx.startActivity(chat) }
+            AssistantFavourite.Tap.NO_ACCOUNT -> Toast.makeText(ctx, noAccount, Toast.LENGTH_LONG).show()
         }
     }
     fun withWrite(run: () -> Unit) {

@@ -125,6 +125,16 @@
     <string name="favourite_number_set">Use this number for favourites</string>
     <string name="assistant_call_label">Voice call</string>
     <string name="assistant_call_cd">Voice call with %1$s</string>
-    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
-    <string name="assistant_chat_missing">Voice calls with %1$s run in ERI Chat, which is not installed on this phone. Install ERI Chat to use them.</string>
+    <string name="assistant_call_no_account">Sign in to call %1$s.</string>
+    <string name="assistant_call_connecting">Connecting…</string>
+    <string name="assistant_call_listening">Listening</string>
+    <string name="assistant_call_thinking">Thinking…</string>
+    <string name="assistant_call_speaking">Speaking</string>
+    <string name="assistant_call_muted">Microphone off</string>
+    <string name="assistant_call_failed">Cannot reach the assistant</string>
+    <string name="assistant_call_mute">Mute</string>
+    <string name="assistant_call_unmute">Unmute</string>
+    <string name="assistant_call_hang_up">Hang up</string>
+    <string name="assistant_call_speaker">Use the loudspeaker</string>
+    <string name="assistant_call_earpiece">Use the earpiece</string>
 </resources>

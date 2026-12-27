@@ -95,6 +95,14 @@
             </intent-filter>
         </activity>
 
+        <!-- the in-phone voice call with the assistant (pinned Favourites row): own task, mic only while it is open -->
+        <activity
+            android:name=".assistantcall.AssistantCallActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.github.enricof64.eri.phone.assistantcall"
+            android:theme="@style/Theme.Phone" />
+
         <!-- P2: the in-call screen (over the lock screen, its own task) -->
         <activity
             android:name=".incall.InCallActivity"
