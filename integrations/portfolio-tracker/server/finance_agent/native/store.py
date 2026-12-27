@@ -12,6 +12,8 @@ pairing of `cashflow.py` read native data unchanged.
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import abc
 import copy
 import os
@@ -387,7 +389,7 @@ class PgStore(NativeStore):
         except ImportError as e:  # pragma: no cover - in requirements.txt
             raise StoreError("psycopg is missing") from e
         try:
-            return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
+            return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
                                                          row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None

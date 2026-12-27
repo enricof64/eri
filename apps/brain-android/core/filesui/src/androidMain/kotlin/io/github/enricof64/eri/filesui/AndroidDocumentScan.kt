@@ -19,6 +19,7 @@ import java.io.FileOutputStream
  */
 internal object AndroidDocumentScan {
     const val MAX_SIDE = 1654
+    private const val THUMB_SIDE = 256
     private const val PAGE_WIDTH_PT = 595
 
     fun pageFile(context: Context, n: Int): File = File(File(context.cacheDir, "eri-files/scan").also { it.mkdirs() }, "page-$n.jpg")
@@ -48,6 +49,14 @@ internal object AndroidDocumentScan {
         }
         if (deg == 0f) return bmp
         return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(deg) }, true).also { if (it !== bmp) bmp.recycle() }
+    }
+
+    /** A small upright preview (long side about [THUMB_SIDE] px) of a captured page, for the page strip; null when unreadable. */
+    fun thumbnail(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0) return null
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, THUMB_SIDE) })
     }
 
     /** Writes [pages] (JPEG files) as one PDF at [out]. False when no page could be read. */

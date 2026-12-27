@@ -36,6 +36,8 @@ from . import unsub as _unsub
 from . import store as S
 
 log = logging.getLogger("brain-assist.mailclient")
+from .ai import assist_draft as _assist_draft
+
 router = APIRouter(prefix="/v1/mail")
 
 _RISKY = {"exe", "scr", "bat", "cmd", "com", "msi", "js", "jse", "vbs", "vbe", "wsf", "ps1", "jar", "apk", "dmg", "app",
@@ -158,7 +160,7 @@ async def features(p: Principal = Depends(require_principal)):
     """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
     uid = _person(p)
     _rate(uid, "features", 60)
-    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled(), "saved_searches": _saved_searches.enabled(), "mail_filter": routes_filter.features()}
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled(), "contacts": _contacts.enabled(), "unsubscribe": _unsub.enabled(), "signals": routes_signals.enabled(), "templates": _templates.enabled(), "saved_searches": _saved_searches.enabled(), "mail_assist": _assist_draft.available(), "mail_filter": routes_filter.features()}
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/invite")

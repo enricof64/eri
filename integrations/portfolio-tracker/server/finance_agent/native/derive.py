@@ -25,6 +25,8 @@ CLI: `python -m finance_agent.native.derive {preview|status|apply} [--person P] 
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import abc
 import asyncio
 import os
@@ -170,7 +172,7 @@ class PgDeriveStore(DeriveStore):
         except ImportError as e:  # pragma: no cover
             raise StoreError("psycopg is missing") from e
         try:
-            return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
+            return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
 

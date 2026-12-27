@@ -7,6 +7,8 @@ table behind it (`finance.account_alias`) belongs to the history import, so the 
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import abc
 import time
 from datetime import date
@@ -112,7 +114,7 @@ class _Pg:
         except ImportError as e:  # pragma: no cover - in requirements.txt
             raise StoreError("psycopg is missing") from e
         try:
-            conn = await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
+            conn = await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
         try:
@@ -137,7 +139,7 @@ class PgFeedStore(_Pg, FeedStore):
             raise StoreError("FINANCE_NATIVE_PG_DSN is not set: the native store is not available")
         import psycopg
         try:
-            conn = await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8)
+            conn = await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8)
         except Exception as e:  # noqa: BLE001
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
         try:

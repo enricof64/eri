@@ -1209,3 +1209,53 @@ def test_reconnect_notice_also_after_an_unreachable_alarm(wa, fake):
     wa.fake_bridge.down = False
     run(wa.check_health())
     assert len(wa.notified) == 2 and "di nuovo collegato" in wa.notified[1][1]["title"]
+
+
+# ── owner rule: who is answered as whom (DM and groups) ─────────────────────
+
+CLEO_LID = "55501@lid"
+
+
+def test_owner_rule_resolution_table():
+    from assist.channels import identity
+    c = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], groups="mention"))))
+    # partner DM, phone or LID-with-alt: her own role and session, never the owner's
+    d = identity.resolve(c, msg(CLEO, CLEO, "ciao"))
+    assert (d.role, d.sender_identity.name) == ("partner", "Cleo") and d.session_key.startswith("dm|partner|")
+    # partner tagging in the configured group: she is the sender, whatever the id form
+    d = identity.resolve(c, msg(COUPLE, CLEO_LID, "@eri ciao", mentions_me=True, sender_alt=CLEO))
+    assert (d.role, d.sender_identity.name) == ("couple_group", "Cleo")
+    # owner tagging: the owner, not the partner
+    d = identity.resolve(c, msg(COUPLE, ERIN_LID, "@eri ciao", mentions_me=True))
+    assert (d.role, d.sender_identity.name) == ("couple_group", "Erin")
+    # a third person (even calling himself Cleo) in the same group: secretary, no identity
+    d = identity.resolve(c, msg(COUPLE, STRANGER, "@eri ciao", mentions_me=True, push_name="Cleo"))
+    assert d.role == "secretary" and d.sender_identity is None and d.session_key.startswith("gs|")
+    # the group id is never a sender identity
+    d = identity.resolve(c, msg(COUPLE, COUPLE, "@eri ciao", mentions_me=True))
+    assert d.role == "secretary" and d.sender_identity is None
+    # known people in a group that is NOT configured: still the secretary (no private data in a group of strangers)
+    for who in (ERIN, CLEO):
+        d = identity.resolve(c, msg(OTHER_GROUP, who, "@eri ciao", mentions_me=True))
+        assert d.role == "secretary" and d.sender_identity is None
+
+
+def test_third_person_in_couple_group_gets_no_brain_data(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("Sono l'assistente di Erin. Chi è?")
+    out = run(wa.handle(msg(COUPLE, STRANGER, "@eri cosa ha fatto Cleo?", mentions_me=True, push_name="Cleo")))
+    assert out
+    assert users == []
+    assert _tool_names(fake.llm_requests[0]) == ["leave_message"]
+    assert "declared name: Cleo" in fake.llm_requests[0]["messages"][-1]["content"]
+
+
+def test_partner_dm_via_lid_uses_only_her_scope(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("", [("ask_brain", {"query": "ieri"})])
+    fake.llm_reply("Fatto.")
+    fake.routes["POST mem0/v1/ask"] = lambda req: (users.append(json.loads(req.content)["user_id"]),
+                                                   httpx.Response(200, json={"results": []}))[1]
+    run(wa.handle(msg(CLEO_LID, CLEO_LID, "cosa ho fatto ieri?", sender_alt=CLEO)))
+    assert users and set(users) <= {"cleo", "family"}

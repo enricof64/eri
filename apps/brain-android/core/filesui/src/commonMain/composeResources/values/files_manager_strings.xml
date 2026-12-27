@@ -12,6 +12,9 @@
     <string name="scan_finish">Save as PDF</string>
     <string name="scan_cancel">Discard</string>
     <string name="scan_failed">The scan could not be saved.</string>
+    <string name="scan_no_camera">No camera app was found on this phone.</string>
+    <string name="scan_remove_page">Remove page %1$d</string>
+    <string name="folder_empty_hint">Tap + to add a file or scan a document.</string>
     <string name="scan_file_prefix">Scan</string>
     <string name="info_title">Details</string>
     <string name="info_name">Name</string>
