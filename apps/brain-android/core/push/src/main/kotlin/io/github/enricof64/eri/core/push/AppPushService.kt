@@ -25,6 +25,14 @@ abstract class AppPushService : PushService() {
     /** A parsed server message for [instance] (the profile that received it). */
     protected abstract fun onPush(msg: PushMessage, instance: String)
 
+    /**
+     * The assistant ringing the person (`type` = `urgent_call`, docs/operate/urgent-call.md). Only ERI Chat takes calls; every other
+     * app ignores them, so a call never turns into a plain notification. [decrypted]: it arrived through the encrypted channel.
+     */
+    protected open fun onUrgentCall(msg: PushMessage, instance: String, decrypted: Boolean) {
+        Log.i(logTag, "urgent call push ignored: this app does not take calls")
+    }
+
     /** The text stored as the profile's error when the distributor refuses a registration. */
     protected open fun failureText(reason: FailedReason): String = reason.name
 
@@ -49,6 +57,11 @@ abstract class AppPushService : PushService() {
         if (msg.type == "dismiss") {
             // read on another device (SPEC §775): the ids are in the body; only what carries an archive id is touched
             dismissRead(applicationContext, msg.body)
+            return
+        }
+        if (msg.type == "urgent_call") {
+            // a call is never a notification of the generic path: the app that takes calls overrides this, the others drop it
+            onUrgentCall(msg, instance, message.decrypted)
             return
         }
         onPush(msg, instance)

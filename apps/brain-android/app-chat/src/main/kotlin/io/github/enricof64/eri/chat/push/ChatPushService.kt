@@ -10,6 +10,10 @@ class ChatPushService : AppPushService() {
     override val push: PushController get() = ChatPushManager
     override val logTag = "ChatPush"
 
+    override fun onUrgentCall(msg: PushMessage, instance: String, decrypted: Boolean) {
+        io.github.enricof64.eri.chat.urgentcall.UrgentCallManager.onPush(applicationContext, msg, instance, decrypted)
+    }
+
     override fun onPush(msg: PushMessage, instance: String) {
         ChatNotifier.show(applicationContext, msg, instance, ChatPushManager.profileName(applicationContext, instance))
     }

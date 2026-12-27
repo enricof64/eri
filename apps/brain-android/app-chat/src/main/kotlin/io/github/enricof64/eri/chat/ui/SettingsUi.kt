@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chat.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,12 @@ fun ChatSettingsPage(
             val missing = remember { CarSetup.missing(context).size + if (CarSetup.micGranted(context)) 0 else 1 }
             if (missing == 0) stringResource(Res.string.car_setup_summary_ok) else stringResource(Res.string.car_setup_summary_missing, missing)
         }) { CarSetupSection() },
+        // the assistant ringing the person for something urgent: off until the person turns it on (docs/operate/urgent-call.md)
+        SettingsExtraPage("urgent_call", { androidx.compose.ui.res.stringResource(R.string.urgent_call_title, io.github.enricof64.eri.ui.theme.assistantLabel()) }, summary = {
+            val rev = io.github.enricof64.eri.chat.settings.ChatUiPrefs.revision.collectAsState().value
+            val on = remember(rev) { io.github.enricof64.eri.chat.settings.ChatUiPrefs.urgentCallEnabled(context) }
+            androidx.compose.ui.res.stringResource(if (on) R.string.urgent_call_summary_on else R.string.urgent_call_summary_off)
+        }) { io.github.enricof64.eri.chat.urgentcall.UrgentCallSettingsSection() },
     )
     ChatSettingsContent(vm, ChatSettingsSlots(account = slots.account, pages = pages), onClose, modifier)
 }

@@ -172,6 +172,8 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
     override fun start(uiScope: CoroutineScope, onError: (String) -> Unit) {
         if (active) return
         _state.value = VoiceChatUiState()
+        // an answered urgent call hangs up when this voice chat ends (from the system's call UI or a headset too)
+        io.github.enricof64.eri.chat.urgentcall.UrgentCallManager.voiceEnder = { end() }
         runner = uiScope.launch {
             // SPEC §713.8: a temporary chat has no conversation to create: its voice takes up the chat's own session, and only once the
             // server has said `ephemeral: true` on the voice socket too (an older one would store what is said)
@@ -294,6 +296,7 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
     /** End the voice chat (button, screen left, other chat). */
     override fun end() {
         if (!active) return
+        io.github.enricof64.eri.chat.urgentcall.UrgentCallManager.onVoiceEnded(appContext)
         _state.value = null
         runner?.cancel()
         runner = null

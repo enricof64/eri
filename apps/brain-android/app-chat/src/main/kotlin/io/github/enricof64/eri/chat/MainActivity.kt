@@ -184,6 +184,9 @@ class MainActivity : ComponentActivity() {
             profileId = intent.getStringExtra(EXTRA_PROFILE_ID),
             agentId = intent.getStringExtra(EXTRA_AGENT_ID),
             voice = intent.getBooleanExtra(EXTRA_VOICE, false),
+            // an urgent call that was answered: the first thing said in the voice chat (same guard as the rest of this intent)
+            text = intent.getStringExtra(EXTRA_SEED_TEXT)?.take(MAX_SEED_CHARS).orEmpty(),
+            send = !intent.getStringExtra(EXTRA_SEED_TEXT).isNullOrBlank(),
         )
         val profiles = chatContainer.profiles
         val target = req.profileId?.takeIf { id -> profiles.state.value.profiles.any { it.id == id } }
@@ -201,10 +204,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PROFILE_ID = "io.github.enricof64.eri.chat.extra.PROFILE_ID"
         const val EXTRA_AGENT_ID = "io.github.enricof64.eri.chat.extra.AGENT_ID"
         const val EXTRA_VOICE = "io.github.enricof64.eri.chat.extra.VOICE"
+        /** With [EXTRA_VOICE]: a first message sent as the voice chat opens (the answered urgent call says why it rang). */
+        const val EXTRA_SEED_TEXT = "io.github.enricof64.eri.chat.extra.SEED_TEXT"
+        private const val MAX_SEED_CHARS = 300
         /** Per-install secret that proves an `ACTION_NEW_CHAT` intent was built by this app ([NewChatGuard]). */
         const val EXTRA_NONCE = "io.github.enricof64.eri.chat.extra.NONCE"
 
-        fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false): Intent =
+        fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false, seedText: String? = null): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_NEW_CHAT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -213,6 +219,7 @@ class MainActivity : ComponentActivity() {
                     profileId?.let { putExtra(EXTRA_PROFILE_ID, it) }
                     agentId?.let { putExtra(EXTRA_AGENT_ID, it) }
                     if (voice) putExtra(EXTRA_VOICE, true)
+                    seedText?.takeIf { it.isNotBlank() }?.let { putExtra(EXTRA_SEED_TEXT, it) }
                 }
     }
 }
