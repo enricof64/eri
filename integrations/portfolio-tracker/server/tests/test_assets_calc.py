@@ -54,3 +54,21 @@ def test_average_equity(v):
     vals = [Valuation("a", date.fromisoformat(d), amt, "EUR", id=i) for i, (d, amt) in enumerate(v["valuations"], 1)]
     got = service.average_equity(vals, v["share_percent"], v["debt"], date.fromisoformat(v["period"][0]), date.fromisoformat(v["period"][1]))
     assert got == (pytest.approx(v["expect"], abs=0.01) if v["expect"] is not None else None)
+
+
+def test_each_co_owner_sees_their_share_of_the_linked_loan():
+    from datetime import date
+    from finance_agent.assets import service
+    from finance_agent.assets.model import AssetRec, Link, Owner, Valuation
+    rec = AssetRec(id="h1", scope="joint:home", person="alice", name="House", category="real_estate", currency="EUR", owners=[Owner("alice", 50.0), Owner("bob", 50.0)])
+    vals = [Valuation(asset_id="h1", on_date=date(2026, 6, 1), amount=400000.0, currency="EUR", source="manual", kind="declared", accepted=True)]
+    links = [Link(kind="liability", target_id="l1", asset_id="h1", allocation_percent=None)]
+    loans = {"l1": service.LoanInfo("l1", "Mortgage", "EUR", 200000.0, date(2026, 6, 1), "manual")}
+    seen = {p: service.compose(rec, vals, links, {}, loans, p, date(2026, 10, 1)) for p in ("alice", "bob")}
+    for c in seen.values():
+        assert (c.value, c.debt, c.equity, c.ltv) == (200000.0, 100000.0, 100000.0, 50.0)
+    assert sum(c.debt for c in seen.values()) == 200000.0         # the household still owes the loan once
+    sole = AssetRec(id="h2", scope="person:alice", person="alice", name="Flat", category="real_estate", currency="EUR", owners=[Owner("alice", 100.0)])
+    c = service.compose(sole, [Valuation(asset_id="h2", on_date=date(2026, 6, 1), amount=100000.0, currency="EUR", source="manual", kind="declared", accepted=True)],
+                        [Link(kind="liability", target_id="l1", asset_id="h2", allocation_percent=50.0)], {}, loans, "alice", date(2026, 10, 1))
+    assert c.debt == 100000.0

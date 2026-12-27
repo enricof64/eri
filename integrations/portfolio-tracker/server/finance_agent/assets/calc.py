@@ -22,6 +22,12 @@ def debt(parts: Iterable[Tuple[float, Optional[float]]]) -> float:
     return sum(res * (100.0 if alloc is None else alloc) / 100.0 for res, alloc in parts)
 
 
+def my_share_of_debt(debt_total: float, share_percent: Optional[float]) -> float:
+    """The part of a linked loan that goes with a person's share of the asset (None = the whole asset, 100%). It only shapes ONE person's view:
+    the household total counts the loan once, on its holder's account, and is not computed from this."""
+    return debt_total * (100.0 if share_percent is None else share_percent) / 100.0
+
+
 def equity(value_my_share: Optional[float], debt_total: Optional[float]) -> Optional[float]:
     return None if value_my_share is None or debt_total is None else r2(value_my_share - debt_total)
 

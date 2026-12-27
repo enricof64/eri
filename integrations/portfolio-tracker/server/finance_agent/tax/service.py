@@ -29,6 +29,11 @@ def _item_view(i: Item, kinds: List[str]) -> Dict[str, Any]:
             "has_evidence": bool(i.evidence_ref), "confirmed_on": i.confirmed_on.isoformat() if i.confirmed_on else None, "warnings": warnings}
 
 
+def _income_rows(rows: Sequence[Any]) -> List[Dict[str, Any]]:
+    return [{k: v for k, v in (("kind", i.kind), ("gross_cents", i.gross_cents), ("gross_low_cents", i.gross_low_cents), ("gross_high_cents", i.gross_high_cents),
+                               ("costs_cents", i.costs_cents), ("withheld_cents", i.withheld_cents), ("regime", i.regime or None)) if v is not None} for i in rows]
+
+
 async def read(store: TaxStore, person: str, year: int, today: date, *, env: Optional[Mapping[str, str]] = None, transport: Any = None,
                hypothetical: Sequence[Mapping[str, Any]] = (),
                incomes: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
@@ -37,6 +42,17 @@ async def read(store: TaxStore, person: str, year: int, today: date, *, env: Opt
     profile = await store.profile(person)
     if profile is None:
         return {**base, "state": "needs_profile", "message": "Tell ERI your tax country and household first: nothing can be estimated without them."}
+    # Joint filing is an OPT-IN of both partners (default: separate filings, own income only). One joint return covers the incomes of the whole household, and a household
+    # divisor applied to ONE income would give a wrong figure, so with joint on the estimate needs the partner's incomes, which are read only when the partner's own profile
+    # names this person back (the partner's consent). Otherwise there is no number.
+    joint = profile.filing_mode == "joint" and profile.situation == "couple"
+    partner_incomes: List[Dict[str, Any]] = []
+    if joint:
+        theirs = await store.profile(profile.partner) if profile.partner else None
+        if theirs is None or not (theirs.filing_mode == "joint" and theirs.partner == person):
+            return {**base, "state": "needs_partner_consent", "filing_mode": profile.filing_mode, "situation": profile.situation, "members": profile.members,
+                    "message": "Joint filing needs your partner's own agreement: they set the same on their side, naming you. No figure is shown until both have, and the other income is never read before."}
+        partner_incomes = _income_rows(await store.incomes(profile.partner, year))
     items = await store.items(person, year)
     shipped = packs.shipped(profile.country, year, env)
     kinds = packs.known_kinds(shipped[-1]) if shipped else []
@@ -50,11 +66,12 @@ async def read(store: TaxStore, person: str, year: int, today: date, *, env: Opt
         "packs": shipped + ([custom] if custom is not None else []), "country": profile.country, "tax_year": year, "today": today.isoformat(),
         "household": {"situation": profile.situation, "members": profile.members},
         "residence": {k: v for k, v in (("region", profile.region), ("municipality", profile.municipality), ("zone", profile.zone)) if v},
-        "incomes": [{k: v for k, v in (("kind", i.kind), ("gross_cents", i.gross_cents), ("gross_low_cents", i.gross_low_cents), ("gross_high_cents", i.gross_high_cents),
-                                      ("costs_cents", i.costs_cents), ("withheld_cents", i.withheld_cents), ("regime", i.regime or None)) if v is not None}
-                    for i in await store.incomes(person, year)] if incomes is None else [dict(i) for i in incomes],
+        "incomes": _income_rows(await store.incomes(person, year)) if incomes is None else [dict(i) for i in incomes],
         "declared": [{"kind": i.kind, "base_cents": i.base_cents, "date": i.paid_on.isoformat(), "state": i.state} for i in items if i.state != "dismissed"],
         "payments": [{"date": p.paid_on.isoformat(), "kind": p.kind, "cents": p.cents} for p in await store.payments(person, year)]}
+    if joint:
+        params["incomes"] += partner_incomes       # one return, one pool: the household divisor then applies to the SUM of the members' incomes
+        ctx["joint"] = {"members_incomes_used": len(params["incomes"]), "note": "joint filing: the estimate covers the whole household; payments and items are this person's own, verify with an official source how a joint balance is shared"}
     params["declared"] += [{"kind": h["kind"], "base_cents": h["base_cents"], "date": h["date"], "state": "confirmed"} for h in hypothetical]     # «what if»: sent to the engine only, never stored
     if custom is not None:
         params.update({"use_custom": True, "custom_owner": owner_key(person)})

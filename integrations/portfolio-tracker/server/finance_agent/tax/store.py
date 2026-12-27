@@ -60,7 +60,7 @@ class TaxStore(abc.ABC):
             parts: Any = None if it is None else [it.state, it.base_cents, it.kind, it.evidence_ref, it.confirmed_by]
         elif kind == "profile":
             p = await self.profile(person)
-            parts = None if p is None else [p.country, p.filing_mode, p.situation, p.members, p.region, p.municipality, p.zone]
+            parts = None if p is None else [p.country, p.filing_mode, p.situation, p.members, p.region, p.municipality, p.zone, p.partner]
         else:
             parts = key
         return hashlib.sha1(json.dumps(parts, default=str).encode()).hexdigest()[:16]
@@ -124,11 +124,11 @@ class MemoryTax(TaxStore):
         return len(gone)
 
 
-SQL_PROFILE = stmt("SELECT person, country, filing_mode, situation, members, region, municipality, zone FROM finance.tax_profile WHERE person = %(person)s")
-SQL_PROFILE_PUT = stmt("INSERT INTO finance.tax_profile (person, country, filing_mode, situation, members, region, municipality, zone) "
-                       "VALUES (%(person)s, %(country)s, %(filing_mode)s, %(situation)s, %(members)s, %(region)s, %(municipality)s, %(zone)s) "
+SQL_PROFILE = stmt("SELECT person, country, filing_mode, situation, members, region, municipality, zone, partner FROM finance.tax_profile WHERE person = %(person)s")
+SQL_PROFILE_PUT = stmt("INSERT INTO finance.tax_profile (person, country, filing_mode, situation, members, region, municipality, zone, partner) "
+                       "VALUES (%(person)s, %(country)s, %(filing_mode)s, %(situation)s, %(members)s, %(region)s, %(municipality)s, %(zone)s, %(partner)s) "
                        "ON CONFLICT (person) DO UPDATE SET country = EXCLUDED.country, filing_mode = EXCLUDED.filing_mode, situation = EXCLUDED.situation, "
-                       "members = EXCLUDED.members, region = EXCLUDED.region, municipality = EXCLUDED.municipality, zone = EXCLUDED.zone, updated_at = now()")
+                       "members = EXCLUDED.members, region = EXCLUDED.region, municipality = EXCLUDED.municipality, zone = EXCLUDED.zone, partner = EXCLUDED.partner, updated_at = now()")
 SQL_INCOMES = stmt("SELECT id, tax_year, kind, gross_cents, gross_low_cents, gross_high_cents, costs_cents, withheld_cents, regime FROM finance.tax_income "
                    "WHERE person = %(person)s AND tax_year = %(year)s ORDER BY id")
 SQL_INCOME_PUT = stmt("INSERT INTO finance.tax_income (person, id, tax_year, kind, gross_cents, gross_low_cents, gross_high_cents, costs_cents, withheld_cents, regime) "
@@ -169,7 +169,7 @@ class PgTax(PgBase, TaxStore):
 
     async def set_profile(self, p):
         await self._run([(SQL_PROFILE_PUT, {"person": p.person, "country": p.country, "filing_mode": p.filing_mode, "situation": p.situation, "members": p.members,
-                                           "region": p.region, "municipality": p.municipality, "zone": p.zone})])
+                                           "region": p.region, "municipality": p.municipality, "zone": p.zone, "partner": p.partner})])
 
     async def incomes(self, person, year):
         return [Income(**r) for r in await self._run([(SQL_INCOMES, {"person": person, "year": year})], fetch=True)]

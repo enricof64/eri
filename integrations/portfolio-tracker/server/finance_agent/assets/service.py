@@ -67,7 +67,9 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
         if res is not None:
             parts.append((res, l.allocation_percent))
     have_debt = bool(parts) or not liab_ids
-    d = round(calc.debt(parts), 2) if liab_ids and have_debt else None
+    # A person's card shows their share of the VALUE, so it shows the same share of the DEBT: the loan is not a borrower-level record in this
+    # model (it belongs to its holder's account and the household counts it once), so the asset's ownership share is the one rule for both.
+    d = round(calc.my_share_of_debt(calc.debt(parts), mine), 2) if liab_ids and have_debt else None
     by_kind = lambda k: [l.target_id for l in links if l.kind == k]       # noqa: E731
     projects = [p for p in by_kind("project") if visible_projects is None or p in visible_projects]
     pu = rec.purchase or {}

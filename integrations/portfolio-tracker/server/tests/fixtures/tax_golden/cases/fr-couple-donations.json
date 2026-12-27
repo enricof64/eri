@@ -1152,7 +1152,7 @@
   },
   "profile": {
    "country": "FR",
-   "filing_mode": "joint",
+   "filing_mode": "individual",
    "members": 4,
    "situation": "couple"
   },
@@ -1337,7 +1337,7 @@
   "payments": [],
   "profile": {
    "country": "FR",
-   "filing_mode": "joint",
+   "filing_mode": "individual",
    "members": 4,
    "situation": "couple",
    "zone": "zone1"

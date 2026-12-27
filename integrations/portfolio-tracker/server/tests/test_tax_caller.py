@@ -84,7 +84,7 @@ async def taxpayer(country="IT", year=2026, person="alice"):
 # ── validation: generic fields, no echo ─────────────────────────────────────────────────────────────────────
 
 def test_the_profile_is_generic_and_a_bad_value_is_refused_without_echoing_it():
-    ok = M.clean_profile({"country": "FR", "situation": "couple", "filing_mode": "joint", "members": 4, "zone": "zone1"})
+    ok = M.clean_profile({"country": "FR", "situation": "couple", "filing_mode": "joint", "partner": "bob", "members": 4, "zone": "zone1"})
     assert ok["members"] == 4 and ok["region"] == ""
     assert M.clean_profile({"country": "IT"})["members"] == 1 and M.clean_profile({"country": "IT", "situation": "couple"})["members"] == 2
     for bad in ({"country": "it"}, {"country": "ITA"}, {"country": "IT", "situation": MARK}, {"country": "IT", "filing_mode": MARK}, {"country": "IT", "members": 0},
@@ -476,7 +476,7 @@ def test_the_schema_is_additive_person_scoped_and_the_rollback_drops_only_its_ow
     up, down = code("schema_plan_tax.sql"), code("schema_plan_tax_rollback.sql")
     for t in ("tax_profile", "tax_income", "tax_payment", "tax_declared_item", "tax_override"):
         assert f"CREATE TABLE IF NOT EXISTS finance.{t} " in up and f"DROP TABLE IF EXISTS finance.{t};" in down
-    assert up.count("person") >= 10 and "ALTER TABLE" not in up and "DROP" not in up
+    assert up.count("person") >= 10 and up.count("ALTER TABLE") == up.count("ADD COLUMN IF NOT EXISTS") and "DROP" not in up
     assert "(state = 'confirmed') = (confirmed_by <> '')" in up                                                   # only a person confirms: the table says it too
     from finance_agent.tax.store import PgTax
     assert PgTax.schema_files == ("schema_plan_tax.sql",) and (HERE / "finance_agent" / "native" / "schema_plan_tax.sql").is_file()       # applied by the tax store itself, on first use
@@ -528,3 +528,55 @@ def test_the_real_engine_applies_an_overridden_unknown_rule_and_skips_it_otherwi
     run(st.put_override("alice", M.Override("IT", 2026, "relief_transit_pass", "rate_bp", 1900)))
     b = estimate(st)
     assert "relief_transit_pass" not in b["skipped_unknown"] and [d["kind"] for d in b["deductions_applied"]] == ["transit_pass"] and b["custom"]["used"] is True
+
+
+# ── joint filing: an opt-in of both partners; the household divisor needs the whole household's incomes ─────────
+
+async def _couple(mode_a="joint", mode_b="joint", partner_a="bob", partner_b="alice"):
+    st = MemoryTax()
+    await st.set_profile(M.Profile("alice", "FR", mode_a, "couple", 2, partner=partner_a if mode_a == "joint" else ""))
+    await st.set_profile(M.Profile("bob", "FR", mode_b, "couple", 2, partner=partner_b if mode_b == "joint" else ""))
+    await st.put_income("alice", M.Income("i1", 2026, "employment", 6000000))
+    await st.put_income("bob", M.Income("i2", 2026, "employment", 2000000))
+    return st
+
+
+def test_joint_opt_in_of_both_sends_both_incomes_and_the_parts_to_the_engine():
+    async def go():
+        seen = Seen()
+        return await service.read(await _couple(), "alice", 2026, TODAY, env=ENV, transport=seen.transport), seen
+    got, seen = run(go())
+    assert got["state"] == "ok"
+    p = seen.reqs[0]["params"]
+    assert sorted(i["gross_cents"] for i in p["incomes"]) == [2000000, 6000000]
+    assert p["household"] == {"situation": "couple", "members": 2}
+    assert "filing_mode" not in p and "partner" not in json.dumps(got)       # the engine refuses unknown fields; no partner key is echoed
+
+
+def test_default_is_separate_filings_own_income_only():
+    async def go():
+        seen = Seen()
+        return await service.read(await _couple("individual", "individual"), "alice", 2026, TODAY, env=ENV, transport=seen.transport), seen
+    got, seen = run(go())
+    assert got["state"] == "ok" and [i["gross_cents"] for i in seen.reqs[0]["params"]["incomes"]] == [6000000]
+
+
+def test_joint_without_the_partners_agreement_gives_no_number_and_reads_nothing():
+    async def go():
+        seen = Seen()
+        # bob did not opt in; and a bob who names somebody else does not count either
+        a = await service.read(await _couple(mode_b="individual"), "alice", 2026, TODAY, env=ENV, transport=seen.transport)
+        b = await service.read(await _couple(partner_b="carol"), "alice", 2026, TODAY, env=ENV, transport=seen.transport)
+        return a, b, seen
+    a, b, seen = run(go())
+    assert a["state"] == b["state"] == "needs_partner_consent"
+    assert "liability_cents" not in a and seen.reqs == []
+
+
+def test_clean_profile_joint_needs_a_couple_and_a_partner_and_separate_clears_it():
+    assert M.clean_profile({"country": "FR", "filing_mode": "joint", "situation": "couple", "partner": "bob"})["partner"] == "bob"
+    with pytest.raises(M.TaxError):
+        M.clean_profile({"country": "FR", "filing_mode": "joint", "situation": "couple"})
+    with pytest.raises(M.TaxError):
+        M.clean_profile({"country": "FR", "filing_mode": "joint", "situation": "single", "partner": "bob"})
+    assert M.clean_profile({"country": "FR", "partner": "bob"})["partner"] == ""
