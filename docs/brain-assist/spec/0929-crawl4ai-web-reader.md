@@ -40,3 +40,13 @@ follow its published Docker-server documentation.
 **Complete off (follow-up):** `Settings.firecrawl_active()` = `FIRECRAWL_URL` set and `firecrawl` among `page_readers()`. The `/v1/search` fallback in `research._search_once` and the `research` readiness check use it, so `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays configured.
 
 **Block pages (follow-up):** a browser reader can answer 200 with an anti-bot interstitial ("Prove your humanity", "blocked by network security", "Just a moment"...). `research_read.blocked_page()` flags such SHORT results (up to 2,500 characters, so a long article that merely mentions a captcha is kept) and `_post_reader` returns `<reader>_blocked`, so the chain falls through instead of presenting the interstitial as a source. SPEC §930: when the archive does not return the comments, the rendered thread says so explicitly.
+
+### 929.3 Paid scraping link and its daily budget (follow-up)
+
+`assist/read_paid.py` adds one more link to `read_chain`, after the self-hosted readers and before the optional last-resort reader. It is the only link that sends a page address to an outside company, so it is off unless both `FIRECRAWL_API_KEY` and `SEARCH_FIRECRAWL_MONTHLY_CREDITS` (> 0) are set, and it fails closed: any doubt means no outside call and a named reason (`paid_off`, `paid_private_url`, `paid_budget`, then the reader's own `paid_<status>` / `paid_thin` / `paid_blocked`).
+
+- **Budget.** The cycle starts on `SEARCH_FIRECRAWL_RENEWAL_DAY` (default 25; a day past the end of a short month means its last day). A day may spend `ceil(credits left at the start of the day / days until renewal)`; the "left at the start" figure is frozen at the first use of the day. A call is counted when it is sent (`SEARCH_FIRECRAWL_CREDITS_PER_READ`, default 1), whatever the answer. The check and the write of the counter are one locked step; if the counter file (`READ_PAID_STORE`) cannot be written the link stays off.
+- **Private addresses never leave.** `public_host_ok` accepts only http(s) on port 80/443 without credentials, to a dotted public-looking name or a global IP (no single-label names, local suffixes, numeric spellings); `vet_dns` then requires every resolved address to be public (the guard of the direct fetch). A redirect target the provider reports (`metadata.sourceURL`) that is not public drops the answer.
+- **Not verified live:** the provider's `/v1/scrape` request shape follows its public documentation; tests mock the HTTP layer.
+
+Tests: `brain-assist/tests/test_read_paid.py`.

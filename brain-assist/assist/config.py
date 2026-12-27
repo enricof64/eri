@@ -146,6 +146,13 @@ class Settings:
     crawl4ai_api_token: str = field(default="", repr=False)
     # Crawl4AI `/md` content filter: raw (default, full page markdown) | fit (pruned).
     crawl4ai_filter: str = "raw"
+    # Paid scraping API, one link after the self-hosted readers (assist/read_paid.py, SPEC §929).
+    # Off unless the key AND the monthly credits are set. Credits renew on `read_paid_renewal_day`.
+    read_paid_url: str = "https://api.firecrawl.dev"
+    read_paid_key: str = field(default="", repr=False)
+    read_paid_credits: int = 0
+    read_paid_renewal_day: int = 25
+    read_paid_cost: int = 1
     # Which page reader(s) the chain may use: auto | firecrawl | crawl4ai.
     web_reader: str = "auto"
     # Optional Reddit archive reader (SPEC §930): off (default) | arctic_shift. On sends
@@ -282,6 +289,11 @@ class Settings:
             crawl4ai_url=(e.get("CRAWL4AI_URL") or "").strip().rstrip("/"),
             crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),
             crawl4ai_filter=(e.get("CRAWL4AI_FILTER") or "raw").strip().lower(),
+            read_paid_url=(e.get("SEARCH_FIRECRAWL_API_URL") or "https://api.firecrawl.dev").strip().rstrip("/"),
+            read_paid_key=(e.get("FIRECRAWL_API_KEY") or "").strip(),
+            read_paid_credits=max(0, _int(e.get("SEARCH_FIRECRAWL_MONTHLY_CREDITS"), 0)),
+            read_paid_renewal_day=min(31, max(1, _int(e.get("SEARCH_FIRECRAWL_RENEWAL_DAY"), 25))),
+            read_paid_cost=max(1, _int(e.get("SEARCH_FIRECRAWL_CREDITS_PER_READ"), 1)),
             web_reader=(e.get("WEB_READER") or "auto").strip().lower(),
             reddit_archive="arctic_shift" if (e.get("REDDIT_ARCHIVE") or "").strip().lower() == "arctic_shift" else "off",
             arctic_shift_url=(e.get("ARCTIC_SHIFT_URL") or "").strip().rstrip("/"),
