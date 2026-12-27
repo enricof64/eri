@@ -50,29 +50,48 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Log.i(TAG, "wake word stop: reason=user_toggle (Turn off button)")
             container.offlineVoice.update { it.copy(wakeWord = false) }
+            WakeWordStatus.setReason(this, WakeStopReason.NONE)
+            WakeWordLiveness.cancelAlert(this)
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent == null) {
+            // START_STICKY redelivery: the process was killed and the system is bringing the service back.
+            Log.w(TAG, "wake word restarted with a null intent: the process was killed (START_STICKY redelivery)")
+        }
+        if (intent?.action == ACTION_REACTIVATE) {
+            // An explicit tap (notification action, card button): the one way to retry after the crash guard.
+            Log.i(TAG, "wake word reactivation requested by the user")
+            getSharedPreferences("voce_offline", MODE_PRIVATE).edit().remove(PROBE_KEY).apply()
+            WakeWordStatus.setReason(this, WakeStopReason.NONE)
         }
         // startForeground PRIMA di ogni controllo: avviato con startForegroundService,
         // un stopSelf senza startForeground fa uccidere l'app dal sistema.
         try {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } catch (e: Exception) {
-            Log.w(TAG, "parola di attivazione: servizio rifiutato dal sistema: ${e.message}")
+            Log.w(TAG, "wake word start refused by the system: ${e.javaClass.simpleName} (intent=${intent?.action ?: if (intent == null) "null" else "start"})")
+            // The setting stays ON: the person is told and gets a «Reactivate» action.
+            WakeWordStatus.setReason(this, WakeStopReason.START_REFUSED, e.javaClass.simpleName)
+            WakeWordLiveness.postAlert(this, WakeStopReason.START_REFUSED)
             stopSelf()
             return START_NOT_STICKY
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
-            !container.offlineVoice.wakeWord.isAvailable()
-        ) {
-            Log.w(TAG, "parola di attivazione: manca il permesso del microfono o il modello")
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!micOk || !container.offlineVoice.wakeWord.isAvailable()) {
+            val why = if (!micOk) WakeStopReason.NO_PERMISSION else WakeStopReason.MODEL_MISSING
+            Log.w(TAG, "wake word not started: reason=${why.code}")
+            WakeWordStatus.setReason(this, why)
+            WakeWordLiveness.postAlert(this, why)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         if (!running) {
             running = true
+            WakeWordStatus.setRunning(this, true)
             worker = Thread(::listenLoop, "brain-wake-word").also { it.isDaemon = true; it.start() }
         }
         return START_STICKY
@@ -80,6 +99,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         running = false
+        WakeWordStatus.setRunning(this, false) // a clean stop: the persisted flag is cleared, so a later death shows as a kill
         worker?.interrupt()
         super.onDestroy()
     }
@@ -94,9 +114,12 @@ class WakeWordService : Service() {
         // se all'avvio il segno c'è ancora, l'ultima volta è morto lì: si spegne.
         val prefs = getSharedPreferences("voce_offline", MODE_PRIVATE)
         if (prefs.getBoolean(PROBE_KEY, false)) {
-            Log.e(TAG, "parola di attivazione: il modello ha fatto chiudere l'app all'ultimo avvio, la spengo")
+            // Used to switch the setting OFF silently. Now it stays ON: the reason is recorded, the person is
+            // told, and only an explicit tap («Try again») loads the model once more.
+            Log.e(TAG, "wake word paused: reason=${WakeStopReason.PROBE_GUARD.code} (the app closed while the model was loading last time)")
             prefs.edit().remove(PROBE_KEY).apply()
-            container.offlineVoice.update { it.copy(wakeWord = false) }
+            WakeWordStatus.setReason(this, WakeStopReason.PROBE_GUARD)
+            WakeWordLiveness.postAlert(this, WakeStopReason.PROBE_GUARD)
             running = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -116,14 +139,17 @@ class WakeWordService : Service() {
             val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frame.size * 2 * 8))
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release()
-                Log.w(TAG, "parola di attivazione: microfono non disponibile, riprovo fra 5 s")
+                Log.w(TAG, "wake word: microphone not available (another app may hold it), retry in 5 s")
+                WakeWordStatus.setReason(this, WakeStopReason.MIC_UNAVAILABLE, "audio_record_uninitialized")
                 sleep(5_000)
                 continue
             }
             var heard = false
             try {
                 rec.startRecording()
-                Log.i(TAG, "parola di attivazione: in ascolto")
+                Log.i(TAG, "wake word: listening")
+                WakeWordStatus.setReason(this, WakeStopReason.NONE)
+                WakeWordLiveness.cancelAlert(this)
                 kws.reset()
                 while (running && !heard) {
                     var off = 0
@@ -132,14 +158,19 @@ class WakeWordService : Service() {
                         if (n < 0) throw IllegalStateException("AudioRecord.read=$n")
                         off += n
                     }
-                    heard = kws.accept(frame)
+                    heard = try { kws.accept(frame) } catch (e: Exception) { throw ModelFailure(e) }
                     if (probing) {
                         probing = false
                         prefs.edit().remove(PROBE_KEY).apply()
                     }
                 }
+            } catch (e: ModelFailure) {
+                Log.w(TAG, "wake word model error: ${e.cause?.javaClass?.simpleName}, retrying")
+                WakeWordStatus.setReason(this, WakeStopReason.MODEL_ERROR, e.cause?.javaClass?.simpleName)
+                sleep(5_000)
             } catch (e: Exception) {
-                Log.w(TAG, "parola di attivazione: ${e.message}")
+                Log.w(TAG, "wake word: microphone read failed (${e.javaClass.simpleName}: ${e.message}), retry in 2 s")
+                WakeWordStatus.setReason(this, WakeStopReason.MIC_UNAVAILABLE, e.javaClass.simpleName)
                 sleep(2_000)
             } finally {
                 runCatching { rec.stop() }
@@ -207,6 +238,8 @@ class WakeWordService : Service() {
         }
     }
 
+    private class ModelFailure(cause: Throwable) : RuntimeException(cause)
+
     private fun sleep(ms: Long) = try { Thread.sleep(ms) } catch (_: InterruptedException) { }
 
     private fun notification(): Notification {
@@ -236,17 +269,33 @@ class WakeWordService : Service() {
         private const val CHANNEL = "parola_attivazione"
         private const val NOTIFICATION_ID = 4310
         private const val ACTION_STOP = "io.github.enricof64.eri.WAKE_WORD_STOP"
+        private const val ACTION_REACTIVATE = "io.github.enricof64.eri.WAKE_WORD_REACTIVATE"
         private const val PROBE_KEY = "kws_in_prova"
 
-        fun start(context: Context) {
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
+        /**
+         * Starts the service. [explicit] = the person asked (toggle, button): it also clears a crash-guard
+         * pause. Returns false when the system refused at once; the reason is recorded and notified.
+         */
+        fun start(context: Context, explicit: Boolean = false): Boolean {
+            return try {
+                val i = Intent(context, WakeWordService::class.java)
+                if (explicit) i.action = ACTION_REACTIVATE
+                ContextCompat.startForegroundService(context, i)
+                true
             } catch (e: Exception) {
-                Log.w(TAG, "parola di attivazione non avviata: ${e.message}")
+                Log.w(TAG, "wake word start refused by the system: ${e.javaClass.simpleName}")
+                WakeWordStatus.setReason(context, WakeStopReason.START_REFUSED, e.javaClass.simpleName)
+                WakeWordLiveness.postAlert(context, WakeStopReason.START_REFUSED)
+                false
             }
         }
 
+        /** The «Reactivate» notification action. */
+        fun reactivateIntent(context: Context): PendingIntent =
+            PendingIntent.getForegroundService(context, 3, Intent(context, WakeWordService::class.java).setAction(ACTION_REACTIVATE), PendingIntent.FLAG_IMMUTABLE)
+
         fun stop(context: Context) {
+            Log.i(TAG, "wake word stop: reason=user_toggle (switch off)")
             runCatching { context.stopService(Intent(context, WakeWordService::class.java)) }
         }
     }
