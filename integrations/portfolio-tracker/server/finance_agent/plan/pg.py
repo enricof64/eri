@@ -4,6 +4,8 @@ statements registered with `stmt()` ever run (bound parameters, never string bui
 the DSN. Each slice registers its own statements at import and applies its own idempotent schema file."""
 from __future__ import annotations
 
+from .. import pgslots
+
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
@@ -39,8 +41,8 @@ class PgBase:
             raise StoreError("psycopg is missing") from e
         try:
             if rows:
-                return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
-            return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8)
+                return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
+            return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
 

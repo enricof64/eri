@@ -15,6 +15,7 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_ASSETS_PAPERLESS_DUE_FIELD` | `due_date` | Name of the custom field read as a document's due date. |
 | `FINANCE_EB_BASE_URL` | the provider's public API | Base URL of the open-banking provider; change it only to point the service at a test double. |
 | `FINANCE_PG_DSN` | unset | DSN (a URL) of the read-only role on the legacy bank-feed table; `FINANCE_PG_DSN_FILE` is the usual way and wins when both are set. Unset = the wrapper's bank feed is unavailable. |
+| `FINANCE_PG_MAX_CONNS` | 3 | Most Postgres connections the finance service holds at once to one database (1 to 20). The stores open one connection per query and the login roles are limited to 5, so a screen that fires many reads at once would otherwise be refused (`too many connections for role`) and show empty sections; extra callers wait for a free slot. |
 | `FINANCE_ENGINE_URL` | empty: no engine | On finance-agent: the numeric engine sidecar, `http://127.0.0.1:8802` (a non-local URL is ignored). Empty = the cash forecast has no bands (`bands: false`) and the tax estimate says it is unavailable. See [finance-engine](../finance-engine.md). |
 | `FINANCE_ENGINE_LISTEN` | `127.0.0.1:8802` | On the `finance-engine` sidecar: the address it listens on. Only loopback is accepted; anything else makes it refuse to start. |
 | `SB_FINANCE_ENGINE_MEM_LIMIT` | `1g` | Memory limit of the `finance-engine` sidecar container. |
