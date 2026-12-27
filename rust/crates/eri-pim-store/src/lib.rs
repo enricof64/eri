@@ -107,6 +107,11 @@ impl Store {
         }
     }
 
+    /// The default country code (digits) the card indexes use for national numbers.
+    pub fn default_cc(&self) -> &str {
+        &self.default_cc
+    }
+
     pub(crate) async fn conn(&self) -> Result<deadpool_postgres::Object> {
         Ok(self.pool.get().await?)
     }

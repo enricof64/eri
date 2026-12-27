@@ -18,6 +18,7 @@ Short pages for people who use ERI. One task per page. Start here.
 | [ERI Search](eri-search.md) | how ERI looks things up on the web |
 | [Notes and wiki on Files](notes-and-wiki.md) | your own writing, kept as plain files |
 | [Spaces and projects](spaces-and-projects.md) | share projects with other people |
+| [Bringing your contacts into ERI](importing-contacts.md) | import a vCard file, or connect your phone |
 | [Connectors and models](connectors-and-models.md) | connect services and choose models |
 | [ERI Code](eri-code.md) | a coding agent: sessions, plan mode, approvals; the network: [ERI Code and the network](eri-code-network.md) |
 | [Modules](modules/README.md) | optional modules |
