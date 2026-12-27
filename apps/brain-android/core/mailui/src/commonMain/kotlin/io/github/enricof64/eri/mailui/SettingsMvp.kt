@@ -124,6 +124,7 @@ private fun PolicyEditor(box: MailboxInfo, c: MailController) {
                 Switch(checked = p.mode == "sort", onCheckedChange = { save(p.copy(mode = if (it) "sort" else "tag_only")) })
             }
             Text(stringResource(Res.string.policy_sort_hint), style = BrainType.meta, color = colors.t3)
+            Text(stringResource(Res.string.policy_trial_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
         }
     }
 }

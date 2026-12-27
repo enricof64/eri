@@ -75,7 +75,7 @@ object MailQuote {
  * before it ends and [undoSend] brings the text back. Nothing is ever sent by the AI: assist only changes the text on screen.
  *
  * A draft is saved to the server's Drafts on the person's «Save draft» or when they leave and say so; with [autosaveMs] > 0 and a provider that
- * REPLACES its draft (Gmail's API: `draft_id` + revision) it is also saved by itself after a pause in typing. Other providers APPEND a copy
+ * REPLACES its draft (a mailbox connected through its provider's API: `draft_id` + revision) it is also saved by itself after a pause in typing. Other providers APPEND a copy
  * to Drafts at every save, so they are never autosaved.
  */
 class ComposeController(
@@ -103,7 +103,8 @@ class ComposeController(
             _state.value = try {
                 val a = backend.compose(mailbox, mode, messageId, body, subject)
                 nonce = a.nonce
-                val c = a.card
+                // the card as `compose` returns it has no `from_options`: reading it once more gives the From choices the picker needs
+                val c = try { backend.cardGet(a.cardId) } catch (e: MailError) { a.card }
                 ComposeState(mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING)
             } catch (e: MailError) {
                 ComposeState(mailbox, mode, messageId, phase = ComposePhase.FAILED_TO_START, error = e)

@@ -42,6 +42,7 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             if (filter.unreadOnly) parameter("unread", "true")
             if (filter.starredOnly) parameter("starred", "true")
             filter.view?.let { parameter("view", it) }
+            filter.container?.let { parameter("container", it) }
             cursor?.let { parameter("cursor", it) }
             parameter("limit", limit.coerceIn(1, 100))
         } })

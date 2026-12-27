@@ -269,7 +269,15 @@ internal data class DiscardAnswer(val id: String = "", val state: String = "")
 /** Labels the filter puts on a message; the app shows a chip for each it knows and ignores the rest. */
 object FilterLabels {
     val KNOWN = listOf("needs_reply", "important", "newsletter", "updates", "promotions", "fyi", "phishing_suspected")
-    fun of(item: ConversationItem): List<String> = KNOWN.filter { it in item.labels || it == "needs_reply" && item.needsReply || it == item.category }
+    /**
+     * The chips a list row can show today: the server's inbox rows carry `needs_reply` and a `category` (newsletter, promo, notification), which map to
+     * «to reply», «newsletter», «promotions» and «updates». Labels the filter puts in `labels` are shown as they are. `important`, `fyi` and
+     * `phishing_suspected` appear once the server sends them on the rows or in the conversation.
+     */
+    fun of(item: ConversationItem): List<String> {
+        val fromCategory = when (item.category) { "newsletter" -> "newsletter"; "promo" -> "promotions"; "notification" -> "updates"; else -> null }
+        return KNOWN.filter { it in item.labels || it == "needs_reply" && item.needsReply || it == fromCategory }
+    }
 }
 
 /** What the person can tell the filter about one message (`POST /v1/mail/filter/feedback`, field `action`). */

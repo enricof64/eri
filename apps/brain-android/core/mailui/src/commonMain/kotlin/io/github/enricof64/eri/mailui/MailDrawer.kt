@@ -113,8 +113,10 @@ private fun AccountBlock(box: MailboxInfo, state: InboxState, onSelect: (MailSel
         if (folders.isEmpty()) Text(stringResource(Res.string.folders_offline), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(start = 64.dp, bottom = Space.xs))
         FolderTree.build(folders, collapsed).forEach { n ->
             val on = (sel as MailSelection.Folder).folder == n.folder.id
-            FolderRow(n.folder, n.label, n.depth, on, n.hasChildren, n.path in collapsed,
-                onToggle = { collapsed = if (n.path in collapsed) collapsed - n.path else collapsed + n.path }) { onSelect(MailSelection.Folder(box.id, n.folder.id)) }
+            // the Inbox is the offline list, whatever id the provider gives it
+            val target = if (n.folder.role == "inbox") ConversationItem.INBOX else n.folder.id
+            FolderRow(n.folder, n.label, n.depth, on || n.folder.role == "inbox" && (sel as MailSelection.Folder).folder == ConversationItem.INBOX, n.hasChildren, n.path in collapsed,
+                onToggle = { collapsed = if (n.path in collapsed) collapsed - n.path else collapsed + n.path }) { onSelect(MailSelection.Folder(box.id, target)) }
         }
     }
 }

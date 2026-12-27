@@ -54,6 +54,9 @@ class MailRepository(
     /** Whether archive / star / read can reach [mailbox]: the server's last word, remembered between runs. Unknown = no. */
     fun canWrite(mailbox: String): Boolean = boxes[mailbox]?.canWrite ?: (cache.setting("write:$mailbox") == "1")
 
+    /** A folder or an agent's mailbox: read online, never from the offline Inbox. */
+    fun onlineOnly(filter: InboxFilter): Boolean = online(filter)
+
     private fun isAgent(mailbox: String): Boolean = boxes[mailbox]?.isAgent == true
 
     /** The mailboxes of AI agents have no unified inbox row and no offline copy: they are read online through their own route. */
@@ -158,8 +161,8 @@ class MailRepository(
         for (m in listed) {
             val keep = have[m.id]
             full += when {
-                keep != null -> m.copy(text = keep.text)
-                m.id in wanted && error == null -> try { backend.message(mailbox, m.id).let { b -> m.copy(text = b.text ?: "", attachments = b.attachments.ifEmpty { m.attachments }) } } catch (e: MailError) { error = e; m }
+                keep != null -> m.copy(text = keep.text, hasHtml = keep.hasHtml || m.hasHtml)
+                m.id in wanted && error == null -> try { backend.message(mailbox, m.id).let { b -> m.copy(text = b.text ?: "", attachments = b.attachments.ifEmpty { m.attachments }, hasHtml = b.hasHtml || m.hasHtml) } } catch (e: MailError) { error = e; m }
                 else -> m
             }
         }
@@ -170,7 +173,7 @@ class MailRepository(
     /** The body of one message of a conversation whose body was not loaded yet (a collapsed older message the person opens). */
     suspend fun body(mailbox: String, cid: String, id: String): ThreadMessage? {
         val b = try { backend.message(mailbox, id) } catch (e: MailError) { return null }
-        val all = cache.messages(mailbox, cid).map { if (it.id == id) it.copy(text = b.text ?: "") else it }
+        val all = cache.messages(mailbox, cid).map { if (it.id == id) it.copy(text = b.text ?: "", hasHtml = b.hasHtml || it.hasHtml) else it }
         if (all.isNotEmpty()) cache.putMessages(mailbox, cid, all)
         return b
     }

@@ -251,8 +251,34 @@ class MailMvpTest {
         assertEquals(Triple("home", "c01.m0", FilterAction.NEVER_NOTIFY), backend.feedback.single())
         backend.setFilterPolicy(FilterPolicy("home", notify = "none"))
         assertEquals("none", backend.filterPolicy("home").notify)
-        val item = ConversationItem("c", labels = listOf("INBOX", "promotions"), needsReply = true)
-        assertEquals(listOf("needs_reply", "promotions"), FilterLabels.of(item))
+        val item = ConversationItem("c", labels = listOf("INBOX", "important"), needsReply = true, category = "promo")
+        assertEquals(listOf("needs_reply", "important", "promotions"), FilterLabels.of(item))
+        assertEquals(listOf("updates"), FilterLabels.of(ConversationItem("d", category = "notification")))
+    }
+
+    @Test fun openingAConversationKeepsTheHtmlFlagAndFromChoicesAreFilledFromTheCard() = runTest {
+        val i = backend.convs.indexOfFirst { it.cid == "c01" }
+        backend.convs[i].messages.indices.forEach { k -> backend.convs[i].messages[k] = backend.convs[i].messages[k].copy(hasHtml = true) }
+        val c = started()
+        c.open(c.inbox.value.items.first { it.cid == "c01" }); advanceUntilIdle()
+        assertTrue(c.thread.value!!.messages.last().hasHtml, "the Show formatted button needs it")
+        val cc = composer(); cc.start("home", ComposeMode.NEW); advanceUntilIdle()
+        assertTrue(cc.state.value!!.fromOptions.isNotEmpty())
+    }
+
+    @Test fun anInboxRowIsNotTheUnreadFlickerOfAFolder() = runTest {
+        val c = started()
+        c.select(MailSelection.Folder("home", "Sent"))
+        assertTrue(c.inbox.value.loading, "no «empty» flash while the folder is being read")
+        advanceUntilIdle(); assertFalse(c.inbox.value.loading)
+    }
+
+    @Test fun settingsSurviveClearingTheCopy() = runTest {
+        val c = started()
+        c.setSwipe(true, SwipeAction.TRASH); c.setTone(AssistTone.FORMAL)
+        c.clearCopy(); advanceUntilIdle()
+        val c2 = MailController(repo, this) { now }; c2.start(); advanceUntilIdle()
+        assertEquals(SwipeAction.TRASH, c2.inbox.value.swipeRight); assertEquals(AssistTone.FORMAL, c2.inbox.value.tone)
     }
 
     @Test fun theServersFeatureKeysAreRead() {

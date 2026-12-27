@@ -159,8 +159,10 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     }
 
     fun setFilter(f: InboxFilter) {
-        _inbox.update { it.copy(filter = f, loading = true, selected = emptySet()) }
-        scope.launch { gate.withLock { showLocal() } }
+        // a folder or an agent's mailbox has no offline copy: empty list and spinner NOW (the refresh below fills it), never «empty» and never the old list
+        val online = repo.onlineOnly(f)
+        _inbox.update { it.copy(filter = f, loading = true, selected = emptySet(), items = if (online) emptyList() else it.items, offline = false) }
+        if (!online) scope.launch { gate.withLock { showLocal() } }
         refresh()
     }
 
@@ -294,6 +296,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
 
     /** The list as the cache has it now (a change or a snooze just made): a conversation that left the Inbox disappears, one brought back reappears. */
     private fun refreshListLocal() {
+        if (repo.onlineOnly(_inbox.value.filter)) { counters(); return }       // an online list is not rebuilt from the cache: the refresh after the change reads it again
         _inbox.update { s -> s.copy(items = repo.localInbox(s.filter, limit = maxOf(50, s.items.size)).items) }
         counters()
     }
@@ -335,8 +338,10 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         scope.launch {
             gate.withLock {
                 val keep = repo.cache.outbox(); val snz = repo.cache.snoozes(); val size = repo.cacheSize()
+                val prefs = listOf("swipe_right", "swipe_left", "assist_tone").associateWith { repo.cache.setting(it) }
                 repo.cache.clear()
                 keep.forEach(repo.cache::enqueue); snz.forEach(repo.cache::snooze); repo.cache.putSetting("cache_size", size.name)
+                prefs.forEach { (k, v) -> if (v != null) repo.cache.putSetting(k, v) }
                 _inbox.update { it.copy(items = emptyList()) }
                 counters()
             }
