@@ -1377,13 +1377,9 @@ _EPHEMERAL_NO_KEYS = ("conversation_id", "agent_draft", "reply_to", "share")
 
 def _greeting_line(conn: Conn, msg: dict) -> Optional[str]:
     """The opening line of a call for this person (None = say nothing): their `call_greeting` style or own phrase."""
-    from .. import call_greeting, chat_prefs, lang  # function-local: the import-cycle ratchet
-    prefs = chat_prefs.get(conn.p.user_id)
+    from .. import call_greeting  # function-local: the import-cycle ratchet
     hour = msg.get("hour")
-    return call_greeting.pick(
-        prefs.get("call_greeting"), prefs.get("call_greeting_phrase"), lang.person_language(conn.p),
-        name=call_greeting.first_name(conn.p.display_name),
-        hour=hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+    return call_greeting.line_for(conn.p, hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
 
 
 async def _greet(conn: Conn, msg: dict, turn_id: str) -> None:

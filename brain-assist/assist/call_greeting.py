@@ -113,3 +113,12 @@ def pick(style: Optional[str], phrase: Optional[str], lang: str, name: str = "",
     pool = named if name else anon
     line = (rng or random).choice(pool)
     return line.replace("{hello}", HELLO[code][day_part(hour)]).replace("{name}", name)
+
+
+def line_for(p, hour: Optional[int] = None) -> Optional[str]:
+    """The opening line for the person behind principal `p` (their style, own phrase, language and first name), or
+    None. The one entry the assist socket calls."""
+    from . import chat_prefs, lang  # function-local: chat_prefs imports this module
+    prefs = chat_prefs.get(p.user_id)
+    return pick(prefs.get("call_greeting"), prefs.get("call_greeting_phrase"), lang.person_language(p),
+                name=first_name(getattr(p, "display_name", "")), hour=hour)
