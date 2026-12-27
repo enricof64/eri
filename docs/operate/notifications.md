@@ -30,7 +30,7 @@ you, with where it runs, who executes it, where its result goes, your own time a
 |---|---|---|
 | Morning briefing | host cron, every 15 minutes between 06:00 and 10:45 | Settings > Notifications (on/off, time) and the Agenda preferences (days, sections) |
 | ERI News edition (morning, evening) and feed reading | host cron | Settings > News |
-| Birthday reminders | host cron, once a day | the operator (`BIRTHDAY_USERS`, the crontab) |
+| Birthday reminders | host cron, once a day | the operator (`BIRTHDAY_USERS`, the crontab); **per contact**, the switch on the contact card (see [birthdays](../dev/eri-pim-special-dates.md#birthday-reminders-are-a-per-contact-choice)) |
 | Weekly self-review | host cron, due test per person | the Self-review tab (mode, day, time) |
 | Your scheduled tasks | the in-process scheduler | Scheduled tasks |
 | Work-space routines you created | the same scheduler | the project's Routines |

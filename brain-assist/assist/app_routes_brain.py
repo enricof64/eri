@@ -209,7 +209,7 @@ async def app_contact_note(contact_id: int, req: NoteIn, p: Principal = Depends(
 @router.get("/birthdays")
 async def app_birthdays(days: int = Query(30, ge=1, le=366), user_id: Optional[str] = None,
                         p: Principal = Depends(require_principal)):
-    """Today's birthdays (all contacts) + Monica reminders in the next
+    """Today's birthdays (the contacts with the birthday switch on) + the reminders in the next
     `days` days (where Monica also puts recurring greetings)."""
     uid = p.ensure_own(user_id)
     out: Dict[str, Any] = {"user_id": uid}

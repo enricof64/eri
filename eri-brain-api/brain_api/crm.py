@@ -17,6 +17,7 @@ from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
 # `identity._guard_scope` stays for memories, journal and documents.
 from .identity import _guard_service as _guard_scope, service_config
 from .swr import invalidate as _swr_invalidate, swr as _swr
+from . import birthday_events as _birthday_events
 from . import pim_client as _pim
 
 router = APIRouter()
@@ -421,7 +422,11 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
     removes by numeric id (verified empirically)."""
     req.user_id = _guard_scope(act, req.user_id)
     if _via_pim():
-        return await _pim.call(act, "POST", f"/v1/crm/contacts/{contact_id}/birthday-notify", body=req.model_dump(exclude_none=True))
+        out = await _pim.call(act, "POST", f"/v1/crm/contacts/{contact_id}/birthday-notify", body=req.model_dump(exclude_none=True))
+        if _birthday_events.enabled() and isinstance(out, dict):
+            # the yearly event in the person's calendar follows the switch (best effort: the toggle itself is already done)
+            out["calendar"] = await _birthday_events.reconcile(act, req.user_id, only_id=contact_id)
+        return out
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         if req.enabled:
@@ -444,14 +449,21 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
     crm_invalidate(req.user_id)
     return {"contact_id": contact_id, "tag": BIRTHDAY_NOTIFY_TAG, "enabled": req.enabled}
 
+@router.post("/v1/crm/birthday-events/sync")
+async def crm_birthday_events_sync(user_id: str = "", act = Depends(any_actor)):
+    """Make the yearly birthday events of the person's calendar match the contacts that asked for a reminder (idempotent; the
+    daily `compleanni` job calls it). `status: disabled` while `BIRTHDAY_CALENDAR_EVENTS` is off: nothing is written."""
+    user_id = _guard_scope(act, user_id)
+    return await _birthday_events.reconcile(act, user_id)
+
 @router.get("/v1/crm/birthdays-today")
-async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
+async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG, all: str = "",
                               act = Depends(any_actor)):
     """Contacts tagged `tag` whose birthday (month+day) is today.
     Used by the birthday-greetings job and by the morning briefing."""
     user_id = _guard_scope(act, user_id)
     if _via_pim():
-        return await _pim.call(act, "GET", "/v1/crm/birthdays-today", params={"user_id": user_id, "tag": tag})
+        return await _pim.call(act, "GET", "/v1/crm/birthdays-today", params={"user_id": user_id, "tag": tag, "all": all})
     _crm_ready(user_id)
     from datetime import date as _date
     today = _date.today()

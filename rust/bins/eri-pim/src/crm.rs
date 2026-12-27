@@ -723,6 +723,10 @@ async fn birthdays_today(
         Err(r) => return r,
     };
     let tag = one(&p, "tag").unwrap_or(BIRTHDAY_TAG).to_string();
+    // `all=1`: every matching contact with a birthday, not only today's, with the month and the day as numbers (the year may be
+    // unknown, and then `birthdate` is null). It is how a caller keeps one calendar event per opted-in contact. Without it the
+    // answer is exactly what it always was.
+    let every = one(&p, "all").is_some_and(|v| v == "1" || v == "true");
     let day = today(&app);
     let all = match everyone(&app, &scope).await {
         Ok(v) => v,
@@ -736,14 +740,20 @@ async fn birthdays_today(
         if !tag.is_empty() && !p.tags.contains(&tag) {
             continue;
         }
-        if m != day.month() || d != day.day() {
+        if !every && (m != day.month() || d != day.day()) {
             continue;
         }
         let age = y
             .filter(|y| *y > 1900 && *y <= day.year())
             .map(|y| day.year() - y);
-        out.push(json!({"id": p.id, "name": c.complete_name(), "first_name": c.first, "nickname": opt(&c.nickname),
-                        "birthdate": c.birthdate_iso(), "age": age, "description": opt(&p.description), "tags": p.tags}));
+        let mut row = json!({"id": p.id, "name": c.complete_name(), "first_name": c.first, "nickname": opt(&c.nickname),
+                        "birthdate": c.birthdate_iso(), "age": age, "description": opt(&p.description), "tags": p.tags});
+        if every && let Some(o) = row.as_object_mut() {
+            o.insert("month".into(), json!(m));
+            o.insert("day".into(), json!(d));
+            o.insert("year".into(), json!(y.filter(|y| *y > 1900)));
+        }
+        out.push(row);
     }
     ok(
         json!({"date": day.format("%Y-%m-%d").to_string(), "tag": tag, "count": out.len(), "birthdays": out}),
