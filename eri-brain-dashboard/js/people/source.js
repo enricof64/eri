@@ -37,7 +37,9 @@ export function liveSource({ call, user, assist }) {
     addRelation: (b) => pim('/relations', {}, { method: 'POST', body: body(b) }),
     confirmRelation: (id) => pim(`/relations/${id}`, {}, { method: 'PATCH', body: body({}) }),
     removeRelation: (id) => pim(`/relations/${id}`, {}, { method: 'DELETE' }),
-    interactions: (id, f = {}) => pim(`/people/${id}/interactions`, { source: f.source, kind: f.kind, limit: 100 }),
+    interactions: (id, f = {}) => pim(`/people/${id}/interactions`, { source: f.source, kind: f.kind, to: f.to, limit: 100 }),
+    /** Edits the short text of an entry (an empty text clears it: the person's words from then on). */
+    setInteractionText: (id, text) => pim(`/interactions/${id}`, {}, { method: 'PATCH', body: body({ description: String(text || '').slice(0, 300) }) }),
     addInteraction: (id, b) => pim(`/people/${id}/interactions`, {}, { method: 'POST', body: body(b) }),
     commitments: (id) => pim(`/people/${id}/commitments`),
     allCommitments: (status) => pim('/commitments', { status }),
@@ -45,6 +47,8 @@ export function liveSource({ call, user, assist }) {
     setCommitment: (id, patch) => pim(`/commitments/${id}`, {}, { method: 'PATCH', body: body(patch) }),
     heat: (id, year, kinds) => pim(`/people/${id}/heatmap`, { year, kind: (kinds || []).join(',') }),
     photoLinks: (id) => pim(`/people/${id}/photo-links`),
+    /** «This is me»: marks the contact as the owner (`on`, a POST: the pass-through has no PUT) or clears the mark. A person's act; the server moves a previous mark. */
+    setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'POST' : 'DELETE' }),
     photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
     /** The named people of the photo library (id and name only), to pick the one this contact is. */
     photoCandidates: (name) => call(`/v1/people/photos/candidates${qs({ name, user_id: user() })}`, {}),
@@ -78,6 +82,7 @@ export function demoSource({ today = localToday() } = {}) {
   const edge = (r) => ({ id: r.id, person_id: r.person_id, other_id: r.other_id, type: r.type, inverse: INVERSE[r.type], side: r.side, term_gender: null,
     source: r.source, scope: (r.person_id === ego || r.other_id === ego) ? 'mine' : 'others', person_name: nameOf(r.person_id), other_name: nameOf(r.other_id) });
   const need = (id) => { if (!person(id)) throw nope(404, 'not found'); };
+  let me = null;
 
   /** «A is parent of C» proposals from «A partner of B» and «B parent of C» (accepted rows only), not already there. */
   function suggest() {
@@ -165,7 +170,13 @@ export function demoSource({ today = localToday() } = {}) {
     },
     async confirmRelation(id) { const r = rels.find((x) => x.id === Number(id)); if (!r) throw nope(404, 'not found'); r.source = 'manual'; return edge(r); },
     async removeRelation(id) { const n = rels.length; rels = rels.filter((x) => x.id !== Number(id)); if (n === rels.length) throw nope(404, 'not found'); return { deleted: 1 }; },
-    async interactions(id, f = {}) { need(id); return { person_id: Number(id), interactions: ix.filter((i) => i.person_id === Number(id) && (!f.source || i.source === f.source) && (!f.kind || i.kind === f.kind)) }; },
+    async interactions(id, f = {}) {
+      need(id);
+      const rows = ix.filter((i) => i.person_id === Number(id) && (!f.source || i.source === f.source) && (!f.kind || i.kind === f.kind) && (!f.to || i.date <= f.to))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      return { person_id: Number(id), interactions: f.limit ? rows.slice(0, f.limit) : rows };
+    },
+    async setInteractionText(id, text) { const r = ix.find((x) => x.id === Number(id)); if (!r) throw nope(404, 'not found'); r.description = String(text || '').slice(0, 300); return r; },
     async addInteraction(id, b) { need(id); const row = { id: ++seq, person_id: Number(id), summary: b.summary, description: b.description || '', date: b.date || today, occurred_at: null, kind: b.kind || 'note', source: b.source || 'manual', external_ref: null, recording_consent: null }; ix.push(row); return { ...row, created: true }; },
     async commitments(id) { need(id); return { commitments: cm.filter((c) => c.person_id === Number(id)) }; },
     async allCommitments(status) { return { commitments: cm.filter((c) => !status || c.status === status) }; },
@@ -201,6 +212,7 @@ export function demoSource({ today = localToday() } = {}) {
       return { id: cid, state: 'linked', person_id: Number(personId) };
     },
     async dismissCandidate(cid) { const i = candidates.findIndex((c) => c.id === cid); if (i < 0) throw nope(404, 'people_ingest.not_found'); candidates.splice(i, 1); return { id: cid, state: 'dismissed' }; },
+    async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));
       return { person_id: Number(id), with: null, linked, assets: linked ? D.photos(today) : [], more: false };

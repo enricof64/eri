@@ -471,8 +471,12 @@ async def phone_index(user_id: str, force: bool = False) -> Dict[str, Any]:
         if not key or cid is None or (key, str(cid)) in seen:
             continue
         seen.add((key, str(cid)))
+        # `nickname`, `first_name`, `last_name` and `is_self` come from the native CRM (CRM_BACKEND=pim); absent, the app
+        # reads a plain name as before. A contact that is the owner is never "someone to call" in the lists.
         entries.append({"key": key, "e164": normalize_number(e.get("phone"), cc),
                         "contact_id": str(cid), "name": _s(e.get("name"), 120),
+                        "first_name": _s(e.get("first_name"), 80) or None, "last_name": _s(e.get("last_name"), 80) or None,
+                        "nickname": _s(e.get("nickname"), 60) or None, "is_self": bool(e.get("is_self")),
                         "relation": _relation(e), "birthday": e.get("birthdate") or None,
                         "excluded": _excluded(e.get("tags") or [])})
     entries.sort(key=lambda x: (x["key"], x["contact_id"]))
@@ -611,6 +615,40 @@ async def _number_hits(p: Principal, number: str) -> List[Dict[str, Any]]:
     return out[:6]
 
 
+def merge_last_contact(last: Optional[Dict[str, Any]], talk: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """«The last time they talked»: the newest of the CRM's last interaction and what this phone's recorded calls say
+    (`last_talk`: a call summary, else the latest CRM activity or note). `{date, channel, text, counts}` or None."""
+    cand: List[Dict[str, Any]] = []
+    if last and last.get("date"):
+        cand.append({"date": str(last["date"])[:10], "channel": last.get("kind") or last.get("source"),
+                     "text": last.get("text"), "counts": bool(last.get("counts"))})
+    if talk and talk.get("date"):
+        cand.append({"date": str(talk["date"])[:10], "channel": "call" if talk.get("source") == "call" else talk.get("source"),
+                     "text": _s(talk.get("text"), 160) or None, "counts": False})
+    if not cand:
+        return None
+    # on the same day the one with words wins over a count
+    return max(cand, key=lambda x: (x["date"], not x["counts"]))
+
+
+async def _person_card(uid: str, cid: str, talk: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The C6 fields of the person card (summary, last contact, important info, nickname, is_self), all optional: an older
+    eri-brain-api, a Monica backend, or any failure gives `{}` and the card is what it always was."""
+    try:
+        pc = await asyncio.wait_for(brain.people_card(uid, int(cid)), timeout=10)
+    except (asyncio.TimeoutError, ApiError, ValueError):
+        return {}
+    if not isinstance(pc, dict):
+        return {}
+    out: Dict[str, Any] = {"is_self": bool(pc.get("is_self")), "nickname": pc.get("nickname") or None,
+                           "first_name": pc.get("first_name"), "last_name": pc.get("last_name")}
+    if out["is_self"]:
+        return out
+    out.update({"summary": pc.get("summary"), "important": pc.get("important"),
+                "last_contact": merge_last_contact(pc.get("last"), talk)})
+    return out
+
+
 async def caller_card(p: Principal, uid: str, number: str) -> Dict[str, Any]:
     cc = _cfg()["default_cc"]
     key = match_key(number)
@@ -651,6 +689,9 @@ async def caller_card(p: Principal, uid: str, number: str) -> Dict[str, Any]:
             "last_talk": _last_talk(uid, key, d)}
     card.update(_birthday_info(c) if c else {"birthday": entry.get("birthday"),
                                              "birthday_in_days": None, "age": None})
+    card.update(await _person_card(uid, ids[0], card.get("last_talk")))
+    if card.get("is_self"):
+        card["notes"], card["activities"], card["reminders"], card["open_tasks"], card["last_talk"] = [], [], [], [], None
     # SPEC §189.32: ≤3 clean Italian lines for the call screen (no tags, no provenance)
     from . import caller_brief
     card["brief"] = caller_brief.build(card, datetime.now(ZoneInfo(settings().timezone)).date())
@@ -811,6 +852,34 @@ def _details_text(s: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def timeline_entries_on() -> bool:
+    """One entry per call on the contact's timeline (the people service). Off by default; the server has its own switch."""
+    return os.getenv("PEOPLE_INGEST_CALLS", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+def _timeline_details(s: Dict[str, Any]) -> str:
+    """Commitments, dates and follow-ups of a call on one line, without the amounts and without a transcript word."""
+    parts = [f"{c['what']}" + (f" ({c['due']})" if c.get("due") else "") for c in s.get("commitments") or []]
+    parts += [f"{d['date']} {d['what']}".strip() for d in s.get("dates") or []]
+    parts += list(s.get("follow_ups") or [])
+    return " · ".join(p for p in parts if p)[:600]
+
+
+async def _timeline_entry(cid: str, uid: str, contact: Optional[Dict[str, Any]], day: str, summary: Dict[str, Any]) -> str:
+    """The call as ONE entry of the contact's timeline, idempotent by call id (a retry writes nothing twice). Best effort: the call is
+    already saved elsewhere, so a refusal is a log line with the code and never an error. Returns `written` | `existing` | `skipped`."""
+    if not contact or not timeline_entries_on():
+        return "skipped"
+    try:
+        res = await _req("POST", _m("/v1/people/call-entry"), timeout=20, json={
+            "user_id": uid, "person_id": int(contact["contact_id"]), "call_id": cid, "day": day,
+            "summary": str(summary.get("summary") or "")[:600], "details": _timeline_details(summary)})
+        return str((res or {}).get("status") or "skipped") if isinstance(res, dict) else "skipped"
+    except (ApiError, ValueError, TypeError) as e:
+        log.info("chiamata %s: voce della cronologia non scritta (%s)", cid, getattr(e, "code", type(e).__name__))
+        return "skipped"
+
+
 def _first_id(res: Any) -> Optional[str]:
     if isinstance(res, dict):
         if res.get("id") is not None:
@@ -928,6 +997,8 @@ async def run_call(cid: str) -> Dict[str, Any]:
         except ApiError as e:
             log.warning("chiamata %s: voce di diario non salvata (%s)", cid, e.code)
         facts_status = await _publish_fact(cid, uid, owner, who, day, contact, summary) if is_note else None
+        if ok:                       # a fallback summary (the model failed) is not a fact worth a timeline entry
+            await _timeline_entry(cid, uid, contact, day, summary)
         _exec("UPDATE calls SET status='done', finished=?, monica_activity_id=?, journal_id=?, error=?, "
               "facts_status=COALESCE(?, facts_status) WHERE id=?",
               (time.time(), act_id, jid, None if ok else "summary_fallback", facts_status, cid))
@@ -1274,6 +1345,13 @@ async def undo_call(cid: str, p: Principal = Depends(require_principal)):
             report["journal"] = "deleted"
         except ApiError as e:
             report["journal"] = "gone" if e.status_code == 404 else "failed"
+    if r.get("contact_id") and timeline_entries_on():
+        try:
+            await _req("POST", _m("/v1/people/call-entry/remove"), timeout=20,
+                       json={"user_id": uid, "person_id": int(r["contact_id"]), "call_id": cid})
+            report["timeline"] = "removed"
+        except (ApiError, ValueError, TypeError):
+            report["timeline"] = "failed"
     if "failed" in report.values():
         _exec("UPDATE calls SET undo=? WHERE id=?", (json.dumps(report), cid))
         raise ApiError(502, "calls.undo_partial",

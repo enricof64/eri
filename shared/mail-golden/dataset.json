@@ -1,10 +1,12 @@
 {
- "description": "Invented dataset for the ERI Mail core golden fixtures. Two persons, four mailboxes. Every address is at example.test. Message ids are provider ids; `minutes` is the offset from 2026-12-01T08:00:00Z. All mailboxes are in index mode with a complete search index and recipients indexed.",
+ "description": "Invented dataset for the ERI Mail core golden fixtures. Three persons, six mailboxes (grace has one in `live` mode: listed, never read from the store). Every address is at example.test. Message ids are provider ids; `minutes` is the offset from 2026-12-01T08:00:00Z. All mailboxes are in index mode with a complete search index and recipients indexed.",
  "own": {
   "home": "erin@example.test",
   "work": "erin@work.example.test",
   "old": "erin@old.example.test",
-  "fbox": "frank@example.test"
+  "fbox": "frank@example.test",
+  "gi": "grace@example.test",
+  "gl": "grace@live.example.test"
  },
  "persons": {
   "erin": [
@@ -14,6 +16,10 @@
   ],
   "frank": [
    "fbox"
+  ],
+  "grace": [
+   "gi",
+   "gl"
   ]
  },
  "messages": [
@@ -183,6 +189,25 @@
    "subject": "Page filler 08",
    "snippet": "filler",
    "from": "Pat <pat@example.test>"
+  },
+  {
+   "person": "grace",
+   "mailbox": "gi",
+   "id": "i:g1",
+   "minutes": 5,
+   "subject": "Grace indexed note",
+   "from": "Hal <hal@example.test>"
+  },
+  {
+   "person": "grace",
+   "mailbox": "gl",
+   "id": "i:g2",
+   "minutes": 6,
+   "subject": "Grace live note",
+   "from": "Hal <hal@example.test>"
   }
- ]
+ ],
+ "modes": {
+  "gl": "live"
+ }
 }

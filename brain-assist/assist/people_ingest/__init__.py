@@ -9,4 +9,7 @@ all that is remembered, so the next run writes the days. Nothing in this package
 
 `rules` is pure; `store` keeps hashes, masked labels and ids; `collect` reads the channels; `runner` is the job; `routes` is the
 person's settings and the confirm / dismiss of candidates. Off for everybody until a person turns it on.
+
+Separate opt-in (`summaries`, plus install switches): `summarize` makes one short summary of a day's exchange per matched entry, from messages
+read at run time and dropped; only the cleaned summary and hashes are kept (see docs/dev/eri-pim-roadmap.md, C2 ingest).
 """

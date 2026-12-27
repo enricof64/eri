@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! JMAP sender (RFC 8621 §7, `EmailSubmission/set`), behind an HTTP trait: this crate has no HTTP client, so it is tested against a
-//! fake only (the real client and the token source are the next slice, exactly like the Gmail sender).
+//! JMAP sender (RFC 8621 §7, `EmailSubmission/set`), behind an HTTP trait: the real client is `httpc::HttpClient` (this sender is tested
+//! against a fake and, through that client, a loopback server; the token source is the next slice, like the Gmail sender).
 //!
 //! One send is: the session resource (GET), `Identity/get` + `Mailbox/get` (one request), the blob upload, then ONE request with
 //! `Email/import` (into Drafts, `$draft`) and `EmailSubmission/set` (identity, envelope, and on success: drop `$draft`, move to

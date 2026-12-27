@@ -3,8 +3,8 @@
 //!
 //! * [`sender`]: the `Sender` trait and the outcome table (`not_sent` vs `unknown`), the person's proof ([`sender::Authority`]).
 //! * [`smtp`]: SMTP submission over any byte stream (implicit TLS or STARTTLS through a connector); [`tls`]: the rustls connector.
-//! * [`gmail`]: the Gmail API sender, behind an HTTP trait; tested against a fake only.
-//! * [`jmap`]: the JMAP sender (`Email/import` + `EmailSubmission/set`), behind an HTTP trait; tested against a fake only.
+//! * [`gmail`]: the Gmail API sender, behind an HTTP trait; [`httpc`] is the real client for it and for JMAP (loopback-tested).
+//! * [`jmap`]: the JMAP sender (`Email/import` + `EmailSubmission/set`), behind an HTTP trait; tested against a fake and, through [`httpc`], a loopback server.
 //! * [`message`]: RFC 5322 building, deterministic Message-ID, recipient extraction.
 //! * [`outbox`]: the durable store of cards, idempotency claims, limits and audit (its own SQLite file, sealed payloads).
 //! * [`schedule`]: send-later times (IANA zone, DST-correct).
@@ -19,6 +19,7 @@ pub mod engine;
 pub mod error;
 pub mod gmail;
 pub mod http;
+pub mod httpc;
 pub mod jmap;
 pub mod message;
 pub mod outbox;

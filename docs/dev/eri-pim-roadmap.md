@@ -121,6 +121,16 @@ themselves.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 
+### C2 timeline box on the contact page (web)
+
+The contact page shows the interactions of the person as one box of fixed height that scrolls on its own (the page does not grow with it), newest
+first, grouped by month. Each entry has a kind icon and label, the date, the source and: for a day of messages or mails the counts line read as
+"12 messages (8 received, 4 sent)" and the short summary the ingest stored (`description`); for a note or a call its own text. A transcript or an
+imported row never shows a body. Filter: all, mail, calls, messages (and the other kinds), plus the source. The filter is asked of the server
+(`kind`, `source`), «load more» pages through `GET /v1/pim/people/{id}/interactions?to=<oldest day shown>&limit=100` and merges by id. The person
+may edit or clear the summary of a messaging or mail entry (`PATCH /v1/pim/interactions/{id}` with `description`, at most 300 characters): the ingest
+then treats the text as theirs and leaves it alone.
+
 ## C2 ingest (`POST /v1/people/ingest`, `POST /v1/people/photos/sync-all` on eri-brain-api; off until `PEOPLE_INGEST=on`)
 
 A collector hands eri-brain-api **day counts, never text** (`{person_id | email | phone, day, n_in, n_out, tag?}`, at most 500 items, source
@@ -168,7 +178,25 @@ idempotent. For each person who set `people_ingest.enabled` (`PUT /v1/people-ing
 - The person decides: `GET /v1/people-ingest/candidates`, `POST .../{id}/confirm` with `{person_id}` (a link, nothing more; the next run
   writes the days), `POST .../{id}/dismiss` (never asked again). Personal space only: a service token, an agent token and a work space are refused.
 - Status in the job outcome: `ok`, `off`, `inert` (the backend is not `pim`, the ingest flag or `pim.interactions` is off), `error`.
-- **Not part of it:** call logs (the phone adds its after-call notes through the interactions routes), commitments (proposals stay in C3),
+- **Short summaries of a day (`summaries`, its own opt-in, off).** Counts say that something happened; a summary says what it was about.
+  Three switches, all off: the person's `summaries: true` (`PUT /v1/people-ingest/prefs`, separate from `enabled` and from the sources,
+  so counts-only stays available), `PEOPLE_SUMMARIES=on` on brain-assist (and `PEOPLE_SUMMARIES_MAX`, default 40 a run) and
+  `PEOPLE_INGEST_SUMMARIES=on` on eri-brain-api. After the counts pass, for each entry the server matched to ONE contact (a candidate or an
+  unmatched address never gets one) the job makes one summary of the day: messaging reads the day's message texts of the 1:1 room, mail the
+  subject and preview of the day's messages with that address (one entry per address and day, not per thread), both IN MEMORY, cut to
+  280 characters a message, 80 messages and 6000 characters a day. The model is the background-job model of the person's settings, no tools,
+  the messages wrapped as untrusted data; a cloud model is refused for private text unless the install allows it. The answer (at most 300
+  characters, third person, facts, decisions, dates, open questions; no quotes, no addresses, links, account-like numbers or phone numbers,
+  and only a neutral label for health, money and legal matters) is cleaned by code, then cleaned again by the server, and written into the
+  `description` of the same interaction row (the counts stay in `summary`). **Messages are never stored**: the job's store keeps, per entry,
+  the hash of the day's inputs, the hash of the text it wrote and a state. A summary is regenerated only when the day's inputs change; a
+  day older than 2 days is written once and then frozen. A person who edits or clears the text of an entry owns it from then on: the job
+  says which text it wrote last (`prev_note_hash`), a row that no longer holds it answers `pinned` and is never touched again. A model that
+  is down leaves the counts and the entry is tried again next run; `{"dry_run": true}` returns how many entries are due and calls no model.
+  Limits: the model can still get a neutral label wrong, so the owner can edit or clear any entry; two addresses of one card on one day
+  share one row and the fuller summary wins; a mail thread that runs over several days is one entry per day.
+- **Calls in the same timeline (`PEOPLE_INGEST_CALLS`, off).** A recorded call or an after-call note becomes ONE `call_note` entry (kind `call`) through `POST /v1/people/call-entry`, idempotent by a hash of the call id; the call's short summary is its text, commitments, dates and follow-ups its description (cleaned, 300 characters, no amounts, never the transcript); the undo of the call removes it (`/v1/people/call-entry/remove`). See `docs/dev/call-recording-pipeline.md`.
+- **Not part of it:** call logs (the call pipeline adds its entries, see above), commitments (proposals stay in C3),
   anything that sends.
 
 ## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
@@ -368,3 +396,42 @@ possible duplicates. A part the server has not switched on, or a person the stor
 
 Gaps in the API that the screens already allow for: **merging two cards** has no route (the dialog explains it and is disabled outside the demo) and `/v1/calendar` events carry no attendee or linked-person field yet.
 A demo with invented people runs on localhost with `?people-demo=1`.
+
+## C6: the person card, "this is me" and the nickname (built, the summary behind `PEOPLE_SUMMARY_ENABLED`, off by default)
+
+What the call screen of the phone and the contacts page show about one person, all from the CRM: a **short summary**, the **last time**
+the owner talked with them, and the **important information**. Names in the examples are invented.
+
+- **"This is me" (self).** The owner is also a contact. `pim.person.kind = 'self'` (migration 0033) already was "the person I am" for
+  the relations (`Store::ego`: "my father" is resolved from it); C6 adds the way to set it. `POST /v1/pim/people/{id}/self` marks a
+  contact, `DELETE` unmarks it; at most one person per personal scope is `self` (the previous one goes back to `external` in the same
+  transaction, and the answer names it). A person's act (`403 pim.person_required` for an agent, a service or an impersonation), only
+  in the caller's own scope (`422 pim.self_personal_only` in a shared book: there "I" is a `member`, which this route never touches),
+  behind `pim.relations` like the other relation routes. `/v1/crm/contacts`, `/v1/crm/contacts/{id}` and `/v1/crm/phone-index` carry
+  `is_self` (additive: a client that does not read it works as before). The phone and the web page hide the self contact from the
+  lists of people to call; its card says "You".
+- **Nickname.** One concept, one place: the vCard `NICKNAME` property of the card (what DAVx5 syncs to the phone's Nickname field and
+  what `PATCH /v1/crm/contacts/{id}` with `nickname` writes). Both the real name and the nickname are searchable (`?query=` matches the
+  complete name, which prints `First Last (Nickname)`; "who do you mean" matches the card nickname too). `pim.person_alias` stays for
+  what a card cannot say: former names and **labels that belong to one person** ("grandma Dora" is how *I* call her). The nickname is
+  not copied into the alias table (two sources of one fact). A kinship word as a nickname ("dad") is allowed on the card; as an
+  *alias* it is refused (`pim.alias_reserved`), because it would answer "call dad" for everybody. `/v1/crm/phone-index` and the list
+  now carry `nickname`, `first_name` and `last_name` next to `name` (which keeps its "First Last (Nickname)" form, a contract older
+  clients read). Which one is the main label is the client's own setting (default: the nickname, with the real name below).
+- **The card, one route.** `GET /v1/people/{id}/card` (eri-brain-api, read only, needs `CRM_BACKEND=pim`) composes the contact, the
+  accepted relations (`/tree`), the interactions and the open commitments of eri-pim: `{is_self, name, first_name, last_name, nickname,
+  summary, last, important}`. `last` is the newest interaction (`date`, `kind`, `source`, `text`, `counts`): its one-line summary is
+  what the card shows as "what we said"; a row of the messaging or mail ingest only says how many messages (`counts: true`). `important`
+  has the birthday, how the person is related to the owner, the open commitments (never a proposed one) and the notes the owner marked
+  with the fact tag `#importante`. A sensitive or `to_review` note is never in the answer. Every field is nullable or empty when its
+  phase is off, so an old client keeps working. brain-assist's `GET /v1/app/caller?number=` merges it into the caller card.
+- **The summary** (`people_summary`, migration 0045; `PEOPLE_SUMMARY_ENABLED`, off). Written by the local model from structured CRM
+  data only: names, job, relation lines, one-line interaction summaries, open commitments, the notes the CRM releases. Never a message
+  body or a transcript, never a `to_review` or sensitive note until the owner confirmed it, and what a third party wrote is wrapped as
+  data. The model comes from the batch role (`PEOPLE_SUMMARY_MODEL`) and the privacy policy for private data applies, so there is no
+  cloud path unless the instance allows cloud for private data. Stored with `generated_at` and `inputs_hash`; the job skips a person
+  whose inputs did not change; the owner can edit (`PUT .../summary`, pinned: never overwritten), unpin (`pinned: false`) or erase
+  (`DELETE`). `POST /v1/people/summary/run` takes the next 40 people (no summary yet, then the oldest) and logs counts only.
+- **On the phone.** The summary and the last-time line are shown only on an unlocked phone (the rule of
+  [lock-screen-assist.md](lock-screen-assist.md): nothing private on a locked screen); the card is fetched on demand and cached
+  encrypted, with its age shown when the phone is offline.

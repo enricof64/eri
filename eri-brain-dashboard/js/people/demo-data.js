@@ -43,15 +43,16 @@ export function relations() {
   ];
 }
 
-/** [id, person, daysAgo, kind, source, summary] */
+/** [id, person, daysAgo, kind, source, summary, description?] (a messaging or mail row is the ingest's counts line plus its short text) */
 const IX = [
   [1, 4, 3, 'call', 'call_note', 'Sunday call. She wants the pear tart recipe written down.'],
   [2, 4, 17, 'meeting', 'manual', 'Lunch at hers. Gino showed the new greenhouse.'],
-  [3, 4, 52, 'message', 'messaging', 'Photos of the garden sent over.'],
+  [3, 4, 52, 'message', 'messaging', '×12 (↓8 ↑4)', 'Dora sent photos of the garden and asked which pear tree to prune; agreed to look at it on Saturday.'],
+  [12, 4, 5, 'mail', 'mail', '×3 (↓2 ↑1)', 'Thread about the shelves: she prefers the oak, wants delivery before 2026-12-20; open question: who collects the key.'],
   [4, 4, 120, 'call', 'call_note', 'Birthday call, long one.'],
-  [5, 6, 9, 'mail', 'mail', 'Portfolio feedback thread.'],
+  [5, 6, 9, 'mail', 'mail', '×2 (↓2 ↑0)', 'Feedback on the portfolio; asks for a call next week.'],
   [6, 6, 31, 'meeting', 'manual', 'Coffee, talked about the move to Kestrel.'],
-  [7, 7, 6, 'message', 'messaging', 'Planning the weekend by the lake.'],
+  [7, 7, 6, 'message', 'messaging', '×5 (↓3 ↑2)', 'Planned the weekend by the lake; Fiona books the guesthouse.'],
   [8, 7, 6, 'photo', 'photo', 'Lake day'],
   [9, 7, 40, 'event', 'manual', 'Her birthday dinner.'],
   [10, 2, 1, 'note', 'manual', 'Picked the oak for the shelves.'],
@@ -59,8 +60,8 @@ const IX = [
 ];
 
 export function interactions(today) {
-  return IX.map(([id, person, ago, kind, source, summary]) => ({
-    id, person_id: person, summary, description: '', date: addDays(today, -ago), occurred_at: null, kind, source, external_ref: null, recording_consent: null,
+  return IX.map(([id, person, ago, kind, source, summary, description]) => ({
+    id, person_id: person, summary, description: description || '', date: addDays(today, -ago), occurred_at: null, kind, source, external_ref: null, recording_consent: null,
   }));
 }
 

@@ -21,7 +21,7 @@ export function mountPanels(host, opts) {
   const alive = () => (opts.isCurrent ? opts.isCurrent() : true);
   const st = {
     tree: null, rows: [], suggestions: null, suggested: false, relForm: false, relError: '', relBusy: false,
-    ix: null, ixKind: '', ixSource: '', ixForm: false, ixError: '',
+    ix: null, ixKind: '', ixSource: '', ixForm: false, ixError: '', ixMore: false, ixLoading: false, ixEditing: null, ixSeq: 0,
     cm: null, cmForm: false, cmError: '',
     photos: null, phPicker: null, phError: '', phBusy: false,
   };
@@ -33,7 +33,7 @@ export function mountPanels(host, opts) {
 
   const drawDates = () => put('dates', V.datesHtml(h, { dates: M.upcomingDates(detail, today) }));
   const drawRel = () => { if (st.tree) put('rel', V.relationsHtml(h, { tree: M.treeView(st.tree), suggestions: st.suggestions, suggested: st.suggested, people: others(), form: st.relForm, error: st.relError, busy: st.relBusy, selfName: selfName() })); };
-  const drawIx = () => { if (st.ix) put('ix', V.interactionsHtml(h, { view: M.timelineView(st.ix, { source: st.ixSource, kind: st.ixKind }), kind: st.ixKind, source: st.ixSource, form: st.ixForm, error: st.ixError, today })); };
+  const drawIx = () => { if (st.ix) put('ix', V.interactionsHtml(h, { view: M.timelineView(st.ix, { source: st.ixSource, kind: st.ixKind }), kind: st.ixKind, source: st.ixSource, form: st.ixForm, error: st.ixError, today, more: st.ixMore, loading: st.ixLoading, editing: st.ixEditing })); };
   const drawCm = () => { if (st.cm) put('cm', V.commitmentsHtml(h, { view: M.commitmentsView(st.cm, today), form: st.cmForm, error: st.cmError })); };
   const drawPh = () => { if (st.photos) put('ph', V.photosHtml(h, { ...st.photos, picker: st.phPicker, error: st.phError, busy: st.phBusy })); };
 
@@ -47,7 +47,23 @@ export function mountPanels(host, opts) {
   }
   const loadTree = () => part('rel', async () => { const [tree, rows] = await Promise.all([src.tree(id), src.relations()]); return { tree, rows: rows.relations || [] }; },
     (r) => { st.tree = r.tree; st.rows = r.rows; drawRel(); });
-  const loadIx = () => part('ix', () => src.interactions(id), (r) => { st.ix = r.interactions || []; drawIx(); });
+  /** The timeline: the filter is the server's (so «load more» pages through the filtered list), a page is `M.IX_PAGE` rows, and
+   *  «load more» asks for the rows up to the oldest day shown. A late answer of an older filter is dropped. */
+  const ixFilter = (more) => ({ kind: st.ixKind, source: st.ixSource, ...(more ? { to: M.oldestDay(st.ix) } : {}) });
+  const loadIx = (more = false) => {
+    const seq = ++st.ixSeq;
+    st.ixLoading = true;
+    if (more || st.ix) drawIx();
+    return part('ix', () => src.interactions(id, ixFilter(more)), (r) => {
+      if (seq !== st.ixSeq) return;
+      const rows = r.interactions || [];
+      const before = more ? st.ix.length : -1;
+      st.ix = more ? M.mergeById(st.ix, rows) : rows;
+      st.ixMore = rows.length >= M.IX_PAGE && st.ix.length > before;       // a page that brought nothing new is the end
+      st.ixLoading = false;
+      drawIx();
+    });
+  };
   const loadCm = () => part('cm', () => src.commitments(id), (r) => { st.cm = r.commitments || []; drawCm(); });
   const loadPh = () => part('ph', async () => { const [r, l] = await Promise.all([src.photos(id), src.photoLinks(id).catch(() => ({ links: [] }))]); return { r, links: l.links || [] }; },
     ({ r, links }) => { st.photos = { linked: !!r.linked, links, assets: r.assets || [], more: !!r.more }; drawPh(); });
@@ -85,7 +101,16 @@ export function mountPanels(host, opts) {
       return;
     }
     // timeline
-    if (a === 'ix-kind') { st.ixKind = st.ixKind === b.dataset.kind ? '' : b.dataset.kind; drawIx(); focusKind(st.ixKind); return; }
+    if (a === 'ix-kind') { st.ixKind = st.ixKind === b.dataset.kind ? '' : b.dataset.kind; st.ixEditing = null; await loadIx(); focusKind(st.ixKind); return; }
+    if (a === 'ix-more') { await loadIx(true); return; }
+    if (a === 'ixt-edit') { st.ixEditing = Number(bid); drawIx(); return; }
+    if (a === 'ixt-cancel') { st.ixEditing = null; drawIx(); return; }
+    if (a === 'ixt-save' || a === 'ixt-clear') {
+      e.preventDefault();
+      const text = a === 'ixt-clear' ? '' : String((formOf('ix-text') || {}).text || '').trim();
+      await act('ixError', () => src.setInteractionText(bid, text), async () => { st.ixEditing = null; await loadIx(); });
+      return;
+    }
     if (a === 'ix-add') { st.ixForm = !st.ixForm; drawIx(); return; }
     if (a === 'ix-cancel') { st.ixForm = false; st.ixError = ''; drawIx(); return; }
     if (a === 'ix-save') {
@@ -139,9 +164,9 @@ export function mountPanels(host, opts) {
     if (!body) { st.relError = h.t('tab.crm.pim_rel_need'); drawRel(); return; }
     await act('relError', () => src.addRelation(body), async () => { st.relForm = false; await loadTree(); refresh(); });
   }
-  const onChange = (e) => {
+  const onChange = async (e) => {
     const s = e.target.closest('[data-pim-select="ix-source"]');
-    if (s) { st.ixSource = s.value; drawIx(); const el = host.querySelector('[data-pim-select="ix-source"]'); if (el) el.focus(); return; }
+    if (s) { st.ixSource = s.value; st.ixEditing = null; await loadIx(); const el = host.querySelector('[data-pim-select="ix-source"]'); if (el) el.focus(); return; }
     // a side is offered only for the types that may carry one
     if (e.target.matches && e.target.matches('[data-pim-form="rel"] select[name="type"]')) {
       const lab = host.querySelector('[data-pim-form="rel"] [data-side]');

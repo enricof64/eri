@@ -31,6 +31,7 @@ class PrefsIn(BaseModel):
     enabled: Optional[StrictBool] = None
     sources: Optional[Dict[str, StrictBool]] = None
     window_days: Optional[int] = None
+    summaries: Optional[StrictBool] = None        # its own opt-in: short text per day (needs the server's PEOPLE_INGEST_SUMMARIES)
 
 
 class ConfirmIn(BaseModel):

@@ -527,6 +527,56 @@ async fn limits_per_minute_per_recipient_and_per_provider() {
 }
 
 #[tokio::test]
+async fn a_refused_send_consumes_no_token_and_leaves_the_card_a_draft() {
+    let (_d, _c, _s, _dir, mut e) = setup("limits-atomic");
+    e.cfg.per_min = 2;
+    e.cfg.per_recipient_day = 1;
+    let mk = |e: &Engine| {
+        let mut d = draft();
+        d.to = vec!["dana@example.com".into()];
+        e.create_card("alice", "box1", d, "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let first = mk(&e);
+    now_send(&e, &first);
+    // the per-recipient bucket is full: the refusal must not spend one of the two per-minute tokens
+    for _ in 0..3 {
+        let id = mk(&e);
+        let r = e.send("alice", &id, SendReq::default()).unwrap_err();
+        assert_eq!((r.status, r.code), (429, "mail.rate_recipient"));
+        assert_eq!(state(&e, &id), "draft");
+    }
+    let other = card(&e); // bob: one minute token is left
+    assert!(e.send("alice", &other, SendReq::default()).is_ok());
+}
+
+#[tokio::test]
+async fn a_lost_state_race_consumes_no_token() {
+    let (_d, _c, _s, _dir, mut e) = setup("limits-race");
+    e.cfg.per_min = 1;
+    let id = card(&e);
+    now_send(&e, &id);
+    // the card is already sending: a second plain send is a no-op view, and a scheduled one is a 409
+    let later = SendReq {
+        later: Some(crate::engine::Later {
+            preset: None,
+            due_utc: Some(T0 + 3600),
+            tz: "UTC".into(),
+        }),
+        ..Default::default()
+    };
+    let r = e.send("alice", &id, later).unwrap_err();
+    assert_eq!(r.status, 409);
+    e.undo("alice", &id).unwrap();
+    // the undone card sends again: the one per-minute token was spent once, so this one is refused, not double-spent
+    let r = e.send("alice", &id, SendReq::default()).unwrap_err();
+    assert_eq!((r.status, r.code), (429, "mail.rate"));
+    assert_eq!(state(&e, &id), "undone");
+}
+
+#[tokio::test]
 async fn new_recipient_and_external_domain_are_hints_not_blocks() {
     let (_d, _c, _s, _dir, e) = setup("hint");
     let mut d = draft();

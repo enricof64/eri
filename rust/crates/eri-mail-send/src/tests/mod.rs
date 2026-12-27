@@ -3,6 +3,7 @@
 mod engine_golden;
 mod gmail_tests;
 mod http_tests;
+mod httpc_tests;
 mod jmap_tests;
 mod smtp_tests;
 

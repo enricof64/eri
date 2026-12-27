@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L assistente chiama la persona per qualcosa di urgente (docs/operate/urgent-call.md): pagina Impostazioni, schermate della chiamata, notifiche -->
+<resources>
+    <string name="urgent_call_title">Chiamate urgenti di %1$s</string>
+    <string name="urgent_call_summary_on">Attive</string>
+    <string name="urgent_call_summary_off">Spente</string>
+    <string name="urgent_call_intro">Quando succede qualcosa di davvero urgente che hai chiesto tu, %1$s può far squillare il telefono come una chiamata in arrivo: sulla schermata di blocco, con le cuffie e in auto. È raro di proposito, e resta spento finché non lo accendi.</string>
+    <string name="urgent_call_switch">Permetti a %1$s di chiamarmi per le cose urgenti</string>
+    <string name="urgent_call_switch_why">%1$s squilla solo per ciò che imposti o chiedi tu, mai per un\'email, una pagina web o un messaggio di qualcun altro. La schermata di chiamata mostra solo un breve motivo; i dettagli arrivano dopo che hai risposto.</string>
+    <string name="urgent_call_policy">Ore di silenzio dalle %1$s alle %2$s: nessuna chiamata, a meno che tu non abbia permesso a una automazione. Al massimo %3$d chiamate al giorno, a %4$d minuti una dall\'altra. Una chiamata persa viene ritentata una volta dopo 10 minuti, poi trovi un messaggio in chat.</string>
+    <string name="urgent_call_server_checking">Controllo il server…</string>
+    <string name="urgent_call_server_off">L\'amministratore di questo server non ha attivato la funzione, quindi per ora non squillerà nulla.</string>
+    <string name="urgent_call_server_unknown">Non è stato possibile raggiungere il server per controllare questa funzione.</string>
+    <string name="urgent_call_fsi_hint">Android ha disattivato le chiamate a schermo intero per questa app: una chiamata comparirebbe solo come una scheda in alto, non sulla schermata di blocco. Puoi consentirlo nelle impostazioni di sistema.</string>
+    <string name="urgent_call_fsi_button">Apri l\'impostazione</string>
+    <string name="urgent_call_notif_hint">Le notifiche di questa app sono spente, quindi una chiamata non potrebbe essere mostrata. Accendile nelle impostazioni di sistema.</string>
+    <string name="urgent_call_dnd">Non disturbare filtra queste chiamate come tutte le altre. Per far squillare %1$s anche così, aggiungi in rubrica un contatto con quel nome, segnalo come preferito (stella) e consenti le chiamate dai contatti preferiti in Non disturbare. Questa app non cambia mai Non disturbare.</string>
+    <string name="urgent_call_dnd_button">Apri le impostazioni di Non disturbare</string>
+
+    <string name="urgent_call_channel">Chiamate urgenti</string>
+    <string name="urgent_call_channel_desc">L\'assistente che ti chiama per qualcosa di urgente</string>
+    <string name="urgent_call_text">Urgente: %1$s</string>
+    <string name="urgent_call_answer">Rispondi</string>
+    <string name="urgent_call_decline">Rifiuta</string>
+    <string name="urgent_call_ongoing">Chiamata in corso</string>
+    <string name="urgent_call_hangup">Termina</string>
+    <string name="urgent_call_missed_title">Chiamata persa da %1$s</string>
+    <string name="urgent_call_callback">Richiama</string>
+    <string name="urgent_call_answer_seed">Ho risposto alla tua chiamata urgente: %1$s. Di cosa si tratta?</string>
+    <string name="urgent_call_callback_seed">Ti richiamo per questo: %1$s</string>
+</resources>

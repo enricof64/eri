@@ -13,6 +13,8 @@ pub struct PersonView {
     pub tags: Vec<String>,
     /// the ETag of the card as read: an edit passes it back so that a device write in between is never overwritten
     pub card_etag: Option<String>,
+    /// `self` (the person "I" am, in a personal scope), `member` or `external`
+    pub kind: String,
 }
 
 #[derive(Debug, Clone)]
@@ -52,7 +54,7 @@ pub struct RelationRow {
 }
 
 const PERSON_SELECT: &str = "SELECT p.id, p.description, to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), c.raw,
-        coalesce((SELECT array_agg(t.tag ORDER BY t.added_at, t.tag) FROM pim.person_tag t WHERE t.person_id = p.id), '{}'), c.etag
+        coalesce((SELECT array_agg(t.tag ORDER BY t.added_at, t.tag) FROM pim.person_tag t WHERE t.person_id = p.id), '{}'), c.etag, p.kind
    FROM pim.person p LEFT JOIN pim.card c ON c.person_id = p.id
         AND c.book_id = (SELECT b.id FROM pim.addressbook b WHERE b.owner_scope = p.owner_scope AND b.slug = 'contacts')
   WHERE p.owner_scope = $1 AND p.deleted_at IS NULL";
@@ -65,6 +67,7 @@ fn person_of(r: &tokio_postgres::Row) -> PersonView {
         card_raw: r.get(3),
         tags: r.get(4),
         card_etag: r.get(5),
+        kind: r.get(6),
     }
 }
 
@@ -350,6 +353,61 @@ impl Store {
         tx.execute("UPDATE pim.person SET display_name_idx = (SELECT lower(fn) FROM pim.card WHERE person_id = $1 LIMIT 1) WHERE id = $1", &[&pid]).await?;
         tx.commit().await?;
         Ok(pid)
+    }
+
+    /// Make `id` the person "I" am in the personal scope `scope`. One transaction: whoever was `self` before goes back to `external`
+    /// (a scope has at most one), then the person is marked. Returns the previous self, if any. A `member` (a person of a shared
+    /// book that is a user) is never touched.
+    pub async fn set_self(&self, scope: &str, id: i64) -> Result<Option<i64>> {
+        if !self.person_in_scope(scope, id).await? {
+            return Err(StoreError::NotFound);
+        }
+        let mut c = self.conn().await?;
+        let tx = c.transaction().await?;
+        let kind: String = tx
+            .query_one(
+                "SELECT kind FROM pim.person WHERE id = $1 FOR UPDATE",
+                &[&id],
+            )
+            .await?
+            .get(0);
+        if kind == "member" {
+            return Err(StoreError::Conflict);
+        }
+        let prev: Option<i64> = tx
+            .query_opt(
+                "SELECT id FROM pim.person WHERE owner_scope = $1 AND kind = 'self' AND id <> $2 AND deleted_at IS NULL ORDER BY id LIMIT 1",
+                &[&scope, &id],
+            )
+            .await?
+            .map(|r| r.get(0));
+        tx.execute(
+            "UPDATE pim.person SET kind = 'external', updated_at = now() WHERE owner_scope = $1 AND kind = 'self' AND id <> $2",
+            &[&scope, &id],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE pim.person SET kind = 'self', updated_at = now() WHERE id = $1 AND kind <> 'self'",
+            &[&id],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(prev)
+    }
+
+    /// Take the mark off `id` (it only matters when it is the `self` person). True when something changed.
+    pub async fn clear_self(&self, scope: &str, id: i64) -> Result<bool> {
+        if !self.person_in_scope(scope, id).await? {
+            return Err(StoreError::NotFound);
+        }
+        let c = self.conn().await?;
+        let n = c
+            .execute(
+                "UPDATE pim.person SET kind = 'external', updated_at = now() WHERE id = $1 AND owner_scope = $2 AND kind = 'self'",
+                &[&id, &scope],
+            )
+            .await?;
+        Ok(n > 0)
     }
 
     /// Replace a person's card (the caller built the new bytes) and/or their description, in one transaction.

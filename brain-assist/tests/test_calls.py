@@ -179,6 +179,62 @@ def test_caller_card_known_contact(client, fake, mem_tasks):
     assert c["reminders"] == [{"title": "Richiamare", "next_expected_date": "2026-10-20"}]
 
 
+CARD = {"person_id": 123, "is_self": False, "first_name": "Mario", "last_name": "Rossi", "nickname": "Zio",
+        "name": "Mario Rossi", "summary": {"text": "Idraulico di famiglia.", "pinned": False, "generated_at": "2026-12-01T10:00:00+00:00",
+                                           "edited_at": None, "stale": False},
+        "last": {"date": "2026-12-20", "kind": "message", "source": "messaging", "text": "×2 (↓1 ↑1)", "counts": True},
+        "important": {"birthday": {"month_day": "05-12", "in_days": 140, "age": 46}, "relations": [{"code": "uncle_aunt", "side": None}],
+                      "commitments": [{"text": "restituire la scala", "due": None, "direction": "owed_by_me"}], "notes": ["allergico alle noci"]}}
+
+
+def test_caller_card_carries_the_person_card(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    fake.routes["GET mem0/v1/people/123/card"] = lambda r: httpx.Response(200, json=CARD)
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]
+    assert c["nickname"] == "Zio" and c["is_self"] is False and c["summary"]["text"] == "Idraulico di famiglia."
+    assert c["important"]["notes"] == ["allergico alle noci"]
+    # the CRM activity of 2026-09-30 is older than the message count of 2026-12-20: the newest wins
+    assert c["last_contact"] == {"date": "2026-12-20", "channel": "message", "text": "×2 (↓1 ↑1)", "counts": True}
+
+
+def test_the_owners_own_card_is_empty_and_flagged(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    fake.routes["GET mem0/v1/people/123/card"] = lambda r: httpx.Response(200, json={**CARD, "is_self": True})
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]
+    assert c["is_self"] is True and c["notes"] == [] and c["last_talk"] is None and "summary" not in c
+
+
+def test_an_older_server_without_the_card_still_answers(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    mem_tasks([])
+    c = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()["contact"]       # no card route: 404 upstream
+    assert c["name"] == "Mario Rossi" and "summary" not in c and "last_contact" not in c
+
+
+def test_last_contact_prefers_words_over_counts_on_the_same_day():
+    a = {"date": "2026-12-20", "kind": "message", "text": "×2", "counts": True}
+    b = {"date": "2026-12-20", "source": "call", "text": "parlato della scala"}
+    assert calls.merge_last_contact(a, b)["text"] == "parlato della scala"
+    assert calls.merge_last_contact(None, None) is None
+
+
+def test_the_index_carries_nickname_and_self(client, fake):
+    h = _tok(fake)
+    fake.routes["GET mem0/v1/crm/phone-index"] = lambda r: httpx.Response(200, json={"entries": [
+        {"contact_id": 5, "name": "Nova Example (Nonna)", "first_name": "Nova", "last_name": "Example", "nickname": "Nonna",
+         "is_self": False, "phone": "+33 6 39 98 00 05"},
+        {"contact_id": 6, "name": "Me Example", "first_name": "Me", "last_name": "Example", "nickname": None,
+         "is_self": True, "phone": "+33 6 39 98 00 06"}]})
+    by = {e["contact_id"]: e for e in client.get("/v1/app/caller/index", headers=h).json()["entries"]}
+    assert by["5"]["nickname"] == "Nonna" and by["5"]["first_name"] == "Nova" and by["5"]["is_self"] is False
+    assert by["6"]["is_self"] is True and by["6"]["nickname"] is None
+
+
 def test_caller_unknown_number_searches_documents(client, fake):
     h = _tok(fake)
     _monica(fake)
@@ -307,6 +363,96 @@ def test_process_call_end_to_end_and_undo(client, fake):
     assert client.get(f"/v1/calls/{cid}", headers=h).json()["transcript"]
     assert client.delete(f"/v1/calls/{cid}", headers=h).json() == {"deleted": cid}
     assert client.get(f"/v1/calls/{cid}", headers=h).status_code == 404
+
+
+def _entry_routes(fake, status=200):
+    w = {"entry": [], "remove": []}
+    fake.routes["POST mem0/v1/people/call-entry"] = lambda r: (w["entry"].append(json.loads(r.content)),
+                                                               httpx.Response(status, json={"status": "written"}))[1]
+    fake.routes["POST mem0/v1/people/call-entry/remove"] = lambda r: (w["remove"].append(json.loads(r.content)),
+                                                                      httpx.Response(200, json={"status": "removed"}))[1]
+    return w
+
+
+def test_a_call_is_one_entry_of_the_contacts_timeline_only_when_switched_on(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    e = _entry_routes(fake)
+    fake.stt_text = "Allora le mando il preventivo entro lunedi."
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h).json()["id"]
+    assert _run() == cid
+    assert e["entry"] == []                                               # off by default: the call is saved as before
+    # a second call with the switch on
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    name2 = "20260913_101010.000+0200_in_+33639980001.ogg"
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid2 = _upload(client, h, name=name2).json()["id"]
+    assert _run() == cid2
+    assert len(e["entry"]) == 1
+    body = e["entry"][0]
+    assert body["person_id"] == 123 and body["call_id"] == cid2 and body["day"] == "2026-09-13" and body["user_id"] == "erin"
+    assert body["summary"] == SUMMARY["summary"] and "mandare il preventivo (2026-09-15)" in body["details"]
+    assert "1.200" not in json.dumps(body) and "Allora" not in json.dumps(body)       # no amounts, no transcript
+    # undo takes it off the timeline again
+    u = client.post(f"/v1/calls/{cid2}/undo", headers=h)
+    assert u.status_code == 200 and u.json()["undo"]["timeline"] == "removed"
+    assert e["remove"] == [{"user_id": "erin", "person_id": 123, "call_id": cid2}]
+
+
+def test_a_refused_timeline_entry_never_fails_the_call(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    _entry_routes(fake, status=503)
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    fake.stt_text = "Allora le mando il preventivo."
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h).json()["id"]
+    assert _run() == cid
+    assert client.get(f"/v1/calls/{cid}", headers=h).json()["status"] == "done"
+
+
+def test_a_call_with_an_unknown_number_writes_no_timeline_entry(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    e = _entry_routes(fake)
+    monkeypatch.setenv("PEOPLE_INGEST_CALLS", "on")
+    fake.stt_text = "Pronto?"
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h, name="20260914_090000.000+0200_in_+33600000000.ogg").json()["id"]
+    assert _run() == cid
+    assert e["entry"] == []
+
+
+def test_recording_kept_then_expires_at_seven_days_only_facts_stay(client, fake, monkeypatch):
+    """Whole path with the audio kept for the retention window: upload -> transcript -> facts in the CRM
+    timeline -> day 8 purge deletes the audio file AND the raw transcript, the summary and the activity stay."""
+    import time
+    from brain_core import retention as R
+    from assist import retention_calls
+    monkeypatch.setenv("CALLS_KEEP_AUDIO", "1")
+    h = _tok(fake)
+    _monica(fake)
+    w = _writes(fake)
+    fake.stt_text = "Allora le mando il preventivo entro lunedì, sono milleduecento euro."
+    fake.llm_reply(json.dumps(SUMMARY))
+    cid = _upload(client, h).json()["id"]
+    audio = calls.get(cid)["audio_path"]
+    assert _run() == cid
+    assert os.path.exists(audio) and calls.get_transcript(cid)          # kept during the window
+    assert len(w["act"]) == 1
+    now = time.time()
+    calls._exec("UPDATE calls SET created=? WHERE id=?", (now - 6 * 86400, cid))
+    assert R.run_class(retention_calls.ADAPTER, {}, "live", now=now).purged == 0   # day 6: still there
+    assert os.path.exists(audio)
+    calls._exec("UPDATE calls SET created=? WHERE id=?", (now - 8 * 86400, cid))
+    assert R.run_class(retention_calls.ADAPTER, {}, "live", now=now).purged == 1   # day 8: the default of 7
+    assert not os.path.exists(audio) and calls.get_transcript(cid) == ""
+    row = calls.get(cid)
+    assert row["audio_path"] is None and row["summary"] and "preventivo" in row["summary"]
 
 
 def test_undo_partial_failure_is_reported(client, fake):

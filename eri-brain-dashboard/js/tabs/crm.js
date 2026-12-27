@@ -47,6 +47,7 @@ import { mountPanels, loadFlags, mergeChoice, mountToConfirm } from '../people/p
 import * as PM from '../people/model.js';
 import * as PV from '../people/views.js';
 import { mountHeat } from './crm-heat.js';
+import * as NM from '../people/names.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -54,6 +55,7 @@ let crmTotal = 0;
 let crmUser = null;         // user the cache belongs to
 let crmQuery = '';
 let selectedId = null;
+let nickFirst = true;      // the nickname is the main label, the real name below (a per-device choice: people/names.js)
 /* The last loaded detail, in full. It is needed by the edit form: the
  * panel shows the composed name and not the separate fields, and rebuilding them from the
  * DOM would lose nickname and birth date — which PATCH does write. */
@@ -126,6 +128,7 @@ export async function init(el) {
             aria-label="${escHtml(t('tab.crm.refresh'))}">${icon('refresh', { size: 18 })}</button>
           <button type="button" class="cr-new" id="crm-new">${icon('person_add', { size: 18 })}${escHtml(t('tab.crm.new_short'))}</button>
         </div>
+        <label class="cr-pref"><input type="checkbox" id="crm-nickfirst"> ${escHtml(t('tab.crm.nick_first'))}</label>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-pim-confirm" class="cr-pim-confirmwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
@@ -142,6 +145,15 @@ export async function init(el) {
     pimFilter[sel.dataset.pimSelect] = sel.value;
     renderList();
     root.querySelector(`#crm-pim-filters [data-pim-select="${sel.dataset.pimSelect}"]`)?.focus();
+  });
+  nickFirst = NM.readPref(globalThis.localStorage || {});
+  const pref = root.querySelector('#crm-nickfirst');
+  pref.checked = nickFirst;
+  pref.addEventListener('change', () => {
+    nickFirst = pref.checked;
+    NM.writePref(globalThis.localStorage || {}, nickFirst);
+    renderList();
+    if (currentDetail && selectedId) renderContact(selectedId, currentDetail);
   });
   root.querySelector('#crm-search').addEventListener('input', e => {
     crmQuery = e.target.value;
@@ -230,7 +242,7 @@ function renderList() {
     ? PM.filterPeople(crmAll, { query: crmQuery, ...pimFilter }, pimFlags)
     : needle
       ? crmAll.filter(c =>
-          String(c.name || '').toLowerCase().includes(needle) ||
+          NM.matches(c, crmQuery) ||
           crmSubtitle(c).toLowerCase().includes(needle))
       : crmAll;
 
@@ -253,13 +265,15 @@ function renderList() {
       html += `<div class="cr-letter">${escHtml(letter)}</div>`;
     }
     const sub = crmSubtitle(c);
+    const nm = NM.labels(c, nickFirst);
     const active = String(c.id) === String(selectedId);
     html += `<button type="button" class="cr-row${active ? ' active' : ''}"
         data-action="open-contact" data-id="${escHtml(String(c.id))}"
         aria-current="${active ? 'true' : 'false'}">
       <span class="cr-av cr-av--s" aria-hidden="true">${escHtml(crmInitials(c))}</span>
       <span class="cr-row-main">
-        <span class="cr-row-name">${escHtml(c.name || '—')}</span>
+        <span class="cr-row-name">${escHtml(nm.main || c.name || '—')}${c.is_self ? ` <span class="cr-you">${escHtml(t('tab.crm.you'))}</span>` : ''}</span>
+        ${nm.sub ? `<span class="cr-row-sub">${escHtml(nm.sub)}</span>` : ''}
         ${sub ? `<span class="cr-row-sub">${escHtml(sub)}</span>` : ''}
       </span>
     </button>`;
@@ -350,6 +364,7 @@ function renderContact(id, data) {
   const sub = crmSubtitle({ job: career.job, company: career.company });
   const bday = crmDate(info.dates?.birthdate?.date);
   const initials = crmInitials(c);
+  const { main: nmain, sub: nsub } = NM.labels(c, nickFirst);
   const tags = data.tags || [];
   const bdayOn = tags.includes('notifica-compleanno');
 
@@ -410,13 +425,15 @@ function renderContact(id, data) {
     <div class="cr-head">
       <span class="cr-av cr-av--l" aria-hidden="true">${escHtml(initials)}</span>
       <div class="cr-head-main">
-        <h2 class="cr-name">${escHtml(c.complete_name || c.first_name || '—')}</h2>
+        <h2 class="cr-name">${escHtml(nmain || c.complete_name || c.first_name || '—')}${c.is_self ? ` <span class="cr-you">${escHtml(t('tab.crm.you'))}</span>` : ''}</h2>
+        ${nsub ? `<div class="cr-meta">${escHtml(nsub)}</div>` : ''}
         ${sub ? `<div class="cr-meta">${escHtml(sub)}</div>` : ''}
         ${tagChips ? `<div class="cr-tags">${tagChips}</div>` : ''}
       </div>
       <div class="cr-head-acts">
         <button type="button" class="cr-btn" data-action="add-note">${icon('sticky_note_2', { size: 16 })}${escHtml(t('tab.crm.add_note_short'))}</button>
         <button type="button" class="cr-btn" data-action="add-reminder">${icon('notifications', { size: 16 })}${escHtml(t('tab.crm.add_reminder_short'))}</button>
+        ${pimOn && pimSrc?.setSelf ? `<button type="button" class="cr-btn" data-action="toggle-self" aria-pressed="${c.is_self ? 'true' : 'false'}">${icon('person', { size: 16 })}${escHtml(t(c.is_self ? 'tab.crm.not_me' : 'tab.crm.this_is_me'))}</button>` : ''}
         <button type="button" class="icon-btn" data-action="edit-contact"
           title="${escHtml(t('tab.crm.edit'))}" aria-label="${escHtml(t('tab.crm.edit'))}">${icon('edit', { size: 17 })}</button>
       </div>
@@ -615,6 +632,7 @@ function handleClick(e) {
   if (e.target.closest('[data-action="add-note"]')) { openNoteForm(selectedId); return; }
   if (e.target.closest('[data-action="add-reminder"]')) { openReminderForm(selectedId); return; }
   if (e.target.closest('[data-action="edit-contact"]')) { openEditFromCurrent(); return; }
+  if (e.target.closest('[data-action="toggle-self"]')) { toggleSelf(); return; }
   const bday = e.target.closest('[data-action="bday-toggle"]');
   if (bday) { toggleBirthday(bday); return; }
 }
@@ -634,6 +652,22 @@ function openEditFromCurrent() {
     description: c.description,
     birthdate: String(c.information?.dates?.birthdate?.date || '').slice(0, 10),
   });
+}
+
+/** «This is me» / «Not me»: marks the contact as the owner (the one «my father» is resolved from). One person at most: the server moves the mark. */
+async function toggleSelf() {
+  const c = currentDetail?.contact;
+  if (!c || !pimSrc?.setSelf) return;
+  const on = !c.is_self;
+  try {
+    await pimSrc.setSelf(selectedId, on);
+    toast(t(on ? 'tab.crm.self_set' : 'tab.crm.self_cleared'));
+    crmAll = null;                      // the previous «me» lost the mark: reload the list and the detail
+    await loadContacts();
+    openContact(selectedId);
+  } catch (err) {
+    toast(t('tab.crm.error', { message: err.message }));
+  }
 }
 
 async function toggleBirthday(btn) {

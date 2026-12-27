@@ -16,6 +16,8 @@ Each worker is started in the service lifespan. Setting its switch to `0` keeps 
 | `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
 | `CALLS_STORE` | `/data/calls.sqlite` | SQLite file with the call summaries. |
 | `CALLS_RAW_STORE` | `calls-raw.sqlite` under the raw data folder | SQLite file with the raw call transcripts. Kept apart from the summaries because everything raw is left out of the file backups. |
+| `CALLS_KEEP_AUDIO` | `0` | `1` keeps the call audio file until the retention job removes it (see `CALL_RECORDING_RETENTION_DAYS`); off, the audio is deleted as soon as its transcript exists. |
+| `CALL_RECORDING_RETENTION_DAYS` | `7` | Days the audio and raw transcript of a summarised call stay before the nightly retention job deletes them (only with `RETENTION_MODE=live` on brain-assist and eri-brain-api); summary and CRM entries stay. `0` = forever. A person's own value in Settings wins. |
 | `CHECKINS_WORKER` | `1` | The check-in sweeper that sends due check-ins. Only `0`, `false` or `no` turn it off. |
 | `MEMORY_END_WORKER` | `1` | The worker that distils a finished conversation into the Brain. Off with `0`, `false` or `no`; it also stays off when the memory-end feature itself is disabled. |
 | `CODE_SCHEDULES_WORKER` | `1` | The scheduler loop for scheduled ERI Code sessions. It only matters when `CODE_SCHEDULES=1` (that feature is off by default); set this to `0` to keep the feature enabled but not run the loop in this process. |

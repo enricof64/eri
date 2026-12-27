@@ -141,10 +141,9 @@ pub fn build(env: &(impl eri_config::Source + ?Sized)) -> Result<Option<Arc<Engi
     let Some(dir) = eri_config::get(env, "ERI_MAIL_SEND_DIR") else {
         return Ok(None);
     };
-    let key_hex = std::fs::read_to_string(
-        eri_config::require(env, "ERI_MAIL_SEND_KEY_FILE").map_err(|e| e.to_string())?,
-    )
-    .map_err(|_| "the send key file cannot be read".to_string())?;
+    let key_hex = crate::read_key_file(std::path::Path::new(
+        &eri_config::require(env, "ERI_MAIL_SEND_KEY_FILE").map_err(|e| e.to_string())?,
+    ))?;
     let key = parse_hex_key(&key_hex)?;
     let boxes = std::fs::read_to_string(
         eri_config::require(env, "ERI_MAIL_SEND_MAILBOXES_FILE").map_err(|e| e.to_string())?,
