@@ -11249,5 +11249,14 @@
   "mail.app.write.err.write_disabled": "Writing is not allowed for this mailbox.",
   "mail.app.write.err.not_found": "The message you want to answer was not found.",
   "mail.app.write.err.bad_ids": "Pick the message to answer first.",
-  "mail.app.write.err.rate": "Too many requests: wait a moment and try again."
+  "mail.app.write.err.rate": "Too many requests: wait a moment and try again.",
+  "mail.app.act.move": "Move to...",
+  "mail.app.done.move": "Moved {n}.",
+  "mail.app.done.label": "Label added to {n}.",
+  "mail.app.move.title": "Move {n} to...",
+  "mail.app.move.loading": "Loading the folders...",
+  "mail.app.move.none": "This mailbox has no folder to move to.",
+  "mail.app.move.label_only": "Add the label only",
+  "mail.app.move.err.generic": "The folders could not be loaded: try again.",
+  "mail.app.move.err.one_mailbox": "Pick messages from one mailbox at a time to move them."
 }

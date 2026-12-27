@@ -80,6 +80,7 @@ Good to know:
 
 - Google's screen lets you untick single boxes. ERI records exactly what you allowed and shows the rest as **not granted**.
 - Every action has an **Undo for 24 hours**.
+- **Move to...** (the folder button, or the `v` key) lists the folders of that one mailbox. On Gmail a label also offers **Add the label only**, which keeps the message in the Inbox.
 - There is **no permanent delete**. Trash is the most.
 - Google may ask for the write permission on the first connect, or in a second step, depending on your setup. Only reading is required.
 - To take it all back: **Stop mail access** in ERI, and remove ERI in your Google account, under Security, then Third-party access.

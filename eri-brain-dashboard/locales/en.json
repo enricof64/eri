@@ -12773,14 +12773,17 @@
         "star": "Star",
         "read": "Mark read",
         "unread": "Mark unread",
-        "snooze": "Snooze"
+        "snooze": "Snooze",
+        "move": "Move to..."
       },
       "done": {
         "archive": "Archived {n}.",
         "trash": "Moved {n} to trash.",
         "spam": "Reported {n} as spam.",
         "star": "Star changed on {n}.",
-        "read": "Read state changed on {n}."
+        "read": "Read state changed on {n}.",
+        "move": "Moved {n}.",
+        "label": "Label added to {n}."
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
@@ -13677,6 +13680,16 @@
           "not_found": "The message you want to answer was not found.",
           "bad_ids": "Pick the message to answer first.",
           "rate": "Too many requests: wait a moment and try again."
+        }
+      },
+      "move": {
+        "title": "Move {n} to...",
+        "loading": "Loading the folders...",
+        "none": "This mailbox has no folder to move to.",
+        "label_only": "Add the label only",
+        "err": {
+          "generic": "The folders could not be loaded: try again.",
+          "one_mailbox": "Pick messages from one mailbox at a time to move them."
         }
       }
     }

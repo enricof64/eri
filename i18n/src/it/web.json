@@ -11389,5 +11389,14 @@
   "mail.app.write.err.write_disabled": "La scrittura non è consentita per questa casella.",
   "mail.app.write.err.not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
   "mail.app.write.err.bad_ids": "Scegli prima il messaggio a cui rispondere.",
-  "mail.app.write.err.rate": "Troppe richieste: aspetta un momento e riprova."
+  "mail.app.write.err.rate": "Troppe richieste: aspetta un momento e riprova.",
+  "mail.app.act.move": "Sposta in...",
+  "mail.app.done.move": "Spostati {n}.",
+  "mail.app.done.label": "Etichetta aggiunta a {n}.",
+  "mail.app.move.title": "Sposta {n} in...",
+  "mail.app.move.loading": "Carico le cartelle...",
+  "mail.app.move.none": "Questa casella non ha cartelle in cui spostare.",
+  "mail.app.move.label_only": "Aggiungi solo l'etichetta",
+  "mail.app.move.err.generic": "Non è stato possibile caricare le cartelle: riprova.",
+  "mail.app.move.err.one_mailbox": "Per spostare, scegli messaggi di una sola casella alla volta."
 }

@@ -12912,14 +12912,17 @@
         "star": "Stella",
         "read": "Segna come letta",
         "unread": "Segna come non letta",
-        "snooze": "Posticipa"
+        "snooze": "Posticipa",
+        "move": "Sposta in..."
       },
       "done": {
         "archive": "Archiviate {n}.",
         "trash": "Cestinate {n}.",
         "spam": "Segnalate {n} come spam.",
         "star": "Stella cambiata su {n}.",
-        "read": "Stato di lettura cambiato su {n}."
+        "read": "Stato di lettura cambiato su {n}.",
+        "move": "Spostati {n}.",
+        "label": "Etichetta aggiunta a {n}."
       },
       "off": {
         "unsupported": "Questa casella non si può organizzare da qui.",
@@ -13817,6 +13820,16 @@
           "not_found": "Il messaggio a cui vuoi rispondere non è stato trovato.",
           "bad_ids": "Scegli prima il messaggio a cui rispondere.",
           "rate": "Troppe richieste: aspetta un momento e riprova."
+        }
+      },
+      "move": {
+        "title": "Sposta {n} in...",
+        "loading": "Carico le cartelle...",
+        "none": "Questa casella non ha cartelle in cui spostare.",
+        "label_only": "Aggiungi solo l'etichetta",
+        "err": {
+          "generic": "Non è stato possibile caricare le cartelle: riprova.",
+          "one_mailbox": "Per spostare, scegli messaggi di una sola casella alla volta."
         }
       }
     }
