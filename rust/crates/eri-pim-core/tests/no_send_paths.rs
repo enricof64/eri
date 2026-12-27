@@ -51,7 +51,37 @@ const SCHEDULING_TOKENS: &[&str] = &[
 
 fn allowed_for_scheduling(path: &Path) -> bool {
     let p = path.to_string_lossy().replace('\\', "/");
-    p.contains("/crates/eri-pim-sched/") || p.contains("/bins/eri-pim/src/sched/")
+    p.contains("/crates/eri-pim-sched/")
+        || p.contains("/bins/eri-pim/src/sched/")
+        || p.ends_with("/bins/eri-pim/src/dav/sched.rs")
+}
+
+/// `dav/sched.rs` serves the scheduling collections (RFC 6638 inbox and outbox) and may NAME scheduling, but it is a reader: it must
+/// reach neither the gate's execution, nor the sender, nor the ledger, nor a write of an event.
+#[test]
+fn the_dav_scheduling_module_is_a_reader() {
+    let f = rust_root().join("bins/eri-pim/src/dav/sched.rs");
+    let text = std::fs::read_to_string(&f).unwrap().to_ascii_lowercase();
+    for t in [
+        "outbound",
+        "after_write",
+        ".execute(",
+        "ledger_insert",
+        "put_object",
+        "delete_object",
+        "set_sched_mode",
+        "proposal_insert",
+        "inbox_insert",
+    ] {
+        let hit = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .any(|l| l.contains(t));
+        assert!(
+            !hit,
+            "dav/sched.rs names `{t}`: it may only read and dismiss"
+        );
+    }
 }
 
 /// Crates that send mail or speak SMTP.

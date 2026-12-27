@@ -160,6 +160,38 @@ def test_a_people_merge_reaches_the_service_with_the_resolved_user_and_its_error
     assert r.status_code == 403 and r.json()["detail"] == "pim.person_required"
 
 
+def test_an_rsvp_reaches_the_service_as_the_signed_in_person_and_a_token_arrives_as_an_agent(client, pim):
+    """`POST /v1/pim/sched/rsvp` is a person's act (eri-pim answers 403 to an agent or a service): the dashboard/app session must
+    arrive as a person, a personal token as `mcp-token`; the body's user_id is the resolved one, never one typed for somebody else."""
+    pim.reply = lambda req: httpx.Response(200, json={"answer": "dry_run", "reason": ""})
+    body = {"uid": "evt-1@example.org", "partstat": "ACCEPTED", "user_id": "bob"}
+    n = len(pim.seen)
+    assert client.post("/v1/pim/sched/rsvp", headers=CALLERS["oidc-bob"], json={**body, "user_id": "alice"}).status_code == 403
+    assert len(pim.seen) == n, "answering for somebody else never leaves the process"
+    r = client.post("/v1/pim/sched/rsvp", headers=CALLERS["oidc-bob"], json=body)
+    assert r.status_code == 200 and r.json()["answer"] == "dry_run"
+    s = pim.seen[-1]
+    assert (s["method"], s["path"], s["query"]) == ("POST", "/v1/pim/sched/rsvp", {"user_id": "bob"})
+    assert s["body"]["user_id"] == "bob" and s["body"]["partstat"] == "ACCEPTED"
+    assert s["actor"]["via"] == "oidc" and s["actor"]["service"] is False
+    client.post("/v1/pim/sched/rsvp", headers=CALLERS["bob-token"], json=body)
+    assert pim.seen[-1]["actor"]["via"] == "mcp-token"
+    pim.reply = lambda req: httpx.Response(403, json={"detail": "pim.person_required"})
+    r = client.post("/v1/pim/sched/rsvp", headers=CALLERS["bob-token"], json=body)
+    assert r.status_code == 403 and r.json()["detail"] == "pim.person_required"
+
+
+def test_the_mail_handoff_never_goes_through_a_persons_session(client, pim):
+    """`/v1/pim/sched/inbound` takes a service credential only (the mail service signs its own service actor straight to eri-pim,
+    like the sync runner): through the Brain it is a 404 that never leaves the process, whoever asks."""
+    n = len(pim.seen)
+    for h in (CALLERS["oidc-bob"], CALLERS["bob-token"]):
+        r = client.post("/v1/pim/sched/inbound", headers=h,
+                        json={"user_id": "bob", "sender": "org@example.test", "ics": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"})
+        assert r.status_code == 404, h
+    assert len(pim.seen) == n
+
+
 def test_the_note_review_routes_are_proxied_with_the_resolved_user_and_nothing_else_under_them(client, pim):
     r = client.post("/v1/pim/note-review", headers=CALLERS["bob-token"],
                     json={"action": "confirm", "all": True, "dry_run": True, "user_id": "bob"})
