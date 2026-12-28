@@ -21,7 +21,8 @@ app ──open editor_url (page or WebView)──> editor ──WOPI calls with 
    `<...>` placeholders removed, origin replaced by `ERI_FILES_WOPI_EDITOR_BROWSER_URL`, then `WOPISrc`, `access_token`,
    `access_token_ttl` appended), `expires_at` (Unix seconds), `access_token`, `access_token_ttl` (**absolute time in milliseconds**, as
    the protocol wants), `wopi_src`, `mode` and `form` (`action` plus the fields, for an app that posts the token instead of putting it
-   in the URL, which keeps it out of the editor's access log). Each mint writes one ids-only audit row (below).
+   in the URL, which keeps it out of the editor's access log). **An app uses `form` (POST)**: a real editor (ONLYOFFICE Docs 10.0) answers
+   `Cannot GET` to `editor_url`, which is a GET. Each mint writes one ids-only audit row (below).
 2. **Renew.** The same call again (the editor asks the app about a minute before the end). Old tokens simply expire.
 3. **Calls.** The editor calls `/wopi/files/{uid}` and `/wopi/files/{uid}/contents` with `?access_token=` (or a bearer header).
 
