@@ -68,6 +68,8 @@ sealed interface BrainRoute {
     /** `brain://files/invitations[?id=<n>]`: a share offered to the person in ERI Files, answered in its inbox. Only a numeric id travels. */
     data class FilesInvitations(val id: String? = null) : BrainRoute
     data class Wiki(val pageId: String) : BrainRoute
+    /** A new-mail notification (`brain://mail[...]`, see [MailLink]): opened by ERI Mail, never by this app. */
+    data class Mail(val link: MailLink) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
     data class Unknown(val raw: String) : BrainRoute
 
@@ -148,6 +150,7 @@ sealed interface BrainRoute {
                     FilesInvitations(u.query["id"]?.takeIf { it.isNotEmpty() && it.length <= 18 && it.all(Char::isDigit) })
                 } else Unknown(raw)
                 "wiki" -> u.pathSegments.firstOrNull()?.takeIf(WIKI_PAGE_ID::matches)?.let { Wiki(it) } ?: Unknown(raw)
+                "mail", "posta" -> MailLink.parse(raw)?.let { Mail(it) } ?: Unknown(raw)
                 "add-profile" -> AddProfile(ProfileInvites.parse(raw))
                 else -> Unknown(raw)
             }

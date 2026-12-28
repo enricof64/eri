@@ -25,6 +25,16 @@ class MailControllerTest {
         assertEquals(4, s.accounts.size); assertEquals(3, s.persons.size); assertEquals(listOf("nova"), s.agents.map { it.id })
     }
 
+    @Test fun aNotificationLinkOpensTheConversationByItsIdsWithoutQueueingAChange() = runTest {
+        val c = MailController(repo, this) { now }
+        c.start(); advanceUntilIdle()
+        val item = c.inbox.value.items.first { it.cid == "c01" }
+        c.openById(item.mailbox.id, "c01"); advanceUntilIdle()
+        val t = c.thread.value
+        assertNotNull(t); assertEquals("c01", t.item.cid); assertTrue(t.messages.isNotEmpty())
+        assertEquals(0, repo.pendingCount())
+    }
+
     @Test fun offlineItShowsTheCopyWithABannerStateAndComesBack() = runTest {
         val c = MailController(repo, this) { now }
         c.start(); advanceUntilIdle()

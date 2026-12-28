@@ -301,9 +301,9 @@ def _skip_of(already: set, platform: str) -> set:
 
 
 async def _send_push(user_id: str, payload: Dict[str, Any], app: str = "brain",
-                     skip: Optional[set] = None) -> Dict[str, Any]:
+                     skip: Optional[set] = None, app_fallback: bool = True) -> Dict[str, Any]:
     try:
-        r = await push.send_push(user_id, payload, app=app, **({"skip_devices": skip} if skip else {}))
+        r = await push.send_push(user_id, payload, app=app, fallback=app_fallback, **({"skip_devices": skip} if skip else {}))
     except Exception as e:  # noqa: BLE001 — one channel must not bring down the other
         log.exception("push verso %s fallito", user_id)
         return {"ok": False, "error": type(e).__name__}
@@ -364,13 +364,13 @@ async def _send_apns(user_id: str, clean: Dict[str, Any], app: str, category: st
 
 
 async def _push_channel(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str,
-                        already: Optional[set] = None) -> Dict[str, Any]:
+                        already: Optional[set] = None, app_fallback: bool = True) -> Dict[str, Any]:
     """The `push` channel: UnifiedPush (Android), Web Push (browsers) and APNs (iOS apps), whichever
     the person has. One of them delivering is enough; the detail of each extra channel is in
     `out["webpush"]` / `out["apns"]`."""
     already = already or set()
     sk_up, sk_ios = _skip_of(already, "android"), _skip_of(already, "ios")
-    out, wp, ap = await asyncio.gather(_send_push(user_id, clean, app, *([sk_up] if sk_up else [])),
+    out, wp, ap = await asyncio.gather(_send_push(user_id, clean, app, sk_up or None, app_fallback),
                                        _send_webpush(user_id, clean, category, source),
                                        _send_apns(user_id, clean, app, category, source, *([sk_ios] if sk_ios else [])))
     # What each leg took it to, BEFORE the override below rewrites ok/sent: the per-platform measure (SPEC §792)
@@ -500,7 +500,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
                  space: Optional[Dict[str, Any]] = None,
                  notification_id: Optional[str] = None,
                  fallback: bool = True, dedupe_key: Optional[str] = None,
-                 immediate: bool = False) -> DeliveryResult:
+                 immediate: bool = False, app_fallback: bool = True) -> DeliveryResult:
     """Deliver `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
     to `user_id`.
 
@@ -519,6 +519,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     `dedupe_key` (SPEC §775): a stable string for the event; the same key within 6 h is delivered once.
     Automatic notifications (job/alert) are also deduplicated by content for 2 minutes.
     `immediate=True`: never held for the digest.
+    `app_fallback=False`: when the chosen app has no usable registration, send nothing to Second Brain instead (each app owns its
+    notifications: ERI Mail's new-mail alert must never show up as an ERI Brain notification).
     Does not raise: the outcome is always in the `DeliveryResult`."""
     cat = category or payload.get("category") or "job"
     if cat not in CATEGORIES:
@@ -598,7 +600,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     already = inbox.sent_devices_of(res.notification_id) if reopened else set()
 
     async def run(ch: str) -> Dict[str, Any]:
-        return await (_push_channel(uid, clean, res.app, cat, str(src), already) if ch == "push"
+        return await (_push_channel(uid, clean, res.app, cat, str(src), already, app_fallback) if ch == "push"
                       else _send_whatsapp(uid, text))
 
     if want == "both":

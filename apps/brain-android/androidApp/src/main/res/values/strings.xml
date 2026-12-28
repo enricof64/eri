@@ -10,6 +10,7 @@
     <!-- «Open» on ERI Code notifications and approvals (brain://code/<id>): opens the session in the chat app -->
     <string name="notification_open_code">Open</string>
     <string name="code_needs_chat_app">ERI Code sessions open in %1$s: install it to follow this one.</string>
+    <string name="mail_needs_mail_app">Mail opens in ERI Mail: install it to read this message.</string>
     <string name="chat_needs_chat_app">Conversations open in %1$s: install it to read this one.</string>
     <!-- Routing help ("How ERI thinks"): the Harry Potter spells handled by an on-device rule. -->
     <!-- Settings: notification channels and their current importance -->

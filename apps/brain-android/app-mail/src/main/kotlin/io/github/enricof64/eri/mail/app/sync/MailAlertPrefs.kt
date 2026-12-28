@@ -32,4 +32,9 @@ class MailAlertPrefs(context: Context) {
     var lastUnread: Int?
         get() = if (p.contains("last_unread")) p.getInt("last_unread", 0) else null
         set(v) = p.edit { if (v == null) remove("last_unread") else putInt("last_unread", v) }
+
+    /** Show the sender, the subject and the first line in the notification (default ON; off = a count only). A local choice of this phone. */
+    var showPreview: Boolean
+        get() = p.getBoolean("show_preview", true)
+        set(v) = p.edit { putBoolean("show_preview", v) }
 }

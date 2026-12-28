@@ -277,4 +277,7 @@
     <string name="policy_sort">Sposta la posta indesiderata in cartelle</string>
     <string name="policy_sort_hint">Solo se hai scelto le cartelle in ERI Brain e il server lo permette; altrimenti la posta viene solo etichettata.</string>
     <string name="policy_trial_hint">Il server prima osserva senza agire: quello che imposti qui vale per la posta in arrivo quando attivi il filtro in ERI Brain.</string>
+    <string name="alerts_preview">Mostra l'anteprima nella notifica</string>
+    <string name="alerts_preview_hint">Mittente, oggetto e prima riga, letti dal telefono (il server invia solo un numero). Sulla schermata di blocco c'è una riga generica, a meno che tu non permetta di più in Android. Spento: solo il numero.</string>
+    <string name="alerts_per_mailbox">Impostazioni di notifica per casella</string>
 </resources>

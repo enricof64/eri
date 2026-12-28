@@ -14,7 +14,7 @@
 
     <!-- allowBackup=false and every domain excluded in data_extraction_rules: the app holds tokens (bound to this phone's Keystore
          key) and an encrypted copy of mail; neither may reach a cloud backup or another phone. No analytics, no crash reporter.
-         One exported component (the launcher) and ONE deep link, the sign-in redirect: nothing else outside the app can start it on a screen. -->
+         One exported component (the launcher) and TWO deep links, the sign-in redirect and the mail link (ids only, behind the app lock): nothing else outside the app can start it on a screen. -->
     <application
         android:localeConfig="@xml/locales_config"
         android:name=".MailApplication"
@@ -44,6 +44,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="eri" android:host="oauth" android:path="/callback/mail" />
             </intent-filter>
+            <!-- A new-mail link: brain://mail, brain://mail?mailbox=<id> or brain://mail/<mailbox>/<conversation> (opaque ids only, see MailLink).
+                 Notifications of this app open it through an explicit component; ERI Brain hands a mail link over with an explicit package. The
+                 screens open the conversation only after the app lock, like any other entry. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="mail" />
+            </intent-filter>
         </activity>
 
         <!-- Attachments: a file the person opens or shares is put in the cache folder and handed over through this provider with a one-time
@@ -55,6 +64,11 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mail_file_paths" />
         </provider>
+
+        <!-- The buttons of a new-mail notification (Mark read, Archive): not exported, reached only by this app's own PendingIntents. -->
+        <receiver
+            android:name=".push.MailActionReceiver"
+            android:exported="false" />
 
         <!-- UnifiedPush: the «new mail» alert (a count only) for this app's own endpoints (instance = profile id). Not exported: only the
              distributor's bound service call reaches it, and it carries no link into the app. -->

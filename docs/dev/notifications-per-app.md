@@ -1,0 +1,53 @@
+# Notifications: each app owns its own
+
+Owner decision (28/12/2026): ERI Brain stops being the one place every notification lands. ERI Chat, ERI Mail, ERI Note, ERI Task (and,
+later, ERI Phone and ERI Finance) each show their own notifications, from their own channels, and a tap opens that app.
+
+## Current state (verified against `main`)
+
+| Piece | Where | What it does today |
+|---|---|---|
+| Delivery | `brain-assist/assist/notify.py` `notify(app=...)`, `push.py` `send_push` | `app` is `brain` / `chat` / `notes` / `tasks` / `mail` / `phone` (`push.APPS`). One UnifiedPush registration per app and per device (`app_of(registration)`). |
+| Fallback | `push.send_push(fallback=True)` | An app with no usable registration used to fall back to the Second Brain registration (`app_fallback: true`). **This is how new-mail alerts ended up in ERI Brain.** `notify(app_fallback=False)` now turns it off per call; the mail alert uses it. |
+| Mail wake-up | `brain-assist/assist/mailclient/events.py` `announce()` | After an incremental sync pass, `MAIL_EVENTS_ENABLED` records a `new_mail` event and, with `MAIL_NOTIFY_NEW` too, calls `notify(app="mail")`. Body is a count (`N new mails`); the link is `brain://mail?mailbox=<opaque id>`. Quiet hours are the digest's: held, then one summary. |
+| Android receivers | `AppPushService` subclasses: `BrainPushService`, `ChatPushService`, `NotesPushService`, `TasksPushService`, `MailPushService` | Each app registers its own endpoint (`*PushManager`, instance = profile id) and builds its own notification. ERI Phone and ERI Finance have no push receiver yet. |
+| Brain router | `core/network/.../nav/BrainRoute.kt` | Every `brain://` link is parsed here. `MainActivity` hands chat, projects, files links to the owning app (`ChatHandoff`, `FilesHandoff`). Before this change `brain://mail` was `Unknown`: toast «Link non riconosciuto: apro Oggi». |
+
+## What changed for ERI Mail (this PR)
+
+* **Only ERI Mail shows new-mail alerts.** The server no longer falls back to ERI Brain when ERI Mail is not registered (nothing is sent; the
+  periodic check in ERI Mail covers a phone without push).
+* **The push stays data-free.** It carries a count and an opaque mailbox id, never a subject or a sender (the push gateway sees only that).
+* **The preview is built on the phone.** On the wake-up, ERI Mail asks the server (its own request, its own token) for that mailbox's unread
+  conversations and shows sender, subject and first line: one notification per conversation (up to 5), grouped per mailbox with a summary
+  («N new mails»). If the request fails, or the preview setting is off, it shows the count only.
+* **Per-mailbox settings.** One Android notification channel per mailbox (created on first use, named after the mailbox), so sound and mute are
+  set per mailbox in Android's own page; Settings > New mail has a button to it and a switch «Show a preview in the notification» (default on).
+  Quiet hours stay the server's (held and summarised) plus Android's own Do Not Disturb. The Android 13+ notification permission is asked only
+  when the alert is switched on (unchanged).
+* **Lock screen.** Private with a generic public version, as before; the preview shows once the phone is unlocked unless the person allows more in Android.
+* **Buttons.** Mark read and Archive (only on a mailbox that takes writes). They call the server for that conversation and remove the notification.
+  Reply is not a button: the tap opens the message, where Reply is one tap.
+* **Links.** `brain://mail`, `brain://mail?mailbox=<id>` and `brain://mail/<mailbox>/<conversation>` (`MailLink`, ids only, validated). ERI Mail
+  registers the scheme in its manifest and opens the conversation after the app lock. ERI Brain parses it (`BrainRoute.Mail`) and hands it to
+  ERI Mail by package (`MailHandoff`); with ERI Mail not installed it says so instead of «unknown».
+
+## Plan for the other apps (not in this PR)
+
+1. **Server: topic per app, no silent fallback.** Add a per-category `app_fallback` policy in `notify_owner` (today only the mail alert opts out):
+   chat/notes/tasks events go to their own app and fall back to ERI Brain only while the app is not yet registered, with `app_fallback` in the
+   outcome so a dashboard can count the stragglers; drop the fallback once nobody uses it. Registrations already are per app (`APPS`).
+2. **ERI Phone**: add an `AppPushService` subclass + `PhonePushManager` (instance = profile id, app `phone`), channels `calls_missed`, `calls_voicemail`,
+   `calls_assistant`; move the `brain://calls` and `brain://caller` links to the app (a `PhoneHandoff` next to `ChatHandoff`).
+3. **ERI Finance**: add `finance` to `push.APPS`, a receiver and channels (`budget_alerts`, `tax_deadlines`, `sync_issues`); links `brain://finance/...`
+   with ids only; Brain hands them over like mail.
+4. **ERI Chat / Note / Task**: they already have receivers and their own channels (`ChatPushChannel`, `NotesNotifier`, `TasksNotifier`). Add the same
+   Settings entry as ERI Mail (a switch per category and a button to Android's channel page), then remove the corresponding Brain-side builders.
+5. **ERI Brain** keeps only what is not an app's: briefing, Today, approvals, infra alerts. Its Settings lists which app owns which category.
+6. **Compatibility.** Until an app is updated its notifications keep arriving in ERI Brain through the fallback; the route table in `BrainRoute`
+   keeps handing links to the owning app when it is installed and says so when it is not.
+
+## Not verified on a real phone
+
+Notification text, grouping, the buttons and the tap target were checked with unit tests of the pure parts (selection, clipping, ids, links) and
+a build; they have not been seen on a device (Android 13+ permission prompt, the lock screen version, per-mailbox channel names, the handoff from ERI Brain).

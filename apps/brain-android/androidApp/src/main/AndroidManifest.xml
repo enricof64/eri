@@ -99,6 +99,7 @@
         <!-- "Continue in the chat app": is it installed? (the id comes from build.gradle.kts) -->
         <package android:name="${chatPackage}" />
         <package android:name="${filesPackage}" />
+        <package android:name="${mailPackage}" />
     </queries>
 
     <!-- allowBackup=false: i token sono cifrati con una chiave del Keystore che
