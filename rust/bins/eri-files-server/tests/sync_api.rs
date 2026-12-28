@@ -442,3 +442,90 @@ fn the_trash_list_is_paged_and_says_when_more_follows() {
     assert_eq!(all["trash"].as_array().unwrap().len(), 5);
     assert!(all.get("next_offset").is_none());
 }
+
+#[test]
+fn spaces_heads_only_answers_the_poller_without_the_usage_sums() {
+    let s = start();
+    put_file(&s, "personal-alice", "a.txt", b"abc");
+    let full = json_of(&get(&s, &s.alice, "/v1/files/spaces"));
+    let light = json_of(&get(&s, &s.alice, "/v1/files/spaces?heads=1"));
+    let f = &full["spaces"][0];
+    let l = &light["spaces"][0];
+    assert_eq!(l["name"], "personal-alice");
+    for k in ["epoch", "head", "root", "writable", "manage", "role"] {
+        assert_eq!(l[k], f[k], "{k} is the same in both answers");
+    }
+    assert!(f["head"].as_i64().unwrap() > 0);
+    assert!(f["used_bytes"].is_u64(), "the full answer keeps the usage");
+    assert!(
+        l.get("used_bytes").is_none() && l.get("versions_bytes").is_none(),
+        "{l}"
+    );
+}
+
+#[test]
+fn lookup_answers_many_items_in_order_and_hides_what_is_not_the_callers() {
+    let s = start();
+    let a = uid_str(&put_file(&s, "personal-alice", "a.txt", b"abc"));
+    let b = uid_str(&put_file(&s, "personal-alice", "b.txt", b"bb"));
+    let bobs = uid_str(&put_file(&s, "personal-bob", "x.txt", b"x"));
+    let unknown = "00000000-0000-4000-8000-0000000000ff";
+    let body = json!({"ids": [b, a, bobs, unknown, "not-a-uuid"]}).to_string();
+    let r = call(
+        &s,
+        &s.alice,
+        "POST",
+        "/v1/files/personal-alice/lookup",
+        body.as_bytes(),
+    );
+    assert_eq!(r.status, 200, "{}", r.text());
+    let v = json_of(&r);
+    let names: Vec<&str> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["b.txt", "a.txt"], "in the order asked");
+    assert_eq!(v["items"][0]["size"], 2);
+    assert!(v["items"][0]["etag"].is_string() && v["items"][0]["parent"].is_string());
+    assert_eq!(
+        v["missing"],
+        json!([bobs, unknown, "not-a-uuid"]),
+        "another space's item is just missing"
+    );
+    // bounds
+    let empty = call(
+        &s,
+        &s.alice,
+        "POST",
+        "/v1/files/personal-alice/lookup",
+        br#"{"ids":[]}"#,
+    );
+    assert_eq!(empty.status, 400);
+    let many: Vec<String> = (0..501).map(|_| a.clone()).collect();
+    let big = json!({ "ids": many }).to_string();
+    assert_eq!(
+        call(
+            &s,
+            &s.alice,
+            "POST",
+            "/v1/files/personal-alice/lookup",
+            big.as_bytes()
+        )
+        .status,
+        400
+    );
+    // bob cannot look into alice's space at all
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "POST",
+            "/v1/files/personal-alice/lookup",
+            body.as_bytes()
+        )
+        .status,
+        404
+    );
+}

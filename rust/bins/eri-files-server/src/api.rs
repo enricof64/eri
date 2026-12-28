@@ -213,6 +213,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/devices/{id}", delete(devices_revoke))
         .route("/v1/files/{space}/changes", get(changes))
         .route("/v1/files/{space}/items/{uid}", get(item_get))
+        .route("/v1/files/{space}/lookup", post(lookup))
         .route("/v1/files/{space}/items/{uid}/content", get(item_content))
         .route("/v1/files/{space}/items/{uid}/versions", get(versions))
         .route("/v1/files/{space}/content", get(path_content).put(path_put))
@@ -335,7 +336,10 @@ pub(crate) fn doc_json(store: &Store, item: i64) -> Option<Value> {
 
 // ---- spaces, stats, devices ----------------------------------------------------------------
 
-async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
+/// `?heads=1`: only what a poller needs (epoch, head, root, role). The usage sums (`SUM(size)` over every item and every version of the
+/// space) are skipped: a client asking every few seconds must not scan the whole space each time.
+async fn spaces(State(app): A, axum::Extension(pr): Pr, Query(q): Q) -> R {
+    let heads_only = q.get("heads").is_some_and(|v| v == "1");
     let v = blocking!(app, |s| {
         let mut out = Vec::new();
         for sp in s.spaces() {
@@ -363,11 +367,17 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
                 }
                 continue;
             }
-            let used = s.usage(sp.id).unwrap_or(0);
             let head = s
                 .changes(sp.id, sp.epoch, i64::MAX - 1, 1)
                 .map(|(_, h)| h)
                 .unwrap_or(0);
+            if heads_only {
+                out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": acc.write, "manage": acc.manage,
+                    "role": if acc.manage { "owner" } else if acc.write { "write" } else { "read" },
+                    "epoch": sp.epoch, "head": head, "root": uid_hex(&s, sp.root_item), "shared_roots": roots}));
+                continue;
+            }
+            let used = s.usage(sp.id).unwrap_or(0);
             out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": acc.write, "manage": acc.manage,
                 "role": if acc.manage { "owner" } else if acc.write { "write" } else { "read" },
                 "quota_bytes": sp.quota_bytes, "used_bytes": used, "versions_bytes": s.versions_usage(sp.id).unwrap_or(0),
@@ -704,6 +714,51 @@ async fn item_get(
         );
         Ok::<_, ApiErr>(j)
     })?;
+    Ok(Json(v).into_response())
+}
+
+/// Most ids one `lookup` answers.
+const LOOKUP_MAX: usize = 500;
+
+/// `POST /v1/files/{space}/lookup` `{"ids": [...]}`: the current state of many items in one request (a sync client that read the journal
+/// needs each changed item as it is NOW, and one `GET /items/{id}` per change is a round trip each). Answers `items` (the same JSON as a
+/// listing, in the order asked) and `missing`: ids that are unknown, in another space, deleted or not visible to the caller, without
+/// saying which (a folder-only person learns nothing about the rest of the space).
+async fn lookup(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    let ids: Vec<String> = b["ids"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    if ids.is_empty() || ids.len() > LOOKUP_MAX {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "ids: 1 to 500 item ids",
+        ));
+    }
+    let v = blocking!(app, |s| {
+        let (mut items, mut missing) = (Vec::new(), Vec::new());
+        for id in &ids {
+            let found = uid_of(id)
+                .and_then(|u| s.get_uid(&u).ok().flatten())
+                .filter(|m| m.space == sc.sp.id && sc.item_ok(&s, m, false).is_ok());
+            match found {
+                Some(m) => items.push(sc.out(&s, &m)),
+                None => missing.push(json!(id)),
+            }
+        }
+        json!({ "items": items, "missing": missing })
+    });
     Ok(Json(v).into_response())
 }
 
