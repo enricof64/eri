@@ -291,7 +291,7 @@ file is `{"server","space","token","allow_plain_http","request_timeout","device_
 What was built: `App/Host.swift` (the host app "ERI Files Finder": a menu-bar agent, no Dock icon), `ERIFilesCore/Poller.swift` (the state machine and the
 runner), `DeleteGuard.swift`, `Blake3.swift`, `Settings.swift` / `Keychain.swift` / `Connection.swift` (where the server address and the token live),
 paged listings and resumable uploads in `HTTPBackend.swift`, `scripts/build-signed.sh` with `Signed/*.entitlements.in`. 50 unit tests (Mac, `swift test`).
-The Linux build of the core was **not** run this time (the Security-dependent files are behind `#if canImport(Security)`, but it is unchecked).
+The core also builds and tests on Linux (Swift 6.3.3 in a `tmp-eri-rust-*` container): 47 pass, 4 skipped (the stubbed download and upload tests: corelibs Foundation does not route those task kinds through a custom `URLProtocol`; they run on the Mac). That run found one line of the earlier code that did not compile there (`waitsForConnectivity`), now guarded.
 
 ### 12.1 The long-lived poller
 
@@ -304,16 +304,21 @@ The extension no longer polls (its timer died with the process). The host agent 
 * **Backoff**: delay `5 s x 2^n`, capped at 300 s, +-25% jitter. Measured offline (tunnel cut): retries after 12, 22, 45, 88 s; after the link
   came back the agent was connected again at the next scheduled retry (35 s later). Worst case after a long outage is the cap (about 5 minutes),
   unless the Mac's network path changes (NWPathMonitor: a round one second after the path is up).
-* On recovery the agent declares the `serverUnreachable` errors resolved (the system retries at once) and signals every space once.
+* On recovery the agent declares the `serverUnreachable` errors resolved (the system retries at once) and signals every space once. The **first**
+  answer after the agent starts does the same (found by a run: a file made on the server while the agent was not running never reached Finder, because
+  the baseline was taken as "nothing moved").
 * **Start at login**: `SMAppService.mainApp` (menu item "Open at login"; `login-item on|off|status` on the command line). **Verified:** register,
   `enabled`, unregister, and nothing left in the background-task list. **Not verified:** that it really starts after a login (needs one).
 * The agent holds `ProcessInfo.beginActivity(.userInitiatedAllowingIdleSystemSleep)` so that App Nap does not stretch its timer, and does not touch
-  system sleep. Measured on the idle agent: average interval over the last 64 rounds **5.03 to 5.04 s** (see the final note below for the longest run).
+  system sleep. Measured: the average interval over the last rounds was **4.97 to 5.04 s** on runs of 1 to 12 minutes (12 to 64 rounds) with the Mac awake.
+  **Not measured:** hours idle with the display asleep, which is where App Nap would show (12.5).
 * **Pickup of a changed connection**: every 30 s the agent compares the settings it holds with what is stored; a rotated token or a new sign-in is taken
   without a restart (verified: after "sign in again", restoring the token returned the agent to `connected` in about 20 s and the file written while
   the token was dead reached the server).
 
-Real run (test server, a Mac): a file created on the server was in Finder 4 s later **with no `watch` command running**.
+Real run (test server, a Mac): a file created on the server was in Finder 4 s later **with no `watch` command running**. The regression script
+`Spike/run-live.sh` (online half of section 11) ran with 11 of 12 passing; the one failure was a leftover: `from-server.txt` already existed from the
+first run, so the script's own `If-None-Match: *` write got 412 and the old text stayed (the next check, the edit on the server, passed).
 
 ### 12.2 The shared token (App Group and Keychain)
 
@@ -352,14 +357,16 @@ Real run (test server, a Mac): a file created on the server was in Finder 4 s la
 ### 12.3 Protections
 
 * **Mass-delete guard** (`DeleteGuard`): more than 25 deletions inside 60 s (a folder counts for what is below it, counted up to the limit) TRIPS the guard; every
-  further delete is refused (`cannotSynchronize`: nothing is sent, the item stays on the server) and the guard STAYS tripped (a latch: the system's retries
-  after the window must not slip through). The extension writes `guard-trip.json` beside the settings; the agent shows "N deletions were stopped.
+  further delete is refused (`cannotSynchronize`: nothing is sent, the item stays on the server; **on the Mac the items stay gone and the system keeps
+  retrying the delete**) and the guard STAYS tripped for that domain (a latch: the system's retries after the window must not slip through, and it blocks
+  EVERY later delete there). "Allow" is the only way out. The extension writes `guard-trip.json` beside the settings; the agent shows "N deletions were stopped.
   Allow them (10 min)"; the answer is `guard-allow.json` (an end time) and the agent tells the system the error is resolved so it retries at once.
   The trip survives an extension restart. **Verified:** 40 files deleted in a loop: 25 went (to the server trash), 15 were stopped, the status file
   showed `deletions_stopped: 15`, "allow" cleared the 15 within 3 s. A 60-file folder deleted whole: refused (counted as one call of weight 61).
   After "allow" it was deleted, but that run happened BEFORE the agent learned to resolve the error and took about ten minutes (the system's own
-  retry schedule); the instant path was verified on files only. **Not built:** "cancel" (bring the stopped items back in Finder); they come back
-  only through the server's own state. The limit is `guard_limit` in the settings.
+  retry schedule); the instant path was verified on files only. **Not built:** "cancel" (bring the stopped items back in Finder): they do not come
+  back by themselves. A later "keep them" button could use `reimportItems(below:)`; `deletionRejected` was looked for in the SDK headers (case-insensitive) and is not there.
+  The limit is `guard_limit` in the settings.
 * **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
   confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
 * **Download integrity**: every download is hashed (BLAKE3, plain Swift, checked against the official vectors) and compared with the hash the server
@@ -380,27 +387,35 @@ Real run (test server, a Mac): a file created on the server was in Finder 4 s la
 ### 12.4 Re-runs asked for
 
 * **Name collision** (`Notes 2.txt`): the earlier fix did not work, and the cause was found: a create of a taken name is a conditional `PUT` with
-  `If-None-Match: *` and the server answers **412** (`stale_revision`, with the item that is there), not the 409 the extension was waiting for, so it
-  answered "cannot synchronize" for ever. A 412 on a create now means "name taken", which answers the system's collision error. Re-run (agent stopped,
-  `Report.txt` made on the server, then a different `Report.txt` made in Finder): nothing lost; the system's own resolution **renames the item that
-  was already on the server** to `Report 2.txt` and keeps the new local file as `Report.txt`, so both exist on both sides.
+  `If-None-Match: *` and the server answers **412** (`stale_revision`), not the 409 the extension was waiting for, so it answered "cannot synchronize" for
+  ever. And answering the system's collision error was itself wrong for a shared space: the system then **renamed the item that was already on the
+  server** (seen: the server's `Report.txt` became `Report 2.txt`), against the repo's rule that the server keeps the name. Now a create on a taken name
+  uploads the new bytes as `name (conflict <device> <date>).ext` and returns that item; a folder on a taken name is adopted; a retry adopts an
+  existing file only when its BLAKE3 equals ours (same size is not enough). Re-run (agent stopped, `Report.txt` made on the server, then another
+  `Report.txt` made in Finder): the server's `Report.txt` untouched, the Mac's bytes on the server as `Report (conflict Mac ...).txt`, and Finder shows
+  both (the system accepted the different name; the server's file arrived once the agent signalled).
 * **Read-only role** (a viewer token on a fresh domain): `touch`, `rm`, `mv`, `mkdir` inside a folder, and editing a file, are refused by the system
   (`Operation not permitted`); the server never saw them. **Limit found:** in the **root** of the domain the system still lets a file or folder be
   created locally; the server refuses it (403), the item stays on the Mac with a sync error and is never uploaded. A role change is applied to
   items as they are listed again (it does not rewrite items already described).
+* **Offline again** (after the changes above, tunnel cut): a downloaded file, a folder already listed and the root answer at once; a folder never listed
+  fails in 2.2 s with no hang; an edit made offline is kept and reached the server after the link came back. The role of the person is kept on disk
+  (`role-<domain>.json`) and refreshed in the background, so the first listing after the extension restarts needs no network (only the very first
+  ever does one request).
 * **Revoked token**: the agent shows `sign in again` and stops polling; an already downloaded file stays readable; a file created afterwards
   stays on the Mac (`unauthorized`, nothing is deleted anywhere); after the token is restored everything resumes (12.1). The domain is not removed
   (`isDisconnected` stayed false): the system is only told `notAuthenticated`.
 
 ### 12.5 Not verified
 
+* A long idle (hours, display asleep) under App Nap: 12.1 gives the interval over minutes only.
 * The signed build, the App Group container, the access-group keychain: everything in 12.2 that needs a signature (command above).
 * The menu-bar item itself, the onboarding alert, and a login actually starting the agent (no screenshots; no login/logout).
 * More than one domain at the same time (a second space) and how heavy N extension instances are.
 * An iOS build; macOS older than 26.5.2.
 * "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
 * Role changes on already described items; a "cancel" for stopped deletions; resuming an upload after the *server* restarted.
-* The core on Linux (`swift build` there was not run in this session).
+* The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
 * BLAKE3 speed in a release build was not measured apart from the 300 MiB download above.
 
 Reproduce: `BACKEND=http APPID=<new id> DISPLAY_NAME="<unique app name>" TEST_CONFIG_REL=<settings JSON under the home folder> Spike/build.sh <out> -`; register

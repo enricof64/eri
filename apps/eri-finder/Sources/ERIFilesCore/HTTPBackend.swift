@@ -85,7 +85,9 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
             let c = URLSessionConfiguration.ephemeral
             c.timeoutIntervalForRequest = config.requestTimeout
             c.timeoutIntervalForResource = 6 * 3600
-            c.waitsForConnectivity = false      // offline is an answer, not a wait: the system retries
+            #if !canImport(FoundationNetworking)
+            c.waitsForConnectivity = false      // offline is an answer, not a wait: the system retries (the default off Apple platforms)
+            #endif
             c.httpMaximumConnectionsPerHost = 4
             self.session = URLSession(configuration: c)
         }

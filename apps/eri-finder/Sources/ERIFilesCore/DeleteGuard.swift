@@ -4,8 +4,8 @@ import Foundation
 /// The guard against a mass delete (docs/dev/eri-files-finder.md section 12). Finder sends one `deleteItem` per item (a folder is ONE call
 /// that takes everything below it), so a person who empties a big folder by mistake, or a sync that went wrong, would hand the server hundreds
 /// of deletions in seconds. Deleting to the server's trash is recoverable, but a quiet disaster is still a disaster: past `limit` deletions
-/// inside `window` seconds the guard TRIPS and every further delete is refused (the item stays on the server and comes back at the next change
-/// round) until the person allows it. It stays tripped (a latch): a window that decays must not let the system's retries slip through.
+/// inside `window` seconds the guard TRIPS and every further delete is refused (nothing is sent: the item stays on the server, while on the Mac it stays gone and the system keeps
+/// retrying the delete) until the person allows it. It stays tripped (a latch): a window that decays must not let the system's retries slip through.
 public final class DeleteGuard: @unchecked Sendable {
     public struct Policy: Equatable, Sendable {
         public var window: TimeInterval, limit: Int

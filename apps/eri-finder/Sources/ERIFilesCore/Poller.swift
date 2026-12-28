@@ -45,7 +45,7 @@ public struct PollMachine: Sendable {
     public private(set) var state: LinkState = .starting
     public private(set) var failures = 0
     private var heads: [String: Int64] = [:]
-    private var wasDown = false
+    private var wasDown = false, started = false
 
     public init() {}
 
@@ -61,7 +61,10 @@ public struct PollMachine: Sendable {
                 else if heads[h.name] == nil && wasDown { out.moved.append(h.name) }
                 heads[h.name] = h.anchor
             }
-            if wasDown { out.moved = Array(Set(out.moved + list.map(\.name))).sorted() }
+            // the first answer after the agent started, and the first one after an outage, say "look at everything once": the server may have
+            // moved while nobody was polling, and the system only asks again when told
+            if wasDown || !started { out.moved = Array(Set(out.moved + list.map(\.name))).sorted() }
+            started = true
             wasDown = false
             state = .connected
             out.nextDelay = Self.normal
@@ -96,7 +99,10 @@ public final class Poller: @unchecked Sendable {
     private var machine = PollMachine()
     private var timer: DispatchSourceTimer?
     private var running = false, networkUp = true
-    public private(set) var roundTimes: [Date] = []      // the last rounds, to measure the real interval (App Nap)
+    private var times: [Date] = []                       // the last rounds, to measure the real interval (App Nap)
+    private let timesLock = NSLock()
+    /// Safe to call from any thread: the runner appends on its own queue while the host reads from the main one.
+    public var roundTimes: [Date] { timesLock.lock(); defer { timesLock.unlock() }; return times }
 
     public init(fetch: @escaping @Sendable () throws -> [SpaceHead], onMoved: @escaping @Sendable ([String]) -> Void,
                 onRecovered: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (LinkState) -> Void) {
@@ -131,7 +137,7 @@ public final class Poller: @unchecked Sendable {
         do { result = .heads(try fetch()) }
         catch let e as BackendErrorCode { result = .failed(e) }
         catch { result = .failed(.transport) }
-        roundTimes.append(Date()); if roundTimes.count > 64 { roundTimes.removeFirst() }
+        timesLock.lock(); times.append(Date()); if times.count > 64 { times.removeFirst() }; timesLock.unlock()
         let before = machine.state
         let out = machine.ingest(result, jitter: Double.random(in: 0..<1))
         if out.recovered { onRecovered() }

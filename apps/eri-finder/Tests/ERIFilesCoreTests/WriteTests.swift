@@ -54,17 +54,25 @@ final class ConflictTests: XCTestCase {
 }
 
 final class CreateTests: XCTestCase {
-    func testACreateNeverReplacesAndARetryAdoptsItsOwnEarlierUpload() throws {
+    func testATakenNameKeepsItsFileAndTheNewBytesBecomeAConflictCopy() throws {
         let b = space()
         let first = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")
-        XCTAssertThrowsError(try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")) {
-            XCTAssertEqual($0 as? BackendErrorCode, .nameExists)
-        }
-        let again = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: true, device: "Mac")
-        XCTAssertEqual(again.id, first.id, "same size under the same name: our own upload, adopted")
-        let other = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("a different length"), mayAlreadyExist: true, device: "Mac")
-        XCTAssertNotEqual(other.id, first.id)
-        XCTAssertTrue(other.name.contains("(conflict"))
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let second = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: false, device: "Mac", now: when)
+        XCTAssertNotEqual(second.id, first.id)
+        XCTAssertTrue(second.name.hasPrefix("new (conflict Mac ") && second.name.hasSuffix(").txt"), second.name)
+        XCTAssertEqual(b.contentOf(first.id), Data("abc".utf8), "the file that held the name is untouched")
+        XCTAssertEqual(b.contentOf(second.id), Data("xyz".utf8), "the new bytes survive")
+        XCTAssertEqual(try b.item(first.id).name, "new.txt", "and it keeps its name")
+    }
+    func testARetryAdoptsItsOwnEarlierUploadByHashAndSameSizeIsNotEnough() throws {
+        let b = space()
+        let first = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")
+        let again = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertEqual(again.id, first.id, "same bytes: our own upload, adopted")
+        let sameSizeOtherBytes = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertNotEqual(sameSizeOtherBytes.id, first.id, "same size, different bytes: not ours")
+        XCTAssertTrue(sameSizeOtherBytes.name.contains("(conflict"))
         XCTAssertEqual(b.contentOf(first.id), Data("abc".utf8))
     }
     func testADeleteOfAFileThatChangedOnTheServerIsRefused() throws {

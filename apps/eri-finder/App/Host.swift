@@ -62,7 +62,7 @@ final class Agent: NSObject, NSApplicationDelegate {
     func beat() {
         let now = Connection.load(domain: "")?.config
         if now != lastConfig { startPolling() }
-        NSFileProviderManager.getDomainsWithCompletionHandler { [weak self] ds, _ in self?.names = ds.map { $0.identifier.rawValue }.sorted() }
+        NSFileProviderManager.getDomainsWithCompletionHandler { [weak self] ds, _ in let n = ds.map { $0.identifier.rawValue }.sorted(); DispatchQueue.main.async { self?.names = n } }
         writeStatus(); rebuildMenu()
     }
 
@@ -121,8 +121,8 @@ final class Agent: NSObject, NSApplicationDelegate {
     @objc func quit() { NSApp.terminate(nil) }
     @objc func toggleLogin() { toggleLoginItem(); rebuildMenu() }
     @objc func allowDeletions() { allowPending(); rebuildMenu() }
-    @objc func addDomains() { DispatchQueue.global().async { registerDomains(self.backend) { self.names = $0; self.writeStatus() } } }
-    @objc func removeDomains() { DispatchQueue.global().async { removeAllDomains(); self.names = []; self.writeStatus() } }
+    @objc func addDomains() { let b = backend; DispatchQueue.global().async { registerDomains(b) { n in DispatchQueue.main.async { self.names = n; self.writeStatus() } } } }
+    @objc func removeDomains() { DispatchQueue.global().async { removeAllDomains(); DispatchQueue.main.async { self.names = []; self.writeStatus() } } }
 
     /// Onboarding: the server address and a device token (made in the ERI Files web app, "Devices"). The token field hides what is typed.
     @objc func connect() {

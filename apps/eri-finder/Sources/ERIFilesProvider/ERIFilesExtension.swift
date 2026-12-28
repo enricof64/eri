@@ -26,6 +26,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private var role: Role = .editor            // until the server says otherwise; the server enforces anyway
     private var roleAt = Date.distantPast, roleKnown = false
     private let deleteGuard: DeleteGuard
+    private var roleFile: String { "role-\(domain.identifier.rawValue).json" }
 
     public required init(domain: NSFileProviderDomain) {
         self.domain = domain
@@ -42,6 +43,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             self.backend?.pruneUploadSessions()
         } else { self.backend = nil }
         super.init()
+        if let r = state?.read(roleFile, as: RoleNote.self), let known = Role(rawValue: r.role) { role = known; roleKnown = true }   // no network needed for the first answer
         if let t = state?.read("guard-trip.json", as: GuardTrip.self), t.space == domain.identifier.rawValue {
             deleteGuard.restoreTrip(since: Date(timeIntervalSince1970: t.since), refused: t.refused)   // a stopped and restarted extension stays stopped
         }
@@ -93,6 +95,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         roleAt = Date()      // also after a failure: offline, the next try is in 30 s, not at every item
         if let s { role = s.role; roleKnown = true }
         stateLock.unlock()
+        if let s { state?.write(roleFile, RoleNote(role: s.role.rawValue)) }
     }
 
     // MARK: reading
@@ -125,7 +128,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
 
     public func enumerator(for c: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
         let be = try need()
-        refreshRole()
+        _ = caps          // the role: from the last answer on disk, asked again in the background; the first ever answer is waited for
         let names = Set(be.config.keepDownloaded)
         let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
         switch c {
@@ -142,12 +145,13 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             do {
                 let be = try need()
-                refreshRole()
+                _ = caps
                 let parent = id(t.parentItemIdentifier)
                 let created: Item
                 if t.contentType == .folder {
+                    // a folder that already has the name is adopted (the system would otherwise rename the server's folder)
                     do { created = try be.createFolder(parent: parent, name: t.filename) }
-                    catch BackendErrorCode.nameExists where options.contains(.mayAlreadyExist) {
+                    catch BackendErrorCode.nameExists {
                         guard let same = try be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == t.filename && $0.isDir }) else { throw BackendErrorCode.nameExists }
                         created = same
                     }
@@ -172,7 +176,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             do {
                 let be = try need()
-                refreshRole()
+                _ = caps
                 let itemId = id(item.itemIdentifier)
                 var current = try be.item(itemId)
                 if changedFields.contains(.contents), let file = newContents, !current.isDir {

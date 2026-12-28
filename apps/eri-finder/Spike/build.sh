@@ -9,7 +9,7 @@
 #                                        removed can stay refused by the system (-2001/-2014): build with a new id then.
 #   DISPLAY_NAME="ERI Files TEST"       the extension name System Settings shows: give each run its own, to find its switch
 #   TEST_CONFIG_REL=eri-dev/x/config.json   path of the test settings file, relative to the REAL home folder (BACKEND=http). The extension
-#                                        may read exactly that folder (a read-only sandbox exception); it holds the device token: keep it
+#                                        may read exactly that folder (a read-write sandbox exception); it holds the device token: keep it
 #                                        out of the repository and delete it after the test.
 set -euo pipefail
 OUT=${1:?out dir}; ID=${2:?identity}
@@ -32,7 +32,7 @@ cp "$SRC/Spike/Provider-Info.plist" "$PI"
 plutil -replace CFBundleIdentifier -string "$APPID.provider" "$PI"
 # the name System Settings lists the extension under (and the first part of the folder in ~/Library/CloudStorage): make it unique per run
 plutil -replace CFBundleDisplayName -string "${DISPLAY_NAME:-ERI Files TEST}" "$PI"
-# entitlements of the extension: the sandbox, the network client, and (BACKEND=http) a read-only exception for the settings folder
+# entitlements of the extension: the sandbox, the network client, and (BACKEND=http) a read-write exception for the settings folder
 PENT="$OUT/Provider.entitlements"; cp "$SRC/Spike/Provider.entitlements" "$PENT"
 if [ "$BACKEND" = http ]; then
   PB=/usr/libexec/PlistBuddy
@@ -47,7 +47,7 @@ if [ "$BACKEND" = http ]; then
 fi
 # the host: main executable (open) and the helper nested in Contents/Helpers (a shell can run it); the helper carries an embedded Info.plist
 HENT="$OUT/Host.entitlements"; cp "$SRC/Spike/Host.entitlements" "$HENT"
-if [ "$BACKEND" = http ]; then   # the host's `watch` command polls the server: network, and the same read-only settings folder
+if [ "$BACKEND" = http ]; then   # the host's `watch` command polls the server: network, and the same read-write settings folder
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$HENT"
   if [ -n "${TEST_CONFIG_REL:-}" ]; then
     /usr/libexec/PlistBuddy -c "Add :com.apple.security.temporary-exception.files.home-relative-path.read-write array" \

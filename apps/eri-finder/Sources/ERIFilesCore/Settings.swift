@@ -73,3 +73,9 @@ public struct ExtensionNote: Codable, Equatable, Sendable {
     public var op: String, code: String, at: Double
     public init(op: String, code: String, at: Double = Date().timeIntervalSince1970) { self.op = op; self.code = code; self.at = at }
 }
+
+/// The last role the server gave this device in a space, kept so that the first listing after the extension restarted needs no network.
+public struct RoleNote: Codable, Equatable, Sendable {
+    public var role: String
+    public init(role: String) { self.role = role }
+}
