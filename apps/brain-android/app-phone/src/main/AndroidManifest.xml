@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Telefono (SPEC brain-assist §189). By default a SECONDARY dialer: it places calls
+<!-- ERI Phone (SPEC brain-assist §189). By default a SECONDARY dialer: it places calls
      through the system (Telecom). P2, opt-in: the default phone app (ROLE_DIALER) with its own
      InCallService (calls stay on the carrier's ConnectionService). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,6 +21,9 @@
     <!-- G5: the call notification is the InCallService's foreground notification (type phoneCall) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <!-- «Show the assistant as a contact (for the car)»: the assistant's call is a self-managed Telecom call with its own microphone session -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- §189.27: the VoIP monitor foreground service (no overlay); it starts recording via Shizuku -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- G7: Bluetooth device names and «route to this device» in the audio chooser -->
@@ -114,7 +117,7 @@
             android:taskAffinity="io.github.enricof64.eri.phone.incall"
             android:theme="@style/Theme.Phone" />
 
-        <!-- P2: bound by Telecom only while ERI Telefono holds ROLE_DIALER. Telecom plays the
+        <!-- P2: bound by Telecom only while ERI Phone holds ROLE_DIALER. Telecom plays the
              ringtone (RINGING = false): ERI never risks a silent incoming call. -->
         <!-- §189.27: watches the audio mode to offer recording other apps' VoIP calls; silent notification, no overlay -->
         <service
@@ -149,7 +152,31 @@
         </service>
 
         <receiver android:name=".incall.CallActionReceiver" android:exported="false" />
-        <!-- §189.31: ERI Chat (car) / ERI Brain (pill) ask ERI Telefono to place a call with the
+
+        <!-- Opt-in «assistant as a contact (for the car)»: Telecom asks this before placing an outgoing call (needs the call-redirection
+             role, which the person grants from the switch); only the reserved number of the assistant contact is taken over. -->
+        <service
+            android:name=".carcall.AssistantRedirectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
+        <!-- the assistant's self-managed call (no SIM, no network number): the car and Bluetooth show it and route its audio -->
+        <service
+            android:name=".carcall.AssistantConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".carcall.AssistantCarCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+        <!-- §189.31: ERI Chat (car) / ERI Brain (pill) ask ERI Phone to place a call with the
              contact's channel and SIM. Family signature permission: only ERI apps can send it. -->
         <receiver
             android:name=".incall.PlaceCallReceiver"

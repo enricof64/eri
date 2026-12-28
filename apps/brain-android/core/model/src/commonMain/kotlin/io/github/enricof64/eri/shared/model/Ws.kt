@@ -113,7 +113,7 @@ sealed class ClientMessage {
          */
         val mode: String? = null,
         /**
-         * SPEC §189.30: the pill's tool profile, e.g. `phone` when ERI Telefono opened
+         * SPEC §189.30: the pill's tool profile, e.g. `phone` when ERI Phone opened
          * it (long press on its orb). Belongs to this message only: the server drops it
          * from the connection's context at the next `context`. Null = the normal pill.
          */

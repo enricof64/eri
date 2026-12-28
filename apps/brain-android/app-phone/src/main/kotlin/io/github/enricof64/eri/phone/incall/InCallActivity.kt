@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import io.github.enricof64.eri.shared.profile.assistantName
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,7 +63,14 @@ class InCallActivity : ComponentActivity() {
         // G13: the screen stays on during the call (the proximity sensor turns it off at the ear)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         answerFrom(intent)
-        setContent { BrainAppTheme { Surface(color = MaterialTheme.colorScheme.background) { Screen() } } }
+        setContent {
+            val assistant = androidx.compose.runtime.remember {
+                io.github.enricof64.eri.phone.domain.AssistantFavourite.displayName(phoneContainerOrNull?.profiles?.assistantName())
+            }
+            androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.phone.ui.LocalAssistantName provides assistant) {
+                BrainAppTheme { Surface(color = MaterialTheme.colorScheme.background) { Screen() } }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

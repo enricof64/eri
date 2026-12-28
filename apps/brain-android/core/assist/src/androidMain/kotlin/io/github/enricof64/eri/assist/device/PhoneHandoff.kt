@@ -13,11 +13,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
- * SPEC §189.31: the `call` tool hands the call to ERI Telefono when it is installed, so the
+ * SPEC §189.31: the `call` tool hands the call to ERI Phone when it is installed, so the
  * contact's channel (WhatsApp / Business / cellular — the server's `phone_contact_channels`)
- * and SIM hold from the pill and from the car. An ordered broadcast to ERI Telefono's
+ * and SIM hold from the pill and from the car. An ordered broadcast to ERI Phone's
  * `PlaceCallReceiver` (family signature permission); its result code says placed or not and
- * its data is one line for the assistant. Null = ERI Telefono absent or silent: the tool then
+ * its data is one line for the assistant. Null = ERI Phone absent or silent: the tool then
  * calls as before (the phone's default app, or the car's dialer).
  */
 object PhoneHandoff {

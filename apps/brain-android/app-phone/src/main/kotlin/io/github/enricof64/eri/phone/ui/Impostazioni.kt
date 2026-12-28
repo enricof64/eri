@@ -128,6 +128,11 @@ fun ImpostazioniScreen(
     waAccess: Boolean = false,
     onWaChange: (Boolean) -> Unit = {},
     onWaGrant: () -> Unit = {},
+    /** «Show the assistant as a contact (for the car)»: the switch, the assistant's name, whether the phone offers the role, and the change. */
+    carOn: Boolean = false,
+    carName: String = "ERI",
+    carAvailable: Boolean = true,
+    onCarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -164,7 +169,7 @@ fun ImpostazioniScreen(
                 }
                 if (!connected) { Spacer(Modifier.height(10.dp)); BrainButton(stringResource(Res.string.eri_connect), onConnect) }
                 Spacer(Modifier.height(6.dp))
-                Text(stringResource(Res.string.pill_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.pill_hint, assistantLabel()), style = BrainType.meta, color = c.t3)
             }
 
             // GENERALE
@@ -189,6 +194,13 @@ fun ImpostazioniScreen(
 
             // ERI
             SettingsGroup(stringResource(Res.string.tab_eri)) {
+                // the assistant's own name in every label (it follows a rename), never the platform's
+                val carLabel = io.github.enricof64.eri.shared.model.AssistantNames.isolate(carName)
+                ToggleRow(
+                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.car_contact_title, carLabel),
+                    subtitle = stringResource(if (carAvailable) R.string.car_contact_body else R.string.car_contact_unavailable, carLabel),
+                    checked = carOn, onCheckedChange = onCarChange, enabled = connected && carAvailable, divider = true,
+                )
                 ToggleRow(
                     icon = Icons.Rounded.Search, title = stringResource(Res.string.spam_title), subtitle = stringResource(Res.string.spam_body),
                     checked = spamOn, onCheckedChange = onSpamChange, enabled = connected, divider = true,

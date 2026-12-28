@@ -67,7 +67,7 @@ fun setting(property: String, env: String): String? =
         ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
-// SPEC §189.31: the `call` tool hands calls to ERI Telefono of the same build type
+// SPEC §189.31: the `call` tool hands calls to ERI Phone of the same build type
 // an invitation to ERI Files (a share offered to the person) is answered in ERI Files, which owns the inbox
 val filesApplicationId = setting("brain.files.applicationId", "BRAIN_FILES_APPLICATION_ID") ?: "io.github.enricof64.eri.files"
 val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"

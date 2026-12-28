@@ -383,11 +383,11 @@ class SendSmsTool(private val context: Context) : DefinedTool(PhoneTools.SEND_SM
 }
 
 /**
- * [phonePackage] (SPEC §189.31): ERI Telefono of the same build type; when installed the call
+ * [phonePackage] (SPEC §189.31): ERI Phone of the same build type; when installed the call
  * goes through it (the contact's channel and SIM), else ACTION_CALL as before.
  */
 class CallTool(private val context: Context, private val phonePackage: String? = null) : DefinedTool(PhoneTools.CALL) {
-    /** Through ERI Telefono; null = not installed or no answer (then the caller decides). */
+    /** Through ERI Phone; null = not installed or no answer (then the caller decides). */
     suspend fun viaPhoneApp(args: JsonObject): DeviceToolResult? {
         val number = args.string("number") ?: return null
         val a = PhoneHandoff.place(context, phonePackage, number, args.string("via")) ?: return null
@@ -411,9 +411,9 @@ class CallTool(private val context: Context, private val phonePackage: String? =
     override suspend fun execute(args: JsonObject): DeviceToolResult {
         val number = args.string("number") ?: return DeviceErrors.invalid("numero non risolto")
         viaPhoneApp(args)?.let { return it }
-        // without ERI Telefono only the phone's own calls: never a silent switch of channel
+        // without ERI Phone only the phone's own calls: never a silent switch of channel
         if (args.string("via")?.startsWith("whatsapp") == true) {
-            return DeviceErrors.result(DeviceErrors.UNAVAILABLE, "le chiamate WhatsApp passano da ERI Telefono, non installato: proponi una chiamata normale")
+            return DeviceErrors.result(DeviceErrors.UNAVAILABLE, "le chiamate WhatsApp passano da ERI Phone, non installato: proponi una chiamata normale")
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             return DeviceErrors.permissionRequired(DevicePermission.PHONE)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The caller brief (SPEC §189.32): what ERI Telefono shows under the caller's name, in at
+"""The caller brief (SPEC §189.32): what ERI Phone shows under the caller's name, in at
 most three short Italian lines, built from the caller card without a model call.
 
 The raw Brain texts carry machinery the person should not read in a call: tag prefixes

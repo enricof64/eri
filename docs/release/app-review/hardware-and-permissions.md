@@ -21,7 +21,7 @@ before a submission, because a permission added later must be added here and to 
 | ERI Files | notifications, foreground data-sync service (uploads) | none | demo mode |
 | ERI Finance | none beyond the network; biometrics for the app lock (optional) | none | demo mode |
 | ERI Mail | none beyond the network; biometrics for the app lock (optional) | none | demo mode |
-| ERI Telefono | default phone role, call log (read and write), contacts (read and write), phone state and numbers, `CALL_PHONE`, microphone (call notes, experimental recording), Bluetooth, full-screen intent, notification listener | none | recording of a real incoming and outgoing call; the in-call preview button in the settings; the Brain card on the dialer |
+| ERI Phone | default phone role, call log (read and write), contacts (read and write), phone state and numbers, `CALL_PHONE`, microphone (call notes, experimental recording), Bluetooth, full-screen intent, notification listener | none | recording of a real incoming and outgoing call; the in-call preview button in the settings; the Brain card on the dialer |
 | ERI Message | SMS (read and send), contacts, phone state, microphone, location (optional), notifications | none (an empty list is the expected state) | recording of sending and receiving an SMS on a device with a SIM |
 
 **Play's permission declarations.** The call-log and SMS permissions (Telefono, Message, Brain, Chat) need a declaration form
