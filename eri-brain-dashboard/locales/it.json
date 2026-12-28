@@ -4128,6 +4128,11 @@
         "login_intro": "Usa lo stesso account dell'app ERI Messaggi sul telefono. La password va solo al tuo server e non viene mai salvata.",
         "username": "Nome utente",
         "password": "Password",
+        "login_intro_sso": "Usa l'account con cui hai già effettuato l'accesso. Non serve una seconda password.",
+        "sso_signin": "Accedi con il tuo account",
+        "sso_with": "Accedi con {name}",
+        "password_instead": "Oppure usa nome utente e password",
+        "sso_finishing": "Completo l'accesso…",
         "signin": "Accedi",
         "session_note": "La sessione dura finché non chiudi questa scheda; uscendo, questo browser sparisce dai dispositivi del tuo account.",
         "impersonating": "I messaggi non si vedono mentre agisci come un'altra persona.",
@@ -4169,6 +4174,7 @@
           "encrypted": "Messaggio cifrato"
         },
         "err": {
+          "sso_failed": "L'accesso con il tuo account non è andato a buon fine. Riprova o usa nome utente e password.",
           "login_failed": "Accesso non riuscito. Controlla nome utente e password.",
           "login_denied": "Nome utente o password errati.",
           "login_rate": "Troppi tentativi: aspetta un momento e riprova.",

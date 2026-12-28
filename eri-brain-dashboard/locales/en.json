@@ -4064,6 +4064,11 @@
         "login_intro": "Use the same account you use in the ERI Messaggi phone app. Your password is sent to your own server only and is never stored.",
         "username": "Username",
         "password": "Password",
+        "login_intro_sso": "Use the account you already signed in with. No second password is needed.",
+        "sso_signin": "Sign in with your account",
+        "sso_with": "Sign in with {name}",
+        "password_instead": "Or use a username and password",
+        "sso_finishing": "Finishing sign-in…",
         "signin": "Sign in",
         "session_note": "The session lasts until you close this tab; signing out removes this browser from your account's devices.",
         "impersonating": "Messages are not shown while you act as another person.",
@@ -4105,6 +4110,7 @@
           "encrypted": "Encrypted message"
         },
         "err": {
+          "sso_failed": "Single sign-on did not complete. Try again or use your username and password.",
           "login_failed": "Sign-in failed. Check the username and password.",
           "login_denied": "Wrong username or password.",
           "login_rate": "Too many attempts: wait a moment and retry.",
