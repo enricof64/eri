@@ -12,7 +12,7 @@ Recording is done by a **hidden server-side recorder participant**, started by a
 |---|---|
 | The call's permission: `recording: "off"\|"host"` at creation (a call created with `"off"` can never be recorded) | `POST /v1/calls/video` |
 | The host's button as API: `POST /v1/calls/video/{id}/recording {action: "start"\|"stop", e2ee_key?, indicator?}` | `video_calls/routes.py`, `service.recording` |
-| The same button on the host's call page (host link only) and in the dashboard's state line | `POST /c/api/recording`, `guest.js` |
+| The same button on the host's call page (host link only) and in the dashboard's Video calls panel (shown for a call made with `recording: host`, and it needs the key of a link made in the same tab) | `POST /c/api/recording`, `guest.js` |
 | State rows: `video_recordings(id, call_id, state, started, stopped, audio_purge_at, tracks)`; states `recording -> stopped -> processing -> done\|failed` | `video_calls/store.py` |
 | The indicator: room metadata `{"rec": true}` set through the room API; the page listens to it. Guests are told by default; `indicator: false` (host only) hides it | `service._room_metadata`, `guest.js` |
 | The recorder interface (`start(call, recording_id, e2ee_key)`, `stop(recording_id)`) and the honest default: no backend, so the button answers **503 `video.recorder_unavailable`** and nothing is ever shown as recording that is not | `video_calls/recorder.py` |
