@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// The Apple side. NOT COMPILED YET: the first Mac session builds it (docs/dev/eri-files-finder.md section 7). On Linux the whole file is empty.
+// The Apple side. Compiles with the Xcode 26.6 SDK for macOS and iOS (docs/dev/eri-files-finder.md section 7); no domain has served it from a real
+// backend yet. On Linux the whole file is empty.
 #if canImport(FileProvider)
 import FileProvider
 import UniformTypeIdentifiers
@@ -16,7 +17,8 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
         guard let p = item.parent else { return .rootContainer }
         return p == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(p)
     }
-    public var filename: String { item.name }
+    // the root has no name in the core, but the system rejects an item without a filename (the extension is killed on the first listing)
+    public var filename: String { item.name.isEmpty ? "ERI Files" : item.name }
     public var contentType: UTType { item.isDir ? .folder : (UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data) }
     public var documentSize: NSNumber? { item.isDir ? nil : NSNumber(value: item.size) }
     public var itemVersion: NSFileProviderItemVersion {

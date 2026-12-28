@@ -20,7 +20,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
         FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
     )
-    var featureFlags = MailFeatures(contacts = true, assistDraft = true)
+    var featureFlags = MailFeatures(contacts = true, unsubscribe = true, invites = true, inviteAnswers = true, assistDraft = true)
     val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
     var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
     var assistError: MailError? = null
@@ -53,7 +53,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
                 id = "$cid.m$i", threadId = cid, from = if (i % 2 == 0) from else MailAddress("Alice", "alice@example.org"), to = listOf("alice@example.org"),
                 subject = if (i == 0) subject else "Re: $subject", snippet = body.take(80), date = MailDates.iso(nowMs() - age * 60_000L),
                 flags = if (unread && i == count - 1) emptyList() else listOf("seen"), hasAtt = attachment && i == 0, containers = listOf(ConversationItem.INBOX),
-                text = "$body\n\n(message ${i + 1} of $count)",
+                text = "$body\n\n(message ${i + 1} of $count)", unsubscribe = category == "newsletter",
             )
         }
         convs += Conv(chip(mailbox), cid, msgs.toMutableList(), starred, category = category)
@@ -187,6 +187,61 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         check()
         if (!featureFlags.contacts || q.trim().length < 2) return emptyList()
         return contactBook.filter { c -> c.display.contains(q.trim(), true) || c.addresses.any { it.contains(q.trim(), true) } }
+    }
+
+    /** What a message's headers offer; a newsletter of the demo offers both ways. */
+    val unsubOffers = mutableMapOf<String, UnsubOffer>()
+    var oneClickStatus = "done"
+    val unsubCalls = mutableListOf<Pair<String, String>>()
+
+    override suspend fun unsubscribeOffer(mailbox: String, messageId: String): UnsubOffer? {
+        check()
+        if (!featureFlags.unsubscribe) throw MailError(MailErrorKind.NOT_FOUND, "mail.unsubscribe_disabled")
+        return unsubOffers[messageId] ?: UnsubOffer(listOf(UnsubMethod("one_click", host = "lists.example.net"), UnsubMethod("mailto", to = "leave@lists.example.net")), host = "lists.example.net")
+    }
+
+    override suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? {
+        check(); unsubCalls += mailbox to method
+        if (!featureFlags.unsubscribe) throw MailError(MailErrorKind.NOT_FOUND, "mail.unsubscribe_disabled")
+        if (method == "one_click") return UnsubReply("one_click", oneClickStatus, "lists.example.net")
+        val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
+        val view = CardView(id, "draft", mailbox, listOf("leave@lists.example.net"), emptyList(), "unsubscribe", "Please unsubscribe this address from your mailing list.\n", windowS = 10.0)
+        cards[id] = Card("nonce-$id", view, "", "")
+        return UnsubReply("mailto", cardId = id, nonce = "nonce-$id", card = view)
+    }
+
+    /** The addresses the address book was asked about (the sender card tests count them). */
+    val senderCardCalls = mutableListOf<String>()
+
+    override suspend fun senderCard(address: String): SenderCard? {
+        check(); senderCardCalls += address
+        if (!featureFlags.contacts) throw MailError(MailErrorKind.NOT_FOUND, "mail.contacts_disabled")
+        val c = contactBook.firstOrNull { b -> b.addresses.any { it.equals(address, true) } } ?: return SenderCard(address, known = false)
+        return SenderCard(address, known = true, contact = SenderContact(c.name, company = "Example Org", job = "Engineer", lastInteraction = "2026-11-02", notes = 2))
+    }
+
+    /** The invitation each message carries (tests put them here); [organizerDiffers] makes the answer ask the person to confirm first. */
+    val invites = mutableMapOf<String, InviteInfo>()
+    val organizerDiffers = mutableSetOf<String>()
+    val inviteAnswerCalls = mutableListOf<Triple<String, InviteResponse, Boolean>>()
+
+    override suspend fun invite(mailbox: String, messageId: String): InviteInfo? {
+        check()
+        if (!featureFlags.invites) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        return invites[messageId]
+    }
+
+    override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer {
+        check(); inviteAnswerCalls += Triple(messageId, response, organizerConfirmed)
+        if (!featureFlags.inviteAnswers) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        val inv = invites[messageId] ?: throw MailError(MailErrorKind.REFUSED, "mail.invite_none")
+        if (inv.cancelled) throw MailError(MailErrorKind.REFUSED, "mail.invite_cancelled")
+        if (messageId in organizerDiffers && !organizerConfirmed) throw MailError(MailErrorKind.REFUSED, "mail.invite_organizer_differs")
+        val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
+        val word = when (response) { InviteResponse.ACCEPT -> "Accepted"; InviteResponse.DECLINE -> "Declined"; InviteResponse.TENTATIVE -> "Tentative" }
+        val view = CardView(id, "draft", mailbox, listOfNotNull(inv.organizer?.addr), emptyList(), "$word: ${inv.title}", "${word.lowercase()}: ${inv.title}\n", windowS = 10.0)
+        cards[id] = Card("nonce-$id", view, "", "")
+        return ComposeAnswer(id, "nonce-$id", view)
     }
 
     /** Thread AI: tests set what the server answers; [summaryCalls] / [replyCalls] count the questions that reached it. */
