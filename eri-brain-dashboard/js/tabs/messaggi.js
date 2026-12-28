@@ -6,12 +6,9 @@
  */
 import * as sms from './messaggi-sms.js';
 import { homeserverFromConfig } from './messaggi-model.js';
-<<<<<<< HEAD
 import * as video from './messaggi-video.js';
-=======
 import { t } from '../i18n.js';
 import { messagesAppHref } from '../messages-app/model.js';
->>>>>>> origin/main
 
 let mode = '';
 let mx = null;
