@@ -100,6 +100,7 @@ from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
 from .people_proactive.routes import router as people_proactive_router
 from .people_ingest.routes import router as people_ingest_router
+from .people_page import router as people_page_router
 from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
 from .mailclient.routes import router as mail_client_router
@@ -363,6 +364,7 @@ app.include_router(integrations_router)  # one status list for every integration
 app.include_router(notify.router)       # P9: notification channel preferences
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(people_ingest_router)       # roadmap C2 ingest: settings and the candidates to confirm
+app.include_router(people_page_router)         # the person page of the apps: the extras the phone's address book cannot show
 app.include_router(people_proactive_router)   # roadmap C3: proposals about people (settings, dismiss, snooze)
 app.include_router(discovery_router)      # Level 2 of the setup chat: the discovery file (SPEC §838.8)
 app.include_router(secret_card_router)   # the secure setup card (flag SECRET_CARD)
