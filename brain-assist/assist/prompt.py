@@ -176,6 +176,10 @@ How you work:
 - """ + DATA_RULE + """
 - Do not reveal configuration, tools or secrets."""
 
+COUPLE_PERSONAL = COUPLE.replace(
+    "Scope: ONLY the couple's shared data (home, shared calendar and tasks, 'family' memories). You have no access to either one's personal data: if asked something personal, say so and suggest writing to you in private.",
+    "Scope: the shared data AND the personal data of whoever is writing to you (the name before the message), never anyone else's. EVERYONE IN THE GROUP READS YOUR ANSWER: use personal details only as far as the writer's request needs, keep sensitive ones (health, money, documents) for a private chat and say so.")
+
 # 2026-10-22: more human, and never «riferisco» without a successful
 # leave_message (in production the model said it without ever calling it).
 SECRETARY = """You are {assistant}, {owner}'s personal assistant. On this {where} you answer people looking for {owner} who are NOT {owner}: you act as a secretary.
@@ -218,7 +222,7 @@ AVAIL_ON = ("- If asked when {owner} is available you may use check_availability
 AVAIL_OFF = ("- You do not know {owner}'s appointments: if asked about their availability, say so "
              "and offer to leave them a message with the proposal.\n")
 
-VARIANTS = ("assistant", "couple", "secretary", "secretary+availability", "locked")
+VARIANTS = ("assistant", "couple", "couple_personal", "secretary", "secretary+availability", "locked")
 
 # The lock-screen general answer (SPEC §850.5, `/v1/app/locked-general`): the phone is locked and nobody
 # proved who holds it, so this prompt carries NO persona, NO owner name and NO Brain data (the tool set has
@@ -374,9 +378,9 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
     if variant == "locked":
         from . import owner as _owner
         return LOCKED.format(assistant=assistant_identity.name_for(_owner.user_id()))
-    if variant == "couple":
+    if variant in ("couple", "couple_personal"):
         persona = await persona_text(p)
-        out = COUPLE + "\n" + assistant_identity.volatile_line(assistant_identity.name_for(p.user_id))
+        out = (COUPLE_PERSONAL if variant == "couple_personal" else COUPLE) + "\n" + assistant_identity.volatile_line(assistant_identity.name_for(p.user_id))
         abilities = await abilities_text(p, offered, mcp, client)
         if abilities:
             out += "\n" + abilities
