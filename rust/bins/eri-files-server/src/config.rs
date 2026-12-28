@@ -224,6 +224,8 @@ pub struct Config {
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
     pub thumb_cache_bytes: u64,
+    /// The WOPI host (`ERI_FILES_WOPI=1` and the `ERI_FILES_WOPI_*` settings, `wopi.rs`); `None` = off.
+    pub wopi: Option<crate::wopi::WopiConfig>,
     pub store: StoreConfig,
 }
 
@@ -367,6 +369,7 @@ impl Config {
                 "accept" => false,
                 _ => return Err("ERI_FILES_EXTERNAL_WRITES must be report or accept".into()),
             },
+            wopi: crate::wopi::WopiConfig::from_source(src)?,
             store: StoreConfig {
                 trash_days: i64::try_from(num("ERI_FILES_TRASH_DAYS", 30)?).unwrap_or(30),
                 reserve_bytes: reserve,

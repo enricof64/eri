@@ -375,7 +375,11 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
         }
         out
     });
-    Ok(Json(json!({ "spaces": v })).into_response())
+    // what the server offers beyond files (from the configuration only): the apps show "edit" for office files when `edit_office` is true
+    Ok(Json(
+        json!({ "spaces": v, "capabilities": {"edit_office": crate::wopi::edit_office(&app)} }),
+    )
+    .into_response())
 }
 
 fn uid_hex(s: &Store, id: i64) -> Option<String> {
@@ -727,7 +731,7 @@ async fn versions(
 }
 
 /// Serve a file with `Range` support (one range), as a stream.
-async fn serve_file(
+pub(crate) async fn serve_file(
     root: std::path::PathBuf,
     path: std::path::PathBuf,
     size: u64,
@@ -906,7 +910,7 @@ fn base_from(headers: &HeaderMap) -> Base {
 }
 
 /// Stream a request body into `.eri/tmp`, hashing is done by the commit. Aborted = nothing left.
-async fn stage_body(
+pub(crate) async fn stage_body(
     app: &App,
     sp: &SpaceInfo,
     body: Body,
