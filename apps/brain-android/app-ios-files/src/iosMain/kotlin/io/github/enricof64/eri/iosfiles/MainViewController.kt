@@ -67,11 +67,18 @@ fun MainViewController(): UIViewController {
     class Session(val key: String, val env: FilesEnv)
     val sessions = HashMap<String, Session>()
 
+    // network scanners and printers: one list for the app, kept in the Keychain like the tokens
+    val netHttp by lazy { io.github.enricof64.eri.devices.platformDeviceHttpClient() }
+    val netDevices by lazy {
+        io.github.enricof64.eri.filesui.DevicesEnv(io.github.enricof64.eri.devices.SavedDevices(secrets), io.github.enricof64.eri.devices.IosDeviceDiscovery(), { netHttp })
+    }
+
     fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, host: IosLocalFileHost, account: FilesAccount? = null, onExitDemo: (() -> Unit)? = null): FilesEnv =
         FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = ::nowMs),
             SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, names = IosNameNormalizer,
             account = account, onExitDemo = onExitDemo, downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.IPHONE,
+            devices = if (demo) null else netDevices,
         )
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

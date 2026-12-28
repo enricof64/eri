@@ -14,6 +14,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Network scanners and printers (eSCL, IPP): the Bonjour services the app browses. iOS shows nothing for a service not listed here. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_uscan._tcp</string>
+		<string>_uscans._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_ipps._tcp</string>
+	</array>
 	<!-- The UI strings are Compose resources, not .lproj: without this iOS resolves the app (dates, share sheet) to English on an Italian phone. -->
 	<key>CFBundleLocalizations</key>
 	<array>

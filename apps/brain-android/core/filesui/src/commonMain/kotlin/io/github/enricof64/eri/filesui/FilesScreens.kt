@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.NoteAdd
@@ -136,6 +138,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     var settings by remember(env) { mutableStateOf(false) }
     var about by remember(env) { mutableStateOf(false) }
     var links by remember(env) { mutableStateOf(false) }
+    var netDevices by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
     // the folder stack: restored once into the new controller, then kept up to date; the key keeps one profile's stack from opening in another
     var savedStack by rememberSaveable { mutableStateOf("") }
@@ -170,12 +173,13 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
             }
         }
         preview?.let { PreviewScreen(env, it) { preview = null } }
-        if (settings) FilesSettingsScreen(env, { server = true }, { devices = true }, { inbox = true }, { links = true }, { about = true }) { settings = false }
+        if (settings) FilesSettingsScreen(env, { server = true }, { devices = true }, { inbox = true }, { links = true }, { about = true }, { netDevices = true }) { settings = false }
         if (server) FilesServerScreen(env) { server = false }
         if (links) MyLinksScreen(env) { links = false }
         if (about) AboutDialog(env) { about = false }
         if (inbox) InvitationsScreen(env) { inbox = false }
         if (devices) DevicesScreen(env) { devices = false }
+        env.devices?.let { de -> if (netDevices) NetDevicesScreen(de) { netDevices = false } }
     }
     }
 }
@@ -304,6 +308,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
         env.kickUploads?.invoke()
     } else null
+    val netScan = if (uploads != null && may(FilesAction.UPLOAD)) rememberNetScanner(env) { f ->
+        val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        env.kickUploads?.invoke()
+    } else null
     var sharing by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
     // the system share sheet sends the FILE itself: a local copy is made first (a cached one is reused)
@@ -390,6 +399,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
+            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
             if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Default.Description, null) })
         }
     }
@@ -572,6 +582,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
     val current = req.files.getOrNull(pager.currentPage)?.item
     val scope = rememberCoroutineScope()
     var pinTick by remember { mutableStateOf(0) }
+    var printing by remember { mutableStateOf<FileItem?>(null) }
     val office = LocalOfficeLauncher.current
     val officeMode = if (current != null) officeOffer(env, req.space, current, roleInSpace(env, req.space), office) else null
     val pinned = remember(pinTick, current) { current != null && env.pins.all().any { it.space == req.space && it.itemId == current.id } }
@@ -584,6 +595,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
                 if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
                     Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))
                 }
+                if (current != null && canPrintFile(env, current)) IconButton({ printing = current }) { Icon(Icons.Default.Print, stringResource(Res.string.netprint_action)) }
                 if (current != null) IconButton({
                     val e = req.files[pager.currentPage]
                     val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }
@@ -600,6 +612,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
             }
         }
     }
+    printing?.let { PrintDialog(env, req.space, it) { printing = null } }
 }
 
 @Composable

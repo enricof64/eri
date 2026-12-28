@@ -144,6 +144,41 @@ class IosLocalFileHost(
         return PickedFile(name, IosFiles.size(to), to)
     }
 
+    // ---- scanner and printer support: a finished PDF is staged like a picked file; printing hands the file to AirPrint's own dialog.
+
+    override val canStageBytes: Boolean get() = true
+
+    override fun stageBytes(name: String, bytes: ByteArray): PickedFile? {
+        val clean = IosNameNormalizer.nfc(name.substringAfterLast('/').trim().ifEmpty { "file" })
+        val folder = "$outgoing/${NSUUID().UUIDString}"
+        IosFiles.mkdirs(folder)
+        val to = "$folder/$clean"
+        return runCatching { IosFiles.append(to, bytes); PickedFile(clean, IosFiles.size(to), to) }.getOrNull()
+    }
+
+    override val canPrint: Boolean get() = true
+
+    @Composable
+    override fun rememberSystemPrint(): ((handle: String, name: String, kind: PreviewKind) -> Boolean)? = { handle, name, kind ->
+        if (kind != PreviewKind.PDF && kind != PreviewKind.IMAGE || !IosFiles.exists(handle)) false
+        else {
+            val c = platform.UIKit.UIPrintInteractionController.sharedPrintController
+            val info = platform.UIKit.UIPrintInfo.printInfo()
+            info.jobName = name.take(80)
+            c.printInfo = info
+            c.printingItem = NSURL.fileURLWithPath(handle)
+            c.presentAnimated(true, completionHandler = null)
+            true
+        }
+    }
+
+    /** Only what this host itself holds (downloads and staged files): a forged handle must not read another file of the app. */
+    override fun readLocal(handle: String, maxBytes: Int): ByteArray? {
+        val ok = handle.startsWith(dir + "/") || handle.startsWith(outgoing + "/")
+        if (!ok || ".." in handle || !IosFiles.exists(handle) || IosFiles.size(handle) > maxBytes) return null
+        return IosFiles.readAll(handle)
+    }
+
     override fun uploadSource(): UploadSource = object : UploadSource {
         override suspend fun read(source: String, offset: Long, max: Int): ByteArray =
             withContext(Dispatchers.Default) { IosFiles.read(source, offset, max) }

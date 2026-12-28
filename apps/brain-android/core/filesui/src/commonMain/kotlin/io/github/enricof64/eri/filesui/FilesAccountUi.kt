@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -127,7 +128,7 @@ internal fun AboutDialog(env: FilesEnv, close: () -> Unit) {
 
 /** Settings: the server, the person's devices, public links and offers (as the server has them), and leaving the demo or signing out. */
 @Composable
-internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevices: () -> Unit, openInvitations: () -> Unit, openLinks: () -> Unit, openAbout: () -> Unit, close: () -> Unit) {
+internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevices: () -> Unit, openInvitations: () -> Unit, openLinks: () -> Unit, openAbout: () -> Unit, openNetDevices: () -> Unit, close: () -> Unit) {
     FileBrowserBackHandler(true, close)
     val account = accountOf(env)
     val hasInvitations = rememberHasInvitations(env)
@@ -157,6 +158,7 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
                     ListItem(headlineContent = { Text(stringResource(Res.string.devices_open)) }, leadingContent = { Icon(Icons.Default.Phone, null) }, modifier = Modifier.clickable(onClick = openDevices))
                 }
                 if (hasLinks) ListItem(headlineContent = { Text(stringResource(Res.string.action_my_links)) }, leadingContent = { Icon(Icons.Default.Link, null) }, modifier = Modifier.clickable(onClick = openLinks))
+                if (env.devices != null) ListItem(headlineContent = { Text(stringResource(Res.string.netdev_open)) }, leadingContent = { Icon(Icons.Default.Print, null) }, modifier = Modifier.clickable(onClick = openNetDevices))
                 ListItem(headlineContent = { Text(stringResource(Res.string.settings_about)) }, leadingContent = { Icon(Icons.Default.Info, null) }, modifier = Modifier.clickable(onClick = openAbout))
                 if (!env.demo && account.onSignOut != null) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
