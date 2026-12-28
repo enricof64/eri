@@ -46,6 +46,26 @@ pub struct Dest {
     client: Client,
 }
 
+/// Is a failed `open` a refusal that no retry can change (a file over the server's upload limit, a full quota, a bad request or
+/// a credential that may not write), as opposed to a network or server hiccup? The error text is `upload_open_<status>_<code>`.
+/// Retrying a permanent refusal would download and hash the whole file again, per attempt, to be told the same thing.
+pub fn open_refusal_is_permanent(code: &str) -> bool {
+    let Some(rest) = code.strip_prefix("upload_open_") else {
+        return false;
+    };
+    let status: u16 = rest
+        .split('_')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    match status {
+        // too slow, in conflict with another request, locked, too early, too many: try again
+        408 | 409 | 423 | 425 | 429 => false,
+        400..=499 | 507 => true,
+        _ => false,
+    }
+}
+
 /// What a commit said.
 #[derive(Debug)]
 pub enum Commit {
@@ -285,5 +305,31 @@ impl Dest {
             404 => Ok(None),
             s => Err(Error(format!("content_{s}"))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_refusal_is_permanent as perm;
+
+    #[test]
+    fn a_refusal_that_repeating_cannot_change_is_permanent() {
+        assert!(perm("upload_open_413_too_large"));
+        assert!(perm("upload_open_507_quota"));
+        assert!(perm("upload_open_400_bad_request"));
+        assert!(perm("upload_open_403_forbidden"));
+        assert!(perm("upload_open_404_not_found"));
+    }
+
+    #[test]
+    fn a_hiccup_or_a_busy_server_is_retried() {
+        assert!(!perm("upload_open_429_too_many_uploads"));
+        assert!(!perm("upload_open_409_conflict"));
+        assert!(!perm("upload_open_408_"));
+        assert!(!perm("upload_open_500_"));
+        assert!(!perm("upload_open_503_"));
+        assert!(!perm("upload_open_no_id"));
+        assert!(!perm("upload_open_"));
+        assert!(!perm("send_failed"));
     }
 }

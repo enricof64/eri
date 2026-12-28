@@ -554,3 +554,47 @@ fn the_rate_limit_slows_a_reader_down() {
     std::io::copy(&mut r, &mut std::io::sink()).unwrap();
     assert!(t.elapsed() >= std::time::Duration::from_millis(500));
 }
+
+#[test]
+fn a_file_over_the_upload_limit_is_reported_once_and_not_fetched_again() {
+    let dav = FakeDav::start(BASE);
+    dav.inner.lock().unwrap().auth = Some(match Auth::basic("owner", PASSWORD) {
+        Auth::Header(h) => h,
+        Auth::None => unreachable!(),
+    });
+    dav.file("/Documents/ZQX-small.txt", b"small", MTIME);
+    dav.file("/Documents/ZQX-huge.bin", &bytes(2 << 20, 3), MTIME + 1);
+    let srv = Srv::start_with(&["family"], &[("ERI_FILES_MAX_UPLOAD_MB", "1")]);
+    let work = srv.dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let map = Mapping::parse(
+        br#"{"version":1,"rules":[{"from":"Documents","space":"family","to":"Docs"}]}"#,
+    )
+    .unwrap();
+    let src = Source::new(Client::new(&dav.url(), Auth::basic("owner", PASSWORD), &[]).unwrap());
+    let dest = Dest::new(Client::new(&srv.url, Auth::bearer(&srv.token), &[]).unwrap());
+    let opts = Options {
+        apply: true,
+        spool: work.join("spool"),
+        retries: 3,
+        ..Options::default()
+    };
+    let mut st = State::open(&work.join("state.jsonl"), true).unwrap();
+    let mut rep = Report::new(None).unwrap();
+    run(&src, Some(&dest), &map, &mut st, &opts, &mut rep).unwrap();
+    let out = rendered(&rep);
+    assert_eq!(rep.get("copied"), 1, "{out}");
+    assert_eq!(
+        rep.get("problem_dest_upload_open_413_too_large"),
+        1,
+        "{out}"
+    );
+    // one GET for the small file and ONE for the huge one: a retry would have downloaded it again
+    assert_eq!(dav.inner.lock().unwrap().gets, 2, "{out}");
+    // and nothing is left waiting in the spool
+    let left = std::fs::read_dir(work.join("spool")).map_or(0, Iterator::count);
+    assert_eq!(left, 0, "spool not empty");
+    let fam = listing(&srv.space_dir("family"));
+    assert!(fam.iter().any(|(n, _)| n == "Docs/ZQX-small.txt"));
+    assert!(!fam.iter().any(|(n, _)| n.contains("huge")));
+}
