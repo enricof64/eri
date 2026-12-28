@@ -10,6 +10,7 @@ class PresetTexts(
     val existing: String, val adoptNote: String, val where: String, val working: String, val done: String, val alreadyDone: String,
     val chooseSpace: String, val close: String, val refusal: Map<PresetRefusal, String>,
     val desktopBackup: String, val desktopTwoWay: String, val desktopTwoWayAbout: String,
+    val examples: String, val ignoredCount: String,
 )
 
 /** The Finder helpers of a folder: the Desktop shortcut and how to get the folder into the sidebar. */
@@ -67,6 +68,7 @@ class MacTexts(
                 ),
                 "Back up only (default)", "Keep in step both ways",
                 "Both ways: what you save on the Desktop appears in ERI Files, and what is saved there appears on this Desktop. Nothing is deleted on a guess, and a deleted file goes to the server's trash.",
+                "For example", "Left out (half-written or system files)",
             ),
             NoticeTexts(
                 "Filed for you", "What the filing assistant moved out of your folders, newest first. One tap puts a file back.",
@@ -119,6 +121,7 @@ class MacTexts(
                 ),
                 "Solo copia di sicurezza (predefinito)", "Tieni allineata nei due sensi",
                 "Nei due sensi: ciò che salvi sulla Scrivania compare su ERI Files, e ciò che viene salvato là compare su questa Scrivania. Non si cancella nulla a caso, e un file cancellato va nel cestino del server.",
+                "Per esempio", "Lasciati fuori (file a metà o di sistema)",
             ),
             NoticeTexts(
                 "Smistati per te", "Ciò che l'assistente ha spostato fuori dalle tue cartelle, dal più recente. Un tocco rimette a posto un file.",
