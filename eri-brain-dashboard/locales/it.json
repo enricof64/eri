@@ -3750,6 +3750,7 @@
       "brain_hint": "Solo memorie che riguardano questo contatto: collegate a lui, o che lo nominano per intero.",
       "brain_empty": "Ancora niente di registrato su questo contatto.",
       "brain_more_one": "Mostra {count} in più",
+      "brain_more_many": "Mostra {count} in più",
       "brain_more_other": "Mostra {count} in più",
       "brain_identity": "Dati anagrafici",
       "brain_less": "Mostra meno",
