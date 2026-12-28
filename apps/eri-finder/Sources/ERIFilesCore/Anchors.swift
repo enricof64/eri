@@ -30,12 +30,13 @@ public func changeReport(_ backend: Backend, from anchorData: Data) throws -> Ch
         return .expired
     case let .changes(list, newAnchor, more):
         var updated: [Item] = [], deleted: [String] = []
+        // the changed items as they are NOW, in one request per 500 (not one per change)
+        let now = try backend.items(list.filter { $0.kind == .upsert }.map(\.id))
         for c in list {
             switch c.kind {
             case .delete: deleted.append(c.id)
             case .upsert:
-                do { updated.append(try backend.item(c.id)) }
-                catch BackendErrorCode.notFound { deleted.append(c.id) }
+                if let i = now[c.id] { updated.append(i) } else { deleted.append(c.id) }
             }
         }
         return .changes(updated: updated, deleted: deleted, anchor: AnchorCodec.encode(newAnchor), moreComing: more)

@@ -213,6 +213,74 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(ops[1]["base_content_rev"] as? Int, 3)
     }
 
+    // MARK: round trips
+
+    func testAWriteDeepInTheTreeCostsOneLookupNotOnePerFolder() throws {
+        nonisolated(unsafe) var gets = 0, putPath: String?
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { XCTAssertEqual(r.url!.query, "heads=1"); return (200, [:], self.spaces()) }
+            if p.contains("/items/") {
+                gets += 1
+                return (200, [:], self.json(["id": "0000000d-0000-7000-8000-000000000003", "parent": "0000000d-0000-7000-8000-000000000002", "name": "c",
+                                             "is_dir": true, "etag": "d4", "place_rev": 1, "path": "a/b/c"]))
+            }
+            putPath = self.query(r, "path")
+            return (201, [:], self.json(["id": "0000000f-0000-7000-8000-000000000009", "parent": "0000000d-0000-7000-8000-000000000003", "name": "new.txt",
+                                         "is_dir": false, "etag": "1-aa", "place_rev": 1]))
+        }
+        _ = try backend().createFile(parent: "0000000d-0000-7000-8000-000000000003", name: "new.txt", from: tmp(Data("x".utf8)))
+        XCTAssertEqual(putPath, "a/b/c/new.txt")
+        XCTAssertEqual(gets, 1, "the server's `path` replaces one request per folder level")
+    }
+
+    func changes(_ n: Int) -> Data {
+        json(["epoch": 1, "cursor": "1.\(n)", "head": n, "more": false,
+              "changes": (0..<n).map { ["seq": $0 + 1, "op": "put", "id": String(format: "0000%04d-0000-7000-8000-00000000000f", $0)] as [String: Any] }])
+    }
+    func fileJSON(_ id: String) -> [String: Any] { ["id": id, "parent": root, "name": "\(id).txt", "is_dir": false, "etag": "1-aa", "place_rev": 1] }
+
+    func testChangesAreDescribedInOneLookupNotOnePerChange() throws {
+        nonisolated(unsafe) var lookups = 0, gets = 0
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/changes") { return (200, [:], self.changes(50)) }
+            if p.hasSuffix("/lookup") {
+                lookups += 1
+                let ids = ((try? JSONSerialization.jsonObject(with: self.bodyOf(r))) as? [String: Any])?["ids"] as? [String] ?? []
+                // the last one vanished meanwhile: absent from the answer, so it is reported deleted
+                return (200, [:], self.json(["items": ids.dropLast().map(self.fileJSON), "missing": [ids.last!]]))
+            }
+            gets += 1
+            return (500, [:], Data())
+        }
+        guard case let .changes(updated, deleted, _, _) = try changeReport(backend(), from: AnchorCodec.encode(ServerCursor.pack(epoch: 1, seq: 0))) else { return XCTFail() }
+        XCTAssertEqual(updated.count, 49)
+        XCTAssertEqual(deleted, [String(format: "0000%04d-0000-7000-8000-00000000000f", 49)])
+        XCTAssertEqual(lookups, 1)
+        XCTAssertEqual(gets, 0, "no GET /items per change")
+    }
+
+    func testAnOlderServerWithoutLookupIsAskedOneByOneAndOnlyProbedOnce() throws {
+        nonisolated(unsafe) var lookups = 0, gets = 0
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/changes") { return (200, [:], self.changes(3)) }
+            if p.hasSuffix("/lookup") { lookups += 1; return (404, [:], Data("not found".utf8)) }
+            gets += 1
+            return (200, [:], self.json(self.fileJSON(String(r.url!.lastPathComponent))))
+        }
+        let b = try backend()
+        let a = AnchorCodec.encode(ServerCursor.pack(epoch: 1, seq: 0))
+        guard case let .changes(u1, _, _, _) = try changeReport(b, from: a) else { return XCTFail() }
+        guard case let .changes(u2, _, _, _) = try changeReport(b, from: a) else { return XCTFail() }
+        XCTAssertEqual(u1.count, 3); XCTAssertEqual(u2.count, 3)
+        XCTAssertEqual(lookups, 1, "the missing route is remembered")
+        XCTAssertEqual(gets, 6)
+    }
+
     // MARK: pagination
 
     func testABigFolderIsReadAPageAtATimeAndNeverWhole() throws {
