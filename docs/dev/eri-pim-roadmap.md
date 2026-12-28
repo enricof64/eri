@@ -118,6 +118,12 @@ themselves.
 - **Wiring, not deployed.** `POST /v1/internal/jobs/people-proactive` (optional body `{users, dry_run}`) through `run-job.sh`; a cron
   line such as `30 9,13,18 * * *` is enough (quiet hours and the ceiling make extra runs harmless). Status in the job outcome:
   `ok`, `held` (quiet, ceiling), `inert`, `error`, `undelivered`.
+- **Web screens.** On a contact's page, «Reaching out» (`js/people/proactive-ui.js`): turn the feature on, opt this contact in with its
+  cadence and kinds (or stop), see the proposals made for this contact, answer one with «Not now» (dismiss) or «In a week» (snooze 7
+  days), and the settings of all proposals (quiet hours, daily ceiling, birthday lead, off for everyone). On Today, «People to get in
+  touch with» lists the proposals still waiting from the last two weeks, with the same two answers; it is absent while there are none.
+  The service keeps no text, so the screens show the kind, the day and the state; the draft is in the notification the person got.
+  nginx lets through only `people-proactive/prefs`, `.../proposals` and `.../proposals/<16 hex>/(dismiss|snooze)`.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 

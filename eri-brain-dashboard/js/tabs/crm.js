@@ -54,6 +54,7 @@ import { mountTools } from '../people/tools.js';
 import { formValues, readForm, patchBody, createBody, problem, fieldValues } from '../people/contact-form.js';
 import { duplicateCandidates, duplicateIdSet } from '../people/duplicates.js';
 import { mountDuplicates } from '../people/duplicates-ui.js';
+import { mountPerson as mountProposals } from '../people/proactive-ui.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -78,6 +79,7 @@ let pimConfirm = null;
 let pimOn = false;
 let pimPanels = null;
 let reviewCard = null;     // «Notes to review» under the open card
+let proposalsCard = null;  // «Proposals about this person» (roadmap C3), under the open card
 let reviewGlobal = null;   // the banner «N imported notes are waiting» above the list
 let pimFlags = { open: new Set(), confirm: new Set() };
 let crmPhones = [];        // entries of /v1/crm/phone-index: the «same phone» reason of the duplicates finder
@@ -366,6 +368,12 @@ async function openContact(id) {
     if (pim && pimOn) {
       pimPanels = mountPanels(pim, { source: pimSrc, id, detail: data, people: crmAll || [], h: pimH(), isCurrent: () => token === detailToken,
         open: (pid) => openContact(pid), onChange: async () => { try { pimFlags = await loadFlags(pimSrc); } catch { /* keep the old counts */ } renderPimFilters(); } });
+    }
+    if (proposalsCard) { proposalsCard.destroy(); proposalsCard = null; }
+    if (pim && pimOn) {
+      let pp = el.querySelector('#crm-prop');
+      if (!pp) { pp = document.createElement('div'); pp.id = 'crm-prop'; pim.after(pp); }
+      proposalsCard = mountProposals(pp, { source: pimSrc, h: pimH(), id, isCurrent: () => token === detailToken });
     }
     if (reviewCard) { reviewCard.destroy(); reviewCard = null; }
     if (pim && pimOn && pimSrc.mode !== 'demo') {
