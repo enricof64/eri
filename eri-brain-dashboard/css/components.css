@@ -3017,3 +3017,6 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 /* Proposals about people (roadmap C3): the list on Today keeps its distance from the cards below it. */
 .oggi-people-props { margin-bottom: 12px; }
 .oggi-people-props[hidden] { display: none; }
+
+.msg-login-sso { display: grid; gap: 8px; }
+.msg-login-or { margin: 0; color: var(--text-2); }
