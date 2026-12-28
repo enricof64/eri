@@ -133,6 +133,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var number by rememberSaveable { mutableStateOf("") }
     var simOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<PhoneContact?>(null) }
+    // the person page (relations, timeline, commitments...) over the contact: the person's number and the saved contact it came from (null = none)
+    var personPage by remember { mutableStateOf<Pair<Long, PhoneContact?>?>(null) }
     var preview by remember { mutableStateOf<Pair<String, String>?>(null) }
     var callLogHelp by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<(() -> Boolean)?>(null) }
@@ -433,6 +435,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ctP.numbers) } else null,
             onAlwaysRecord = { on -> app.autoRecord.setChosen(ctP.numbers, on) },
             onDelete = if (ctP.id >= 0) ({ confirmDeleteContact = ctP }) else null,
+            onPerson = vm.brainOf(ctP.numbers.first())?.contact?.id?.toLongOrNull()?.let { pid -> { personPage = pid to ctP } },
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -583,6 +586,22 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 overlayContact?.let { c ->
                     BackHandler { open = null }
                     scheda(c, wideP = false, onBackP = { open = null })
+                }
+                personPage?.let { (pid, from) ->
+                    BackHandler { personPage = null }
+                    Box(Modifier.fillMaxSize().background(c.bg)) {
+                        PersonPageOverlay(
+                            pid, app,
+                            // «edit name and numbers»: ERI Phone's own editor (it writes the phone's contacts); only for a saved contact
+                            onEdit = from?.takeIf { it.id >= 0 }?.let { ct -> {
+                                val r = writer.loadResult(ct.id)
+                                if (r is ContactsWriter.Loaded.Ok) { personPage = null; open = null; accounts = writer.accounts(); editing = r.draft to ct.id }
+                                else contactProblem = r
+                            } },
+                            onOpenPerson = { id -> personPage = id to null },
+                            onClose = { personPage = null },
+                        )
+                    }
                 }
             }
         }

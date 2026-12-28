@@ -18,6 +18,8 @@ sealed interface BrainRoute {
     data object Journal : BrainRoute
     data object Tasks : BrainRoute
     data object Contacts : BrainRoute
+    /** The person page of one person (`brain://person/<id>`): what the phone's address book cannot show. [id] is the person's number. */
+    data class Person(val id: String) : BrainRoute
     data object Profiles : BrainRoute
     /** Documenti e note (`brain://notes`): in Second Brain la sezione Documenti. */
     data object Notes : BrainRoute
@@ -110,6 +112,7 @@ sealed interface BrainRoute {
                 "journal", "diario" -> Journal
                 "tasks", "task" -> Tasks
                 "contacts", "contatti" -> Contacts
+                "person", "persona" -> (u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })?.takeIf { id -> id.length <= 18 && id.all { it.isDigit() } }?.let { Person(it) } ?: Contacts
                 "notes", "note" -> Notes
                 "news", "notizie" -> News
                 "checkin" -> Checkin(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })

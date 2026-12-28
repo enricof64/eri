@@ -51,6 +51,7 @@ import { escHtml, empty, icon, agoText } from '../ui.js';
 import { state, showTab } from '../app.js';
 import { t, n, d } from '../i18n.js';
 import { sourceHealth, ncTree } from './rag-source-model.js';
+import { mountApply } from './transformations.js';
 
 let root, kpiEl, bodyEl, inputEl;
 
@@ -475,7 +476,9 @@ async function showDocument(docId, title, src) {
     const chunks = data.chunks || [];
     bodyEl.innerHTML = crumbs +
       `<h2 class="rag-label">${escHtml(withNum(t('tab.rag.chunks_count', { count: chunks.length }), chunks.length))}</h2>
+       <div id="rag-trf"></div>
        <div class="rag-chunks">${chunks.map(ch => chunkBlock(ch, chunks.length)).join('')}</div>`;
+    mountApply(bodyEl.querySelector('#rag-trf'), docId);
   } catch (e) {
     bodyEl.innerHTML = crumbs + empty(t('tab.rag.error', { message: e.message }));
   }

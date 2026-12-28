@@ -24,7 +24,8 @@ class MacTexts(
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts, val finder: FinderTexts,
+    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts, val finder: FinderTexts, val downloads: DownloadsTexts,
+    val downloadsRail: String,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -79,6 +80,12 @@ class MacTexts(
                 mapOf("mkdir" to "Folder made", "rename" to "Renamed", "move" to "Moved", "save" to "Saved", "copy_delete" to "Moved"),
             ),
             FinderTexts("Desktop shortcut", "A shortcut to this folder is on your Desktop.", "The shortcut could not be made. Allow ERI Files to control Finder in System Settings, Privacy & Security, Automation, then try again.", "To see this folder in the Finder sidebar, drag it from Finder to the sidebar (Favourites)."),
+            DownloadsTexts(
+                "Downloads from all my devices", "Each device sends its own downloads here and keeps them. The files of the other devices are on the server: click one to fetch it. Deleting a download never deletes the server copy.",
+                "Turn on \"Use my Downloads folder\" in Folders first.", "No downloads yet.", "The server could not be reached: only this Mac's downloads are shown.", "on the server",
+                "Show hidden files", "Hide hidden files", "Open the Downloads folder", "Fetching...", "The file could not be fetched.", "this Mac",
+            ),
+            "Downloads",
         )
 
         val ITALIAN = MacTexts(
@@ -131,6 +138,12 @@ class MacTexts(
                 mapOf("mkdir" to "Cartella creata", "rename" to "Rinominato", "move" to "Spostato", "save" to "Salvato", "copy_delete" to "Spostato"),
             ),
             FinderTexts("Collegamento sulla Scrivania", "Un collegamento a questa cartella è sulla Scrivania.", "Non è stato possibile creare il collegamento. Consenti a ERI Files di controllare il Finder in Impostazioni di Sistema, Privacy e sicurezza, Automazione, poi riprova.", "Per vedere questa cartella nella barra laterale del Finder, trascinala dal Finder nella barra laterale (Preferiti)."),
+            DownloadsTexts(
+                "I download di tutti i miei dispositivi", "Ogni dispositivo manda qui i propri download e li tiene. I file degli altri dispositivi sono sul server: un clic per scaricarne uno. Cancellare un download non cancella mai la copia sul server.",
+                "Attiva prima \"Usa la mia cartella Download\" in Cartelle.", "Ancora nessun download.", "Il server non è raggiungibile: si vedono solo i download di questo Mac.", "sul server",
+                "Mostra i file nascosti", "Nascondi i file nascosti", "Apri la cartella Download", "Scarico...", "Non è stato possibile scaricare il file.", "questo Mac",
+            ),
+            "Download",
         )
     }
 }

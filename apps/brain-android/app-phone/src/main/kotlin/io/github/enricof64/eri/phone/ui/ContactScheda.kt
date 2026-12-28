@@ -137,6 +137,8 @@ fun ContactSchedaScreen(
     onDelete: (() -> Unit)?,
     /** When [brain] is a saved copy (the server was not reached): when it was saved (epoch ms), shown as its age. */
     brainSavedAt: Long? = null,
+    /** Opens the person page (relations, timeline, commitments...) of this contact; null = no person page for it (a number the server does not know). */
+    onPerson: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -227,6 +229,10 @@ fun ContactSchedaScreen(
         // rende l'app diversa». Real data when it exists (brief/description/notes/openTasks,
         // one contact at a time); an honest empty state otherwise, never invented.
         CosaSaEriCard(brain, connected, unlocked, nickFirst, brainSavedAt)
+        // the person page: what this phone's address book cannot show (nothing on a locked phone, nothing about oneself)
+        if (onPerson != null && unlocked && brain?.contact?.isSelf != true) {
+            BrainButton(stringResource(Res.string.pp_more_about), onPerson, filled = false, modifier = Modifier.fillMaxWidth())
+        }
 
         // 5. «Come chiamare»: Via (synced through /v1/app/settings, ChannelStore) + SIM
         // (device-bound by design, SimStore — the sync note applies to Via only).

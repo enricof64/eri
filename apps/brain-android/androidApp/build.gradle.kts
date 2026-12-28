@@ -155,6 +155,8 @@ dependencies {
     implementation(project(":core:onboarding"))
     // the shared screens and strings of ERI Brain (SPEC 520): the strings of this app live in their Compose resources
     implementation(project(":core:brainshell"))
+    // the person page (written once in common code) takes its types from here
+    implementation(project(":core:phone"))
     implementation(project(":core:today"))
     implementation(project(":core:tasks"))
     implementation(project(":core:wiki"))

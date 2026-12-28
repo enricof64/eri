@@ -31,6 +31,9 @@ class BooksCtx(Ctx):
     rules_flag: Any = None              # tests inject True/False; otherwise the plan's own answer for this person
     llm_flag: Any = None
     transfers_flag: Any = None          # tests inject True/False; otherwise the plan's own answer for this person
+    learn_flag: Any = None              # tests inject True/False; otherwise FINANCE_BOOKS_LEARN
+    learn_auto_flag: Any = None         # tests inject True/False; otherwise FINANCE_BOOKS_LEARN_AUTO
+    learn_auto_threshold: Any = None    # tests inject a number; otherwise FINANCE_BOOKS_LEARN_AUTO_MIN
 
     async def transfers_on(self, person: str) -> bool:
         """Whether the single transfer filter runs for this person (master + FINANCE_PLAN_TRANSFERS + their switch): only then a transfer link
@@ -51,6 +54,22 @@ class BooksCtx(Ctx):
             return False
         from ..plan import runtime
         return await runtime.is_on(self.request, person, "RULES")
+
+    def learn_on(self) -> bool:
+        """Whether a run also suggests from the person's own earlier categories (no model)."""
+        from . import flags
+        return bool(self.learn_flag) if self.learn_flag is not None else flags.learn()
+
+    def learn_auto_on(self) -> bool:
+        """Whether a very confident suggestion is applied without asking (reviewable and undoable)."""
+        from . import flags
+        if not self.learn_on():
+            return False
+        return bool(self.learn_auto_flag) if self.learn_auto_flag is not None else flags.learn_auto()
+
+    def learn_threshold(self) -> float:
+        from . import flags
+        return float(self.learn_auto_threshold) if self.learn_auto_threshold is not None else flags.learn_auto_min()
 
     def model_allowed(self) -> bool:
         """The operator's own switch for model suggestions (`FINANCE_PLAN_LLM`, documented in finance-plan.md) must be on as well."""
