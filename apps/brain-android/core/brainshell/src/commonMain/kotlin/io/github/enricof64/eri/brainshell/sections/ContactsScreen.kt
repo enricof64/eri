@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +46,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.brainshell.nav.SectionNav
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.phone.people.PersonPageController
+import io.github.enricof64.eri.phone.resources.Res as PhoneRes
+import io.github.enricof64.eri.phone.resources.pp_more_about
+import io.github.enricof64.eri.phone.people.PersonPageHost
+import io.github.enricof64.eri.phone.people.PersonPageScreen
 import io.github.enricof64.eri.shared.model.Birthdays
+import io.github.enricof64.eri.ui.components.BrainButton
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import io.github.enricof64.eri.shared.model.ContactDetail
 import io.github.enricof64.eri.shared.model.ContactSummary
 import io.github.enricof64.eri.today.ErrorKind
@@ -211,7 +221,7 @@ private fun birthdayDate(iso: String, yearUnknown: Boolean): String {
  * A request to open a contact (from a call or the caller's card) comes through [SectionNav].
  */
 @Composable
-fun ContactsScreen(controller: ContactsController, dayLabel: ((String?) -> String)? = null) {
+fun ContactsScreen(controller: ContactsController, dayLabel: ((String?) -> String)? = null, people: PersonPageHost? = null) {
     val ui by controller.state.collectAsStateWithLifecycle()
     LaunchedEffect(controller) { controller.start() }
     val sNoteSaved = stringResource(Res.string.kn_note_saved)
@@ -220,6 +230,8 @@ fun ContactsScreen(controller: ContactsController, dayLabel: ((String?) -> Strin
         when (ui.notice) { null -> null; ContactNotice.NoteSaved -> sNoteSaved; is ContactNotice.Failed -> failed.orEmpty() },
         controller::noticeShown,
     )
+    // the person page (what the phone's address book cannot show) opened over the contact's detail; null = none
+    var pageFor by rememberSaveable { mutableStateOf<String?>(null) }
     // «Open contact» from a call or the caller's card
     val navArg by SectionNav.arg.collectAsStateWithLifecycle()
     LaunchedEffect(navArg) {
@@ -227,12 +239,13 @@ fun ContactsScreen(controller: ContactsController, dayLabel: ((String?) -> Strin
         val contactId = r.contactId
         if (r.section == AppSection.CONTATTI && contactId != null) {
             controller.open(ContactSummary(id = contactId, name = r.contactName))
+            if (r.page && people != null) pageFor = contactId
             SectionNav.consumeArg(r)
         }
     }
     ListDetail(
         hasSelection = ui.selected != null,
-        onCloseDetail = { controller.open(null) },
+        onCloseDetail = { if (pageFor != null) pageFor = null else controller.open(null) },
         list = { _ ->
             Column(Modifier.fillMaxSize()) {
                 SectionHeader(stringResource(Res.string.sec_contacts_title), stringResource(Res.string.kn_contacts_sub))
@@ -249,8 +262,34 @@ fun ContactsScreen(controller: ContactsController, dayLabel: ((String?) -> Strin
                 }
             }
         },
-        detail = { wide -> ui.selected?.let { ContactDetailPane(it, ui, wide, controller, dayLabel) } },
+        detail = { wide ->
+            ui.selected?.let { sel ->
+                val pid = sel.id.toLongOrNull()
+                if (people != null && pid != null && pageFor == sel.id) PersonPageInPane(pid, sel.label, people) { pageFor = null }
+                else ContactDetailPane(sel, ui, wide, controller, dayLabel, onPerson = if (people != null && pid != null) ({ pageFor = sel.id }) else null)
+            }
+        },
         emptyDetail = { EmptyHint(Icons.Rounded.Person, stringResource(Res.string.kn_contacts_pick)) },
+    )
+}
+
+/** The shared person page hosted in the detail pane; the controller lives as long as the person is open. */
+@Composable
+private fun PersonPageInPane(personId: Long, name: String, host: PersonPageHost, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val controller = remember(personId) {
+        PersonPageController(
+            personId, host.transport, scope,
+            today = { Clock.System.todayIn(TimeZone.currentSystemDefault()).toString() },
+            year = { Clock.System.todayIn(TimeZone.currentSystemDefault()).year },
+            now = { Clock.System.now().toEpochMilliseconds() },
+            lang = { host.lang }, cache = host.cache,
+        )
+    }
+    PersonPageScreen(
+        controller, unlocked = true, nicknameFirst = true, onBack = onBack,
+        onEditContact = host.editContact?.let { edit -> { edit(name) } },
+        onOpenPerson = { id -> SectionNav.openPerson(id.toString(), null) },
     )
 }
 
@@ -279,9 +318,11 @@ private fun ContactRow(c: ContactSummary, selected: Boolean, onClick: () -> Unit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ContactDetailPane(c: ContactSummary, ui: ContactsUi, wide: Boolean, controller: ContactsController, dayLabel: ((String?) -> String)?) {
+private fun ContactDetailPane(c: ContactSummary, ui: ContactsUi, wide: Boolean, controller: ContactsController, dayLabel: ((String?) -> String)?, onPerson: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize()) {
         DetailTopBar(c.label, wide, onBack = { controller.open(null) })
+        // one tap to the person page: relations, timeline, commitments... what the contact below does not carry
+        if (onPerson != null) BrainButton(stringResource(PhoneRes.string.pp_more_about), onPerson, filled = false, modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs))
         KnowledgeBox(ui.detail ?: Load.Loading, onRetry = { controller.open(c) }) { d, _ ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

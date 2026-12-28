@@ -22,6 +22,7 @@ kotlin {
             api(project(":core:tasks"))
             api(project(":core:assist"))
             api(project(":core:onboarding"))
+            implementation(project(":core:phone"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
             // the scripted Work server of the dev fixture (SPEC 681.6); ships in the framework like the chat's FixtureChatBackend
