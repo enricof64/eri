@@ -353,7 +353,12 @@ async def get_settings(p: Principal = Depends(require_principal)):
 
 @router.put("")
 async def put_settings(req: SettingsIn, p: Principal = Depends(require_principal)):
-    return await put(p.user_id, req.model_dump(exclude_none=True))
+    changes = req.model_dump(exclude_none=True)
+    out = await put(p.user_id, changes)
+    if "assistant_contact_enabled" in changes:
+        from . import assistant_contact           # function-local: the import-cycle ratchet
+        assistant_contact.sync_soon(p.user_id, on=bool(changes["assistant_contact_enabled"]))
+    return out
 
 
 @router.put("/devices/{device_id}")

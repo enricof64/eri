@@ -46,7 +46,7 @@ pub fn routes() -> Router<App> {
         .route("/v1/crm/reminders", post(add_reminder).get(list_reminders))
 }
 
-type R<T> = Result<T, Response>;
+pub(crate) type R<T> = Result<T, Response>;
 
 fn pairs(q: Option<String>) -> Vec<(String, String)> {
     q.unwrap_or_default()
@@ -68,19 +68,19 @@ fn one<'a>(p: &'a [(String, String)], k: &str) -> Option<&'a str> {
     p.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
 }
 
-fn body_json(b: &Bytes) -> R<Map<String, Value>> {
+pub(crate) fn body_json(b: &Bytes) -> R<Map<String, Value>> {
     match serde_json::from_slice::<Value>(b) {
         Ok(Value::Object(m)) => Ok(m),
         _ => Err(detail(422, "the body must be a JSON object")),
     }
 }
 
-fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
+pub(crate) fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
     m.get(k).and_then(|v| v.as_str()).map(String::from)
 }
 
 /// Gate: flag, caller, scope, and "this scope has a contacts service".
-async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, String)> {
+pub(crate) async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, String)> {
     if !app.enabled {
         return Err(detail(404, "pim.disabled"));
     }
@@ -104,7 +104,7 @@ async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, St
     }
 }
 
-fn db(e: StoreError) -> Response {
+pub(crate) fn db(e: StoreError) -> Response {
     match e {
         StoreError::NotFound => detail(404, "contact not found"),
         _ => detail(500, "pim.database"),

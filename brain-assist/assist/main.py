@@ -92,6 +92,7 @@ from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
 from . import urgent_call
 from . import assistant_call
+from . import assistant_contact
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs, features
 from .proactive import engine as proactive_engine
@@ -179,6 +180,7 @@ async def _lifespan(_app):
     notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti» (check again in 10 minutes)
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
+    assistant_contact.start_worker()      # the assistant's card in the people's contacts (ASSISTANT_CONTACT_SYNC): reconcile
     assistant_call.start_worker()         # the assistant phones ERI Telefono (ASSISTANT_OUTBOUND_CALLS, off by default)
     urgent_call.start_worker()            # the assistant rings the person (URGENT_CALL_ENABLED, off by default): expiry, retry
     proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
@@ -293,6 +295,7 @@ async def _lifespan(_app):
             await notes_push.stop_worker()
             await followups.stop_worker()
             await checkins.stop_worker()
+            await assistant_contact.stop_worker()
             await assistant_call.stop_worker()
             await urgent_call.stop_worker()
             await proactive_engine.stop_worker()
@@ -624,6 +627,8 @@ async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(re
         raise
     brain._REG["exp"] = 0.0          # re-read the registry now, not in ten minutes
     await brain.registry()
+    if assistant_contact.person_enabled(who):         # the card in the person's contacts follows the name (spec 1005)
+        assistant_contact.sync_soon(who, on=True)
     return {"user_id": who, "assistant_name": assistant_name(who), "assistant_name_source": assistant_name_source(who)}
 
 

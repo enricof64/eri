@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import bearer
-from assist import app_settings, push, assistant_call as ac, urgent_call as uc
+from assist import app_settings, push, assistant_call as ac
 from assist.errors import ApiError
 
 EP = "https://ntfy.example.com/upPhone111?up=1"
