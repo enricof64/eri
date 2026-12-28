@@ -51,7 +51,7 @@ import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
 import * as KM from './crm-know-model.js';
 import { mountTools } from '../people/tools.js';
-import { formValues, readForm, patchBody, createBody, problem } from '../people/contact-form.js';
+import { formValues, readForm, patchBody, createBody, problem, fieldValues } from '../people/contact-form.js';
 import { duplicateCandidates, duplicateIdSet } from '../people/duplicates.js';
 import { mountDuplicates } from '../people/duplicates-ui.js';
 
@@ -716,6 +716,8 @@ function openEditFromCurrent() {
     nickname: c.nickname,
     description: c.description,
     birthdate: String(c.information?.dates?.birthdate?.date || '').slice(0, 10),
+    information: c.information,
+    phones: fieldValues(currentDetail, 'phone'), emails: fieldValues(currentDetail, 'email'), addresses: currentDetail.addresses || [],
   });
 }
 
@@ -816,12 +818,12 @@ function openReminderForm(id) {
   });
 }
 
-/* Creation and editing are the same form with one real difference: in editing e-mail and phone are absent because
- * PATCH doesn't touch them — showing them empty would suggest they can be cleared. The values and the request bodies
- * come from people/contact-form.js (tested): a save sends only the fields that changed. */
+/* Creation and editing are the same form; editing shows the whole lists of numbers, e-mails and addresses (one per line)
+ * where creation takes a first e-mail and phone. The values and the request bodies come from people/contact-form.js (tested):
+ * a save sends only the fields that changed, and a list is sent whole. */
 function openContactForm(c = null) {
   const isEdit = !!c?.id;
-  const v0 = formValues(c);
+  const v0 = formValues(c, c || {});
   const bk = modal(`
     <h2 id="cr-form-title" class="cr-modal-title">${escHtml(t(isEdit ? 'tab.crm.form_edit' : 'tab.crm.form_new'))}</h2>
     <div class="cr-modal-col">
@@ -835,7 +837,17 @@ function openContactForm(c = null) {
              aria-label="${escHtml(t('tab.crm.nickname'))}">
       <label class="cr-modal-field">${escHtml(t('tab.crm.birthday'))}
         <input id="cr-bday" type="date" value="${escHtml(v0.birthdate)}"></label>
-      ${isEdit ? '' : `
+      <div class="cr-modal-row">
+        <input id="cr-org" type="text" value="${escHtml(v0.org)}" placeholder="${escHtml(t('tab.crm.organisation'))}" aria-label="${escHtml(t('tab.crm.organisation'))}">
+        <input id="cr-title" type="text" value="${escHtml(v0.title)}" placeholder="${escHtml(t('tab.crm.job_title'))}" aria-label="${escHtml(t('tab.crm.job_title'))}">
+      </div>
+      ${isEdit ? `
+      <label class="cr-modal-field">${escHtml(t('tab.crm.phones_lines'))}
+        <textarea id="cr-phones" rows="2">${escHtml(v0.phones.join('\n'))}</textarea></label>
+      <label class="cr-modal-field">${escHtml(t('tab.crm.emails_lines'))}
+        <textarea id="cr-emails" rows="2">${escHtml(v0.emails.join('\n'))}</textarea></label>
+      <label class="cr-modal-field">${escHtml(t('tab.crm.addresses_lines'))}
+        <textarea id="cr-addresses" rows="2">${escHtml(v0.addresses.join('\n'))}</textarea></label>` : `
       <input id="cr-email" type="email" placeholder="${escHtml(t('tab.crm.email'))}"
              aria-label="${escHtml(t('tab.crm.email'))}">
       <input id="cr-phone" type="tel" placeholder="${escHtml(t('tab.crm.phone'))}"
@@ -855,7 +867,9 @@ function openContactForm(c = null) {
     if (e.target.dataset.action === 'c-cancel') { bk.remove(); return; }
     if (e.target.dataset.action !== 'c-save') return;
     const v1 = readForm({ first: bk.querySelector('#cr-first').value, last: bk.querySelector('#cr-last').value,
-      nickname: bk.querySelector('#cr-nick').value, birthdate: bk.querySelector('#cr-bday').value, description: bk.querySelector('#cr-desc').value });
+      nickname: bk.querySelector('#cr-nick').value, birthdate: bk.querySelector('#cr-bday').value, description: bk.querySelector('#cr-desc').value,
+      org: bk.querySelector('#cr-org').value, title: bk.querySelector('#cr-title').value,
+      ...(isEdit ? { phones: bk.querySelector('#cr-phones').value, emails: bk.querySelector('#cr-emails').value, addresses: bk.querySelector('#cr-addresses').value } : {}) });
     if (problem(v1)) { fail(t('tab.crm.name_required')); return; }
     const btn = e.target;
     btn.disabled = true; fail('');

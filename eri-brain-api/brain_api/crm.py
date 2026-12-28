@@ -600,6 +600,13 @@ async def crm_list_reminders(user_id: str = "", days: int = 30,
     out.sort(key=lambda x: x["next_expected_date"])
     return {"days": days, "count": len(out), "reminders": out}
 
+class CrmAddress(BaseModel):
+    street: Optional[str] = Field(None, max_length=300)
+    city: Optional[str] = Field(None, max_length=300)
+    postal_code: Optional[str] = Field(None, max_length=300)
+    country: Optional[str] = Field(None, max_length=300)
+
+
 class CrmContactCreate(BaseModel):
     first_name: str
     last_name: str = ""
@@ -609,6 +616,12 @@ class CrmContactCreate(BaseModel):
     birthdate: Optional[str] = None   # YYYY-MM-DD
     email: Optional[str] = None
     phone: Optional[str] = None
+    # native address book only (CRM_BACKEND=pim): organisation, title and whole lists (a list REPLACES the stored one)
+    organisation: Optional[str] = Field(None, max_length=300)
+    title: Optional[str] = Field(None, max_length=300)
+    phones: Optional[List[str]] = Field(None, max_length=20)
+    emails: Optional[List[str]] = Field(None, max_length=20)
+    addresses: Optional[List[CrmAddress]] = Field(None, max_length=20)
     user_id: str = ""
 
 class CrmContactUpdate(BaseModel):
@@ -617,6 +630,12 @@ class CrmContactUpdate(BaseModel):
     nickname: Optional[str] = None
     description: Optional[str] = None
     birthdate: Optional[str] = None   # YYYY-MM-DD
+    # native address book only (CRM_BACKEND=pim): organisation, title and whole lists (a list REPLACES the stored one)
+    organisation: Optional[str] = Field(None, max_length=300)
+    title: Optional[str] = Field(None, max_length=300)
+    phones: Optional[List[str]] = Field(None, max_length=20)
+    emails: Optional[List[str]] = Field(None, max_length=20)
+    addresses: Optional[List[CrmAddress]] = Field(None, max_length=20)
     user_id: str = ""
 
 async def _monica_gender_id(c: httpx.AsyncClient, user: str, name: Optional[str]) -> Optional[int]:

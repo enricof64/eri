@@ -307,15 +307,71 @@ async fn get_contact(
     }))
 }
 
-fn edit_of(m: &Map<String, Value>) -> Edit {
-    Edit {
+/// A list of texts from the body: `None` when absent, 422 when it is not a list of short one-line strings.
+fn text_list(m: &Map<String, Value>, k: &str) -> Result<Option<Vec<String>>, Response> {
+    let Some(v) = m.get(k) else { return Ok(None) };
+    let bad = || detail(422, &format!("crm.bad_{k}"));
+    let a = v.as_array().ok_or_else(bad)?;
+    if a.len() > contact::MAX_LIST {
+        return Err(detail(422, &format!("crm.too_many_{k}")));
+    }
+    a.iter()
+        .map(|x| match x.as_str() {
+            Some(t) if t.chars().count() <= contact::MAX_TEXT && !t.contains(['\n', '\r']) => {
+                Ok(t.to_string())
+            }
+            _ => Err(bad()),
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
+fn address_list(m: &Map<String, Value>) -> Result<Option<Vec<[String; 4]>>, Response> {
+    let Some(v) = m.get("addresses") else {
+        return Ok(None);
+    };
+    let bad = || detail(422, "crm.bad_addresses");
+    let a = v.as_array().ok_or_else(bad)?;
+    if a.len() > contact::MAX_LIST {
+        return Err(detail(422, "crm.too_many_addresses"));
+    }
+    let mut out = vec![];
+    for x in a {
+        let o = x.as_object().ok_or_else(bad)?;
+        let mut row: [String; 4] = Default::default();
+        for (i, k) in ["street", "city", "postal_code", "country"]
+            .iter()
+            .enumerate()
+        {
+            match o.get(*k) {
+                None | Some(Value::Null) => {}
+                Some(Value::String(t))
+                    if t.chars().count() <= contact::MAX_TEXT && !t.contains(['\n', '\r']) =>
+                {
+                    row[i] = t.clone()
+                }
+                _ => return Err(bad()),
+            }
+        }
+        out.push(row);
+    }
+    Ok(Some(out))
+}
+
+fn edit_of(m: &Map<String, Value>) -> Result<Edit, Response> {
+    Ok(Edit {
         first: s(m, "first_name"),
         last: s(m, "last_name"),
         nickname: s(m, "nickname"),
         birthdate: s(m, "birthdate"),
         email: s(m, "email"),
         phone: s(m, "phone"),
-    }
+        org: s(m, "organisation").or_else(|| s(m, "company")),
+        title: s(m, "title").or_else(|| s(m, "job")),
+        phones: text_list(m, "phones")?,
+        emails: text_list(m, "emails")?,
+        addresses: address_list(m)?,
+    })
 }
 
 async fn create_contact(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
@@ -330,7 +386,11 @@ async fn create_contact(State(app): State<App>, h: Extension<Verified>, body: By
     if s(&m, "first_name").is_none_or(|f| f.trim().is_empty()) {
         return detail(422, "first_name is required");
     }
-    let (uid, raw) = contact::new_card(&edit_of(&m));
+    let edit = match edit_of(&m) {
+        Ok(e) => e,
+        Err(r) => return r,
+    };
+    let (uid, raw) = contact::new_card(&edit);
     let desc = s(&m, "description").unwrap_or_default();
     let id = match app.store.create_person(&scope, &desc, &uid, &raw).await {
         Ok(i) => i,
@@ -363,8 +423,11 @@ async fn update_contact(
             Ok(None) => return detail(404, "contact not found"),
             Err(e) => return db(e),
         };
-        let mut edit = edit_of(&m);
-        (edit.email, edit.phone) = (None, None); // PATCH changes names, birthday and description only (as the route it replaces)
+        let mut edit = match edit_of(&m) {
+            Ok(e) => e,
+            Err(r) => return r,
+        };
+        (edit.email, edit.phone) = (None, None); // the single `email`/`phone` are for create; a PATCH sets whole lists (`emails`, `phones`)
         let card = match person.card_raw.as_deref().map(eri_pim_core::vcard::parse) {
             Some(Ok(mut card)) => {
                 contact::edit_card(&mut card, &edit);
