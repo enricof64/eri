@@ -46,7 +46,8 @@ class AndroidOpusCodecs(@Suppress("unused") private val context: Context) : Opus
     }
 }
 
-/** The link the call is about to use, for the low-data choice (cellular, metered, roaming). */
+/** The link the call is about to use, for the low-data choice (cellular, metered, roaming). Every app that ships this declares ACCESS_NETWORK_STATE; a missing grant is caught below. */
+@android.annotation.SuppressLint("MissingPermission")
 object LinkProbe {
     fun read(context: Context): LinkInfo = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
