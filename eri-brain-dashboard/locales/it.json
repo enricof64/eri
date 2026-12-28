@@ -94,6 +94,7 @@
       "calendario": "Agenda",
       "grafo": "Grafo",
       "rag": "Documenti",
+      "files": "File",
       "sessioni": "Sessioni",
       "wiki": "Wiki",
       "task": "Task",
@@ -9599,6 +9600,16 @@
       "link_err_not_found": "Questo spazio o questo link non è disponibile per te.",
       "link_err_no_space": "Il server ha finito lo spazio su disco. Riprova più tardi.",
       "link_err_unknown": "Qualcosa è andato storto con questo link. Riprova e, se si ripete, segnalalo."
+    },
+    "filesentry": {
+      "title": "ERI Files",
+      "lead": "L'archivio dei tuoi documenti: sfoglia, cerca, condividi.",
+      "loading": "Carico…",
+      "spaces": "Spazi: {names}",
+      "no_space": "In ERI Files non hai ancora nessuno spazio.",
+      "open": "Apri ERI Files",
+      "denied": "Non hai accesso a ERI Files.",
+      "unavailable": "ERI Files non è disponibile su questa installazione."
     }
   },
   "connector": {
