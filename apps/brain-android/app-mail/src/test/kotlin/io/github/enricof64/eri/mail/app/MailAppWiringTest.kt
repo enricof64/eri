@@ -44,7 +44,7 @@ class MailAppWiringTest {
         assertEquals(LockState.Locked(LockReason.START), c.lock.state.value)
     }
 
-    @Test fun onlyTheLauncherActivityIsExportedAndItHasOnlyTheSignInRedirect() {
+    @Test fun onlyTheLauncherActivityIsExportedAndItHasOnlyTheTwoDocumentedLinks() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS)
         val exported = (info.activities.orEmpty().toList() + info.services.orEmpty() + info.receivers.orEmpty() + info.providers.orEmpty()).filter { it.exported && !it.name.startsWith("androidx.") }
         // the UnifiedPush library declares two exported components of its own (the distributor must reach them); the app adds none but the launcher
@@ -52,13 +52,14 @@ class MailAppWiringTest {
         assertEquals(setOf("org.unifiedpush.android.connector.internal.RaiseToForegroundService", "org.unifiedpush.android.connector.internal.MessagingReceiverImpl"), library)
         assertEquals(listOf("io.github.enricof64.eri.mail.app.MainActivity"), exported.filter { it.name !in library }.map { it.name })
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        // MAIN/LAUNCHER, exactly ONE documented deep link: the sign-in redirect of «Accedi con <provider>» (SPEC §94.6) and the UnifiedPush service's filter (the distributor's PUSH_EVENT, nothing else; the service is not exported). The activity only
-        // hands the URI to OidcRedirects; any other VIEW/data filter must fail this test.
-        assertEquals(3, Regex("<intent-filter>").findAll(manifest).count())
-        assertEquals(1, Regex("android.intent.action.VIEW").findAll(manifest).count())
+        // MAIN/LAUNCHER, exactly TWO documented deep links: the sign-in redirect of «Accedi con <provider>» (SPEC §94.6) and the mail link (opaque ids only, opened behind the app lock), plus the UnifiedPush service's filter (the distributor's PUSH_EVENT, nothing else; the service is not exported). The activity only
+        // hands the URI to OidcRedirects / MailLink; any other VIEW/data filter must fail this test.
+        assertEquals(4, Regex("<intent-filter>").findAll(manifest).count())
+        assertEquals(2, Regex("android.intent.action.VIEW").findAll(manifest).count())
         val dataTags = Regex("<data [^>]*>").findAll(manifest).map { it.value }.toList()
-        assertEquals(1, dataTags.size)
-        assertTrue(dataTags.single().contains("android:scheme=\"eri\"") && dataTags.single().contains("android:host=\"oauth\"") && dataTags.single().contains("android:path=\"/callback/mail\""))
+        assertEquals(2, dataTags.size)
+        assertTrue(dataTags.any { it.contains("android:scheme=\"eri\"") && it.contains("android:host=\"oauth\"") && it.contains("android:path=\"/callback/mail\"") })
+        assertTrue(dataTags.any { it.contains("android:scheme=\"brain\"") && it.contains("android:host=\"mail\"") && !it.contains("android:path") })
         val service = manifest.substringAfter("<service").substringBefore("</service>")
         assertTrue(service.contains("android:exported=\"false\"") && service.contains("org.unifiedpush.android.connector.PUSH_EVENT"))
         assertEquals(1, Regex("<action ").findAll(service).count())
