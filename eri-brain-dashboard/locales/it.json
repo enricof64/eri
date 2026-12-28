@@ -94,6 +94,7 @@
       "calendario": "Agenda",
       "grafo": "Grafo",
       "rag": "Documenti",
+      "files": "File",
       "sessioni": "Sessioni",
       "wiki": "Wiki",
       "task": "Task",
@@ -9619,6 +9620,16 @@
       "link_err_not_found": "Questo spazio o questo link non è disponibile per te.",
       "link_err_no_space": "Il server ha finito lo spazio su disco. Riprova più tardi.",
       "link_err_unknown": "Qualcosa è andato storto con questo link. Riprova e, se si ripete, segnalalo."
+    },
+    "filesentry": {
+      "title": "ERI Files",
+      "lead": "L'archivio dei tuoi documenti: sfoglia, cerca, condividi.",
+      "loading": "Carico…",
+      "spaces": "Spazi: {names}",
+      "no_space": "In ERI Files non hai ancora nessuno spazio.",
+      "open": "Apri ERI Files",
+      "denied": "Non hai accesso a ERI Files.",
+      "unavailable": "ERI Files non è disponibile su questa installazione."
     }
   },
   "connector": {
@@ -12752,6 +12763,28 @@
         "rule": "Indica un esercente o una parola della descrizione, fino a 80 caratteri.",
         "rate": "Indica una percentuale tra 0,01 e 100, come 15,5.",
         "amount": "Indica un importo, come 120,00."
+      }
+    },
+    "cls": {
+      "title": "Categorie",
+      "intro": "Le tue regole e quello che hai categorizzato a mano mettono ogni movimento in una categoria. Controlla i movimenti per vedere cosa viene proposto.",
+      "learning_on": "Imparare dalle tue categorie è attivo: ogni proposta dice quante tue scelte precedenti segue.",
+      "run": "Controlla i miei movimenti",
+      "queue": "In attesa di te",
+      "queue_empty": "Niente aspetta la tua revisione.",
+      "category": "Categoria",
+      "accept": "Accetta",
+      "dismiss": "Scarta",
+      "auto": "Applicate da sole",
+      "keep": "Conferma",
+      "undo": "Annulla",
+      "unknown": "Movimento",
+      "msg": {
+        "run": "Controllo fatto. Le nuove proposte sono qui sotto.",
+        "set": "La categoria è impostata.",
+        "dismissed": "La proposta è scartata.",
+        "kept": "La categoria è confermata.",
+        "undone": "La categoria è stata ritirata."
       }
     }
   },
