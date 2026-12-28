@@ -444,9 +444,10 @@
     <string name="msg_spam_sent">Reported as spam.</string>
     <string name="thread_expand_all">Expand all</string>
     <string name="thread_collapse_older">Collapse older</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
     <string name="extract_title">Extract with ERI</string>
     <string name="extract_find">Find dates, tasks and promises</string>
-    <string name="extract_nothing">ERI found nothing to add from this email.</string>
+    <string name="extract_nothing">Nothing to add was found in this email.</string>
     <string name="extract_off">Extraction is switched off for this mailbox.</string>
     <string name="extract_failed">Could not look (%1$s).</string>
     <string name="extract_add_calendar">Add to calendar</string>
@@ -456,7 +457,7 @@
     <string name="extract_dismissed">Set aside</string>
     <string name="extract_quote">In the email: %1$s</string>
     <string name="extract_due">Due %1$s</string>
-    <string name="extract_note">ERI only proposes. Nothing is added until you tap.</string>
+    <string name="extract_note">These are only proposals. Nothing is added until you tap.</string>
     <string name="extract_err_no_calendar">No calendar is linked. Link one in ERI Brain.</string>
     <string name="extract_err_no_contact">The sender is not one of your contacts yet. Add the contact first.</string>
     <string name="extract_err_decided">This was already answered.</string>

@@ -428,7 +428,7 @@
     <string name="thread_collapse_older">Chiudi i vecchi</string>
     <string name="extract_title">Estrai con ERI</string>
     <string name="extract_find">Cerca date, cose da fare e promesse</string>
-    <string name="extract_nothing">ERI non ha trovato nulla da aggiungere in questa mail.</string>
+    <string name="extract_nothing">Non è stato trovato nulla da aggiungere in questa mail.</string>
     <string name="extract_off">L'estrazione è spenta per questa casella.</string>
     <string name="extract_failed">Non sono riuscito a cercare (%1$s).</string>
     <string name="extract_add_calendar">Aggiungi al calendario</string>
@@ -438,7 +438,7 @@
     <string name="extract_dismissed">Messo da parte</string>
     <string name="extract_quote">Nella mail: %1$s</string>
     <string name="extract_due">Entro %1$s</string>
-    <string name="extract_note">ERI propone soltanto. Non viene aggiunto nulla finché non tocchi.</string>
+    <string name="extract_note">Sono solo proposte. Non viene aggiunto nulla finché non tocchi.</string>
     <string name="extract_err_no_calendar">Nessun calendario collegato. Collegane uno in ERI Brain.</string>
     <string name="extract_err_no_contact">Il mittente non è ancora nei tuoi contatti. Aggiungi prima il contatto.</string>
     <string name="extract_err_decided">Hai già risposto a questa.</string>
