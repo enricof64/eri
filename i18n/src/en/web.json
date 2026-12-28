@@ -2997,6 +2997,7 @@
   "tab.crm.brain_empty": "Nothing recorded about this contact yet.",
   "tab.crm.brain_more_one": "Show {count} more",
   "tab.crm.brain_more_other": "Show {count} more",
+  "tab.crm.brain_identity": "Identity data",
   "tab.crm.brain_less": "Show less",
   "tab.crm.sec_contacts": "Contact details",
   "tab.crm.sec_addresses": "Addresses",

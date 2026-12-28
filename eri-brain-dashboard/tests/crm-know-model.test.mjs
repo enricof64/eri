@@ -87,3 +87,39 @@ test('no match gives an empty list and roleLine joins job and company', () => {
   assert.equal(M.roleLine({ information: { career: { job: 'Plumber', company: 'Acme' } } }), 'Plumber @ Acme');
   assert.equal(M.roleLine({}), '');
 });
+
+const NOVA = { first_name: 'Nova', last_name: 'Bianchi', complete_name: 'Nova Bianchi' };
+const IDM = [
+  mem('Residenza di Nova Bianchi'), mem('Data di nascita di Nova Bianchi'), mem('Scadenza carta d\'identità di Nova Bianchi'),
+  mem('Residenza di Nova Bianchi: Via Luna 3, Springfield'), mem('Nova Bianchi ha la cittadinanza italiana'),
+  mem('Nova Bianchi è la titolare del veicolo Zeta 200'), mem('Nova Bianchi è titolare del veicolo Zeta 200'),
+];
+
+test('stubs without a value are dropped', () => {
+  assert.equal(M.isStub('Residenza di Nova Bianchi', NOVA), true);
+  assert.equal(M.isStub('Nova Bianchi è la titolare del veicolo Zeta 200', NOVA), false);
+  const k = M.knowledge(NOVA, IDM);
+  assert.ok(!k.about.some(r => /^(Residenza|Data|Scadenza)/.test(r.text) && !r.text.includes(':')));
+});
+
+test('label and value are shown together', () => {
+  assert.equal(M.labelValue('Residenza di Nova Bianchi: Via Luna 3', NOVA), 'Residenza: Via Luna 3');
+  assert.equal(M.labelValue('Nova Bianchi likes tea', NOVA), 'Nova Bianchi likes tea');
+});
+
+test('near-duplicates collapse', () => {
+  const k = M.knowledge(NOVA, IDM);
+  assert.equal(k.about.filter(r => /veicolo/.test(r.text)).length, 1);
+});
+
+test('identity data never reaches a third-party card, and sits in its own group for the owner', () => {
+  const third = M.knowledge(NOVA, IDM);
+  assert.deepEqual(third.identity, []);
+  assert.ok(!third.about.some(r => /resident|residenza|cittadinanza|nascita|identit/i.test(r.text)));
+  assert.ok(third.identityHidden >= 1);
+  const self = M.knowledge({ ...NOVA, is_self: true }, IDM);
+  assert.ok(self.identity.some(r => r.text === 'Residenza: Via Luna 3, Springfield'));
+  assert.ok(self.identity.some(r => /cittadinanza/.test(r.text)));
+  assert.ok(!self.about.some(r => /cittadinanza|Residenza/.test(r.text)));
+  assert.equal(self.identity.some(r => r.text === 'Data di nascita di Nova Bianchi'), false);
+});

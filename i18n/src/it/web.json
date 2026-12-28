@@ -3051,6 +3051,7 @@
   "tab.crm.brain_empty": "Ancora niente di registrato su questo contatto.",
   "tab.crm.brain_more_one": "Mostra {count} in più",
   "tab.crm.brain_more_other": "Mostra {count} in più",
+  "tab.crm.brain_identity": "Dati anagrafici",
   "tab.crm.brain_less": "Mostra meno",
   "tab.crm.sec_contacts": "Contatti",
   "tab.crm.sec_addresses": "Indirizzi",

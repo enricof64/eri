@@ -129,3 +129,84 @@ export function roleLine(c) {
   const job = String(c.job || career.job || '').trim(), co = String(c.company || career.company || '').trim();
   return job && co ? `${job} @ ${co}` : job || co;
 }
+
+// ── tidy: stubs, label + value, near-duplicates, identity data ───────────────────────────────────────
+// Identity-document facts (residence, birth date and place, citizenship, ID expiry, tax and ID numbers) are
+// sensitive: they never sit in the generic list. They are grouped in one collapsed row that only the person
+// they are about (`is_self`) sees; for any other contact they are dropped from the card.
+const IDENTITY = [
+  'residenza', 'domicilio', 'data di nascita', 'luogo di nascita', 'nato a', 'nata a', 'nato il', 'nata il', 'cittadinanza',
+  'nazionalita', 'carta d identita', 'documento d identita', 'documento di identita', 'scadenza carta', 'scadenza documento',
+  'scadenza passaporto', 'scadenza patente', 'codice fiscale', 'partita iva', 'passaporto', 'patente di guida', 'numero documento',
+  'residence', 'place of birth', 'date of birth', 'birth date', 'birthdate', 'born on', 'born in', 'citizenship', 'nationality',
+  'id card', 'identity card', 'passport', 'tax id', 'tax number', 'social security',
+  'date de naissance', 'lieu de naissance', 'nationalite', 'carte d identite', 'numero fiscal'];
+const FUNCTION = new Set(['di', 'de', 'of', 'du', 'd', 'del', 'della', 'la', 'il', 'lo', 'l', 'le', 'the', 'a', 'e', 'and', 'et', 'is', 'e', 'est']);
+
+/** Does the text talk about an identity-document attribute? */
+export function isIdentityText(text) {
+  const h = ` ${norm(text)} `;
+  return IDENTITY.some(k => h.includes(` ${k} `));
+}
+
+/** A stub: only a label and the name («Residenza di Nova Bianchi»), the value is missing. */
+export function isStub(text, c) {
+  const nameToks = new Set(toks(displayName(c)));
+  const rest = toks(text).filter(w => !nameToks.has(w) && !FUNCTION.has(w));
+  if (!rest.length) return true;
+  const n = toks(text);
+  // «<one to three words> di <name>» and nothing after the name, no digits: a title, not a fact
+  const full = displayName(c);
+  if (full && n.length <= 6 && !n.some(isNumeric) && norm(text).endsWith(' ' + full)) {
+    const head = norm(text).slice(0, -full.length - 1).split(' ');
+    if (head.length >= 2 && head.length <= 4 && FUNCTION.has(head[head.length - 1])) return true;
+  }
+  return false;
+}
+
+/** «Residenza di Nova Bianchi: Via Luna 3»  →  «Residenza: Via Luna 3». Other texts come back unchanged. */
+export function labelValue(text, c) {
+  const names = [displayName(c), norm(c.first_name)].filter(Boolean);
+  for (const nm of names) {
+    const body = nm.split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+    const m = new RegExp(`^(.{2,40}?)\\s+(?:di|de|of|du)\\s+${body}\\s*[:=\\-–—,]\\s*(\\S.*)$`, 'iu').exec(String(text).replace(/\s+/g, ' ').trim());
+    if (m) return `${m[1].trim().replace(/^./u, ch => ch.toUpperCase())}: ${m[2].trim()}`;
+  }
+  return text;
+}
+
+const bag = s => new Set(toks(s).filter(w => w.length > 2 && !FUNCTION.has(w)));
+/** Near-duplicates: a row whose words are almost all in a better-ranked row (or the reverse) is dropped. */
+function dedupe(rows) {
+  const kept = [];
+  for (const r of rows) {
+    const b = bag(r.text);
+    const dup = kept.some(k => {
+      const kb = bag(k.text);
+      const inter = [...b].filter(w => kb.has(w)).length;
+      return inter / Math.max(1, Math.min(b.size, kb.size)) >= 0.8 && inter / Math.max(1, Math.max(b.size, kb.size)) >= 0.6;
+    });
+    if (!dup) kept.push(r);
+  }
+  return kept;
+}
+
+/**
+ * What the card shows: `about` (ranked, tidy, value with label), `identity` (only for the person themselves, else empty).
+ * @returns {{about: Array, identity: Array, identityHidden: number}}
+ */
+export function knowledge(c, memories, opts = {}) {
+  const all = relevantMemories(c, memories, opts);
+  const about = [], identity = [];
+  let hidden = 0;
+  for (const r of all) {
+    if (!r.linked && isStub(r.text, c)) continue;                 // a label with no value says nothing
+    const text = labelValue(r.text, c);
+    if (isIdentityText(r.text)) {
+      if (c.is_self) identity.push({ ...r, text }); else hidden++;
+      continue;
+    }
+    about.push({ ...r, text });
+  }
+  return { about: dedupe(about), identity: dedupe(identity), identityHidden: hidden };
+}

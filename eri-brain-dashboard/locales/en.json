@@ -3697,6 +3697,7 @@
       "brain_empty": "Nothing recorded about this contact yet.",
       "brain_more_one": "Show {count} more",
       "brain_more_other": "Show {count} more",
+      "brain_identity": "Identity data",
       "brain_less": "Show less",
       "sec_contacts": "Contact details",
       "sec_addresses": "Addresses",

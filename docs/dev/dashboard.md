@@ -224,7 +224,8 @@ The card lists only memories that are really about the contact (`js/tabs/crm-kno
 
 1. Linked first: a memory carrying the contact id (`metadata.contact_id` / `person_id`, or a `contact:<id>` tag).
 2. Otherwise the whole name as a phrase with word boundaries (full name, first + last in either order, or the alias), case and accent blind; a multi-word name may also match when all of its distinctive tokens appear.
-3. A token never counts on its own when it is a stop word, a number, a generic trade/street/place word, a city of the contact's own addresses, or it occurs in more than 20 of the fetched candidates. A single-word name only matches for a person, not for a business.
+3. Tidy: a stub with no value ("Residence of X") is dropped, "Label of X: value" is shown as "Label: value", near-duplicates collapse. Identity-document facts (residence, birth date and place, citizenship, ID expiry, tax and ID numbers) never appear in the list: they sit in one collapsed "Identity data" row on the owner's own card (`is_self`) and are hidden for every other contact. The birth date belongs in the Birthday field.
+4. A token never counts on its own when it is a stop word, a number, a generic trade/street/place word, a city of the contact's own addresses, or it occurs in more than 20 of the fetched candidates. A single-word name only matches for a person, not for a business.
 
 Rows are ranked (linked, longer phrase, token match, then search order), capped at 5 with "Show more", and an empty result shows "Nothing recorded about this contact yet". The role / organisation is the first line. Notes, interactions and reminders keep their own sections below.
 

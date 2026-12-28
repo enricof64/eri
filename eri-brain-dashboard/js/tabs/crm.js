@@ -601,6 +601,7 @@ async function openFactForget(id, f) {
 // Which memories belong to the contact is decided by crm-know-model.js (linked first, whole-name phrase,
 // never a lone common word or place name). Here: fetch, render, «show more».
 let brainRows = [];
+let brainIdentity = [];
 let brainExpanded = false;
 
 function renderBrain(c) {
@@ -608,12 +609,15 @@ function renderBrain(c) {
   if (!slot) return;
   const role = KM.roleLine(c);
   const head = role ? `<p class="cr-brain-role">${escHtml(role)}</p>` : '';
+  // identity-document facts: one collapsed row, only on the owner's own card (never for a third party)
+  const ident = brainIdentity.length ? `<details class="cr-brain-ident"><summary>${escHtml(t('tab.crm.brain_identity'))}</summary>${
+    brainIdentity.map(r => `<div class="cr-fact"><span class="cr-fact-text">${escHtml(r.text)}</span></div>`).join('')}</details>` : '';
   if (!brainRows.length) {
-    slot.innerHTML = `${head}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
+    slot.innerHTML = `${head}${ident}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
     return;
   }
   const { shown, more } = KM.capList(brainRows, KM.CAP, brainExpanded);
-  slot.innerHTML = head + shown.map(r => `
+  slot.innerHTML = head + ident + shown.map(r => `
       <div class="cr-fact">
         <span class="cr-glyph cr-glyph--fact tdot" data-tone="lilac" aria-hidden="true"></span>
         <span class="cr-fact-text">${escHtml(r.text)}</span>
@@ -624,7 +628,7 @@ function renderBrain(c) {
 
 async function loadBrainFacts(id, c, token) {
   const slot = () => root.querySelector('#crm-brain');
-  brainRows = []; brainExpanded = false;
+  brainRows = []; brainIdentity = []; brainExpanded = false;
   const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
   if (!name) { if (slot() && token === detailToken) renderBrain(c); return; }
   try {
@@ -632,7 +636,8 @@ async function loadBrainFacts(id, c, token) {
       body: { query: name, user_id: state.user, limit: 50 }, abortKey: 'crmbrain'
     });
     if (token !== detailToken || !slot()) return;
-    brainRows = KM.relevantMemories({ ...c, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id });
+    const k = KM.knowledge({ ...c, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id });
+    brainRows = k.about; brainIdentity = k.identity;
     renderBrain(c);
   } catch (e) {
     if (e.name === 'AbortError' || token !== detailToken || !slot()) return;

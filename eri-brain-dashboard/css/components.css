@@ -1288,6 +1288,8 @@ button.mm-src:hover { color: var(--t1); background: var(--s2); }
 
 /* «Cosa sa il brain»: a card with the orb. */
 .cr-brain { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px 20px; }
+.cr-brain-ident { margin: 4px 0 8px; font-size: 13px; }
+.cr-brain-ident summary { cursor: pointer; color: var(--t2); }
 .cr-brain-role { margin: 0 0 6px; font-size: 13px; color: var(--t2); }
 .cr-brain-head { display: flex; align-items: center; gap: 10px; }
 .cr-brain-orb { display: inline-grid; width: 22px; height: 22px; }
