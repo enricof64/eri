@@ -59,6 +59,12 @@ interface MailBackend {
     suspend fun cardUndo(cardId: String, nonce: String): CardView
     suspend fun cardGet(cardId: String): CardView
     suspend fun cardDiscard(cardId: String, nonce: String)
+    /** `POST /v1/mail/cards/{id}/attachments`: one file from the device, the raw bytes with its name; the server scans it and answers the card. */
+    suspend fun cardAttach(cardId: String, name: String, bytes: ByteArray): CardView = throw MailError(MailErrorKind.REFUSED, "mail.unsupported")
+    /** `DELETE /v1/mail/cards/{id}/attachments/{index}`: takes away a file the person added; the answer is the card (the list closes up). */
+    suspend fun cardDetach(cardId: String, index: Int): CardView = throw MailError(MailErrorKind.REFUSED, "mail.unsupported")
+    /** `POST /v1/mail/mailboxes/{m}/cards/{id}/carry-attachments`: the files of the forwarded message onto the card. */
+    suspend fun cardCarryAttachments(mailbox: String, cardId: String, messageId: String): CarryAnswer = throw MailError(MailErrorKind.REFUSED, "mail.unsupported")
 
     /** `PATCH /v1/mail/mailboxes/{m}` with only the signature: the text the server puts above the quote of every new message. */
     suspend fun setSignature(mailbox: String, signature: String)

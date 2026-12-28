@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
@@ -78,6 +79,9 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
     var toText by remember(s.cardId) { mutableStateOf("") }
     var ccText by remember(s.cardId) { mutableStateOf("") }
     var showCc by remember(s.cardId) { mutableStateOf(s.cc.isNotEmpty()) }
+    var showBcc by remember(s.cardId) { mutableStateOf(s.bcc.isNotEmpty()) }
+    var bccText by remember(s.cardId) { mutableStateOf("") }
+    var discarding by remember { mutableStateOf(false) }
     var badAddress by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // one assistant per message: an answer left over from another one can never land in this body
@@ -87,7 +91,7 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
     LaunchedEffect(phoneOn) { cc.phoneContacts = if (phone != null && phoneOn) { q -> phone.search(q) } else null }
     fun leave() { if (s.dirty) leaving = true else cc.close() }
     LaunchedEffect(backSignal) { if (backSignal > 0) { if (s.dirty) leaving = true else cc.close() } }
-    fun commit() { if (toText.isNotBlank()) { badAddress = !cc.addTo(toText); if (!badAddress) toText = "" }; if (ccText.isNotBlank() && cc.addCc(ccText)) ccText = "" }
+    fun commit() { if (toText.isNotBlank()) { badAddress = !cc.addTo(toText); if (!badAddress) toText = "" }; if (ccText.isNotBlank() && cc.addCc(ccText)) ccText = ""; if (bccText.isNotBlank() && cc.addBcc(bccText)) bccText = "" }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.margin, top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -98,7 +102,7 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
             )
             if (s.phase == ComposePhase.EDITING || s.phase == ComposePhase.SAVING || s.phase == ComposePhase.SENDING) {
                 TextButton(onClick = { commit(); cc.saveDraft() }, enabled = s.phase == ComposePhase.EDITING && s.dirty) { Text(stringResource(Res.string.compose_save_draft), color = colors.t2) }
-                Button(onClick = { commit(); cc.send() }, enabled = s.phase == ComposePhase.EDITING, modifier = Modifier.heightIn(min = 48.dp)) {
+                Button(onClick = { commit(); cc.send() }, enabled = s.phase == ComposePhase.EDITING && s.uploading.isEmpty() && !s.carrying, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(if (s.phase == ComposePhase.SENDING) Res.string.compose_sending else Res.string.compose_send))
                 }
             }
@@ -125,20 +129,39 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
                 if (phone != null && !phoneOn) TextButton(onClick = { phone.request { ok -> phoneOn = ok } }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.compose_phone_contacts), color = colors.t2) }
                 if (showCc) RecipientField(stringResource(Res.string.compose_cc), s.cc, ccText, { ccText = it; cc.suggestFor(it) }, cc::removeCc, ::commit, s, false,
                     onPick = { a -> cc.addCc(a); ccText = ""; cc.clearSuggestions() })
-                else TextButton(onClick = { showCc = true }) { Text(stringResource(Res.string.compose_add_cc), color = colors.t2) }
+                if (showBcc) {
+                    RecipientField(stringResource(Res.string.compose_bcc), s.bcc, bccText, { bccText = it; cc.suggestFor(it) }, cc::removeBcc, ::commit, s, false,
+                        onPick = { a -> cc.addBcc(a); bccText = ""; cc.clearSuggestions() })
+                    Text(stringResource(Res.string.compose_bcc_note), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
+                }
+                if (!showCc || !showBcc) Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (!showCc) TextButton(onClick = { showCc = true }) { Text(stringResource(Res.string.compose_add_cc), color = colors.t2) }
+                    if (!showBcc) TextButton(onClick = { showBcc = true }) { Text(stringResource(Res.string.compose_add_bcc), color = colors.t2) }
+                }
                 OutlinedTextField(
                     s.subject, cc::setSubject, label = { Text(stringResource(Res.string.compose_subject)) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 )
+                AttachmentsSection(env, cc, s)
                 if (inbox.features.assistDraft) AssistBar(session, assist, s, inbox.tone)
                 OutlinedTextField(
                     s.body, cc::setBody, label = { Text(stringResource(Res.string.compose_body)) }, minLines = 10,
-                    modifier = Modifier.fillMaxWidth().padding(top = Space.sm, bottom = Space.xl),
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
+                TextButton(onClick = { discarding = true }, enabled = s.phase == ComposePhase.EDITING, modifier = Modifier.heightIn(min = 48.dp).padding(bottom = Space.xl)) {
+                    Text(stringResource(Res.string.compose_discard), color = colors.rose)
+                }
             }
         }
     }
+    if (discarding) AlertDialog(
+        onDismissRequest = { discarding = false },
+        title = { Text(stringResource(Res.string.compose_discard_title)) },
+        text = { Text(stringResource(Res.string.compose_discard_body)) },
+        confirmButton = { TextButton(onClick = { discarding = false; cc.discard() }) { Text(stringResource(Res.string.compose_discard), color = colors.rose) } },
+        dismissButton = { TextButton(onClick = { discarding = false }) { Text(stringResource(Res.string.compose_keep_editing)) } },
+    )
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(Res.string.compose_leave_title)) },
@@ -151,6 +174,66 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
             }
         },
     )
+}
+
+/** The files of the message: what is on the card (name, size, remove), what is going up, the picker, the original's files on a forward, and why one was refused. */
+@Composable
+private fun AttachmentsSection(env: MailAppEnv, cc: io.github.enricof64.eri.mail.ComposeController, s: ComposeState) {
+    val colors = BrainTheme.colors
+    val picker = env.filePicker
+    val a = s.attachments
+    val editing = s.phase == ComposePhase.EDITING
+    if (picker == null && s.files.isEmpty() && s.originalFiles.isEmpty() && s.uploading.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.sm)) {
+        Text(stringResource(Res.string.compose_attachments), style = BrainType.label, color = colors.t2)
+        s.files.forEach { f ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(f.name, style = BrainType.body, color = colors.t1, maxLines = 1)
+                    Text(sizeText(f.size) + if (f.problem.isNotBlank()) "  ·  " + stringResource(Res.string.compose_attach_problem, f.problem) else "", style = BrainType.meta, color = if (f.problem.isNotBlank()) colors.rose else colors.t3)
+                }
+                // a file the person added is deleted; one the server carried from elsewhere is unticked there, so only uploads get the button
+                if (f.source == "upload") IconButton(onClick = { cc.detach(f.i) }, enabled = editing) {
+                    Icon(Icons.Rounded.Close, stringResource(Res.string.compose_attach_remove, f.name), tint = colors.t2, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        s.uploading.forEach { n ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                Text(stringResource(Res.string.compose_attach_uploading, n), style = BrainType.meta, color = colors.t2, maxLines = 1)
+            }
+        }
+        if (s.carrying) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            Text(stringResource(Res.string.compose_original_add) + "...", style = BrainType.meta, color = colors.t2)
+        }
+        if (a != null && a.count > 0) Text(stringResource(Res.string.compose_attach_total, sizeText(a.total), a.count), style = BrainType.meta, color = colors.t3)
+        s.attachError?.let { e -> Text(attachErrorText(e), style = BrainType.bodySmall, color = colors.rose, modifier = Modifier.padding(top = Space.xs)) }
+        if (s.originalFiles.isNotEmpty()) Column(Modifier.padding(top = Space.xs)) {
+            Text(stringResource(Res.string.compose_original_files, s.originalFiles.size) + " " + s.originalFiles.joinToString(", ") { it.name }.take(160), style = BrainType.bodySmall, color = colors.t1)
+            Row {
+                TextButton(onClick = cc::carryOriginalFiles, enabled = editing && s.uploading.isEmpty() && !s.carrying, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.compose_original_add)) }
+                TextButton(onClick = cc::skipOriginalFiles, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.compose_original_skip), color = colors.t2) }
+            }
+        }
+        if (s.skippedFiles.isNotEmpty()) Text(stringResource(Res.string.compose_original_skipped, s.skippedFiles.joinToString(", ") { it.name }.take(200)), style = BrainType.meta, color = colors.rose, modifier = Modifier.padding(top = Space.xs))
+        if (picker != null) OutlinedButton(
+            onClick = { picker.pick { files -> cc.attach(files) } }, enabled = editing,
+            modifier = Modifier.padding(top = Space.xs).heightIn(min = 48.dp),
+        ) { Icon(Icons.Rounded.AttachFile, null, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.compose_attach), modifier = Modifier.padding(start = Space.xs)) }
+    }
+}
+
+@Composable
+private fun attachErrorText(e: MailError): String = when (e.code) {
+    "mail.attach_size" -> stringResource(Res.string.compose_attach_err_size)
+    "mail.attach_count" -> stringResource(Res.string.compose_attach_err_count)
+    "mail.attach_blocked" -> stringResource(Res.string.compose_attach_err_blocked)
+    "mail.attach_gate" -> stringResource(Res.string.compose_attach_err_gate)
+    "mail.attach_empty" -> stringResource(Res.string.compose_attach_err_empty)
+    "mail.attach_unreadable" -> stringResource(Res.string.compose_attach_err_unreadable)
+    else -> stringResource(Res.string.compose_attach_err_generic, e.code)
 }
 
 @Composable

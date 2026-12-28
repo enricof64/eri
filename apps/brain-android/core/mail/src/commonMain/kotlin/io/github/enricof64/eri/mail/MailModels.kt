@@ -222,10 +222,49 @@ data class CardView(
     @SerialName("undo_left_s") val undoLeftS: Double? = null,
     @SerialName("draft_rev") val draftRev: Int = 0,
     val result: String = "",
+    /** The hidden recipients: only the author's own card shows them back, they are never in what the others receive. */
+    val bcc: List<String> = emptyList(),
+    /** The files on the card (absent when there are none). */
+    val attachments: CardAttachments? = null,
+)
+
+/** The files of a card as the server counts them: what is attached, the total and the caps (`MAIL_ATTACH_MAX_*`). */
+@Serializable
+data class CardAttachments(
+    val files: List<CardFile> = emptyList(),
+    val count: Int = 0,
+    val total: Long = 0,
+    val limits: CardLimits = CardLimits(),
+    /** `files` or `size` when the ticked files are over a cap; empty when they fit. */
+    val over: String = "",
 )
 
 @Serializable
-data class ComposeAnswer(@SerialName("card_id") val cardId: String = "", val nonce: String = "", val card: CardView = CardView())
+data class CardFile(
+    val i: Int = 0, val name: String = "", val size: Long = 0, val source: String = "", val kind: String = "other",
+    val include: Boolean = true, val problem: String = "",
+)
+
+@Serializable
+data class CardLimits(val files: Int = 10, @SerialName("total_bytes") val totalBytes: Long = 20L * 1024 * 1024)
+
+/** A file of the message being forwarded, named before anything is fetched. */
+@Serializable
+data class OriginalFile(val name: String = "", val size: Long = 0)
+
+/** A file the server left out when it carried the original's files onto a forward: [why] is `limit`, `blocked`, `unreadable` or `unavailable`. */
+@Serializable
+data class SkippedFile(val name: String = "", val why: String = "")
+
+@Serializable
+data class CarryAnswer(val card: CardView = CardView(), @SerialName("attachments_skipped") val skipped: List<SkippedFile> = emptyList())
+
+@Serializable
+data class ComposeAnswer(
+    @SerialName("card_id") val cardId: String = "", val nonce: String = "", val card: CardView = CardView(),
+    /** A forward only: the files the original message has (the person chooses to add them, [MailBackend.cardCarryAttachments]). */
+    @SerialName("original_attachments") val originalAttachments: List<OriginalFile> = emptyList(),
+)
 
 @Serializable
 internal data class CardAnswer(val card: CardView = CardView())
@@ -234,7 +273,7 @@ internal data class CardAnswer(val card: CardView = CardView())
 enum class ComposeMode(val wire: String) { NEW("new"), REPLY("reply"), REPLY_ALL("reply_all"), FORWARD("forward") }
 
 /** The fields the person edits; the server cleans them again. [from] empty = keep the identity the card has. */
-data class CardFields(val to: List<String>, val cc: List<String>, val subject: String, val body: String, val from: String = "", val rev: Int? = null)
+data class CardFields(val to: List<String>, val cc: List<String>, val subject: String, val body: String, val from: String = "", val rev: Int? = null, val bcc: List<String> = emptyList())
 
 enum class SendMode(val wire: String) { NOW("now"), DRAFT("draft") }
 

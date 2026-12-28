@@ -35,10 +35,28 @@ data class ComposeState(
     val suggestions: List<ContactSuggestion> = emptyList(),
     /** The body before the last AI insertion, for «Undo». */
     val beforeAssist: String? = null,
+    /** The hidden recipients (a separate field: never shown to the others). */
+    val bcc: List<String> = emptyList(),
+    /** The files on the card, as the server lists them (the ones the person added and the ones brought from a forwarded message). */
+    val attachments: CardAttachments? = null,
+    /** Names of the files being uploaded right now: Send waits for them. */
+    val uploading: List<String> = emptyList(),
+    /** The original message's files are being brought onto a forward. */
+    val carrying: Boolean = false,
+    /** Why the last file was not added (the server's `mail.attach_*` code, or `mail.attach_size` / `mail.attach_count` found on the phone). */
+    val attachError: MailError? = null,
+    /** A forward only: the files of the original message, until the person adds them or leaves them. */
+    val originalFiles: List<OriginalFile> = emptyList(),
+    /** Files of the original the server did not bring (too big, refused by the file check, unreadable). */
+    val skippedFiles: List<SkippedFile> = emptyList(),
 ) {
+    val files: List<CardFile> get() = attachments?.files.orEmpty()
     /** The part of the body the person writes: above the signature and the quoted message. */
     val ownText: String get() = MailQuote.ownPart(body)
 }
+
+/** A file the person picked from the device. [size] is -1 when the system did not say; [read] loads the bytes only when the file is about to go up. */
+class OutgoingFile(val name: String, val size: Long, val read: suspend () -> ByteArray)
 
 /** A message inside its undo window: the banner offers Undo until [deadlineMs]. */
 data class PendingSend(val cardId: String, val nonce: String, val deadlineMs: Long, val to: List<String>)
@@ -108,7 +126,10 @@ class ComposeController(
                 nonce = a.nonce
                 // the card as `compose` returns it has no `from_options`: reading it once more gives the From choices the picker needs
                 val c = try { backend.cardGet(a.cardId) } catch (e: MailError) { a.card }
-                ComposeState(mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING)
+                ComposeState(
+                    mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING,
+                    bcc = c.bcc, attachments = c.attachments, originalFiles = if (mode == ComposeMode.FORWARD) a.originalAttachments else emptyList(),
+                )
             } catch (e: MailError) {
                 ComposeState(mailbox, mode, messageId, phase = ComposePhase.FAILED_TO_START, error = e)
             }
@@ -136,6 +157,85 @@ class ComposeController(
     }
     fun removeTo(a: String) = edit { it.copy(to = it.to - a) }
     fun removeCc(a: String) = edit { it.copy(cc = it.cc - a) }
+    fun addBcc(raw: String): Boolean = add(raw) { s, a -> s.copy(bcc = (s.bcc + a).distinct()) }
+    fun removeBcc(a: String) = edit { it.copy(bcc = it.bcc - a) }
+
+    // ── files ───────────────────────────────────────────────────────────────────
+
+    private var uploads: Job? = null
+
+    /**
+     * Adds files from the device one after the other. The caps are checked here first from the sizes the system gave (so a 2 GB video is never read into memory) and
+     * again by the server, which also scans each file; a refusal names the file's problem and the others still go up. Send waits until all are done.
+     */
+    fun attach(files: List<OutgoingFile>) {
+        val first = _state.value ?: return
+        if (first.phase != ComposePhase.EDITING || files.isEmpty()) return
+        _state.update { it?.copy(uploading = it.uploading + files.map { f -> f.name }, attachError = null, dirty = true) }
+        val prev = uploads
+        uploads = scope.launch {
+            prev?.join()
+            for (f in files) {
+                val s = _state.value ?: break
+                val a = s.attachments
+                val lim = a?.limits ?: CardLimits()
+                val err: MailError? = when {
+                    (a?.files?.count { it.include } ?: 0) >= lim.files -> MailError(MailErrorKind.REFUSED, "mail.attach_count")
+                    f.size > 0 && (a?.total ?: 0L) + f.size > lim.totalBytes -> MailError(MailErrorKind.REFUSED, "mail.attach_size")
+                    else -> null
+                }
+                if (err != null) { done(f.name, null, err); continue }
+                try {
+                    val card = backend.cardAttach(s.cardId, f.name, f.read())
+                    done(f.name, card, null)
+                } catch (e: CancellationException) { throw e } catch (e: MailError) { done(f.name, null, e) }
+                catch (e: Exception) { done(f.name, null, MailError(MailErrorKind.REFUSED, "mail.attach_unreadable")) }
+            }
+        }
+    }
+
+    private fun done(name: String, card: CardView?, error: MailError?) {
+        _state.update { s ->
+            if (s == null) s else s.copy(
+                uploading = s.uploading - name, attachments = card?.let { it.attachments } ?: s.attachments,
+                attachError = error ?: s.attachError,
+            )
+        }
+    }
+
+    /** Takes away a file the person added; the list closes up, so the indexes come from the answer. */
+    fun detach(index: Int) {
+        val s = _state.value ?: return
+        if (s.phase != ComposePhase.EDITING) return
+        scope.launch {
+            // after the uploads in flight: their answers would otherwise renumber the list under this tap
+            uploads?.join()
+            val cur = _state.value ?: return@launch
+            try {
+                val card = backend.cardDetach(cur.cardId, index)
+                _state.update { it?.copy(attachments = card.attachments, attachError = null, dirty = true) }
+            } catch (e: MailError) { _state.update { it?.copy(attachError = e) } }
+        }
+    }
+
+    /** A forward: adds the original message's files to the card (the server fetches and scans them). What it left out is listed in [ComposeState.skippedFiles]. */
+    fun carryOriginalFiles() {
+        val s = _state.value ?: return
+        val mid = s.messageId ?: return
+        if (s.phase != ComposePhase.EDITING || s.originalFiles.isEmpty() || s.carrying) return
+        _state.update { it?.copy(carrying = true, attachError = null) }
+        scope.launch {
+            try {
+                val r = backend.cardCarryAttachments(s.mailbox, s.cardId, mid)
+                _state.update { it?.copy(carrying = false, attachments = r.card.attachments, originalFiles = emptyList(), skippedFiles = r.skipped, dirty = true) }
+            } catch (e: CancellationException) { throw e } catch (e: MailError) {
+                _state.update { it?.copy(carrying = false, attachError = e) }
+            }
+        }
+    }
+
+    /** The person keeps the original's files out: the offer goes away. */
+    fun skipOriginalFiles() { _state.update { it?.copy(originalFiles = emptyList()) } }
 
     /** The phone's own address book, when the person allowed it (set by the screen): it never leaves the phone. */
     var phoneContacts: (suspend (String) -> List<ContactSuggestion>)? = null
@@ -176,7 +276,7 @@ class ComposeController(
         autosave = scope.launch { delay(autosaveMs); saveDraft() }
     }
 
-    private fun fields(s: ComposeState) = CardFields(s.to, s.cc, s.subject, s.body, s.from)
+    private fun fields(s: ComposeState) = CardFields(s.to, s.cc, s.subject, s.body, s.from, bcc = s.bcc)
 
     /** Saves the text to the server's Drafts. A failure keeps the text on screen and says why. */
     fun saveDraft(then: () -> Unit = {}) {
@@ -198,7 +298,7 @@ class ComposeController(
     /** The person's click on Send: starts the server's undo window and closes the screen; [pending] carries the Undo. */
     fun send() {
         val s = _state.value ?: return
-        if (s.phase != ComposePhase.EDITING) return
+        if (s.phase != ComposePhase.EDITING || s.uploading.isNotEmpty() || s.carrying) return
         if (s.to.isEmpty()) { _state.update { it?.copy(error = MailError(MailErrorKind.REFUSED, "mail.no_recipient")) }; return }
         autosave?.cancel()
         _state.update { it?.copy(phase = ComposePhase.SENDING, error = null) }

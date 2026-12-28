@@ -43,7 +43,14 @@ class MailAppEnv(
     val files: MailFiles? = null,
     /** The phone's own address book for recipient suggestions (Android); null = the screens suggest from the server's contacts only. */
     val phoneContacts: PhoneContacts? = null,
+    /** The system's file chooser for attachments (Android); null = the composer has no «Attach a file» button. */
+    val filePicker: MailFilePicker? = null,
 )
+
+/** Opens the system's file chooser; [onPicked] gets what the person chose (nothing when they backed out). The bytes are read only when a file goes up. */
+interface MailFilePicker {
+    fun pick(onPicked: (List<io.github.enricof64.eri.mail.OutgoingFile>) -> Unit)
+}
 
 /** The phone's contacts, read only to suggest a recipient while typing: nothing is uploaded, stored or changed. */
 interface PhoneContacts {
