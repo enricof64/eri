@@ -3,6 +3,7 @@ package io.github.enricof64.eri.devices
 
 import io.github.enricof64.eri.shared.profile.SecretStorage
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 enum class DeviceKind { SCANNER, PRINTER }
@@ -103,7 +104,7 @@ class SavedDevices(private val store: SecretStorage, private val key: String = "
 
     fun all(): List<NetDevice> {
         val raw = store.get(key) ?: return emptyList()
-        return try { json.decodeFromString<List<NetDevice>>(raw) } catch (e: Exception) { emptyList() }
+        return try { json.decodeFromString(ListSerializer(NetDevice.serializer()), raw) } catch (e: Exception) { emptyList() }
     }
 
     fun of(kind: DeviceKind): List<NetDevice> = all().filter { it.kind == kind }
@@ -134,6 +135,6 @@ class SavedDevices(private val store: SecretStorage, private val key: String = "
     fun isSaved(d: NetDevice): Boolean = all().any { it.sameDeviceAs(d) }
 
     private fun write(list: List<NetDevice>) {
-        if (list.isEmpty()) store.remove(key) else store.put(key, json.encodeToString(list))
+        if (list.isEmpty()) store.remove(key) else store.put(key, json.encodeToString(ListSerializer(NetDevice.serializer()), list))
     }
 }

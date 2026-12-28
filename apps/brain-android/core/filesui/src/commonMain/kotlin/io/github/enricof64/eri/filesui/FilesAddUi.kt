@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -45,7 +46,7 @@ import io.github.enricof64.eri.filesui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private enum class AddKind { SCAN, UPLOAD, FOLDER }
+private enum class AddKind { SCAN, NETSCAN, UPLOAD, FOLDER }
 
 /**
  * The "+" of the spaces list. A space is not a place to put a file in, so it asks WHICH space first (the last one used comes first),
@@ -75,13 +76,15 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     }
     val pick = if (uploads != null && targets.isNotEmpty()) env.local.rememberFilePicker { files -> files.forEach { queue(it) } } else null
     val scan = if (uploads != null && targets.isNotEmpty()) env.local.rememberDocumentScanner { queue(it) } else null
+    val netScan = if (targets.isNotEmpty()) rememberNetScanner(env) { queue(it) } else null
     val canFolder = targets.isNotEmpty()
-    if (pick == null && scan == null && !canFolder) return
+    if (pick == null && scan == null && netScan == null && !canFolder) return
 
     Box(modifier) {
         FloatingActionButton({ menu = true }, Modifier.padding(16.dp)) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(menu, { menu = false }) {
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { menu = false; kind = AddKind.SCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
+            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { menu = false; kind = AddKind.NETSCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { menu = false; kind = AddKind.UPLOAD; choosing = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (canFolder) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { menu = false; kind = AddKind.FOLDER; choosing = true }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
         }
@@ -104,6 +107,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
                             choosing = false; target = s; last = s.name
                             when (kind) {
                                 AddKind.SCAN -> scan?.invoke()
+                                AddKind.NETSCAN -> netScan?.invoke()
                                 AddKind.UPLOAD -> pick?.invoke()
                                 AddKind.FOLDER -> naming = true
                                 null -> Unit

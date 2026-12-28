@@ -75,6 +75,25 @@ interface LocalFileHost {
 
     /** Stages [text] as a file the upload queue can read (a new text file made in the app); null when the platform cannot. */
     fun stageText(name: String, text: String): PickedFile? = null
+
+    /** Whether [stageBytes] works here (a scan from a network scanner needs it). */
+    val canStageBytes: Boolean get() = false
+
+    /** Stages [bytes] (a finished PDF) as a file the upload queue can read; null when the platform cannot. */
+    fun stageBytes(name: String, bytes: ByteArray): PickedFile? = null
+
+    /** Whether the system print dialog is available for a local copy ([print]). */
+    val canPrint: Boolean get() = false
+
+    /**
+     * The system print dialog: a function that opens it for the local copy at `handle` (a PDF or an image) and returns false when the file
+     * could not be prepared; null when this platform has none. Composable because Android prints from an Activity.
+     */
+    @Composable
+    fun rememberSystemPrint(): ((handle: String, name: String, kind: PreviewKind) -> Boolean)? = null
+
+    /** The bytes of the local copy at [handle], at most [maxBytes]; null when unknown or larger. Used to send a file straight to a saved printer. */
+    fun readLocal(handle: String, maxBytes: Int): ByteArray? = null
 }
 
 /** A file the person picked to upload: [ref] is opaque to the app (a content URI) and goes to [UploadSource.read]. */
@@ -148,4 +167,6 @@ class FilesEnv(
     val onExitDemo: (() -> Unit)? = null,
     /** Connect with an address and a device token, from the "Files server" screen; null = the host cannot (the token field is then hidden). */
     val connect: FilesConnect? = null,
+    /** Network scanners and printers (saved devices, discovery, HTTP); null = this host offers none (the demo, a platform without them yet). */
+    val devices: DevicesEnv? = null,
 )

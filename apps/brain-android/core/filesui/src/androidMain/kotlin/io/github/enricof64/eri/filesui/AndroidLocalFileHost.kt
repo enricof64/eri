@@ -225,6 +225,24 @@ class AndroidLocalFileHost(
         PickedFile(f.name, f.size, f.ref)
     }.getOrNull()
 
+    override val canStageBytes: Boolean get() = true
+
+    override fun stageBytes(name: String, bytes: ByteArray): PickedFile? = runCatching {
+        val f = AndroidIncomingFiles(context).stage(name) { it.writeBytes(bytes) }
+        PickedFile(f.name, f.size, f.ref)
+    }.getOrNull()
+
+    override val canPrint: Boolean get() = true
+
+    @Composable
+    override fun rememberSystemPrint(): ((handle: String, name: String, kind: PreviewKind) -> Boolean)? = AndroidPrint.rememberPrinter(dir)
+
+    /** Only the files this host itself downloaded (its cache folder): a forged handle must not read another file of the app. */
+    override fun readLocal(handle: String, maxBytes: Int): ByteArray? = runCatching {
+        val f = File(handle)
+        if (!f.canonicalPath.startsWith(dir.canonicalPath + File.separator) || !f.isFile || f.length() > maxBytes) null else f.readBytes()
+    }.getOrNull()
+
     @Composable
     override fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? =
         // the scanner (live camera, edge detection, per-page editing, one PDF): see scan/ScanFlow.kt and docs/dev/eri-files-scanner.md

@@ -28,6 +28,10 @@ import io.github.enricof64.eri.files.SqlPinStore
 import io.github.enricof64.eri.filesui.AndroidIncomingFiles
 import io.github.enricof64.eri.filesui.AndroidLocalFileHost
 import io.github.enricof64.eri.files.FilesTokenSignIn
+import io.github.enricof64.eri.devices.AndroidDeviceDiscovery
+import io.github.enricof64.eri.devices.SavedDevices
+import io.github.enricof64.eri.devices.platformDeviceHttpClient
+import io.github.enricof64.eri.filesui.DevicesEnv
 import io.github.enricof64.eri.filesui.FilesAccount
 import io.github.enricof64.eri.filesui.FilesConnect
 import io.github.enricof64.eri.filesui.FilesEnv
@@ -94,6 +98,10 @@ class FilesContainer(private val context: Context) {
         profiles.save(p, token)
         profiles.setActive(p.id)
     }
+
+    /** Network scanners and printers: one list for the app (a scanner belongs to the home, not to a profile); plain HTTP to the LAN only, enforced by the clients. */
+    private val netDevices by lazy { DevicesEnv(SavedDevices(KeystoreSecretStorage(context)), AndroidDeviceDiscovery(context), { netHttp }) }
+    private val netHttp by lazy { platformDeviceHttpClient() }
 
     private fun host(owner: String) = AndroidLocalFileHost(context, LocalFileIndex(db, owner, SqlPinStore(db, owner)), { System.currentTimeMillis() })
 
@@ -198,6 +206,7 @@ class FilesContainer(private val context: Context) {
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
             pins, host(owner), now, demo, uploads, kick, address, shareBase = kotlinx.coroutines.flow.MutableStateFlow(shareBase), persistShareBase = persist,
             account = account, onExitDemo = onExitDemo, connect = connect ?: this.connect,
+            devices = if (demo) null else netDevices,
         )
     }
 }

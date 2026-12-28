@@ -176,6 +176,8 @@ class EsclClient(
 
     private suspend fun busyOrReason(): DeviceError = try { mapStatus(status()) ?: DeviceError.Busy() } catch (e: DeviceError) { DeviceError.Busy() }
 
+    private suspend fun statusProblem(): DeviceError? = try { mapStatus(status()) } catch (e: DeviceError) { null }
+
     /** The error a status stands for, or null when it shows nothing wrong. */
     fun mapStatus(st: ScannerStatus): DeviceError? {
         val a = st.adfState.orEmpty()
@@ -221,8 +223,7 @@ class EsclClient(
                     return ScannedPage(r.bytes, r.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase() ?: "image/jpeg")
                 }
                 404 -> {
-                    if (first) throw (try { mapStatus(status()) } catch (e: DeviceError) { null }
-                        ?: if (source == ScanSource.FEEDER) DeviceError.FeederEmpty() else DeviceError.Protocol("the scanner gave no page"))
+                    if (first) throw (statusProblem() ?: if (source == ScanSource.FEEDER) DeviceError.FeederEmpty() else DeviceError.Protocol("the scanner gave no page"))
                     return null
                 }
                 503 -> {

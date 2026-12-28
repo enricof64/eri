@@ -16,8 +16,11 @@
 
     <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
          migrate with a backup (same choice as the other apps). -->
+    <!-- Scanners and printers speak plain http on the home network (eSCL, IPP). Android cannot allow "private addresses only" in its network
+         config, so the device clients themselves refuse any host that is not a LAN address (docs/dev/eri-files-scan-print.md). The Files server stays https. -->
     <application
         android:name=".app.FilesApplication"
+        android:usesCleartextTraffic="true"
         android:localeConfig="@xml/locales_config"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

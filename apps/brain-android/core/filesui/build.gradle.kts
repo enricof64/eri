@@ -21,6 +21,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:files"))
+            api(project(":core:devices"))
             api(project(":core:designsystem"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(compose.runtime)
