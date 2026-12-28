@@ -436,7 +436,7 @@ async def plan_write(body: PlanIn, p: Principal = Depends(require_finance_princi
 # the proxy knows the operations by name (an unknown one is refused here, before the finance service), per person, through the caller's identity.
 BOOKS_OPS = ("account_create", "account_update", "account_archive", "account_restore", "security_create", "security_map", "security_link",
              "security_unlink", "security_reject", "sale_match", "sale_unmatch", "category_create", "category_move", "category_archive", "classify_run", "suggestion_accept",
-             "suggestion_reject", "attribution_set", "attribution_reset", "attribution_propose", "attribution_respond", "attribution_revoke")
+             "suggestion_reject", "auto_undo", "auto_keep", "attribution_set", "attribution_reset", "attribution_propose", "attribution_respond", "attribution_revoke")
 
 
 @router.post("/books/prepare")
