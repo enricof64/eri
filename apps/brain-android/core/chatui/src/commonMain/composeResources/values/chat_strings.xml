@@ -698,6 +698,15 @@
     <string name="integration_reason_token_unchecked">Token saved, not checked yet</string>
     <string name="integration_reason_tool_error">Last call failed</string>
     <string name="integration_reason_tools_ok">Active</string>
+    <string name="integration_reason_needs_reauth">Needs linking again: the provider no longer allows reading this account</string>
+    <string name="integration_reason_sync_errors">Some calendars do not sync</string>
+    <string name="integration_reason_consent_expired">The bank consent has ended: link the bank again</string>
+    <string name="integration_reason_consent_expiring">The bank consent ends soon</string>
+    <string name="integration_reason_bank_error">The last sync failed</string>
+    <string name="integration_reason_bank_stale">No new data for several days</string>
+    <string name="integration_reason_bank_paused">Sync paused</string>
+    <string name="integration_updated">Updated %1$s</string>
+    <string name="integration_reconnect_web">Reconnect on the web ›</string>
     <string name="integration_state_connected">Connected</string>
     <string name="integration_state_needs_action">Needs Attention</string>
     <string name="integration_state_off">Off</string>
