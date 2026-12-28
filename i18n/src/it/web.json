@@ -7739,7 +7739,6 @@
   "tab.posta.ag.error.disabled": "ERI Mail non è attiva su questo server.",
   "tab.posta.ag.filter_label": "Mostra solo",
   "tab.files.title": "File",
-<<<<<<< HEAD
   "tab.files.shared": "Condivisi",
   "tab.files.sh_inbox": "Aspettano la tua risposta",
   "tab.files.sh_inbox_empty": "Niente in attesa.",
@@ -7826,7 +7825,6 @@
   "tab.files.sh_err_not_found": "Non trovato. Può essere stato tolto, o la condivisione è spenta.",
   "tab.files.sh_err_bad": "Non si può fare: controlla il nome e l'accesso.",
   "tab.files.sh_err_unknown": "Qualcosa è andato storto. Riprova.",
-=======
   "tab.filesentry.title": "ERI Files",
   "tab.filesentry.lead": "L'archivio dei tuoi documenti: sfoglia, cerca, condividi.",
   "tab.filesentry.loading": "Carico…",
@@ -7835,7 +7833,6 @@
   "tab.filesentry.open": "Apri ERI Files",
   "tab.filesentry.denied": "Non hai accesso a ERI Files.",
   "tab.filesentry.unavailable": "ERI Files non è disponibile su questa installazione.",
->>>>>>> origin/main
   "tab.files.space": "Spazio",
   "tab.files.archive": "Archivio",
   "tab.files.review": "Da rivedere",

@@ -7616,7 +7616,6 @@
   "tab.posta.ag.error.disabled": "ERI Mail is not enabled on this server.",
   "tab.posta.ag.filter_label": "Show only",
   "tab.files.title": "Files",
-<<<<<<< HEAD
   "tab.files.shared": "Shared",
   "tab.files.sh_inbox": "Waiting for your answer",
   "tab.files.sh_inbox_empty": "Nothing is waiting for you.",
@@ -7703,7 +7702,6 @@
   "tab.files.sh_err_not_found": "Not found. It may have been removed, or sharing is off.",
   "tab.files.sh_err_bad": "That cannot be done: check the name and the access.",
   "tab.files.sh_err_unknown": "Something went wrong. Try again.",
-=======
   "tab.filesentry.title": "ERI Files",
   "tab.filesentry.lead": "The archive of your documents: browse, search, share.",
   "tab.filesentry.loading": "Loading…",
@@ -7712,7 +7710,6 @@
   "tab.filesentry.open": "Open ERI Files",
   "tab.filesentry.denied": "You are not allowed to see ERI Files.",
   "tab.filesentry.unavailable": "ERI Files is not available on this installation.",
->>>>>>> origin/main
   "tab.files.space": "Space",
   "tab.files.archive": "Archive",
   "tab.files.review": "To review",
