@@ -13,6 +13,7 @@ import * as M from './model.js';
 import { officeToHtml } from './office.js';
 import * as P from './pdf.js';
 import { openCreate } from './share.js';
+import { openVersions } from './versions.js';
 
 export function mountBrowse(host, space, opts = {}) {
   const B = {
@@ -30,7 +31,8 @@ export function mountBrowse(host, space, opts = {}) {
 
   host.innerHTML = `<div class="ef-browse">
     <div class="ef-find"><input id="ef-find" type="search" autocomplete="off" placeholder="${escHtml(t('tab.files.find_ph'))}" aria-label="${escHtml(t('tab.files.find'))}">
-      ${opts.share ? `<button type="button" id="ef-share" title="${escHtml(t('tab.files.link_share_hint'))}">${escHtml(t('tab.files.link_share'))}</button>` : ''}</div>
+      ${opts.share ? `<button type="button" id="ef-share" title="${escHtml(t('tab.files.link_share_hint'))}">${escHtml(t('tab.files.link_share'))}</button>` : ''}
+      <button type="button" id="ef-versions" title="${escHtml(t('tab.files.ver_hint'))}">${escHtml(t('tab.files.ver_button'))}</button></div>
     <nav class="ef-crumbs" id="ef-crumbs" aria-label="${escHtml(t('tab.files.path'))}"></nav>
     <div class="ef-scroll" id="ef-scroll" tabindex="0" role="listbox" aria-label="${escHtml(t('tab.files.browse'))}">
       <div class="ef-spacer" id="ef-spacer"></div></div>
@@ -242,6 +244,12 @@ export function mountBrowse(host, space, opts = {}) {
     const target = it ? { id: it.id, name: it.name } : B.stack.length > 1 ? { id: cur().id, name: cur().name } : null;
     if (!target) { toast(t('tab.files.link_pick')); return; }
     openCreate(space, [target]);
+  });
+  // "Versions": the selected file's older contents (and, for a person who can write, a restore).
+  $('ef-versions')?.addEventListener('click', () => {
+    const it = B.items[B.sel];
+    if (!it || it.is_dir) { toast(t('tab.files.ver_pick')); return; }
+    openVersions(space, { id: it.id, name: it.name }, { canRestore: opts.canRestore === true, onDone: () => go(B.stack) });
   });
   crumbs.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(B.stack.slice(0, +b.dataset.i + 1)); });
   scroll.addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
