@@ -12,6 +12,9 @@ class PresetTexts(
     val desktopBackup: String, val desktopTwoWay: String, val desktopTwoWayAbout: String,
 )
 
+/** The Finder helpers of a folder: the Desktop shortcut and how to get the folder into the sidebar. */
+class FinderTexts(val desktopShortcut: String, val shortcutDone: String, val shortcutFailed: String, val sidebarHint: String)
+
 class MacTexts(
     val title: String, val subtitle: String, val serverAddress: String, val filesAddress: String, val token: String,
     val connect: String, val demo: String, val notConfigured: String, val signOut: String, val leaveDemo: String,
@@ -21,7 +24,7 @@ class MacTexts(
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts,
+    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts, val finder: FinderTexts,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -75,6 +78,7 @@ class MacTexts(
                 mapOf("rule" to "one of your rules", "habit" to "your habit", "name" to "its name", "content" to "its content"),
                 mapOf("mkdir" to "Folder made", "rename" to "Renamed", "move" to "Moved", "save" to "Saved", "copy_delete" to "Moved"),
             ),
+            FinderTexts("Desktop shortcut", "A shortcut to this folder is on your Desktop.", "The shortcut could not be made. Allow ERI Files to control Finder in System Settings, Privacy & Security, Automation, then try again.", "To see this folder in the Finder sidebar, drag it from Finder to the sidebar (Favourites)."),
         )
 
         val ITALIAN = MacTexts(
@@ -126,6 +130,7 @@ class MacTexts(
                 mapOf("rule" to "una tua regola", "habit" to "la tua abitudine", "name" to "il nome", "content" to "il contenuto"),
                 mapOf("mkdir" to "Cartella creata", "rename" to "Rinominato", "move" to "Spostato", "save" to "Salvato", "copy_delete" to "Spostato"),
             ),
+            FinderTexts("Collegamento sulla Scrivania", "Un collegamento a questa cartella è sulla Scrivania.", "Non è stato possibile creare il collegamento. Consenti a ERI Files di controllare il Finder in Impostazioni di Sistema, Privacy e sicurezza, Automazione, poi riprova.", "Per vedere questa cartella nella barra laterale del Finder, trascinala dal Finder nella barra laterale (Preferiti)."),
         )
     }
 }
