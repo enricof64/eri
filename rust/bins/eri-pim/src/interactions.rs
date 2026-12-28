@@ -122,9 +122,22 @@ fn parse_instant(x: &str) -> R<(String, String)> {
     ))
 }
 
+/// The tags that mean «never record»: `ERI_PIM_NEVER_RECORD_TAGS` (comma separated), else the default pair.
+fn never_record_tags() -> Vec<String> {
+    let l = eri_config::list(&eri_config::Env, "ERI_PIM_NEVER_RECORD_TAGS");
+    if l.is_empty() {
+        ops::NEVER_RECORD_TAGS
+            .iter()
+            .map(|t| t.to_string())
+            .collect()
+    } else {
+        l
+    }
+}
+
 fn ix_error(e: IxError) -> Response {
     match e {
-        IxError::ConsentByPersonOnly => detail(403, e.code()),
+        IxError::ConsentByPersonOnly | IxError::NeverRecord => detail(403, e.code()),
         _ => detail(422, e.code()),
     }
 }
@@ -266,6 +279,17 @@ async fn ix_add(
     };
     if let Err(e) = ops::check_interaction(c.who, &n) {
         return ix_error(e);
+    }
+    // an entry that comes out of a call is refused for a person flagged «never record» (call_note has no consent field of its own)
+    if ops::CALL_SOURCES.contains(&n.source.as_str()) {
+        let tags = match app.store.person(&c.scope, person).await {
+            Ok(Some(p)) => p.tags,
+            Ok(None) => return detail(404, "not found"),
+            Err(e) => return db(e),
+        };
+        if let Err(e) = ops::check_never_record(&n.source, &tags, &never_record_tags()) {
+            return ix_error(e);
+        }
     }
     let (occurred_at, day_of_instant) = match occurred.as_deref().map(parse_instant) {
         None => (None, None),

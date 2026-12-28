@@ -25,6 +25,8 @@ CLI: `python -m finance_agent.native.derive {preview|status|apply} [--person P] 
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import abc
 import asyncio
 import os
@@ -170,7 +172,7 @@ class PgDeriveStore(DeriveStore):
         except ImportError as e:  # pragma: no cover
             raise StoreError("psycopg is missing") from e
         try:
-            return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
+            return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8, row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
 
@@ -361,6 +363,15 @@ async def make_deriver(store: NativeStore, sink: RawSink, dsn: str):
     dstore = PgDeriveStore(dsn)
     await dstore.ensure_schema()
     return derive_callable(store, dstore, sink)
+
+
+async def deriver_for(store: NativeStore, raw, dsn: str, env: Optional[Mapping[str, str]] = None):
+    """The deriver every sync entry point (CLI, daily job, in-app sync) must pass to `sync_all`: None when derive mode is off or
+    there is no ledger feed; a StoreError when derive mode is on and the derive store cannot start (the caller then refuses to write
+    bank rows directly, see `sync_all`)."""
+    if raw is None or not derive_enabled(env):
+        return None
+    return await make_deriver(store, raw.sink, dsn)
 
 
 def derive_callable(store: NativeStore, dstore: DeriveStore, sink: RawSink):

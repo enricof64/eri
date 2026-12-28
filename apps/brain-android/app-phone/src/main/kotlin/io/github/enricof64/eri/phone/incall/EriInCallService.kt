@@ -14,7 +14,7 @@ import io.github.enricof64.eri.phone.data.FullScreen
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 
 /**
- * ERI Telefono's InCallService (P2, SPEC §189.9): Telecom binds it only while the app
+ * ERI Phone's InCallService (P2, SPEC §189.9): Telecom binds it only while the app
  * holds ROLE_DIALER. Calls stay on the carrier's ConnectionService; this is the UI. A
  * crash here does not stop a call (Telecom keeps it); for emergency calls Telecom also
  * binds the system dialer's UI if ours does not come up.
@@ -137,7 +137,7 @@ class EriInCallService : InCallService() {
         if (p.state != CallState.ACTIVE || !autoTried.add(p.id)) return
         val rule = app.autoRecord
         if (!io.github.enricof64.eri.phone.domain.AutoRecord.should(rule.mode.value, p.number, app.provider.isContact(p.number),
-                p.emergency, rule.chosen.value)) return
+                p.emergency, rule.chosen.value, app.neverRecord.get())) return
         app.recorder.refresh()
         val avail = app.recorder.availability.value
         if (avail != io.github.enricof64.eri.phone.domain.RecorderAvailability.READY) {

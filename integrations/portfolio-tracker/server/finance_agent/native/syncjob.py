@@ -41,7 +41,7 @@ LOCK_KEY = 7355120                  # pg_advisory_lock key of the pass
 SCHEMA_FILE = Path(__file__).with_name("schema_syncjob.sql")
 
 # result codes of one connection's run (`last_result`); the first group counts as a failure for the streak
-FAILURES = ("consent_expired", "rate_limited", "provider_error", "provider_unconfigured", "ledger_unavailable", "raw_ledger", "unexpected")
+FAILURES = ("consent_expired", "rate_limited", "provider_error", "provider_unconfigured", "ledger_unavailable", "raw_ledger", "derive_required", "derive_blocked", "unexpected")
 NEUTRAL = ("deferred", "no_accounts")      # the guard or the data left nothing to do: not a failure, not a success
 
 
@@ -64,6 +64,11 @@ def interval(env: Optional[Dict[str, str]] = None) -> timedelta:
 
 def backoff_cap(env: Optional[Dict[str, str]] = None) -> timedelta:
     return timedelta(hours=_hours("FINANCE_SYNC_BACKOFF_CAP_HOURS", 24, env))
+
+
+def pass_timeout(env: Optional[Dict[str, str]] = None) -> float:
+    """Seconds one `run` may take overall (FINANCE_SYNC_PASS_TIMEOUT_MINUTES, default 20): a hung bank call must not hang the cron."""
+    return _hours("FINANCE_SYNC_PASS_TIMEOUT_MINUTES", 20, env) * 60
 
 
 def ref(value: str) -> str:
@@ -291,8 +296,9 @@ Notifier = Callable[[str, str, str], "asyncio.Future[bool]"]       # (person, ti
 
 
 class AssistNotifier:
-    """brain-assist's internal notify (`POST /v1/internal/notify`): ONE person, whose own notification preferences decide the channel.
-    `FINANCE_NOTIFY_URL` (brain-assist's base URL) and `FINANCE_NOTIFY_TOKEN_FILE` (the internal token, a file outside the repo, 0600).
+    """brain-assist's scoped notify route (`POST /v1/internal/finance-notify`): ONE person, whose own notification preferences decide the channel.
+    `FINANCE_NOTIFY_URL` (brain-assist's base URL) and `FINANCE_NOTIFY_TOKEN_FILE` (a file outside the repo, 0600, holding the secret of
+    THAT route only: never brain-assist's internal token, which also opens erase and export).
     Unconfigured or unreachable: returns False (the alarm is NOT marked as sent, the next pass tries again) and logs a code."""
 
     def __init__(self, base_url: str, token_file: str):
@@ -317,8 +323,9 @@ class AssistNotifier:
         try:
             import httpx
             async with httpx.AsyncClient(timeout=10) as cl:
-                r = await cl.post(f"{self.base_url}/v1/internal/notify", headers={"Authorization": f"Bearer {token}"},
-                                  json={"user_id": person, "title": title, "body": body})
+                r = await cl.post(f"{self.base_url}/v1/internal/finance-notify",
+                                  headers={"Authorization": f"Bearer {token}"},
+                                  json={"user_id": person, "title": title, "body": body, "severity": "warning"})
         except Exception as e:  # noqa: BLE001 - never log the URL or the token
             log.warning("notify: delivery failed (%s)", type(e).__name__)
             return False
@@ -340,6 +347,7 @@ class PassReport:
     failed: int = 0
     alarms_sent: int = 0
     alarms_pending: int = 0         # due but not delivered (notifier down): tried again next pass
+    needs_review: int = 0           # accounts whose bank rows wait for a person (derive refused / ledger unsure): not a bank failure
     planned: List[str] = field(default_factory=list)       # --dry-run: one line per connection that would run
 
 
@@ -354,11 +362,13 @@ def classify(rep, conn_after: Optional[Connection], blocked: bool = False) -> Tu
     """(result code, error class). The class never carries the bank's own text."""
     if rep.expired or (conn_after is not None and conn_after.state == "expired"):
         return "consent_expired", "consent_expired"
+    if rep.errors and all("needs_review" in e for e in rep.errors):
+        return "needs_review", "needs_review"          # the bank answered; rows wait for a person: NOT a connection problem
     if rep.errors:
         text = " ".join(rep.errors).lower()
         for needle, code in (("call ledger unavailable", "ledger_unavailable"), ("not configured", "provider_unconfigured"),
                              ("provider_unconfigured", "provider_unconfigured"),
-                             ("raw ledger", "raw_ledger")):
+                             ("derive_required", "derive_required"), ("derive: ambiguous", "derive_blocked"), ("raw ledger", "raw_ledger")):
             if needle in text:
                 return code, code
         return "provider_error", "provider_error"
@@ -427,7 +437,7 @@ def person_is_native(person: str) -> bool:
 
 async def run_pass(store: NativeStore, status: SyncStatusStore, provider_for: Callable[[str], Any], today: date, *, ledger=None,
                    notifier: Optional[Notifier] = None, now: Optional[datetime] = None, person: Optional[str] = None,
-                   connection_id: Optional[str] = None, dry_run: bool = False, force: bool = False, raw=None, raw_planned: bool = False,
+                   connection_id: Optional[str] = None, dry_run: bool = False, force: bool = False, raw=None, raw_planned: bool = False, deriver=None,
                    is_native: Callable[[str], bool] = person_is_native, env: Optional[Dict[str, str]] = None) -> PassReport:
     """One pass. The caller holds the lock (`status.lock()`); this function never raises for one bad connection."""
     from .sync import sync_all
@@ -457,10 +467,11 @@ async def run_pass(store: NativeStore, status: SyncStatusStore, provider_for: Ca
             continue
         try:
             res = await sync_all(store, provider_for, today, person=c.person, now=now, raw=raw, ledger=ledger, connection_id=c.id,
-                                 raw_planned=raw_planned)
+                                 raw_planned=raw_planned, deriver=deriver)
             after = next((x for x in await store.connections(c.person) if x.id == c.id), None)
             blocked_until = None
             code, cls = classify(res, after)
+            rep.needs_review += getattr(res, "needs_review", 0)
             if code == "rate_limited" and ledger is not None:
                 try:
                     blocked_until = await ledger.blocked_until(c.id, now)
@@ -483,9 +494,23 @@ async def run_pass(store: NativeStore, status: SyncStatusStore, provider_for: Ca
         await status.put(row)
         log.info("synced person=%s conn=%s result=%s streak=%s", ref(c.person), ref(c.id), code, row["failure_streak"])
         await streak_alarm(status, notifier, after or c, row, now, rep)
+        if code == "needs_review":
+            await _alarm(status, notifier, after or c, "review", now.date().isoformat(), "Bank movements need review",
+                         f"Some movements of {c.institution_name or 'a bank'} are waiting for your review and are not in your accounts yet. "
+                         f"The connection itself works. Open ERI Finance to look at them.", now, rep)
     if not dry_run:
         await status.pass_end(now, rep.persons, rep.connections, rep.failed)
     return rep
+
+
+async def _link_transfers() -> None:
+    """After a pass that synced something: link the movements between the person's own accounts (`plan.sync_link`). The bank sync is already done and
+    recorded: a failure here is one printed line, never a failed pass."""
+    try:
+        from ..plan import run as plan_run
+        await asyncio.wait_for(plan_run.link_all(), timeout=300)
+    except Exception as e:  # noqa: BLE001 - never fails the sync; the type only
+        print(f"transfer links: error_{type(e).__name__}")
 
 
 async def health(store: NativeStore, status: SyncStatusStore, now: Optional[datetime] = None, person: Optional[str] = None,
@@ -519,7 +544,7 @@ def status_from_env(env: Optional[Dict[str, str]] = None) -> PgSyncStatus:
     return PgSyncStatus(dsn_from_env(env))
 
 
-async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - thin wrapper over run_pass
+async def _main(argv: Optional[List[str]] = None) -> int:  # thin wrapper over run_pass
     import argparse
     from . import budget, providers, rawcrypto
     from .store import PgStore, dsn_from_env
@@ -571,19 +596,36 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             await rs.ensure_schema()
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
-            print(f"error: raw ledger: {e}")
+            # the ledger is on but cannot start: a pass now would leave a gap in it. No bank call; a failed pass the cron alerts on.
+            print(f"error: raw ledger: {e}: no bank call was made")
+            print("persons=0 connections=0 synced=0 not_due=0 failed=1 alarms_sent=0 alarms_pending=0 needs_review=0")
+            return 1
+    from . import derive
+    deriver = None
+    try:
+        deriver = await derive.deriver_for(store, raw, dsn_from_env())      # same construction as the CLI: derive mode copies from the ledger
+    except StoreError as e:
+        print(f"error: derive: {e}: no bank row is written this run")
     async with status.lock() as got:
         if not got:
             print("another pass is running: nothing done")
             return 0
-        rep = await run_pass(store, status, providers.build, date.today(), ledger=ledger, dry_run=args.dry_run, force=args.force,
-                             person=args.person or None, connection_id=args.connection or None, raw=raw,
-                             raw_planned=rawcrypto.raw_enabled())
+        try:
+            rep = await asyncio.wait_for(
+                run_pass(store, status, providers.build, date.today(), ledger=ledger, dry_run=args.dry_run, force=args.force,
+                         person=args.person or None, connection_id=args.connection or None, raw=raw,
+                         raw_planned=rawcrypto.raw_enabled(), deriver=deriver), timeout=pass_timeout())
+        except asyncio.TimeoutError:
+            print(f"error: the pass did not finish within {pass_timeout() / 60:g} minutes (FINANCE_SYNC_PASS_TIMEOUT_MINUTES): stopped")
+            print("persons=0 connections=0 synced=0 not_due=0 failed=1 alarms_sent=0 alarms_pending=0 needs_review=0")
+            return 1
     if args.dry_run:
         for line in rep.planned:
             print("plan:", line)
     print(f"persons={rep.persons} connections={rep.connections} synced={rep.synced} not_due={rep.skipped_not_due} failed={rep.failed} "
-          f"alarms_sent={rep.alarms_sent} alarms_pending={rep.alarms_pending}")
+          f"alarms_sent={rep.alarms_sent} alarms_pending={rep.alarms_pending} needs_review={rep.needs_review}")
+    if not args.dry_run and rep.synced:
+        await _link_transfers()
     return 0
 
 

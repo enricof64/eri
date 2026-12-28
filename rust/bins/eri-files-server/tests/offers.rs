@@ -702,56 +702,30 @@ fn a_person_lists_and_revokes_only_their_own_devices() {
         call(&s, Some(&s.bob), "GET", "/v1/files/spaces", &Value::Null).status,
         200
     );
-    // minting follows the same ceiling: only for yourself
-    assert_eq!(
-        call(
+    // a device credential never mints another one (the scope ceiling of `credential_scope` is for a person, who is not a device)
+    for scope in ["bob", "family+alice", "all", "alice"] {
+        let r = call(
             &s,
             Some(&s.alice),
             "POST",
             "/v1/files/devices",
-            &json!({"name": "x", "scope": "bob"})
-        )
-        .status,
-        403
-    );
-    assert_eq!(
-        call(
-            &s,
-            Some(&s.alice),
-            "POST",
-            "/v1/files/devices",
-            &json!({"name": "x", "scope": "family+alice"})
-        )
-        .status,
-        403
-    );
-    assert_eq!(
-        call(
-            &s,
-            Some(&s.alice),
-            "POST",
-            "/v1/files/devices",
-            &json!({"name": "x", "scope": "all"})
-        )
-        .status,
-        403
-    );
+            &json!({"name": "x", "scope": scope}),
+        );
+        assert_eq!(r.status, 403, "{scope}");
+    }
     let r = call(
         &s,
-        Some(&s.alice),
+        Some(&s.admin),
         "POST",
         "/v1/files/devices",
-        &json!({"name": "tablet", "scope": "alice", "readonly": true}),
+        &json!({"name": "x", "scope": "alice"}),
     );
-    assert_eq!(r.status, 201);
-    let tok = j(&r)["token"].as_str().unwrap().to_owned();
-    assert_eq!(
-        r.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("cache-control"))
-            .map(|(_, v)| v.as_str()),
-        Some("no-store")
-    );
+    assert_eq!(r.status, 403, "not even the owner's device token");
+    // the device the endpoint would have made for a person (the minting path itself is covered where a person can log in)
+    let tok = eri_files_server::auth::new_token().unwrap();
+    s.store
+        .add_device_for("tablet", "alice", &tok, "alice", true)
+        .unwrap();
     // the read-only device reads and never writes
     assert_eq!(
         call(

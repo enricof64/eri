@@ -156,7 +156,7 @@ class BrainAssistSession(context: Context) :
     /** Motivo della chiusura chiesta da noi (null = l'ha chiusa il sistema). */
     private var endingReason: AssistEndReason? = null
     private var shownAt = 0L
-    /** SPEC §189.30: the tool profile this opening was asked with (ERI Telefono), until hidden. */
+    /** SPEC §189.30: the tool profile this opening was asked with (ERI Phone), until hidden. */
     @Volatile private var pillProfile: PillRequest.Active? = null
     private var contentViewCreated = false
     private var composedShowId = 0

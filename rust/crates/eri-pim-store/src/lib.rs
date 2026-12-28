@@ -12,11 +12,15 @@
 
 pub mod cal;
 pub mod dav;
+pub mod erase;
+pub mod forget;
 pub mod import;
 pub mod interactions;
 pub mod links;
 pub mod merge;
 pub mod mirror;
+pub mod note_review;
+pub mod ops;
 pub mod people;
 pub mod photos;
 pub mod relations;
@@ -105,6 +109,11 @@ impl Store {
             pool,
             default_cc: default_cc.to_string(),
         }
+    }
+
+    /// The default country code (digits) the card indexes use for national numbers.
+    pub fn default_cc(&self) -> &str {
+        &self.default_cc
     }
 
     pub(crate) async fn conn(&self) -> Result<deadpool_postgres::Object> {

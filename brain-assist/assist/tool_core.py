@@ -137,6 +137,11 @@ class ToolContext:
     # Security audit N2: a tool of this turn (or of its step) put the person's mail/calendar/... into the
     # context: egress tools (egress.EGRESS_AFTER_PRIVATE) are refused from then on, in every space.
     private_read: bool = False
+    # public_web_search calls made in this turn (assist/public_search.py: PUBLIC_SEARCH_PER_TURN).
+    public_searches: int = 0
+    # The words the turn's private-read tools returned (public_search.vocab_of): a public query that uses one the
+    # person did not write needs their approval, in any letter case. Memory only, never logged.
+    private_words: set = field(default_factory=set)
     # #354: could THIS turn call a tool (offered, allowed by the agent and the
     # space)? Set by the orchestrator; an OpenUI card may only carry actions
     # for such tools. None outside a turn = no.
@@ -331,7 +336,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "hub_search", "hub_describe", "hub_propose_install",
              # find/read files in the server folders, no project link needed: in coda, only the people
              # of PROJECT_FOLDER_LOCAL_USERS (`allow`), so nobody else's prefix changes
-             "server_files"]
+             "server_files",
+             # a WhatsApp text to another person, two-step, off by default (WHATSAPP_THIRD_PARTY_SEND): in coda, owner only
+             "send_whatsapp_to_contact"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

@@ -61,6 +61,7 @@ class Brief:
     question: str = ""
     cancel: bool = False
     resolved: bool = False        # False = the model gave nothing usable: the request as is
+    personal: bool = False        # the person's memories went into the brief: its searches skip the shared cache
 
 
 def _clean(text: str) -> str:
@@ -191,7 +192,7 @@ async def resolve(ctx: Any, request: str, hist: Sequence[dict], *, memory_ok: bo
         b = Brief(brief=_clean(d.get("brief"))[:BRIEF_CHARS],
                   entities=_strings(d.get("entities"), 4, 80),
                   question=_clean(d.get("question"))[:300],
-                  cancel=bool(d.get("cancel")) and pending, resolved=True)
+                  cancel=bool(d.get("cancel")) and pending, resolved=True, personal=bool(memory))
         if b.question:
             b.brief = ""
         elif not b.brief:

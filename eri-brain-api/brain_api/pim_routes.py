@@ -33,7 +33,7 @@ from .identity import _guard_service as _guard_scope
 
 router = APIRouter()
 
-PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched", "sync"})
+PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched", "sync", "note-review", "import-review"})
 METHODS = ["GET", "POST", "PATCH", "DELETE"]
 
 
@@ -48,6 +48,9 @@ def _path(rest: str) -> str:
         raise HTTPException(404, "unknown pim route")
     # `sync/runner/...` is the port of the sync runner (a service, with its own credential): never through a person's session
     if parts[0] == "sync" and (len(parts) < 2 or parts[1] != "links"):
+        raise HTTPException(404, "unknown pim route")
+    # `sched/inbound` is the mail service's hand-off (a service credential): a person's session never carries it
+    if parts[0] == "sched" and len(parts) >= 2 and parts[1] == "inbound":
         raise HTTPException(404, "unknown pim route")
     return "/v1/pim/" + "/".join(_pim.seg(p) for p in parts)
 

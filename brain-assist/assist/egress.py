@@ -78,9 +78,22 @@ PRIVATE_READ_TOOLS = frozenset({"mail_read", "mail_show", "mail_search", "mail_a
 # SPEC 0083 guard, every one counts as a private read (fail closed).
 SERVER_TOOL_PREFIXES = ("mcp__", "oapi__")
 EGRESS_AFTER_PRIVATE = EGRESS_TOOLS | frozenset({"web_search"})
+PUBLIC_HINT = (" If the person asked for a web search, call public_web_search with a short generic query that uses "
+               "only words the person wrote themselves: a server-side gate checks it, and if it needs the person's "
+               "approval it says so.")
 AFTER_PRIVATE_DENIED = ("{name}: not available any more in this turn, because it already read the person's "
                         "private data (mail, calendar, contacts, Brain, finance...) and a web request could carry it out. "
                         "Answer from what you have; the person can ask for the web search in a new message.")
+
+
+def denied_text(name: str) -> str:
+    """What the model reads when an egress tool is refused after a private read; with the kill switch on, a
+    `web_search` refusal also points at the gated public search."""
+    from . import public_search
+    out = AFTER_PRIVATE_DENIED.format(name=name)
+    if name == "web_search" and public_search.enabled():
+        out += PUBLIC_HINT
+    return out
 
 
 def is_private_read(name: str) -> bool:

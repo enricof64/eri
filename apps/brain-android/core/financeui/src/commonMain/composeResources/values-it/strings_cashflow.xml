@@ -198,25 +198,25 @@
     <string name="bg_debt_kind_other">Altro</string>
     <!-- CF8: l'editor della ripartizione, CF9: il resoconto mensile -->
     <string name="bg_al_title">Ripartizione del mese</string>
-    <string name="bg_al_no_pool">Lo spendibile del mese non si può calcolare adesso, quindi non si confronta nulla.</string>
-    <string name="bg_al_other_month">Solo il mese in corso ha uno spendibile con cui confrontare.</string>
-    <string name="bg_al_pool">Spendibile del mese %1$s, assegnato %2$s</string>
-    <string name="bg_al_banner">La ripartizione supera di %1$s lo spendibile del mese.</string>
-    <string name="bg_al_banner_note">Non è stato cambiato nulla. Riserve, spese fisse, obiettivi e debiti sono già tolti dallo spendibile, quindi non si toccano.</string>
+    <string name="bg_al_no_pool">Il margine libero non si può calcolare adesso, quindi non si confronta nulla.</string>
+    <string name="bg_al_other_month">Solo il mese in corso ha un margine libero con cui confrontare.</string>
+    <string name="bg_al_pool">Margine libero %1$s, assegnato %2$s</string>
+    <string name="bg_al_banner">La ripartizione supera di %1$s il margine libero.</string>
+    <string name="bg_al_banner_note">Non è stato cambiato nulla. Spese fisse, riserve, obiettivi e debiti sono già tolti dal margine libero, quindi non si toccano.</string>
     <string name="bg_al_plan">Riducendo in proporzione si avrebbe</string>
     <string name="bg_al_plan_row">%1$s → %2$s</string>
-    <string name="bg_al_unfit">Anche fermandosi a quanto è già speso resta %1$s sopra lo spendibile: modifica a mano.</string>
+    <string name="bg_al_unfit">Anche fermandosi a quanto è già speso resta %1$s sopra il margine libero: modifica a mano.</string>
     <string name="bg_al_reduce">Riduci in proporzione</string>
     <string name="bg_al_by_hand">Modifica a mano</string>
     <string name="bg_al_spent">%1$s spesi</string>
     <string name="bg_al_edit">Modifica i limiti</string>
     <string name="bg_al_read_only">Si può modificare solo il mese in corso.</string>
-    <string name="bg_al_note">È l'unico punto che imposta i limiti di un mese. Quello che avanza può restare non assegnato.</string>
+    <string name="bg_al_note">È l'unico punto che imposta i limiti di un mese, e solo sul margine libero: quello che servono le tue spese ricorrenti non è una stima e non si modifica qui. Quello che avanza può restare non assegnato.</string>
     <string name="bg_al_dialog_title">Limiti del mese</string>
     <string name="bg_al_unassigned">%1$s ancora da assegnare</string>
     <string name="bg_al_suggest">Usa la ripartizione suggerita</string>
     <string name="bg_al_suggest_note">La mediana degli ultimi tre mesi completi per ogni busta. Riempie solo i campi: non si salva nulla finché non confermi.</string>
-    <string name="bg_al_suggest_note_scaled">La mediana degli ultimi tre mesi completi per ogni busta, ridotta per stare nello spendibile del mese. Riempie solo i campi: non si salva nulla finché non confermi.</string>
+    <string name="bg_al_suggest_note_scaled">La mediana degli ultimi tre mesi completi per ogni busta, ridotta per stare nel margine libero. Riempie solo i campi: non si salva nulla finché non confermi.</string>
     <string name="bg_al_review">Controlla</string>
     <string name="bg_h_alloc_set">Cambia %1$s limiti del mese (assegnato in tutto: %2$s)</string>
     <string name="bg_h_alloc_reduce">Riduci i limiti in proporzione di %2$s</string>
@@ -236,4 +236,7 @@
     <string name="bg_rep_where">Dove sono andati i soldi</string>
     <string name="bg_rep_uncategorised">Senza categoria</string>
     <string name="bg_rep_note">I giri tra i tuoi conti non sono né entrate né spese. Un mese in corso, o che lo storico non copre per intero, non conta mai come migliore.</string>
+    <string name="bg_al_derived">Già tolto dalle tue spese ricorrenti</string>
+    <string name="bg_al_derived_note">Vengono dalle tue voci ricorrenti, riserve, obiettivi e debiti, non da una stima. Solo lettura.</string>
+    <string name="bg_al_free">Margine libero, per busta</string>
 </resources>

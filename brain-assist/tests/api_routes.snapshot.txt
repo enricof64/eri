@@ -30,6 +30,7 @@ DELETE /v1/app/webpush/subscriptions
 DELETE /v1/browser/logins/{site}
 DELETE /v1/browser/sessions/{sid}
 DELETE /v1/builder/secrets/{name}
+DELETE /v1/calls/video/{call_id}
 DELETE /v1/calls/{cid}
 DELETE /v1/code/cli/ingest
 DELETE /v1/code/cli/sessions/{sid}
@@ -71,6 +72,8 @@ DELETE /v1/tasks/lists/{list_id}
 DELETE /v1/tasks/lists/{list_id}/shares/{user_id}
 DELETE /v1/tasks/lists/{list_id}/tasks/{task_id}
 DELETE /v1/wiki/{rest}
+GET /c/static/{name}
+GET /c/{call_id}
 GET /health
 GET /health/deep
 GET /metrics
@@ -241,6 +244,9 @@ GET /v1/builder/secrets
 GET /v1/builder/status
 GET /v1/calls
 GET /v1/calls/retention/preview
+GET /v1/calls/video
+GET /v1/calls/video/{call_id}
+GET /v1/calls/video/{call_id}/lobby
 GET /v1/calls/{cid}
 GET /v1/channels/messages
 GET /v1/channels/whatsapp/health
@@ -549,6 +555,8 @@ PATCH /v1/tasks/lists/{list_id}
 PATCH /v1/tasks/lists/{list_id}/tasks/{task_id}
 PATCH /v1/wiki/{rest}
 PATCH /v1/work/agent/tickets/{ref}
+POST /c/api/join
+POST /c/api/recording
 POST /v1/agenda/brief
 POST /v1/agenda/phone-events
 POST /v1/agents
@@ -644,6 +652,10 @@ POST /v1/builder/secrets
 POST /v1/builder/undo
 POST /v1/calls
 POST /v1/calls/notes
+POST /v1/calls/video
+POST /v1/calls/video/{call_id}/lobby/{wait_id}
+POST /v1/calls/video/{call_id}/recording
+POST /v1/calls/video/{call_id}/rotate
 POST /v1/calls/{cid}/undo
 POST /v1/chat/completions
 POST /v1/checkins/{cid}/answer
@@ -930,6 +942,7 @@ PUT /v1/app/spaces/{space_id}/sync/identities/{provider}/{login}
 PUT /v1/app/voice-profile
 PUT /v1/app/webpush/subscriptions
 PUT /v1/builder/secrets/{name}
+PUT /v1/calls/video/kill
 PUT /v1/calls/{cid}/keep
 PUT /v1/finance/view/household/consent
 PUT /v1/finance/view/household/{path}

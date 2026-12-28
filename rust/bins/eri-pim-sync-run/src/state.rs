@@ -32,6 +32,7 @@ pub fn to_json(st: &LinkState, last_run: Option<DateTime<Utc>>) -> Value {
         "objects": objects,
         "not_before": st.not_before.map(|t| t.to_rfc3339()),
         "failures": st.failures,
+        "gone_since": st.gone_since.iter().map(|(u, t)| (u.clone(), Value::String(t.to_rfc3339()))).collect::<Map<String, Value>>(),
         "last_run_at": last_run.map(|t| t.to_rfc3339()),
     })
 }
@@ -55,6 +56,12 @@ pub fn from_json(v: &Value) -> (LinkState, Option<DateTime<Utc>>) {
             .unwrap_or(0),
         ..LinkState::default()
     };
+    if let Some(g) = v["gone_since"].as_object() {
+        st.gone_since = g
+            .iter()
+            .filter_map(|(u, t)| Some((u.clone(), time(t)?)))
+            .collect();
+    }
     if let Some(o) = v["objects"].as_object() {
         for (uid, x) in o {
             let comps: BTreeMap<String, String> = x["base_components"]

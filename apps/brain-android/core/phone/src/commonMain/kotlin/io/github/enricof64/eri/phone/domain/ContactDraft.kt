@@ -164,9 +164,12 @@ object ContactDiff {
  */
 object ContactAccounts {
     private val LOCAL_TYPES = setOf("vnd.sec.contact.phone", "com.android.localphone", "local")
-    private val DAVX = setOf("at.bitfire.davdroid.address_book", "bitfire.at.davdroid", "at.bitfire.davdroid")
-
     /** DAVx⁵'s address-book account type is `at.bitfire.davdroid.address_book` (davx5-ose `account_type_address_book`). */
+    const val DAVX_BOOK = "at.bitfire.davdroid.address_book"
+    private val DAVX = setOf(DAVX_BOOK)
+    /** DAVx⁵'s own login accounts: they hold no contacts (the books do), so they are never a place to save to. */
+    private val DAVX_CONTAINERS = setOf("bitfire.at.davdroid", "at.bitfire.davdroid")
+
     fun isDavx(type: String?) = type != null && type in DAVX
 
     /**
@@ -176,7 +179,8 @@ object ContactAccounts {
      */
     fun writable(found: List<ContactAccount>, uploadTypes: Set<String>): List<ContactAccount> {
         val local = found.firstOrNull { it.type in LOCAL_TYPES } ?: ContactAccount(null, null)
-        val others = found.filter { it.type != null && it.type !in LOCAL_TYPES && (it.type in uploadTypes || it.type in DAVX) }.distinct()
+        val others = found.filter { it.type != null && it.type !in LOCAL_TYPES && it.type !in DAVX_CONTAINERS &&
+            !ContactAccountPolicy.isReadOnlyType(it.type) && (it.type in uploadTypes || it.type in DAVX) }.distinct()
         return listOf(local) + others.sortedBy { it.name.orEmpty().lowercase() }
     }
 

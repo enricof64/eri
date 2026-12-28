@@ -48,7 +48,50 @@ pub struct Runner<'a> {
     pub flags: GlobalFlags,
 }
 
+/// What the operator decides for every link of the installation (the runner's environment), as opposed to what a person sets on
+/// one link. It exists so that neither can be changed from a screen: a person cannot lift the lock of a work calendar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    /// a deletion waits this long before it crosses to the other side (`ERI_PIM_SYNC_DELETE_GRACE_SECS`, one hour by default,
+    /// 0 = at once)
+    pub delete_grace_secs: u32,
+    /// remote calendars (their `remote_ref`) that are only ever read (`ERI_PIM_SYNC_READONLY_REFS`, comma separated): work calendars
+    pub read_only_refs: Vec<String>,
+}
+
+impl Default for Policy {
+    fn default() -> Policy {
+        Policy {
+            delete_grace_secs: 3600,
+            read_only_refs: vec![],
+        }
+    }
+}
+
+impl Policy {
+    pub fn from_env() -> Result<Policy, String> {
+        let e = &eri_config::Env;
+        Ok(Policy {
+            delete_grace_secs: eri_config::parse_or(e, "ERI_PIM_SYNC_DELETE_GRACE_SECS", 3600u32)
+                .map_err(|x| x.to_string())?,
+            read_only_refs: eri_config::get(e, "ERI_PIM_SYNC_READONLY_REFS")
+                .map(|v| {
+                    v.split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        })
+    }
+}
+
 fn config_of(l: &Link) -> LinkConfig {
+    config_with(l, &Policy::from_env().unwrap_or_default())
+}
+
+/// The engine's configuration of a link: what the person set, then what the operator's policy adds on top.
+pub fn config_with(l: &Link, policy: &Policy) -> LinkConfig {
     let mut c = LinkConfig::new(&l.id, &l.owner, &l.remote_ref);
     c.enabled = true;
     c.direction = Direction::parse(&l.direction).unwrap_or(Direction::Read);
@@ -64,6 +107,8 @@ fn config_of(l: &Link) -> LinkConfig {
     };
     c.window_back_days = l.window_back_days;
     c.max_writes_per_run = l.max_writes_per_run;
+    c.delete_grace_secs = policy.delete_grace_secs;
+    c.read_only_lock = policy.read_only_refs.contains(&l.remote_ref);
     c
 }
 
@@ -74,7 +119,7 @@ pub fn report_json(r: &Report) -> Value {
         "read": r.read, "pulled_new": r.pulled_new, "pulled_updated": r.pulled_updated, "pulled_deleted": r.pulled_deleted,
         "created": r.created, "updated": r.updated, "deleted": r.deleted, "merged": r.merged, "conflicts": r.conflicts,
         "delete_vs_edit": r.delete_vs_edit, "echoes": r.echoes, "outside_window": r.outside_window, "bad_object": r.bad_object,
-        "held_invited": r.held_invited, "held_brake": r.held_brake, "held_capped": r.held_capped,
+        "held_invited": r.held_invited, "held_brake": r.held_brake, "held_capped": r.held_capped, "held_grace": r.held_grace,
         "precondition_failed": r.precondition_failed, "error": r.error,
         "items": r.items.iter().map(|(id, code)| json!([id, code])).collect::<Vec<_>>(),
     })

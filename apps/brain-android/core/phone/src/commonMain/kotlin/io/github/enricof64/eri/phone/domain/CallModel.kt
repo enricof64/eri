@@ -2,7 +2,7 @@
 package io.github.enricof64.eri.phone.domain
 
 /**
- * P2 (SPEC §189.9): ERI Telefono as the default dialer. The calls Telecom hands
+ * P2 (SPEC §189.9): ERI Phone as the default dialer. The calls Telecom hands
  * to the InCallService, reduced to what the screen needs, and the decisions
  * about them (which call is on screen, which buttons exist) — pure, so they
  * are unit-tested without a phone. The `android.telecom.Call` integers are

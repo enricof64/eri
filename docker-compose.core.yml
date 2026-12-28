@@ -80,6 +80,7 @@ services:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
       BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
+      BRAIN_REST_TOKEN_ASSIST: ${BRAIN_REST_TOKEN_ASSIST:-}
       REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
       BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
@@ -146,6 +147,7 @@ services:
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
       MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-}
       MATRIX_HOMESERVER_ORIGIN: ${MATRIX_HOMESERVER_ORIGIN:-}
+      MESSAGES_WEB_URL: ${MESSAGES_WEB_URL:-}   # the dedicated Messages web app's origin (docs/dev/messages-web-app.md); empty = no link
       ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
       ASSIST_LAN_EMAIL: ${ASSIST_LAN_EMAIL:-}
       ASSIST_REASONING_MODEL: ${ASSIST_REASONING_MODEL:-}

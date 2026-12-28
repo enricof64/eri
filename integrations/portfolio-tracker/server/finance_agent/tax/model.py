@@ -87,10 +87,11 @@ class Profile:
     region: str = ""
     municipality: str = ""
     zone: str = ""
+    partner: str = ""        # the other person of a joint return, as an opaque person key; joint counts only when the partner's own profile names this person back
 
 
 def clean_profile(a: Dict[str, Any]) -> Dict[str, Any]:
-    allowed = {"country", "filing_mode", "situation", "members", "region", "municipality", "zone"}
+    allowed = {"country", "filing_mode", "situation", "members", "region", "municipality", "zone", "partner"}
     if set(a) - allowed:
         raise TaxError("unknown fields")
     mode, sit = a.get("filing_mode", "individual"), a.get("situation", "single")
@@ -100,6 +101,11 @@ def clean_profile(a: Dict[str, Any]) -> Dict[str, Any]:
         raise TaxError("situation is " + " or ".join(SITUATIONS))
     out = {"country": country_of(a.get("country")), "filing_mode": mode, "situation": sit,
            "members": _int(a.get("members", 2 if sit == "couple" else 1), "members", 1, 20)}
+    out["partner"] = opaque(a.get("partner"), "partner")
+    if mode == "joint" and (not out["partner"] or sit != "couple"):
+        raise TaxError("joint filing needs a couple and the partner who files with you")
+    if mode != "joint":
+        out["partner"] = ""                               # separate filings (the default): nobody else's income is ever read
     for k in ("region", "municipality", "zone"):
         v = a.get(k) or ""
         if v and (not isinstance(v, str) or not ZONE.match(v)):

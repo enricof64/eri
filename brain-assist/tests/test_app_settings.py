@@ -28,7 +28,8 @@ def test_defaults_and_nothing_stored(client, users):
                              "chat_focus_landscape": False, "chat_gallery_resume_last": False,
                              "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False,
                              "phone_contact_channels": {}, "phone_spam_lookup": False,
-                             "phone_reply_templates": [], "urgent_call_enabled": False}
+                             "phone_reply_templates": [], "urgent_call_enabled": False,
+                             "assistant_calls_enabled": False, "assistant_contact_enabled": False}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["eri", "ehi-eri"]
     assert d["defaults"] == d["settings"]
@@ -176,7 +177,7 @@ def test_stored_value_of_a_new_field_validated_on_read(client, users, tmp_path):
 
 
 def test_phone_contact_channels(client, users):
-    """§189: ERI Telefono's per-contact channel, keyed by the number's last 9 digits."""
+    """§189: ERI Phone's per-contact channel, keyed by the number's last 9 digits."""
     body = {"phone_contact_channels": {"612345678": "whatsapp_business", "311234567": "whatsapp", "399980001": "whatsapp_clone"}}
     d = client.put(URL, json=body, headers=A).json()
     assert d["settings"]["phone_contact_channels"] == body["phone_contact_channels"]

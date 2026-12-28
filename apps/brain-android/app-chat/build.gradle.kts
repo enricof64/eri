@@ -22,7 +22,7 @@ fun setting(property: String, env: String): String? =
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
 /** Second Brain's id, to ask it for its profile (same suffix rule). */
 val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
-// SPEC §189.31: the `call` tool hands calls to ERI Telefono of the same build type
+// SPEC §189.31: the `call` tool hands calls to ERI Phone of the same build type
 val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"
 /** Launcher name. */
 val chatAppName = setting("brain.chat.appName", "BRAIN_CHAT_APP_NAME") ?: "ERI Chat"

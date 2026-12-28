@@ -85,6 +85,13 @@ fn a_grant_needs_every_condition() {
         code(WriteGrant::issue(&l, &on(), &st, RunMode::Apply)),
         "link_disabled"
     );
+    // a hard lock (a work calendar) beats the direction
+    let mut l = link(Direction::Both);
+    l.read_only_lock = true;
+    assert_eq!(
+        code(WriteGrant::issue(&l, &on(), &st, RunMode::Apply)),
+        "read_only_lock"
+    );
     // first sync
     assert_eq!(
         code(WriteGrant::issue(

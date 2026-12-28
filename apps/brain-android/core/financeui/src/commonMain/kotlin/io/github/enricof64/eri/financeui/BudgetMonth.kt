@@ -46,7 +46,13 @@ internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Bool
         // CF8: the editor takes the read-only card's place while its read answers; when that read is off the old card stays
         val alloc = (ui.allocation as? FinanceLoad.Ready<MonthAllocation>)?.data
         val pool = (ui.envelopes as? FinanceLoad.Ready<EnvelopesStatus>)?.data
-        if (alloc != null) AllocationEditorCard(alloc, cur, style, editable, session)
+        if (alloc != null) AllocationEditorCard(
+            alloc, cur, style, editable, session,
+            (ui.spendable as? FinanceLoad.Ready<Spendable>)?.data?.month?.lines?.let { l ->
+                listOf(Res.string.bg_locked_fixed to l.fixedRecurring, Res.string.bg_locked_household to l.householdContribution, Res.string.bg_locked_reserves to l.reserveSetAside,
+                    Res.string.bg_locked_goals to l.goals, Res.string.bg_locked_debts to l.debtMinimums)
+            }.orEmpty(),
+        )
         else if (pool?.spendable != null) AllocationCard(pool, cur, style)
         if (!ui.recurring.isHidden() || !ui.occurrences.isHidden()) RegularityCard(ui)
         if (!ui.report.isHidden()) {

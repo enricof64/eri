@@ -123,8 +123,34 @@
     <string name="favourite_failed">The favourites could not be updated: allow editing contacts and try again.</string>
     <string name="favourite_number_is">Favourite number</string>
     <string name="favourite_number_set">Use this number for favourites</string>
+    <string name="copy_value">Copy</string>
+    <string name="copied_value">Copied</string>
     <string name="assistant_call_label">Voice call</string>
     <string name="assistant_call_cd">Voice call with %1$s</string>
-    <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
-    <string name="assistant_chat_missing">Voice calls with %1$s run in ERI Chat, which is not installed on this phone. Install ERI Chat to use them.</string>
+    <string name="assistant_call_no_account">Sign in to call %1$s.</string>
+    <string name="assistant_call_connecting">Connecting…</string>
+    <string name="assistant_call_listening">Listening</string>
+    <string name="assistant_call_thinking">Thinking…</string>
+    <string name="assistant_call_speaking">Speaking</string>
+    <string name="assistant_call_muted">Microphone off</string>
+    <string name="assistant_call_failed">Cannot reach the assistant</string>
+    <string name="assistant_call_mute">Mute</string>
+    <string name="assistant_call_unmute">Unmute</string>
+    <string name="assistant_call_hang_up">Hang up</string>
+    <string name="assistant_call_speaker">Use the loudspeaker</string>
+    <string name="assistant_call_earpiece">Use the earpiece</string>
+    <string name="contact_book_read_only">This address book looks read-only (DAVx5 marks it so), so the contact cannot be edited here. Check the book in DAVx5.</string>
+    <string name="contact_load_failed">Could not read the contact. Try again; if it keeps failing, the details are in the app log.</string>
+    <string name="open_davx">Open DAVx5</string>
+    <string name="accounts_shown_title">Accounts to show when saving a contact</string>
+    <string name="accounts_shown_body">Choose where new contacts can be saved</string>
+    <string name="accounts_shown_default">Default</string>
+    <!-- «Show the assistant as a contact (for the car)»: opt-in; %1$s is always the assistant's own name -->
+    <string name="assistant_car_channel">Call with the assistant</string>
+    <string name="assistant_car_setup_title">Finish setting up car calls with %1$s</string>
+    <string name="assistant_car_setup_body">Open the app: sign in, allow the microphone and the call setup.</string>
+    <string name="car_contact_title">Show %1$s as a contact (for the car)</string>
+    <string name="car_contact_body">Adds %1$s to your contacts as a favourite, so you can call it from the car. The call is a voice call over the internet, never a phone call. Needs permission to edit contacts, the microphone and to be the call-redirection app.</string>
+    <string name="car_contact_rationale">To show %1$s in the car, the app needs to add one contact to your phone and to take over calls to it. Nothing else is read or changed.</string>
+    <string name="car_contact_unavailable">This phone does not offer the call-redirection role.</string>
 </resources>

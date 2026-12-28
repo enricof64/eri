@@ -70,8 +70,11 @@ async def scan_items(uid: str, box: Any, items: List[Dict[str, Any]], *, chat: A
     """Triage `items` and remember the verdicts as proposals. Nothing is applied here."""
     if not live(uid, box):
         return {"state": "skipped", "reason": "off", "results": []}
+    from ..filtering import runtime as _filter                  # the mail filter's header facts and layers 0-4 (a no-op while it is off)
+    _filter.enrich(uid, box, items)
     res = await TR.run_batch(uid, box, items, max_items=MAX_NEW, chat=chat)
     AV.remember(uid, box, items, res.get("results") or [])
+    _filter.record_results(uid, box, [r for r in res.get("results") or [] if r.get("layer") == 2])
     return res
 
 

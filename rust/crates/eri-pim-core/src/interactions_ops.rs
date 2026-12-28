@@ -4,6 +4,8 @@
 //!
 //! * An interaction is a **summary and a pointer** (`external_ref`), never a copy of a message, a mail or a photo.
 //! * A recorded call (`call_transcript`) exists only if a person declares they have the right to record it; an agent can never declare.
+//! * A person flagged «never record» (a tag of the never-record list) gets no entry that comes out of a call, whatever the source
+//!   says: [`check_never_record`] runs for `call_note` too, which carries no consent field.
 //! * A commitment is born `proposed` when anything but a person at a keyboard (or on their own device) writes it; **only a person**
 //!   moves a commitment to `open`, `done` or `dismissed`.
 
@@ -21,6 +23,11 @@ pub const SOURCES: [&str; 7] = [
 pub const KINDS: [&str; 7] = [
     "call", "message", "mail", "meeting", "note", "photo", "other",
 ];
+/// The sources that come out of a call (a recording or an after-call note).
+pub const CALL_SOURCES: [&str; 2] = ["call_note", "call_transcript"];
+/// The default «never record» tags: the same pair the call pipeline excludes (`CALLS_EXCLUDE_TAGS`). The service reads the list
+/// from `ERI_PIM_NEVER_RECORD_TAGS` and falls back to this one.
+pub const NEVER_RECORD_TAGS: [&str; 2] = ["chiamate-escluse", "privato"];
 pub const SUMMARY_MAX: usize = 500;
 pub const DESCRIPTION_MAX: usize = 20_000;
 /// A pointer, not a payload: a message id, a mail id, an asset id. Anything longer is somebody's text.
@@ -60,6 +67,8 @@ pub enum IxError {
     ConsentByPersonOnly,
     /// a consent declared on something that is not a recording
     ConsentNotARecording,
+    /// the person is flagged «never record»: nothing that comes out of a call is kept about them
+    NeverRecord,
     /// `photo` and `messaging` are pointers: without one they are nothing
     RefRequired,
     RefTooLong,
@@ -77,6 +86,7 @@ impl IxError {
             IxError::ConsentRequired => "pim.recording_consent_required",
             IxError::ConsentByPersonOnly => "pim.recording_consent_person_only",
             IxError::ConsentNotARecording => "pim.consent_not_a_recording",
+            IxError::NeverRecord => "pim.never_record",
             IxError::RefRequired => "pim.external_ref_required",
             IxError::RefTooLong => "pim.external_ref_too_long",
         }
@@ -129,6 +139,28 @@ pub fn check_interaction(who: Who, n: &NewInteraction) -> Result<(), IxError> {
         return Err(IxError::RefTooLong);
     }
     Ok(())
+}
+
+/// A call-derived entry (`call_note`, `call_transcript`) about a person who carries one of the `never` tags is refused, whatever the
+/// caller declared. Tags compare case-insensitively. Other sources are not touched.
+pub fn check_never_record(
+    source: &str,
+    person_tags: &[String],
+    never: &[String],
+) -> Result<(), IxError> {
+    if !CALL_SOURCES.contains(&source) {
+        return Ok(());
+    }
+    let flagged = person_tags.iter().any(|t| {
+        never
+            .iter()
+            .any(|n| n.trim().eq_ignore_ascii_case(t.trim()))
+    });
+    if flagged {
+        Err(IxError::NeverRecord)
+    } else {
+        Ok(())
+    }
 }
 
 // ── commitments ──────────────────────────────────────────────────────────────

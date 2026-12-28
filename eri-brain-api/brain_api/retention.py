@@ -255,6 +255,12 @@ def run_all(mode_: str, limit: int = 200, now: Optional[float] = None) -> List[D
         except Exception as e:  # noqa: BLE001 — a missing table (capture not migrated) must not stop the other classes
             log.warning("retention: class %s skipped (%s)", cls, type(e).__name__)
             out.append({"class": cls, "mode": mode_, "error": type(e).__name__})
+    try:                      # contacts moved to the trash more than N days ago (PIM_TRASH_PURGE, off by default)
+        from . import person_forget
+        out.append(person_forget.purge_deleted_contacts(mode_, limit))
+    except Exception as e:  # noqa: BLE001 - never stops the nightly run
+        log.warning("retention: deleted contacts skipped (%s)", type(e).__name__)
+        out.append({"class": "deleted_contacts", "mode": mode_, "error": type(e).__name__})
     return out
 
 

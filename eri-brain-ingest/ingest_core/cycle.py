@@ -15,7 +15,7 @@ from ingest_core import parity
 from ingest_core import switch
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
-from ingest_core.erased import fetch_erased, sweep_erased
+from ingest_core.erased import fetch_erased, fetch_forgotten_docs, sweep_erased, sweep_forgotten_docs
 from ingest_core.scopes import refresh_shared_config
 from ingest_core.sources.affine import ingest_affine
 from ingest_core.sources.calendar import ingest_calendar
@@ -29,6 +29,7 @@ from ingest_core.sources.monica import ingest_monica
 from ingest_core.sources.nextcloud import ingest_nextcloud
 from ingest_core.sources.notes import ingest_notes, ingest_siyuan
 from ingest_core.sources.paperless import ingest_paperless
+from ingest_core.sources.pim import ingest_pim
 from ingest_core.state import HEARTBEAT_FILE, load_state, save_state
 
 log = logging.getLogger("ingest")
@@ -142,7 +143,7 @@ async def _run_source(name: str, func) -> bool:
 
 # Sources that have no connector card, with their place in the cycle. Everything else is declared by the
 # connectors (`Connector.ingest_sources`, read through the registry): gdrive is a plugin, digest is derived.
-_SOURCES_WITHOUT_CONNECTOR = (("gdrive", 140, "ingest_gdrive"), ("digest", 10**9, "ingest_daily_digest"))
+_SOURCES_WITHOUT_CONNECTOR = (("gdrive", 140, "ingest_gdrive"), ("pim", 75, "ingest_pim"), ("digest", 10**9, "ingest_daily_digest"))
 _BUILTIN_MODULE_PREFIX = "ingest_core.sources."
 
 
@@ -215,6 +216,7 @@ async def _run_cycle():
     parity.start_cycle()
     parity.save_input("state", load_state())
     refresh_shared_config()
+    sweep_forgotten_docs(fetch_forgotten_docs())   # contacts forgotten one by one: their Markdown copy goes
     sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")
     jobs = _jobs()

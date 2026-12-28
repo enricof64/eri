@@ -11,7 +11,8 @@ import android.content.pm.PackageManager
  * mode its widget microphone and shortcut open). An explicit [Intent] to ERI Chat's `VoiceCallActivity`,
  * guarded on its side by the family signature permission (only ERI apps can send it), same shape as
  * [EriPill] and [EriMessaggiLink]: explicit component, package visibility checked with `resolveActivity`.
- * ERI Telefono never opens a microphone or a socket for this: the call lives in ERI Chat.
+ * Only the FALLBACK now: with an account on this phone the call runs inside ERI Phone (assistantcall package);
+ * this door is used when the phone has no account but ERI Chat is installed.
  */
 object EriChatCall {
     private const val ACTIVITY = "io.github.enricof64.eri.chat.VoiceCallActivity"

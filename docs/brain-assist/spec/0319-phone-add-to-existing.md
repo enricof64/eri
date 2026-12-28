@@ -1,4 +1,4 @@
-## 319. ERI Telefono: add a number to an existing contact (2026-11-17, branch `phone-add-to-existing`)
+## 319. ERI Phone: add a number to an existing contact (2026-11-17, branch `phone-add-to-existing`)
 
 Stacked on SPEC 318 (PR for «Save in»).
 

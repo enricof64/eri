@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from assist import erase
+from assist import calls, erase
 
 
 def _history(path):
@@ -52,11 +52,14 @@ def data(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     raw.mkdir()
     (raw / "call1.m4a").write_bytes(b"audio")
-    c = sqlite3.connect(str(raw / "calls-raw.sqlite"))
-    c.executescript("CREATE TABLE calls (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, audio_path TEXT);")
-    c.execute("INSERT INTO calls VALUES ('k1','bob',?)", (str(raw / "call1.m4a"),))
-    c.commit()
-    c.close()
+    # the REAL call stores (calls.sqlite + the separate raw transcript file), not an invented schema
+    monkeypatch.setenv("CALLS_STORE", str(tmp_path / "calls.sqlite"))
+    monkeypatch.setenv("CALLS_RAW_STORE", str(raw / "calls-raw.sqlite"))
+    calls._MIGRATED.clear()
+    for cid, user, audio in (("k1", "bob", str(raw / "call1.m4a")), ("k2", "carol", None)):
+        calls._exec("INSERT INTO calls(id,user_id,principal,filename,status,audio_path,note_text,created) "
+                    "VALUES (?,?,?,?,?,?,?,?)", (cid, user, "{}", cid + ".m4a", "done", audio, "note of " + user, 1.0))
+        calls.set_transcript(cid, "words of " + user)
     (tmp_path / "push.json").write_text(json.dumps({"version": 1, "registrations": [
         {"user_id": "bob", "endpoint": "https://x.example/1"}, {"user_id": "carol", "endpoint": "https://x.example/2"}]}))
     (tmp_path / "notify_prefs.json").write_text(json.dumps({"users": {"bob": {"a": 1}, "carol": {"a": 2}}}))
@@ -91,7 +94,12 @@ def test_live_erase_removes_rows_children_files_and_json_entries(data):
     assert _count(str(data / "apns.sqlite"), "SELECT count(*) FROM apns_devices") == 1
     assert not (data / "attachment-files" / "aa" / "aa11bb22cc33dd44ee55ff6600112233").exists()
     assert not (data / "raw" / "call1.m4a").exists()
-    assert _count(str(data / "raw" / "calls-raw.sqlite"), "SELECT count(*) FROM calls") == 0
+    raw = str(data / "raw" / "calls-raw.sqlite")
+    assert _count(raw, "SELECT count(*) FROM call_transcripts WHERE call_id='k1'") == 0     # the transcript went too
+    assert _count(raw, "SELECT count(*) FROM call_transcripts WHERE call_id='k2'") == 1     # someone else's: kept
+    assert _count(str(data / "calls.sqlite"), "SELECT count(*) FROM calls WHERE user_id='bob'") == 0   # note_text with it
+    assert _count(str(data / "calls.sqlite"), "SELECT count(*) FROM calls WHERE user_id='carol'") == 1
+    assert b"words of bob" not in open(raw, "rb").read() and b"note of bob" not in (data / "calls.sqlite").read_bytes()
     push = json.loads((data / "push.json").read_text())
     assert [r["user_id"] for r in push["registrations"]] == ["carol"]
     assert list(json.loads((data / "notify_prefs.json").read_text())["users"]) == ["carol"]
@@ -177,3 +185,29 @@ def test_dry_run_does_not_report_the_counter_row(data):
     out = erase.erase(["bob"], dry_run=True)
     assert "voice_meta" not in out["stores"].get("voice-profile.sqlite", {})
     assert _count(v, "SELECT version FROM voice_meta WHERE user_id='bob'") == 4
+
+
+def test_dry_run_counts_the_call_transcripts_and_notes(data):
+    out = erase.erase(["bob"], dry_run=True)
+    assert out["stores"]["calls-raw.sqlite"]["call_transcripts"] == 1
+    assert out["stores"]["calls.sqlite"]["calls"] == 1
+    assert _count(str(data / "raw" / "calls-raw.sqlite"), "SELECT count(*) FROM call_transcripts") == 2
+
+
+def test_erase_reaches_a_transcript_written_before_the_owner_link_existed(data):
+    """A raw file from an older release has no owner on its rows: the erasure fills it from the call row first."""
+    raw = str(data / "raw" / "calls-raw.sqlite")
+    c = sqlite3.connect(raw)
+    c.execute("UPDATE call_transcripts SET user_id=NULL")
+    c.commit()
+    c.close()
+    erase.erase(["bob"], dry_run=False)
+    assert _count(raw, "SELECT count(*) FROM call_transcripts WHERE call_id='k1'") == 0
+    assert _count(raw, "SELECT count(*) FROM call_transcripts WHERE call_id='k2'") == 1
+
+
+def test_export_includes_the_call_transcript_of_the_person_only(data):
+    out = erase.export(["bob"])
+    rows = out["calls-raw.sqlite"]["call_transcripts"]
+    assert [r["call_id"] for r in rows] == ["k1"]
+    assert "words of carol" not in json.dumps(out)

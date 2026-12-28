@@ -15,18 +15,25 @@
 
 pub mod actorauth;
 pub mod admin;
+pub mod assistant_card;
 pub mod calapi;
 pub mod contact;
+pub mod contacts_export;
+pub mod contacts_import;
 pub mod crm;
 pub mod dav;
+pub mod forgetops;
 pub mod import_cmd;
 pub mod interactions;
 pub mod merge;
 pub mod mirror_writer;
+pub mod ops;
 pub mod photos;
 pub mod profile;
 pub mod relations;
+pub mod review;
 pub mod sched;
+pub mod scopeops;
 pub mod syncapi;
 
 pub use actorauth::{Actor, Verified};
@@ -67,6 +74,8 @@ pub struct MirrorShared {
     pub last_error: std::sync::Mutex<Option<String>>,
     pub last_ok: std::sync::Mutex<Option<Instant>>,
     pub wake: tokio::sync::Notify,
+    /// request counters, request ids and the pruning job's numbers (`ops.rs`)
+    pub ops: ops::Ops,
 }
 
 impl MirrorShared {
@@ -116,17 +125,26 @@ pub fn router(app: App) -> Router {
     let api = Router::new()
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
+        .merge(assistant_card::routes())
         .merge(calapi::routes())
         .merge(relations::routes())
         .merge(interactions::routes())
         .merge(photos::routes())
         .merge(merge::routes())
+        .merge(review::routes())
         .merge(sched::routes::routes())
         .merge(syncapi::routes())
+        .merge(scopeops::routes())
+        .merge(forgetops::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(metrics))
         .merge(api)
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            ops::track_api,
+        ))
         .with_state(app)
 }
 
@@ -139,7 +157,11 @@ async fn verify(
         .auth
         .verify(req.method().as_str(), req.uri().path(), req.headers());
     if let Err(why) = &v.0 {
-        eri_obs::tracing::warn!(reason = *why, "actor refused");
+        let rid = req
+            .extensions()
+            .get::<ops::RequestId>()
+            .map_or("", |r| r.0.as_str());
+        eri_obs::tracing::warn!(reason = *why, request_id = rid, "actor refused");
         // off, a route answers 404 `pim.disabled` whoever asks; on, nothing is served without a caller
         if app.enabled {
             return detail(403, "pim.actor_required");
@@ -149,7 +171,25 @@ async fn verify(
     next.run(req).await
 }
 
+/// Prometheus text. Unsigned like `/health`: the API listener is internal and never published; counts only, no names.
+async fn metrics(State(app): State<App>) -> Response {
+    (
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        ops::render(&app).await,
+    )
+        .into_response()
+}
+
 async fn health(State(app): State<App>) -> Response {
+    // a round trip to the database, bounded: a stuck pool must not hang the probe
+    let db = tokio::time::timeout(std::time::Duration::from_secs(2), app.store.ping()).await;
+    let (db_ok, db_ms) = match db {
+        Ok(Ok(ms)) => (true, Some(ms)),
+        _ => (false, None),
+    };
     let mut lag = 0.0f64;
     let mut pending = 0usize;
     let mut err: Option<String> = app.mirror.last_error.lock().ok().and_then(|e| e.clone());
@@ -183,11 +223,14 @@ async fn health(State(app): State<App>) -> Response {
         .lock()
         .ok()
         .and_then(|t| t.map(|t| t.elapsed().as_secs_f64()));
-    let red =
-        app.export_dir.is_some() && app.enabled && (lag > app.export_max_lag_secs || err.is_some());
+    let red = !db_ok
+        || (app.export_dir.is_some()
+            && app.enabled
+            && (lag > app.export_max_lag_secs || err.is_some()));
     let body = json!({
         "status": if red { "degraded" } else { "ok" },
         "enabled": app.enabled,
+        "database": {"ok": db_ok, "latency_ms": db_ms},
         "export": {"configured": app.export_dir.is_some(), "lag_seconds": lag.round(), "pending": pending,
                    "last_success_seconds_ago": age.map(|a| a.round()), "max_lag_seconds": app.export_max_lag_secs, "last_error": err},
     });

@@ -79,6 +79,9 @@ class MailContainer(
      * The app lock. It lives here (memory of the process), not in the activity: a rotation does not lock, and a new process always
      * starts locked. Nothing outside this object can unlock it; there is no intent or link that reaches it.
      */
+    /** «Allow screenshots»: a local choice of this app on this phone (default allowed), applied to the window by the activity. */
+    val screenshots = io.github.enricof64.eri.ui.privacy.ScreenshotPolicy(PrefsScreenshotSettings(context))
+
     val lock = AppLockController(BiometricAuthenticator(context, foreground::get), PrefsLockSettings(context)) { System.currentTimeMillis() }
 
     /** «Look at the server now»: the app came to the foreground or the network came back (the outbox goes out and the list refreshes). */
@@ -130,6 +133,7 @@ class MailContainer(
         val f = file(profileId)
         listOf("", "-wal", "-shm", "-journal").forEach { File(f.path + it).delete() }
         cipher(profileId).destroyKey()
+        AndroidMailFiles.purge(context)
     }
 
     private companion object {

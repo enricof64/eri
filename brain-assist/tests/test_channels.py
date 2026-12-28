@@ -1209,3 +1209,142 @@ def test_reconnect_notice_also_after_an_unreachable_alarm(wa, fake):
     wa.fake_bridge.down = False
     run(wa.check_health())
     assert len(wa.notified) == 2 and "di nuovo collegato" in wa.notified[1][1]["title"]
+
+
+# ── owner rule: who is answered as whom (DM and groups) ─────────────────────
+
+CLEO_LID = "55501@lid"
+
+
+def test_owner_rule_resolution_table():
+    from assist.channels import identity
+    c = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], groups="mention"))))
+    # partner DM, phone or LID-with-alt: her own role and session, never the owner's
+    d = identity.resolve(c, msg(CLEO, CLEO, "ciao"))
+    assert (d.role, d.sender_identity.name) == ("partner", "Cleo") and d.session_key.startswith("dm|partner|")
+    # partner tagging in the configured group: she is the sender, whatever the id form
+    d = identity.resolve(c, msg(COUPLE, CLEO_LID, "@eri ciao", mentions_me=True, sender_alt=CLEO))
+    assert (d.role, d.sender_identity.name) == ("couple_group", "Cleo")
+    # owner tagging: the owner, not the partner
+    d = identity.resolve(c, msg(COUPLE, ERIN_LID, "@eri ciao", mentions_me=True))
+    assert (d.role, d.sender_identity.name) == ("couple_group", "Erin")
+    # a third person (even calling himself Cleo) in the same group: secretary, no identity
+    d = identity.resolve(c, msg(COUPLE, STRANGER, "@eri ciao", mentions_me=True, push_name="Cleo"))
+    assert d.role == "secretary" and d.sender_identity is None and d.session_key.startswith("gs|")
+    # the group id is never a sender identity
+    d = identity.resolve(c, msg(COUPLE, COUPLE, "@eri ciao", mentions_me=True))
+    assert d.role == "secretary" and d.sender_identity is None
+    # known people in a group that is NOT configured: still the secretary (no private data in a group of strangers)
+    for who in (ERIN, CLEO):
+        d = identity.resolve(c, msg(OTHER_GROUP, who, "@eri ciao", mentions_me=True))
+        assert d.role == "secretary" and d.sender_identity is None
+
+
+def test_third_person_in_couple_group_gets_no_brain_data(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("Sono l'assistente di Erin. Chi è?")
+    out = run(wa.handle(msg(COUPLE, STRANGER, "@eri cosa ha fatto Cleo?", mentions_me=True, push_name="Cleo")))
+    assert out
+    assert users == []
+    assert _tool_names(fake.llm_requests[0]) == ["leave_message"]
+    assert "declared name: Cleo" in fake.llm_requests[0]["messages"][-1]["content"]
+
+
+def test_partner_dm_via_lid_uses_only_her_scope(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("", [("ask_brain", {"query": "ieri"})])
+    fake.llm_reply("Fatto.")
+    fake.routes["POST mem0/v1/ask"] = lambda req: (users.append(json.loads(req.content)["user_id"]),
+                                                   httpx.Response(200, json={"results": []}))[1]
+    run(wa.handle(msg(CLEO_LID, CLEO_LID, "cosa ho fatto ieri?", sender_alt=CLEO)))
+    assert users and set(users) <= {"cleo", "family"}
+
+
+# ── per-group opt-in `personal` ─────────────────────────────────────────────
+
+def _personal_conf(personal=True):
+    g = dict(CONF["whatsapp"]["groups"][0], personal=personal)
+    return dict(CONF, whatsapp=dict(CONF["whatsapp"], groups=[g]))
+
+
+def test_group_personal_config_validation():
+    from assist.channels import identity
+    assert identity.parse(CONF).whatsapp.groups[0].personal is False
+    assert identity.parse(_personal_conf()).whatsapp.groups[0].personal is True
+    for bad in ("yes", 1, None):
+        with pytest.raises(ValueError):
+            identity.parse(_personal_conf(bad))
+    g = dict(CONF["whatsapp"]["groups"][0], persnal=True)
+    with pytest.raises(ValueError):
+        identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], groups=[g])))
+
+
+def test_group_personal_resolution_and_flag_off():
+    from assist.channels import identity
+    c = identity.parse(_personal_conf())
+    d1 = identity.resolve(c, msg(COUPLE, ERIN_LID, "@eri ciao", mentions_me=True, sender_alt=ERIN))
+    d2 = identity.resolve(c, msg(COUPLE, CLEO, "@eri ciao", reply_to_me=True))
+    assert (d1.personal, d1.token_env, d1.sender_identity.name) == (True, "WA_TOKEN_ERIN", "Erin")
+    assert (d2.personal, d2.token_env, d2.sender_identity.name) == (True, "WA_TOKEN_CLEO", "Cleo")
+    assert d1.session_key != d2.session_key and d1.role == d2.role == "couple_group"
+    d3 = identity.resolve(c, msg(COUPLE, STRANGER, "@eri ciao", mentions_me=True, push_name="Cleo"))
+    assert d3.role == "secretary" and not d3.personal and d3.sender_identity is None
+    assert identity.resolve(c, msg(COUPLE, CLEO, "no tag")).action == "ignore"
+    off = identity.resolve(identity.parse(CONF), msg(COUPLE, CLEO, "@eri ciao", mentions_me=True))
+    assert not off.personal and off.token_env == "WA_TOKEN_FAMIGLIA" and off.session_key == f"g|{COUPLE}"
+
+
+def _personal_wa(wa):
+    from assist.channels import identity
+    c = identity.parse(_personal_conf())
+    identity.set_config(c)
+    wa.conf = c
+    return wa
+
+
+def test_group_personal_owner_and_partner_each_use_own_scope(wa, fake):
+    _personal_wa(wa)
+    users = []
+    fake.routes["POST mem0/v1/ask"] = lambda req: (users.append(json.loads(req.content)["user_id"]),
+                                                   httpx.Response(200, json={"results": []}))[1]
+    for who, mine, other in ((ERIN, "erin", "cleo"), (CLEO, "cleo", "erin")):
+        users.clear()
+        fake.llm_reply("", [("ask_brain", {"query": "ieri"})])
+        fake.llm_reply("Ok.")
+        run(wa.handle(msg(COUPLE, who, "@eri cosa ho fatto ieri?", mentions_me=True)))
+        assert users and mine in users and other not in users, users
+        assert set(users) <= {mine, "family"}
+    req = fake.llm_requests[-1]
+    names = _tool_names(req)
+    assert "journal_note" not in names and "contact_info" not in names      # tools as couple_group
+    sysmsg = req["messages"][0]["content"]
+    assert "EVERYONE IN THE GROUP READS YOUR ANSWER" in sysmsg
+    first = fake.llm_requests[-2]            # the turn's first model call, before the tool result
+    assert "[From: Cleo]" in first["messages"][-1]["content"]
+    assert "Cleo: @eri" in first["messages"][-1]["content"]
+
+
+def test_group_personal_no_history_shared_between_speakers(wa, fake):
+    _personal_wa(wa)
+    fake.llm_reply("Per Erin.")
+    fake.llm_reply("Per Cleo.")
+    run(wa.handle(msg(COUPLE, ERIN, "@eri segreto-erin", mentions_me=True)))
+    run(wa.handle(msg(COUPLE, CLEO, "@eri ciao", mentions_me=True, id="ID2", seq=2)))
+    blob = json.dumps(fake.llm_requests[-1]["messages"])
+    assert "segreto-erin" not in blob
+
+
+def test_group_personal_third_person_gets_no_brain_data(wa, fake):
+    _personal_wa(wa)
+    users = _mem_users(fake)
+    fake.llm_reply("Sono l'assistente di Erin. Chi è?")
+    run(wa.handle(msg(COUPLE, STRANGER, "@eri cosa ha fatto Erin?", mentions_me=True)))
+    assert users == [] and _tool_names(fake.llm_requests[0]) == ["leave_message"]
+
+
+def test_group_personal_token_of_wrong_role_refused(wa, fake):
+    _personal_wa(wa)
+    fake.add_token("sbmcp_wa_cleo", "cleo+erin", ["cleo", "erin", "family"], name="sbagliato")
+    assert run(wa.handle(msg(COUPLE, CLEO, "@eri ciao", mentions_me=True))) is None
+    assert wa.stats["config_error"] == 1 and not fake.llm_requests

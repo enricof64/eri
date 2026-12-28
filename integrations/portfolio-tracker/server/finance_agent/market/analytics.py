@@ -203,28 +203,70 @@ def series_from_returns(rets: Sequence[float], start: float = 100.0) -> List[flo
 
 # ── stress ──────────────────────────────────────────────────────────────────
 
+# Stand-ins for a holding whose own history does not cover a stress window, by asset class. Series are total-return (adjusted close) in the
+# base currency. A class with no entry, or whose stand-in does not cover the window, is NOT stressed: no number is invented for it.
+# `FLAT` means "assumed unchanged" (money-market funds and cash: carry is ignored, capital loss is not modelled).
+FLAT = "flat"
+STAND_INS: Dict[str, str] = {
+    "equity": "^SP500TR",          # S&P 500 total return: a US large-cap stand-in, not the holding's own market
+    "bond": "AGG",                 # US aggregate bond ETF, adjusted close
+    "money_market": FLAT,
+    "real_estate": "VNQ",          # US listed real estate ETF
+    "commodity": "GLD",            # gold ETF: a stand-in for commodities in general
+    "crypto": "BTC-USD",
+}
+_CLASS_WORDS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("money_market", ("money market", "moneymarket", "monetario", "overnight", "ultrashort", "ultra short", "cash")),
+    ("bond", ("bond", "fixed income", "fixed-income", "treasury", "treasuries", "aggregate", "obblig", "gilt", "govt", "government")),
+    ("real_estate", ("real estate", "reit", "property", "immobil")),
+    ("crypto", ("crypto", "bitcoin", "ethereum")),
+    ("commodity", ("commodit", "gold", "silver", "oro fisico", "precious")),
+    ("equity", ("equity", "stock", "azion", "msci", "s&p", "ftse", "stoxx", "nasdaq", "dax", "nikkei", "russell")),
+)
+
+
+def classify_asset(*texts: object) -> Optional[str]:
+    """Asset class of a holding from the labels the portfolio tool gives it (class, sub-class, name), or None when they say nothing usable.
+    The first label that matches a class wins, so give the most specific one first."""
+    for t in texts:
+        low = str(t or "").strip().lower()
+        if not low:
+            continue
+        for cls, words in _CLASS_WORDS:
+            if any(w in low for w in words):
+                return cls
+    return None
+
+
 def stress_scenario(prices: Mapping[str, Series], weights: Mapping[str, float], start: str, end: str,
-                    proxy: Optional[Series] = None) -> Dict[str, object]:
-    """Weighted return of the holdings over the window. A holding whose history
-    does not cover the window uses `proxy` (and is listed in `proxied`); with no
-    proxy it is listed in `missing` and excluded (weights renormalised)."""
+                    proxies: Optional[Mapping[str, object]] = None, classes: Optional[Mapping[str, Optional[str]]] = None) -> Dict[str, object]:
+    """Weighted return of the holdings over the window. A holding whose history does not cover the window takes the stand-in of ITS asset
+    class (`classes[symbol]` looked up in `proxies`: a price series, or the marker `FLAT` = unchanged) and is
+    listed in `proxied`; a holding with no class, or whose class has no stand-in covering the window, is listed in `missing` ("not stressed
+    (no proxy)") and left out: the remaining weights are renormalised and `coverage` says how much of the portfolio the number describes.
+    An equity index is never applied to another class."""
     parts: Dict[str, float] = {}
     proxied: List[str] = []
+    used: Dict[str, str] = {}
     missing: List[str] = []
-    pw = window(proxy, start, end) if proxy else None
     for sym, w in weights.items():
         win = window(prices[sym], start, end) if sym in prices else None
         if win and win[0] > 0:
             parts[sym] = win[1] / win[0] - 1
-        elif pw and pw[0] > 0:
-            parts[sym] = pw[1] / pw[0] - 1
+            continue
+        cls = (classes or {}).get(sym)
+        px = (proxies or {}).get(cls) if cls else None
+        pw = window(px, start, end) if isinstance(px, dict) else None
+        if px == FLAT or (pw and pw[0] > 0):
+            parts[sym] = 0.0 if px == FLAT else pw[1] / pw[0] - 1  # type: ignore[index]
             proxied.append(sym)
+            used[sym] = cls or ""
         else:
             missing.append(sym)
     covered = sum(weights[s] for s in parts)
     total = sum(weights.values()) or 1.0
     ret = sum(weights[s] * r for s, r in parts.items()) / covered if covered else None
-    return {"return": ret, "per_holding": parts, "proxied": proxied, "missing": missing,
+    return {"return": ret, "per_holding": parts, "proxied": proxied, "proxy_class": used, "missing": missing,
             "coverage": covered / total}
 
 
@@ -245,6 +287,15 @@ def shock_grid(class_values: Mapping[str, float], equity_shocks: Sequence[float]
 
 
 # ── Monte Carlo ─────────────────────────────────────────────────────────────
+
+def arithmetic_from_cagr(cagr: float, sigma: float) -> float:
+    """The ARITHMETIC annual mean return `mu` that makes the simulated MEDIAN growth equal a historical compound rate `cagr`, for annual
+    volatility `sigma` (both fractions). `monte_carlo` draws log returns with mean `ln(1+mu) - sigma^2/2`, so the median path grows at
+    `(1+mu) * exp(-sigma^2/2)`; inverting that gives `(1+cagr) * exp(sigma^2/2) - 1`. Feeding a CAGR straight in as `mu` would subtract the
+    volatility drag a second time."""
+    return (1 + cagr) * math.exp(0.5 * sigma * sigma) - 1
+
+
 
 def monte_carlo(initial: float, monthly: float, years: int, mu: float, sigma: float, goal: float,
                 inflation: float = 0.0, cost: float = 0.0, contribution_growth: float = 0.0,

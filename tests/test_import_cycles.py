@@ -150,9 +150,11 @@ AREA_MAY_IMPORT = {
                           "assist.mcp_client.registry", "assist.mcp_client.store", "assist.mcp_client.userconn",
                           "assist.tools", "assist.tools.files"},
     # voice is the assist WebSocket too, so it reaches the turn machinery; narrowing this is the next stage.
-    # ratelimit: the per-person voice/dictation limiter (SPEC 909); ops_devices: the device capability check for approvals
-    "voice": {"assist", "assist.auth", "assist.authz", "assist.errors", "assist.config", "assist.datadir", "assist.lang",
-                        "assist.brain", "assist.spaces", "assist.secret_card", "assist.server_texts", "assist.approvals", "assist.attachments", "assist.chat_handoff", "assist.desktops",
+    # call_greeting: the spoken opening of a call (it reads the person's chat prefs itself, so the area does not import them);
+    # ratelimit: the per-person voice/dictation limiter (SPEC 909); ops_devices: the device capability check for approvals;
+    # assistant_call: `hello.call_id` answers an outbound call of the assistant (SPEC 1006), function-level
+    "voice": {"assist", "assist.assistant_call", "assist.auth", "assist.authz", "assist.errors", "assist.config", "assist.datadir", "assist.lang",
+                        "assist.brain", "assist.call_greeting", "assist.spaces", "assist.secret_card", "assist.server_texts", "assist.approvals", "assist.attachments", "assist.chat_handoff", "assist.desktops",
                         "assist.ephemeral", "assist.history", "assist.history.service", "assist.lifecycle", "assist.llm",
                         "assist.longjob", "assist.mcp_client", "assist.mcp_client.crypto", "assist.memory_end",
                         "assist.model_registry", "assist.ops_devices", "assist.orchestrator", "assist.pill_profiles", "assist.prompt",

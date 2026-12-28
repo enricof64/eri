@@ -36,6 +36,8 @@
          (obbligatorio come tipo da Android 14). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Wake word: lets the person (by an explicit tap) exempt the app from battery optimisation so the system stops killing the listener. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Download dei modelli offline (P4a/P4b, centinaia di MB o GB): servizio in
          primo piano «dataSync» con notifica di avanzamento + wake lock parziale,
@@ -80,7 +82,7 @@
         </intent>
         <!-- navigate: Waze se installato, altrimenti una qualunque app che apre geo: -->
         <package android:name="com.waze" />
-        <!-- SPEC §189.31: the pill's calls go through ERI Telefono (channel and SIM per contact) -->
+        <!-- SPEC §189.31: the pill's calls go through ERI Phone (channel and SIM per contact) -->
         <package android:name="${phonePackage}" />
         <intent>
             <action android:name="android.intent.action.VIEW" />

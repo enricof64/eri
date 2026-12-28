@@ -39,6 +39,11 @@ guaranteed, this page says so.
 
   A hostile or curious reader of those services' logs learns the points and queries above and
   nothing else: there is no analytics, crash reporter or telemetry from ERI to its author.
+- **Web search after private data was read.** Once a turn has read mail, calendar, documents or memories, the web
+  tools are refused for the rest of that turn, because the query text could carry what was read. With
+  `PUBLIC_SEARCH_SUBAGENT=1` a gated `public_web_search` stays available: a server-side check refuses addresses,
+  numbers and keys, sends names and numbers only if the person typed them in this conversation, and otherwise shows
+  the exact text and waits for a yes in a later message. Details: [web search](install/web-search.md#public-search-after-a-private-read).
 - **A cloud model in a conversation.** The turn's text, retrieved memories, documents and tool
   results go to the provider of the model the person picked. Finance and health tools are
   refused on a non-local model unless the install allows cloud models for private data

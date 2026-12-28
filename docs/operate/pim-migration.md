@@ -52,7 +52,10 @@ External services stay **supported as optional connectors**: an *external addres
    A collection that is in neither `books`/`calendars` nor owned by a principal in `owners` is **not imported** (it goes to the review
    list). Collections whose key or name contains a `skip_collections` word are derived data (generated birthday calendars) and are not
    imported. A calendar that holds events and tasks is split: events to `<slug>`, tasks to `<slug>-tasks` (`tasks_slug`); `VJOURNAL` is skipped and counted.
-4. **Fetch** (read-only; secrets in environment variables or `_FILE`, never arguments):
+4. **Fetch** (read-only; secrets in environment variables or `_FILE`, never arguments). The fetcher ships in the `eri-pim` image as a
+   second program: run it once with `docker run --rm --name tmp-pim-fetch --entrypoint /eri-import-fetch -v <secrets dir>:/run/secrets:ro
+   -v <bundle dir>:/out --network <network that reaches the source> <eri-pim image> dav ... --out /out/dav.json` (the image has no shell,
+   so pass the arguments directly):
 
    ```sh
    ERI_IMPORT_PASSWORD_FILE=/run/secrets/dav eri-import-fetch dav --source-id suite-1 --base http://dav.example.test:8080 --start /dav/ --user alice --out dav.json
@@ -63,6 +66,12 @@ External services stay **supported as optional connectors**: an *external addres
    ```sh
    eri-pim import run --mapping map.json --bundle dav.json --bundle crm.json --report dry.json
    ```
+
+   **No calendar is created by accident.** When the plan would create a calendar collection that does not exist yet (a mistyped
+   `slug`, a source calendar slugified through `owners`), `run` refuses, dry run included (exit 5, the line starts with `REFUSED`):
+   fix the mapping so every calendar lands in an existing collection, or pass `--create-missing` when a new one is wanted. A second
+   run creates nothing and needs no flag. Address books are not affected. When you map into collections that already exist, leave
+   `owners` out: it slugifies every unmapped source calendar into a new collection, while an unmapped one without it only goes to the review list.
 
    The report holds counts, aggregate hashes (per collection: UID set, content), reason codes and run-salted opaque ids. **Never** a name,
    UID, href, slug, number, address or text. The real keys of what needs a person are in `pim.import_review` (and `status`).
@@ -76,6 +85,9 @@ External services stay **supported as optional connectors**: an *external addres
    hash of the expected `(UID, ETag)` pairs equals the target's); exit 4 if it fails. `eri-pim import verify ...` repeats it any time.
 7. **Review** `pim.import_review`: unmapped collections, CRM contacts without a card, ambiguous matches, UIDs taken by native
    records, photos over the 256 KiB cap, attachments stripped, `to_review` notes. Nothing is merged or published automatically.
+   A person settles the notes and the «contact had no card» items from the contacts page (a card's «Notes to review», or the
+   «Review imported notes» banner above the list): confirm a note to let it into search and the assistant, or keep it private;
+   the other items stay in the table for the operator. Each action leaves an audit row (`pim.review_audit`, ids only). No SQL needed.
 
 ## Rules the importer applies
 

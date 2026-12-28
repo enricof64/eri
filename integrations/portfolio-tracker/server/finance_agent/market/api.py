@@ -452,24 +452,29 @@ def register(app, host) -> None:
     async def portfolio_stress(conto: str = Query("", description="Wealthfolio account name/id; empty = all"),
                                bond_duration: float = Query(6.0, ge=0, le=30, description="assumed modified duration of the bond part, years"),
                                w: Wealthfolio = Depends(host.wf_client)):
-        weights, values, total, share, _ = await _positions(w, conto, 12)
-        proxy_sym = "^GSPC"
-        data, bad = await service.load_many(list(weights) + [proxy_sym], "max", "1wk")
-        if proxy_sym not in data:
-            proxy = None
-        else:
-            proxy = data[proxy_sym]["series"]
+        weights, values, total, share, hrows = await _positions(w, conto, 12)
+        classes = {}
+        for r in hrows:
+            if r["simbolo"] in weights:
+                classes.setdefault(r["simbolo"], an.classify_asset(r.get("classe"), r.get("sottoclasse"), r.get("nome")))
+        stand_in = {c: sym for c, sym in an.STAND_INS.items() if sym != an.FLAT and c in set(classes.values())}
+        data, bad = await service.load_many(list(weights) + sorted(set(stand_in.values())), "max", "1wk")
+        proxies = {c: data[sym]["series"] for c, sym in stand_in.items() if sym in data}
+        if any(c == "money_market" for c in classes.values()):
+            proxies["money_market"] = an.FLAT
         prices = {s: v["series"] for s, v in data.items() if s in weights}
         invested = total * share
         rows, notes = [], []
         for name, (a, b, desc) in an.SCENARIOS.items():
-            r = an.stress_scenario(prices, weights, a, b, proxy)
+            r = an.stress_scenario(prices, weights, a, b, proxies, classes)
             if r["return"] is None:
-                rows.append([name, f"{a} → {b}", "n/a", "n/a", "no data"])
+                rows.append([name, f"{a} → {b}", "n/a", "n/a", "no data; not stressed (no proxy): " + ", ".join(r["missing"])])
                 continue
             rows.append([name, f"{a} → {b}", pct(r["return"], 1, True),
                          f"{num(r['return'] * invested * r['coverage'], 0)} {service.base_ccy()}",
-                         f"{pct(r['coverage'], 0)} of holdings" + (f"; proxied by S&P 500: {', '.join(r['proxied'])}" if r["proxied"] else "")])
+                         f"{pct(r['coverage'], 0)} of holdings"
+                         + ("; stand-in of the same asset class: " + ", ".join(f"{s} ({r['proxy_class'][s]})" for s in r["proxied"]) if r["proxied"] else "")
+                         + (f"; not stressed (no proxy): {', '.join(r['missing'])}" if r["missing"] else "")])
         al = await w.allocations()
         cls = {n: v for n, v, _ in portfolio.alloc_rows(al.get("assetClasses") or {})}
         grid = an.shock_grid(cls, (-0.10, -0.20, -0.30, -0.40), (-1.0, 0.0, 1.0, 2.0), bond_duration)
@@ -478,7 +483,9 @@ def register(app, host) -> None:
         notes += [f"{s}: no data" for s in bad if s in weights]
         notes += [v["fx_note"] for v in data.values() if v["fx_note"]]
         return _out(lines(f"Historical stress on the {len(weights)} largest holdings ({pct(share, 0)} of the invested value), "
-                          "current weights, weekly prices, total return in " + service.base_ccy() + ".",
+                          "current weights, weekly prices, total return (adjusted close) in " + service.base_ccy() + ". A holding without its own history "
+                          "uses a TOTAL-return stand-in of its own asset class (equity, bond, real estate, commodity, crypto; money market assumed "
+                          "unchanged); a holding with no class or no covering stand-in is shown as not stressed, never given an equity number.",
                           table(["Scenario", "Window", "Portfolio", "Impact", "Coverage"], rows), "",
                           f"Instant shock grid on asset classes (bonds: duration {num(bond_duration, 1)}y; cash and other classes unchanged; "
                           "classes from Wealthfolio):" if gtab else "Asset-class grid unavailable (no Equity/Fixed Income classes in Wealthfolio).",
@@ -633,7 +640,7 @@ def register(app, host) -> None:
                                years: int = Query(..., ge=1, le=60),
                                monthly: float = Query(0, ge=0, description="monthly contribution"),
                                initial: Optional[float] = Query(None, ge=0, description="starting capital; empty = invested value in Wealthfolio, else 0"),
-                               expected_return: Optional[float] = Query(None, ge=-20, le=40, description="expected NOMINAL return per year in %, before costs"),
+                               expected_return: Optional[float] = Query(None, ge=-20, le=40, description="expected ARITHMETIC mean NOMINAL return per year in %, before costs (the simulation subtracts the volatility drag itself)"),
                                volatility: Optional[float] = Query(None, ge=0, le=80, description="annual volatility in %"),
                                history_symbol: str = Query("", description="estimate return/volatility from this ticker's 10y monthly history"),
                                inflation: float = Query(2.0, ge=-5, le=30, description="annual %"),
@@ -650,10 +657,17 @@ def register(app, host) -> None:
             if len(px) < 36:
                 raise core.NotFound("less than 3 years of monthly history: give expected_return and volatility")
             r = an.returns(px)
-            mu = (math.prod(1 + x for x in r) ** (12 / len(r)) - 1) * 100 if mu is None else mu
             sg = an.stdev(r) * math.sqrt(12) * 100 if sg is None else sg
+            if mu is None:
+                # the history gives the GEOMETRIC growth (CAGR); the simulator wants the ARITHMETIC mean and subtracts the volatility drag
+                # itself, so convert with the volatility the simulation will really use (otherwise the drag is paid twice)
+                cagr = math.prod(1 + x for x in r) ** (12 / len(r)) - 1
+                mu = an.arithmetic_from_cagr(cagr, sg / 100) * 100
+                cagr_note = f"; past growth {cagr * 100:.1f}%/year compound = {mu:.1f}% arithmetic mean at this volatility"
+            else:
+                cagr_note = ""
             src = (f"{sym} {len(px)} monthly closes (PAST performance, in {h['currency']}: a strong decade inflates this; "
-                   "a prudent plan also tests 4-6% nominal)")
+                   "a prudent plan also tests 4-6% nominal)" + cagr_note)
             prov_line = h["prov"].line()
         if mu is None or sg is None:
             mu = 5.0 if mu is None else mu

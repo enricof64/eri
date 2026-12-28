@@ -51,7 +51,12 @@ One row per decision in `urgent_audit`, readable by the person with `GET /v1/app
 
 ## Ringing through Do Not Disturb
 
-The app never changes Do Not Disturb. What Android allows for a self-managed call is that it follows the system's *calls* exception. If you want the assistant to ring through, you choose it: add a contact named after the assistant to your phone, mark it as a favourite (starred), and in Do Not Disturb settings allow calls from *starred contacts*. Without that, the call is filtered like any other call and the missed-call chat message and notification still arrive. No dangerous permission is involved.
+The app never changes Do Not Disturb. The ring is a call-style notification (category *call*) with the assistant as its person, so Android filters it with the system's *calls* exception. Settings → Urgent calls says whether it can ring through right now (read from the system policy) and offers two ways, no dangerous permission either way:
+
+1. **A contact (recommended).** The button *Add the assistant as a contact* opens the system new-contact screen already filled in (the assistant's name and a placeholder address, `assistant@eri.invalid`; the reserved `.invalid` domain can never receive mail). Save it, star it, and allow calls from starred contacts in Do Not Disturb. The call's person carries the same address, which is how Android matches it to the contact. If the app already holds the contacts permission it also shows whether the contact exists and is starred; it never asks for that permission.
+2. **A channel override.** The button opens the call channel's own settings, where *Override Do Not Disturb* can be switched on. It works for every Do Not Disturb setting, including «no calls», but it is a broader exception than a starred contact.
+
+How Android applies these rules differs between versions and manufacturers; the missed-call chat message and notification arrive either way.
 
 ## What is not covered
 

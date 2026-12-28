@@ -80,6 +80,7 @@ Good to know:
 
 - Google's screen lets you untick single boxes. ERI records exactly what you allowed and shows the rest as **not granted**.
 - Every action has an **Undo for 24 hours**.
+- **Move to...** (the folder button, or the `v` key) lists the folders of that one mailbox. On Gmail a label also offers **Add the label only**, which keeps the message in the Inbox.
 - There is **no permanent delete**. Trash is the most.
 - Google may ask for the write permission on the first connect, or in a second step, depending on your setup. Only reading is required.
 - To take it all back: **Stop mail access** in ERI, and remove ERI in your Google account, under Security, then Third-party access.
@@ -105,8 +106,9 @@ Then:
 
 The send switch, your signature, the other addresses you may send as and the undo window are set in **Settings > Signatures and sending**, one block per mailbox.
 
-Replying from a Gmail connected through the API is **not enabled yet** in the client. Gmail's own sending path is behind the switches
-above and has not been checked against a real mailbox.
+In the new web client, **Write**, **Reply**, **Reply all** and **Forward** open the card in a dialog (the buttons stay greyed out, with a
+«coming soon» note, until one of your mailboxes can send). If you close the dialog while the 10-second undo window is running, it stays open
+so you can still undo. Gmail's own sending path is behind the switches above and has not been checked against a real mailbox.
 
 ## Rules
 

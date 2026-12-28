@@ -59,7 +59,7 @@ the contract names those keys. Keys beyond the listed ones are best-effort (the 
 | `POST /notes`, `PATCH /notes/{id}`, `DELETE /notes/{id}` | MCP `add_contact_note` (`server.py:1189`); assistant (`brain.py:390,394,408`, `brain_app.py:222,230`); dashboard `crm.js:607` | `id`, `body`; patch: `id`, `body`, `fact_id`; delete: `deleted` |
 | `POST /activities`, `DELETE /activities/{id}` | MCP `log_interaction` (`server.py:1176`); calls (`calls.py:898`, undo at `:1249`) | `id`, `summary`, `description`, `happened_at`; delete: `deleted` |
 | `GET /phone-index` | calls (`calls.py:458`): the caller index kept on the phone | `entries[].{contact_id, name, phone, description, job, company, birthdate, tags}`, `total`; one entry per phone number |
-| `GET /birthdays-today` (`tag`) | job `compleanni` (`jobs.py:174`); `brain_app.py:236` | `date`, `tag`, `count`, `birthdays[].{id, name, first_name, nickname, birthdate, age, description, tags}` |
+| `GET /birthdays-today` (`tag`, `all`) | job `compleanni` (`jobs.py:174`); `brain_app.py:236`; the birthday-events reconcile (`brain_api/birthday_events.py`) | `date`, `tag`, `count`, `birthdays[].{id, name, first_name, nickname, birthdate, age, description, tags}`; with `all=1` every matching card with a birthday (not only today's) and each row also has `month`, `day`, `year` (null when the year is unknown) |
 | `POST /contacts/{id}/birthday-notify` | dashboard `crm.js:577` | `contact_id`, `tag`, `enabled` |
 | `POST /reminders`, `GET /reminders` (`days`) | MCP `create_reminder` (`server.py:1199`); dashboard `crm.js:644`; `brain_app.py:241` | create: `id`, `title`, `initial_date`, `frequency_type`; list: `days`, `count`, `reminders[].{id, title, next_expected_date, frequency_type, contact_id, contact_name}` sorted by date |
 
@@ -166,3 +166,10 @@ interoperability suite).
   birthday, photo, group, members) for every card of the corpus.
 - **A committed sample**: `shared/pim-golden/mirror-sample/` is the export of the invented corpus; a Rust test keeps it equal
   to a fresh export, and `eri-brain-api/tests/test_pim_golden.py` opens its calendar files with an independent iCalendar parser.
+
+## The assistant's own card (`POST /v1/pim/people/assistant-card`)
+
+Not part of the frozen `/v1/crm` contract: a `/v1/pim` route for the assistant's card in a person's address book (find by marker
+or by the assistant's number, adopt, rename, picture and markers only; never touches a field the person edited). Body
+`{user_id, enabled, name, phone?, photo_b64?, voip?}`, answer `{action, contact_id, matched_by, kept}`. Details:
+[SPEC 1005](../brain-assist/spec/1005-assistant-as-a-contact.md).

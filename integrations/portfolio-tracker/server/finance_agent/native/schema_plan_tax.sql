@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS finance.tax_profile (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE finance.tax_profile ADD COLUMN IF NOT EXISTS partner text NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS finance.tax_income (
   person            text NOT NULL,
   id                text NOT NULL,

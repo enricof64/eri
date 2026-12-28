@@ -107,7 +107,7 @@ class LiveControls(
 )
 
 /**
- * The in-call screen of ERI Telefono. [live] null = PREVIEW: without the
+ * The in-call screen of ERI Phone. [live] null = PREVIEW: without the
  * default-dialer role an app cannot show or control a cellular call, so it
  * plays a simulated one (the real screen is P2, InCallService). The orb is the
  * centrepiece and follows whoever is speaking (lilac = them, amber = you);

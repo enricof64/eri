@@ -50,7 +50,7 @@ THEMES = ("system", "light", "dark")                     # every app (core:desig
 VOICE_MODES = ("auto", "private")                        # ERI Brain offline voice (VoicePreference)
 VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's language (VoiceLang)
 NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
-# ERI Telefono (SPEC §189): how to call each contact. Key = the number's match key (its last
+# ERI Phone (SPEC §189): how to call each contact. Key = the number's match key (its last
 # 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
 PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask", "whatsapp_clone")
 MAX_PHONE_CHANNELS = 500
@@ -66,7 +66,7 @@ CHOICES: Dict[str, tuple] = {
 }
 BOOLS = ("earcon_mute_in_dnd", "calls_wifi_only", "voice_offline_wifi_only", "chat_focus_portrait",
          "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden", "phone_spam_lookup",
-         "urgent_call_enabled")
+         "urgent_call_enabled", "assistant_calls_enabled", "assistant_contact_enabled")
 
 DEFAULTS: Dict[str, Any] = {
     "wake_phrase": WAKE_PHRASES[0],
@@ -85,12 +85,17 @@ DEFAULTS: Dict[str, Any] = {
     "notes_eri_reads": True,
     "notes_list_hidden": False,
     "phone_contact_channels": {},
-    # ERI Telefono: look unknown numbers up online (SPEC §189.12), opt-in
+    # ERI Phone: look unknown numbers up online (SPEC §189.12), opt-in
     "phone_spam_lookup": False,
     # ERI Chat: «Let {assistantName} call me for urgent things» (docs/operate/urgent-call.md), opt-in; the server
     # refuses every call while it is false, and the whole feature is off unless URGENT_CALL_ENABLED
     "urgent_call_enabled": False,
-    # ERI Telefono: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
+    # ERI Phone: «Let {assistantName} call me» (docs/brain-assist/spec/1006), opt-in; the server refuses every outbound
+    # call while it is false, and the whole feature is off unless ASSISTANT_OUTBOUND_CALLS
+    "assistant_calls_enabled": False,
+    # «Keep {assistantName} in my contacts» (spec 1005), opt-in: the assistant's own card in the person's address book
+    "assistant_contact_enabled": False,
+    # ERI Phone: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
     "phone_reply_templates": [],
 }
 
@@ -279,6 +284,8 @@ class SettingsIn(BaseModel):
     # the whole map: a PUT replaces it (the phone sends every contact it has a choice for)
     phone_contact_channels: Optional[Dict[str, str]] = None
     phone_spam_lookup: Optional[bool] = None
+    assistant_calls_enabled: Optional[bool] = None
+    assistant_contact_enabled: Optional[bool] = None
     phone_reply_templates: Optional[List[str]] = Field(None, max_length=MAX_REPLY_TEMPLATES)
 
     @field_validator("phone_reply_templates")
@@ -346,7 +353,12 @@ async def get_settings(p: Principal = Depends(require_principal)):
 
 @router.put("")
 async def put_settings(req: SettingsIn, p: Principal = Depends(require_principal)):
-    return await put(p.user_id, req.model_dump(exclude_none=True))
+    changes = req.model_dump(exclude_none=True)
+    out = await put(p.user_id, changes)
+    if "assistant_contact_enabled" in changes:
+        from . import assistant_contact           # function-local: the import-cycle ratchet
+        assistant_contact.sync_soon(p.user_id, on=bool(changes["assistant_contact_enabled"]))
+    return out
 
 
 @router.put("/devices/{device_id}")

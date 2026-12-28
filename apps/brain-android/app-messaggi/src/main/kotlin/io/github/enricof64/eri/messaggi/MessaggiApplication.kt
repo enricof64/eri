@@ -40,6 +40,7 @@ import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,8 @@ import kotlinx.coroutines.launch
 class MessaggiContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val http = brainHttpClient()
+    /** Also read by the video-call invite flow (the server's REST client, same as the Matrix one). */
+    val http = brainHttpClient()
     /** Public: the push module (`MessaggiNotifier`/`MessaggiPushManager`) makes its own
      * targeted calls (one event, a room's name) instead of going through `MatrixSyncEngine`'s
      * full `/sync` — see that module's doc for why. */
@@ -77,6 +79,8 @@ class MessaggiContainer(context: Context) {
     val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     private val brainHttp = brainHttpClient()
     val repository = BrainRepository(profiles, brainHttp)
+    /** Unlinking the ERI profile: a token of its own is revoked on the server, one taken from ERI Brain is only forgotten here (see [AccountManager.logout]). */
+    val accounts = AccountManager(profiles, repository::verify, revokeToken = { server, token -> repository.authApi().logout(server, token) })
     /** Persistenza locale (cache di stanze + messaggi): mostra la cronologia subito all'avvio,
      * poi sincronizza in background — vedi `MatrixSyncEngine.start`/`MessaggiLocalStore`. */
     val localStore = MessaggiLocalStore(MessaggiDatabase(context))

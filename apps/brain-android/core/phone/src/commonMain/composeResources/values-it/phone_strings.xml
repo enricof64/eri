@@ -18,7 +18,7 @@
     <string name="always_record">Registra sempre le chiamate con questo contatto</string>
     <string name="answer">Rispondi</string>
     <string name="answer_and_end">Rispondi e chiudi</string>
-    <string name="ask_eri">Chiedi a ERI</string>
+    <string name="ask_eri">Chiedi a %1$s</string>
     <string name="autorec_all">Tutte</string>
     <string name="autorec_chosen">Scelti</string>
     <string name="autorec_hint">«Scelti»: i contatti con «Registra sempre» nella loro scheda. Mai le chiamate di emergenza. Se Shizuku non è attivo, una notifica dice che la chiamata non è stata registrata.</string>
@@ -33,11 +33,11 @@
         <item quantity="many">Compleanno fra %1$d giorni</item>
         <item quantity="other">Compleanno fra %1$d giorni</item>
     </plurals>
-    <string name="brain_card_title">Cosa sa ERI</string>
+    <string name="brain_card_title">Cosa sa %1$s</string>
     <string name="brain_last">ultima volta %1$s</string>
-    <string name="brain_loading">Chiedo a ERI…</string>
+    <string name="brain_loading">Chiedo a %1$s…</string>
     <string name="brain_not_connected">Collega ERI (Impostazioni) per vedere qui note, ultima conversazione e task aperti.</string>
-    <string name="brain_unknown">ERI non conosce ancora questo numero.</string>
+    <string name="brain_unknown">%1$s non conosce ancora questo numero.</string>
     <string name="call">Chiama</string>
     <string name="call_active_prefix">In chiamata</string>
     <string name="call_deleted">Chiamata eliminata</string>
@@ -60,14 +60,14 @@
         <item quantity="other">Conferenza · %1$d persone</item>
     </plurals>
     <string name="contact_card_open">Scheda contatto</string>
-    <string name="contact_facts">Cosa sa ERI</string>
+    <string name="contact_facts">Cosa sa %1$s</string>
     <string name="contact_last_interactions">Ultime interazioni</string>
     <string name="contact_numbers">Numeri ed e-mail</string>
     <string name="contact_reminders">Promemoria</string>
     <string name="contact_save_failed">Il contatto non è stato salvato.</string>
     <string name="contact_tags">Etichette</string>
     <string name="contact_write_denied">ERI Phone ha bisogno del permesso di modificare i contatti.</string>
-    <string name="cosa_sa_eri_empty">ERI non ha ancora note su questo contatto.</string>
+    <string name="cosa_sa_eri_empty">%1$s non ha ancora note su questo contatto.</string>
     <string name="country">Paese</string>
     <string name="ctl_add">Aggiungi</string>
     <string name="ctl_end">Termina</string>
@@ -149,8 +149,8 @@
     <string name="pick_contact_none">Nessun contatto trovato</string>
     <string name="pick_contact_search">Cerca per nome o numero</string>
     <string name="pick_sim">Con quale SIM?</string>
-    <string name="pill_hint">Tieni premuto l'orb (in alto a destra, o il tasto chiama) per parlare con ERI: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
-    <string name="pill_missing">La pillola di ERI vuole ERI Brain come assistente del telefono.</string>
+    <string name="pill_hint">Tieni premuto l'orb (in alto a destra, o il tasto chiama) per parlare con %1$s: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
+    <string name="pill_missing">La pillola di %1$s vuole ERI Brain come assistente del telefono.</string>
     <string name="post_dial">Inviare i toni %1$s?</string>
     <string name="postcode">CAP</string>
     <string name="preferenze">Preferenze</string>
@@ -221,7 +221,7 @@
         <item quantity="other">%1$d contatti</item>
     </plurals>
     <string name="tab_eri">ERI</string>
-    <string name="talk_to_eri">Parla con ERI</string>
+    <string name="talk_to_eri">Parla con %1$s</string>
     <string name="today">Oggi</string>
     <string name="ultime_chiamate">Ultime chiamate</string>
     <string name="undo">Annulla</string>
@@ -272,7 +272,7 @@
     <string name="after_audio_recorded">Registrata · %1$s</string>
     <string name="after_audio_again">Registra di nuovo</string>
     <string name="after_audio_discard">Elimina</string>
-    <string name="after_audio_hint">ERI la trascrive in background. Nella cronologia della chiamata compare «in elaborazione», poi il risultato.</string>
+    <string name="after_audio_hint">%1$s la trascrive in background. Nella cronologia della chiamata compare «in elaborazione», poi il risultato.</string>
     <string name="after_audio_failed">La registrazione non è partita.</string>
     <string name="after_mic_denied">Serve il permesso del microfono. Puoi comunque scrivere la nota.</string>
     <string name="after_chips_title">E poi? (facoltativo)</string>
@@ -280,7 +280,7 @@
     <string name="after_chip_document">Mandare un documento</string>
     <string name="after_chip_appointment">Fissare un appuntamento</string>
     <string name="after_chip_none">Nessuna azione</string>
-    <string name="after_saved_online">Salvata. ERI la sta elaborando.</string>
+    <string name="after_saved_online">Salvata. %1$s la sta elaborando.</string>
     <string name="after_saved_offline">Salvata sul telefono. Parte appena torna la rete.</string>
     <string name="contact_notes_title">Note sulle chiamate</string>
     <string name="note_state_waiting">In attesa della rete</string>
@@ -288,4 +288,51 @@
     <string name="note_state_done">Salvata nel Brain</string>
     <string name="note_state_failed">Non elaborata</string>
     <string name="note_state_gave_up">Non inviata</string>
+    <!-- the person card (roadmap C6) -->
+    <string name="card_you">Tu</string>
+    <string name="card_you_hint">Questo è il tuo contatto: niente da chiamare, niente da ricordare.</string>
+    <string name="card_last_time">Ultima volta</string>
+    <string name="card_ch_call">Chiamata</string>
+    <string name="card_ch_message">Messaggi</string>
+    <string name="card_ch_mail">Mail</string>
+    <string name="card_ch_meeting">Incontro</string>
+    <string name="card_ch_other">Contatto</string>
+    <string name="card_important">Importante</string>
+    <string name="card_birthday">Compleanno %1$s</string>
+    <string name="card_commitments">Impegni aperti</string>
+    <string name="card_notes">Note importanti</string>
+    <string name="card_withheld">Sblocca il telefono per vedere il riassunto e i dettagli.</string>
+    <string name="card_age_now">Copia salvata, adesso</string>
+    <plurals name="card_age_minutes">
+        <item quantity="one">Copia salvata %1$d minuto fa</item>
+        <item quantity="other">Copia salvata %1$d minuti fa</item>
+    </plurals>
+    <plurals name="card_age_hours">
+        <item quantity="one">Copia salvata %1$d ora fa</item>
+        <item quantity="other">Copia salvata %1$d ore fa</item>
+    </plurals>
+    <plurals name="card_age_days">
+        <item quantity="one">Copia salvata %1$d giorno fa</item>
+        <item quantity="other">Copia salvata %1$d giorni fa</item>
+    </plurals>
+    <string name="card_nick_first">Mostra prima il soprannome</string>
+    <string name="card_nick_first_hint">Il soprannome è il nome principale e il nome vero sta sotto. Spento: il contrario.</string>
+    <string name="card_rel_partner">Il tuo partner</string>
+    <string name="card_rel_spouse">Il tuo coniuge</string>
+    <string name="card_rel_parent">Un tuo genitore</string>
+    <string name="card_rel_child">Un tuo figlio</string>
+    <string name="card_rel_sibling">Un tuo fratello o sorella</string>
+    <string name="card_rel_grandparent">Un tuo nonno</string>
+    <string name="card_rel_grandchild">Un tuo nipote (di nonno)</string>
+    <string name="card_rel_uncle_aunt">Un tuo zio</string>
+    <string name="card_rel_nibling">Un tuo nipote (di zio)</string>
+    <string name="card_rel_cousin">Un tuo cugino</string>
+    <string name="card_rel_parent_in_law">Un tuo suocero</string>
+    <string name="card_rel_child_in_law">Un tuo genero o nuora</string>
+    <string name="card_rel_sibling_in_law">Un tuo cognato</string>
+    <string name="card_rel_friend">Un amico</string>
+    <string name="card_rel_colleague">Un collega</string>
+    <string name="card_rel_neighbour">Un vicino</string>
+    <string name="card_rel_acquaintance">Un conoscente</string>
+    <string name="card_rel_other">Legato a te</string>
 </resources>

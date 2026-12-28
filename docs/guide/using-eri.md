@@ -112,7 +112,7 @@ start with ERI Chat or the web UI.
 - **Light companions** (optional): **ERI Note** (notes on your Nextcloud Notes or ERI's
   own notes store, offline first) and **ERI Task** (tasks on CalDAV).
 - **Personal extras** (optional, Android only): **ERI Message**, a client for your own
-  Matrix server, and **ERI Telefono**, a secondary dialer.
+  Matrix server, and **ERI Phone**, a secondary dialer.
 
 Every app can pair and run on its own. On iOS only Brain, Chat, Note and Task exist, in
 internal TestFlight testing, and they are not yet a daily driver.

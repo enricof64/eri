@@ -46,7 +46,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
         Column(Modifier.padding(horizontal = Space.margin)) {
             if (inbox.accounts.isNotEmpty()) {
                 Section(stringResource(Res.string.settings_accounts))
-                inbox.accounts.forEach { a ->
+                inbox.accounts.filter { !it.isAgent }.forEach { a ->
                     Column(Modifier.padding(vertical = Space.xs)) {
                         Text(a.label.ifBlank { a.address }, style = BrainType.body, color = colors.t1)
                         Text(a.address, style = BrainType.meta, color = colors.t3)
@@ -54,6 +54,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
                     }
                 }
             }
+            MailClientSettings(inbox, c)
             Section(stringResource(Res.string.settings_cache))
             val sizes = listOf(CacheSize.RECENT to Res.string.cache_recent, CacheSize.MONTHS_3 to Res.string.cache_3m, CacheSize.MONTHS_12 to Res.string.cache_12m, CacheSize.EVERYTHING to Res.string.cache_all)
             sizes.forEach { (size, label) ->
@@ -67,7 +68,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
             OutlinedButton(onClick = c::clearCopy, modifier = Modifier.padding(top = Space.sm)) { Text(stringResource(Res.string.cache_clear)) }
             Text(stringResource(Res.string.cache_clear_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
             if (!session.demo) env.alerts?.let { NewMailSettings(it) }
-            PrivacySettings(env.appLock)
+            PrivacySettings(env.appLock, env.screenshots)
             TextButton(onClick = onLeave, modifier = Modifier.padding(top = Space.lg)) {
                 Text(stringResource(if (session.demo) Res.string.demo_exit else Res.string.sign_out), style = BrainType.label, color = colors.t2)
             }
@@ -83,7 +84,7 @@ private fun Section(title: String) {
 
 /** The lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */
 @Composable
-internal fun PrivacySettings(lock: AppLockController) {
+internal fun PrivacySettings(lock: AppLockController, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null) {
     val config by lock.config.collectAsState()
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Section(stringResource(Res.string.privacy_title))
@@ -97,6 +98,14 @@ internal fun PrivacySettings(lock: AppLockController) {
             val choices = AppLockController.IDLE_CHOICES_MS
             BrainSegmented(labels, choices.indexOf(config.idleTimeoutMs).coerceAtLeast(0), { lock.setIdleTimeoutMs(choices[it]) }, Modifier.fillMaxWidth().padding(top = Space.sm))
             Text(stringResource(Res.string.privacy_idle_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.xs))
+        }
+        if (screenshots != null) {
+            val allowed by screenshots.allowed.collectAsState()
+            Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.privacy_screenshots_toggle), style = BrainType.body, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+                Switch(checked = allowed, onCheckedChange = screenshots::setAllowed)
+            }
+            Text(stringResource(Res.string.privacy_screenshots_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
     }
 }
@@ -136,6 +145,6 @@ internal fun NewMailSettings(alerts: MailAlerts) {
             Text(stringResource(Res.string.alerts_sync), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
             Switch(checked = syncOn, onCheckedChange = alerts::setSync)
         }
-        Text(stringResource(Res.string.alerts_sync_hint), style = BrainType.meta, color = colors.t3)
+        Text(stringResource(Res.string.alerts_sync_hint_fallback), style = BrainType.meta, color = colors.t3)
     }
 }

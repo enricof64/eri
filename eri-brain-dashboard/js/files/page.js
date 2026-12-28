@@ -13,7 +13,7 @@ import { mountOrganisation, probe as probeOrganisation } from './organisation.js
 import { mountTidy } from './filing.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, hostro: false, shareOn: false, orgOn: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, hostro: false, shareOn: false, orgOn: false, editOffice: false };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -148,7 +148,7 @@ async function load() {
     body.onclick = null; body.innerHTML = '';
     // "Share with link" needs the server's switch and `manage` on the space (an editor would get 403, so it is not offered)
     const sp = S.spaces.find(x => x.name === S.space);
-    S.browse = mountBrowse(body, S.space, { share: S.shareOn && sp?.manage === true });
+    S.browse = mountBrowse(body, S.space, { share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
     return;
   }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
@@ -172,7 +172,9 @@ async function start() {
   S.hostro = await fetch(`${M.HOSTRO}/health`).then(r => r.ok && r.headers.get('content-type')?.includes('text/plain'), () => false);
   shell();
   try {
-    S.spaces = (await call(`${M.BASE}/spaces`)).spaces;
+    const sp = await call(`${M.BASE}/spaces`);
+    S.spaces = sp.spaces;
+    S.editOffice = sp.capabilities?.edit_office === true; // the server's editor is switched on
     S.space = S.spaces[0]?.name || '';
   } catch (x) {
     document.getElementById('ef-body').innerHTML = `<div class="ef-empty">${escHtml(x.status === 401 || x.status === 403 ? t('tab.files.denied') : t('tab.files.unavailable'))}</div>`;

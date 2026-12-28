@@ -16,6 +16,8 @@ in SQL: the accounts of other people never leave the database.
 """
 from __future__ import annotations
 
+from . import pgslots
+
 import os
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence
@@ -80,7 +82,7 @@ class PgSource:
         except ImportError as e:  # pragma: no cover - in requirements.txt
             raise SourceError("psycopg mancante") from e
         try:
-            conn = await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
+            conn = await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
                                                          row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise SourceError(f"database dei movimenti non raggiungibile ({type(e).__name__})") from None

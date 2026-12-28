@@ -284,7 +284,7 @@ def _strict_fragment() -> str:
         return ""
     ok = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
     raw = (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
-    names = ", ".join("'%s'" % n for n in sorted({n.strip().lower() for n in raw + ["internal-services-ro"] if ok.fullmatch(n.strip().lower())}))
+    names = ", ".join("'%s'" % n for n in sorted({n.strip().lower() for n in raw + ["internal-services-ro", "internal-assist"] if ok.fullmatch(n.strip().lower())}))
     try:
         days = min(max(int((os.getenv("ERI_TOKEN_IDLE_DAYS") or "").strip() or 90), 0), 36500)
     except ValueError:

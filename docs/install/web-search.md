@@ -79,3 +79,29 @@ To keep answering when your main provider returns nothing or is down, name a sec
 (for example SearXNG as the primary and `tavily` as the fallback), optionally with `WEB_SEARCH_FALLBACK_MONTHLY_CAP`
 to protect a free tier. The query then goes to that hosted provider only when the primary found nothing. Details:
 [configuration](../operate/configuration.md#web-search-fallback), SPEC §931.
+
+## Public search after a private read
+
+Once a turn has read private data (mail, calendar, documents, memories...), `web_search` and `read_url` are refused for
+the rest of the turn: the query text could carry a name or a number out of what was read. That guard stays.
+With `PUBLIC_SEARCH_SUBAGENT=1` the assistant also gets `public_web_search`, which searches the public web through a
+gate written in code (`brain-assist/assist/public_search.py`), not in the prompt:
+
+- **Clean room.** The call runs no model and sees no mail, memory, document or earlier message: it takes one query string,
+  asks the search service (and its shared cache, whose keys hold no user) and returns the rows as untrusted data.
+  It does not lift the guard for `read_url`, the browser or `web_search`.
+- **Always refused**: addresses (also spelled out or with look-alike characters), phone-, card- and account-like numbers,
+  long digit runs, keys and tokens, links with parameters, blobs, queries over 160 characters or 14 words.
+- **Sent at once** when every capitalised word, every domain name and every number (years and numbers up to three digits
+  excepted) in the query also appears in the person's own messages of this conversation, and no word that only a tool
+  result of this turn contained (in any letter case) is in it.
+- **Otherwise nothing is sent**: the answer is `needs_approval` with the exact text. The chat shows a Yes/No card (the
+  same card as the mail and upload confirmations) and the assistant says "I can search: ... - reply yes". Only a later
+  message that is a clear yes sends exactly that text; an approval in the same turn is refused. The assistant may
+  instead retry with a more generic query, which the gate checks again.
+- **Limits**: `PUBLIC_SEARCH_PER_TURN` (3) and `PUBLIC_SEARCH_PER_DAY` (30). One audit line per decision
+  (`allowed`, `needs_approval`, `rejected`, a reason code, a hash and a length; never the text).
+
+
+Known limits: a word from a block that reached the model without a tool call (prefetched memories, agent knowledge) is only
+checked by the capitalised-word rule, and only snippets come back, because `read_url` stays refused. A one-tap approve button in the apps is a follow-up: today the existing confirmation card does the job.

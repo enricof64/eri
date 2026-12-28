@@ -91,6 +91,9 @@ from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
 from . import urgent_call
+from . import assistant_call
+from . import assistant_contact
+from .video_calls import public as video_public, routes as video_routes, service as video_service
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs, features
 from .proactive import engine as proactive_engine
@@ -178,6 +181,9 @@ async def _lifespan(_app):
     notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti» (check again in 10 minutes)
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
+    assistant_contact.start_worker()      # the assistant's card in the people's contacts (ASSISTANT_CONTACT_SYNC): reconcile
+    assistant_call.start_worker()         # the assistant phones ERI Phone (ASSISTANT_OUTBOUND_CALLS, off by default)
+    video_service.start_worker()          # video-call links (VIDEO_CALLS_ENABLED, off by default): closes the rooms of expired calls
     urgent_call.start_worker()            # the assistant rings the person (URGENT_CALL_ENABLED, off by default): expiry, retry
     proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
     from .tasks import shared as task_shared
@@ -291,7 +297,10 @@ async def _lifespan(_app):
             await notes_push.stop_worker()
             await followups.stop_worker()
             await checkins.stop_worker()
+            await assistant_contact.stop_worker()
+            await assistant_call.stop_worker()
             await urgent_call.stop_worker()
+            await video_service.stop_worker()
             await proactive_engine.stop_worker()
             await task_shared.stop_worker()
             await ticket_notifier.stop_worker()
@@ -325,6 +334,7 @@ app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **s
 app.add_middleware(secure_defaults.SecurityHeaders)
 app.add_middleware(bodylimit.AudioBodyLimit)  # audio uploads: refused by size before the form is spooled
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
+app.add_middleware(video_public.HostGuard)    # video calls: on the call host ONLY /c/ exists; /c/ exists nowhere else
 app.add_middleware(booking_public.HostGuard)  # SPEC 952: on the public booking host ONLY /b/ exists; /b/ exists nowhere else
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
@@ -384,6 +394,7 @@ app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
 app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
 app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknown numbers (opt-in)
 app.include_router(calls.caller_router)  # P7a: /v1/app/caller (caller card, number index)
+app.include_router(video_routes.router)  # video-call links /v1/calls/video: BEFORE calls.router, whose /v1/calls/{cid} would take it (404 while VIDEO_CALLS_ENABLED is off)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
 app.include_router(_voice.test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
@@ -452,6 +463,10 @@ app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)
 if urgent_call.enabled():               # URGENT_CALL_ENABLED, off by default: the tool exists only when on
     urgent_call.register_tools()
+if assistant_call.enabled():             # ASSISTANT_OUTBOUND_CALLS, off by default: the tool exists only when on
+    assistant_call.register_tools()
+app.include_router(assistant_call.router)  # every route answers 404 while the flag is off
+app.include_router(video_public.router)  # the PUBLIC guest page under /c/ (answers only on the call host)
 app.include_router(urgent_call.router)  # the assistant rings the person: every route answers 404 while the flag is off
 app.include_router(agenda_router)       # ERI Agenda: brief prefs, phone calendar (SPEC §35)
 app.include_router(booking_router)      # ERI Booking: the owner's management API (SPEC 952)
@@ -583,6 +598,11 @@ async def me(p: Principal = Depends(require_principal)):
     # Resolved for the caller: their own name, else the instance's, else ERI (`assistant_name_source` says which).
     out["assistant_name"] = assistant_name(who)
     out["assistant_name_source"] = assistant_name_source(who)
+    # Video-call links: the apps hide the feature unless `video_calls` is true and lock the encryption toggle unless
+    # `video_calls_e2ee_off` is true. Same flags as GET /v1/capabilities (modules.video_calls and top-level).
+    vc = video_service.capability()
+    out["modules"] = {"video_calls": vc["video_calls"]}
+    out.update(vc)
     return out
 
 
@@ -618,6 +638,8 @@ async def put_my_assistant_name(body: AssistantNameIn, p: Principal = Depends(re
         raise
     brain._REG["exp"] = 0.0          # re-read the registry now, not in ten minutes
     await brain.registry()
+    if assistant_contact.person_enabled(who):         # the card in the person's contacts follows the name (spec 1005)
+        assistant_contact.sync_soon(who, on=True)
     return {"user_id": who, "assistant_name": assistant_name(who), "assistant_name_source": assistant_name_source(who)}
 
 

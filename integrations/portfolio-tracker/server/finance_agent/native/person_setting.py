@@ -13,6 +13,7 @@ SPEC §937): there is no route here an agent can call, and the identity is the s
 from __future__ import annotations
 
 import abc
+import logging
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -23,6 +24,7 @@ SCHEMA_FILE = Path(__file__).with_name("schema_setting.sql")
 SOURCES = ("wrapper", "native")
 STATES = ("active", "preparing", "failed")
 TTL_S = 10.0
+log = logging.getLogger("finance-agent.person_setting")
 
 
 class SettingStore(abc.ABC):
@@ -62,9 +64,15 @@ SQL_PUT = ("INSERT INTO finance.person_setting (person, source, previous_source,
 STATEMENTS = (SQL_ALL, SQL_PUT)
 
 
+class MissingRelation(StoreError):
+    """The setting table is not there (and could not be created by this role)."""
+
+
 class PgSettingStore(SettingStore):
     def __init__(self, dsn: str):
         self.dsn = dsn
+        self._ensured = False          # the schema is tried ONCE per process before the first read
+        self._missing_logged = False
 
     async def _run(self, sql: str, params: Dict[str, Any], fetch: bool) -> List[Dict[str, Any]]:
         if sql not in STATEMENTS:
@@ -88,6 +96,8 @@ class PgSettingStore(SettingStore):
             return rows
         except Exception as e:  # noqa: BLE001
             await conn.rollback()
+            if type(e).__name__ == "UndefinedTable":
+                raise MissingRelation("the setting table does not exist") from None
             raise StoreError(f"setting store query failed ({type(e).__name__})") from None
         finally:
             await conn.close()
@@ -111,8 +121,21 @@ class PgSettingStore(SettingStore):
             await conn.close()
 
     async def all(self) -> Dict[str, Dict[str, Any]]:
+        if not self._ensured:
+            self._ensured = True
+            try:
+                await self.ensure_schema()          # idempotent CREATE ... IF NOT EXISTS; a role that may not create is handled below
+            except StoreError:
+                pass
+        try:
+            rows = await self._run(SQL_ALL, {}, True)
+        except MissingRelation:
+            if not self._missing_logged:
+                self._missing_logged = True
+                log.warning("person_setting: table missing and not creatable by this role: every person uses the default source")
+            return {}                               # no row = the bootstrap source
         return {str(r["person"]): {"source": r["source"], "previous_source": r["previous_source"], "state": r["state"],
-                                   "note": r["note"]} for r in await self._run(SQL_ALL, {}, True)}
+                                   "note": r["note"]} for r in rows}
 
     async def put(self, person: str, source: str, previous: Optional[str], state: str, note: str) -> None:
         await self._run(SQL_PUT, {"person": person, "source": source, "previous": previous, "state": state, "note": note[:200]}, False)

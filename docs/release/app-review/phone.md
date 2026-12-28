@@ -1,6 +1,6 @@
 [Review pack](README.md)
 
-# ERI Telefono: review notes
+# ERI Phone: review notes
 
 **Platforms:** Android only. Every figure, name, address and file in the demo is invented.
 
@@ -34,4 +34,4 @@ The number of an incoming caller is looked up on the server address typed at sig
 
 ## Text for the store form
 
-> ERI Telefono is the client of a self-hosted server. Use the demo server below (invented data). Address: `<DEMO_ADDRESS>`. Token: `<REVIEW_TOKEN>` (valid until `<DATE>`). Sign in as described above; the five-minute path walks every main screen.
+> ERI Phone is the client of a self-hosted server. Use the demo server below (invented data). Address: `<DEMO_ADDRESS>`. Token: `<REVIEW_TOKEN>` (valid until `<DATE>`). Sign in as described above; the five-minute path walks every main screen.

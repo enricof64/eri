@@ -91,6 +91,8 @@
     <string name="privacy_title">Privacy</string>
     <string name="privacy_lock_toggle">Lock with fingerprint, face or passcode</string>
     <string name="privacy_lock_hint">Asked when you open the app and after it has been in the background for a while. The phone limits wrong attempts.</string>
+    <string name="privacy_screenshots_toggle">Allow screenshots</string>
+    <string name="privacy_screenshots_hint">Screenshots and screen recordings may show private data. This choice applies to this app on this phone only.</string>
     <string name="privacy_idle_now">At once</string>
     <string name="privacy_idle_1m">1 min</string>
     <string name="privacy_idle_5m">5 min</string>

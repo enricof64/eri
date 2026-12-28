@@ -41,6 +41,9 @@ class FinanceContainer(
      * The app lock. It lives here (memory of the process), not in the activity: a rotation does not lock, and a new process always
      * starts locked. Nothing outside this object can unlock it; intents and deep links never reach it.
      */
+    /** «Allow screenshots»: a local choice of this app on this phone (default allowed), applied to the window by the activity. */
+    val screenshots = io.github.enricof64.eri.ui.privacy.ScreenshotPolicy(PrefsScreenshotSettings(context))
+
     val lock = AppLockController(BiometricAuthenticator(context, foreground::get), PrefsLockSettings(context)) { System.currentTimeMillis() }
 
     /** `noBackupFilesDir`: the cache holds balances and must never be in a backup (the manifest turns backup off as well). */

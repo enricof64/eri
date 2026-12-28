@@ -350,3 +350,28 @@ async def post_smart_rollback(mailbox: str, p: Principal = Depends(require_princ
     _rate(uid, "ai", 10)
     box = await _box(uid, mailbox)
     return smart.rollback(uid, box, await _smart_store(box))
+
+
+# ── writing help for the mail app: text only, local model only (docs/brain-assist/mail-assist.md) ──────────────────────────────
+
+class AssistDraftIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    account_id: str = Field(..., max_length=300)
+    message_id: Optional[str] = Field(None, max_length=300)
+    mode: str = Field(..., max_length=12)
+    instruction: Optional[str] = Field(None, max_length=4000)
+    tone: Optional[str] = Field(None, max_length=10)
+    current_text: Optional[str] = Field(None, max_length=40000)
+
+
+@router.post("/assist/draft")
+async def post_assist_draft(req: AssistDraftIn, p: Principal = Depends(require_principal)):
+    """`{text, subject?, language}`: draft text for the owner to edit. Never sent, never saved; another person's account or message is a 404."""
+    from .ai import assist_draft as AD
+    uid = _person(p)
+    if not AD.enabled():
+        raise AD.unavailable()
+    box = await _box(uid, _check_ref(req.account_id))
+    mid = _check_ref(req.message_id) if req.message_id else ""
+    return await _guard(AD.draft(uid, box, mode=req.mode, message_id=mid, instruction=req.instruction or "", tone=req.tone or "",
+                                 current_text=req.current_text or ""))

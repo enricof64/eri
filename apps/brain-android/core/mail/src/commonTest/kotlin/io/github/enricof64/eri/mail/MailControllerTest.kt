@@ -22,7 +22,7 @@ class MailControllerTest {
         val s = c.inbox.value
         assertFalse(s.loading); assertFalse(s.offline); assertTrue(s.items.isNotEmpty())
         assertTrue(s.canWrite("home")); assertFalse(s.canWrite("old")); assertFalse(s.canWrite("nope"))
-        assertEquals(3, s.accounts.size)
+        assertEquals(4, s.accounts.size); assertEquals(3, s.persons.size); assertEquals(listOf("nova"), s.agents.map { it.id })
     }
 
     @Test fun offlineItShowsTheCopyWithABannerStateAndComesBack() = runTest {

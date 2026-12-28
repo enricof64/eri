@@ -108,6 +108,39 @@ mention, reply with @ERI; voice note → text + voice note; an unknown
 number → the secretary's reply and a message in
 `GET /v1/channels/messages` + notification to the owner.
 
+### 3.5 Who is answered as whom
+
+The sender is always the **participant** (`sender`, plus `sender_alt` for the
+phone-number or LID twin), never the group id. A person is recognised by any of
+the configured ids.
+
+| Message | Answered as | Memory scope |
+|---------|-------------|--------------|
+| Owner DM | owner's assistant | owner + family |
+| Partner DM | partner's assistant | partner + family (never the owner's) |
+| Owner or partner tags/replies in the configured couple group | couple-group assistant, prefixed with the writer's name | family only |
+| Anyone else in that group, or a known person in an unconfigured group | secretary (leave a message), no Brain data | none |
+
+By default private memory is never shown in a group, because every member reads
+the answer; group turns use the family scope or the secretary.
+
+**Opt-in `personal` groups.** A configured group may set `"personal": true`
+(`channels.json`, `whatsapp.groups[]`, boolean, default `false`; unknown keys and
+non-boolean values are rejected at load). In such a group, when the owner or
+the partner tags or replies to the assistant, the turn runs with **that
+person's own token**: their personal scope plus family, never the other
+person's. Tools are those of the couple group, the message is still prefixed with
+the writer's name, and each speaker has a separate session history. Anyone
+else (a third person, or a member who is not a configured identity) still gets
+the secretary with no Brain data. **Trade-off:** everyone in the group reads
+the answer, so personal details can be shown to the other members; the group
+prompt tells the model to keep sensitive topics (health, money, documents) for
+a private chat. Enable it only for a group whose members you would trust with
+that.
+
+    {"jid": "<group jid>@g.us", "role": "couple_group", "token_env": "WA_TOKEN_FAMILY",
+     "reply": "mention", "name": "Example", "personal": true}
+
 ---
 
 ## 4. When it gets unlinked
@@ -126,6 +159,12 @@ number → the secretary's reply and a message in
 
 ## 5. What it does not do (yet)
 
+- Messages to other people only on the owner's explicit order and yes: the tool `send_whatsapp_to_contact`
+  looks the person up in the owner's own address book, shows the recipient and the exact text, and sends from the
+  assistant's number only after the owner's yes (see `docs/operate/env/assist-security-and-stores.md`: kill switch
+  `WHATSAPP_THIRD_PARTY_SEND`, caps, ban-risk note). It never writes to groups or to numbers that are not on
+  WhatsApp. Sending from the owner's **own** number is not done: it would need a second linked device (a second
+  pairing), and the tool already has a `sender` parameter where that strategy plugs in.
 - Unsolicited outgoing messages (birthdays, briefings, script pushes):
   sent by `notify()`; on WhatsApp they go out only for users with a `user_id`
   in the identity map (the owner by default) and only if the user

@@ -151,11 +151,27 @@ differ from each other):
 * **Delete against edit**: the edit wins. A local delete of an object the remote edited is not pushed and the object comes back locally; a
   remote delete of an object edited locally re-creates it remotely (create `If-None-Match`). Both are counted as `delete_vs_edit`.
 
-## Deletions are tombstones
+## Deletions are tombstones, and they wait
 
 A local delete is a tombstone in the journal until the engine has handled it: the remote object is deleted `If-Match` its base version
 (`NotFound` counts as done; a version mismatch is a conflict). A remote deletion (an id in `removed`) deletes
 the local object only if the person has not changed it since the base. The mass-deletion brake applies to both directions.
+
+**Grace period** (`LinkConfig.delete_grace_secs`; the runner sets it from `ERI_PIM_SYNC_DELETE_GRACE_SECS`, an hour by default; the engine's own default is 0 =
+at once, which is what the older tests pin). A deletion is carried over only once it is old enough:
+
+* a **local** tombstone younger than the period is held: the journal position stays behind it (the mechanism of a held invitation), nothing is sent, the
+  report counts `held_grace`. The age is the journal time of the delete (`LocalChange::at`), not the time a run saw it. If the person puts the object back with
+  the same bytes, the object compares equal to the base and nothing is ever sent; if the remote edits it meanwhile, the edit wins (delete against edit, above);
+* a **remote** deletion is not in the journal, so the state keeps `gone_since[uid]`, the time a run first saw the object missing (ids and times, no text). The
+  cursor is reset while an entry is pending, so every run reads the remote in full and sees it again (a delta feed would report a deletion only once). The entry
+  is dropped as soon as the object is listed again, is edited here (delete against edit), or the deletion is carried out;
+* the brake counts a deletion only when it is due, so an hour of deleting 30 events one at a time does not trip it, and a bulk delete is held by the brake the
+  moment it falls due. A dry run reports what is waiting and persists nothing.
+
+**Work calendars** (`LinkConfig.read_only_lock`; the runner sets it for every link whose `remote_ref` is in `ERI_PIM_SYNC_READONLY_REFS`): a hard lock
+checked in the write grant (`read_only_lock`, before `direction_read`) and, as a second line, the engine runs the link as `read`. The lock is not a column of the
+link on purpose (it would be one more thing a screen could change, and a migration); a per-link role is the clean follow-up.
 
 ## Time zones, recurrence, the window
 
@@ -221,7 +237,29 @@ value from the runner; `Debug` never prints them and no error code carries one.
 5. **Done**: the CalDAV connector credentials wired to the runner, with discovery (see "CalDAV in the runner").
 6. **Done**: the Microsoft Graph adapter (`eri-pim-sync/src/graph`), see "The Graph adapter" below.
 7. **Done**: the web screens for links (Settings > My connections > Calendar sync), see "The web screens" below.
-8. **Next**: wiring the Graph adapter into the runner once the Microsoft token route is merged (a link kind and a `TokenSource` over it).
+8. **Done**: the deletion grace period and the work-calendar read-only lock (above).
+9. **Next, in this order**:
+   1. Confirming a held invitation from the web screen (the runner's report holds opaque ids; the screen needs the event, so a route that shows a held change to its
+      owner with the hash to confirm).
+   2. A per-link `role` (`mirror` | `work`) and a per-link `delete_grace_secs` as columns of `pim.sync_link` (the next free migration number), replacing the
+      operator lists of this slice; the web screen shows a work link as locked.
+   3. Wiring the Graph adapter into the runner once the Microsoft token route is merged (a link kind and a `TokenSource` over it).
+   4. A real first link: a throwaway calendar, a preview read by the owner, then one mirrored calendar two-way with `ERI_PIM_SYNC_WRITE=1`.
+   5. Retire the Python Google mirror's two-way pairs for a person whose calendar is served by this engine (it has no `CALENDAR_BACKEND` guard today: see the
+      switch readiness report).
+
+## What the owner's rules map to (checked against the code)
+
+| Rule | Where it lives |
+|---|---|
+| mirrored Gmail calendars sync both ways, only for a calendar the person opted in | one link per calendar (`pim.sync_link`), `enabled` and `direction` default off / `read`; the Google adapter; `GOOGLE_WRITE` and the second consent |
+| loop protection by ETag / UID, an echo is never sent back | `ObjectLink.echo` (version + hash of what ERI wrote), `eriUid` / `eriEcho` in the event's private extended properties, `Origin::Sync` for everything applied from the remote (never pushed); `engine.rs` "echo" tests |
+| a `mirror_origin` marker | this is the journal `origin` column (`pim.change_log.origin`) plus the echo marker above; no extra property is written into an event |
+| conflicts: last writer wins, with a log | `Conflict policy` above; the loser is a visible "Conflict copy:" event; the audit record counts `conflicts` |
+| deletions by tombstone with a grace period | "Deletions are tombstones, and they wait" above |
+| work calendars one-way, read-only | `read_only_lock` / `ERI_PIM_SYNC_READONLY_REFS` |
+| tokens only through the existing Gmail connector | `TokenSource` over the Brain API route; the runner never holds a refresh token (see "Credentials") |
+| behind a flag, per-calendar opt-in | `pim.sync`, `ERI_PIM_SYNC_WRITE`, `ERI_PIM_SYNC_KILL`, link `enabled`/`direction`/`dry_run` |
 
 ## The Google adapter
 

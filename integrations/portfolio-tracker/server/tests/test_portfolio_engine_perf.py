@@ -8,7 +8,7 @@ import pytest
 from finance_agent.native.portfolio import lots as L
 from finance_agent.native.portfolio import perf_inputs as P
 from finance_agent.native.portfolio import valuation as V
-from finance_agent.native.portfolio.types import dec
+from finance_agent.native.portfolio.types import SnapshotDay, ValueStatus, dec
 
 from test_portfolio_engine_support import D, act, config, price
 
@@ -117,3 +117,57 @@ def test_benchmark_comparison_difference_label_and_gaps():
 
 def test_no_rows_no_performance():
     assert P.performance([], "ALL", TODAY) is None
+
+
+def _gap_series(_unused):
+    """10 000 held in one fund, a 100 000 deposit on 2026-01-10 while the fund has no price, +2% by the next price on 2026-01-14."""
+    acts = [act(1, "2026-01-01", "DEPOSIT", amount=10000, currency="EUR"),
+            act(2, "2026-01-01", "BUY", instrument="TST1", quantity=100, amount=10000, currency="EUR"),
+            act(3, "2026-01-10", "DEPOSIT", amount=100000, currency="EUR"),
+            act(4, "2026-01-10", "BUY", instrument="TST1", quantity=1000, amount=100000, currency="EUR")]
+    return acts
+
+
+def test_a_deposit_across_a_missing_price_gap_is_not_performance():
+    acts = _gap_series(None)
+    # the price exists on day 1, is missing from the 2nd to the 9th (a short price window makes the days MISSING in the valuation)
+    s = scope(acts, [price("TST1", "2026-01-01", "100"), price("TST1", "2026-01-14", "102")], end=D("2026-01-14"))
+    assert any(x.status.value == "stale" for x in s) or any(not x.complete for x in s)
+    twr, chain = P.time_weighted(s)
+    assert twr == pytest.approx(0.02, abs=1e-9)                                                  # +2%, not +22%
+    assert chain.quality == "estimated" and "gap_linked" in chain.notes
+
+
+def test_missing_days_neutralise_their_flow_at_the_start_of_the_gap():
+    val = lambda day, v, flow, st: SnapshotDay("A", D(day), {}, Decimal(0), Decimal(v), Decimal(v), Decimal(0), Decimal(flow), st)   # noqa: E731
+    series = [val("2026-01-01", 10000, 0, ValueStatus.FRESH),
+              val("2026-01-02", 0, 100000, ValueStatus.MISSING),           # the value is understated (the position is left out) and the 100 000 deposit lands here
+              val("2026-01-03", 0, 0, ValueStatus.MISSING),
+              val("2026-01-04", 112200, 0, ValueStatus.FRESH)]
+    twr, chain = P.time_weighted(series)
+    assert twr == pytest.approx(112200 / 110000 - 1) and chain.dropped == 2                    # +2.0% on the enlarged base
+    # withdrawals behave the same way
+    series[1] = val("2026-01-02", 0, -5000, ValueStatus.MISSING)
+    series[3] = val("2026-01-04", 5100, 0, ValueStatus.FRESH)
+    assert P.time_weighted(series)[0] == pytest.approx(5100 / 5000 - 1)
+
+
+def test_one_old_manual_price_does_not_drop_every_day():
+    acts = [act(1, "2026-01-01", "DEPOSIT", amount=2000, currency="EUR"),
+            act(2, "2026-01-01", "BUY", instrument="PENS", quantity=10, amount=1000, currency="EUR"),
+            act(3, "2026-01-01", "BUY", instrument="TST1", quantity=10, amount=1000, currency="EUR")]
+    prices = [price("PENS", "2026-01-01", "100")] + [price("TST1", f"2026-01-{d:02d}", str(100 + d)) for d in range(1, 31)]
+    s = scope(acts, prices, end=D("2026-01-30"))
+    assert sum(1 for x in s if x.complete) < len(s) - 10                                         # the pension price is stale for most of the month
+    chain = P.chain_points(s)
+    assert len(chain.points) == len(s) and chain.dropped == 0 and chain.quality == "estimated" and "stale_price_carried" in chain.notes
+    assert P.time_weighted(s)[0] == pytest.approx((1000 + 1300) / (1000 + 1010) - 1)               # computed over the whole month, not None
+
+
+def test_a_flow_inside_a_stale_period_is_neutralised_on_its_own_day():
+    acts = [act(1, "2026-01-01", "DEPOSIT", amount=10000, currency="EUR"),
+            act(2, "2026-01-01", "BUY", instrument="TST1", quantity=100, amount=10000, currency="EUR"),
+            act(3, "2026-01-10", "DEPOSIT", amount=100000, currency="EUR")]
+    s = scope(acts, [price("TST1", "2026-01-01", "100"), price("TST1", "2026-01-14", "102")], end=D("2026-01-14"))
+    twr, chain = P.time_weighted(s)
+    assert twr == pytest.approx(200 / 110000)                                                    # the 100 000 of cash earns nothing: the fund's +200 on a 110 000 portfolio

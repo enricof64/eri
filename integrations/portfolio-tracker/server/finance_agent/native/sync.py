@@ -20,7 +20,7 @@ from .model import Connection, Health, StoredAccount, with_fingerprints
 from . import budget
 from .providers import (BankFeedProvider, BudgetExceeded, ConnectionPolicy, ConsentExpired, ProviderError, RateLimited, error_code)
 from .rawcrypto import RawLedgerUnavailable
-from .store import NativeStore, StoreError
+from .store import NativeStore, StoreError, drop_derived_twins
 
 OVERLAP_DAYS = 7
 FIRST_DAYS = 90
@@ -38,6 +38,8 @@ class SyncReport:
     raw_doubtful: int = 0
     derived_inserted: int = 0     # derive mode (FINANCE_DERIVE_ENABLED): rows copied from the ledger into finance.transaction
     derived_attached: int = 0     # ... and existing rows linked to their raw record
+    needs_review: int = 0         # accounts whose bank rows wait for a person (derive refused, or the ledger is unsure about rows)
+    direct_in_derive: int = 0     # rows written directly while derive mode is on (no ledger path for that account today)
     expired: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
     calls: int = 0                                  # bank requests made (SPEC §932: the guard's own count)
@@ -160,6 +162,7 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                     rows = await provider.transactions(conn, a.source_uid, since, today)
                 new = dup = 0
                 raw_ok = False
+                review = False
                 if items is not None and deriver is not None:
                     try:
                         res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
@@ -167,15 +170,31 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                         rep.raw_present += res.counts["present"]
                         rep.raw_doubtful += res.counts["doubtful"]
                         raw_ok = True
+                        if res.counts["doubtful"]:
+                            # a row the ledger is unsure about is NOT copied into finance.transaction: never silent, a person is asked
+                            review = True
+                            rep.errors.append(f"{label} / {a.name}: needs_review: doubtful_rows={res.counts['doubtful']}")
                         attached, new = await deriver(conn.person, a.id)
                         rep.derived_attached += attached
                         rep.derived_inserted += new
                     except Exception as e:  # noqa: BLE001 - a ledger or derive failure never loses the download
-                        rep.errors.append(_raw_error(e) if not raw_ok else str(e) if isinstance(e, StoreError) and str(e).startswith("derive:") else f"derive: error_{type(e).__name__}")
+                        if raw_ok and isinstance(e, StoreError) and str(e) == "derive: needs_review":
+                            review = True
+                            rep.errors.append(f"{label} / {a.name}: derive: needs_review")
+                        else:
+                            rep.errors.append(_raw_error(e) if not raw_ok else str(e) if isinstance(e, StoreError) and str(e).startswith("derive:") else f"derive: error_{type(e).__name__}")
                         if not raw_ok:
-                            new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
+                            fp_rows = with_fingerprints(a.id, rows)
+                            kept = await drop_derived_twins(store, a.id, fp_rows)
+                            new, dup = await store.add_transactions(a.id, provider.id, kept)
+                            dup += len(fp_rows) - len(kept)
                 else:
-                    new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
+                    if deriver is not None:
+                        rep.direct_in_derive += len(rows)      # derive mode, but this account has no ledger path today: recorded, attached later
+                    fp_rows = with_fingerprints(a.id, rows)
+                    kept = await drop_derived_twins(store, a.id, fp_rows)      # derive mode was on before: its `raw:<id>` copy is the row
+                    new, dup = await store.add_transactions(a.id, provider.id, kept)
+                    dup += len(fp_rows) - len(kept)
                 if items is not None and deriver is None:
                     try:
                         res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
@@ -203,7 +222,10 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                         break
                 fresh = await store.freshness([a.id])
                 last = max((f["last"] for f in fresh if f.get("last")), default=None)
-                await store.save_health(Health(a.id, last, now, conn.consent_expires_at, "ok", ""))
+                if review:
+                    rep.needs_review += 1
+                await store.save_health(Health(a.id, last, now, conn.consent_expires_at, "needs_review" if review else "ok",
+                                               "needs_review" if review else ""))
                 if guarded:
                     await ledger.add_run(conn.id, a.source_uid, budget.day_of(now))
                 synced += 1
@@ -236,6 +258,11 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
         await store.save_connection(conn)
 
 
+def _derive_mode_on() -> bool:
+    from . import derive
+    return derive.derive_enabled()
+
+
 async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedProvider], today: date,
                    person: Optional[str] = None, now: Optional[datetime] = None, raw=None, ledger=None,
                    dry_run: bool = False, connection_id: Optional[str] = None, raw_planned: bool = False,
@@ -250,6 +277,11 @@ async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedPro
             provider = provider_for(conn.provider)
         except ProviderError as e:
             rep.errors.append(f"{conn.provider}: {e}")           # a registry message of ours (names an env var at most), not a bank answer
+            continue
+        if deriver is None and not dry_run and _derive_mode_on():
+            # derive mode: every booked row must go through the ledger. A direct write would carry a 32-hex fingerprint that never
+            # meets the `raw:<id>` copy, so it would duplicate the row for good. Refuse before any bank call is made.
+            rep.errors.append(f"{conn.institution_name or conn.id}: derive_required: derive mode is on but no deriver was given, nothing written")
             continue
         policy = None
         used = provider
@@ -308,6 +340,10 @@ async def health_cards(store: NativeStore, person: str, today: date, now: Option
             cards.append(AttentionCard(kind="consent_expiring", severity="warn" if days > 3 else "alert", title=label,
                                        detail=f"the consent ends in {days} days ({h.consent_expires_at.date().isoformat()})",
                                        account_id=a.id))
+        elif h.state == "needs_review":
+            cards.append(AttentionCard(kind="anomaly", severity="warn", title=label,
+                                       detail="some bank movements wait for your review and are not in this account yet",
+                                       account_id=a.id, since=h.last_data_at))
         elif h.state == "error":
             cards.append(AttentionCard(kind="frozen_account", severity="warn", title=label,
                                        detail=_words(h.note), account_id=a.id, since=h.last_data_at))
@@ -344,15 +380,14 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             await rs.ensure_schema()
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
-            print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
+            print(f"error: raw ledger: {e}: no bank call was made")     # a pass without the ledger would leave a gap in it
+            return 1
+    from . import derive
     deriver = None
-    if raw is not None:
-        from . import derive
-        if derive.derive_enabled():                  # SPEC §925 C8-a: the native store is copied from the ledger
-            try:
-                deriver = await derive.make_deriver(store, raw.sink, dsn_from_env())
-            except StoreError as e:
-                print(f"error: derive: {e}: the sync writes the native store directly this run")
+    try:
+        deriver = await derive.deriver_for(store, raw, dsn_from_env())   # SPEC §925 C8-a: the native store is copied from the ledger
+    except StoreError as e:
+        print(f"error: derive: {e}: no bank row is written this run")     # sync_all refuses direct writes while derive mode is on
     rep = await sync_all(store, providers.build, date.today(), person=args.person or None, raw=raw, ledger=ledger,
                          dry_run=args.dry_run, connection_id=args.connection or None, raw_planned=rawcrypto.raw_enabled(),
                          deriver=deriver)
@@ -373,8 +408,16 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - 
             print(f"derived: inserted={rep.derived_inserted} attached={rep.derived_attached}")
     for d in rep.deferred:
         print("deferred:", d)
+    if rep.needs_review or rep.direct_in_derive:
+        print(f"needs_review={rep.needs_review} direct_in_derive={rep.direct_in_derive}")
     for e in rep.errors:
         print("error:", e)
+    if rep.accounts:
+        try:
+            from ..plan import run as plan_run
+            await asyncio.wait_for(plan_run.link_all(args.person or ""), timeout=300)    # own-account transfers (`plan.sync_link`); never fails the sync
+        except Exception as e:  # noqa: BLE001
+            print(f"transfer links: error_{type(e).__name__}")
     return 0
 
 

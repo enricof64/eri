@@ -13,6 +13,8 @@
 //!   ERI_PIM_SYNC_KILL         1 = no link reads or writes
 //!   ERI_PIM_SYNC_KILL_FILE    a path: while the file exists, the same as ERI_PIM_SYNC_KILL (works without a restart)
 //!   ERI_PIM_SYNC_TICK         seconds between passes                (default 30)
+//!   ERI_PIM_SYNC_DELETE_GRACE_SECS  a deletion waits this long before it crosses to the other side (default 3600; 0 = at once)
+//!   ERI_PIM_SYNC_READONLY_REFS      comma list of remote calendars (their `remote_ref`) that are only ever read: work calendars
 //!   ERI_PIM_SYNC_CA_FILE      extra trust anchors (PEM) for a remote behind a private authority
 //! ```
 

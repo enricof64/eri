@@ -4,10 +4,12 @@
 //! What differs from the routes it replaces is listed in `DEVIATIONS.md` next to this crate; anything else is a bug.
 
 use crate::contact::{self, Contact, Edit, native, read_card};
+use crate::contacts_export::{self, Entry};
+use crate::contacts_import::{self, Existing};
 use crate::{Actor, App, Verified, detail, ok};
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Extension, Path, RawQuery, State};
+use axum::extract::{DefaultBodyLimit, Extension, Path, RawQuery, State};
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post};
 use chrono::{Datelike, Duration, Months, NaiveDate};
@@ -35,11 +37,16 @@ pub fn routes() -> Router<App> {
         .route("/v1/crm/activities", post(add_activity))
         .route("/v1/crm/activities/{id}", delete(delete_activity))
         .route("/v1/crm/phone-index", get(phone_index))
+        .route("/v1/crm/contacts-export", get(contacts_export))
+        .route(
+            "/v1/crm/contacts-import",
+            post(contacts_import).layer(DefaultBodyLimit::max(16 << 20)),
+        )
         .route("/v1/crm/birthdays-today", get(birthdays_today))
         .route("/v1/crm/reminders", post(add_reminder).get(list_reminders))
 }
 
-type R<T> = Result<T, Response>;
+pub(crate) type R<T> = Result<T, Response>;
 
 fn pairs(q: Option<String>) -> Vec<(String, String)> {
     q.unwrap_or_default()
@@ -61,19 +68,19 @@ fn one<'a>(p: &'a [(String, String)], k: &str) -> Option<&'a str> {
     p.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
 }
 
-fn body_json(b: &Bytes) -> R<Map<String, Value>> {
+pub(crate) fn body_json(b: &Bytes) -> R<Map<String, Value>> {
     match serde_json::from_slice::<Value>(b) {
         Ok(Value::Object(m)) => Ok(m),
         _ => Err(detail(422, "the body must be a JSON object")),
     }
 }
 
-fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
+pub(crate) fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
     m.get(k).and_then(|v| v.as_str()).map(String::from)
 }
 
 /// Gate: flag, caller, scope, and "this scope has a contacts service".
-async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, String)> {
+pub(crate) async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, String)> {
     if !app.enabled {
         return Err(detail(404, "pim.disabled"));
     }
@@ -97,7 +104,7 @@ async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, St
     }
 }
 
-fn db(e: StoreError) -> Response {
+pub(crate) fn db(e: StoreError) -> Response {
     match e {
         StoreError::NotFound => detail(404, "contact not found"),
         _ => detail(500, "pim.database"),
@@ -540,10 +547,20 @@ async fn delete_note(
     RawQuery(q): RawQuery,
 ) -> Response {
     let p = pairs(q);
-    let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+    let (act, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
         Err(r) => return r,
     };
+    // the same rule as reading and editing: a sensitive note is not deleted by a caller that may not see it
+    match app.store.note(&scope, id).await {
+        Ok(Some(n)) => {
+            if note_is_sensitive(&n.sensitivity, &n.body) && !sensitive_ok(&act, &scope, true) {
+                return detail(403, "sensitive note: owner in a personal context only");
+            }
+        }
+        Ok(None) => return detail(404, "note not found"),
+        Err(e) => return db(e),
+    }
     match app.store.delete_note(&scope, id).await {
         Ok(true) => {
             app.mirror.touch();
@@ -721,6 +738,10 @@ async fn birthdays_today(
         Err(r) => return r,
     };
     let tag = one(&p, "tag").unwrap_or(BIRTHDAY_TAG).to_string();
+    // `all=1`: every matching contact with a birthday, not only today's, with the month and the day as numbers (the year may be
+    // unknown, and then `birthdate` is null). It is how a caller keeps one calendar event per opted-in contact. Without it the
+    // answer is exactly what it always was.
+    let every = one(&p, "all").is_some_and(|v| v == "1" || v == "true");
     let day = today(&app);
     let all = match everyone(&app, &scope).await {
         Ok(v) => v,
@@ -734,14 +755,20 @@ async fn birthdays_today(
         if !tag.is_empty() && !p.tags.contains(&tag) {
             continue;
         }
-        if m != day.month() || d != day.day() {
+        if !every && (m != day.month() || d != day.day()) {
             continue;
         }
         let age = y
             .filter(|y| *y > 1900 && *y <= day.year())
             .map(|y| day.year() - y);
-        out.push(json!({"id": p.id, "name": c.complete_name(), "first_name": c.first, "nickname": opt(&c.nickname),
-                        "birthdate": c.birthdate_iso(), "age": age, "description": opt(&p.description), "tags": p.tags}));
+        let mut row = json!({"id": p.id, "name": c.complete_name(), "first_name": c.first, "nickname": opt(&c.nickname),
+                        "birthdate": c.birthdate_iso(), "age": age, "description": opt(&p.description), "tags": p.tags});
+        if every && let Some(o) = row.as_object_mut() {
+            o.insert("month".into(), json!(m));
+            o.insert("day".into(), json!(d));
+            o.insert("year".into(), json!(y.filter(|y| *y > 1900)));
+        }
+        out.push(row);
     }
     ok(
         json!({"date": day.format("%Y-%m-%d").to_string(), "tag": tag, "count": out.len(), "birthdays": out}),
@@ -772,4 +799,156 @@ async fn phone_index(
     }
     let total = entries.len();
     ok(json!({"entries": entries, "total": total}))
+}
+
+// ── the whole address book as files ──────────────────────────────────────────────
+
+/// `GET /v1/crm/contacts-export?user_id=`: every contact of the person as one vCard 4.0 text and one CSV text (what is in them and
+/// what is left out: `contacts_export.rs`). Read only. The person's own services only (the same gate as every `/v1/crm` route);
+/// notes that are sensitive or still to review are never in it, whoever asks.
+async fn contacts_export(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let people = match app.store.people(&scope).await {
+        Ok(v) => v,
+        Err(e) => return db(e),
+    };
+    let names: std::collections::HashMap<i64, String> = people
+        .iter()
+        .map(|p| {
+            let c = p.card_raw.as_deref().map(read_card).unwrap_or_default();
+            (p.id, c.plain_name())
+        })
+        .collect();
+    let (mut vcf, mut rows, mut skipped) = (String::new(), Vec::new(), 0usize);
+    for person in &people {
+        let Some(raw) = person.card_raw.clone() else {
+            skipped += 1;
+            continue;
+        };
+        let notes: Vec<String> = match app.store.notes(&scope, person.id).await {
+            Ok(v) => v
+                .into_iter()
+                .filter(|n| !note_is_sensitive(&n.sensitivity, &n.body))
+                .map(|n| facts::parse_note(&n.body).map_or(n.body.clone(), |f| f.text))
+                .collect(),
+            Err(e) => return db(e),
+        };
+        let relations: Vec<(String, String)> = match app.store.relations(&scope, person.id).await {
+            Ok(v) => v
+                .into_iter()
+                .map(|r| (r.kind, names.get(&r.other_id).cloned().unwrap_or_default()))
+                .collect(),
+            Err(e) => return db(e),
+        };
+        let entry = Entry {
+            card_raw: raw,
+            notes,
+            relations,
+        };
+        match (
+            contacts_export::vcard_of(&entry),
+            contacts_export::csv_record(&entry),
+        ) {
+            (Some(v), Some(r)) => {
+                vcf.push_str(&v);
+                rows.push(r);
+            }
+            _ => skipped += 1,
+        }
+    }
+    ok(json!({
+        "user_id": scope,
+        "count": rows.len(),
+        "skipped": skipped,
+        "generated_on": today(&app).format("%Y-%m-%d").to_string(),
+        "vcf": vcf,
+        "csv": contacts_export::csv_text(&rows),
+    }))
+}
+
+// ── a vCard file into the address book (preview first) ───────────────────────────
+
+/// `POST /v1/crm/contacts-import` `{user_id, vcf, apply}`: the contacts of a vCard file. Without `apply: true` nothing is written
+/// and the answer is the preview (counts, and a row per card: new, duplicate of whom and by what, repeated in the file, invalid,
+/// group). With it, only the cards that are new are added; the same matching is done again, so a second run adds nothing.
+async fn contacts_import(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
+    let m = match body_json(&body) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let (_, scope) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let Some(text) = s(&m, "vcf").filter(|t| !t.trim().is_empty()) else {
+        return detail(422, "vcf is required");
+    };
+    let apply = m.get("apply").and_then(|v| v.as_bool()).unwrap_or(false);
+    let people = match app.store.people(&scope).await {
+        Ok(v) => v,
+        Err(e) => return db(e),
+    };
+    let cc = app.store.default_cc().to_string();
+    let existing: Vec<Existing> = people
+        .iter()
+        .map(|p| {
+            let ix = p
+                .card_raw
+                .as_deref()
+                .and_then(|r| eri_pim_core::vcard::parse(r).ok())
+                .map(|c| c.index(&cc))
+                .unwrap_or_default();
+            let name = p
+                .card_raw
+                .as_deref()
+                .map(read_card)
+                .unwrap_or_default()
+                .plain_name();
+            Existing {
+                id: p.id,
+                name,
+                phones: ix.phones_e164,
+                emails: ix.emails,
+            }
+        })
+        .collect();
+    let items = contacts_import::plan(&text, &existing, &cc, || {
+        format!("urn:uuid:{}", uuid::Uuid::now_v7())
+    });
+    if items.len() > contacts_import::MAX_CARDS {
+        return detail(413, "too many cards in one file: split it");
+    }
+    let (mut created, mut failed) = (0usize, 0usize);
+    if apply {
+        for it in items
+            .iter()
+            .filter(|i| i.verdict == contacts_import::Verdict::New)
+        {
+            let Some(card) = it.card.as_deref() else {
+                continue;
+            };
+            match app.store.create_person(&scope, "", &it.uid, card).await {
+                Ok(_) => created += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        if created > 0 {
+            app.mirror.touch();
+        }
+    }
+    let mut out = contacts_import::summary(&items);
+    if let Some(o) = out.as_object_mut() {
+        o.insert("dry_run".into(), json!(!apply));
+        o.insert("created".into(), json!(created));
+        o.insert("failed".into(), json!(failed));
+    }
+    ok(out)
 }

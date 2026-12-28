@@ -327,6 +327,61 @@ def _assist_layer() -> Layer:
     return Layer("assist_stores", ("user", "space"), lambda t: go(t, True), lambda t: go(t, False), external=True)
 
 
+# ── eri-pim: contacts, calendars, the timeline of people ─────────────────────
+
+PIM_ABSENT = "eri-pim is not configured here (no ERI_PIM_ACTOR_SECRET): its layer was skipped"
+PIM_OFF = ("eri-pim is switched off (pim.enabled is false), so nothing was removed from it: switch it on to erase, or "
+           "erase the pim schema by hand")
+
+#: Every table of schema `pim` and what happens to it when a person is erased. tests/test_erase.py reads the migrations and
+#: fails when a table is in neither list: the user_id coverage test cannot see `owner_scope` or `person_id`.
+PIM_ERASED = {
+    "person": "by owner_scope", "addressbook": "by owner_scope", "calendar": "by owner_scope",
+    "card": "cascade of the address book (and one by one when a person is forgotten)",
+    "cal_object": "cascade of the calendar", "addressbook_acl": "cascade, and the grants the person holds elsewhere",
+    "calendar_acl": "cascade, and the grants the person holds elsewhere",
+    "photo_blob": "when no card points at it any more",
+    "person_note": "cascade of the person", "interaction": "cascade of the person", "reminder": "cascade of the person",
+    "person_tag": "cascade of the person", "relationship": "cascade of the person (both ends)",
+    "special_date": "cascade of the person", "person_alias": "cascade of the person",
+    "commitment": "cascade of the person", "photo_link": "cascade of the person",
+    "event_person_link": "cascade of the person and of the calendar", "interaction_day": "cascade of the person",
+    "device_token": "by person", "review_audit": "by scope (ids and counts of the person's review actions)", "change_log": "by collection", "export_state": "by collection and by scope",
+    "sync_link": "by owner_scope", "sync_state": "cascade of the link", "sync_run": "cascade of the link",
+    "sync_confirm": "cascade of the link",
+    "sched_ledger": "by person and calendar", "sched_address": "by person", "sched_proposal": "by person and calendar",
+    "sched_inbox": "by person", "import_record": "by collection scope and by the person's records",
+    "import_undo": "by collection scope and by the person's records",
+}
+PIM_EXCLUDED = {
+    "relation_type": "reference data (the vocabulary of kinships), no person in it",
+    "import_run": "counts and a plan hash only, never a name or a text",
+    "import_review": "opaque source keys and a reason code only, never a name or a text",
+    "import_area": "a switch per area, no person in it",
+}
+
+
+def _pim_call(path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    from . import pim_client as _pim
+    if not _pim.configured():
+        raise Skipped(PIM_ABSENT)
+    try:
+        return _pim.call_sync(_pim.system_actor(), "POST", path, body=body) or {}
+    except HTTPException as e:
+        if e.status_code == 404 and str(e.detail) == "pim.disabled":
+            raise Skipped(PIM_OFF) from e
+        raise Unreachable(f"eri-pim answered HTTP {e.status_code}") from e
+
+
+def _pim_layer() -> Layer:
+    """Contacts, notes, timeline, commitments, photo links, special dates, calendars and the plain-file mirror of every scope
+    of the target. eri-pim does the deleting (it is the single writer of its schema and of the files); this asks."""
+    def go(t: Target, dry: bool) -> int:
+        d = _pim_call("/v1/pim/admin/erase-scope", {"scopes": t.scopes, "dry_run": dry})
+        return int(d.get("removed", 0) or 0)
+    return Layer("pim_contacts", ("user", "space"), lambda t: go(t, True), lambda t: go(t, False), external=True)
+
+
 # ── the registry tombstone ───────────────────────────────────────────────────
 
 def _tombstone_layer() -> Layer:
@@ -381,6 +436,7 @@ def layers() -> List[Layer]:
         _graph_files_layer(),
         _rag_layer(),
         _assist_layer(),
+        _pim_layer(),
         _stmt_layer("capture", [("capture_events", _USER_KEYED), ("capture_sessions", _USER_KEYED)]),
         _stmt_layer("phone_sms", [("brain_phone_sms", _USER_KEYED)]),
         _stmt_layer("people_summary", [("people_summary", _USER_KEYED)]),
@@ -423,8 +479,11 @@ EXCLUDED: Dict[str, str] = {
 NOT_ERASED_BASE = [
     BACKUP_NOTE,
     "Contributions the person made to a SHARED scope (family, a project): they belong to that scope and are kept",
-    "Monica contacts and notes (the household CRM) and the Nextcloud/Paperless/AFFiNE sources themselves: "
-    "erase them in those applications; the index built from them is removed here",
+    "Contacts, notes and the timeline of people kept in eri-pim are removed here (the person's own address books, calendars "
+    "and the plain-file mirror). Contact cards ABOUT the person that live in somebody else's address book belong to that "
+    "person and are kept",
+    "The Nextcloud/Paperless/AFFiNE sources themselves and any old CRM that is still installed: erase them in those "
+    "applications; the index built from them is removed here",
     "Nextcloud calendars mirrored from a Google account are removed by their own worker",
     "Audit-log entries that name the person (administration and space audit) and tickets or comments they wrote in a work "
     "space they did not own: those belong to the space",
@@ -644,3 +703,56 @@ def erase_deleted_space(scope_id: str, actor: str = "system", space_id: str = ""
     t = Target("space", _lc(scope_id), [_lc(scope_id), _own.work_agent_scope(_lc(scope_id))],
                space_ids=[space_id] if SPACE_ID_RE.match(space_id or "") else [])
     return run(t, True, actor=actor or "system", via="delete_space")
+
+
+# ── purge ONE source from the document index (a frozen copy of a service that is gone) ─────────────────────────────
+
+SOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,79}$")
+
+
+def purge_source(source: str, user_id: str = "", live: bool = False, actor: str = "system", via: str = "") -> Dict[str, Any]:
+    """Count (`live=False`) or remove every indexed document of `source` (all users, or `user_id`), through eri-rag-api. Counts
+    only, in the answer and in the audit rows (`rag.purge_source.*`): never a title or a document id."""
+    src, user = (source or "").strip().lower(), (user_id or "").strip().lower()
+    if not SOURCE_RE.match(src):
+        raise _err(422, "purge.source", "source must be a plain identifier")
+    if user and not ID_RE.match(user):
+        raise _err(422, "purge.user", "user_id must be a plain identifier")
+    target = f"{src}@{user or '*'}"
+    if live:
+        _audit_row(actor, via, target, "rag.purge_source.begin", {"source": src, "user": user or "*"})
+    try:
+        d = _call(RAG_API, "/v1/admin/purge-source", _REST_H,
+                  {"source": src, "user_id": user, "dry_run": not live}, "the document index")
+    except Unreachable as e:
+        if live:
+            _audit_row(actor, via, target, "rag.purge_source.failed", {"source": src, "error": "unreachable"})
+        raise _err(502, "purge.unreachable", str(e)) from e
+    report = {"source": src, "user_id": user, "mode": "live" if live else "dry_run", "counts": d.get("counts") or {},
+              "removed": int(d.get("removed", 0) or 0),
+              "not_removed": [
+                  "the Markdown mirror of the source under the ingest volume (markdown/<source>/): the ingest container "
+                  "owns it, remove the folder by hand (docs/operate/rag-purge-source.md)",
+                  "documents that were deleted on purpose (their tombstones are kept so they do not come back)",
+                  BACKUP_NOTE]}
+    _audit_row(actor, via, target, "rag.purge_source.done" if live else "rag.purge_source.dry_run",
+               {"source": src, "user": user or "*", "counts": report["counts"]})
+    log.info("rag purge-source: source=%s mode=%s removed=%s", src, report["mode"], report["removed"])
+    return report
+
+
+class PurgeSourceIn(BaseModel):
+    source: str = Field(min_length=1, max_length=80)
+    user_id: str = Field(default="", max_length=64)
+    confirm: str = ""                 # the exact source name: absent = dry run
+
+
+@router.post("/v1/admin/rag/purge-source")
+def rag_purge_source(req: PurgeSourceIn, act=Depends(admin_only)):
+    """Dry run unless `confirm` equals `source`. Administrators only, never through «configura come» or a service token."""
+    if getattr(act, "impersonator", ""):
+        raise _err(403, "purge.impersonation", "not available while acting as somebody else")
+    live = bool(req.confirm) and req.confirm.strip().lower() == req.source.strip().lower()
+    if req.confirm and not live:
+        raise _err(422, "purge.confirm_mismatch", "`confirm` must be the exact source name; leave it out for a dry run")
+    return purge_source(req.source, req.user_id, live, actor=act.user_id, via=act.via)

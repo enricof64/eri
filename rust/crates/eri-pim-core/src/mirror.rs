@@ -34,6 +34,16 @@ pub const FORMAT: u32 = 1;
 /// cards and the special dates, which are restored.
 pub const DERIVED_CALENDAR_SLUG: &str = "special-dates";
 
+/// The slug of the derived task-deadlines calendar (docs/dev/eri-pim-due-calendar.md): one all-day event per open task that has a
+/// due date, read-only, never written back to a task. Exported like any collection, never restored by `rebuild` (the tasks are).
+pub const DUE_CALENDAR_SLUG: &str = "due-dates";
+
+/// Is `slug` one of the reserved slugs of the derived calendars? (A person cannot make a collection with it, and `rebuild` does
+/// not restore it when its source is `import`.)
+pub fn is_derived_slug(slug: &str) -> bool {
+    slug == DERIVED_CALENDAR_SLUG || slug == DUE_CALENDAR_SLUG
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CollKind {
@@ -497,10 +507,7 @@ pub fn rebuild(files: &[File], accept_edited: bool) -> Result<(Tree, Report), Er
                 rep.orphans.push(f.path.clone());
             }
         }
-        if m.kind == CollKind::Calendar
-            && m.slug == DERIVED_CALENDAR_SLUG
-            && m.source == Source::Import
-        {
+        if m.kind == CollKind::Calendar && is_derived_slug(&m.slug) && m.source == Source::Import {
             rep.restored -= items.len();
             rep.derived_skipped.push(dir.clone());
             continue;
@@ -587,6 +594,9 @@ pub fn apply(root: &Path, files: &[File]) -> Result<usize, Error> {
                 std::fs::remove_file(&p).map_err(io)?;
             }
         }
+        // a scope that was erased leaves its folders behind: they name the scope, so they go too (`remove_dir` refuses a
+        // folder that still holds something)
+        prune_empty_dirs(&root.join(managed));
     }
     Ok(written)
 }
@@ -606,6 +616,19 @@ pub fn read_dir(root: &Path) -> Result<Vec<File>, Error> {
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+/// Remove every empty folder below `dir` (never `dir` itself).
+fn prune_empty_dirs(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            prune_empty_dirs(&e.path());
+            let _ = std::fs::remove_dir(e.path());
+        }
+    }
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {

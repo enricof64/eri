@@ -1,4 +1,4 @@
-## 318. ERI Telefono: «Save in» offers DAVx⁵ address books (2026-11-17, branch `phone-contacts-nc`)
+## 318. ERI Phone: «Save in» offers DAVx⁵ address books (2026-11-17, branch `phone-contacts-nc`)
 
 Bug: the editor's «Save in» listed only «This phone» and Google, never the DAVx⁵ (Nextcloud) address book.
 

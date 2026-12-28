@@ -51,6 +51,7 @@ def test_an_install_with_everything_configured_shows_everything(client, monkeypa
         monkeypatch.setenv(k, v)
     _answer(monkeypatch, ASSIST_ON)
     mods = client.get("/v1/capabilities", headers=ADMIN).json()["modules"]
+    mods.pop("video_calls")                  # off by design until brain-assist reports it usable (its own test below)
     assert all(mods.values()), {k: v for k, v in mods.items() if not v}
 
 
@@ -120,3 +121,16 @@ def test_contacts_are_on_for_a_native_only_install(client, monkeypatch):
     monkeypatch.setenv("CRM_BACKEND", "pim")
     d = client.get("/v1/capabilities", headers=ADMIN).json()
     assert d["modules"]["crm"] is True and d["sources"]["crm"] == "config"
+
+
+def test_video_calls_flags_come_from_assist_and_default_off(client, monkeypatch):
+    _answer(monkeypatch, ASSIST_ON)                                   # an assist that says nothing about video
+    d = client.get("/v1/capabilities", headers=ADMIN).json()
+    assert d["video_calls"] is False and d["video_calls_e2ee_off"] is False and d["modules"]["video_calls"] is False
+    C._CACHE.update(exp=0.0, doc=None)
+    _answer(monkeypatch, {**ASSIST_ON, "video": {"video_calls": True, "video_calls_e2ee_off": False}})
+    d = client.get("/v1/capabilities", headers=ADMIN).json()
+    assert d["video_calls"] is True and d["modules"]["video_calls"] is True and d["video_calls_e2ee_off"] is False
+    C._CACHE.update(exp=0.0, doc=None)
+    _answer(monkeypatch, None)                                        # assist unreachable: off, never a guess
+    assert client.get("/v1/capabilities", headers=ADMIN).json()["video_calls"] is False

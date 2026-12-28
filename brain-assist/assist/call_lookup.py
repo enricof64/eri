@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Who is this unknown number? An online spam lookup for ERI Telefono (SPEC §189.12).
+"""Who is this unknown number? An online spam lookup for ERI Phone (SPEC §189.12).
 
 `GET /v1/app/caller/lookup?number=` (under the caller-card prefix: `/v1/calls/{cid}` would
 swallow `/v1/calls/lookup`). Opt-in: the person's `phone_spam_lookup` app setting (§182,

@@ -28,7 +28,7 @@ class CallHandoffTest {
     }
 
     @Test fun debugBuildsCompareTheirOwnSuffixedId() {
-        // The debug build's ERI Telefono carries a `.debug` suffix (BuildConfig.PHONE_PACKAGE);
+        // The debug build's ERI Phone carries a `.debug` suffix (BuildConfig.PHONE_PACKAGE);
         // the comparison must be exact, not a prefix/contains match.
         assertFalse(CallHandoff.callHandoffDecision(eri, "$eri.debug"))
         assertTrue(CallHandoff.callHandoffDecision("$eri.debug", "$eri.debug"))

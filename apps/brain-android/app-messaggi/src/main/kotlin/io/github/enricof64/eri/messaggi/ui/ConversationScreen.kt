@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -113,6 +114,9 @@ import io.github.enricof64.eri.messaggi.domain.canReplyTo
 import io.github.enricof64.eri.messaggi.domain.resolveReplyQuote
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.video.VideoInviteDialogs
+import io.github.enricof64.eri.ui.video.VideoInviteMode
+import io.github.enricof64.eri.ui.video.VideoInviteRequest
 import io.github.enricof64.eri.ui.theme.BrainType
 import java.io.File
 import java.time.Instant
@@ -373,6 +377,8 @@ fun ConversationScreen(
     // carries plain text and nothing else, same honest limit it already had before this round;
     // see ConversationHost/PendingComposeHost's own call sites). ──
     attachmentsEnabled: Boolean = true,
+    /** Video-call invites (menu entries «Invite to video call» / «Start video call»); null or capability off = no entries. */
+    video: VideoInviteHost? = null,
     /** Restyle stage 3: fed the ERI summary card (DESIGN.md §3), currently NOT rendered (bug fix
      * round — see this screen's own doc and [ChatEriSummaryCard]'s). Kept as a real parameter
      * (not removed) for when that card comes back: [initialUnreadCount] must be captured by the
@@ -1275,6 +1281,11 @@ fun ConversationScreen(
         ) {
             if (attachmentsEnabled) {
                 var attachMenuOpen by remember { mutableStateOf(false) }
+                var videoRequest by remember { mutableStateOf<VideoInviteRequest?>(null) }
+                // the invite text goes into the message input; the person presses send
+                if (video != null) VideoInviteDialogs(videoRequest, video.capability, video.profiles, video.http,
+                    onDone = { videoRequest = null },
+                    onText = { text -> draft = if (draft.isBlank()) text else draft + "\n" + text })
                 Box {
                     IconButton(onClick = { attachMenuOpen = true }, enabled = !busy) {
                         Icon(Icons.Rounded.Add, contentDescription = stringResource(Res.string.attach_media), tint = c.t2)
@@ -1301,6 +1312,18 @@ fun ConversationScreen(
                                 if (fileSupported) pickDocument.launch(arrayOf("*/*")) else mediaError = fileUnsupportedMessage
                             },
                         )
+                        if (video?.capability?.enabled == true) {
+                            DropdownMenuItem(
+                                text = { Text(io.github.enricof64.eri.ui.video.videoInviteLabel()) },
+                                leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
+                                onClick = { attachMenuOpen = false; videoRequest = VideoInviteRequest(VideoInviteMode.INSERT, name = title) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(io.github.enricof64.eri.ui.video.videoStartLabel()) },
+                                leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
+                                onClick = { attachMenuOpen = false; videoRequest = VideoInviteRequest(VideoInviteMode.HOST, name = title) },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(Res.string.send_location)) },
                             leadingIcon = {

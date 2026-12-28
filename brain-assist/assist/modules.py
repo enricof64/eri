@@ -97,7 +97,8 @@ def report() -> Dict[str, Any]:
     results = addon_results()
     caps = _addons.capabilities_of(results)
     sig = signals()
-    return {"signals": sig, "addon_capabilities": caps,
+    from .video_calls import service as _video
+    return {"signals": sig, "addon_capabilities": caps, "video": _video.capability(),
             "modules": _modules.resolve(sig, addon_capabilities=caps),
             "addons": [dict(r["manifest"].public(), ok=True) if r["ok"] else {"id": r["id"], "ok": False, "error": r["error"]}
                        for r in results]}

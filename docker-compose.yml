@@ -238,6 +238,7 @@ services:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
       BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
+      BRAIN_REST_TOKEN_ASSIST: ${BRAIN_REST_TOKEN_ASSIST:-}
       # Values accepted by shared/rest_auth.py: off | log | enforce. Nothing else.
       # `log` checks the bearer token and lets the request through, writing a warning;
       # `enforce` (the default) answers 401. The valid tokens are the rows of the
@@ -691,6 +692,7 @@ services:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
       BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
+      BRAIN_REST_TOKEN_ASSIST: ${BRAIN_REST_TOKEN_ASSIST:-}
       # SPEC §217: the stop_grace_period above, in seconds (the shutdown budget).
       STOP_GRACE_S: ${STOP_GRACE_S:-45}
       # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).
@@ -964,6 +966,9 @@ services:
       # Messaggi on the web talks to the Matrix homeserver directly (SPEC 441, docs/operate/web-messages.md).
       # Empty (default) = the tab shows the SMS copy only and the CSP keeps connect-src 'self'. One https origin, no path.
       MATRIX_HOMESERVER_ORIGIN: ${MATRIX_HOMESERVER_ORIGIN:-}
+      # The dedicated Messages web app (messages.html on its own host, docs/dev/messages-web-app.md): one origin, no path. Empty = the
+      # dashboard's Messages tab shows no «open in its own window» link.
+      MESSAGES_WEB_URL: ${MESSAGES_WEB_URL:-}
       # Chat tab → brain-assist (nginx location /assist/). The secret must equal
       # brain-assist's; ASSIST_LAN_EMAIL (empty = off) lets LAN visitors of the
       # unauthenticated port chat as that registered person, only together with
@@ -1692,6 +1697,8 @@ services:
       ERI_PIM_EXPORT_DIR: /data/export
       ERI_PIM_ENABLED: ${ERI_PIM_ENABLED:-0}
       ERI_PIM_SPECIAL_DATES: ${ERI_PIM_SPECIAL_DATES:-0}
+      ERI_PIM_DUE_CALENDAR: ${ERI_PIM_DUE_CALENDAR:-0}
+      ERI_PIM_DUE_CALENDAR_NAME: ${ERI_PIM_DUE_CALENDAR_NAME:-Task deadlines}
       ERI_PIM_SCHED_MODE: ${ERI_PIM_SCHED_MODE:-off}
       ERI_PIM_TZ: ${ERI_PIM_TZ:-UTC}
       ERI_PIM_DEFAULT_CC: ${ERI_PIM_DEFAULT_CC:-}
@@ -1734,6 +1741,8 @@ services:
       ERI_PIM_SYNC_WRITE: ${ERI_PIM_SYNC_WRITE:-0}
       ERI_PIM_SYNC_KILL: ${ERI_PIM_SYNC_KILL:-0}
       ERI_PIM_SYNC_TICK: ${ERI_PIM_SYNC_TICK:-30}
+      ERI_PIM_SYNC_DELETE_GRACE_SECS: ${ERI_PIM_SYNC_DELETE_GRACE_SECS:-3600}
+      ERI_PIM_SYNC_READONLY_REFS: ${ERI_PIM_SYNC_READONLY_REFS:-}
     volumes:
       - ${ERI_PIM_SECRETS_HOST_DIR:-./pim/secrets}:/run/secrets/pim:ro
     # the image's HEALTHCHECK probes the eri-pim API listener, which this program does not open

@@ -54,6 +54,9 @@ class Settings:
     brain_rest_token: str = ""
     # Optional read-only service token (docs/dev/service-token-narrowing.md, stage 1): reads use it when set.
     brain_rest_token_ro: str = ""
+    # Optional dedicated credential (eri-brain-api registers it as `internal-assist`): the only service credential the core
+    # lets read or edit sensitive CRM notes. Unset = those notes stay filtered out.
+    brain_rest_token_assist: str = ""
     litellm_base: str = "http://litellm:4000/v1"
     litellm_key: str = ""
     assistant_name: str = "ERI"
@@ -124,7 +127,11 @@ class Settings:
     # SPEC §931: providers tried in order when the primary gives nothing or fails; cap on their calls per month (0 = none).
     web_search_fallback: str = ""
     web_search_fallback_monthly_cap: int = 0
-    web_search_cache_ttl_s: int = 1800   # SPEC §931: identical searches reuse the answer; 0 = off
+    web_search_cache_ttl_s: int = 86400   # SPEC §931: default reuse time of an answer; 0 = cache off
+    web_search_cache_ttl_news_s: int = 1200      # weather, news, "today"
+    web_search_cache_ttl_volatile_s: int = 1800  # prices, scores, traffic, availability
+    web_search_cache_ttl_evergreen_s: int = 172800  # how-to, reference, academic
+    web_search_cache_max: int = 500
     web_search_chain: str = ""   # SPEC §931: `brave,tavily,exa,searxng`, first = primary; replaces PROVIDER/FALLBACK
     web_search_caps: str = ""   # SPEC §931: `brave:1000,tavily:900`, calls per month per provider
     brave_api_key: str = field(default="", repr=False)
@@ -251,6 +258,7 @@ class Settings:
             rag_api=e.get("RAG_API_URL", "http://eri-rag-api:8771").rstrip("/"),
             brain_rest_token=e.get("BRAIN_REST_TOKEN", "").strip(),
             brain_rest_token_ro=e.get("BRAIN_REST_TOKEN_RO", "").strip(),
+            brain_rest_token_assist=e.get("BRAIN_REST_TOKEN_ASSIST", "").strip(),
             # THE LLM endpoint: any OpenAI-compatible server (LiteLLM, llama-swap, vLLM, Ollama...). `LLM_BASE_URL` /
             # `LLM_API_KEY` are the neutral names; LITELLM_BASE / LITELLM_KEY keep working
             litellm_base=(e.get("LLM_BASE_URL") or e.get("LITELLM_BASE") or e.get("ERI_STACK_LLM_BASE_URL") or "http://litellm:4000/v1").strip().rstrip("/"),
@@ -276,7 +284,11 @@ class Settings:
             web_search_provider=(e.get("WEB_SEARCH_PROVIDER") or "").strip().lower(),
             web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
             web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
-            web_search_cache_ttl_s=max(0, _int(e.get("WEB_SEARCH_CACHE_TTL_S"), 1800)),
+            web_search_cache_ttl_s=max(0, _int(e.get("WEB_SEARCH_CACHE_TTL_S"), 86400)),
+            web_search_cache_ttl_news_s=max(1, _int(e.get("WEB_SEARCH_CACHE_TTL_NEWS_S"), 1200)),
+            web_search_cache_ttl_volatile_s=max(1, _int(e.get("WEB_SEARCH_CACHE_TTL_VOLATILE_S"), 1800)),
+            web_search_cache_ttl_evergreen_s=max(1, _int(e.get("WEB_SEARCH_CACHE_TTL_EVERGREEN_S"), 172800)),
+            web_search_cache_max=min(5000, max(10, _int(e.get("WEB_SEARCH_CACHE_MAX"), 500))),
             web_search_chain=(e.get("WEB_SEARCH_CHAIN") or "").strip().lower(),
             web_search_caps=(e.get("WEB_SEARCH_CAPS") or "").strip().lower(),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),

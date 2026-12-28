@@ -11,6 +11,8 @@ from __future__ import annotations
 from .lang import default_lang
 
 TEXTS = {
+    "public_search_card": {"it": "Cerca sul web: {query}", "en": "Search the web: {query}",
+                           "fr": "Rechercher sur le web : {query}"},
     # ── WhatsApp channel ────────────────────────────────────────────────────
     # ── urgent call (the assistant rings the person) ────────────────────────
     "urgent_missed_title": {"it": "Chiamata urgente persa", "en": "Missed urgent call", "fr": "Appel urgent manqué"},
@@ -20,6 +22,14 @@ TEXTS = {
     "urgent_missed_chat": {"it": "Ho provato a chiamarti, ma non hai risposto. Motivo: {reason}. Scrivimi o richiamami quando puoi.",
                            "en": "I tried to call you but you did not pick up. Reason: {reason}. Write to me or call me back when you can.",
                            "fr": "J'ai essayé de vous appeler mais vous n'avez pas répondu. Motif : {reason}. Écrivez-moi ou rappelez-moi dès que possible."},
+    # ── outbound assistant call (docs/brain-assist/spec/1006) ────────────────
+    "acall_missed_title": {"it": "Chiamata persa", "en": "Missed call", "fr": "Appel manqué"},
+    "acall_missed_body": {"it": "Ti ho chiamato: {reason}. Scrivimi quando puoi.",
+                          "en": "I called you: {reason}. Write to me when you can.",
+                          "fr": "Je vous ai appelé : {reason}. Écrivez-moi dès que possible."},
+    "acall_missed_body_plain": {"it": "Ti ho chiamato ma non hai risposto. Scrivimi quando puoi.",
+                                "en": "I called you but you did not pick up. Write to me when you can.",
+                                "fr": "Je vous ai appelé mais vous n'avez pas répondu. Écrivez-moi dès que possible."},
     "wa_limit": {"it": "Per ora ho raggiunto il limite di messaggi: riprova più tardi.",
                  "en": "I have reached my message limit for now: try again later.",
                  "fr": "J'ai atteint ma limite de messages pour le moment : réessayez plus tard."},
@@ -31,6 +41,9 @@ TEXTS = {
                                  "(no reply, text not kept). Direct: {dm}, groups: {grp}.",
                            "fr": "{n} messages d'inconnus bloqués en 24 h car ils visent l'assistant "
                                  "(pas de réponse, texte non conservé). Privés : {dm}, groupes : {grp}."},
+    "wa_third_intro": {"it": "Ciao, sono {assistant}, l'assistente di {owner}.",
+                       "en": "Hi, I'm {assistant}, {owner}'s assistant.",
+                       "fr": "Bonjour, je suis {assistant}, l'assistant(e) de {owner}."},
     "wa_limit_title": {"it": "WhatsApp: limite raggiunto", "en": "WhatsApp: limit reached",
                        "fr": "WhatsApp : limite atteinte"},
     "wa_limit_trusted": {"it": "{who} ha superato il limite di messaggi dei contatti fidati: per ora non rispondo più.",

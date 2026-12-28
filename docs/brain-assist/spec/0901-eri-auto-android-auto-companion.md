@@ -26,7 +26,7 @@ needs from the server (nothing new).
   A missing one is said once at the start of a call and never asked at the wheel (the phone page asks, parked).
 - **Access.** The app has its OWN profile and token (its own Keystore key) and talks to the server directly. It
   shares nothing with the other ERI apps through signature permissions: its signing key may differ (Play App
-  Signing), so «use the Second Brain profile», the profile exchange and the hand-off of calls to ERI Telefono do
+  Signing), so «use the Second Brain profile», the profile exchange and the hand-off of calls to ERI Phone do
   not exist here. Onboarding is the one of `core:onboarding` without «sign in with a provider»: the server
   address and the token, or the QR code (the secret card of §838 reaches the apps with its own work). The token
   is never logged nor shown after it is entered.

@@ -22,7 +22,7 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 
 * **Sync first, once a day**, at a time that does not collide with any other consumer of the same bank session (the budget guard makes a second run the same day a no-op,
   but the bank's own allowance is shared). Run the jobs that read the synced data **after** it, in the order of the table: feed, prices, then (if you use it) the plan's
-  transfer matcher (`finance_agent.plan.run match`, see `docs/operate/finance-plan.md`).
+  transfer matcher (`finance_agent.plan.run match`, see `docs/operate/finance-plan.md`). The sync job already runs `finance_agent.plan.run link` itself after a pass that synced something (own-account transfers, counts only); run it by hand with `--horizon-days 400` to backfill.
 * Take the table's step 2 and 6 as **operator actions**, not cron lines: they are phases of the cutover runbook (`docs/operate/finance-cutover.md`), run by a person
   who reads the preview first.
 * One crontab line per job, each with its own `flock` so a slow run never overlaps the next, and a log that never contains an amount or a description (the jobs
@@ -32,6 +32,16 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 17 6 * * *  /usr/bin/flock -n /tmp/finance-sync.lock docker exec finance-agent /usr/local/bin/python3 -m finance_agent.native.sync
 37 6 * * *  /usr/bin/flock -n /tmp/finance-feed.lock docker exec finance-agent /usr/local/bin/python3 -m finance_agent.native.legacy_feed run
 ```
+
+## Scope file entries that have a native twin
+
+The scope file (`FINANCE_SCOPES_FILE`) may still list the legacy (wrapper) accounts of a person who now has the native twins. The account alias table
+(`finance.account_alias`, written by the history import) maps each wrapper id to its native id. When a person sees **both** ids, the wrapper id is left out of that
+person's account list for every screen and tool, because the same movements under two account ids would be counted twice. Nothing is deleted: the entry stays in the file.
+
+* The rule is per person: a wrapper id is dropped only for someone who also sees its native twin. A joint wrapper account whose twin is held by one person stays visible to the other.
+* It fails closed: when the alias table cannot be read, nothing is dropped.
+* What the operator changes: for a cleaner file, remove the aliased wrapper ids of people in native mode from the scope file once their native accounts are filled. Leave `FINANCE_LEGACY_FEED` unset (the frozen legacy table is then not read for those ids at all); turn it on only for people who stay in wrapper mode.
 
 ## Before you rely on a job
 
@@ -51,3 +61,8 @@ A renewed consent is a **new session with new account ids**. Rehearse it once, o
    history before the boundary date and the feed after it are disjoint by construction).
 4. Only then archive the old connection. The tooling for step 2 is by hand today: a helper that prints the old-to-new mapping is not built (it would need one counted
    bank call to read the new session).
+
+## Budget day and ledger outage
+
+* The daily call budget counts on the bank's calendar day, not on the UTC day: `FINANCE_BUDGET_TZ` (default `Europe/Paris`). A run just after local midnight and the morning run are the same budget day, so a 1-call-per-day bank is not asked twice. The "again after" time the status shows is the start of the next budget day. After deploying, the first local-midnight hour may count one call against the new day; this is harmless.
+* When the raw ledger is on but its store cannot start, the sync job and the CLI stop before any bank call, print `error: raw ledger: ...`, and the job exits 1 with `failed=1` so the cron alerts. An unattended pass never runs without the ledger.

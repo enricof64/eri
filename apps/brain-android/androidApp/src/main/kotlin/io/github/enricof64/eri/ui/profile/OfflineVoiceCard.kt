@@ -37,7 +37,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.assist.voice.offline.PackStatus
 import io.github.enricof64.eri.assist.voice.offline.VoiceSelfTest
+import io.github.enricof64.eri.assist.voice.offline.WakeStopReason
 import io.github.enricof64.eri.assist.voice.offline.WakeWordConfig
+import io.github.enricof64.eri.assist.voice.offline.WakeWordLiveness
+import io.github.enricof64.eri.assist.voice.offline.WakeWordStatus
+import io.github.enricof64.eri.shared.profile.assistantName
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.assist.voice.offline.WakeWordService
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.voice.offline.VoiceLang
@@ -62,11 +67,12 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
     val voice = ctx.container.offlineVoice
     val settings by voice.settings.collectAsStateWithLifecycle()
     val packs by voice.packs.collectAsStateWithLifecycle()
+    val wake by WakeWordStatus.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) { voice.refresh(); refresh++; onPauseOrDispose { } }
+    LifecycleResumeEffect(Unit) { voice.refresh(); WakeWordStatus.restore(ctx); refresh++; onPauseOrDispose { } }
     val free = remember(refresh, packs) { voice.freeBytes() }
     val installed = VoicePacks.ALL.filter { packs[it.id] == PackStatus.Installed }
 
@@ -160,9 +166,63 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                     enabled = kwsReady && ctx.hasMicPermission(),
                     onCheckedChange = { v ->
                         voice.update { it.copy(wakeWord = v) }
-                        if (v) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
+                        if (v) {
+                            WakeWordService.start(ctx, explicit = true)
+                        } else {
+                            // The person's own choice: forget any recorded problem and its notification.
+                            WakeWordService.stop(ctx)
+                            WakeWordStatus.setReason(ctx, WakeStopReason.NONE)
+                            WakeWordLiveness.cancelAlert(ctx)
+                        }
                     },
                 )
+            }
+            if (settings.wakeWord && !wake.running && wake.reason != WakeStopReason.NONE) {
+                // ON but not listening: say why and offer the fix. The setting is never switched off for the person.
+                Text(
+                    stringResource(WakeWordLiveness.reasonText(wake.reason)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+                if (!wake.reason.needsPrerequisite) {
+                    val name = remember(refresh) { runCatching { ctx.container.profiles.assistantName() }.getOrDefault("ERI") }
+                    OutlinedButton(onClick = { WakeWordService.start(ctx, explicit = true) }) {
+                        Text(
+                            if (wake.reason == WakeStopReason.PROBE_GUARD) stringResource(io.github.enricof64.eri.R.string.wake_try_again)
+                            else stringResource(io.github.enricof64.eri.R.string.wake_reactivate, name),
+                        )
+                    }
+                }
+            }
+            if (settings.wakeWord) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(io.github.enricof64.eri.R.string.wake_saver_title), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(io.github.enricof64.eri.R.string.wake_saver_text),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.batterySaver, onCheckedChange = { v ->
+                        voice.update { it.copy(batterySaver = v) }
+                        WakeWordService.start(ctx, explicit = true) // the listener picks the mode up when it restarts
+                    })
+                }
+            }
+            if (settings.wakeWord) {
+                // User-initiated only: nothing is requested until the person taps.
+                val ignoring = remember(refresh) { WakeWordLiveness.isIgnoringBatteryOptimizations(ctx) }
+                Text(
+                    stringResource(if (ignoring) io.github.enricof64.eri.R.string.wake_battery_done else io.github.enricof64.eri.R.string.wake_battery_text),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!ignoring) {
+                    OutlinedButton(onClick = {
+                        runCatching { ctx.startActivity(WakeWordLiveness.batteryOptimizationIntent(ctx)) }
+                            .onFailure {
+                                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                            }
+                    }) { Text(stringResource(io.github.enricof64.eri.R.string.wake_battery_button)) }
+                }
             }
             if (!WakeWordConfig.fixedByBuild) {
                 Spacer(Modifier.height(Space.sm))

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -71,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -146,6 +148,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     }
     // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
     LaunchedEffect(openAt) { if (openAt != null) openDevPath(env, ctl, openAt) { preview = it } }
+    OfficeHost(env) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -173,6 +176,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
         if (about) AboutDialog(env) { about = false }
         if (inbox) InvitationsScreen(env) { inbox = false }
         if (devices) DevicesScreen(env) { devices = false }
+    }
     }
 }
 
@@ -226,7 +230,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // the last cached list is shown at once while the server is asked again: no blank screen when the app opens
     var spaces by remember(env) { mutableStateOf<FilesLoad<List<Space>>?>(env.repo.cachedSpaces()?.let { FilesLoad.Ready(it) }) }
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
+    LaunchedEffect(env, reload) {
+        val fresh = env.repo.spaces()
+        // a failed reload keeps the list already known: the roles (and the "+") must not vanish because of one bad moment
+        if (fresh !is FilesLoad.Failed || spaces !is FilesLoad.Ready) spaces = fresh
+    }
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
     LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
@@ -244,13 +252,19 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // "My public links" needs the capability and no role: the list spans the spaces the person manages
     val linksOn = remember(env, capsRev) { Capability.EXTERNAL_LINKS in env.backend.capabilities }
     var linksOpen by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var sortReload by remember { mutableStateOf(0) }
     if (state.crumbs.isEmpty()) {
-        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
+                SortEntry(env, sortReload) { sortOpen = true }
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
+            // the "+" of the spaces list: scan, upload or a new folder, after asking which space
+            (spaces as? FilesLoad.Ready)?.let { SpacesAddButton(env, it.data, Modifier.align(Alignment.BottomEnd)) }
         }
         if (linksOpen) MyLinksScreen(env) { linksOpen = false }
+        if (sortOpen) SortScreen(env) { sortOpen = false; sortReload++ }
         return
     }
     val crumb = state.crumbs.last()
@@ -301,7 +315,12 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (h == null) shareFailed = true else env.local.share(h, item.name)
         }
     }
-    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null
+    // editing office documents: Edit / View in a row's menu, "New document" in the "+"; the editor itself is OfficeHost's
+    val office = LocalOfficeLauncher.current
+    val officeNew = office != null && env.local.canEditOffice && may(FilesAction.NEW_OFFICE)
+    var newOffice by remember { mutableStateOf<io.github.enricof64.eri.files.OfficeEditing.NewKind?>(null) }
+    office?.closed?.value?.let { n -> LaunchedEffect(n) { if (n > 0) ctl.refresh() } }
+    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null || officeNew
     // saved with the screen (a rotation)
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -331,7 +350,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         state.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
         if (state.loading && state.entries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!state.loading && state.error == null && state.entries.isEmpty()) {
-            Text(stringResource(Res.string.folder_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Default.FolderOpen, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.folder_empty), style = MaterialTheme.typography.titleSmall)
+                if (may(FilesAction.UPLOAD)) Text(stringResource(Res.string.folder_empty_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
@@ -343,6 +366,8 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                     onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
                     onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
                     onInfo = { dialog = WriteDialog.Info(e) },
+                    officeMode = officeOffer(env, crumb.space, e.item, role, office),
+                    onOffice = { m -> office?.open?.invoke(OfficeRequest(crumb.space, e.item, m)) },
                     onClick = {
                     if (e.item.isDir) scope.launch { ctl.open(e) }
                     else {
@@ -365,6 +390,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
+            if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Default.Description, null) })
         }
     }
     if (sharing || shareFailed) Box(Modifier.align(Alignment.BottomCenter)) {
@@ -393,6 +419,13 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             }
         }
         is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; write { writer.delete(d.item, d.path) } }
+    }
+    newOffice?.let { k ->
+        NewOfficeDialog(env, crumb.space, crumb.id, k, { newOffice = null }) { made ->
+            newOffice = null
+            scope.launch { ctl.refresh() }
+            office?.open?.invoke(OfficeRequest(crumb.space, made, io.github.enricof64.eri.files.EditMode.EDIT))
+        }
     }
     if (trashOpen) TrashScreen(env, crumb.space, role, { trashOpen = false }) { scope.launch { ctl.refresh() } }
     if (linksOpen) MyLinksScreen(env) { linksOpen = false }
@@ -459,7 +492,7 @@ private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -
  * shortened in the middle so its end stays visible), size and date below. Every control is 48 dp or more.
  */
 @Composable
-private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " \u00b7 $it" })
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -474,6 +507,7 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, on
         Box {
             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
             DropdownMenu(menu, { menu = false }) {
+                if (officeMode != null) DropdownMenuItem({ Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) }, { menu = false; onOffice(officeMode) })
                 if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
                 if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
                 if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
@@ -538,12 +572,18 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
     val current = req.files.getOrNull(pager.currentPage)?.item
     val scope = rememberCoroutineScope()
     var pinTick by remember { mutableStateOf(0) }
+    val office = LocalOfficeLauncher.current
+    val officeMode = if (current != null) officeOffer(env, req.space, current, roleInSpace(env, req.space), office) else null
     val pinned = remember(pinTick, current) { current != null && env.pins.all().any { it.space == req.space && it.itemId == current.id } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
                 Text(current?.name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // the preview closes first: it would show the old content after the editor
+                if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
+                    Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))
+                }
                 if (current != null) IconButton({
                     val e = req.files[pager.currentPage]
                     val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }

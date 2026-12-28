@@ -4,10 +4,11 @@
 import asyncio
 import httpx
 import os
+import re
 from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
@@ -17,6 +18,7 @@ from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
 # `identity._guard_scope` stays for memories, journal and documents.
 from .identity import _guard_service as _guard_scope, service_config
 from .swr import invalidate as _swr_invalidate, swr as _swr
+from . import birthday_events as _birthday_events
 from . import pim_client as _pim
 
 router = APIRouter()
@@ -151,16 +153,27 @@ async def _monica_all_pages(c, url: str, headers: dict, max_pages: int = MONICA_
     return out
 
 
-def sensitive_ok(act, user_id: str, include_sensitive: bool) -> bool:
+def sensitive_ok(act, user_id: str, include_sensitive: bool, assist: bool = False) -> bool:
     """SPEC §190.4: notes tagged `sensibile` leave this API only to the owner of
-    that CRM, in the personal space, and only when the caller asks explicitly
+    that CRM (a signed-in person, or the assistant's dedicated credential), in the personal space, and only when the caller asks explicitly
     (`include_sensitive=true`). The caller (brain-assist) asks only from a
     private 1:1 owner context; everything else gets the default: no sensitive note."""
     if not include_sensitive:
         return False
     if getattr(act, "space", None) is not None:
         return False
+    # Who is asking: a signed-in person (own session, no impersonation) or the assistant's dedicated credential. The shared
+    # service token, the MCP preset tokens and personal MCP tokens are never "a person asking".
+    person = (getattr(act, "via", "") == "oidc" and not getattr(act, "impersonator", "")
+              and not getattr(act, "service", False))
+    if not (person or assist):
+        return False
     return (user_id or "").strip().lower() == (MONICA_OWNER or "").strip().lower()
+
+
+def _is_assist(request, act) -> bool:
+    from .identity import is_assist_credential
+    return is_assist_credential(request, act)
 
 
 def shape_notes(notes: list, include_sensitive: bool) -> list:
@@ -182,12 +195,12 @@ def shape_notes(notes: list, include_sensitive: bool) -> list:
 
 @router.get("/v1/crm/contacts/{contact_id}")
 async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive: bool = False,
-                          act = Depends(any_actor)):
+                          act = Depends(any_actor), request: Request = None):
     user_id = _guard_scope(act, user_id)
     if _via_pim():
-        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if sensitive_ok(act, user_id, include_sensitive) else None})
+        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if sensitive_ok(act, user_id, include_sensitive, _is_assist(request, act)) else None})
     _crm_ready(user_id)
-    include_sensitive = sensitive_ok(act, user_id, include_sensitive)
+    include_sensitive = sensitive_ok(act, user_id, include_sensitive, _is_assist(request, act))
     notes_failed = []
     async with httpx.AsyncClient(timeout=30) as c:
         async def _sub(path: str):
@@ -228,6 +241,38 @@ async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive:
             "tags": [t.get("name") for t in (base.get("tags") or []) if t.get("name")],
         }
 
+_LEGACY_MONICA_ID = re.compile(r"(?:^|:)crm:(\d+)$")
+
+
+def _legacy_monica_ids(user_id: str, person_id: int) -> Dict[str, Any]:
+    """Which old-CRM contact id(s) a person of eri-pim came from (`pim.person.legacy_ref` = `<source>:crm:<id>`). A person
+    created in eri-pim has none. A read of the single writer's table, never a write."""
+    from .store import get_pg_conn
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT legacy_ref FROM pim.person WHERE id = %s AND owner_scope = %s", (person_id, user_id))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {"found": False, "monica_ids": []}
+    m = _LEGACY_MONICA_ID.search(row[0] or "")
+    return {"found": True, "monica_ids": [int(m.group(1))] if m else []}
+
+
+@router.get("/v1/crm/contacts/{contact_id}/legacy-ids")
+async def crm_contact_legacy_ids(contact_id: int, user_id: str = "", act = Depends(any_actor)):
+    """The ids under which the indexed documents of this contact are keyed. Document ids are `monica:<old CRM id>` (a frozen copy
+    of the old CRM) and `pim:<id>` (eri-pim's own source). With the external CRM the id is the old one; with eri-pim it is the
+    NEW id and the old one is `legacy_ref`: deleting `monica:<new id>` could hit another contact's document."""
+    user_id = _guard_scope(act, user_id)
+    if not _via_pim():
+        return {"backend": "external", "pim_id": None, "found": True, "monica_ids": [contact_id]}
+    out = await asyncio.to_thread(_legacy_monica_ids, user_id, contact_id)
+    return {"backend": "pim", "pim_id": contact_id, **out}
+
+
 @router.post("/v1/crm/notes")
 async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
@@ -242,7 +287,7 @@ async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
         return r.json().get("data", {})
 
 @router.patch("/v1/crm/notes/{note_id}")
-async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor)):
+async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor), request: Request = None):
     req.user_id = _guard_scope(act, req.user_id)
     if _via_pim():
         return await _pim.call(act, "PATCH", f"/v1/crm/notes/{note_id}", body=req.model_dump(exclude_none=True))
@@ -259,7 +304,7 @@ async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_acto
         cur = r.json().get("data", {})
         old = str(cur.get("body") or "")
         was_sensitive = crm_facts.is_sensitive(old)
-        if was_sensitive and not sensitive_ok(act, req.user_id, True):
+        if was_sensitive and not sensitive_ok(act, req.user_id, True, _is_assist(request, act)):
             raise HTTPException(403, "sensitive note: owner in a personal context only")
         body = crm_facts.edit_note(old, text=req.text, tags=req.tags)
         cid = (cur.get("contact") or {}).get("id") or cur.get("contact_id")
@@ -421,7 +466,11 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
     removes by numeric id (verified empirically)."""
     req.user_id = _guard_scope(act, req.user_id)
     if _via_pim():
-        return await _pim.call(act, "POST", f"/v1/crm/contacts/{contact_id}/birthday-notify", body=req.model_dump(exclude_none=True))
+        out = await _pim.call(act, "POST", f"/v1/crm/contacts/{contact_id}/birthday-notify", body=req.model_dump(exclude_none=True))
+        if _birthday_events.enabled() and isinstance(out, dict):
+            # the yearly event in the person's calendar follows the switch (best effort: the toggle itself is already done)
+            out["calendar"] = await _birthday_events.reconcile(act, req.user_id, only_id=contact_id)
+        return out
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         if req.enabled:
@@ -444,14 +493,21 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
     crm_invalidate(req.user_id)
     return {"contact_id": contact_id, "tag": BIRTHDAY_NOTIFY_TAG, "enabled": req.enabled}
 
+@router.post("/v1/crm/birthday-events/sync")
+async def crm_birthday_events_sync(user_id: str = "", act = Depends(any_actor)):
+    """Make the yearly birthday events of the person's calendar match the contacts that asked for a reminder (idempotent; the
+    daily `compleanni` job calls it). `status: disabled` while `BIRTHDAY_CALENDAR_EVENTS` is off: nothing is written."""
+    user_id = _guard_scope(act, user_id)
+    return await _birthday_events.reconcile(act, user_id)
+
 @router.get("/v1/crm/birthdays-today")
-async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
+async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG, all: str = "",
                               act = Depends(any_actor)):
     """Contacts tagged `tag` whose birthday (month+day) is today.
     Used by the birthday-greetings job and by the morning briefing."""
     user_id = _guard_scope(act, user_id)
     if _via_pim():
-        return await _pim.call(act, "GET", "/v1/crm/birthdays-today", params={"user_id": user_id, "tag": tag})
+        return await _pim.call(act, "GET", "/v1/crm/birthdays-today", params={"user_id": user_id, "tag": tag, "all": all})
     _crm_ready(user_id)
     from datetime import date as _date
     today = _date.today()
@@ -476,6 +532,28 @@ async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
                         "nickname": x["nickname"], "birthdate": bd, "age": age,
                         "description": x["description"], "tags": x["tags"]})
     return {"date": today.isoformat(), "tag": tag, "count": len(out), "birthdays": out}
+
+@router.get("/v1/crm/export")
+async def crm_export(user_id: str = "", format: str = "", act = Depends(any_actor)):
+    """ALL the person's contacts as standard files, to keep a copy that any contacts app can import: a vCard 4.0 text and a CSV
+    text (names, nickname, phones, emails, addresses, birthday, confirmed notes, relations; no image). `format=vcf` or `csv`
+    answers the file itself (a download); without it a JSON with both texts and the counts. Native backend only."""
+    user_id = _guard_scope(act, user_id)
+    if not _via_pim():
+        raise HTTPException(503, "the contacts export needs the native contacts backend (CRM_BACKEND=pim)",
+                            headers={"X-Error-Code": "contacts.pim_required"})
+    d = await _pim.call(act, "GET", "/v1/crm/contacts-export", params={"user_id": user_id})
+    fmt = (format or "").strip().lower()
+    if fmt in ("vcf", "csv") and isinstance(d, dict):
+        day = str(d.get("generated_on") or "")
+        who = "".join(ch for ch in user_id if ch.isalnum() or ch in "-_") or "me"
+        if fmt == "vcf":
+            body, mime = d.get("vcf") or "", "text/vcard; charset=utf-8"
+        else:
+            body, mime = d.get("csv") or "", "text/csv; charset=utf-8"
+        return Response(content=body, media_type=mime, headers={
+            "Content-Disposition": f'attachment; filename="contacts-{who}-{day}.{fmt}"', "Cache-Control": "no-store"})
+    return d
 
 @router.post("/v1/crm/reminders")
 async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
@@ -629,3 +707,24 @@ async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depen
             raise HTTPException(502, f"Monica update contact: HTTP {r.status_code} {r.text[:300]}")
         crm_invalidate(req.user_id)
         return r.json().get("data", {})
+
+
+class CrmImport(BaseModel):
+    user_id: str = ""
+    vcf: str = Field(..., min_length=1, max_length=16_000_000)    # the text of a vCard file (one or many cards)
+    apply: bool = False                                           # false: the preview only, nothing is written
+
+
+@router.post("/v1/crm/import")
+async def crm_import(req: CrmImport, act = Depends(any_actor)):
+    """The contacts of a vCard file, with a PREVIEW first: without `apply` nothing is written and the answer counts what would
+    happen (new, duplicates by phone or email and of whom, repeats in the file, invalid, groups). With `apply: true` only the new
+    cards are added (no image comes in). Native contacts backend only."""
+    req.user_id = _guard_scope(act, req.user_id)
+    if not _via_pim():
+        raise HTTPException(503, "importing contacts needs the native contacts backend (CRM_BACKEND=pim)",
+                            headers={"X-Error-Code": "contacts.pim_required"})
+    out = await _pim.call(act, "POST", "/v1/crm/contacts-import", body=req.model_dump())
+    if isinstance(out, dict) and out.get("created"):
+        crm_invalidate(req.user_id)
+    return out

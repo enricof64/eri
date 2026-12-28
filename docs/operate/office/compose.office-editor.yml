@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MPL-2.0
+# EXAMPLE ONLY. Nothing deploys this file: it is the documented shape of the document editor service that ERI Files talks to over
+# WOPI (docs/operate/office-editor.md). Copy it to your own compose project and adapt the names, the subnet and the secret.
+#
+# The editor is a separate service under its own licence (AGPL, community edition). ERI never links or copies its code: it only
+# speaks HTTP to it (discovery on one side, WOPI calls on the other).
+#
+# Verified on 28/12/2026 against the pinned image (ONLYOFFICE Docs 10.0.0.1) and the ERI Files WOPI host on a throwaway network:
+# open, type, save (a new version), a conflicting write (409), locks, proof check, JWT on. The one setting that was missing from
+# the first draft is IP_FILTER_RULES (below). Re-check every variable when you bump the image.
+
+services:
+  office-editor:
+    # Pinned by tag AND digest (docs/dev/pinning.md). Bump on purpose, never automatically: docs/dev/third-party.md, row img-office-editor.
+    image: onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
+    restart: unless-stopped
+    environment:
+      # WOPI is OFF by default in the editor: this turns it on (wopi.enable in its local.json).
+      WOPI_ENABLED: "true"
+      # The editor must be allowed to call a host on a private address (ERI Files on the office network).
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+      # NOT enough alone (verified): the editor also refuses a WOPI destination whose IP is not NAMED in its ipfilter rules
+      # ("wopi egress refuses <host>: address <ip> is not named by services.CoAuthoring.ipfilter.rules", shown to the person as
+      # "Access forbidden"; the default `*` rule does not name it). Name ERI Files' IP, so give it a fixed address below.
+      # One single address per rule, no CIDR; several rules are separated by `;`.
+      IP_FILTER_RULES: "allow 192.0.2.20"
+      # The editor's own JWT protects its native API (command service, conversion), NOT the WOPI calls: WOPI is guarded by the access
+      # token and the proof signature that ERI Files checks. Verified: with JWT ON and a secret from a file, opening, editing and
+      # saving through WOPI work, and the command API answers {"error":6} to a caller without the token. Leave it ON with a random
+      # secret that nothing else knows. (JWT_SECRET_FILE is read by this image; the secret file must be readable by the container.)
+      JWT_ENABLED: "true"
+      JWT_SECRET_FILE: /run/secrets/office_jwt_secret
+    secrets:
+      - office_jwt_secret
+    # The discovery answers a minute or more before the document service is up: use /healthcheck (it says `true` only when the
+    # service really works) for depends_on / readiness, not the discovery URL.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/healthcheck | grep -q true"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      eri-office:
+        # the name ERI Files uses for discovery (ERI_FILES_WOPI_EDITOR_URL=http://office-editor:80)
+        aliases:
+          - office-editor
+        ipv4_address: 192.0.2.21
+    mem_limit: 4g   # measured: ~0.9 GB idle after start, ~1.7 GB with one document open
+    cpus: 2
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # NO ports: published ports would bypass the network layout. The browser reaches the editor through the reverse proxy
+    # (an upstream of the proxy on the office network), see docs/operate/office-editor.md.
+
+  # Your ERI Files service joins the office network as well (only the extra network and the settings are shown; keep the rest of
+  # your own definition).
+  eri-files:
+    networks:
+      eri-office:
+        aliases:
+          - eri-files
+        # fixed: the editor's IP_FILTER_RULES names this address
+        ipv4_address: 192.0.2.20
+    environment:
+      ERI_FILES_WOPI: "1"
+      ERI_FILES_WOPI_EDITOR_URL: http://office-editor:80
+      ERI_FILES_WOPI_PUBLIC_URL: http://eri-files:8795
+      ERI_FILES_WOPI_EDITOR_BROWSER_URL: https://office.example.org
+      ERI_FILES_WOPI_APP_ORIGIN: https://files.example.org
+      ERI_FILES_WOPI_ALLOWED_PEERS: 192.0.2.21/32   # the editor only
+
+secrets:
+  office_jwt_secret:
+    file: ./office-jwt-secret.txt
+
+networks:
+  # internal: true = no route to the internet and no NAT. The editor reaches ERI Files (and nothing else); ERI Files reaches the
+  # editor; the reverse proxy joins this network to publish the editor to browsers.
+  eri-office:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24

@@ -36,11 +36,11 @@ data class AppSettingsValues(
     @SerialName("notes_text_size") val notesTextSize: String? = null,
     @SerialName("notes_eri_reads") val notesEriReads: Boolean? = null,
     @SerialName("notes_list_hidden") val notesListHidden: Boolean? = null,
-    /** ERI Telefono (§189): number match key (last 9 digits) → `cell` | `whatsapp` | `whatsapp_business` | `whatsapp_ask`. Sent whole. */
+    /** ERI Phone (§189): number match key (last 9 digits) → `cell` | `whatsapp` | `whatsapp_business` | `whatsapp_ask`. Sent whole. */
     @SerialName("phone_contact_channels") val phoneContactChannels: Map<String, String>? = null,
-    /** ERI Telefono (§189.12): look unknown numbers up online (opt-in). */
+    /** ERI Phone (§189.12): look unknown numbers up online (opt-in). */
     @SerialName("phone_spam_lookup") val phoneSpamLookup: Boolean? = null,
-    /** ERI Telefono (§189.20): «Rifiuta con messaggio» texts, ≤ 5; empty = the app's own. */
+    /** ERI Phone (§189.20): «Rifiuta con messaggio» texts, ≤ 5; empty = the app's own. */
     @SerialName("phone_reply_templates") val phoneReplyTemplates: List<String>? = null,
     /** ERI Chat: «Let the assistant call me for urgent things» (docs/operate/urgent-call.md), opt-in. */
     @SerialName("urgent_call_enabled") val urgentCallEnabled: Boolean? = null,

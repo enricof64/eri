@@ -1,5 +1,7 @@
 # ERI Files on macOS: design and milestone plan
 
+> Finder integration (File Provider, one domain per space, shortcuts, slices): [`eri-files-finder.md`](eri-files-finder.md).
+
 Status: **the Mac app syncs folders** (crate `eri-files-sync`, Compose app). It is **not** a File Provider: that work (M3) has not started and there is no Swift File Provider code, so there is no Finder integration and no on-demand files yet (see `eri-files-file-provider.md`). The rest of this page is the original design and milestone plan. Everything marked *(verified)* was read from a
 primary source on the day of writing (the macOS 26 SDK headers of Xcode 26.6, this repository, the running server code).
 Everything marked *(unverified)* is from memory or from documentation that could not be fetched (Apple's pages are

@@ -29,7 +29,7 @@ es. `20260101_120000.000+0100_out_+33639980001.ogg` → `started_at`
 `user_id` passa sempre da `principal.ensure()` (403 `scope.denied` fuori
 scope, e mem0-api non viene nemmeno interpellato). Contatti esclusi: tag Monica
 in `CALLS_EXCLUDE_TAGS` (default `chiamate-escluse,privato`) → `excluded:true`
-nell'indice (l'app non carica) e sul server (non si trascrive, audio cancellato).
+nell'indice (l'app non carica) e sul server (non si trascrive, audio cancellato). Il server rilegge l'indice fresco prima di ogni chiamata (un tag messo da un minuto vale subito), e eri-pim rifiuta con `403 pim.never_record` ogni voce di cronologia che nasce da una chiamata (`call_note`, `call_transcript`) per una persona con uno di quei tag.
 
 ### 10.2 Registrazioni (P7b)
 

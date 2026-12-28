@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+:root { color-scheme: light dark; --bg: #f6f7f9; --fg: #14181f; --muted: #4b5563; --card: #ffffff; --line: #c9d0da;
+  --accent: #0b5cd5; --accent-fg: #ffffff; --danger: #b42318; --rec: #b42318; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1218; --fg: #eef1f6; --muted: #aab3c2; --card: #181d27; --line: #323a49;
+  --accent: #6aa5ff; --accent-fg: #0b1220; --danger: #ff8a80; --rec: #ff8a80; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.vc { max-width: 960px; margin: 0 auto; padding: 16px; min-height: 100vh; display: flex; flex-direction: column; gap: 12px; }
+.vc h1 { font-size: 1.35rem; margin: 8px 0 0; }
+.vc-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.vc-msg { margin: 0; }
+.vc-msg.err { color: var(--danger); font-weight: 600; }
+.vc label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.vc input[type=text], .vc input[type=password] { font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.vc button { font: inherit; min-height: 44px; min-width: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+.vc button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.vc button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.vc button[aria-pressed=true] { outline: 2px solid var(--accent); }
+.vc :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.vc-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.vc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.vc-badge { font-size: .9rem; color: var(--muted); }
+.vc-rec { background: var(--rec); color: #fff; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+.vc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; flex: 1; align-content: start; }
+.vc-tile { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; }
+.vc-tile video { width: 100%; height: 100%; object-fit: cover; }
+.vc-tile .who { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; padding: 2px 8px; border-radius: 6px; font-size: .9rem; }
+.vc-controls { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
+@media (prefers-reduced-motion: no-preference) { .vc button { transition: background .15s; } }

@@ -339,3 +339,152 @@ def test_a_list_without_assist_never_skips_the_layer_when_the_assistant_is_confi
     monkeypatch.setenv("ERI_MODULES", "finance")
     body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
     assert "assist_stores" not in body["skipped"] and "/v1/internal/erase" in [c[0] for c in world]
+
+
+# ── purge one source from the document index ─────────────────────────────────
+
+@pytest.fixture
+def rag(monkeypatch):
+    calls = []
+
+    def fake_call(base, path, headers, body, who):
+        calls.append((path, body))
+        return {"counts": {"chunks": 653, "documents": 120}, "removed": 653}
+    monkeypatch.setattr(E, "_call", fake_call)
+    return calls
+
+
+def _audit():
+    return [p for q, p in FAKE_DB.executed if "INSERT INTO brain_admin_audit" in " ".join(q.split())]
+
+
+def test_purge_source_is_a_dry_run_unless_the_source_name_is_confirmed(client, rag):
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy"})
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["mode"] == "dry_run" and b["removed"] == 653 and b["counts"]["documents"] == 120
+    assert rag == [("/v1/admin/purge-source", {"source": "legacy", "user_id": "", "dry_run": True})]
+    assert any("markdown" in n for n in b["not_removed"])           # the mirror folder is the owner's step, said every time
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "legacy"})
+    assert r.json()["mode"] == "live" and rag[-1][1]["dry_run"] is False
+    acts = [row[3] for row in _audit()]
+    assert acts == ["rag.purge_source.dry_run", "rag.purge_source.begin", "rag.purge_source.done"]
+    assert "653" in repr(_audit()[-1]) and "title" not in repr(_audit())
+
+
+def test_purge_source_refuses_a_wrong_confirmation_and_everybody_but_an_admin(client, rag):
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "other"})
+    assert r.status_code == 422 and not rag
+    for who in (MEMBER, SERVICE, CALLERS["no-token"]):
+        assert client.post("/v1/admin/rag/purge-source", headers=who, json={"source": "legacy", "confirm": "legacy"}).status_code in (401, 403)
+    assert not rag
+    for bad in ("../x", "a b", "X'; --"):
+        assert client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": bad}).status_code == 422
+
+
+def test_purge_source_says_so_when_the_index_is_down(client, monkeypatch):
+    def down(*a, **k):
+        raise E.Unreachable("the document index unreachable (ConnectError)")
+    monkeypatch.setattr(E, "_call", down)
+    r = client.post("/v1/admin/rag/purge-source", headers=ADMIN, json={"source": "legacy", "confirm": "legacy"})
+    assert r.status_code == 502
+    assert _audit()[-1][3] == "rag.purge_source.failed"
+
+
+def test_the_cli_counts_by_default_and_needs_the_exact_name_to_remove(rag, capsys):
+    from brain_api import admin_cli
+    assert admin_cli._run(["rag-purge-source", "legacy"]) == 0
+    assert '"mode": "dry_run"' in capsys.readouterr().out and rag[-1][1]["dry_run"] is True
+    assert admin_cli._run(["rag-purge-source", "legacy", "--apply"]) == 2
+    assert admin_cli._run(["rag-purge-source", "legacy", "--apply", "--confirm", "nope"]) == 2
+    assert len(rag) == 1
+    assert admin_cli._run(["rag-purge-source", "legacy", "--user", "bob", "--apply", "--confirm", "legacy"]) == 0
+    assert rag[-1][1] == {"source": "legacy", "user_id": "bob", "dry_run": False}
+
+# ── eri-pim: contacts, calendars, the timeline of people ─────────────────────
+
+@pytest.fixture
+def pim(monkeypatch):
+    """eri-pim is configured and answers; every call is recorded."""
+    from brain_api import pim_client as P
+    seen = []
+
+    def fake(act, method, path, *, params=None, body=None):
+        seen.append((method, path, body, act))
+        return {"dry_run": body["dry_run"], "counts": {"people": 4, "notes": 9}, "removed": 13, "mirror": "written"}
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", "x" * 40)
+    monkeypatch.setattr(P, "call_sync", fake)
+    return seen
+
+
+def test_the_pim_layer_counts_in_a_dry_run_and_erases_in_a_live_run(client, world, pim):
+    r = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob"})
+    assert r.json()["layers"]["pim_contacts"] == 13 and not _deletes()
+    assert pim[0][1] == "/v1/pim/admin/erase-scope" and pim[0][2]["dry_run"] is True and pim[0][2]["scopes"][0] == "bob"
+    r = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"})
+    body = r.json()
+    assert body["status"] == "erased" and body["layers"]["pim_contacts"] == 13
+    assert pim[-1][2]["dry_run"] is False and pim[-1][2]["scopes"] == pim[0][2]["scopes"]
+    assert pim[-1][3].service is True and pim[-1][3].is_admin is False       # the credential between containers, not an admin
+    rows = [p for q, p in FAKE_DB.executed if "INSERT INTO brain_admin_audit" in " ".join(q.split())]
+    assert rows and "pim_contacts" in repr(rows[-1])
+
+
+def test_a_person_erase_also_covers_a_space_scope_and_its_agents(client, world, pim):
+    client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"})
+    assert pim and all(c[1] == "/v1/pim/admin/erase-scope" for c in pim)
+
+
+def test_eri_pim_down_is_partial_and_holds_the_tombstone(client, world, monkeypatch):
+    from fastapi import HTTPException
+
+    from brain_api import pim_client as P
+
+    def down(act, method, path, *, params=None, body=None):
+        if body["dry_run"] is False:
+            raise HTTPException(502, "eri-pim unreachable (ConnectError)")
+        return {"removed": 1}
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", "x" * 40)
+    monkeypatch.setattr(P, "call_sync", down)
+    r = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"})
+    body = r.json()
+    assert body["status"] == "partial" and "pim_contacts" in body["failed"]
+    assert any("DELETE FROM mem0_memories" in q for q in _deletes())            # the other layers still ran
+    assert not any(q.startswith("UPDATE brain_users") for q in _deletes())      # and the request can be repeated
+
+
+def test_eri_pim_not_configured_or_switched_off_is_a_skip_that_is_said(client, world, monkeypatch):
+    from fastapi import HTTPException
+
+    from brain_api import pim_client as P
+    monkeypatch.delenv("ERI_PIM_ACTOR_SECRET", raising=False)
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert body["status"] == "erased" and body["skipped"]["pim_contacts"] == E.PIM_ABSENT
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", "x" * 40)
+
+    def off(*a, **k):
+        raise HTTPException(404, "pim.disabled")
+    monkeypatch.setattr(P, "call_sync", off)
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert body["skipped"]["pim_contacts"] == E.PIM_OFF and body["status"] == "erased"
+    assert E.PIM_OFF in body["not_erased"]
+
+
+def test_the_not_erased_text_no_longer_sends_contacts_to_the_old_crm():
+    text = " ".join(E.NOT_ERASED_BASE).lower()
+    assert "monica contacts and notes" not in text and "eri-pim" in text
+
+
+def test_coverage_every_table_of_schema_pim_is_erased_or_excluded():
+    """The user_id coverage test cannot see `owner_scope` or `person_id`: this one reads schema `pim` itself."""
+    root = Path(__file__).resolve().parents[2]
+    found = set()
+    for f in sorted((root / "packages" / "brain_core" / "db" / "migrations").glob("*.sql")):
+        found |= set(re.findall(r"CREATE TABLE IF NOT EXISTS\s+pim\.(\w+)", f.read_text()))
+    assert "person" in found and "card" in found
+    missing = sorted(found - set(E.PIM_ERASED) - set(E.PIM_EXCLUDED))
+    assert not missing, f"tables of schema pim that neither PIM_ERASED nor PIM_EXCLUDED names: {missing}"
+    assert not (set(E.PIM_ERASED) & set(E.PIM_EXCLUDED))
+    assert all(E.PIM_ERASED.values()) and all(E.PIM_EXCLUDED.values())
+    stale = sorted((set(E.PIM_ERASED) | set(E.PIM_EXCLUDED)) - found)
+    assert not stale, f"named but not in any migration: {stale}"

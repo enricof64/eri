@@ -1,0 +1,105 @@
+/* Connections (Impostazioni → Collegamenti / Connettori): cards with a logo tile, status chip,
+ * one primary action and an overflow menu; the forms live in each card's <dialog>.
+ * Tokens only: colour comes from the logo tile and the 8px status dot, the rest is the
+ * monochrome of the app. Logos are trademarks of their owners, used only to identify the service. */
+
+/* ── logo tile ─────────────────────────────────────────────────────────── */
+.conn-tile { --sz: 44px; flex: none; display: inline-grid; place-items: center; width: var(--sz); height: var(--sz);
+  border-radius: calc(var(--sz) * .3); border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--brand, var(--t2)) 13%, var(--s2));
+  color: color-mix(in oklab, var(--brand, var(--t2)) 62%, var(--t1)); }
+.conn-tile svg { width: 56%; height: 56%; display: block; fill: currentColor; }
+.conn-tile--mono { background: var(--s2); color: var(--t2); font: 600 calc(var(--sz) * .36)/1 var(--font-mono); letter-spacing: .02em; }
+.conn-tile--lg { --sz: 52px; }
+
+/* ── toolbar ───────────────────────────────────────────────────────────── */
+.conn-toolbar { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; margin: var(--s-3) 0 var(--s-2); }
+.conn-search { flex: 1 1 220px; min-width: 0; }
+.conn-search .search-input { width: 100%; min-height: 44px; }
+.conn-toolbar .btn { min-height: 44px; white-space: nowrap; }
+.conn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── groups and grid ───────────────────────────────────────────────────── */
+.conn-group { margin: var(--s-5) 0 var(--s-3); }
+.conn-gh { display: flex; align-items: center; gap: var(--s-2); margin: 0 4px var(--s-3); font: 500 10.5px/1 var(--font-mono);
+  letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.conn-gc { padding: 2px 7px; border-radius: var(--r-pill); background: var(--s2); color: var(--t2); letter-spacing: 0; }
+.conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--gap); }
+.conn-hub [hidden], .conn-dialog [hidden] { display: none !important; }
+
+/* ── card ──────────────────────────────────────────────────────────────── */
+.svc.conn-card { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: var(--pad); min-width: 0;
+  background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-list);
+  transition: border-color .15s, transform .15s; }
+.svc.conn-card:hover, .svc.conn-card:focus-within { border-color: var(--line2); }
+.conn-card[data-status="attention"] { border-color: color-mix(in oklab, var(--amber) 45%, var(--line)); }
+.conn-top { display: flex; align-items: center; gap: var(--s-3); }
+.conn-id { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.conn-name, .conn-dname { margin: 0; font-size: var(--f-l); font-weight: 600; color: var(--t1); overflow-wrap: anywhere; line-height: 1.2; }
+.conn-desc { margin: 0; font-size: var(--f-s); color: var(--t2); line-height: 1.45; text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.conn-ident { margin: 0; font-size: var(--f-xs); color: var(--t3); min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-ident-k { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .06em; font-size: .86em; margin-right: 4px; }
+.conn-ident-v { color: var(--t1); font-family: var(--font-mono); }
+.conn-ident--none { font-style: normal; opacity: .9; }
+.conn-actions { display: flex; align-items: center; gap: var(--s-2); margin-top: auto; padding-top: var(--s-2); position: relative; }
+.conn-actions .btn { min-height: 40px; padding-inline: 16px; }
+
+/* ── status chip ───────────────────────────────────────────────────────── */
+.conn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 8px; border-radius: var(--r-pill);
+  font-size: var(--f-xs); font-weight: 500; color: var(--t2); border: 1px solid var(--line2); background: transparent; white-space: nowrap; }
+.conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
+.conn-chip--ok { color: var(--t1); } .conn-chip--ok .conn-dot { background: var(--aqua); }
+.conn-chip--warn { color: var(--t1); border-color: color-mix(in oklab, var(--amber) 55%, var(--line2)); } .conn-chip--warn .conn-dot { background: var(--amber); }
+.conn-chip--off .conn-dot { background: transparent; border: 1.5px solid var(--t3); box-sizing: border-box; }
+
+/* ── overflow menu ─────────────────────────────────────────────────────── */
+.conn-more { position: relative; margin-left: auto; }
+.conn-more > summary { list-style: none; }
+.conn-more > summary::-webkit-details-marker { display: none; }
+.conn-ibtn { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; border-radius: var(--r-btn);
+  background: none; border: 1px solid transparent; color: var(--t2); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.conn-ibtn:hover { background: var(--s2); color: var(--t1); }
+.conn-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; min-width: 190px; padding: 6px; display: grid; gap: 2px;
+  background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-input); box-shadow: var(--ask-shadow); }
+.conn-mi { text-align: left; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-btn); background: none; color: var(--t1); font: inherit; cursor: pointer; }
+.conn-mi:hover { background: var(--s2); }
+.conn-mi--bad { color: var(--rose); }
+:where(.conn-card, .conn-dialog, .conn-toolbar, .conn-pick) :focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+
+/* ── dialogs ───────────────────────────────────────────────────────────── */
+.conn-dialog { width: min(640px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; overflow: hidden;
+  background: var(--bg); color: var(--t1);
+  border: 1px solid var(--line2); border-radius: var(--r-card); box-shadow: var(--ask-shadow); }
+.conn-dialog[open] { position: fixed; inset: 0; margin: auto; display: flex; flex-direction: column; animation: sb-rise .18s ease-out; }
+.conn-dialog::backdrop { background: var(--scrim); }
+.conn-dhead { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-4) var(--s-3); border-bottom: 1px solid var(--line); }
+.conn-dhead .conn-id { flex: 1; }
+.conn-dname { font-size: 18px; }
+.conn-x { font-size: 26px; flex: none; }
+.conn-dbody { padding: var(--s-4); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-3); }
+.conn-dialog .svc-fields { margin-top: var(--s-3); }
+.conn-note { margin: 0; font-size: var(--f-xs); color: var(--t3); }
+
+/* picker */
+.conn-picks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s-2); }
+.conn-pick { width: 100%; height: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 8px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-list); color: var(--t1); font: inherit; cursor: pointer; }
+.conn-pick:hover { border-color: var(--line2); background: var(--s2); }
+.conn-pick-n { font-size: var(--f-s); font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+.conn-pick-s { font-size: var(--f-xs); color: var(--aqua); }
+
+/* ── states ────────────────────────────────────────────────────────────── */
+.conn-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-4); margin: var(--s-3) 0;
+  border: 1px dashed var(--line2); border-radius: var(--r-list); color: var(--t2); }
+.conn-state p { margin: 0; flex: 1 1 200px; }
+.conn-state--error { border-style: solid; border-color: color-mix(in oklab, var(--rose) 50%, var(--line2)); color: var(--t1); }
+.conn-title-tile { gap: var(--s-3); }
+.conn-title-tile .conn-tile { --sz: 32px; }
+
+@media (max-width: 640px) {
+  .conn-dialog[open] { width: 100vw; max-width: 100vw; margin: auto 0 0; top: auto; height: fit-content; max-height: 92vh; border-radius: var(--r-card) var(--r-card) 0 0; }
+  .conn-grid { grid-template-columns: 1fr; }
+  .conn-toolbar .btn { flex: 1 1 100%; }
+  .conn-picks { grid-template-columns: repeat(3, 1fr); }
+}

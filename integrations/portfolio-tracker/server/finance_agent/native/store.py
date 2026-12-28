@@ -12,9 +12,12 @@ pairing of `cashflow.py` read native data unchanged.
 """
 from __future__ import annotations
 
+from .. import pgslots
+
 import abc
 import copy
 import os
+from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -54,6 +57,12 @@ class NativeStore(abc.ABC):
     async def add_transactions(self, account_id: str, source: str, rows: Sequence[FeedTransaction]) -> Tuple[int, int]:
         """Insert the movements that are not there yet. Returns (inserted, already_there)."""
 
+    async def derived_twins(self, account_id: str, dal: date) -> List[Tuple[date, int, str]]:
+        """(day, signed cents, folded text) of the rows the derive layer INSERTED (`raw:<id>` fingerprint) from `dal` on. The direct
+        write uses it so that turning derive mode off never writes a second copy of a movement the ledger already put there.
+        Best effort: a store without the derive columns answers []."""
+        return []
+
     @abc.abstractmethod
     async def transactions(self, accounts: Sequence[str], dal: date, al: date) -> List[Dict[str, Any]]: ...
 
@@ -92,6 +101,42 @@ class NativeStore(abc.ABC):
     @abc.abstractmethod
     async def split_save(self, household_id: str, doc: Dict[str, Any], expected_version: int) -> bool:
         """Store `doc` if the stored version is still `expected_version`; False when somebody wrote in between."""
+
+
+DERIVED_PREFIX = "raw:"                 # fingerprint namespace of derive.py (`raw:<raw_id>`)
+
+
+def _twin_cents(amount: Any) -> int:
+    from decimal import Decimal
+    return int((Decimal(str(amount)) * 100).to_integral_value())
+
+
+def _twin_text(text: str) -> str:
+    return " ".join((text or "").upper().split())
+
+
+async def drop_derived_twins(store: "NativeStore", account_id: str, rows: Sequence[FeedTransaction]) -> List[FeedTransaction]:
+    """The rows of a direct write that are NOT already in the store as a derived (`raw:<id>`) copy. Same canonical key as the
+    derive layer's first tier (day, signed cents, folded text), as a multiset: two identical coffees against one derived
+    copy leave one to write. `rows` carry their fingerprints already."""
+    rows = list(rows)
+    if not rows:
+        return rows
+    twins = Counter(await store.derived_twins(account_id, min(t.booked_at for t in rows)))
+    if not twins:
+        return rows
+    have = {r["transaction_id"] for r in await store.transactions([account_id], min(t.booked_at for t in rows), max(t.booked_at for t in rows))}
+    out = []
+    for t in rows:
+        if t.fingerprint in have:
+            out.append(t)                  # its own copy is stored: the store ignores it, and it must not use up a twin
+            continue
+        k = (t.booked_at, _twin_cents(round(t.amount, 2)), _twin_text(t.description or t.counterparty))
+        if twins.get(k, 0) > 0:
+            twins[k] -= 1
+            continue
+        out.append(t)
+    return out
 
 
 def raw_row(account_id: str, source: str, t: FeedTransaction) -> Dict[str, Any]:
@@ -137,6 +182,10 @@ class MemoryStore(NativeStore):
         if a is None:
             raise StoreError("unknown account")
         a.balance, a.balance_at, a.manual = round(amount, 2), as_of, manual
+
+    async def derived_twins(self, account_id: str, dal: date) -> List[Tuple[date, int, str]]:
+        return [(r["date"], _twin_cents(r["amount"]), _twin_text(r["description"])) for fp, r in self._tx.get(account_id, {}).items()
+                if fp.startswith(DERIVED_PREFIX) and r["date"] >= dal]
 
     async def add_transactions(self, account_id: str, source: str, rows: Sequence[FeedTransaction]) -> Tuple[int, int]:
         if account_id not in self._accounts:
@@ -236,6 +285,9 @@ SQL_ADD_TX = (
     "INSERT INTO finance.transaction (account_id, booked_at, amount, currency, counterparty, description, kind, source, "
     "source_uid, fingerprint) VALUES (%(account_id)s, %(booked_at)s, %(amount)s, %(currency)s, %(counterparty)s, "
     "%(description)s, %(kind)s, %(source)s, %(source_uid)s, %(fingerprint)s) ON CONFLICT (account_id, fingerprint) DO NOTHING")
+SQL_DERIVED_TWINS = (
+    "SELECT booked_at AS day, amount, coalesce(nullif(description, ''), counterparty) AS text FROM finance.transaction "
+    "WHERE account_id = %(account_id)s AND booked_at >= %(dal)s AND fingerprint LIKE 'raw:%%'")
 SQL_TRANSACTIONS = (
     "SELECT source AS provider, source_uid AS src_uid, account_id AS wealthfolio_account_id, fingerprint AS transaction_id, "
     "booked_at AS date, amount, currency, coalesce(nullif(description, ''), counterparty) AS description, kind "
@@ -283,7 +335,7 @@ SQL_ROLE_CHECK = ("SELECT r.rolsuper, has_schema_privilege(current_user, 'financ
                   "WHERE r.rolname = current_user")
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 STATEMENTS = (SQL_CONNECTIONS, SQL_SAVE_CONNECTION, SQL_DELETE_CONNECTION, SQL_ACCOUNTS, SQL_SAVE_ACCOUNT, SQL_SET_BALANCE, SQL_ADD_TX,
-              SQL_TRANSACTIONS, SQL_FRESHNESS, SQL_GOALS, SQL_SAVE_GOAL, SQL_CLEAR_GOAL_ACCOUNTS, SQL_ADD_GOAL_ACCOUNT,
+              SQL_DERIVED_TWINS, SQL_TRANSACTIONS, SQL_FRESHNESS, SQL_GOALS, SQL_SAVE_GOAL, SQL_CLEAR_GOAL_ACCOUNTS, SQL_ADD_GOAL_ACCOUNT,
               SQL_HEALTH, SQL_SAVE_HEALTH, SQL_SHARES, SQL_SHARE_CONSENT, SQL_SHARE_PUBLISH,
               SQL_SPLIT_GET, SQL_SPLIT_FIRST, SQL_SPLIT_PUT)
 
@@ -337,7 +389,7 @@ class PgStore(NativeStore):
         except ImportError as e:  # pragma: no cover - in requirements.txt
             raise StoreError("psycopg is missing") from e
         try:
-            return await psycopg.AsyncConnection.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
+            return await pgslots.connect(self.dsn, options=CONN_OPTIONS, connect_timeout=8,
                                                          row_factory=dict_row)
         except Exception as e:  # noqa: BLE001 - never echo the DSN
             raise StoreError(f"the native store is not reachable ({type(e).__name__})") from None
@@ -426,6 +478,13 @@ class PgStore(NativeStore):
     async def set_balance(self, account_id: str, amount: float, as_of: Optional[date], manual: bool) -> None:
         await self._run([(SQL_SET_BALANCE, {"id": account_id, "amount": round(amount, 2), "as_of": as_of,
                                             "manual": manual})])
+
+    async def derived_twins(self, account_id: str, dal: date) -> List[Tuple[date, int, str]]:
+        try:
+            rs = await self._run([(SQL_DERIVED_TWINS, {"account_id": account_id, "dal": dal})], fetch=True)
+        except StoreError:
+            return []
+        return [(r["day"], _twin_cents(r["amount"]), _twin_text(r["text"])) for r in rs]
 
     async def add_transactions(self, account_id: str, source: str, rows: Sequence[FeedTransaction]) -> Tuple[int, int]:
         if not rows:

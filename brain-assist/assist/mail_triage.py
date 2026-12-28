@@ -23,6 +23,11 @@ Hard guarantees (in code, not in the prompt):
 - `MAIL_TRIAGE_MODE` is `off` (default) or `dry_run`. There is no `live` mode:
   this module has no way to act on a mailbox.
 
+Since the mail filter (docs/brain-assist/mail-filter.md) this module is the LAYERS 0-2 LIBRARY of the one live verdict pipeline
+(`mailclient/filtering/verdict.py` calls `classify`) and its job stays what it was: a read-only `dry_run` report. Its global
+`feedback.json` is still read, after the per-person feedback rows of the filter. The sort lives in the filter, behind its own opt-ins;
+this module still has no way to act on a mailbox.
+
 Pure functions (`classify`, `layer1`, `layer2`) take headers in and give a
 `Verdict` out; the IMAP/LLM plumbing is a thin runner around them.
 """

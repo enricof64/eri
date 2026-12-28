@@ -104,6 +104,9 @@ fun ContactEditor(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
         bmp?.let { d = d.copy(photo = PhotoCrop.square(it), removePhoto = false) }
     }
+    // CAMERA is declared in the merged manifest (a library): the camera intent then needs the grant, else SecurityException
+    fun shoot() { runCatching { camera.launch(null) } }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) shoot() }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             @Suppress("DEPRECATION")
@@ -132,7 +135,11 @@ fun ContactEditor(
                     DropdownMenuItem(text = { Text(stringResource(Res.string.photo_gallery)) }, onClick = {
                         photoMenu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.photo_camera)) }, onClick = { photoMenu = false; camera.launch(null) })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.photo_camera)) }, onClick = {
+                        photoMenu = false
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) shoot()
+                        else askCamera.launch(android.Manifest.permission.CAMERA)
+                    })
                     if (d.hasPhoto || d.photo != null) DropdownMenuItem(text = { Text(stringResource(Res.string.photo_remove)) },
                         onClick = { photoMenu = false; d = d.copy(photo = null, removePhoto = true) })
                 }

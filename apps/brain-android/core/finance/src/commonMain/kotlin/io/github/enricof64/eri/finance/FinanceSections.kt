@@ -24,4 +24,16 @@ fun visibleSections(status: FinanceStatus?, demo: Boolean = false): List<Finance
 }
 
 /** True when the server has Finance switched off for this person or nothing is linked yet (the screens explain, they do not error). */
-fun FinanceStatus.needsSetup(): Boolean = !enabled || reason == "nothing_linked"
+fun FinanceStatus.needsSetup(): Boolean = !isOn || reason == "nothing_linked"
+
+/** The screens are on for this person: `enabled` (the contract), or `available` (the proxy's own field, which older servers sent without `enabled`). */
+val FinanceStatus.isOn: Boolean get() = enabled || available == true
+
+/** Why a status that is not [isOn] is off: the proxy's own code when it gave one, else the switch (the old and the default meaning). */
+fun FinanceStatus.offReason(): FinanceReason = when (reason) {
+    "finance.not_linked" -> FinanceReason.NOT_LINKED
+    "finance.no_bank_accounts" -> FinanceReason.NO_BANK_ACCOUNTS
+    "finance.unavailable", "finance.provider_error" -> FinanceReason.SERVER
+    "finance.timeout" -> FinanceReason.TIMEOUT
+    else -> FinanceReason.DISABLED
+}

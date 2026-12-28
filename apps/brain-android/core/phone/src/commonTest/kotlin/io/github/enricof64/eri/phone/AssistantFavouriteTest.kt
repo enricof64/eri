@@ -42,8 +42,27 @@ class AssistantFavouriteTest {
         assertTrue(AssistantFavourite.matchesQuery("37", null))
     }
 
-    @Test fun tapStartsTheCallOnlyWhenChatIsThere() {
-        assertEquals(AssistantFavourite.Tap.START_CALL, AssistantFavourite.tap(chatInstalled = true))
-        assertEquals(AssistantFavourite.Tap.CHAT_MISSING, AssistantFavourite.tap(chatInstalled = false))
+    @Test fun tapCallsInsideThePhoneWheneverThereIsAnAccount() {
+        // the call no longer depends on ERI Chat being installed
+        assertEquals(AssistantFavourite.Tap.START_CALL, AssistantFavourite.tap(hasProfile = true, chatInstalled = false))
+        assertEquals(AssistantFavourite.Tap.START_CALL, AssistantFavourite.tap(hasProfile = true, chatInstalled = true))
+    }
+
+    @Test fun tapWithoutAccountFallsBackToChatThenSaysSo() {
+        assertEquals(AssistantFavourite.Tap.CHAT_CALL, AssistantFavourite.tap(hasProfile = false, chatInstalled = true))
+        assertEquals(AssistantFavourite.Tap.NO_ACCOUNT, AssistantFavourite.tap(hasProfile = false, chatInstalled = false))
+    }
+
+    @Test fun refreshIsThrottledButNeverStuck() {
+        assertTrue(AssistantFavourite.refreshDue(null, 1_000))
+        assertFalse(AssistantFavourite.refreshDue(1_000, 1_000 + AssistantFavourite.REFRESH_MIN_GAP_MS - 1))
+        assertTrue(AssistantFavourite.refreshDue(1_000, 1_000 + AssistantFavourite.REFRESH_MIN_GAP_MS))
+        assertTrue(AssistantFavourite.refreshDue(5_000, 1_000)) // clock went back
+    }
+
+    @Test fun lastCachedNameSurvivesUntilSomethingBetterArrives() {
+        // a failed refresh leaves the cached value in place: the display keeps it, ERI only when nothing is known
+        assertEquals("Vesper", AssistantFavourite.displayName("Vesper"))
+        assertEquals("ERI", AssistantFavourite.displayName(null))
     }
 }

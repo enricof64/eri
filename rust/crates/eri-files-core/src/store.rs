@@ -322,7 +322,7 @@ impl Store {
         // names the API uses as a first path segment: a space called so would be unreachable
         if matches!(
             name,
-            "devices" | "invites" | "shared" | "spaces" | "stats" | "search"
+            "devices" | "invites" | "shared" | "spaces" | "stats" | "search" | "sort"
         ) {
             return Err(Error::InvalidName);
         }
@@ -1049,6 +1049,38 @@ impl Store {
             ],
         )?;
         Ok(c.last_insert_rowid())
+    }
+
+    /// A device with no expiry (a row an older build wrote) gets one now, counted from the moment of the repair: the default lifetime
+    /// of its scope, never less than 30 days, so the repair does not lock anybody out but nothing stays permanent. Returns how many
+    /// rows it changed. No schema change: safe to run at every start, and the server also refuses such a row until it has run.
+    pub fn repair_device_expiry(&self) -> Result<usize> {
+        let now = crate::time::now_secs();
+        let c = self.writer()?;
+        let mut n = 0;
+        let rows: Vec<(i64, String)> = {
+            let mut q = c.prepare("SELECT id, scope FROM device WHERE expires IS NULL")?;
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        for (id, scope) in rows {
+            n += c.execute(
+                "UPDATE device SET expires=?2 WHERE id=?1 AND expires IS NULL",
+                params![
+                    id,
+                    now + Self::device_lifetime_secs(&scope).max(30 * 86_400)
+                ],
+            )?;
+        }
+        Ok(n)
+    }
+
+    /// Test helper: make a device look like an old row without an expiry.
+    #[doc(hidden)]
+    pub fn clear_device_expiry_for_test(&self, id: i64) -> Result<()> {
+        self.writer()?
+            .execute("UPDATE device SET expires=NULL WHERE id=?1", params![id])?;
+        Ok(())
     }
 
     /// (id, name, scope, created, last_used, revoked)

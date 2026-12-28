@@ -209,6 +209,14 @@ class AccountTest {
         assertNull(store.token("p-alice"))
     }
 
+    @Test fun anOwnTokenIsRevokedBeforeTheLocalWipeRuns() = runTest {
+        store.save(Profile("p-own", "Alice", serverUrl = "https://brain.example", userId = "alice"), "sbmcp_alice_own")
+        val order = mutableListOf<String>()
+        val mgr = AccountManager(store, { _, _ -> Me(userId = "alice") }, watch, revokeToken = { _, _ -> order += "revoke"; true })
+        mgr.logout("p-own") { order += "wipe" }
+        assertEquals(listOf("revoke", "wipe"), order)
+    }
+
     @Test fun logoutOfASharedProfileForgetsTheTokenLocallyAndNeverRevokesIt() = runTest {
         store.save(Profile("p-shared", "Alice", serverUrl = "https://brain.example", userId = "alice", shared = true), "sbmcp_alice_old")
         val revoked = mutableListOf<Pair<String, String>>()

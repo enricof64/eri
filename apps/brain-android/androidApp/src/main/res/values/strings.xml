@@ -73,6 +73,23 @@
     <!-- eri-ok: notification channel text, fixed by the system at creation -->
     <string name="ch_wake_desc">Visible while ERI listens for “%1$s”</string>
     <string name="wake_notif_title">%2$s is listening for “%1$s”</string>
+    <string name="wake_alert_channel">Wake word status</string>
+    <string name="wake_alert_title">“%1$s” is not listening</string>
+    <string name="wake_reactivate">Reactivate %1$s</string>
+    <string name="wake_try_again">Try again</string>
+    <string name="wake_why_not_started">The wake word is on but not running yet.</string>
+    <string name="wake_why_killed">Android stopped the wake word in the background.</string>
+    <string name="wake_why_refused">Android did not let the app start the microphone from the background.</string>
+    <string name="wake_why_probe">The app closed while the wake-word model was loading, so listening was paused to protect the app. The setting is still on.</string>
+    <string name="wake_why_model_error">The wake-word model reported an error; it keeps retrying.</string>
+    <string name="wake_why_mic">The microphone is in use by another app; listening resumes when it is free.</string>
+    <string name="wake_why_perm">The microphone permission is missing.</string>
+    <string name="wake_why_model">The wake-word package is missing: download it first.</string>
+    <string name="wake_battery_text">Android may stop the wake word to save power. Allowing this app to run in the background makes that much less likely. Nothing changes unless you tap.</string>
+    <string name="wake_battery_button">Allow background running</string>
+    <string name="wake_battery_done">Background running is allowed for this app.</string>
+    <string name="wake_saver_title">Battery saver listening</string>
+    <string name="wake_saver_text">Runs the wake-word model only when it hears speech. Saves battery; a very quiet voice may be missed more often. Listening always pauses during calls and while another app records.</string>
     <string name="ch_download_name">Model downloads</string>
     <string name="ch_download_desc">Progress of offline models (voice, on-phone model)</string>
     <string name="download_preparing">Preparing download…</string>
@@ -171,4 +188,6 @@
     <string name="share_title">Share with %1$s</string>
     <string name="share_reply_hint">Reply to %1$s…</string>
     <string name="pill_notif_title">%1$s is listening</string>
+    <string name="overlay_audio_trouble">Voice not heard (%1$s)</string>
+    <string name="overlay_audio_play">Play</string>
 </resources>

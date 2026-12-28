@@ -110,3 +110,16 @@ they are loaded as `<script>` and appear on `window` (`window.L`,
 `window.d3`). The loaders in `mappa.js` and `grafo.js` therefore remain tag
 injectors, only the `src` changes. Converting them to ESM is a job of its own, and is not what
 this change is buying.
+
+## Full checksums
+
+`SHA256SUMS` lists the full sha256 of every file under `vendor/` (the 16-character prefixes above
+are kept as history). CI (`scripts/third-party-check.py --check`) fails when a file differs, is
+missing or is not listed. After replacing or adding a vendored file, regenerate the list from this
+folder:
+
+```
+find . -type f ! -name README.md ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+```
+
+and update the table and the register in `docs/dev/third-party.md`.

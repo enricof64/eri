@@ -41,7 +41,7 @@ class VoiceController(
     private val screenText: () -> String? = { null },
     /** P3: immagine da allegare al turno (schermo su richiesta, foto, fotocamera). */
     images: TurnImageProvider? = null,
-    /** SPEC §189.30: the tool profile of the pill being shown (ERI Telefono's), or null. */
+    /** SPEC §189.30: the tool profile of the pill being shown (ERI Phone's), or null. */
     private val pill: () -> io.github.enricof64.eri.assist.PillRequest.Active? = { null },
 ) {
     private val appContext = context.applicationContext
@@ -53,7 +53,7 @@ class VoiceController(
 
     // SPEC §897: one volume for the whole voice: the answers and the cues use the same stream
     private val volume = VoiceVolumeStore.get(appContext).mode
-    private val playback = TrackPlayback(usage = VoiceVolumePolicy.stream(volume).toUsage())
+    private val playback = TrackPlayback(usage = VoiceVolumePolicy.stream(volume).toUsage(), context = appContext, takeFocus = true)
     private val route = CommunicationRoute(appContext)
 
     /** Il WAV di prova (solo debug): se c'è, sostituisce il microfono. */

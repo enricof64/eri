@@ -49,3 +49,5 @@ actual fun LifecycleStartedEffect(key: Any?, onStart: () -> Unit, onStop: () -> 
 @Composable
 actual fun LifecycleResumedEffect(onResume: () -> Unit) =
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { onResume() }
+
+actual fun dismissKeyboardOnListDrag(): Boolean = false

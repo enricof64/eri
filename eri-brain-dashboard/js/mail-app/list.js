@@ -77,7 +77,7 @@ export function bulkHtml(h, count, why, { snooze = false, menu = false } = {}) {
   const ib = (act, ic, key, cls = '') => `<button type="button" class="ma-icon-btn ma-bulk-btn${String(cls)}" data-bulk="${escHtml(act)}" aria-label="${escHtml(h.t(key))}" title="${String(tip(key))}"${String(off)}>${String(icon(ic))}</button>`;
   const mi = (act, ic, key) => `<button type="button" class="ma-btn ma-bulk-item" data-bulk="${escHtml(act)}" title="${String(tip(key))}"${String(off)}>${String(icon(ic))}<span>${escHtml(h.t(key))}</span></button>`;
   const primary = ib('archive', 'folder', 'mail.app.act.archive') + ib('trash', 'delete', 'mail.app.act.trash');
-  const second = [['spam', 'flag', 'mail.app.act.spam'], ['read', 'mark_chat_unread', 'mail.app.act.read'], ['star', 'label', 'mail.app.act.star']];
+  const second = [['spam', 'flag', 'mail.app.act.spam'], ['move', 'folder_open', 'mail.app.act.move'], ['read', 'mark_chat_unread', 'mail.app.act.read'], ['star', 'label', 'mail.app.act.star']];
   const wide = second.map(([a, i, k]) => ib(a, i, k, ' ma-bulk-wide')).join('') + (snooze ? ib('snooze', 'schedule', 'mail.app.act.snooze', ' ma-bulk-wide') : '');
   const items = second.map(([a, i, k]) => mi(a, i, k)).join('') + (snooze ? mi('snooze', 'schedule', 'mail.app.act.snooze') : '');
   const moreLabel = escHtml(h.t('mail.app.more_actions'));

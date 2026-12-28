@@ -1,0 +1,110 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Third-party compat gate (manual): does a CANDIDATE version of Pi work with ERI?
+#
+# Policy (docs/dev/third-party.md): pinned third-party components are never
+# updated automatically. A person picks a candidate, runs this gate, and only a
+# green gate leads to a bump PR (package.json x3, both lock files, the register).
+#
+#   gh workflow run third-party-compat-gate.yml -f pi_version=1.12.0
+#
+# The candidate version is applied to a throw-away checkout; nothing is pushed.
+# Two jobs:
+#   cli      apps/eri-cli: type check, build and `npm test` (unit, TUI snapshots,
+#            the built CLI against the fake model endpoint, `eri acp`);
+#   sandbox  the code-sandbox image built with the candidate, image-smoke.sh,
+#            and Pi loading the ERI runner entry and the advisor with `-e`.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Third-party compat gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      pi_version:
+        description: "Candidate Pi version, exact (for example 1.12.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: third-party-compat-gate
+  cancel-in-progress: false
+
+jobs:
+  cli:
+    name: CLI and shared layer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PI_VERSION: ${{ inputs.pi_version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Apply the candidate version
+        run: |
+          set -euo pipefail
+          [[ "$PI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "pi_version must be exact, like 1.12.0"; exit 1; }
+          for f in apps/eri-cli/cli/package.json apps/eri-cli/core/package.json; do
+            sed -i -E 's#("@earendil-works/pi-(coding-agent|tui)": )"[0-9][^"]*"#\1"'"$PI_VERSION"'"#' "$f"
+          done
+          git diff --stat
+          (cd apps/eri-cli && npm install --package-lock-only --no-audit --no-fund)
+      - name: npm ci
+        working-directory: apps/eri-cli
+        run: ../../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
+      - name: Installed Pi version
+        working-directory: apps/eri-cli
+        run: |
+          got=$(node -p 'require("./node_modules/@earendil-works/pi-coding-agent/package.json").version')
+          echo "Pi $got"
+          test "$got" = "$PI_VERSION"
+      - name: Lint (tsc --noEmit)
+        working-directory: apps/eri-cli
+        run: npm run lint
+      - name: Test (unit, snapshots, fake model endpoint, ACP)
+        working-directory: apps/eri-cli
+        env:
+          CI: "1"
+        run: npm test
+
+  sandbox:
+    name: Sandbox image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PI_VERSION: ${{ inputs.pi_version }}
+      IMAGE: tmp-eri-sandbox-gate:candidate
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Apply the candidate version
+        run: |
+          set -euo pipefail
+          [[ "$PI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "pi_version must be exact, like 1.12.0"; exit 1; }
+          sed -i -E 's#("@earendil-works/pi-coding-agent": )"[0-9][^"]*"#\1"'"$PI_VERSION"'"#' code-sandbox/tools/package.json
+          git diff --stat
+          (cd code-sandbox/tools && npm install --package-lock-only --no-audit --no-fund)
+      - name: Build the image
+        run: docker build -f code-sandbox/Dockerfile -t "$IMAGE" .
+      - name: Image smoke (pi --version, toolchain)
+        run: .github/scripts/image-smoke.sh code-sandbox "$IMAGE"
+      - name: Pi version inside the image
+        run: |
+          got=$(docker run --rm --network none "$IMAGE" pi --version 2>&1 | tail -1)
+          echo "Pi $got"
+          test "$got" = "$PI_VERSION"
+      - name: Extensions load (ERI runner entry and advisor)
+        run: |
+          set -uo pipefail
+          out=$(docker run --rm --network none -e HOME=/tmp "$IMAGE" \
+            pi -e /opt/eri/eri-pi/src/runner/gate.ts -e /opt/eri/pi-advisor/index.ts --list-models 2>&1) || true
+          echo "$out"
+          if grep -q "Failed to load extension" <<<"$out"; then
+            echo "::error::an extension failed to load with Pi $PI_VERSION"
+            exit 1
+          fi

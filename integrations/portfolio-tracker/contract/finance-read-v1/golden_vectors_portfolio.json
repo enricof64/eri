@@ -1272,7 +1272,7 @@
    },
    {
     "name": "a gap day links one sub-period and the result is an estimate",
-    "note": "the flow of the gap day (200) lands on the next complete day: (1100-200)/1000 = 0.9",
+    "note": "the gap day has no usable price (its value is never used); its flow (200) is applied at the START of the gap: 1100/(1000+200) - 1",
     "rows": [
      {
       "day": "2026-01-01",
@@ -1285,7 +1285,7 @@
       "day": "2026-01-02",
       "total_value": "5000",
       "flow": "200",
-      "status": "stale",
+      "status": "missing",
       "flags": []
      },
      {
@@ -1296,7 +1296,7 @@
       "flags": []
      }
     ],
-    "expected_twr": -0.1,
+    "expected_twr": -0.08333333333333326,
     "expected_quality": "estimated",
     "expected_notes": [
      "gap_linked"

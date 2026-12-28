@@ -2,8 +2,9 @@
 //! CalDAV (RFC 4791) for events and task lists: discovery, PROPFIND, REPORT (`calendar-query`, `calendar-multiget`,
 //! `sync-collection`, and `free-busy-query`, READ only), GET / PUT / DELETE with ETags, MKCALENDAR and a small PROPPATCH.
 //!
-//! **There is no scheduling here, by construction.** No `schedule-inbox` / `schedule-outbox`, no `calendar-auto-schedule`, no
-//! iTIP, no mail: `ATTENDEE` and `ORGANIZER` are stored as data and nothing ever acts on them. A stored object may not carry
+//! **This file has no scheduling in it, by construction.** `ATTENDEE` and `ORGANIZER` are stored as data and nothing here acts on
+//! them; the scheduling collections (`schedule-inbox`, `schedule-outbox`, RFC 6638) live in `sched.rs`, only while scheduling is on,
+//! and read and answer without sending anything. A stored object may not carry
 //! a `METHOD`. A `free-busy-query` only READS the person's own calendars and answers the client that asked; nothing is
 //! published. Attachments are references (a URI): inline binary data is refused.
 
@@ -196,6 +197,9 @@ pub(crate) async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[
                 };
                 for c in cals.iter().filter(|c| !who.brain || c.is_tasks()) {
                     out.push(response_for(cal_href(c), &Res::Cal(c), &rq, me));
+                }
+                if super::sched::visible(d).await {
+                    out.extend(super::sched::box_responses(me, &rq));
                 }
             }
         }
@@ -851,7 +855,7 @@ fn valid_slug(s: &str) -> bool {
         && s.len() <= 64
         && !s.contains(['/', '~', '\\'])
         && !s.starts_with('.')
-        && s != eri_pim_dates::SLUG
+        && !eri_pim_core::mirror::is_derived_slug(s)
 }
 
 /// `MKCALENDAR` in the person's own home (iOS creates calendars and reminder lists this way).
@@ -862,7 +866,8 @@ pub(crate) async fn mkcalendar(
     slug: &str,
     body: &[u8],
 ) -> Response {
-    if owner != who.person || !valid_slug(slug) {
+    // `inbox` and `outbox` are the scheduling collections' names (RFC 6638), never a calendar's
+    if owner != who.person || !valid_slug(slug) || matches!(slug, "inbox" | "outbox") {
         return forbidden();
     }
     let Ok(rq) = xml::parse(body) else {

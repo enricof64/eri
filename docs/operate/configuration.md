@@ -53,6 +53,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
 | `BRAIN_REST_TOKEN_RO` | no | (empty = off) | Optional second, **read-only** service token (an `sbmcp_` value, e.g. `sbmcp_$(openssl rand -hex 24)`, different from `BRAIN_REST_TOKEN`). eri-brain-api registers it as `internal-services-ro`; eri-brain-api and eri-rag-api refuse every write made with it (403 `token.read_only`); brain-assist uses it for reads and searches. See [service-token narrowing](../dev/service-token-narrowing.md) |
+| `BRAIN_REST_TOKEN_ASSIST` | no | (empty = off) | Optional dedicated credential of brain-assist (an `sbmcp_` value, different from the two service tokens). eri-brain-api registers it as `internal-assist`. It is the only non-person caller that may read or edit a sensitive CRM note; a signed-in person keeps that right. With it unset, sensitive notes are filtered out for the assistant |
 | `BRAIN_REST_TOKEN_MCP_BRAIN` / `_MCP_CODING` / `_MCP_COMBINED` | no | (empty = `BRAIN_REST_TOKEN`) | Dedicated least-privilege credential of the Brain MCP, the Coding MCP, or the combined `eri-core-mcp`. Minted on the host with `scripts/eri-admin mint-token --preset brain\|coding\|combined`; the compose files map it onto the MCP container's `BRAIN_REST_TOKEN`. See [MCP credentials](mcp-tokens.md) |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on eri-brain-api /v1/internal/* besides BRAIN_REST_TOKEN |
 | `REST_AUTH_MODE` | no | `enforce` (SPEC §788; an explicit value wins; `./install.sh` starts in `log` and switches after probing) | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
@@ -658,7 +659,14 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `ERI_SEARCH_ADMIN_TOKEN` | no | (empty) | Admin token of the gateway: opens Settings → Services → ERI Search for administrators. Empty = no such page. Never returned or logged |
 | `WEB_SEARCH_CHAIN` | no | (empty) | Ordered providers, `brave,tavily,exa,searxng`: the first is the primary, the next ones are asked when it has no key, is at its cap in `WEB_SEARCH_CAPS`, failed in the last minute, returns nothing or fails. `searxng` can stand anywhere (usually last, as the unlimited last resort). When set it **replaces** `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_FALLBACK` (they are ignored, with one warning); `WEB_SEARCH_FALLBACK_MONTHLY_CAP` then is the default cap of every hosted provider. Empty = the old primary + fallback behaviour, unchanged. See [Web search chain](#web-search-chain) |
 | `WEB_SEARCH_CAPS` | no | (empty) | Most calls per calendar month (UTC) **per provider**, `brave:1000,tavily:900,exa:900`. Counts the primary too; `searxng` is never capped; a provider with no entry falls back to `WEB_SEARCH_FALLBACK_MONTHLY_CAP` (fallbacks only). When a provider reaches its cap it is skipped and logged once. Counts are in `GET /health/deep` (`web_search`, names and numbers only). Check your provider dashboard for what your plan allows |
-| `WEB_SEARCH_CACHE_TTL_S` | no | `1800` | Seconds an identical search (same language, query and count, case and spacing ignored) is answered from memory instead of the provider; `0` = off. Only answers with results are kept, never errors; a hit uses no provider call and no cap budget. Stored as a hash of the query plus the public results in `WEB_SEARCH_CACHE_STORE` (default: next to the counter file, `web_search_cache.json`), at most 100 entries |
+| `WEB_SEARCH_CACHE_TTL_S` | no | `86400` | Seconds a search answer is reused, **default class** (24 h); `0` turns the whole cache off. The cache is shared by every person (the key holds no user, the file only a hash plus public results). Only answers with results are kept, never errors; a hit uses no provider call and no cap budget. Equivalent queries share an entry: case, accents, punctuation, spacing, common IT/EN stopwords, word order (unless the query has `from`/`to`/`vs`/`da`/`prima`...) and tracking parameters are ignored in the key only. Stored in `WEB_SEARCH_CACHE_STORE` (default: next to the counter file, `web_search_cache.json`, written atomically) |
+| `WEB_SEARCH_CACHE_TTL_NEWS_S` | no | `1200` | Reuse time of weather, forecast, snow, news and "today" queries |
+| `WEB_SEARCH_CACHE_TTL_VOLATILE_S` | no | `1800` | Reuse time of prices, quotes, scores, traffic and availability queries |
+| `WEB_SEARCH_CACHE_TTL_EVERGREEN_S` | no | `172800` | Reuse time of how-to, reference and academic queries (48 h) |
+| `WEB_SEARCH_CACHE_MAX` | no | `500` | Most entries kept (10-5000), oldest first |
+| `PUBLIC_SEARCH_SUBAGENT` | no | `0` | Kill switch of `public_web_search`, the gated way to search the public web in a turn that already read private data (`web_search` stays refused there). `0`/unset: the tool is not offered and the old behaviour is unchanged. See [Web search](../install/web-search.md#public-search-after-a-private-read) |
+| `PUBLIC_SEARCH_PER_TURN` | no | `3` | Most `public_web_search` calls that actually search in one turn (`0` = no limit) |
+| `PUBLIC_SEARCH_PER_DAY` | no | `30` | Most such searches per person per day (UTC; `0` = no limit). Counted in `PUBLIC_SEARCH_STORE` (default `/data/public_search_daily.json`) |
 | `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
 | `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
 | `CRAWL4AI_URL` | no | (empty) | Base URL of a Crawl4AI server (e.g. `http://crawl4ai:11235`), an alternative web reader for research (SPEC §929). Empty = off |
@@ -923,7 +931,7 @@ WEB_SEARCH_CAPS=brave:1000,tavily:900,exa:900   # calls per calendar month (UTC)
 Each cap is a number of calls, not credits: check your provider dashboard for what your plan allows and set the cap a little
 below it. Providers are tried in order and skipped, without a call, when they have no key, are at their cap, or failed in the last
 minute; a result ends the walk, an empty answer or a failure moves on to the next one. One user turn spends at most three calls beyond
-the first. Identical searches inside `WEB_SEARCH_CACHE_TTL_S` are answered from memory and cost nothing. If nobody answers, the
+the first. Equivalent searches inside their reuse time (`WEB_SEARCH_CACHE_TTL_*`) are answered from the cache and cost nothing. If nobody answers, the
 assistant is told which providers were skipped and why (budget reached, no key, failed), by name only. Usage per provider and
 the cache hit rate are in `GET /health/deep` under `web_search`.
 
@@ -951,3 +959,21 @@ Hosted tiers are limited and change: check your provider dashboard and set the c
 **Privacy.** A hosted fallback receives the search query (and nothing else: no history, no memory, no URL). Queries leave your
 server only when the primary returned nothing and a fallback is configured. Leave `WEB_SEARCH_FALLBACK` empty to keep every
 query on your own SearXNG.
+
+## PIM service: separate secret for the administrative routes
+
+`eri-pim` verifies the signed actor of every internal call with `ERI_PIM_ACTOR_SECRET` (or `_FILE`), a value the Brain API and
+the assistant's task client also hold. The administrative routes (`/v1/pim/admin/*` and `/v1/pim/export.zip`: erase a scope,
+forget a person, export a scope or the whole mirror) can destroy or read everything, so they can be given their own secret:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `ERI_PIM_ADMIN_SECRET` (or `_FILE`) | unset | On `eri-pim`: the secret (at least 32 bytes, different from `ERI_PIM_ACTOR_SECRET`) that an administrative call must be signed with. When set, an administrative call signed with the ordinary secret is refused and the ordinary routes refuse the admin secret. |
+| `ERI_PIM_ADMIN_SECRET` (or `_FILE`) | unset | On the caller that runs erase, forget and export (the Brain API's orchestrator): the same value, used to sign only those calls. Do NOT give it to the assistant's task client. |
+
+Unset, the administrative routes keep verifying with the ordinary secret and `eri-pim` logs a warning at startup. Rollout order:
+deploy the new `eri-pim` first (behaviour unchanged), then give the orchestrator its signing secret, then set the value on
+`eri-pim`; unsetting it on `eri-pim` is the rollback.
+
+The trash purge calls `forget-person` with `only_if_trashed_days` (the retention in days): the service then deletes the person only
+if they are still in the trash for at least that long when the delete runs, and answers `skipped: true` otherwise.

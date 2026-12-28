@@ -83,7 +83,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
     var legal by remember { mutableStateOf(false) }
     var askOverlay by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
-    // ERI Telefono è il dialer predefinito: scheda e import sono già suoi (CallHandoff).
+    // ERI Phone è il dialer predefinito: scheda e import sono già suoi (CallHandoff).
     // Letto a ogni ricomposizione dopo un resume (refresh), non in cima: può cambiare
     // mentre le impostazioni restano aperte (l'utente va a cambiare dialer e torna).
     val eriTelefonoHandles = remember(refresh) { CallHandoff.eriTelefonoHandlesCalls(ctx) }
@@ -156,7 +156,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                             Spacer(Modifier.width(Space.md))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "La scheda chiamante la mostra ERI Telefono", style = MaterialTheme.typography.bodyMedium,
+                                    "La scheda chiamante la mostra ERI Phone", style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                                 Text(
@@ -169,7 +169,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                         }
                         EriTelefonoLink.intent(ctx, BuildConfig.PHONE_PACKAGE)?.let { intent ->
                             Row(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { ctx.startActivity(intent) }) { Text("Apri ERI Telefono") }
+                                TextButton(onClick = { ctx.startActivity(intent) }) { Text("Apri ERI Phone") }
                             }
                         }
                     }
@@ -182,7 +182,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                 if (on) request(Pending.CARD) else { s.cardEnabled = false; CallerCard.hide(ctx); CallsWork.ensure(ctx) }
             }
             if (s.cardEnabled) {
-                // Mentre ERI Telefono è il dialer predefinito la scheda non si mostra mai
+                // Mentre ERI Phone è il dialer predefinito la scheda non si mostra mai
                 // (CallHandoff): il permesso overlay e la notifica di ripiego non c'entrano.
                 if (!eriTelefonoHandles) {
                     val overlay = remember(refresh) { Settings.canDrawOverlays(ctx) }

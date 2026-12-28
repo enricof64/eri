@@ -58,6 +58,7 @@ class Scopes:
     conti: Dict[str, Conto] = field(default_factory=dict)
     nomi: Dict[str, List[str]] = field(default_factory=dict)
     famiglie: Dict[str, tuple] = field(default_factory=dict)       # household id -> members (SPEC §917), operator-owned
+    superseded: Dict[str, str] = field(default_factory=dict)       # file/wrapper account id -> its native twin (alias map), bound per request
 
     def household_of(self, user: str):
         """`(household id, members)` of the household this person belongs to, or None. Membership is OPERATOR
@@ -70,7 +71,15 @@ class Scopes:
 
     def per(self, user: str) -> List[Conto]:
         u = (user or "").strip().lower()
-        return [c for c in self.conti.values() if u and u in c.titolari]
+        out = [c for c in self.conti.values() if u and u in c.titolari]
+        # a file/wrapper account whose native twin this person also sees is dropped: both would be read, and the two copies of
+        # the same movements carry different account ids, so nothing downstream could merge them
+        return [c for c in out if not self._twin_visible(c.id, u)]
+
+    def _twin_visible(self, cid: str, user: str) -> bool:
+        twin = self.superseded.get(cid)
+        t = self.conti.get(twin) if twin and twin != cid else None
+        return t is not None and user in t.titolari
 
     def nomi_di(self, user: str) -> List[str]:
         return [n.upper() for n in self.nomi.get((user or "").lower(), []) if n]
@@ -104,12 +113,14 @@ def parse(doc: Any) -> Scopes:
 # request in flight.
 _EXTRA: ContextVar[Optional[Dict[str, Conto]]] = ContextVar("finance_scopes_extra", default=None)
 _DOWN: ContextVar[bool] = ContextVar("finance_scopes_store_down", default=False)
+_ALIASED: ContextVar[Dict[str, str]] = ContextVar("finance_scopes_aliased", default={})
 
 
-def bind(extra: Optional[Dict[str, Conto]], store_down: bool = False) -> None:
+def bind(extra: Optional[Dict[str, Conto]], store_down: bool = False, aliased: Optional[Dict[str, str]] = None) -> None:
     """Set the native accounts of THIS request (and whether the store that holds them could not be read)."""
     _EXTRA.set(dict(extra or {}))
     _DOWN.set(bool(store_down))
+    _ALIASED.set(dict(aliased or {}))
 
 
 def store_down() -> bool:
@@ -120,6 +131,7 @@ def load(env: Optional[Dict[str, str]] = None) -> Scopes:
     sc = _load_file(env)
     for cid, c in (_EXTRA.get() or {}).items():
         sc.conti.setdefault(cid, c)
+    sc.superseded = {w: n for w, n in (_ALIASED.get() or {}).items() if w in sc.conti and n in (_EXTRA.get() or {}) and w != n}
     return sc
 
 

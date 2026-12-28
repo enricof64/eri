@@ -60,6 +60,9 @@ fn files(tag: &str) -> Files {
 fn cmd(sub: &str, f: &Files, extra: &[&str]) -> Vec<String> {
     let mut v = vec![sub.to_string()];
     v.extend(f.args.clone());
+    if sub == "run" {
+        v.push("--create-missing".to_string()); // these fixtures start from an empty database
+    }
     v.extend(extra.iter().map(|s| s.to_string()));
     v
 }
@@ -718,6 +721,46 @@ async fn imported_events_are_flagged_no_scheduling_and_rerun_rollback_and_rebuil
         (d0, c0),
         "no request left during re-run, rollback or export"
     );
+    let _ = std::fs::remove_dir_all(&f.dir);
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn a_calendar_that_does_not_exist_yet_is_refused_unless_create_missing_is_given() {
+    if !ready() {
+        return;
+    }
+    let db = Db::new(true).await;
+    with_import_schema(&db).await;
+    let f = files("nocreate");
+    let dsn = db.dsn.clone();
+    let plain = |extra: &[&str]| {
+        let mut v = vec!["run".to_string()];
+        v.extend(f.args.clone());
+        v.extend(extra.iter().map(|s| s.to_string()));
+        v
+    };
+    // dry run: reported, exit 5, nothing written
+    let dry = import_cmd::run(&dsn, &plain(&[])).await.unwrap();
+    assert_eq!(dry.code, 5, "{:?}", dry.lines);
+    assert!(
+        dry.lines.iter().any(|l| l.starts_with("REFUSED")),
+        "{:?}",
+        dry.lines
+    );
+    // apply: refused before any write
+    assert!(import_cmd::run(&dsn, &plain(&["--apply"])).await.is_err());
+    assert_eq!(count(&db, "calendar").await, 0);
+    assert_eq!(count(&db, "import_run").await, 0);
+    // with the flag it goes through
+    let ok = import_cmd::run(&dsn, &plain(&["--apply", "--create-missing"]))
+        .await
+        .unwrap();
+    assert_eq!(ok.code, 0, "{:?}", ok.lines);
+    assert!(count(&db, "calendar").await > 0);
+    // a second run creates nothing, so it needs no flag
+    let again = import_cmd::run(&dsn, &plain(&["--apply"])).await.unwrap();
+    assert_eq!(again.code, 0, "{:?}", again.lines);
     let _ = std::fs::remove_dir_all(&f.dir);
     db.drop().await;
 }

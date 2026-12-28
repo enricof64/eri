@@ -2,7 +2,7 @@
 package io.github.enricof64.eri.assist
 
 /**
- * SPEC §189.30: a pill opened FOR something — today ERI Telefono's long press on its orb
+ * SPEC §189.30: a pill opened FOR something — today ERI Phone's long press on its orb
  * (`EXTRA_ASSIST_PROFILE = "phone"`, plus the number on its screen). The trampoline
  * ([AssistLaunchActivity]) leaves the request here, the next pill shown takes it (within
  * [TTL_MS], once) and keeps it while it stays open; the turns then send `profile` and

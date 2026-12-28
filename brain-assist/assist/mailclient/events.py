@@ -111,9 +111,16 @@ async def announce(box: Any, st: Any, added_ids: Sequence[str], now: Optional[fl
     n = await asyncio.to_thread(fresh_unread, st, added_ids, now)
     seq = await asyncio.to_thread(record, st, "new_mail", n) if n else 0
     held = int(st.get_state("new_mail_held", "0") or 0)
+    # The mail filter's gate (off unless MAIL_FILTER_ENABLED; in shadow it only COUNTS what it would silence). The event above stays
+    # whole: an open client refreshes on it. Only the push is cut, and only once the person flipped `live_notify` for this mailbox.
+    push_n = n
+    if n:
+        from .filtering import runtime as _filter
+        if _filter.enabled():
+            push_n = await asyncio.to_thread(fresh_unread, st, await _filter.notify_ids(box, st, list(added_ids)), now)
     if not notify_enabled():
         return {"state": "recorded", "n": n}
-    total = held + n
+    total = held + push_n
     if not total:
         return {"state": "none"}
     if in_quiet(box.user, now):

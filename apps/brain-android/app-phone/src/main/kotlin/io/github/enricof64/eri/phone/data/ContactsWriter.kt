@@ -15,6 +15,7 @@ import android.provider.ContactsContract.RawContacts
 import androidx.core.content.edit
 import io.github.enricof64.eri.phone.domain.Change
 import io.github.enricof64.eri.phone.domain.ContactAccount
+import io.github.enricof64.eri.phone.domain.ContactAccountPolicy
 import io.github.enricof64.eri.phone.domain.ContactAccounts
 import io.github.enricof64.eri.phone.domain.ContactDiff
 import io.github.enricof64.eri.phone.domain.ContactDraft
@@ -28,7 +29,7 @@ import io.github.enricof64.eri.phone.domain.Mime
  * Nextcloud and Monica. Rows of other mimetypes are never touched. WRITE_CONTACTS is asked
  * the first time the editor saves.
  */
-private data class Raw(val id: Long, val type: String?, val name: String?, val readOnly: Boolean)
+private data class Raw(val id: Long, val type: String?, val name: String?)
 
 class ContactsWriter(context: Context) {
     private val app = context.applicationContext
@@ -38,15 +39,29 @@ class ContactsWriter(context: Context) {
 
     fun canWrite() = app.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    /** Accounts that hold contacts and accept new ones (local first). */
-    fun accounts(): List<ContactAccount> = collectAccounts(resolver, syncAdapters = {
-        ContentResolver.getSyncAdapterTypes().filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }.map { it.accountType }
-    })
+    private var counts: Map<ContactAccount, Int> = emptyMap()
 
-    /** The account a new contact starts in: the last used, else DAVx⁵ (§189.24). */
+    /** Every writable account (the Settings list to pick from). */
+    fun allAccounts(): List<ContactAccount> {
+        val c = collectAccounts(resolver, syncAdapters = {
+            ContentResolver.getSyncAdapterTypes().filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }.map { it.accountType }
+        })
+        counts = c.counts
+        return c.accounts
+    }
+
+    /** The accounts shown in «Save in»: the person's choice from Settings, else the DAVx⁵ address books (or all writable ones without DAVx⁵). */
+    fun accounts(): List<ContactAccount> = ContactAccountPolicy.chooser(allAccounts(), shownKeys())
+
+    /** The keys (`type|name`) picked in Settings; null = the default. */
+    fun shownKeys(): Set<String>? = prefs.getStringSet("shown_accounts", null)
+
+    fun setShownKeys(keys: Set<String>?) = prefs.edit { if (keys == null) remove("shown_accounts") else putStringSet("shown_accounts", keys) }
+
+    /** The account a new contact starts in: the last used, else an ERI-named DAVx⁵ book, else the biggest one (§189.24). */
     fun defaultAccount(accounts: List<ContactAccount>): ContactAccount? {
         val last = prefs.getString("last_type", null)?.let { ContactAccount(it.ifEmpty { null }, prefs.getString("last_name", null)) }
-        return ContactAccounts.default(accounts, last)
+        return ContactAccountPolicy.preferred(accounts, counts, last)
     }
 
     private fun remember(a: ContactAccount?) = prefs.edit { putString("last_type", a?.type.orEmpty()); putString("last_name", a?.name) }
@@ -63,38 +78,73 @@ class ContactsWriter(context: Context) {
         out
     }.getOrDefault(emptyList())
 
-    /** The contact's first editable raw contact, as rows of the known mimetypes (with their ids). */
-    fun load(contactId: Long): ContactDraft? = runCatching {
+    /** Outcome of [loadResult]: the three reasons an edit can not start are told apart. */
+    sealed interface Loaded {
+        data class Ok(val draft: ContactDraft) : Loaded
+        /** Only app accounts (WhatsApp, Telegram, Signal…). */
+        data object OnlyAppAccounts : Loaded
+        /** A DAVx⁵ address book flagged read-only. */
+        data object ReadOnlyBook : Loaded
+        /** The provider could not be read (logged). */
+        data object Failed : Loaded
+    }
+
+    /** The contact's first editable raw contact, or null (see [loadResult] for why). */
+    fun load(contactId: Long): ContactDraft? = (loadResult(contactId) as? Loaded.Ok)?.draft
+
+    /** True when [probe] (a query on [uri] asking for exactly these columns) is accepted by the provider. */
+    private fun accepts(uri: android.net.Uri, cols: List<String>): Boolean =
+        runCatching { resolver.query(uri, cols.toTypedArray(), "0", null, null)?.close(); true }.getOrDefault(false)
+
+    fun loadResult(contactId: Long): Loaded = try {
         val raws = ArrayList<Raw>()
         var ringtone: String? = null
-        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.CUSTOM_RINGTONE, RawContacts.RAW_CONTACT_IS_READ_ONLY),
+        // only columns every provider has; RAW_CONTACT_IS_READ_ONLY is rejected on some devices, so it is never asked
+        val rawCols = ContactAccountPolicy.tolerantProjection(
+            listOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME), listOf(RawContacts.CUSTOM_RINGTONE)) { accepts(RawContacts.CONTENT_URI, it) }
+        val hasRing = RawContacts.CUSTOM_RINGTONE in rawCols
+        resolver.query(RawContacts.CONTENT_URI, rawCols.toTypedArray(),
             "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0", arrayOf(contactId.toString()), null)?.use { c ->
-            while (c.moveToNext()) { raws += Raw(c.getLong(0), c.getString(1), c.getString(2), c.getInt(4) == 1); if (ringtone == null) ringtone = c.getString(3) }
+            while (c.moveToNext()) { raws += Raw(c.getLong(0), c.getString(1), c.getString(2)); if (hasRing && ringtone == null) ringtone = c.getString(3) }
         }
-        // prefer a raw contact that WhatsApp & co. did not write (theirs are read-only)
-        // and one that is not read-only (a read-only DAVx⁵ book, say): the first WRITABLE raw contact of a multi-account contact
-        val writable = accounts().toSet()
-        // never a read-only raw contact (WhatsApp's, a read-only book): applyBatch "succeeds" on it with 0 rows touched,
-        // which is exactly an edit that silently does nothing. No editable raw contact = no editor (the caller says so).
-        val pick = raws.firstOrNull { !it.readOnly && ContactAccount(it.type, it.name) in writable && it.type?.startsWith("com.whatsapp") != true }
-            ?: raws.firstOrNull { !it.readOnly && it.type?.startsWith("com.whatsapp") != true } ?: return null
-        val rows = ArrayList<DataRow>()
-        var hasPhoto = false
-        var preview: ByteArray? = null
-        resolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.MIMETYPE) + cols.toTypedArray() + arrayOf(Photo.PHOTO),
-            "${Data.RAW_CONTACT_ID} = ?", arrayOf(pick.id.toString()), null)?.use { c ->
-            while (c.moveToNext()) {
-                val mime = c.getString(1)
-                if (mime == Photo.CONTENT_ITEM_TYPE) { hasPhoto = true; preview = runCatching { c.getBlob(2 + cols.size) }.getOrNull(); continue }
-                if (mime !in Mime.ALL) continue
-                val v = cols.mapIndexedNotNull { i, col -> runCatching { c.getString(2 + i) }.getOrNull()?.let { col to it } }.toMap()
-                rows += DataRow(mime, v, c.getLong(0))
+        // optional: Data.IS_READ_ONLY (a real column of the Data table), read on its own so a failure costs nothing
+        val dataRo = HashMap<Long, Boolean>()
+        runCatching {
+            resolver.query(Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID, Data.IS_READ_ONLY),
+                "${Data.RAW_CONTACT_ID} IN (${raws.joinToString(",") { it.id.toString() }})", null, null)?.use { c ->
+                while (c.moveToNext()) { val id = c.getLong(0); dataRo[id] = (dataRo[id] ?: true) && c.getInt(1) == 1 }
             }
         }
-        if (rows.none { it.mime == Mime.NAME }) rows.add(0, DataRow(Mime.NAME))
-        ContactDraft(rows, rawId = pick.id, contactId = contactId, account = ContactAccount(pick.type, pick.name),
-            hasPhoto = hasPhoto, photoPreview = preview, ringtone = ringtone)
-    }.onFailure { android.util.Log.w("EriPhone", "contact load failed", it) }.getOrNull()
+        val infos = raws.map { ContactAccountPolicy.RawInfo(it.id, ContactAccount(it.type, it.name), dataRo[it.id]) }
+        val decision = ContactAccountPolicy.pick(infos, accounts().toSet())
+        android.util.Log.i("EriPhone", ContactAccountPolicy.logLine(infos, decision))
+        when (decision) {
+            ContactAccountPolicy.Pick.OnlyAppAccounts -> Loaded.OnlyAppAccounts
+            ContactAccountPolicy.Pick.ReadOnlyBook -> Loaded.ReadOnlyBook
+            is ContactAccountPolicy.Pick.Editable -> {
+                val pick = raws.first { it.id == decision.raw.id }
+                val rows = ArrayList<DataRow>()
+                var hasPhoto = false
+                var preview: ByteArray? = null
+                resolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.MIMETYPE) + cols.toTypedArray() + arrayOf(Photo.PHOTO),
+                    "${Data.RAW_CONTACT_ID} = ?", arrayOf(pick.id.toString()), null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val mime = c.getString(1)
+                        if (mime == Photo.CONTENT_ITEM_TYPE) { hasPhoto = true; preview = runCatching { c.getBlob(2 + cols.size) }.getOrNull(); continue }
+                        if (mime !in Mime.ALL) continue
+                        val v = cols.mapIndexedNotNull { i, col -> runCatching { c.getString(2 + i) }.getOrNull()?.let { col to it } }.toMap()
+                        rows += DataRow(mime, v, c.getLong(0))
+                    }
+                }
+                if (rows.none { it.mime == Mime.NAME }) rows.add(0, DataRow(Mime.NAME))
+                Loaded.Ok(ContactDraft(rows, rawId = pick.id, contactId = contactId, account = ContactAccount(pick.type, pick.name),
+                    hasPhoto = hasPhoto, photoPreview = preview, ringtone = ringtone))
+            }
+        }
+    } catch (e: Exception) {
+        android.util.Log.w("EriPhone", "contact load failed", e)
+        Loaded.Failed
+    }
 
     /** Saves [after] (a new contact when [before] is null). True on success. */
     fun save(before: ContactDraft?, after: ContactDraft): Boolean = runCatching {
@@ -151,14 +201,16 @@ class ContactsWriter(context: Context) {
 }
 
 /** Gathers the provider's account facts (no permission beyond READ_CONTACTS) and hands them to [ContactAccounts.collect]. */
-internal fun collectAccounts(resolver: ContentResolver, syncAdapters: () -> List<String>): List<ContactAccount> {
+internal class Collected(val accounts: List<ContactAccount>, val counts: Map<ContactAccount, Int>)
+
+internal fun collectAccounts(resolver: ContentResolver, syncAdapters: () -> List<String>): Collected {
     val seen = LinkedHashMap<ContactAccount, IntArray>()
     runCatching {
-        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.RAW_CONTACT_IS_READ_ONLY),
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME),
             "${RawContacts.DELETED} = 0", null, null)?.use { c ->
             while (c.moveToNext()) {
                 val n = seen.getOrPut(ContactAccount(c.getString(0), c.getString(1))) { IntArray(2) }
-                n[0]++; if (c.getInt(2) == 1) n[1]++
+                n[0]++
             }
         }
     }
@@ -176,5 +228,5 @@ internal fun collectAccounts(resolver: ContentResolver, syncAdapters: () -> List
         }
     }
     val upload = runCatching { syncAdapters().toSet() }.getOrDefault(emptySet())
-    return ContactAccounts.collect(seen.map { (a, n) -> ContactAccounts.Seen(a, n[0], n[1]) }, known, upload)
+    return Collected(ContactAccounts.collect(seen.map { (a, n) -> ContactAccounts.Seen(a, n[0], n[1]) }, known, upload), seen.mapValues { it.value[0] })
 }

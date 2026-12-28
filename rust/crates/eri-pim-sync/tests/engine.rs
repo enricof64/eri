@@ -1093,3 +1093,208 @@ fn a_request_never_prints_its_credentials() {
         "header names stay visible: {shown}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------------- deletion grace period
+
+fn grace_rig(secs: u32) -> Rig {
+    let mut r = Rig::synced(Direction::Both);
+    r.link.delete_grace_secs = secs;
+    r
+}
+
+#[test]
+fn a_local_delete_waits_as_a_tombstone_for_its_grace_period() {
+    let mut r = grace_rig(3600);
+    r.dav.remote_put(
+        "c.ics",
+        &ev("c@example.test", "Dentist", 4, "20261201T080000Z", ""),
+    );
+    r.run();
+    r.local.person_delete("c@example.test"); // journaled at now()
+    for minutes in [1, 30, 59] {
+        r.at = now() + Duration::minutes(minutes);
+        r.dav.clear_lines();
+        let rep = r.run();
+        assert_eq!((rep.deleted, rep.held_grace), (0, 1), "{rep:?}");
+        assert_eq!(r.dav.writes(), 0);
+        assert_eq!(r.dav.names(), vec!["c.ics"], "still on the remote");
+    }
+    r.at = now() + Duration::minutes(61);
+    let rep = r.run();
+    assert_eq!((rep.deleted, rep.held_grace), (1, 0), "{rep:?}");
+    assert!(r.dav.names().is_empty());
+    // and the position moved on: nothing is pending any more
+    let rep = r.run();
+    assert_eq!((rep.deleted, rep.held_grace), (0, 0));
+}
+
+#[test]
+fn a_delete_that_is_undone_inside_the_grace_period_costs_nothing() {
+    let mut r = grace_rig(3600);
+    let bytes = ev("c@example.test", "Dentist", 4, "20261201T080000Z", "");
+    r.dav.remote_put("c.ics", &bytes);
+    r.run();
+    r.local.person_delete("c@example.test");
+    r.at = now() + Duration::minutes(10);
+    let rep = r.run();
+    assert_eq!(rep.held_grace, 1);
+    // the person puts the very same event back
+    r.local
+        .put_as("c@example.test", &bytes, Origin::Person, r.at);
+    r.at = now() + Duration::hours(3);
+    r.dav.clear_lines();
+    let rep = r.run();
+    assert_eq!((rep.deleted, rep.held_grace), (0, 0), "{rep:?}");
+    assert_eq!(r.dav.writes(), 0, "{:?}", r.dav.lines());
+    assert_eq!(r.dav.names(), vec!["c.ics"]);
+}
+
+#[test]
+fn a_remote_delete_has_to_be_seen_missing_for_the_whole_period() {
+    let mut r = grace_rig(3600);
+    let bytes = ev("d@example.test", "Gone soon", 4, "20261201T080000Z", "");
+    r.dav.remote_put("d.ics", &bytes);
+    r.run();
+    r.dav.remote_delete("d.ics");
+    r.at = now() + Duration::minutes(1);
+    let rep = r.run();
+    assert_eq!((rep.pulled_deleted, rep.held_grace), (0, 1), "{rep:?}");
+    assert!(r.local.text("d@example.test").is_some());
+    assert!(r.state.gone_since.contains_key("d@example.test"));
+    // the wait survives a run in which nothing is reported
+    r.at = now() + Duration::minutes(30);
+    let rep = r.run();
+    assert_eq!((rep.pulled_deleted, rep.held_grace), (0, 1), "{rep:?}");
+    // it comes back: the wait is cancelled and nothing is lost
+    r.dav.remote_put("d.ics", &bytes);
+    r.at = now() + Duration::minutes(40);
+    let rep = r.run();
+    assert_eq!(rep.pulled_deleted, 0);
+    assert!(r.local.text("d@example.test").is_some());
+    assert!(r.state.gone_since.is_empty(), "{:?}", r.state.gone_since);
+    // gone again, and this time for longer than the period
+    r.dav.remote_delete("d.ics");
+    r.at = now() + Duration::minutes(50);
+    r.run();
+    r.at = now() + Duration::minutes(50 + 61);
+    let rep = r.run();
+    assert_eq!((rep.pulled_deleted, rep.held_grace), (1, 0), "{rep:?}");
+    assert!(r.local.text("d@example.test").is_none());
+    assert!(r.state.gone_since.is_empty());
+}
+
+#[test]
+fn an_edit_during_the_wait_cancels_a_remote_deletion() {
+    let mut r = grace_rig(3600);
+    let bytes = ev("d@example.test", "Gone soon", 4, "20261201T080000Z", "");
+    r.dav.remote_put("d.ics", &bytes);
+    r.run();
+    r.dav.remote_delete("d.ics");
+    r.at = now() + Duration::minutes(1);
+    r.run();
+    assert!(r.state.gone_since.contains_key("d@example.test"));
+    r.local.put_as(
+        "d@example.test",
+        &ev("d@example.test", "Edited here", 4, "20261224T110000Z", ""),
+        Origin::Person,
+        r.at,
+    );
+    r.at = now() + Duration::minutes(5);
+    let rep = r.run();
+    assert_eq!(rep.delete_vs_edit, 1, "{rep:?}");
+    assert!(r.state.gone_since.is_empty());
+    assert!(
+        r.dav
+            .get("d@example.test.ics")
+            .is_some_and(|t| t.contains("Edited here"))
+    );
+}
+
+#[test]
+fn without_a_grace_period_nothing_changes() {
+    // the engine's own default is "at once": the earlier tests rely on it
+    let mut r = grace_rig(0);
+    r.dav.remote_put(
+        "c.ics",
+        &ev("c@example.test", "x", 4, "20261201T080000Z", ""),
+    );
+    r.run();
+    r.local.person_delete("c@example.test");
+    let rep = r.run();
+    assert_eq!((rep.deleted, rep.held_grace), (1, 0), "{rep:?}");
+}
+
+#[test]
+fn a_held_deletion_still_counts_for_the_mass_deletion_brake_when_it_is_due() {
+    let mut r = grace_rig(600);
+    for i in 0..12 {
+        r.dav.remote_put(
+            &format!("e{i}.ics"),
+            &ev(
+                &format!("e{i}@example.test"),
+                "x",
+                4 + i,
+                "20261201T080000Z",
+                "",
+            ),
+        );
+    }
+    r.run();
+    for i in 0..12 {
+        r.local.person_delete(&format!("e{i}@example.test"));
+    }
+    r.at = now() + Duration::minutes(5);
+    let rep = r.run();
+    assert_eq!(
+        (rep.held_grace, rep.held_brake, rep.deleted),
+        (12, 0, 0),
+        "{rep:?}"
+    );
+    r.at = now() + Duration::minutes(11);
+    let rep = r.run();
+    assert_eq!(
+        (rep.held_brake, rep.deleted),
+        (12, 0),
+        "the brake holds them once they are due: {rep:?}"
+    );
+    assert_eq!(r.dav.names().len(), 12);
+}
+
+#[test]
+fn a_work_calendar_is_read_only_whatever_the_link_says() {
+    let mut r = Rig::new(Direction::Both);
+    r.link.read_only_lock = true;
+    r.dav.remote_put(
+        "w.ics",
+        &ev("w@example.test", "Meeting", 2, "20261201T080000Z", ""),
+    );
+    let rep = r.run();
+    assert_eq!(rep.pulled_new, 1);
+    assert!(r.state.first_sync_done);
+    // later: a local edit, a local create and a local delete, with the global flag on and the link set to two-way
+    r.local.person_put(
+        "w@example.test",
+        &ev(
+            "w@example.test",
+            "Meeting (mine)",
+            2,
+            "20261224T090000Z",
+            "",
+        ),
+    );
+    r.local.person_put(
+        "n@example.test",
+        &ev("n@example.test", "Mine", 3, "20261224T090000Z", ""),
+    );
+    r.dav.remote_put(
+        "x.ics",
+        &ev("x@example.test", "Added there", 5, "20261224T090000Z", ""),
+    );
+    r.dav.clear_lines();
+    let rep = r.run();
+    assert_eq!(r.dav.writes(), 0, "{:?}", r.dav.lines());
+    assert_eq!((rep.created, rep.updated, rep.deleted), (0, 0, 0));
+    assert_eq!(rep.write_denied, Some("read_only_lock"));
+    assert!(r.local.text("x@example.test").is_some(), "it still reads");
+    assert_eq!(r.dav.names(), vec!["w.ics", "x.ics"]);
+}

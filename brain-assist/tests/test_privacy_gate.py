@@ -109,6 +109,35 @@ def test_every_call_to_the_provider_goes_through_the_gate():
     assert not offenders, f"these post to the model endpoint directly, around the gate: {offenders}"
 
 
+def test_speech_to_text_goes_through_the_same_gate(fake, monkeypatch):
+    """Private audio (a call, a voice note) is not sent to a cloud STT alias unless the install allowed cloud models."""
+    monkeypatch.setenv("CLOUD_MODELS", "cloud-stt")
+    monkeypatch.setenv("STT_MODEL", "cloud-stt")
+    config.reset()
+    assert config.settings().stt_model == "cloud-stt"
+    sent = len(fake.calls)
+    with pytest.raises(ApiError) as e:
+        llm_run(llm.transcribe(b"RIFFfake", "call.wav"))
+    assert e.value.code == "privacy.cloud_model_blocked" and len(fake.calls) == sent      # nothing left the machine
+    with pytest.raises(ApiError) as e:
+        llm_run(llm.transcribe_speech(b"RIFFfake", "turn.wav"))
+    assert e.value.code == "privacy.cloud_model_blocked" and len(fake.calls) == sent
+    with llm.public_data():                                                              # public material is exempt
+        llm.assert_private_ok(config.settings().stt_model)
+
+
+def test_a_local_stt_alias_is_unchanged(fake):
+    assert isinstance(llm_run(llm.transcribe(b"RIFFfake", "a.wav")), str)
+    assert [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
+def test_the_stt_calls_start_with_the_gate():
+    tree = ast.parse(Path(llm.__file__).read_text())
+    for name in ("transcribe", "_transcribe_direct"):
+        fn = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+        assert any(ast.unparse(n).startswith("assert_private_ok(") for n in ast.walk(fn)), name
+
+
 def llm_run(coro):
     import asyncio
     return asyncio.get_event_loop_policy().new_event_loop().run_until_complete(coro)

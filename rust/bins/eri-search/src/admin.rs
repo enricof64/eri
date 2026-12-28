@@ -339,7 +339,7 @@ fn view(app: &App) -> Value {
         "order": cfg.order,
         "chains": types,
         "providers": provs,
-        "cache": {"enabled": cfg.cache.enabled, "max_entries": cfg.cache.max_entries, "persist": cfg.cache.persist},
+        "cache": {"enabled": cfg.cache.enabled, "max_entries": cfg.cache.max_entries, "persist": cfg.cache.persist, "volatile_ttl_secs": cfg.cache.volatile_ttl_secs},
         "budget": {"monthly_ceiling": cfg.budget_ceiling, "alert_at": cfg.alert_at},
         "profiles": profiles,
         "clients": {"default_rate_per_min": cfg.default_rate_per_min, "default_monthly_budget": cfg.default_monthly_budget},

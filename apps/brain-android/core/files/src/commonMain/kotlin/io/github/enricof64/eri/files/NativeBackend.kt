@@ -53,9 +53,13 @@ class NativeBackend(
     /** INVITATIONS is learned the same way: a server older than schema v8 has no `/invitations`. */
     @kotlin.concurrent.Volatile private var invitationsRoute = false
 
+    /** EDIT_OFFICE is learned from `capabilities.edit_office` of `GET /spaces` (the host is off unless the operator switched it on). */
+    @kotlin.concurrent.Volatile private var officeEditing = false
+
     override val capabilities: Capabilities
         get() {
             var set = WRITE_PATH.supported
+            if (officeEditing) set = set + Capability.EDIT_OFFICE
             if (folderSharing) set = set + Capability.SHARE_FOLDER
             if (invitationsRoute) set = set + Capability.INVITATIONS
             if (publicLinks) set = set + Capability.EXTERNAL_LINKS
@@ -63,8 +67,11 @@ class NativeBackend(
         }
 
     // ---- browse ----
-    override suspend fun spaces(): List<Space> =
-        decode(get("$base/spaces"), SpacesResponse.serializer()).spaces
+    override suspend fun spaces(): List<Space> {
+        val r = decode(get("$base/spaces"), SpacesResponse.serializer())
+        r.capabilities?.let { officeEditing = it.editOffice }
+        return r.spaces
+    }
 
     override suspend fun listFolder(space: String, parent: String?, after: String?, limit: Int): FolderPage =
         decode(get("$base/${seg(space)}/tree") {
@@ -199,6 +206,11 @@ class NativeBackend(
      * (no network, 5xx, 401) says nothing and leaves the last answer as it was, so a bad moment never hides or invents the feature.
      */
     override suspend fun refreshCapabilities() {
+        // the spaces answer states `edit_office`; a failure says nothing (the last answer stays), and the probes below still run
+        try {
+            val sp = get("$base/spaces")
+            if (sp.status.isSuccess()) FilesJson.decodeFromString(SpacesResponse.serializer(), sp.bodyAsText()).capabilities?.let { officeEditing = it.editOffice }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { /* keep the last answer */ }
         // the inbox route: 200 = this server has offers (and per-person devices); 404 = an older one. Anything else says nothing.
         val inv = try { get("$base/invitations").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (inv) { 200 -> invitationsRoute = true; 404 -> invitationsRoute = false }
@@ -246,6 +258,45 @@ class NativeBackend(
             }
         }
         return decode(r, ShareSettingsView.serializer())
+    }
+
+    // ---- editing office documents ----
+    override suspend fun editSession(space: String, id: String, mode: EditMode): EditSession =
+        decode(post("$base/${seg(space)}/items/${seg(id)}/edit-session", kotlinx.serialization.json.buildJsonObject { put("mode", kotlinx.serialization.json.JsonPrimitive(mode.wire)) }), EditSession.serializer())
+
+    override suspend fun newOfficeDocument(space: String, name: String, parent: String?): FileItem {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("name", kotlinx.serialization.json.JsonPrimitive(name))
+            if (parent != null) put("parent", kotlinx.serialization.json.JsonPrimitive(parent))
+        }
+        return decode(post("$base/${seg(space)}/office/new", body), FileItem.serializer())
+    }
+
+    // ---- To sort ----
+    override suspend fun sortStatus(): SortStatus? {
+        val r = get("$base/sort")
+        if (r.status.value == 404) return null
+        return decode(r, SortStatus.serializer())
+    }
+
+    override suspend fun sortOpen(locale: String?): SortStatus =
+        decode(post("$base/sort/open", kotlinx.serialization.json.buildJsonObject { if (locale != null) put("locale", kotlinx.serialization.json.JsonPrimitive(locale)) }), SortStatus.serializer())
+
+    override suspend fun sortSuggest(itemIds: List<String>): List<SortResult> {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_ids", kotlinx.serialization.json.JsonArray(itemIds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        return decode(post("$base/sort/suggest", body), SortResults.serializer()).results
+    }
+
+    override suspend fun sortMove(itemId: String, space: String, folderId: String?, confirmAudience: Boolean): FileItem {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_id", kotlinx.serialization.json.JsonPrimitive(itemId))
+            put("space", kotlinx.serialization.json.JsonPrimitive(space))
+            if (folderId != null) put("folder_id", kotlinx.serialization.json.JsonPrimitive(folderId)) else put("path", kotlinx.serialization.json.JsonPrimitive(""))
+            if (confirmAudience) put("confirm_audience", kotlinx.serialization.json.JsonPrimitive(true))
+        }
+        return decode(post("$base/sort/move", body), SortMoved.serializer()).item
     }
 
     // ---- sharing with an answer, and the person's devices ----

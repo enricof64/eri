@@ -122,6 +122,8 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
                 "unsupported" -> Unsupported(m)
                 // share links: 503 `scan_unavailable` (try later) and 422 `unscanned` keep their own code, they are not a generic busy/other
                 "scan_unavailable", "unscanned" -> Other(code, status, m)
+                // the document editor: 415 `unsupported_type` (not a kind it opens) and 503 `editor_unavailable` (not a generic busy)
+                "unsupported_type", "editor_unavailable" -> Other(code, status, m)
                 else -> when {
                     status == 401 -> Unauthorized(m)
                     status == 403 -> Forbidden(m)

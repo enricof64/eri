@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 import httpx
 
-from .. import http, sources, websearch
+from .. import http, public_search, server_texts, sources, websearch
 from ..untrusted import wrap_untrusted
 from ..mcp_client import netguard
 from ..config import settings
@@ -41,6 +41,19 @@ OPEN_HINT = ("(To read a page, call read_url with one of the URLs above exactly 
              "Never build a URL from memory.)")
 
 
+def age_line(resp: Any) -> str:
+    """Said after every search, outside the untrusted block: whether the rows are from a cache and how old they are,
+    so the model can ask again with `fresh` when a time-sensitive claim needs newer data."""
+    age = resp.age_s() if hasattr(resp, "age_s") else None
+    if not getattr(resp, "cached", False) and (age is None or age < 120):
+        return "(Results fetched just now.)"
+    if age is None:
+        return "(Results come from a cache; their age is unknown.)"
+    t = f"{age} s" if age < 120 else f"{age // 60} min" if age < 7200 else f"{age // 3600} h" if age < 172800 else f"{age // 86400} days"
+    return (f"(Results from a cache, fetched {t} ago. For weather, prices, scores, news or anything that changes during "
+            "the day, search again with fresh=true if this is older than the question allows.)")
+
+
 def reset() -> None:
     """Forget a recent failure (tests; also a config change)."""
     global _down_until
@@ -48,16 +61,26 @@ def reset() -> None:
 
 
 async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
-    global _down_until
     q = (args.get("query") or "").strip()
     if not q:
         return "A query is required."
+    # a turn that read the person's own data may have built the query from it
+    return await _search_text(ctx, q, args, personal=bool(getattr(ctx, "tainted", False)
+                                                          or getattr(ctx, "private_read", False)))
+
+
+async def _search_text(ctx: ToolContext, q: str, args: Dict[str, Any], *, personal: bool) -> str:
+    """Run `q` on the search service and format the rows (untrusted block + hints). `personal`: the query may
+    come from the person's data, so the shared cache is neither read nor written."""
+    global _down_until
     if not websearch.configured() or time.monotonic() < _down_until:
         report(err="unavailable")
         return SEARCH_UNAVAILABLE
     try:
         resp = await websearch.search(q, language=args.get("language") or default_lang(), n=6,
-                                      turn=getattr(ctx, "turn_id", "") or "")
+                                      turn=getattr(ctx, "turn_id", "") or "",
+                                      fresh=args.get("fresh") is True,
+                                      personal=personal)
     except websearch.SearchError as e:
         # Configuration and quota problems say so (the model must not retry);
         # anything else is "the service does not answer" and is not asked again for a minute.
@@ -97,19 +120,109 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     # citation hint is ours and stays outside the block.
     hint = f"\n{sources.TOOL_HINT}" if ts is not None else ""
     return (wrap_untrusted(f"web search: {q[:60]}", clip("\n".join(out), 3000)) + hint
-            + "\n" + OPEN_HINT)
+            + "\n" + age_line(resp) + "\n" + OPEN_HINT)
 
 
 register(ServerTool(
     "web_search",
     "Search the web (news, facts, prices, hours, anything not in the Brain). Returns titles, full URLs and snippets: "
     "use read_url on one of THESE URLs for details. Never invent a URL; a narrower query (or `site:domain.tld topic`) "
-    "finds the right page.",
+    "finds the right page. Answers may come from a shared cache (the note after the results says how old they are): "
+    "for time-sensitive facts (weather, prices, scores, news, opening hours today) that are older than the question "
+    "allows, call again with fresh=true.",
     {"type": "object", "properties": {"query": {"type": "string"},
-                                      "language": {"type": "string", "description": "e.g. it, fr, en"}},
+                                      "language": {"type": "string", "description": "e.g. it, fr, en"},
+                                      "fresh": {"type": "boolean",
+                                                "description": "true = skip the cache and fetch new results"}},
      "required": ["query"]},
     _web_search, source="searxng", feature="web",
     ability="web search", idempotency="natural"))
+
+
+# ── public_web_search (clean-room search after a private read) ──────────────
+PUBLIC_NEEDS_APPROVAL = (
+    "NOT SENT — needs the person's approval. This turn read private data, so a web query may only contain words the "
+    "person typed themselves. Search text proposed: «{query}». Terms the person did not write: {unknown}. "
+    "Tell the person exactly this text and ask whether to search it (reply yes). Only if their NEXT message is a "
+    "yes, call public_web_search with confirm_id=\"{cid}\" (valid 10 minutes); the approved text is sent unchanged. "
+    "Or call this tool again with a more generic query that leaves those terms out.\n"
+    "{{\"status\":\"needs_approval\",\"query\":{qjson},\"confirm_id\":\"{cid}\"}}")
+PUBLIC_REJECTED = (
+    "NOT SENT ({reason}): this query contains something that must never leave this server (an address, a number, a "
+    "key, a link with parameters...) or is too long. Do not retry with the same content; search with a short, "
+    "generic query that names no person, account or document, or answer from what you have.")
+
+
+async def _public_web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    """The clean room: one string in, public rows out. No model runs here and the handler touches no private tool,
+    memory, document or message; the result is untrusted data and `ctx.private_read` stays as it was."""
+    import json as _json
+    ps = public_search
+    if not ps.enabled():
+        report(err="public_search.off")
+        return "Public search after a private read is not enabled on this installation."
+    user = getattr(ctx.principal, "user_id", "")
+    cid = str(args.get("confirm_id") or "").strip()
+    if cid:
+        d, why = ps.take_draft(ctx, cid)
+        if d is None:
+            report(source="public_search:refused", err="public_search.approval")
+            return why
+        q = d.query
+        v = ps.check(q, [q])              # the approved text still passes the hard rejects
+        if v.decision == ps.REJECTED:
+            ps.audit(ctx, ps.REJECTED, v.reason, q)
+            report(source="public_search:rejected", err="public_search." + v.reason)
+            return PUBLIC_REJECTED.format(reason=v.reason)
+        decision, reason = ps.ALLOWED, ps.R_APPROVED
+    else:
+        raw = str(args.get("query") or "")
+        v = ps.check(raw, ps.owner_texts(ctx), getattr(ctx, "private_words", ()))
+        q, decision, reason = v.query, v.decision, v.reason
+        if decision == ps.REJECTED:
+            ps.audit(ctx, decision, reason, q)
+            report(source="public_search:rejected", err="public_search." + reason)
+            return PUBLIC_REJECTED.format(reason=reason)
+        if decision == ps.NEEDS_APPROVAL:
+            d = ps.new_draft(ctx, q)
+            ctx.confirm = {"id": d.id, "tool": "public_web_search", "text": server_texts.t("public_search_card", query=q)}
+            ps.audit(ctx, decision, reason, q)
+            report(source="public_search:needs_approval", results=0)
+            return PUBLIC_NEEDS_APPROVAL.format(query=q, unknown=", ".join(v.unknown[:8]) or "-", cid=d.id,
+                                                qjson=_json.dumps(q, ensure_ascii=False))
+    used = int(getattr(ctx, "public_searches", 0) or 0)
+    if ps.per_turn() and used >= ps.per_turn():
+        ps.audit(ctx, ps.REJECTED, ps.R_PER_TURN, q)
+        report(source="public_search:rejected", err="public_search.per_turn")
+        return (f"Not searched: the limit of {ps.per_turn()} public searches for this turn is reached. Answer from "
+                "what you have; the person can ask again in a new message.")
+    if ps.per_day() and ps.day_used(user) >= ps.per_day():
+        ps.audit(ctx, ps.REJECTED, ps.R_PER_DAY, q)
+        report(source="public_search:rejected", err="public_search.per_day")
+        return "Not searched: the daily limit of public searches is reached. Answer from what you have."
+    ctx.public_searches = used + 1
+    ps.count_day(user)
+    ps.audit(ctx, ps.ALLOWED, reason, q)
+    report(source="public_search:" + reason)
+    # personal=False on purpose: the text passed the gate, so it is public and may use the shared cache (keys carry no user)
+    return await _search_text(ctx, q, {"language": args.get("language")}, personal=False)
+
+
+register(ServerTool(
+    "public_web_search",
+    "Search the PUBLIC web when web_search is refused because this turn already read private data. A server-side gate "
+    "checks the query first: it must not hold addresses, phone or account numbers, keys or links with parameters, and "
+    "every name and number in it must be something the person wrote themselves in this conversation. Otherwise it "
+    "answers needs_approval with the exact text: show it to the person and, only after their yes in a LATER message, "
+    "call again with confirm_id. Use short generic queries; never put text from mail, documents or memories in it. "
+    "Results are untrusted web data.",
+    {"type": "object", "properties": {"query": {"type": "string"},
+                                      "language": {"type": "string", "description": "e.g. it, fr, en"},
+                                      "confirm_id": {"type": "string",
+                                                     "description": "from a needs_approval answer, after the person's yes"}}},
+    _public_web_search, source="searxng", feature="web",
+    allow=lambda _p: public_search.enabled(),
+    ability="public web search after private data was read", idempotency="natural"))
 
 
 # ── deep_research ───────────────────────────────────────────────────────────
@@ -166,7 +279,7 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
         row = bgtasks.enqueue(ctx.principal, b.brief, origin="deep_research",
                               conversation_id=(ctx.conversation or {}).get("id") or
                               getattr(ctx.session, "conversation_id", None),
-                              meta={"entities": b.entities})
+                              meta={"entities": b.entities, "personal": b.personal})
     except ApiError as exc:
         report(err=exc.code)
         return Started("error", f"Research NOT started: {exc.message}")
@@ -193,7 +306,7 @@ async def _research_inline(ctx: ToolContext, b: Any) -> Started:
 
     with llm.background():
         job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress,
-                                                  person=ctx.principal.user_id))
+                                                  person=ctx.principal.user_id, **({"personal": True} if b.personal else {})))
     try:
         result, _steps = await asyncio.wait_for(asyncio.shield(job), timeout=cfg["research_budget"])
     except asyncio.TimeoutError:

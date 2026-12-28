@@ -314,6 +314,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/pin-check.py --list
 
+      # -- Third-party register ---------------------------------------------------
+      # docs/dev/third-party.md lists every vendored/patched/pinned third-party
+      # component. Blocking: every vendored directory has a row, the pins in the
+      # table match their sources, and eri-brain-dashboard/vendor/SHA256SUMS matches
+      # the vendored files. The stale report (rows not reviewed for 60 days) only
+      # informs. Standard library, seconds.
+      - name: third-party-check
+        if: ${{ !cancelled() }}
+        run: python3 scripts/third-party-check.py --check
+      # Informational: without --strict the script always exits 0.
+      - name: third-party-stale (informational)
+        if: ${{ !cancelled() }}
+        run: python3 scripts/third-party-check.py --stale
+
       # -- No fork code on self-hosted runners ----------------------------------
       # Every `runs-on` that reads a variable must have the fork guard
       # (see docs/dev/testing-and-ci.md, "Runners"). Standard library, seconds.

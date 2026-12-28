@@ -120,6 +120,22 @@ def register_readonly_service_token(token: str = None, mode: str = None) -> str:
     return _register_named(READONLY_SERVICE_TOKEN_NAME, token, mode, "BRAIN_REST_TOKEN_RO", any_mode=True)
 
 
+ASSIST_TOKEN_NAME = "internal-assist"
+
+
+def register_assist_token(token: str = None, mode: str = None) -> str:
+    """BRAIN_REST_TOKEN_ASSIST (optional, an `sbmcp_` value different from the two service tokens): the assistant's own
+    credential, the only non-person caller allowed to read or edit sensitive CRM notes (brain_api/crm.py). Registered as
+    `internal-assist`, scope `all`, no expiry. Returns: registered | present | name-taken | skipped | refused | error."""
+    token = ((os.getenv("BRAIN_REST_TOKEN_ASSIST") if token is None else token) or "").strip()
+    if token and (not token.startswith("sbmcp_")
+                  or token in {(os.getenv("BRAIN_REST_TOKEN") or "").strip(), (os.getenv("BRAIN_REST_TOKEN_RO") or "").strip()}):
+        return "refused"
+    if mode is None:
+        mode = os.getenv("REST_AUTH_MODE") or "enforce"
+    return _register_named(ASSIST_TOKEN_NAME, token, mode, "BRAIN_REST_TOKEN_ASSIST", any_mode=True)
+
+
 def register_service_token(rest_token: str = None, mode: str = None) -> str:
     """SPEC §788: with REST auth `enforce` the stack's own bearer (BRAIN_REST_TOKEN) must be a row of
     mcp_tokens, or the containers lock each other out. Register it at start-up: name `internal-services`,

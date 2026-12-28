@@ -27,8 +27,12 @@ section adds that to the **finance-agent service**, without changing who may cal
   price data (the share covered is printed), prices converted to `FINANCE_BASE_CURRENCY` with daily FX; volatility, max drawdown,
   Sharpe/Sortino against ESTR, beta and correlation, historical VaR/CVaR (1 day and 21 days), risk contribution; stress windows
   2008-09-12..2009-03-09, 2011-04-29..2011-10-03, 2020-02-19..2020-03-23, 2022-01-03..2022-10-12 on weekly prices (a holding that did not
-  exist then is proxied by the S&P 500 and listed) and an equity-fall x rate-rise grid by Wealthfolio asset class (bond duration is an
-  assumption, default 6); Monte Carlo with lognormal monthly returns, goal in today's money, seeded (default 42).
+  exist then takes a total-return stand-in of its OWN asset class and is listed with it: equity, bond, real estate, commodity, crypto; money
+  market is assumed unchanged; a holding with no class, or whose class has no stand-in covering the window, is shown as "not stressed (no
+  proxy)" and left out of the result, never given an equity number) and an equity-fall x rate-rise grid by Wealthfolio asset class (bond duration is an
+  assumption, default 6); Monte Carlo with lognormal monthly returns, goal in today's money, seeded (default 42). `expected_return` is the ARITHMETIC mean
+  and the simulation subtracts the volatility drag itself; when it is estimated from a price history, the compound growth (CAGR) is converted
+  with `(1+cagr)*exp(sigma^2/2)-1` so that the simulated median grows at the historical CAGR, and the answer prints both figures.
 - **External text** (news, headlines) is labelled untrusted, stripped of control characters and clipped.
 - **Tax wrappers**: `data/tax_wrappers.json` (Italy, France) is static, versioned, with source links and `last_reviewed`; entries that move
   often carry `verify: true` and the tool says so. It is drafted by an AI and must be reviewed by a tax professional (docs/operate/finance-market-data.md).

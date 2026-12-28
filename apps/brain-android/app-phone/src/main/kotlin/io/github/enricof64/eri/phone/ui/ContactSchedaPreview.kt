@@ -13,7 +13,13 @@ import io.github.enricof64.eri.phone.domain.RecentKind
 import io.github.enricof64.eri.phone.domain.SimState
 import io.github.enricof64.eri.phone.domain.SimUi
 import io.github.enricof64.eri.shared.model.CallerBrief
+import io.github.enricof64.eri.shared.model.CallerBirthday
+import io.github.enricof64.eri.shared.model.CallerCommitment
 import io.github.enricof64.eri.shared.model.CallerContact
+import io.github.enricof64.eri.shared.model.CallerImportant
+import io.github.enricof64.eri.shared.model.CallerLastContact
+import io.github.enricof64.eri.shared.model.CallerRelation
+import io.github.enricof64.eri.shared.model.CallerSummary
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -41,9 +47,19 @@ private val previewView = ContactView(
 private val previewBrain = CallerInfo(
     known = true,
     contact = CallerContact(
-        id = "1", name = "Lucia Bianchi", relation = "Amica",
+        id = "1", name = "Lucia Bianchi (Lu)", relation = "Amica",
         brief = CallerBrief(fact = "Allergica ai gatti.", tasks = listOf("Portare il regalo di compleanno")),
         birthdayInDays = 3,
+        // the person card (roadmap C6): invented people, every line from the CRM
+        firstName = "Lucia", lastName = "Bianchi", nickname = "Lu",
+        summary = CallerSummary(text = "Amica di famiglia, fa la pasticcera. Adora le torte al limone."),
+        lastContact = CallerLastContact(date = "2026-12-20", channel = "call", text = "Parlato della festa di sabato"),
+        important = CallerImportant(
+            birthday = CallerBirthday(monthDay = "12-30", inDays = 3, age = 41),
+            relations = listOf(CallerRelation("friend")),
+            commitments = listOf(CallerCommitment("Restituire la scala", due = "2026-12-30", direction = "owed_by_me")),
+            notes = listOf("Allergica ai gatti"),
+        ),
     ),
 )
 

@@ -103,3 +103,27 @@ def test_the_no_argument_header_helper_is_still_the_full_token(monkeypatch):
     config.settings.cache_clear()
     assert brain._h() == {"Authorization": "Bearer svc"}      # notes_internal / notes_backend call it bare
     config.settings.cache_clear()
+
+
+def test_sensitive_note_calls_carry_the_dedicated_assist_credential(monkeypatch):
+    calls = []
+
+    def handler(request: httpx.Request):
+        calls.append(request.headers.get("authorization"))
+        return httpx.Response(200, json={})
+
+    monkeypatch.setenv("BRAIN_REST_TOKEN_RO", "sbmcp_ro")
+    monkeypatch.setenv("BRAIN_REST_TOKEN_ASSIST", "sbmcp_assist")
+    config.settings.cache_clear()
+    monkeypatch.setattr(http, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    _run(brain._req("GET", "http://mem0/v1/crm/contacts/1", params={"user_id": "a", "include_sensitive": "true"}))
+    _run(brain._req("GET", "http://mem0/v1/crm/contacts/1", params={"user_id": "a"}))
+    _run(brain._req("PATCH", "http://mem0/v1/crm/notes/5", json={"user_id": "a"}))
+    _run(brain._req("POST", "http://mem0/v1/memories/", json={"user_id": "a"}))
+    assert calls == ["Bearer sbmcp_assist", "Bearer sbmcp_ro", "Bearer sbmcp_assist", "Bearer svc"]
+    monkeypatch.delenv("BRAIN_REST_TOKEN_ASSIST")
+    config.settings.cache_clear()
+    calls.clear()
+    _run(brain._req("GET", "http://mem0/v1/crm/contacts/1", params={"user_id": "a", "include_sensitive": "true"}))
+    assert calls == ["Bearer sbmcp_ro"]            # no assist credential configured: nothing special, the core filters
+    config.settings.cache_clear()

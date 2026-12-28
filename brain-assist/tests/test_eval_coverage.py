@@ -15,6 +15,7 @@ from assist.tools import REGISTRY
 BROWSER = "needs a live browser session and page the eval cannot simulate (no browser fixture yet)"
 BACKLOG = "no case yet: backlog of the 2026-11-29 audit (§1.3), to write with a free GPU to check it against"
 EXCEPTIONS = {
+    "public_web_search": "offered only with PUBLIC_SEARCH_SUBAGENT after a private read; its gate is covered by tests/test_public_search.py",
     "use_tool": "the pack dispatcher: exercised by every pack case, the scorer looks through it to the inner tool",
     "load_tools": "the pack loader: exercised by every pack case (`packs`, `router_preload`), never a goal in itself",
     "ask_caller": "offered only inside a consult sub-turn (a specialist's question back to ERI): never in an eval turn",
@@ -26,6 +27,7 @@ EXCEPTIONS = {
        for t in ("setup_finance_status", "setup_finance_guide")},
     "propose_host_change": "proposes a typed host change to an administrator in the Settings chat (Level 3); an eval turn has no discovery file and no admin approval",
     "confirm_action": "runs only after a person's yes on a card: an eval turn refuses writes before any card",
+    "send_whatsapp_to_contact": "texts a real person from the assistant's WhatsApp number (off unless WHATSAPP_THIRD_PARTY_SEND, owner only): an eval turn must never send; covered by tests/test_wa_third_party_send.py",
     "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",
     "mostra_ui": "draws a screen on the phone: needs an app surface, none in the eval",
     "save_skill": "writes a skill file: a refused write in an eval turn, behaviour not worth a case yet",

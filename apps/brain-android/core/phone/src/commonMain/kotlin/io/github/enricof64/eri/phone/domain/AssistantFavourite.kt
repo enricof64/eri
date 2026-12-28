@@ -4,8 +4,8 @@ package io.github.enricof64.eri.phone.domain
 import io.github.enricof64.eri.shared.model.AssistantNames
 
 /**
- * The permanent Favourites entry named after the person's assistant: a tap starts a direct voice
- * chat with it. Pure model (no Android): the row, its place in the list, the search match and what
+ * The permanent Favourites entry named after the person's assistant: a tap starts a voice call
+ * with it, inside this app. Pure model (no Android): the row, its place in the list, the search match and what
  * a tap does. Nothing here is stored: the name is read from the cached profile (`/v1/me`
  * `assistant_name`) each time, so a recent or a search never keeps a private copy.
  */
@@ -21,6 +21,16 @@ object AssistantFavourite {
 
     /** The name to show: the cached one when it passes the shared checks, else [DEFAULT_NAME]. Never blank. */
     fun displayName(cached: String?): String = AssistantNames.acceptFromServer(cached) ?: DEFAULT_NAME
+
+    /** Longest wait for `/v1/me` when refreshing the name: the dialer never waits on the server. */
+    const val REFRESH_TIMEOUT_MS = 4_000L
+
+    /** Minimum gap between two refreshes (tab switches and resumes would otherwise ask every time). */
+    const val REFRESH_MIN_GAP_MS = 30_000L
+
+    /** Is a new `/v1/me` read worth making? Always on the first try ([lastAtMs] null), and again after [REFRESH_MIN_GAP_MS] (or if the clock went back). */
+    fun refreshDue(lastAtMs: Long?, nowMs: Long): Boolean =
+        lastAtMs == null || nowMs < lastAtMs || nowMs - lastAtMs >= REFRESH_MIN_GAP_MS
 
     /** One entry of the Favourites list: the pinned assistant or a starred contact. */
     sealed interface Item {
@@ -39,8 +49,16 @@ object AssistantFavourite {
         return T9.match(q, PhoneContact(0, displayName(cachedName), emptyList()))?.nameRange != null
     }
 
-    /** What a tap on the row does. */
-    enum class Tap { START_CALL, CHAT_MISSING }
+    /**
+     * What a tap on the row does. [START_CALL]: the voice call runs INSIDE ERI Phone (its own call screen, same
+     * assistant socket as the Assist pill). [CHAT_CALL]: no account here, but ERI Chat is installed: its voice mode.
+     * [NO_ACCOUNT]: neither, say so.
+     */
+    enum class Tap { START_CALL, CHAT_CALL, NO_ACCOUNT }
 
-    fun tap(chatInstalled: Boolean): Tap = if (chatInstalled) Tap.START_CALL else Tap.CHAT_MISSING
+    fun tap(hasProfile: Boolean, chatInstalled: Boolean): Tap = when {
+        hasProfile -> Tap.START_CALL
+        chatInstalled -> Tap.CHAT_CALL
+        else -> Tap.NO_ACCOUNT
+    }
 }

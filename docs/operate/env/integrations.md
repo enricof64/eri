@@ -15,6 +15,7 @@ This page covers the optional services that sit next to brain-assist: the financ
 | `FINANCE_ASSETS_PAPERLESS_DUE_FIELD` | `due_date` | Name of the custom field read as a document's due date. |
 | `FINANCE_EB_BASE_URL` | the provider's public API | Base URL of the open-banking provider; change it only to point the service at a test double. |
 | `FINANCE_PG_DSN` | unset | DSN (a URL) of the read-only role on the legacy bank-feed table; `FINANCE_PG_DSN_FILE` is the usual way and wins when both are set. Unset = the wrapper's bank feed is unavailable. |
+| `FINANCE_PG_MAX_CONNS` | 3 | Most Postgres connections the finance service holds at once to one database (1 to 20). The stores open one connection per query and the login roles are limited to 5, so a screen that fires many reads at once would otherwise be refused (`too many connections for role`) and show empty sections; extra callers wait for a free slot. |
 | `FINANCE_ENGINE_URL` | empty: no engine | On finance-agent: the numeric engine sidecar, `http://127.0.0.1:8802` (a non-local URL is ignored). Empty = the cash forecast has no bands (`bands: false`) and the tax estimate says it is unavailable. See [finance-engine](../finance-engine.md). |
 | `FINANCE_ENGINE_LISTEN` | `127.0.0.1:8802` | On the `finance-engine` sidecar: the address it listens on. Only loopback is accepted; anything else makes it refuse to start. |
 | `SB_FINANCE_ENGINE_MEM_LIMIT` | `1g` | Memory limit of the `finance-engine` sidecar container. |
@@ -204,7 +205,7 @@ The isolated stack for store review ([../demo-server.md](../demo-server.md)). Al
 | `DEMO_LLM_CHAT_MODEL`, `DEMO_LLM_EMBED_MODEL` | `demo-chat`, `demo-embed` | Names the stub answers to (the compose file passes `LLM_MODEL` and `EMBED_MODEL`). |
 | `DEMO_PUBLIC_URL` | unset | Public address printed in the review credentials by `scripts/demo-reviewer.py` (or pass `--server`). |
 
-The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
+The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_SORT` (default on; `0` hides the To sort inbox, [../../dev/eri-files-sort.md](../../dev/eri-files-sort.md)), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
 
 
 ## ERI PIM (`eri-pim`, compose profiles `pim` and `pim-sync`)
@@ -216,12 +217,18 @@ Read by the `eri-pim` container (`rust/bins/eri-pim`, [design](../../dev/eri-pim
 | `ERI_PIM_DATABASE_URL_FILE` | `/run/secrets/pim/database-url` (compose) | File holding the Postgres URL of the role `eri_pim`. The plain `ERI_PIM_DATABASE_URL` also works outside compose. |
 | `ERI_PIM_API_LISTEN` / `ERI_PIM_DAV_LISTEN` | `127.0.0.1:8800` / `127.0.0.1:8801` | The internal API and the CardDAV/CalDAV listener (the compose block sets `0.0.0.0`, no published port). |
 | `ERI_PIM_ENABLED` | `0` | Off: only `/health` and `404 pim.disabled`. On: needs `ERI_PIM_ACTOR_SECRET_FILE` and `brain_settings['pim.enabled']`. |
+| `ERI_PIM_ADMIN_SECRET` / `ERI_PIM_ADMIN_SECRET_FILE` | none | eri-brain-api (and `eri-pim`): the separate secret that signs the administrative calls (erase, forget, export). Never given to the assistant's task client. Unset: the ordinary secret signs them, with a one-time warning. |
 | `ERI_PIM_SPECIAL_DATES` | `0` | The derived birthdays and special-dates calendar. |
+| `ERI_PIM_DUE_CALENDAR` / `ERI_PIM_DUE_CALENDAR_NAME` | `0` / `Task deadlines` | The derived, read-only deadlines calendar (open tasks with a due date, per person), for a phone's calendar app; the name is what the person sees ([eri-pim-due-calendar.md](../../dev/eri-pim-due-calendar.md)). |
 | `ERI_PIM_SCHED_MODE` | `off` | Invitations: `off`, `dry_run` or `live`. |
 | `ERI_PIM_TZ` | `UTC` | The household's IANA zone for floating times and all-day dates. |
+| `ERI_PIM_SHARED_SCOPES` | `family` | Comma separated shared scopes that an admin or an unrestricted token may reach in addition to their own. Another person's personal scope (their timeline, notes, commitments, calendar) is never reachable through the admin flag. |
+| `ERI_PIM_ADMIN_BREAK_GLASS` | off | `1` lets an admin reach another person's personal scope in eri-pim; every such access writes a warning line (no content). Leave it off; turn it on only for a supervised recovery and off again. A service credential and an explicit grant are not affected. |
+| `ERI_PIM_NEVER_RECORD_TAGS` | `chiamate-escluse,privato` | Comma separated tags that mean «never record» for a person: a call-derived timeline entry (`call_note`, `call_transcript`) about them is refused (`403 pim.never_record`). Keep it equal to `CALLS_EXCLUDE_TAGS` of brain-assist. |
 | `ERI_PIM_DEFAULT_CC` | empty | Country-code digits added to a national phone number in the card indexes. |
 | `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` | empty | Address ranges allowed on the DAV listener / proxies whose forwarded address is believed. |
 | `ERI_PIM_DAV_ACTOR_ALLOW` | empty (off) | Address ranges (matched on the connecting peer itself, never a forwarded address; keep them inside `ERI_PIM_DAV_ALLOW`) from which the Brain's signed actor may use the DAV listener, for task lists only. Empty: the listener accepts device tokens only. Needed by `TASKS_BACKEND=pim`. |
+| `ERI_PIM_SYNC_DELETE_GRACE_SECS` / `ERI_PIM_SYNC_READONLY_REFS` | `3600` / empty | `eri-pim-sync`: a deletion waits this long before it crosses to the other calendar (0 = at once); a comma list of remote calendars (their `remote_ref`) that are never written, whatever the link says (work calendars). See [pim-calendar-sync.md](../pim-calendar-sync.md). |
 | `SB_PIM_MEM_LIMIT` / `SB_PIM_SYNC_MEM_LIMIT` | `256m` / `128m` | Memory limits of `eri-pim` and `eri-pim-sync`. |
 | `ERI_PIM_SECRETS_HOST_DIR` | `./pim/secrets` | Host directory with the secret files `database-url`, `actor-secret` and (sync runner) `brain-service-token`. |
 | `ERI_BRAIN_SERVICE_TOKEN_FILE` | `/run/secrets/pim/brain-service-token` (compose) | The sync runner's credential for the Brain API. |

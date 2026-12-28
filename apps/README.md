@@ -15,7 +15,7 @@ shared core and the first app, an iOS target, several apps on a shared core —
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
 | **ERI Message** | Messaging on your own Matrix server |
-| **ERI Telefono** | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording (released as `phone-v1.1.N`) |
+| **ERI Phone** | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording (released as `phone-v1.1.N`) |
 
 Every app can pair with your server and run on its own: ERI Brain is not required (the *Use the ERI Brain profile* button only saves you pasting the token again). A seventh module, **ERI Auto** (`app-auto`), is a small Android Auto companion meant for Google Play: it is not part of the GitHub releases.
 
@@ -23,7 +23,7 @@ CI builds each app on every change that touches it and produces a versioned,
 consistently signed **debug APK**. Each app version tag (`<app>-v*`, for example `chat-v1.1.24`) also builds the
 app in **release** (R8, signed with the project's release key) and attaches
 them to a [GitHub Release](https://github.com/enricof64/eri/releases). ERI Chat and ERI Brain
-are used daily on a real Android phone; the satellite apps (Note, Task, Message, Telefono) and other hardware are less proven, and
+are used daily on a real Android phone; the satellite apps (Note, Task, Message, Phone) and other hardware are less proven, and
 many parts were run on an emulator only. The
 [testing status](./brain-android/docs/testing-status.md) has an honest *compiles / tested / run* table.
 
@@ -82,7 +82,7 @@ side but not yet end-to-end on every platform.
 Four iOS apps (**ERI Brain**, **ERI Chat**, **ERI Note**, **ERI Task**) on the same Kotlin Multiplatform core and Compose
 Multiplatform UI as Android, to share as much code as possible. They are distributed only through an **internal TestFlight**
 and are **not a daily driver**: there is no App Store release, and what has been run is mostly the simulator, with
-internal testing on physical devices just started. ERI Message and ERI Telefono have no iOS app. Push notifications over APNs are written
+internal testing on physical devices just started. ERI Message and ERI Phone have no iOS app. Push notifications over APNs are written
 (setup in [`docs/operate/apns-setup.md`](../docs/operate/apns-setup.md); design in
 [`docs/design/2026-11-15-ios-push-and-background-sync.md`](../docs/design/2026-11-15-ios-push-and-background-sync.md))
 but not proven end to end. Build and upload steps: [`docs/dev/testflight.md`](../docs/dev/testflight.md).

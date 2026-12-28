@@ -14,7 +14,6 @@ numbers; a manual-paid bill counts in `P` until the booked movement arrives. The
 Nothing is advice and nothing is moved: a reserve is an earmark in ERI's books, a goal contribution and a debt minimum are the person's own numbers."""
 from __future__ import annotations
 
-import statistics
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -238,9 +237,9 @@ def _month(x: Inputs) -> Dict[str, Any]:
 # ── facts the assembler needs: variable spend, income dates ───────────────────────────────────────────
 
 def daily_variable(rows: Iterable[Tuple[date, int, str, str]], fixed: Iterable[Tuple[str, str]], personal: Iterable[str], today: date, start: date) -> Tuple[Optional[int], int]:
-    """`(median daily variable spend of the last three FULL months, variable spend since `start`)` in cents (9.1). `rows` are (day, cents, merchant key, account) of the person's
+    """`(usual (mean, outlier-capped) daily variable spend of the last three FULL months, variable spend since `start`)` in cents (9.1). `rows` are (day, cents, merchant key, account) of the person's
     movements AFTER the own-transfer pairing and without transfers, investments and pending ones; `fixed` the (key, account) of the person's active recurring items, whose payments
-    are fixed costs and not variable spend. Only the personal pool's accounts. No full month the history covers: no median."""
+    are fixed costs and not variable spend. Only the personal pool's accounts. No full month the history covers: no figure. (The field keeps its historical name `median_daily_variable_cents`.)"""
     fx, acc = frozenset(fixed), frozenset(personal)
     mine = [(d, c, k, a) for d, c, k, a in rows if a in acc and c < 0 and not (k and (k, a) in fx)]
     since = sum(-c for d, c, _, _ in mine if start <= d <= today)
@@ -266,7 +265,16 @@ def daily_variable(rows: Iterable[Tuple[date, int, str, str]], fixed: Iterable[T
     for y, m in covered:
         n = (date(y + (m == 12), m % 12 + 1, 1) - date(y, m, 1)).days
         days += [per.get(date(y, m, k), 0) for k in range(1, n + 1)]
-    return int(statistics.median(days)), since
+    return _usual_daily(days), since
+
+
+def _usual_daily(days: Sequence[int]) -> int:
+    """The expected variable spend of one day, from the daily totals of the covered months: their MEAN (the estimator of a sum), with the days
+    above the 95th percentile of the NON-zero days capped at it so one exceptional purchase does not drive the pace. The median is wrong here:
+    with lumpy spending most days are zero and it reads 0 although the month is not (10 days of 90 in a 30-day month: mean 30, median 0)."""
+    spend = sorted(d for d in days if d > 0)
+    cap = spend[max(0, -(-95 * len(spend) // 100) - 1)] if spend else 0
+    return int(round(sum(min(d, cap) for d in days) / len(days))) if days else 0
 
 
 def month_window(today: date, period_start: date, period_end: date, mode: str) -> Tuple[date, date, str, bool]:

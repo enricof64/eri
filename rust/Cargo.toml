@@ -52,6 +52,8 @@ proptest = "=1.12.0"
 # TLS of the sync client (eri-sync-fs): rustls with the `ring` provider (pure Rust plus ring's C/asm), the Mozilla roots as data, no system OpenSSL.
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "=1.0.12"
+# RSA signature verification of the WOPI proof keys (bins/eri-files-server/src/wopi.rs); the same `ring` that rustls already pulls in
+ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
 # a throwaway certificate for the TLS tests (dev only)
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
 # ERI Mail store format (docs/dev/eri-mail.md): AES-256-GCM rows, HKDF wrap key, HMAC hashes and directory names

@@ -380,8 +380,16 @@ fun ConversationPane(
     }
     // Follow the newest message unless the user dragged up to read; sending follows again.
     var follow by remember(s.conversation?.id) { mutableStateOf(true) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(list) {
-        list.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow = false }
+        list.interactionSource.interactions.collect {
+            if (it is DragInteraction.Start) {
+                follow = false
+                // iOS: reading means the keyboard goes away as soon as the user drags the messages
+                if (dismissKeyboardOnListDrag()) { keyboard?.hide(); focusManager.clearFocus() }
+            }
+        }
     }
     LaunchedEffect(atBottom) { if (atBottom) follow = true }
     LaunchedEffect(s.busy) { if (s.busy) follow = true }
