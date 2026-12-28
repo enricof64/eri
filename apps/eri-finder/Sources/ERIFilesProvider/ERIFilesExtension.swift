@@ -40,6 +40,9 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             let support = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))?
                 .appendingPathComponent("eri-files-" + domain.identifier.rawValue, isDirectory: true)
             self.backend = try? HTTPBackend(l.config, stateDir: support)
+            // a token replaced in the keychain (sign in again, rotation) is read on the next 401: no extension restart needed
+            let name = domain.identifier.rawValue
+            self.backend?.tokenSource = { Connection.load(domain: name)?.config.token }
             self.backend?.pruneUploadSessions()
         } else { self.backend = nil }
         super.init()

@@ -213,6 +213,28 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(ops[1]["base_content_rev"] as? Int, 3)
     }
 
+    // MARK: a replaced token
+
+    func testA401WithANewStoredTokenRetriesOnceWithItAndTheSameTokenDoesNot() throws {
+        nonisolated(unsafe) var seen: [String] = []
+        StubProtocol.handler = { r in
+            let auth = r.value(forHTTPHeaderField: "Authorization") ?? ""
+            seen.append(auth)
+            if auth != "Bearer erif_new" { return (401, [:], Data()) }
+            return (200, [:], self.spaces())
+        }
+        let b = try backend()
+        nonisolated(unsafe) var stored = "erif_test"
+        b.tokenSource = { stored }
+        XCTAssertThrowsError(try b.heads()) { XCTAssertEqual($0 as? BackendErrorCode, .unauthorized, "the same token stored: no retry") }
+        XCTAssertEqual(seen.count, 1)
+        stored = "erif_new"     // the person signed in again in the host app
+        XCTAssertEqual(try b.heads().map(\.name), ["nova-docs"])
+        XCTAssertEqual(seen, ["Bearer erif_test", "Bearer erif_test", "Bearer erif_new"], "one retry, with the new token")
+        _ = try b.heads()
+        XCTAssertEqual(seen.last, "Bearer erif_new", "and it stays")
+    }
+
     // MARK: round trips
 
     func testAWriteDeepInTheTreeCostsOneLookupNotOnePerFolder() throws {

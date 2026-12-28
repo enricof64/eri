@@ -85,9 +85,28 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     /// Where the open upload sessions are remembered, so that a retry after the extension was stopped continues instead of starting over.
     private let stateDir: URL?
 
+    /// The token in use. It starts as `config.token`; a 401 asks `tokenSource` for the stored one, so a token the person replaced (signed
+    /// in again, rotated) is taken by a long-lived process without a restart. Never logged.
+    private var token: String
+    /// Where the current token is stored (the shared keychain in a signed build). nil: the token never changes in this process.
+    public var tokenSource: (@Sendable () -> String?)?
+
+    private func currentToken() -> String { lock.lock(); defer { lock.unlock() }; return token }
+
+    /// After a 401: is a DIFFERENT token stored now? Then it is used from here on and the caller tries once more. The same token, or
+    /// none: the answer stands (`unauthorized`, the person signs in again).
+    func reloadTokenAfter401() -> Bool {
+        guard let src = tokenSource, let fresh = src(), !fresh.isEmpty else { return false }
+        lock.lock(); defer { lock.unlock() }
+        if fresh == token { return false }
+        token = fresh
+        return true
+    }
+
     public init(_ config: ServerConfig, session: URLSession? = nil, stateDir: URL? = nil) throws {
         if config.refusal() != nil { throw BackendErrorCode.badConfig }
         self.config = config
+        self.token = config.token
         self.stateDir = stateDir
         if let session { self.session = session } else {
             let c = URLSessionConfiguration.ephemeral
@@ -123,7 +142,7 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         }
         var r = URLRequest(url: comps.url!)
         r.httpMethod = method
-        r.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        r.setValue("Bearer \(currentToken())", forHTTPHeaderField: "Authorization")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         return r
     }
@@ -142,6 +161,12 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     }
 
     func call(_ method: String, _ path: String, query: [(String, String)] = [], headers: [String: String] = [:], json: Any? = nil, file: URL? = nil) throws -> Reply {
+        let r = try callOnce(method, path, query: query, headers: headers, json: json, file: file)
+        if r.status == 401 && reloadTokenAfter401() { return try callOnce(method, path, query: query, headers: headers, json: json, file: file) }
+        return r
+    }
+
+    private func callOnce(_ method: String, _ path: String, query: [(String, String)], headers: [String: String], json: Any?, file: URL?) throws -> Reply {
         var req = request(method, path, query: query, headers: headers)
         if let json {
             req.httpBody = try JSONSerialization.data(withJSONObject: json)
@@ -188,8 +213,12 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         // only epoch, head, root and role are read here: `heads=1` spares the server its usage sums on every poll (an older server ignores it)
         comps.percentEncodedQuery = "heads=1"
         var req = URLRequest(url: comps.url!)
-        req.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
-        let r = try run { done in session.dataTask(with: req, completionHandler: done) }
+        req.setValue("Bearer \(currentToken())", forHTTPHeaderField: "Authorization")
+        var r = try run { done in session.dataTask(with: req, completionHandler: done) }
+        if r.status == 401 && reloadTokenAfter401() {
+            req.setValue("Bearer \(currentToken())", forHTTPHeaderField: "Authorization")
+            r = try run { done in session.dataTask(with: req, completionHandler: done) }
+        }
         try check(r)
         return Self.json(r)["spaces"] as? [[String: Any]] ?? []
     }
@@ -346,6 +375,11 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     public func fetch(_ id: String, to destination: URL) throws -> FetchResult { try fetch(id, to: destination, progress: nil) }
 
     public func fetch(_ id: String, to destination: URL, progress: Progress?) throws -> FetchResult {
+        do { return try fetchOnce(id, to: destination, progress: progress) }
+        catch BackendErrorCode.unauthorized where reloadTokenAfter401() { return try fetchOnce(id, to: destination, progress: progress) }
+    }
+
+    private func fetchOnce(_ id: String, to destination: URL, progress: Progress?) throws -> FetchResult {
         let req = request("GET", "/items/\(try uid(id))/content")
         let sem = DispatchSemaphore(value: 0)
         var out: (URL?, URLResponse?, Error?) = (nil, nil, nil)

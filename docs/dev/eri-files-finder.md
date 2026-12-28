@@ -478,3 +478,15 @@ needs the server to report the folder (or a delete "as of" a journal cursor). Pr
 Verified by unit tests that count requests (`testAWriteDeepInTheTreeCostsOneLookupNotOnePerFolder`, `testChangesAreDescribedInOneLookupNotOnePerChange`,
 `testAnOlderServerWithoutLookupIsAskedOneByOneAndOnlyProbedOnce`) and by `cargo test -p eri-files-server --test sync_api` for the two
 routes. **Not measured**: battery on the Mac (the request every 5 s is unchanged; only its server cost went down).
+
+### 13.3 A replaced token
+
+* **The extension kept the token it started with.** It reads the token once, when the system starts its process; the host re-reads it
+  every 30 s, but a person who signed in again with a NEW token (after a revoke) left the extension sending the old one until the system
+  happened to stop the process. Now a 401 makes the backend ask the keychain (`tokenSource`): a different stored token is used from then on
+  and the request is tried once more; the same token, or none, keeps the 401 (`notAuthenticated`, sign in again).
+* **The held items go at once.** When the host sees the connection change (a new token or server), or comes back from "sign in again"
+  to "connected", it tells every domain that `notAuthenticated` is resolved, so the system retries what it was holding instead of waiting.
+
+Verified: unit test `testA401WithANewStoredTokenRetriesOnceWithItAndTheSameTokenDoesNot` (one retry, with the new token, and it stays);
+the host compiles (type-checked on the Mac). **Not verified on a live domain** (needs the signed build: the shared keychain).
