@@ -52,6 +52,9 @@ pub enum Direction {
     /// A mirror: this folder is the primary. What changes here goes to the server (new files, edits, renames and deletions);
     /// nothing the server holds is brought here, and nothing here is ever changed or deleted because of the server.
     UploadOnly,
+    /// An upload-only inbox that never deletes on the server (Downloads): new files, edits and renames made here go up; nothing the
+    /// server holds is brought here or changed here, and **a file deleted here stays on the server** (a mirror would delete it there).
+    UploadKeep,
     /// A read-only copy: the server is the primary. What changes on the server comes here (also deletions, through the sync
     /// trash); nothing here is sent: new and edited local files stay local, and a file deleted here stays deleted here.
     DownloadOnly,
@@ -62,6 +65,7 @@ impl Direction {
         match s {
             "two-way" => Some(Direction::TwoWay),
             "upload-only" => Some(Direction::UploadOnly),
+            "upload-keep" => Some(Direction::UploadKeep),
             "download-only" => Some(Direction::DownloadOnly),
             _ => None,
         }
@@ -71,6 +75,7 @@ impl Direction {
         match self {
             Direction::TwoWay => "two-way",
             Direction::UploadOnly => "upload-only",
+            Direction::UploadKeep => "upload-keep",
             Direction::DownloadOnly => "download-only",
         }
     }
@@ -98,6 +103,8 @@ impl Direction {
         match self {
             Direction::TwoWay => true,
             Direction::UploadOnly => !local,
+            // a deletion here is never sent: the state keeps the item, so a file brought back here is an edit, not a new file
+            Direction::UploadKeep => !local && !matches!(op, Op::DeleteRemote { .. }),
             Direction::DownloadOnly => !remote,
         }
     }
