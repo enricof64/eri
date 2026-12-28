@@ -4155,7 +4155,8 @@
         "rec_start": "Avvia la registrazione",
         "rec_stop": "Ferma la registrazione",
         "e_recorder": "Su questo server non è ancora installato un registratore: non è stato registrato nulla.",
-        "e_key": "Serve la chiave di cifratura di questo link per registrare. Crea una nuova chiamata in questa scheda e avvia la registrazione da lì."
+        "e_key": "Serve la chiave di cifratura di questo link per registrare. Crea una nuova chiamata in questa scheda e avvia la registrazione da lì.",
+        "refresh": "Aggiorna"
       }
     },
     "memorie": {

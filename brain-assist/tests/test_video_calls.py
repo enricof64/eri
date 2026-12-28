@@ -31,6 +31,7 @@ def env(tmp_path, monkeypatch, fake):
     monkeypatch.setenv("LIVEKIT_URL", "wss://rtc.example.org")
     monkeypatch.setenv("LIVEKIT_API_URL", "http://livekit:7880")
     monkeypatch.setenv("VIDEO_CALL_BASE_URL", BASE)
+    monkeypatch.setenv("VIDEO_CALLS_E2EE_OFF", "1")
     for n in ("VIDEO_CALLS_RECORDING_ENABLED", "VIDEO_CALL_ALLOW_ANY_HOST", "VIDEO_CALL_MAX_ACTIVE", "VIDEO_CALL_CREATE_PER_HOUR"):
         monkeypatch.delenv(n, raising=False)
     fake.add_token("sbmcp_nova", "nova", ["nova"])
@@ -422,3 +423,25 @@ def test_a_room_that_cannot_be_created_is_a_503_not_a_dead_token(client, monkeyp
     monkeypatch.setattr(livekit, "_post", down)
     r = join(client, parts(out["guest_url"])[1])
     assert r.status_code == 503 and r.json()["error"]["code"] == "call.unavailable"
+
+
+def test_capability_flags_in_me_and_the_internal_report(client, monkeypatch):
+    me = client.get("/v1/me", headers=H).json()
+    assert me["video_calls"] is True and me["modules"]["video_calls"] is True and me["video_calls_e2ee_off"] is True
+    monkeypatch.delenv("VIDEO_CALLS_E2EE_OFF")
+    assert client.get("/v1/me", headers=H).json()["video_calls_e2ee_off"] is False
+    monkeypatch.setenv("VIDEO_CALLS_ENABLED", "0")
+    me = client.get("/v1/me", headers=H).json()
+    assert me["video_calls"] is False and me["modules"]["video_calls"] is False and me["video_calls_e2ee_off"] is False
+    monkeypatch.setenv("VIDEO_CALLS_ENABLED", "1")
+    monkeypatch.delenv("LIVEKIT_URL")
+    assert client.get("/v1/me", headers=H).json()["video_calls"] is False       # on but not usable: hidden
+    from assist import modules
+    assert set(modules.report()["video"]) == {"video_calls", "video_calls_e2ee_off"}
+
+
+def test_e2ee_cannot_be_turned_off_unless_the_server_allows_it(client, monkeypatch):
+    monkeypatch.delenv("VIDEO_CALLS_E2EE_OFF")
+    r = client.post("/v1/calls/video", headers=H, json={"e2ee": False})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "video.e2ee_required"
+    assert client.post("/v1/calls/video", headers=H, json={}).status_code == 200

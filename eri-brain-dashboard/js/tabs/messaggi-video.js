@@ -12,6 +12,7 @@ import * as M from './messaggi-video-model.js';
 const links = new M.LinkMemory();
 let dlg = null;
 let timer = null;
+let pageRefresh = null;     // set by showCall: the messages app's call page re-renders itself after an action
 
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
@@ -125,7 +126,7 @@ function linkButtons(id) {
 
 async function refreshList() {
   const box = dlg?.querySelector('#vcall-list');
-  if (!box) return;
+  if (!box) { if (pageRefresh) pageRefresh(); return; }
   let calls;
   try { calls = (await assist('/v1/calls/video', { space: false })).calls; } catch (e) { box.textContent = t(M.errorKey(e.code)); return; }
   box.textContent = '';
@@ -195,4 +196,17 @@ async function row(c) {
     } catch { /* the next refresh tries again */ }
   }
   return li;
+}
+
+/** The page of one call (the messages app's `#/call/<id>` route): its row, with the lobby and the end button. The links, and
+ *  so the end-to-end key, are only known to the tab that made the call; the join itself happens on the call page. */
+export async function showCall(host, id) {
+  host.textContent = '';
+  let c;
+  try { c = await assist(`/v1/calls/video/${encodeURIComponent(id)}`, { space: false }); } catch (e) { host.appendChild(el('p', { 'class': 'hint', role: 'alert' }, t(M.errorKey(e.code)))); return; }
+  pageRefresh = () => showCall(host, id);
+  host.appendChild(await row(c));
+  const again = el('button', { type: 'button', 'class': 'btn ghost' }, tt('refresh'));
+  again.addEventListener('click', () => showCall(host, id));
+  host.appendChild(again);
 }

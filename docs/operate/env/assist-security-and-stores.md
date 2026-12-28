@@ -167,6 +167,7 @@ A person creates a call link in an app or the dashboard; a guest opens it in a b
 | `LIVEKIT_API_URL` | `LIVEKIT_URL` with `http(s)`; the overlay sets `http://livekit:7880` | The address brain-assist calls the room API on (create/delete a room, count people), inside the Docker network. |
 | `LIVEKIT_KEYS_FILE` | unset | Path of the file with ONE line `<api key>: <api secret>`, mode 600: the same file the media server reads with `--key-file`. brain-assist reads the key and the secret from it. |
 | `LIVEKIT_API_KEY_FILE` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET_FILE` | unset | Alternative to `LIVEKIT_KEYS_FILE`: the key (it is an identifier, not a secret: a plain variable is accepted) and the secret, as separate files. There is no plain `LIVEKIT_API_SECRET` variable. |
+| `VIDEO_CALLS_E2EE_OFF` | `0` | Allow a call to be made WITHOUT end-to-end encryption. Off: `e2ee: false` is refused (422 `video.e2ee_required`) and the apps keep their encryption switch locked on (capability `video_calls_e2ee_off` is false). |
 | `VIDEO_CALL_TTL_S` | `3600` | Default life of a link and its call when the app does not ask for one. 60 s to 7 days. |
 | `VIDEO_CALL_MAX_TTL_S` | `86400` | The longest life an app may ask for with `ttl_s` (a larger value is clamped). |
 | `VIDEO_CALL_MAX_PARTICIPANTS` | `8` | People in one call at the same time (the room's cap on the media server). A link also cannot hand out more than three times that many join tokens. 2 to 50. |

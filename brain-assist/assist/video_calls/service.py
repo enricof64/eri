@@ -68,6 +68,12 @@ def guard() -> None:
         raise ApiError(404, "video.off", "video calls are not enabled on this server")
 
 
+def capability() -> Dict[str, bool]:
+    """What the apps read (`video_calls`, `video_calls_e2ee_off`): on only when the feature is switched on AND usable."""
+    on = settings.enabled() and settings.configured() and not store.killed()
+    return {"video_calls": bool(on), "video_calls_e2ee_off": bool(on and settings.e2ee_off_allowed())}
+
+
 def ready() -> None:
     guard()
     if not settings.configured():
@@ -109,6 +115,8 @@ def create(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
         raise ApiError(429, "video.too_many_active", "too many active calls: end one first")
     ttl = min(int(body.get("ttl_s") or settings.default_ttl_s()), settings.max_ttl_s())
     e2ee = body.get("e2ee") is not False
+    if not e2ee and not settings.e2ee_off_allowed():
+        raise ApiError(422, "video.e2ee_required", "calls on this server are always end-to-end encrypted")
     pw = (body.get("password") or "").strip()
     recording = body.get("recording") or "off"
     row = {"id": tokens.new_call_id(), "owner": owner, "title": (body.get("title") or "").strip()[:TITLE_MAX], "created": now,

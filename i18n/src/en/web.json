@@ -11400,5 +11400,6 @@
   "tab.messaggi.video.rec_start": "Start recording",
   "tab.messaggi.video.rec_stop": "Stop recording",
   "tab.messaggi.video.e_recorder": "No recorder is installed on this server yet, so nothing was recorded.",
-  "tab.messaggi.video.e_key": "This link's encryption key is needed to record. Make a new call in this tab and start recording from it."
+  "tab.messaggi.video.e_key": "This link's encryption key is needed to record. Make a new call in this tab and start recording from it.",
+  "tab.messaggi.video.refresh": "Refresh"
 }

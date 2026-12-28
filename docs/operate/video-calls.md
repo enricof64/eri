@@ -40,6 +40,11 @@ brain-assist ──http, network `video`─────────────�
 7. **Tailscale-only mode.** Leave the ports unforwarded, bind `LIVEKIT_MEDIA_BIND` to the machine's tailnet address and use tailnet names in `VIDEO_CALL_BASE_URL` and `LIVEKIT_URL`: calls then work only for people on the tailnet. Nothing else changes.
 8. **Smoke test.** Make a call from the dashboard, open the guest link in a second browser (a private window), turn the microphone on in both. Then end the call and check the link answers "ended".
 
+## What the apps and the messages web app read
+
+- **Capability flags.** `GET /v1/capabilities` and `GET /v1/me` both carry `video_calls` (top level and `modules.video_calls`) and `video_calls_e2ee_off`. `video_calls` is true only when `VIDEO_CALLS_ENABLED` is on, the media server is configured and the kill switch is off; the apps hide the feature otherwise. `video_calls_e2ee_off` is true only with `VIDEO_CALLS_E2EE_OFF=1`; otherwise the apps keep encryption locked on and the server refuses `e2ee: false`.
+- **Where the call page lives.** The page itself is served standalone at `VIDEO_CALL_BASE_URL` (`/c/<call_id>`): that is where a guest, and the host with their own link, join. The messages web app owns the route `#/call/<id>`: for a call of this server (`vc_...`) it shows the call's status, the waiting room (let in / refuse), a refresh and **End**; the join itself opens the standalone page. Links, and so the encryption key, are known only to the tab that made the call.
+
 ## Limits and abuse protection
 
 | What | Default |

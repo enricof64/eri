@@ -589,6 +589,11 @@ async def me(p: Principal = Depends(require_principal)):
     # Resolved for the caller: their own name, else the instance's, else ERI (`assistant_name_source` says which).
     out["assistant_name"] = assistant_name(who)
     out["assistant_name_source"] = assistant_name_source(who)
+    # Video-call links: the apps hide the feature unless `video_calls` is true and lock the encryption toggle unless
+    # `video_calls_e2ee_off` is true. Same flags as GET /v1/capabilities (modules.video_calls and top-level).
+    vc = video_service.capability()
+    out["modules"] = {"video_calls": vc["video_calls"]}
+    out.update(vc)
     return out
 
 

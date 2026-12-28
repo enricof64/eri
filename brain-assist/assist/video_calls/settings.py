@@ -150,3 +150,9 @@ def recording_enabled() -> bool:
 def recording_keep_days() -> int:
     """Days the raw audio of a recorded call is kept before it is purged (the transcript follows the `calls` retention)."""
     return _int("VIDEO_CALL_RECORDING_KEEP_DAYS", 7, 1, 90)
+
+
+def e2ee_off_allowed() -> bool:
+    """`VIDEO_CALLS_E2EE_OFF` (default off): may a call be made WITHOUT end-to-end encryption? Apps keep their toggle locked on
+    unless this is true (capability `video_calls_e2ee_off`); the server refuses `e2ee: false` unless it is."""
+    return _env("VIDEO_CALLS_E2EE_OFF").lower() in ("1", "true", "yes", "on")
