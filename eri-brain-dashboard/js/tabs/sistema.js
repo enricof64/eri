@@ -250,10 +250,12 @@ async function renderLegacyInto(id, body) {
     else if (id === 'memaccess') {
       // accessi.js listens on the element it is given: a fresh child, so its
       // listener dies with the sub-section instead of piling up on #set-body.
-      body.innerHTML = '<div></div><div data-retention-card></div>';
+      body.innerHTML = '<div></div><div data-retention-card></div><div data-mydata-card></div>';
       await (await import('./accessi.js')).init(body.firstElementChild);
       // SPEC §822: how long the raw words are kept (the summaries and facts stay)
       await (await import('../settings/retention.js')).renderRetention(body.querySelector('[data-retention-card]'));
+      // GDPR access / portability: the ZIP of the person's own data
+      (await import('../settings/export-data.js')).mountExportData(body.querySelector('[data-mydata-card]'));
     }
 }
 

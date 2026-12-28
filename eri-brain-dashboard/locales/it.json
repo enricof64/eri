@@ -212,6 +212,11 @@
       "forbidden": "Google non lo permette.",
       "not_found": "Non trovato su Google."
     },
+    "export": {
+      "not_self": "Entra con il tuo account per esportare i tuoi dati: non funziona dall'indirizzo locale né mentre agisci come un'altra persona.",
+      "not_a_person": "Questo account non appartiene a una persona.",
+      "impersonation": "Non disponibile mentre agisci come un'altra persona."
+    },
     "files": {
       "stale_revision": "L'elemento è cambiato mentre lo modificavi: ricaricalo e riprova.",
       "item_mismatch": "Ora in quel punto c'è un altro elemento: ricarica la cartella.",
@@ -948,6 +953,17 @@
         "pins_none": "Nessun modello fissato: tutti i modelli cloud sono sotto «Altri modelli».",
         "pins_up": "Sposta {model} su",
         "pins_down": "Sposta {model} giù"
+      },
+      "mydata": {
+        "title": "Esporta i miei dati",
+        "intro": "Uno ZIP con quello che ERI sa di te: memorie, diario, note, documenti, chat e impostazioni. Password e chiavi restano fuori.",
+        "go": "Scarica i miei dati",
+        "note": "Può volerci un minuto. Il file è tuo: tienilo privato.",
+        "working": "Preparo il file…",
+        "started": "Download avviato.",
+        "done": "Download avviato. Dimensione: {size}.",
+        "signin": "Entra con il tuo account per esportare i tuoi dati.",
+        "failed": "L'esportazione non è riuscita (codice {status}). Riprova fra poco."
       },
       "selfreview": {
         "title": "Revisione settimanale di {assistantName}",
