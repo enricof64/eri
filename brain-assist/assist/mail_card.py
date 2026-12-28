@@ -58,7 +58,7 @@ _clock = time.time                                 # tests inject a fake clock h
 def _now() -> float:
     return _clock()
 CARD_TTL_S = 7 * 86400.0
-MAX_RECIPIENTS = 20               # To + Cc together
+MAX_RECIPIENTS = 20               # To + Cc + Bcc together
 MAX_SUBJECT = 200
 MAX_BODY = 8000
 MAX_INSTRUCTION = 300

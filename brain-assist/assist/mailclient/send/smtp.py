@@ -47,7 +47,7 @@ class SmtpSender:
             except himalaya.MailError as e:
                 # An SMTP error is not proof the message did not leave (a copy failure after delivery looks alike): never retried alone.
                 # After the visible message went out, a failed hidden copy must not look like «nothing was sent».
-                raise SendError("mail.unknown", (str(e)[:100] if i == 0 else f"the message left, but {i} of {len(hidden)} hidden copies failed"),
+                raise SendError("mail.unknown", (str(e)[:100] if i == 0 else "the message left, but a hidden copy could not be sent: check the Sent folder"),
                                 outcome="unknown") from None
         return SendResult(note=note)
 

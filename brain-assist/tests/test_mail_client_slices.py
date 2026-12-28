@@ -521,4 +521,5 @@ def test_forward_lists_the_originals_files_and_adds_them_only_when_asked(client,
     assert [x["name"] for x in j["card"]["attachments"]["files"]] == ["contract.pdf"]
     assert j["attachments_skipped"] == [{"name": "huge.bin", "why": "limit"}]
     assert post(client, f"/mailboxes/{IM.name}/cards/{f['card_id']}/carry-attachments", {"message_id": "f:fw"}, tok="sbmcp_frank").status_code in (403, 404)
+    assert post(client, f"/mailboxes/{IM.name}/cards/{f['card_id']}/carry-attachments", {"message_id": "f:fw"}, tok="sbmcp_x_pi").status_code == 403   # an agent's token
     assert post(client, f"/mailboxes/{IM.name}/cards/mc_bad/carry-attachments", {"message_id": "f:fw"}).status_code == 404
