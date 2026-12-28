@@ -422,3 +422,37 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 Reproduce: `BACKEND=http APPID=<new id> DISPLAY_NAME="<unique app name>" TEST_CONFIG_REL=<settings JSON under the home folder> Spike/build.sh <out> -`; register
 with `pluginkit -a`; `open -n -W --stdout <file> -a <app> --args add`; turn the provider on with `osascript Spike/enable-provider.applescript "<app name>"`
 from Terminal.app; start the agent with `open -a <app>`; read `host-status.json` in the settings folder. `open -n` is needed for commands while the agent runs.
+
+## 13. Audit (2026-12-28, after Slice 2b)
+
+A read of the whole Finder path (client, server, docs) with fixes in small PRs. Each subsection says what was **verified** and how.
+
+### 13.1 Sync correctness
+
+* **No collision error anywhere any more.** Section 12.4 found that answering the system's collision error makes the system rename the item
+  that is on the server. Two paths still did: a **rename or move onto a name taken on the server** (409 `name_exists`) and a **new folder on a
+  name a FILE holds**. Now a move lands as `name (conflict <device> <date>).ext` (`moveTolerant`), a folder on a file's name becomes
+  `name (conflict ...)` (`createFolderTolerant`, a folder keeps its whole name as the base), and an existing folder is adopted as before.
+* **A retry after a lost reply is not a conflict.** A replace whose answer never arrived is sent again by the system on the old base: the
+  server answers 412 and the old code made a conflict copy of the person's own bytes. `replaceOrConflictCopy` now compares the server's hash
+  with the BLAKE3 of the local file first: equal is "done". (The `X-Op-Id` of each attempt is new, so the server's own idempotency never saw
+  the retry; the large-file path ends in the same 412 at commit and the same rule.)
+* **Names are compared as the server compares them**: `nameKey` = NFC + lower case, the server's `name_key` (case and normalisation
+  insensitive, like APFS). A folder `photos` on the server is adopted by a `Photos` made in Finder; two names that differ only by case or by
+  NFC/NFD cannot both exist on the server, so the Mac never sees such a pair.
+* **`expected_item`** is sent with every move and delete: if the path now holds another item (renamed and recreated on the server between the
+  lookup and the operation) the server answers `item_mismatch` instead of acting on the wrong item.
+* **The mass-delete guard fails closed**: a lookup or a listing that fails while counting a folder is an error the system retries, not
+  "weight 1" (before, a big folder whose listing did not arrive went through as one deletion).
+* **Folder-only shares are not offered as domains**: `/v1/files/spaces` lists a space shared as some folders with `root: null`; such a domain
+  could never list and said "sign in again" for ever. Skipped until folder grants are supported in the extension.
+* **Plain http**: `127.` as a prefix accepted any NAME starting with it (`127.0.0.1.example.org`); only a dotted-quad loopback is accepted now.
+
+Verified: unit tests on the Mac (`swift test`, 60 tests, FakeBackend and stubbed HTTP). **Not verified on a live domain**: the Finder rename
+onto a server-taken name and the folder-on-a-file case (they need a race with the server that the scripted runs did not create).
+
+**Known limit, not changed:** a folder delete sends the folder's `dir_rev` as read at the moment of the delete, not as the Mac last saw it
+(the system's item version of a folder does not carry it). So a folder deleted on a Mac that was offline while files were added inside it on
+the server takes those files to the server trash too (recoverable there). Carrying `dir_rev` in the folder's version would refuse every
+folder delete after any change below it that the Mac made itself, because the extension does not report the folder as changed; a proper fix
+needs the server to report the folder (or a delete "as of" a journal cursor). Proposed, not built.

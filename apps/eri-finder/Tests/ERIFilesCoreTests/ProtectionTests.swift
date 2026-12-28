@@ -45,9 +45,17 @@ final class DeleteGuardTests: XCTestCase {
         let b = FakeBackend()
         b.put(Item(id: "d", parent: "root", name: "D", isDir: true))
         for i in 0..<300 { b.put(Item(id: "f\(i)", parent: "d", name: "f\(i).txt", isDir: false)) }
-        XCTAssertGreaterThan(countBelow(b, folder: "d", cap: 25), 25)
-        XCTAssertLessThan(countBelow(b, folder: "d", cap: 25), 301)
-        XCTAssertEqual(countBelow(b, folder: "root", cap: 1000), 301)
+        XCTAssertGreaterThan(try countBelow(b, folder: "d", cap: 25), 25)
+        XCTAssertLessThan(try countBelow(b, folder: "d", cap: 25), 301)
+        XCTAssertEqual(try countBelow(b, folder: "root", cap: 1000), 301)
+    }
+    func testAListingThatFailsIsAnErrorNotAWeightOfOne() {
+        // fail closed: a big folder whose listing did not arrive must not slip under the guard as "1 entry"
+        let b = FakeBackend()
+        b.put(Item(id: "d", parent: "root", name: "D", isDir: true))
+        for i in 0..<300 { b.put(Item(id: "f\(i)", parent: "d", name: "f\(i).txt", isDir: false)) }
+        b.failNext = .offline
+        XCTAssertThrowsError(try countBelow(b, folder: "d", cap: 25)) { XCTAssertEqual($0 as? BackendErrorCode, .offline) }
     }
 }
 
@@ -175,6 +183,34 @@ final class TransferTests: XCTestCase {
             return (412, [:], self.json(["error": ["code": "stale_revision"]]))
         }
         XCTAssertThrowsError(try backend().createFile(parent: "root", name: "Notes.txt", from: tmp(Data("x".utf8)))) { XCTAssertEqual($0 as? BackendErrorCode, .nameExists) }
+    }
+
+    func testAFolderOnlyShareIsNotOfferedAsADomain() throws {
+        StubProtocol.handler = { _ in
+            (200, [:], self.json(["spaces": [["name": "nova-docs", "epoch": 1, "head": 3, "root": self.root, "writable": true, "manage": true],
+                                             ["name": "luna-home", "role": "folder", "root": NSNull(), "shared_roots": ["00000000-0000-7000-8000-0000000000aa"]]]]))
+        }
+        XCTAssertEqual(try backend().heads().map(\.name), ["nova-docs"], "a space without a root cannot be listed: no domain that says 'sign in' for ever")
+    }
+
+    func testMoveAndDeleteNameTheItemTheyMeanSoARecreatedPathIsRefused() throws {
+        nonisolated(unsafe) var ops: [[String: Any]] = []
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/ops") {
+                let body = (try? JSONSerialization.jsonObject(with: self.bodyOf(r))) as? [String: Any]
+                ops += body?["ops"] as? [[String: Any]] ?? []
+                return (200, [:], self.json(["results": [["ok": true]]]))
+            }
+            return (200, [:], self.json(["id": "0000000f-0000-7000-8000-000000000001", "parent": self.root, "name": "a.txt", "is_dir": false, "etag": "3-aa", "content_rev": 3, "place_rev": 1]))
+        }
+        let b = try backend()
+        _ = try b.move("0000000f-0000-7000-8000-000000000001", toParent: "root", name: "b.txt")
+        try b.delete("0000000f-0000-7000-8000-000000000001", baseEtag: "3-aa")
+        XCTAssertEqual(ops.count, 2)
+        XCTAssertEqual(ops.map { $0["expected_item"] as? String }, ["0000000f-0000-7000-8000-000000000001", "0000000f-0000-7000-8000-000000000001"])
+        XCTAssertEqual(ops[1]["base_content_rev"] as? Int, 3)
     }
 
     // MARK: pagination
