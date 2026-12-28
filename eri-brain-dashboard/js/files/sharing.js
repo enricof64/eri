@@ -60,12 +60,19 @@ export function mountSharing(host, opts = {}) {
         <button type="button" data-act="decline" data-id="${escHtml(String(o.id))}">${escHtml(t('tab.files.sh_decline'))}</button></div></li>`).join('');
     $('ef-sh-in').innerHTML = S.offers.received.length ? `<ul class="ef-list">${rowsHtml}</ul>` : note('tab.files.sh_inbox_empty');
   }
+  /** A folder or a space opens in Browse; one shared file has only its content (a download link, same origin). */
+  const openFor = (x, i) => L.isFile(x)
+    ? `<a class="ef-btnlike" href="${escHtml(L.contentHref(x))}" download="${escHtml(x.name)}">${escHtml(t('tab.files.sh_download'))}</a>`
+    : `<button type="button" data-act="open" data-i="${escHtml(String(i))}">${escHtml(t('tab.files.sh_open'))}</button>`;
   function drawWith() {
     if (!S.shared) { $('ef-sh-with').innerHTML = note('tab.files.sh_folders_off'); return; }
-    const rowsHtml = S.shared.withMe.map((x, i) => `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(x.name)}</span>
+    const rowsHtml = S.shared.withMe.map((x, i) => {
+      const openHtml = openFor(x, i);
+      return `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(x.name)}</span>
         ${chips(kindName(x.kind))} ${chips(roleName(x.role))}</div>
       <div class="ef-meta">${escHtml(t('tab.files.sh_owner', { person: x.owner, space: x.space }))}</div>
-      <div class="ef-acts"><button type="button" data-act="open" data-i="${escHtml(String(i))}">${escHtml(t('tab.files.sh_open'))}</button></div></li>`).join('');
+      <div class="ef-acts">${openHtml}</div></li>`;
+    }).join('');
     $('ef-sh-with').innerHTML = S.shared.withMe.length ? `<ul class="ef-list">${rowsHtml}</ul>` : note('tab.files.sh_with_empty');
   }
   function drawBy() {
@@ -203,6 +210,7 @@ export function openPeople(space, target, opts = {}) {
   dlg.setAttribute('aria-labelledby', 'ef-pp-title');
   const roleOptionsHtml = L.rolesFor(kind).map(r => `<option value="${escHtml(r)}">${escHtml(roleName(r))}</option>`).join('');
   dlg.innerHTML = `<div class="ef-lk"><h2 id="ef-pp-title">${escHtml(t('tab.files.sh_people_title', { name: target.name }))}</h2>
+    ${kind === 'file' ? `<p class="ef-note">${escHtml(t('tab.files.sh_file_note'))}</p>` : ''}
     <p class="ef-err" id="ef-pp-err" role="alert" hidden></p>
     <div id="ef-pp-list" aria-live="polite"></div>
     <form id="ef-pp-form" class="ef-pp-form"><h3>${escHtml(t('tab.files.sh_add'))}</h3>

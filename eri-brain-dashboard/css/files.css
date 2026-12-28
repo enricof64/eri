@@ -102,3 +102,5 @@
 .ef-stat dd { margin: 0; font-size: var(--f-lg, 20px); font-weight: 600; }
 .ef-fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .ef-fld input[type="number"], .ef-fld select { width: 100%; box-sizing: border-box; min-height: 40px; }
+.ef-btnlike { display: inline-block; padding: 6px 12px; border: 1px solid var(--line2); border-radius: var(--r-pill); color: var(--t1); text-decoration: none; }
+.ef-btnlike:hover, .ef-btnlike:focus-visible { background: var(--s2); }
