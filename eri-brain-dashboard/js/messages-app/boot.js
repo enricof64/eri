@@ -35,7 +35,7 @@ function renderBar() {
     <nav class="mg-nav" aria-label="${escHtml(t('messagesapp.nav'))}">
       <a class="btn" href="${escHtml(dash)}" target="eri-dashboard" rel="noopener">${escHtml(t('messagesapp.dashboard'))}</a>
       <button type="button" class="btn" data-act="help" aria-haspopup="dialog">${escHtml(t('messagesapp.shortcuts'))}</button>
-      <button type="button" class="btn" data-act="theme" aria-pressed="${light}" aria-label="${escHtml(t(light ? 'app.theme_light' : 'app.theme_dark'))}">${light ? '☾' : '☀'}</button>
+      <button type="button" class="btn" data-act="theme" aria-pressed="${escHtml(String(light))}" aria-label="${escHtml(t(light ? 'app.theme_light' : 'app.theme_dark'))}">${escHtml(light ? '☾' : '☀')}</button>
     </nav>`;
 }
 
@@ -44,11 +44,19 @@ function help() {
   const d = document.createElement('dialog');
   d.className = 'mg-help';
   d.setAttribute('aria-label', t('messagesapp.shortcuts'));
-  d.innerHTML = `<h2>${escHtml(t('messagesapp.shortcuts'))}</h2><dl>${SHORTCUTS.map(([k, key]) => `<dt><kbd>${escHtml(k)}</kbd></dt><dd>${escHtml(t(key))}</dd>`).join('')}</dl>
-    <label class="mg-keys"><input type="checkbox" id="mg-keys"${singleKeys() ? ' checked' : ''}> ${escHtml(t('messagesapp.keys_on'))}</label>
+  d.innerHTML = `<h2>${escHtml(t('messagesapp.shortcuts'))}</h2><dl></dl>
+    <label class="mg-keys"><input type="checkbox" id="mg-keys"> <span>${escHtml(t('messagesapp.keys_on'))}</span></label>
     <form method="dialog"><button class="btn primary">${escHtml(t('messagesapp.close'))}</button></form>`;
+  const dl = d.querySelector('dl');
+  for (const [k, key] of SHORTCUTS) {   // text nodes, never markup
+    const dt = document.createElement('dt'); const kbd = document.createElement('kbd'); kbd.textContent = k; dt.appendChild(kbd);
+    const dd = document.createElement('dd'); dd.textContent = t(key);
+    dl.append(dt, dd);
+  }
+  const box = d.querySelector('#mg-keys');
+  box.checked = singleKeys();
+  box.onchange = () => setSingleKeys(box.checked);
   d.onclose = () => d.remove();
-  d.querySelector('#mg-keys').onchange = e => setSingleKeys(e.target.checked);
   document.body.appendChild(d);
   d.showModal();
 }
