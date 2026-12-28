@@ -17,11 +17,12 @@ import java.nio.file.Files
  * step with it (docs/dev/eri-files-shared-folders.md, E11 and sections 5 and 7).
  *
  * * **Downloads**: this device UPLOADS its downloads and keeps its own copies; it does not receive the other devices (they show in the apps as
- *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; deleting a download here deletes its copy on the server too (server trash, 30 days).
- * * **Desktop** is not an inbox: a mirror, upload only, into `<space>/Mac/Desktop`; nothing comes back and nothing is deleted on the Mac because of the server (a file deleted on the Mac is deleted on the server too).
+ *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; **deleting a download here never deletes it on the server** (direction `upload-keep`).
+ * * **Desktop** is not an inbox. By default a backup mirror, upload only, into `<space>/Mac/Desktop`: nothing comes back and nothing on the Mac is deleted because of the
+ *   server (a file deleted on the Mac is deleted on the server too, into its trash). The person may choose two-way instead ([SyncDirection.TWO_WAY]): the same folder, in step both ways.
  */
 enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
-    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_ONLY, perDevice = true),
+    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_KEEP, perDevice = true),
     DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY);
 
     /** The server folder: Downloads gets one subfolder per device ([deviceLabel]) so the apps can show where a file came from. */
@@ -127,11 +128,11 @@ class QuickSetup(
     private val deviceLabel: String = Presets.DEFAULT_DEVICE_LABEL,
 ) {
     /** Looks at what a preset would do, changing nothing. [space] is the person's choice when [personalSpace] could not decide. */
-    suspend fun preview(p: Preset, space: String? = null): PresetPreview {
+    suspend fun preview(p: Preset, space: String? = null, direction: SyncDirection = p.direction): PresetPreview {
         val dir = Presets.localDir(p, home)
         val remote = p.remote(deviceLabel).joinToString(" / ")
         fun no(r: PresetRefusal, d: String? = null) = PresetPreview(p, dir.path, space, remote, 0, r, d)
-        val need = SyncFolder(dir.path, "", "", root = "x", direction = p.direction.wire, preset = p.key)
+        val need = SyncFolder(dir.path, "", "", folderPath = "x", direction = direction.wire, preset = p.key)
         if (engine.features.lacking(need).isNotEmpty()) return no(PresetRefusal.ENGINE_TOO_OLD, engine.features.lacking(need).joinToString())
         if (!dir.isDirectory) return no(PresetRefusal.FOLDER_MISSING)
         // the system asks the person once before an app may read Downloads or Desktop; a refusal shows up here as a read error
@@ -144,10 +145,10 @@ class QuickSetup(
     }
 
     /** Sets the preset up for real. Asking twice is harmless: a folder that is already set up is returned as it is. */
-    suspend fun setUp(p: Preset, config: MacConfig, device: String, space: String? = null, adopt: Boolean = true): PresetOutcome {
+    suspend fun setUp(p: Preset, config: MacConfig, device: String, space: String? = null, adopt: Boolean = true, direction: SyncDirection = p.direction): PresetOutcome {
         val dir = Presets.localDir(p, home)
         engine.folders().firstOrNull { sameDir(it.dir, dir) && it.preset == p.key }?.let { return PresetOutcome.Done(it, alreadySetUp = true) }
-        val pv = preview(p, space)
+        val pv = preview(p, space, direction)
         if (pv.refusal != null) return PresetOutcome.Refused(pv.refusal, pv.detail)
         val url = io.github.enricof64.eri.files.FilesEndpoint.resolve(config.serverUrl, config.filesUrl).orEmpty()
         if (TransportPolicy.refusesAny(config.serverUrl, config.filesUrl, url)) return PresetOutcome.Refused(PresetRefusal.SERVER, "plain http://")
@@ -156,7 +157,7 @@ class QuickSetup(
         } catch (e: Exception) {
             return PresetOutcome.Refused(PresetRefusal.SERVER, e.message)
         }
-        val f = SyncFolder(dir.path, pv.space, url, root = rootId, direction = p.direction.wire, preset = p.key)
+        val f = SyncFolder(dir.path, pv.space, url, root = rootId, folderPath = p.remote(deviceLabel).joinToString("/"), direction = direction.wire, preset = p.key)
         return engine.add(f, config.token, device, adopt, config.caFile).fold({ PresetOutcome.Done(f) }, { PresetOutcome.Refused(PresetRefusal.ENGINE_TOO_OLD, it.message) })
     }
 

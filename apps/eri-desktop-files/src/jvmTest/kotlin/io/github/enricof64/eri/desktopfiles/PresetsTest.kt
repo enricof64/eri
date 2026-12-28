@@ -28,7 +28,7 @@ class PresetsTest {
     private fun home(d: File) = File(d, "home").apply { File(this, "Downloads").mkdirs(); File(this, "Desktop").mkdirs() }
 
     @Test
-    fun downloadsIsUploadOnlyIntoThisDevicesSubfolderAndTheFolderIsMadeOnce() = runBlocking<Unit> {
+    fun downloadsIsUploadKeepIntoThisDevicesSubfolderAndTheFolderIsMadeOnce() = runBlocking<Unit> {
         val d = tmp(); val h = home(d)
         File(h, "Downloads/invoice-1.pdf").writeText("x")
         val backend = FakeBackend()
@@ -39,7 +39,8 @@ class PresetsTest {
         val f = assertIs<PresetOutcome.Done>(r).folder
         assertEquals(File(h, "Downloads").path, f.dir)
         assertEquals("alice", f.space)
-        assertEquals("upload-only", f.direction)
+        assertEquals("upload-keep", f.direction, "a download deleted here is never deleted on the server")
+        assertEquals("Da sistemare/Downloads/Mac", f.folderPath, "the engine is given the path (--folder), not an id")
         assertEquals("downloads", f.preset)
         assertEquals("https://eri.example.org", f.url.trimEnd('/').substringBefore("/v1"))
         val root = assertNotNull(f.root)
@@ -73,7 +74,20 @@ class PresetsTest {
         val f = assertIs<PresetOutcome.Done>(r).folder
         assertEquals("upload-only", f.direction)
         assertEquals("desktop", f.preset)
+        assertEquals("Mac/Desktop", f.folderPath)
         assertTrue(backend.listFolder("alice", null).items.any { it.name == "Mac" })
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun theDesktopCanBeKeptInStepBothWaysWhenThePersonChoosesIt() = runBlocking<Unit> {
+        val d = tmp(); val h = home(d)
+        val engine = FakeEngine()
+        val r = QuickSetup(engine, FakeBackend(), h, cloud = { false }).setUp(Preset.DESKTOP, config, "mac-a", space = "alice", direction = SyncDirection.TWO_WAY)
+        val f = assertIs<PresetOutcome.Done>(r).folder
+        assertEquals("two-way", f.direction)
+        assertEquals("desktop", f.preset, "the ignore rules still apply")
+        assertEquals("upload-only", Preset.DESKTOP.direction.wire, "the default, until the person picks, is the backup")
         d.deleteRecursively()
     }
 
@@ -90,13 +104,16 @@ class PresetsTest {
         // and the real engine refuses on its own, in add(): a binary that answers nothing to `capabilities` has no features
         val real = SyncEngine(SyncRegistry(File(d, "f.json"))) { File(d, "nope") }
         assertEquals(EngineFeatures.NONE, real.features)
-        assertEquals(listOf("folder as root", "sync direction", "ignore rules"), EngineFeatures.NONE.lacking(SyncFolder("/d", "s", "u", "r", "upload-only", "desktop")))
+        assertEquals(listOf("folder as root", "sync direction", "ignore rules"), EngineFeatures.NONE.lacking(SyncFolder("/d", "s", "u", "r", direction = "upload-only", preset = "desktop")))
+        // an engine that has direction but not upload-keep must not be given Downloads: it would refuse the word or mirror the deletions
+        val noKeep = EngineFeatures(true, true, true, true, uploadKeep = false)
+        assertEquals(listOf("upload without deleting"), noKeep.lacking(SyncFolder("/d", "s", "u", "r", direction = "upload-keep", preset = "downloads")))
         d.deleteRecursively()
     }
 
     @Test
     fun theEnginesCapabilitiesAreReadFromItsAnswer() {
-        assertEquals(EngineFeatures.ALL, EngineFeatures.parse("""{"folder_root":true,"state_dir":true,"ignore_rules":true,"direction":true}"""))
+        assertEquals(EngineFeatures.ALL, EngineFeatures.parse("""{"folder_root":true,"state_dir":true,"ignore_rules":true,"direction":true,"upload_keep":true}"""))
         assertEquals(EngineFeatures(folderRoot = true), EngineFeatures.parse("""{"folder_root":true}"""))
         assertEquals(EngineFeatures.NONE, EngineFeatures.parse("unknown command"))
     }
@@ -169,13 +186,15 @@ class PresetsTest {
 
     @Test
     fun theEnginesCommandLineCarriesTheFolderOptionsAndTheIgnoreRules() {
-        val f = SyncFolder("/d", "alice", "https://eri.example.org", root = "fld1", direction = "upload-only", preset = "desktop")
+        val f = SyncFolder("/d", "alice", "https://eri.example.org", root = "fld1", folderPath = "Mac/Desktop", direction = "upload-only", preset = "desktop")
         val args = SyncCommands.init("/d", f.url, f.space, "/tmp/t", "mac", true, null, null, f)
-        assertTrue(listOf("--root", "fld1") in args.windowed(2))
+        assertTrue(listOf("--folder", "Mac/Desktop") in args.windowed(2))
         assertTrue(listOf("--direction", "upload-only") in args.windowed(2))
-        assertTrue(listOf("--ignore", "*.crdownload") in args.windowed(2))
+        // ONE comma-separated list: the engine reads the first --ignore only
+        assertEquals(1, args.count { it == "--ignore" })
+        assertTrue(args[args.indexOf("--ignore") + 1].split(",").containsAll(listOf("*.crdownload", ".DS_Store", "*.part", "*.tmp")))
         val plain = SyncCommands.init("/d", f.url, f.space, "/tmp/t", "mac", true)
-        assertFalse("--root" in plain || "--direction" in plain || "--ignore" in plain, "an ordinary folder is asked for nothing new")
+        assertFalse("--folder" in plain || "--direction" in plain || "--ignore" in plain, "an ordinary folder is asked for nothing new")
         // a list written by an earlier version (no root, direction or preset) still reads, as a two-way folder of a whole space
         val d = tmp()
         val file = File(d, "folders.json").apply { writeText("""[{"dir":"/old","space":"docs","url":"https://eri.example.org"}]""") }
@@ -189,14 +208,12 @@ class PresetsTest {
         for (t in listOf(MacTexts.ENGLISH, MacTexts.ITALIAN)) for (r in PresetRefusal.entries) assertTrue(t.presets.refusal[r].orEmpty().isNotBlank(), "$r")
     }
 
-    /** The upload-only presets send deletions to the server too (the engine's direction `upload-only`): the screen says so, in both languages. */
+    /** Downloads says a deletion here never reaches the server; the Desktop backup says it does (into the server's trash): both languages. */
     @Test
-    fun theUploadOnlyPresetsSayThatDeletingHereDeletesOnTheServer() {
-        for ((t, word) in listOf(MacTexts.ENGLISH to "server too", MacTexts.ITALIAN to "anche la copia sul server")) {
-            for (about in listOf(t.presets.downloadsAbout, t.presets.desktopAbout)) {
-                assertTrue(word in about && "30" in about, about)
-                assertTrue("never deletes" !in about && "non cancella la copia" !in about, about)
-            }
+    fun theTextsSayWhatADeletionDoes() {
+        for ((t, never, trash) in listOf(Triple(MacTexts.ENGLISH, "never deletes it on the server", "server too"), Triple(MacTexts.ITALIAN, "non lo cancella mai sul server", "anche la copia sul server"))) {
+            assertTrue(never in t.presets.downloadsAbout, t.presets.downloadsAbout)
+            assertTrue(trash in t.presets.desktopAbout && "30" in t.presets.desktopAbout, t.presets.desktopAbout)
         }
     }
 }
