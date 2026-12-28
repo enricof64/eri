@@ -6,7 +6,7 @@
 //!
 //!     eri-sync init   --dir D --url https://host:8795 --space NAME --token-file F | --token-keychain-account A [--token-keychain-service S] [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
 //!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
-//!                                                                        [--direction two-way|upload-only|download-only]
+//!                                                                        [--direction two-way|upload-only|upload-keep|download-only]
 //!                                                                        [--folder PATH]   sync only that folder of the space (e.g. "Inbox/Downloads")
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
@@ -14,6 +14,7 @@
 //!     eri-sync status --dir D [--json]                                   quarantined files and the journal position; `--json`
 //!                                                                        prints `.eri-sync/status.json` (the shell's contract)
 //!     eri-sync rebind  --dir D --state-dir S                             accept the folder as it is now as the one S belongs to
+//!     eri-sync capabilities                                              what this build can do, as one JSON object (the shell reads it)
 //!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
@@ -80,6 +81,14 @@ fn place(a: &[String]) -> Result<Place, String> {
 fn run(a: &[String]) -> Result<ExitCode, String> {
     let cmd = a.first().map_or("", String::as_str);
     match cmd {
+        // what the Mac shell asks before it gives the engine a Desktop or Downloads folder: a build that cannot do one of these is never
+        // given the folder (an engine that ignored `--direction` would sync the Desktop both ways)
+        "capabilities" => {
+            println!(
+                "{{\"folder_root\":true,\"state_dir\":true,\"ignore_rules\":true,\"direction\":true,\"upload_keep\":true}}"
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         "init" => {
             let p = place(a)?;
             let keychain = arg(a, "token-keychain-account").map(|account| KeychainRef {

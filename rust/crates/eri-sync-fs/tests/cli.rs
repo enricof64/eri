@@ -993,3 +993,38 @@ fn a_mirror_sends_and_never_receives() {
     assert!(!m.dir.join("from-server.txt").exists(), "nothing came back");
     assert_eq!(status_json(&m)["direction"], "upload-only");
 }
+
+/// The Mac shell asks the engine what it can do before it gives it a Desktop or Downloads folder; an engine that does not answer is given nothing.
+#[test]
+fn capabilities_answers_one_json_object_the_shell_reads() {
+    let out = Command::new(SYNC).arg("capabilities").output().unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    for k in [
+        "folder_root",
+        "state_dir",
+        "ignore_rules",
+        "direction",
+        "upload_keep",
+    ] {
+        assert!(text.contains(&format!("\"{k}\":true")), "{k} in {text}");
+    }
+    // and the new direction word is accepted at setup, a wrong one is not
+    let d = tmp("caps");
+    let bad = Command::new(SYNC)
+        .args(["init", "--dir"])
+        .arg(&d)
+        .args([
+            "--url",
+            "http://127.0.0.1:1",
+            "--space",
+            "s",
+            "--token-file",
+            "/nonexistent",
+            "--direction",
+            "sideways",
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+}

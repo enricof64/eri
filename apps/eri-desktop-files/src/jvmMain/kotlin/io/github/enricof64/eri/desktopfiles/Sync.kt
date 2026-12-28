@@ -23,34 +23,37 @@ data class SyncFolder(
     val url: String,
     /** The id of the server folder that is the root of this sync (a folder inside [space], not the whole space); null = the space itself. */
     val root: String? = null,
-    /** `two-way`, `upload-only` (mirror: nothing comes back, nothing is deleted here) or `download-only`. */
+    /** The path of that server folder inside [space] (`Da sistemare/Downloads/Mac`): what the engine is given (`--folder`); [root] is the id found when it was made. */
+    val folderPath: String? = null,
+    /** `two-way`, `upload-only` (mirror: nothing comes back, nothing is deleted here), `upload-keep` (like upload-only, but a local deletion never reaches the server) or `download-only`. */
     val direction: String = SyncDirection.TWO_WAY.wire,
     /** The preset that set the folder up (`downloads`, `desktop`), or null for a folder the person chose. */
     val preset: String? = null,
 )
 
-enum class SyncDirection(val wire: String) { TWO_WAY("two-way"), UPLOAD_ONLY("upload-only"), DOWNLOAD_ONLY("download-only") }
+enum class SyncDirection(val wire: String) { TWO_WAY("two-way"), UPLOAD_ONLY("upload-only"), UPLOAD_KEEP("upload-keep"), DOWNLOAD_ONLY("download-only") }
 
 /**
  * What a build of `eri-sync` can do beyond keeping a whole space in step (docs/dev/eri-files-shared-folders.md, section 8: E1 folder as root,
  * E2 state outside the folder, E3 ignore rules, E6 direction). An engine that cannot do what a folder asks for is NEVER given the folder:
  * an old engine that ignored `--direction upload-only` would sync the Desktop both ways.
  */
-data class EngineFeatures(val folderRoot: Boolean = false, val stateDir: Boolean = false, val ignoreRules: Boolean = false, val direction: Boolean = false) {
+data class EngineFeatures(val folderRoot: Boolean = false, val stateDir: Boolean = false, val ignoreRules: Boolean = false, val direction: Boolean = false, val uploadKeep: Boolean = false) {
     fun lacking(f: SyncFolder): List<String> = buildList {
-        if (f.root != null && !folderRoot) add("folder as root")
+        if ((f.root != null || f.folderPath != null) && !folderRoot) add("folder as root")
         if (f.direction != SyncDirection.TWO_WAY.wire && !direction) add("sync direction")
+        if (f.direction == SyncDirection.UPLOAD_KEEP.wire && !uploadKeep) add("upload without deleting")
         if (f.preset != null && !ignoreRules) add("ignore rules")
     }
 
     companion object {
         val NONE = EngineFeatures()
-        val ALL = EngineFeatures(true, true, true, true)
+        val ALL = EngineFeatures(true, true, true, true, true)
         /** The answer of `eri-sync capabilities` (PROVISIONAL name: it is read as `{"folder_root":true,...}`; anything else means NONE). */
         fun parse(text: String): EngineFeatures = runCatching {
             val o = json.parseToJsonElement(text).jsonObject
             fun b(k: String) = o[k]?.jsonPrimitive?.contentOrNull == "true"
-            EngineFeatures(b("folder_root"), b("state_dir"), b("ignore_rules"), b("direction"))
+            EngineFeatures(b("folder_root"), b("state_dir"), b("ignore_rules"), b("direction"), b("upload_keep"))
         }.getOrDefault(NONE)
     }
 }
@@ -118,10 +121,11 @@ object SyncCommands {
             addAll(listOf("--device", device))
             if (adopt) add("--adopt")
             if (!caFile.isNullOrBlank()) addAll(listOf("--ca-file", caFile))
-            // PROVISIONAL flag names for E1/E3/E6 (the engine work is not in yet): a folder that needs them is refused by EngineFeatures first
-            folder?.root?.let { addAll(listOf("--root", it)) }
+            // a folder of a space (the engine finds its id itself), the direction, and the ignore rules as ONE comma-separated list (the engine
+            // reads the first `--ignore` only); a folder that needs them of an engine that lacks them is refused by EngineFeatures first
+            folder?.folderPath?.let { addAll(listOf("--folder", it)) }
             if (folder != null && folder.direction != SyncDirection.TWO_WAY.wire) addAll(listOf("--direction", folder.direction))
-            if (folder?.preset != null) Presets.DEFAULT_IGNORE.forEach { addAll(listOf("--ignore", it)) }
+            if (folder?.preset != null) addAll(listOf("--ignore", Presets.DEFAULT_IGNORE.joinToString(",")))
         }
 
     fun watch(dir: String, intervalSecs: Int = 20): List<String> = listOf("watch", "--dir", dir, "--interval", intervalSecs.toString())
@@ -211,7 +215,7 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
         val bin = binary() ?: error("eri-sync was not found")
         check(!TransportPolicy.refusesPlainHttp(f.url)) { "a plain http:// address is only allowed for this machine: use https://" }
         // an ordinary folder (a whole space, two-way) needs nothing new of the engine, which is then not even asked
-        if (f.root != null || f.preset != null || f.direction != SyncDirection.TWO_WAY.wire) {
+        if (f.root != null || f.folderPath != null || f.preset != null || f.direction != SyncDirection.TWO_WAY.wire) {
             features.lacking(f).takeIf { it.isNotEmpty() }?.let { error("this eri-sync cannot do yet: ${it.joinToString()}") }
         }
         // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on

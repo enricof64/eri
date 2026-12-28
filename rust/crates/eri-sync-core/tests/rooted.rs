@@ -306,6 +306,45 @@ fn upload_only_is_a_mirror_nothing_comes_back_and_nothing_here_is_touched() {
 }
 
 #[test]
+fn upload_keep_sends_new_files_edits_and_renames_but_never_a_deletion() {
+    let mut w = world(3, dir_cfg(Direction::UploadKeep)); // the server already holds f0..f2
+    w.fs.user_write("mine.txt", b"a download");
+    w.fs.user_mkdir("docs");
+    w.fs.user_write("docs/a.txt", b"a");
+    assert!(w.sync().quiet);
+    assert_eq!(w.files(), ["docs/a.txt", "mine.txt"], "nothing came down");
+    assert!(w.srv.borrow().lookup("Downloads/mine.txt").is_some());
+    // an edit and a rename go up
+    w.fs.user_write("mine.txt", b"edited");
+    w.fs.user_rename("docs", "papers");
+    assert!(w.sync().quiet);
+    assert!(w.srv.borrow().lookup("Downloads/papers/a.txt").is_some());
+    // a deletion here stays here: the server keeps the file (a file, and a whole folder)
+    w.fs.user_delete("mine.txt");
+    w.fs.user_delete("papers/a.txt");
+    assert!(w.sync().quiet);
+    assert!(
+        w.srv.borrow().lookup("Downloads/mine.txt").is_some(),
+        "no deletion is sent"
+    );
+    assert!(w.srv.borrow().lookup("Downloads/papers/a.txt").is_some());
+    // the same name written again later is an edit of the kept file, not a second copy
+    w.fs.user_write("mine.txt", b"again");
+    assert!(w.sync().quiet);
+    assert_eq!(
+        w.srv.borrow().tree()["Downloads/mine.txt"].1,
+        Some(Hash::of(b"again"))
+    );
+    // and a deletion on the server is not brought here
+    w.srv
+        .borrow_mut()
+        .do_delete("", "Downloads/f1.pdf", None, None, false)
+        .unwrap();
+    assert!(w.sync().quiet);
+    assert_eq!(w.files(), ["mine.txt"]);
+}
+
+#[test]
 fn download_only_is_a_read_only_copy_nothing_is_sent() {
     let mut w = world(3, dir_cfg(Direction::DownloadOnly));
     assert!(w.sync().quiet);
@@ -341,6 +380,7 @@ fn the_direction_words_round_trip() {
     for d in [
         Direction::TwoWay,
         Direction::UploadOnly,
+        Direction::UploadKeep,
         Direction::DownloadOnly,
     ] {
         assert_eq!(Direction::parse(d.as_str()), Some(d));

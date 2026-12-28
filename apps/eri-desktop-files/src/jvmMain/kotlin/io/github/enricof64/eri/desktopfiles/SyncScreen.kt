@@ -203,9 +203,12 @@ private fun PresetDialog(p: Preset, setup: QuickSetup, config: MacConfig, texts:
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
+    // Desktop only: the person's choice between the backup (the default, until they pick) and the two-way folder
+    var twoWay by remember { mutableStateOf(false) }
+    val direction = if (p == Preset.DESKTOP && twoWay) SyncDirection.TWO_WAY else p.direction
     val scope = rememberCoroutineScope()
-    LaunchedEffect(p, space) {
-        val pv = withContext(Dispatchers.IO) { setup.preview(p, space) }
+    LaunchedEffect(p, space, direction) {
+        val pv = withContext(Dispatchers.IO) { setup.preview(p, space, direction) }
         preview = pv
         if (pv.refusal == PresetRefusal.NO_PERSONAL_SPACE) spaces = withContext(Dispatchers.IO) { setup.writableSpaces() }
     }
@@ -214,7 +217,11 @@ private fun PresetDialog(p: Preset, setup: QuickSetup, config: MacConfig, texts:
         title = { Text(if (p == Preset.DOWNLOADS) t.useDownloads else t.useDesktop) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (p == Preset.DOWNLOADS) t.downloadsAbout else t.desktopAbout, style = MaterialTheme.typography.bodyMedium)
+                Text(if (p == Preset.DOWNLOADS) t.downloadsAbout else if (twoWay) t.desktopTwoWayAbout else t.desktopAbout, style = MaterialTheme.typography.bodyMedium)
+                if (p == Preset.DESKTOP && !finished) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!twoWay) Button({}, enabled = false) { Text(t.desktopBackup) } else OutlinedButton({ twoWay = false }) { Text(t.desktopBackup) }
+                    if (twoWay) Button({}, enabled = false) { Text(t.desktopTwoWay) } else OutlinedButton({ twoWay = true }) { Text(t.desktopTwoWay) }
+                }
                 val pv = preview
                 if (pv != null) {
                     Text(pv.dir, style = MaterialTheme.typography.bodySmall)
@@ -237,7 +244,7 @@ private fun PresetDialog(p: Preset, setup: QuickSetup, config: MacConfig, texts:
             if (!finished) Button(enabled = !busy && preview?.ok == true, onClick = {
                 busy = true; message = t.working
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { setup.setUp(p, config, deviceName(), space) }
+                    val r = withContext(Dispatchers.IO) { setup.setUp(p, config, deviceName(), space, direction = direction) }
                     busy = false
                     when (r) {
                         is PresetOutcome.Done -> { finished = true; message = if (r.alreadySetUp) t.alreadyDone else t.done }

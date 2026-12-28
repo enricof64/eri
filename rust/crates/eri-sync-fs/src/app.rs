@@ -53,7 +53,7 @@ pub struct Config {
     /// The folder's id on the server, found when the folder was chosen.
     #[serde(default)]
     pub folder_id: Option<String>,
-    /// `two-way` (default), `upload-only` (a mirror: this folder is the primary, nothing comes back) or `download-only` (a
+    /// `two-way` (default), `upload-only` (a mirror: this folder is the primary, nothing comes back), `upload-keep` (like upload-only but a local deletion never reaches the server) or `download-only` (a
     /// read-only copy: nothing is sent). See `eri_sync_core::plan::Direction`.
     #[serde(default)]
     pub direction: Option<String>,
@@ -64,7 +64,9 @@ impl Config {
         match &self.direction {
             None => Ok(Direction::TwoWay),
             Some(d) => Direction::parse(d).ok_or_else(|| {
-                format!("unknown direction \"{d}\" (two-way, upload-only or download-only)")
+                format!(
+                    "unknown direction \"{d}\" (two-way, upload-only, upload-keep or download-only)"
+                )
             }),
         }
     }

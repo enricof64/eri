@@ -1,0 +1,89 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI Files in Finder (apps/eri-finder, docs/dev/eri-files-finder.md): the COMPILE AND TEST GATE on a hosted Mac.
+#
+# MINUTES: macOS runners bill ~10x, so this runs ONLY by hand (workflow_dispatch), never on a PR or a push, and the paths it reads are
+# the only ones that matter. It needs NO secret and does NOT use the `release` environment: everything is built unsigned (no signing
+# identity, CODE_SIGNING_ALLOWED=NO) and nothing is notarised. A signed, notarised build is a separate workflow that is added when the
+# host app and the extension target exist (it will wait for the owner's approval like files-mac-release.yml).
+# What it does: (1) the portable core: `swift test` (XCTest, fake backend, runs on Linux too); (2) the Rust core for the Mac: eri-files-sync-ffi
+# as a static library for aarch64-apple-darwin, plus the header test; (3) the Apple side: `xcodebuild build` of the ERIFilesProvider
+# scheme for macOS (FileProvider.framework), so a typing error in the extension shows up here and not on the owner's Mac.
+# It does NOT register a domain or run anything in Finder: that needs a login session (owner step, see the doc).
+# Runner: macos-15 (arm64), fixed like ios-build.yml and files-mac-release.yml.
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🍎 ERI Finder build
+
+on:
+  workflow_dispatch:
+    inputs:
+      xcode:
+        description: "Xcode to select (path under /Applications); empty = the image default."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eri-finder-build
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  build:
+    name: Build and test (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.xcode }}" ]; then sudo xcode-select -s "/Applications/${{ inputs.xcode }}/Contents/Developer"; fi
+          xcodebuild -version
+          swift --version
+      - name: Cache SwiftPM
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/eri-finder/.build
+          key: eri-finder-spm-${{ runner.os }}-${{ hashFiles('apps/eri-finder/Package.swift') }}
+      - name: Portable core tests (swift test)
+        working-directory: apps/eri-finder
+        run: swift test --parallel
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          rustup target add aarch64-apple-darwin
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: eri-finder-cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Rust core for the Mac (static library, header test)
+        working-directory: rust
+        run: |
+          cargo test -p eri-files-sync-ffi --locked -j3
+          cargo build -p eri-files-sync-ffi --release --locked --target aarch64-apple-darwin
+          ls -l target/aarch64-apple-darwin/release/liberi_files_sync_ffi.a
+      - name: The File Provider side compiles (xcodebuild, unsigned)
+        working-directory: apps/eri-finder
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme ERIFilesProvider -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath .xcode-derived | tail -40
+      - name: Keep the logs for a short while
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-finder-build-logs
+          path: apps/eri-finder/.xcode-derived/Logs
+          retention-days: 3
+          if-no-files-found: ignore
