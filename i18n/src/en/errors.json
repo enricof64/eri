@@ -28,6 +28,8 @@
   "error.scope.read_only": "You can read these memories but not change them.",
   "error.google.web_only": "Google accounts are managed from your own signed-in session, not from this address. Open the dashboard through your normal sign-in.",
   "error.google.self_only": "Only you can manage your Google accounts.",
+  "error.desktop.login_required": "Sign in to the dashboard with your own account to manage your computers.",
+  "error.desktop.not_found": "That computer is not in the list any more.",
   "error.export.not_self": "Sign in as yourself to export your own data: this does not work on the local address or while acting as someone else.",
   "error.export.not_a_person": "This account does not belong to a person.",
   "error.export.impersonation": "Not available while acting as somebody else.",

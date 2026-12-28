@@ -81,6 +81,7 @@ const IDS = {
   candidates: ['0123456789abcdef'],                   // roadmap C2 ingest: an address to confirm (16 hex)
   proposals: ['0123456789abcdef'],                    // roadmap C3: a proposal about a person (16 hex)
   video: ['vc_0123456789abcdef0123'], lobby: ['w_0123456789abcdef'],   // video calls: the call id, the waiting guest
+  devices: ['0123456789abcdef', 'dsk_0123456789ab'],  // a phone's settings entry; an ERI Desktop device (dsk_ + 12 hex)
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',

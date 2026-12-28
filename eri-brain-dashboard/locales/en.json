@@ -213,6 +213,10 @@
       "forbidden": "Google does not allow this.",
       "not_found": "Not found at Google."
     },
+    "desktop": {
+      "login_required": "Sign in to the dashboard with your own account to manage your computers.",
+      "not_found": "That computer is not in the list any more."
+    },
     "export": {
       "not_self": "Sign in as yourself to export your own data: this does not work on the local address or while acting as someone else.",
       "not_a_person": "This account does not belong to a person.",
@@ -2162,6 +2166,23 @@
         "result_gap": "nothing to show",
         "saved": "Saved.",
         "error": "Cannot read the location settings: {message}"
+      },
+      "desktops": {
+        "title": "Computers with the desktop app",
+        "intro": "The computers where you signed in the desktop app. Revoking one stops it from reconnecting and closes its session.",
+        "off_on_server": "Computer control is switched off on this server. The list is still yours to clean up.",
+        "none": "No computer signed in.",
+        "limit": "At most {max} computers at a time: revoke the oldest to add another.",
+        "online": "online",
+        "offline": "offline",
+        "seen": "seen {when}",
+        "never_seen": "never seen",
+        "unnamed": "Unnamed computer",
+        "revoke": "Revoke",
+        "revoke_aria": "Revoke {name}",
+        "revoke_confirm": "Revoke “{name}”? It will have to sign in again.",
+        "revoked": "Revoked.",
+        "error": "Cannot read the computers: {message}"
       },
       "importai": {
         "title": "Import from another assistant",

@@ -151,7 +151,9 @@ export async function renderAppSettings(body) {
   try { earcons = await assist('/v1/app/earcons'); } catch { /* the card says «not available» */ }
 
   body.innerHTML = note(t('tab.sistema.appset.intro')) + themeHtml(v) + wakeHtml(v) + earconsHtml(v, earcons)
-    + voiceHtml(v) + callsHtml(v) + screenHtml(v) + chatHtml(v) + notesHtml(v) + devicesHtml(v);
+    + voiceHtml(v) + callsHtml(v) + screenHtml(v) + chatHtml(v) + notesHtml(v) + devicesHtml(v) + '<div data-desktop-devices></div>';
+  // the computers signed in with ERI Desktop: list and revoke (drawn on its own)
+  import('../settings/desktop-devices.js').then(m => m.mountDesktopDevices(body.querySelector('[data-desktop-devices]'))).catch(() => {});
   const again = () => renderAppSettings(body);     // the server's view, also after a failure
 
   body.querySelectorAll('[data-aset]').forEach(el => {

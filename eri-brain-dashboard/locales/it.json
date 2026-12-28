@@ -213,6 +213,10 @@
       "forbidden": "Google non lo permette.",
       "not_found": "Non trovato su Google."
     },
+    "desktop": {
+      "login_required": "Entra nella dashboard con il tuo account per gestire i tuoi computer.",
+      "not_found": "Quel computer non è più nell'elenco."
+    },
     "export": {
       "not_self": "Entra con il tuo account per esportare i tuoi dati: non funziona dall'indirizzo locale né mentre agisci come un'altra persona.",
       "not_a_person": "Questo account non appartiene a una persona.",
@@ -2177,6 +2181,23 @@
         "result_gap": "nulla da mostrare",
         "saved": "Salvato.",
         "error": "Non riesco a leggere le impostazioni della posizione: {message}"
+      },
+      "desktops": {
+        "title": "Computer con l'app desktop",
+        "intro": "I computer dove hai fatto accedere l'app desktop. Revocarne uno gli impedisce di riconnettersi e chiude la sua sessione.",
+        "off_on_server": "Il controllo del computer è spento su questo server. L'elenco resta comunque tuo da ripulire.",
+        "none": "Nessun computer collegato.",
+        "limit": "Al massimo {max} computer alla volta: revoca il più vecchio per aggiungerne un altro.",
+        "online": "in linea",
+        "offline": "non in linea",
+        "seen": "visto {when}",
+        "never_seen": "mai visto",
+        "unnamed": "Computer senza nome",
+        "revoke": "Revoca",
+        "revoke_aria": "Revoca {name}",
+        "revoke_confirm": "Revocare «{name}»? Dovrà accedere di nuovo.",
+        "revoked": "Revocato.",
+        "error": "Non riesco a leggere i computer: {message}"
       },
       "importai": {
         "title": "Importa da un altro assistente",
