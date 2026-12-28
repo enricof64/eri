@@ -70,6 +70,7 @@ pages assume you have read it.
 | [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |
 | [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
 | [eri-files-scanner.md](eri-files-scanner.md) | the document scanner of ERI Files: engine decision (pure Kotlin + CameraX, no Play services), editing, PDF, quality check |
+| [eri-files-scan-print.md](eri-files-scan-print.md) | network scanners (eSCL) and printers (IPP, system print) in ERI Files: protocols, platform limits, security, slices |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
 | [eri-files-web-held-links.md](eri-files-web-held-links.md) | the web page of ERI Files: release a held public link and read its access report |
 | [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
