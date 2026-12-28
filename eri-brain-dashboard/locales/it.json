@@ -2012,6 +2012,21 @@
           "note": "La dimensione vale per il testo delle note, non per il resto dell'app."
         }
       },
+      "voiceprof": {
+        "title": "Voce e parola di attivazione",
+        "intro": "ERI risponde quando sente la sua parola di attivazione. I tuoi dati vocali servono a distinguere la tua voce dalle altre.",
+        "wake": "Parola di attivazione",
+        "state_enrolled": "hai registrato la tua",
+        "state_custom": "nome personalizzato, ancora senza registrazione",
+        "state_default": "parola standard",
+        "where": "La parola e la tua voce si registrano e si regolano nell'app del telefono, dove c'è il microfono. Le registrazioni non si vedono mai in questa pagina.",
+        "erase": "Cancella i miei dati vocali",
+        "erase_note": "Toglie dal server il tuo profilo vocale e le registrazioni della parola. I tuoi telefoni eliminano la loro copia alla prossima sincronizzazione.",
+        "erase_confirm": "Cancellare dal server il tuo profilo vocale e le registrazioni della parola di attivazione? Non si può annullare.",
+        "erased": "Dati vocali cancellati.",
+        "nothing": "Non c'erano dati vocali.",
+        "error": "Non riesco a leggere la parola di attivazione: {message}"
+      },
       "importai": {
         "title": "Importa da un altro assistente",
         "intro": "Porta qui ciò che ChatGPT, Claude, Gemini o un altro assistente sa già di te. Copi un prompt, incolli la risposta e segni ogni fatto. Niente esce da questo server e nessun modello legge l'incolla; non viene salvato nulla finché non premi «Salva».",
