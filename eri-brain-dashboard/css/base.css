@@ -92,3 +92,22 @@ a { color: var(--cyan); text-decoration: none; }
 .lang-select { width: 100%; padding: 4px 6px; border: 1px solid var(--border, #333);
   border-radius: 6px; font-size: var(--f-xs); opacity: .75; }
 .lang-select:hover, .lang-select:focus { opacity: 1; }
+
+/* ── shared states: skeleton, error block, save bar (js/states.js, js/savebar.js) ── */
+.skeleton { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+.sk-line { display: block; height: 14px; border-radius: var(--r-tag); background: var(--surface-muted);
+  animation: sb-pulse 1.6s ease-in-out infinite; }
+.err-state { display: flex; flex-direction: column; align-items: center; gap: var(--s-3);
+  padding: var(--s-6) var(--s-4); text-align: center; color: var(--text-secondary); }
+.err-msg { margin: 0; max-width: 46ch; overflow-wrap: anywhere; }
+.err-retry { min-height: var(--hit-min); }
+.savebar { position: sticky; bottom: calc(var(--nav-h) + var(--s-3)); z-index: var(--z-sticky);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2);
+  margin-top: var(--s-4); padding: var(--s-2) var(--s-3); background: var(--glass);
+  border: 1px solid var(--border-strong); border-radius: var(--r-input); box-shadow: var(--elev-2);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.savebar[hidden] { display: none; }
+.savebar-msg { flex: 1 1 12em; color: var(--text-secondary); }
+.savebar[data-state="error"] .savebar-msg { color: var(--status-danger); }
+.savebar .btn { min-height: var(--hit-min); }
+@media (min-width: 900px) { .savebar { bottom: var(--s-4); } }

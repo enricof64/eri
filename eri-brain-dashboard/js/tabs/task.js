@@ -27,6 +27,7 @@
  */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
+import { skeleton, errorState, bindRetry } from '../states.js';
 import * as TM from './task-model.js';
 import { t, n, d } from '../i18n.js';
 import { state } from '../app.js';
@@ -142,7 +143,7 @@ function listOptions(selected) {
 async function load() {
   const list = root.querySelector('#tasks-list');
   if (!list) return;
-  list.innerHTML = spinner();
+  list.innerHTML = skeleton(5);
   try {
     /* The lists are a separate best-effort fetch: if they fail, the tasks are
      * still shown with the list name each one carries. A board that is
@@ -167,8 +168,9 @@ async function load() {
     renderTasks();
     if (itemsOn) await loadItems();
   } catch (e) {
-    list.innerHTML = empty(e.code === 'tasks.not_configured'
-      ? t('tab.task.not_linked') : t('tab.task.error', { message: errMessage(e) }));
+    if (e.code === 'tasks.not_configured') { list.innerHTML = empty(t('tab.task.not_linked')); return; }
+    list.innerHTML = errorState(t('tab.task.error', { message: errMessage(e) }));
+    bindRetry(list, load);
   }
 }
 

@@ -10404,7 +10404,13 @@
     "copy": "Copia",
     "open_settings": "Apri Impostazioni",
     "save": "Salva",
-    "link": "Collega"
+    "link": "Collega",
+    "loading": "Caricamento",
+    "retry": "Riprova",
+    "error_generic": "Qualcosa è andato storto.",
+    "unsaved_changes": "Hai modifiche non salvate",
+    "saving": "Salvataggio…",
+    "save_failed": "Salvataggio non riuscito: {message}"
   },
   "topbar": {
     "oggi": {

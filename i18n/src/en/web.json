@@ -12131,5 +12131,11 @@
   "finance.src.msg.fail.invalid": "Not done: the request is not valid.",
   "finance.src.msg.fail.cards": "Not done: this needs your own session.",
   "finance.src.msg.fail.off": "Not done: the native portfolio is not turned on.",
-  "finance.src.msg.fail.error": "Not done: something went wrong. Nothing was changed."
+  "finance.src.msg.fail.error": "Not done: something went wrong. Nothing was changed.",
+  "common.loading": "Loading",
+  "common.retry": "Try again",
+  "common.error_generic": "Something went wrong.",
+  "common.unsaved_changes": "You have unsaved changes",
+  "common.saving": "Saving…",
+  "common.save_failed": "Could not save: {message}"
 }

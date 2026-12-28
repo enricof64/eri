@@ -11,6 +11,7 @@
  */
 import { api } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, icon } from '../ui.js';
+import { skeleton, errorState, bindRetry } from '../states.js';
 import { recorderHtml, bindRecorder } from './voce.js';
 import { state } from '../app.js';
 import { t, d } from '../i18n.js';
@@ -133,7 +134,7 @@ function syncFilters() {
 
 async function load() {
   const list = root.querySelector('#journal-list');
-  list.innerHTML = spinner();
+  list.innerHTML = skeleton(5);
   syncFilters();
 
   const from = days ? isoDaysAgo(days) : root.querySelector('#journal-from').value;
@@ -190,7 +191,8 @@ async function load() {
     if (open) html += '</div></section>';
     list.innerHTML = html;
   } catch (e) {
-    list.innerHTML = empty(t('tab.journal.error', { message: e.message }));
+    list.innerHTML = errorState(t('tab.journal.error', { message: e.message }));
+    bindRetry(list, load);
   }
 }
 

@@ -12278,5 +12278,11 @@
   "finance.src.msg.fail.invalid": "Non fatto: la richiesta non è valida.",
   "finance.src.msg.fail.cards": "Non fatto: serve la tua sessione personale.",
   "finance.src.msg.fail.off": "Non fatto: il portafoglio nativo non è attivo.",
-  "finance.src.msg.fail.error": "Non fatto: qualcosa è andato storto. Non è stato cambiato nulla."
+  "finance.src.msg.fail.error": "Non fatto: qualcosa è andato storto. Non è stato cambiato nulla.",
+  "common.loading": "Caricamento",
+  "common.retry": "Riprova",
+  "common.error_generic": "Qualcosa è andato storto.",
+  "common.unsaved_changes": "Hai modifiche non salvate",
+  "common.saving": "Salvataggio…",
+  "common.save_failed": "Salvataggio non riuscito: {message}"
 }

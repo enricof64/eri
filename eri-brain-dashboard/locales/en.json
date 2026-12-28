@@ -10275,7 +10275,13 @@
     "copy": "Copy",
     "open_settings": "Open Settings",
     "save": "Save",
-    "link": "Link"
+    "link": "Link",
+    "loading": "Loading",
+    "retry": "Try again",
+    "error_generic": "Something went wrong.",
+    "unsaved_changes": "You have unsaved changes",
+    "saving": "Saving…",
+    "save_failed": "Could not save: {message}"
   },
   "topbar": {
     "oggi": {
