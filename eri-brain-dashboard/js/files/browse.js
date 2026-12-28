@@ -245,11 +245,10 @@ export function mountBrowse(host, space, opts = {}) {
     if (!target) { toast(t('tab.files.link_pick')); return; }
     openCreate(space, [target]);
   });
-  // "Share with people": the selected folder, else the open folder, else the whole space. Offered only to the owner of the space (the server decides anyway).
+  // "Share with people": the selected file or folder, else the open folder, else the whole space. Offered only to the owner of the space (the server decides anyway).
   $('ef-people')?.addEventListener('click', () => {
     const it = B.items[B.sel];
-    if (it && !it.is_dir) { toast(t('tab.files.sh_pick_folder')); return; }
-    const target = it ? { id: it.id, name: it.name, kind: 'folder' } : B.stack.length > 1 ? { id: cur().id, name: cur().name, kind: 'folder' } : { id: '', name: space, kind: 'space' };
+    const target = it ? { id: it.id, name: it.name, kind: it.is_dir ? 'folder' : 'file' } : B.stack.length > 1 ? { id: cur().id, name: cur().name, kind: 'folder' } : { id: '', name: space, kind: 'space' };
     openPeople(space, target, { ownScope: opts.ownScope || '' });
   });
   crumbs.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(B.stack.slice(0, +b.dataset.i + 1)); });

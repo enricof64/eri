@@ -94,3 +94,5 @@
 .ef-pp-form { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .ef-pp-form input, .ef-pp-form select { width: 100%; box-sizing: border-box; min-height: 40px; }
 .ef-row select { min-width: 0; }
+.ef-btnlike { display: inline-block; padding: 6px 12px; border: 1px solid var(--line2); border-radius: var(--r-pill); color: var(--t1); text-decoration: none; }
+.ef-btnlike:hover, .ef-btnlike:focus-visible { background: var(--s2); }

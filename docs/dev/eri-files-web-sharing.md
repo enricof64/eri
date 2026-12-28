@@ -27,3 +27,11 @@ words and never prints the server's text.
 Code: `js/files/sharing-model.js` (pure, tested), `js/files/sharing.js` (DOM); tests in `tests/files-sharing.test.mjs`.
 Not on this screen: a folder admin who is not the owner of the space does not get the "Share with people" button (the page only offers it
 where it knows the person manages the space); the server would accept them.
+
+## One file
+
+The same dialog works on a single file: the selected file in Browse gets "Share with people" too. The server grants and offers on a file
+exactly as on a folder (`.../items/{uid}/members`, `.../invitations` with `item`), but a file takes `read` or `write`, never `admin`, so
+the role list has no "can manage" for it and the page refuses it before sending. A person who was given one file sees it in "Shared with
+you" as a file, with a download link (the same-origin content route) instead of "Open", because there is no folder to open. In "Shared by
+you" it appears with its people like any other share. Tests: `tests/files-file-grant.test.mjs`.
