@@ -40,16 +40,24 @@ public struct ServerConfig: Equatable, Sendable {
         if scheme == "https" { return nil }
         if scheme != "http" { return "only https is supported" }
         let h = host.lowercased()
-        if allowPlainHTTP || h == "localhost" || h == "::1" || h.hasPrefix("127.") { return nil }
+        if allowPlainHTTP || h == "localhost" || h == "::1" || h == "[::1]" || Self.isLoopbackV4(h) { return nil }
         return "plain http would send the token in the clear"
+    }
+
+    /// `127.a.b.c` as a dotted-quad literal only: a NAME that starts with `127.` (`127.0.0.1.example.org`) is a public host.
+    static func isLoopbackV4(_ h: String) -> Bool {
+        let p = h.split(separator: ".", omittingEmptySubsequences: false)
+        guard p.count == 4, p[0] == "127" else { return false }
+        return p.allSatisfy { $0.count >= 1 && $0.count <= 3 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) && Int($0)! <= 255 }
     }
 }
 
 /// How a conflict copy is named: `name (conflict <device> <date>).ext`, the same shape the folder engine uses.
-public func conflictName(_ name: String, device: String, date: Date = Date()) -> String {
+/// A folder (`keepExtension: false`) keeps its whole name as the base: `Photos.2024 (conflict ...)`.
+public func conflictName(_ name: String, device: String, date: Date = Date(), keepExtension: Bool = true) -> String {
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd HHmmss"
     let stamp = f.string(from: date)
-    let ext = (name as NSString).pathExtension
+    let ext = keepExtension ? (name as NSString).pathExtension : ""
     let base = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
     let dev = device.filter { $0 != "(" && $0 != ")" && $0 != "/" }
     return ext.isEmpty ? "\(base) (conflict \(dev) \(stamp))" : "\(base) (conflict \(dev) \(stamp)).\(ext)"
@@ -191,7 +199,9 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     /// One request, every space: the head of each. What the host's poller asks.
     public func heads() throws -> [SpaceHead] {
         try spaces().compactMap { me in
-            guard let name = me["name"] as? String else { return nil }
+            // a space shared with this person as some FOLDERS only has no root, no epoch and no head here: a domain for it could never list
+            // (`spaceState` needs the root) and would say "sign in again" for ever. Not offered until folder grants are supported.
+            guard let name = me["name"] as? String, me["root"] is String else { return nil }
             let epoch = (me["epoch"] as? NSNumber)?.int64Value ?? 0, head = (me["head"] as? NSNumber)?.int64Value ?? 0
             return SpaceHead(name: name, anchor: ServerCursor.pack(epoch: epoch, seq: head), role: Self.role(of: me))
         }
@@ -495,13 +505,14 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         let from = try pathOf(id).joined(separator: "/")
         let to = (try pathOf(toParent) + [name]).joined(separator: "/")
         if from == to { return try item(id) }
-        _ = try opsOne(["op": "move", "from": from, "to": to])
+        // `expected_item`: the server refuses (409 item_mismatch) when the path now holds another item than this one
+        _ = try opsOne(["op": "move", "from": from, "to": to, "expected_item": try uid(id)])
         return try item(id)
     }
 
     public func delete(_ id: String, baseEtag: String?) throws {
         let current = try item(id)
-        var op: [String: Any] = ["op": "delete", "path": try pathOf(id).joined(separator: "/")]
+        var op: [String: Any] = ["op": "delete", "path": try pathOf(id).joined(separator: "/"), "expected_item": try uid(id)]
         if current.isDir {
             op["base_dir_rev"] = current.dirRev ?? 0
         } else if let e = baseEtag, let rev = Int64(e.split(separator: "-").first ?? "") {

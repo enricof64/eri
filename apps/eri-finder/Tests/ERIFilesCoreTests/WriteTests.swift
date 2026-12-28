@@ -38,6 +38,16 @@ final class ConflictTests: XCTestCase {
         XCTAssertEqual(copy.parent, "d1")
         XCTAssertTrue(copy.name.hasPrefix("soup (conflict Mac ") && copy.name.hasSuffix(").txt"), copy.name)
     }
+    func testARetryAfterALostReplyIsDoneNotAConflictCopyOfOurOwnBytes() throws {
+        // the first write landed (version 2, our bytes) but its reply never arrived; the system sends the same change again on base 1
+        let b = space()
+        let mine = tmp("soup v2")
+        guard case .done = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: mine, device: "Mac") else { return XCTFail() }
+        let before = try b.children("d1", offset: 0, limit: 100).items.count
+        guard case let .done(i) = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: mine, device: "Mac") else { return XCTFail("a retry of our own write is not a conflict") }
+        XCTAssertEqual(i.contentVersion, "2")
+        XCTAssertEqual(try b.children("d1", offset: 0, limit: 100).items.count, before, "no conflict copy was made")
+    }
     func testAConflictNameKeepsTheExtensionAndHasNoPathCharacters() {
         let n = conflictName("report.final.pdf", device: "Nova's (Mac)/x", date: Date(timeIntervalSince1970: 0))
         XCTAssertEqual(n, "report.final (conflict Nova's Macx 1970-01-01 000000).pdf")
@@ -50,6 +60,39 @@ final class ConflictTests: XCTestCase {
         XCTAssertEqual(b.contentOf("f1"), Data("soup".utf8))
         // and the same edit goes through once the network is back (the system retries)
         guard case .done = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: tmp("x"), device: "Mac") else { return XCTFail() }
+    }
+}
+
+final class NameTests: XCTestCase {
+    func testTheServerNameKeyIgnoresCaseAndNormalisationLikeAPFS() {
+        XCTAssertEqual(nameKey("Notes.TXT"), nameKey("notes.txt"))
+        XCTAssertEqual(nameKey("Caf\u{E9}"), nameKey("Cafe\u{301}"), "NFC and NFD are one name")
+        XCTAssertNotEqual(nameKey("a.txt"), nameKey("b.txt"))
+    }
+    func testAFolderOnANameAFileHoldsBecomesAConflictFolderAndTheFileStays() throws {
+        let b = space()
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let f = try createFolderTolerant(b, parent: "d1", name: "soup.txt", device: "Mac", now: when)
+        XCTAssertTrue(f.isDir)
+        XCTAssertEqual(f.name, conflictName("soup.txt", device: "Mac", date: when, keepExtension: false))
+        XCTAssertTrue(f.name.hasPrefix("soup.txt (conflict Mac "), f.name)
+        XCTAssertEqual(try b.item("f1").name, "soup.txt", "the server's file keeps its name")
+    }
+    func testAFolderThatExistsIsAdoptedWhateverItsCase() throws {
+        let b = space()
+        XCTAssertEqual(try createFolderTolerant(b, parent: "root", name: "Recipes", device: "Mac").id, "d1")
+    }
+    func testARenameOntoATakenNameKeepsTheServersItemAndRenamesOursToAConflictName() throws {
+        let b = space()
+        b.put(Item(id: "f2", parent: "d1", name: "stew.txt", isDir: false, size: 1, hash: "x", contentVersion: "1"), content: Data("s".utf8))
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let moved = try moveTolerant(b, id: "f1", toParent: "d1", name: "stew.txt", isDir: false, device: "Mac", now: when)
+        XCTAssertEqual(moved.name, conflictName("stew.txt", device: "Mac", date: when))
+        XCTAssertEqual(try b.item("f2").name, "stew.txt", "never the server's item renamed")
+    }
+    func testAFreeNameIsJustAMove() throws {
+        let b = space()
+        XCTAssertEqual(try moveTolerant(b, id: "f1", toParent: "root", name: "soup.txt", isDir: false, device: "Mac").parent, "root")
     }
 }
 
@@ -98,6 +141,9 @@ final class ConfigAndCursorTests: XCTestCase {
         XCTAssertNil(c("http://localhost:8795"))
         XCTAssertNotNil(c("http://192.0.2.7:8795"))
         XCTAssertNil(c("http://192.0.2.7:8795", true))
+        XCTAssertNil(c("http://127.1.2.3:8795"))
+        XCTAssertNotNil(c("http://127.0.0.1.example.org/"), "a NAME that starts with 127. is a public host")
+        XCTAssertNotNil(c("http://127.example.org/"))
         XCTAssertNotNil(c("ftp://files.example.org"))
         XCTAssertNotNil(c("not a url"))
         XCTAssertThrowsError(try HTTPBackend(ServerConfig(server: "http://192.0.2.7", space: "s", token: "t")))

@@ -70,14 +70,6 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     }
     private func device() -> String { backend?.config.deviceName ?? "Mac" }
 
-    /// A name taken on the server is answered with the system's own collision error carrying the item that is there: the system then renames
-    /// the local one ("Notes 2.txt") and tries again, instead of the person seeing a stuck sync.
-    private func refusal(_ error: Error, parent: String, name: String) -> Error {
-        guard (error as? BackendErrorCode) == .nameExists, let be = backend,
-              let same = try? be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == name }) else { return mapError(error) }
-        return NSError.fileProviderErrorForCollision(with: wrap(same))
-    }
-
     private func run(_ work: @escaping () -> Void) { queue.async(execute: work) }
     private func note(_ op: String, _ error: Error) {
         let code = (error as? BackendErrorCode)?.rawValue ?? "system"
@@ -149,12 +141,9 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 let parent = id(t.parentItemIdentifier)
                 let created: Item
                 if t.contentType == .folder {
-                    // a folder that already has the name is adopted (the system would otherwise rename the server's folder)
-                    do { created = try be.createFolder(parent: parent, name: t.filename) }
-                    catch BackendErrorCode.nameExists {
-                        guard let same = try be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == t.filename && $0.isDir }) else { throw BackendErrorCode.nameExists }
-                        created = same
-                    }
+                    // a folder that already has the name is adopted; a FILE holding it keeps it and ours becomes a conflict-named folder. Never the
+                    // system's collision error: the system would then rename the item that is on the server (section 12.4).
+                    created = try createFolderTolerant(be, parent: parent, name: t.filename, device: device())
                 } else {
                     var file = url
                     if file == nil {   // an empty file arrives without a URL
@@ -165,7 +154,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     created = try createFileTolerant(be, parent: parent, name: t.filename, file: file!, mayAlreadyExist: options.contains(.mayAlreadyExist), device: device())
                 }
                 completionHandler(wrap(created), [], false, nil)
-            } catch { note("create", error); completionHandler(nil, [], false, refusal(error, parent: id(t.parentItemIdentifier), name: t.filename)) }
+            } catch { note("create", error); completionHandler(nil, [], false, mapError(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -196,8 +185,8 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if changedFields.contains(.filename) || changedFields.contains(.parentItemIdentifier) {
                     let parent = changedFields.contains(.parentItemIdentifier) ? id(item.parentItemIdentifier) : (current.parent ?? Item.rootId)
                     let name = changedFields.contains(.filename) ? item.filename : current.name
-                    do { current = try be.move(itemId, toParent: parent, name: name) }
-                    catch { completionHandler(nil, [], false, refusal(error, parent: parent, name: name)); p.completedUnitCount = 1; return }
+                    // a name taken on the server stays the server's; ours lands next to it under a conflict name (moveTolerant)
+                    current = try moveTolerant(be, id: itemId, toParent: parent, name: name, isDir: current.isDir, device: device())
                 }
                 completionHandler(wrap(current), [], false, nil)
             } catch { note("modify", error); completionHandler(nil, [], false, mapError(error)) }
@@ -213,8 +202,14 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 let be = try need()
                 let target = id(identifier)
                 // the mass-delete guard: what this call removes (a folder takes everything below it) against the recent deletions
+                // FAIL CLOSED: a lookup or a listing that does not answer is an error the system retries, never "weight 1"
                 let weight: Int
-                if let it = try? be.item(target), it.isDir { weight = max(1, countBelow(be, folder: target, cap: deleteGuard.policy.limit)) } else { weight = 1 }
+                do {
+                    let it = try be.item(target)
+                    weight = it.isDir ? max(1, try countBelow(be, folder: target, cap: deleteGuard.policy.limit)) : 1
+                } catch BackendErrorCode.notFound {
+                    completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked
+                }
                 let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
                 if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
                     state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: domain.identifier.rawValue))
