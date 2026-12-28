@@ -17,7 +17,7 @@ through the contacts ERI already keeps for the person (eri-pim, CardDAV).
   (`GET /status` `self_jid`; a `@lid` is not a number and is refused). It is masked in logs and never returned by a route of
   ours. No number: the card goes without one and gets it at the next reconcile.
 * **Starred.** vCard has no standard starred field and CardDAV clients do not carry one, so the server writes
-  `X-ERI-FAVORITE:1` and the phone app (ERI Telefono) stars the contact locally from it. Favourites in the car come from the
+  `X-ERI-FAVORITE:1` and the phone app (ERI Phone) stars the contact locally from it. Favourites in the car come from the
   phone's starred contacts; that last hop is the app's, not the server's.
 * **eri-pim route** `POST /v1/pim/people/assistant-card` (via brain-api's `/v1/pim/{rest}` passthrough, `PIM_API=on`; body
   `{user_id, enabled, name, phone?, photo_b64?, voip?}`; answer `{action, contact_id, matched_by, kept}` with `action` one of
@@ -35,7 +35,7 @@ through the contacts ERI already keeps for the person (eri-pim, CardDAV).
   (`ASSISTANT_CONTACT_RECONCILE_S`, default 6 h, first run 90 s after start) for instance-level changes. A contact service
   that is off or down only means "not now" (logged as a count, no number).
 
-### 1005.2 For the Android agent (ERI Telefono)
+### 1005.2 For the Android agent (ERI Phone)
 
 Read the card by the marker `X-ERI-ASSISTANT` (sync account), star it locally when `X-ERI-FAVORITE` is present, show the
 `IMPP` with `X-ERI-KIND=call` as the in-app call action, and write the switch with `assistant_contact_enabled`.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The assistant CALLS the person: an outbound VoIP call to ERI Telefono (docs/brain-assist/spec/1006).
+"""The assistant CALLS the person: an outbound VoIP call to ERI Phone (docs/brain-assist/spec/1006).
 
 Not `urgent_call.py` (that is the ERI Chat full-screen ring for something urgent, with its own payload, limits and
 opt-in; it is untouched). This module is the general case: a morning brief, an alarm, a reminder that escalates, or the
