@@ -11,9 +11,10 @@ import { mountServer } from './server.js';
 import { mountLinks, probe as probeLinks } from './share.js';
 import { mountOrganisation, probe as probeOrganisation } from './organisation.js';
 import { mountTidy } from './filing.js';
+import { mountSharing } from './sharing.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, hostro: false, shareOn: false, orgOn: false, editOffice: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, sharing: null, start: null, hostro: false, shareOn: false, orgOn: false, editOffice: false };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -37,6 +38,12 @@ function shell() {
   const tabs = document.getElementById('ef-tabs');
   tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn, S.orgOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
   tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
+}
+
+/** "Open" on a shared entry: its space, and its folder as the place to start from. */
+function openShared(space, start) {
+  S.space = space; S.start = start; S.section = 'browse';
+  shell(); fillSpaces(); load();
 }
 
 function fillSpaces() {
@@ -138,17 +145,20 @@ async function load() {
   S.links?.destroy(); S.links = null;
   S.org?.destroy(); S.org = null;
   S.tidy?.destroy(); S.tidy = null;
+  S.sharing?.destroy(); S.sharing = null;
   bar();
   const body = document.getElementById('ef-body');
   if (S.section === 'server') { body.onclick = null; body.innerHTML = ''; S.server = mountServer(body); return; }
   if (S.section === 'tidy') { body.onclick = null; body.innerHTML = ''; S.tidy = mountTidy(body); return; }
   if (S.section === 'organisation') { body.onclick = null; body.innerHTML = ''; S.org = mountOrganisation(body, S.space); return; }
+  if (S.section === 'shared') { body.onclick = null; body.innerHTML = ''; S.sharing = mountSharing(body, { spaces: S.spaces, onOpen: openShared }); return; }
   if (S.section === 'links') { body.onclick = null; body.innerHTML = ''; S.links = mountLinks(body); return; }
   if (S.section === 'browse') {
     body.onclick = null; body.innerHTML = '';
     // "Share with link" needs the server's switch and `manage` on the space (an editor would get 403, so it is not offered)
     const sp = S.spaces.find(x => x.name === S.space);
-    S.browse = mountBrowse(body, S.space, { canRestore: sp?.writable === true, share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
+    const start = S.start; S.start = null;   // a shared place opens once; the next visit starts at the root
+    S.browse = mountBrowse(body, S.space, { start, canRestore: sp?.writable === true, people: sp?.manage === true, ownScope: sp?.scope || '', share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
     return;
   }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
