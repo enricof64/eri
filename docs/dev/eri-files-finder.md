@@ -417,7 +417,10 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
 * Role changes on already described items; a "cancel" for stopped deletions; resuming an upload after the *server* restarted.
 * The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
-* BLAKE3 speed in a release build was not measured apart from the 300 MiB download above.
+* BLAKE3 speed: **measured 2026-12-28** (Mac M3, release build, 64 MiB in memory, best of 3): the first version **102 MiB/s**, the SIMD
+  version (four lanes, unrolled rounds, no allocation per block, whole chunks hashed in place) **409 MiB/s**, 4.0x. Same digests: the
+  official vectors, uneven pieces, every block/chunk split, and 300 random inputs compared old against new. A 300 MiB download now spends
+  about 0.7 s hashing instead of about 3 s; the hash of an upload from 8 MiB is the same code. Not measured on an Intel Mac or on iOS.
 
 Reproduce: `BACKEND=http APPID=<new id> DISPLAY_NAME="<unique app name>" TEST_CONFIG_REL=<settings JSON under the home folder> Spike/build.sh <out> -`; register
 with `pluginkit -a`; `open -n -W --stdout <file> -a <app> --args add`; turn the provider on with `osascript Spike/enable-provider.applescript "<app name>"`
