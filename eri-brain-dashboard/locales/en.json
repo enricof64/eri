@@ -212,6 +212,12 @@
       "forbidden": "Google does not allow this.",
       "not_found": "Not found at Google."
     },
+    "history": {
+      "import_invalid": "That file is not a valid chat export.",
+      "import_version": "That export comes from a newer version of ERI.",
+      "import_personal_only": "Chats can only be imported into your personal space.",
+      "forbidden": "Only a space owner or an administrator can change this."
+    },
     "files": {
       "stale_revision": "This item changed while you were working on it — reload it and try again.",
       "item_mismatch": "A different item is now at that place — reload the folder.",
@@ -941,6 +947,33 @@
         "pins_none": "No model pinned: every cloud model is under «More models».",
         "pins_up": "Move {model} up",
         "pins_down": "Move {model} down"
+      },
+      "history": {
+        "title": "Chat history",
+        "intro": "How long ERI keeps your chats, plus a copy you can download or bring back.",
+        "keep_for": "Keep chats for",
+        "days": "days",
+        "save": "Save",
+        "custom": "You chose this value.",
+        "default": "Default of this server: {n} days.",
+        "zero": "Empty = default. 0 = keep forever.",
+        "invalid": "Enter a number of days from 0 to {max}, or leave it empty.",
+        "saved": "Saved.",
+        "error": "Cannot load the history settings: {message}",
+        "export": "Download all chats",
+        "export_note": "One JSON file with every chat and folder you can see. Keep it private.",
+        "exported": "Download started.",
+        "import": "Import chats from a file",
+        "import_do": "Import",
+        "import_note": "Choose a file downloaded from here. Chats are added, nothing is replaced.",
+        "too_big": "The file is over 60 MB.",
+        "bad_json": "This is not a JSON file.",
+        "bad_format": "This is not a chat export from ERI.",
+        "bad_version": "This export comes from a newer version of ERI.",
+        "bad_empty": "The file has no chats.",
+        "ready": "Chats found in the file: {count}.",
+        "importing": "Importing…",
+        "imported": "Done: {conversations} chats and {messages} messages added."
       },
       "selfreview": {
         "title": "{assistantName}'s weekly review",
