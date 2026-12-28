@@ -70,7 +70,7 @@ export function changedFields(before, after) {
 }
 
 /** The sections of the page, in order. `id` keys the label `tab.files.<id>`. */
-export const SECTIONS = ['archive', 'browse', 'review', 'deadlines', 'trash'];
+export const SECTIONS = ['archive', 'browse', 'shared', 'review', 'deadlines', 'trash'];
 /** The "Organisation" and "To tidy" sections (SPEC §999) exist only where the filing assistant is on (its settings route answers). The "Server" section exists only where the owner's read-only helper answers (spec 992). */
 export const sectionsFor = (hostro, links = false, organisation = false, tidy = false) => [...SECTIONS, ...(links ? ['links'] : []), ...(organisation ? ['organisation'] : []), ...(tidy ? ['tidy'] : []), ...(hostro ? ['server'] : [])];
 
