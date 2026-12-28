@@ -28,6 +28,8 @@
   "error.scope.read_only": "You can read these memories but not change them.",
   "error.google.web_only": "Google accounts are managed from your own signed-in session, not from this address. Open the dashboard through your normal sign-in.",
   "error.google.self_only": "Only you can manage your Google accounts.",
+  "error.desktop.login_required": "Sign in to the dashboard with your own account to manage your computers.",
+  "error.desktop.not_found": "That computer is not in the list any more.",
   "error.google.key_required": "This server has no encryption key for stored connections: Google cannot be linked.",
   "error.google.unavailable": "Google is not available right now or not set up on this server.",
   "error.google.bad_feature": "Unknown Google feature.",

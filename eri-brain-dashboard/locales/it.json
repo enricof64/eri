@@ -212,6 +212,10 @@
       "forbidden": "Google non lo permette.",
       "not_found": "Non trovato su Google."
     },
+    "desktop": {
+      "login_required": "Entra nella dashboard con il tuo account per gestire i tuoi computer.",
+      "not_found": "Quel computer non è più nell'elenco."
+    },
     "files": {
       "stale_revision": "L'elemento è cambiato mentre lo modificavi: ricaricalo e riprova.",
       "item_mismatch": "Ora in quel punto c'è un altro elemento: ricarica la cartella.",
@@ -2011,6 +2015,23 @@
           "list_hidden": "Nascondi l'elenco delle note su schermo largo",
           "note": "La dimensione vale per il testo delle note, non per il resto dell'app."
         }
+      },
+      "desktops": {
+        "title": "Computer con ERI Desktop",
+        "intro": "I computer dove hai fatto accedere l'app ERI Desktop. Revocarne uno gli impedisce di riconnettersi e chiude la sua sessione.",
+        "off_on_server": "Il controllo del computer è spento su questo server. L'elenco resta comunque tuo da ripulire.",
+        "none": "Nessun computer collegato.",
+        "limit": "Al massimo {max} computer alla volta: revoca il più vecchio per aggiungerne un altro.",
+        "online": "in linea",
+        "offline": "non in linea",
+        "seen": "visto {when}",
+        "never_seen": "mai visto",
+        "unnamed": "Computer senza nome",
+        "revoke": "Revoca",
+        "revoke_aria": "Revoca {name}",
+        "revoke_confirm": "Revocare «{name}»? Dovrà accedere di nuovo.",
+        "revoked": "Revocato.",
+        "error": "Non riesco a leggere i computer: {message}"
       },
       "importai": {
         "title": "Importa da un altro assistente",
