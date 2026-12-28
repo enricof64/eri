@@ -590,17 +590,27 @@ def _birthday_info(contact: Dict[str, Any], today: Optional[date] = None) -> Dic
     return {"birthday": raw, "birthday_in_days": days, "age": age}
 
 
+def _fold(s: Any) -> str:
+    """Lower case, no accents, punctuation as single spaces: the form names are compared in."""
+    import unicodedata
+    d = unicodedata.normalize("NFD", str(s or ""))
+    d = "".join(ch for ch in d if not unicodedata.combining(ch)).lower()
+    return " ".join(re.sub(r"[^\w]+", " ", d).split())
+
+
 def _mentions(task: Dict[str, Any], contact: Dict[str, Any]) -> bool:
-    text = f"{task.get('title') or ''} {task.get('description') or ''}".lower()
-    full = (contact.get("complete_name") or "").strip().lower()
-    first = (contact.get("first_name") or "").strip().lower()
-    last = (contact.get("last_name") or "").strip().lower()
-    nick = (contact.get("nickname") or "").strip().lower()
-    if full and full in text:
+    """Is this task about the contact? Whole-name phrase (or first + last, or the alias) as WHOLE WORDS, case and accent
+    blind. A lone word of a longer name (a town in a business name) never counts: same rule as the dashboard's
+    «What the brain knows» card (`crm-know-model.js`)."""
+    text = f" {_fold(task.get('title'))} {_fold(task.get('description'))} "
+    full = _fold(re.sub(r"\(.*?\)", " ", contact.get("complete_name") or ""))
+    first, last = _fold(contact.get("first_name")), _fold(contact.get("last_name"))
+    nick = _fold(contact.get("nickname"))
+    if full and f" {full} " in text:
         return True
-    if first and last and re.search(rf"\b{re.escape(first)}\b", text) and re.search(rf"\b{re.escape(last)}\b", text):
+    if first and last and f" {first} " in text and f" {last} " in text:
         return True
-    return bool(nick and len(nick) > 2 and re.search(rf"\b{re.escape(nick)}\b", text))
+    return bool(nick and len(nick) > 2 and f" {nick} " in text)
 
 
 async def _open_tasks(p: Principal, contact: Dict[str, Any]) -> List[Dict[str, Any]]:

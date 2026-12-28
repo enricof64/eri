@@ -64,19 +64,7 @@ import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.filesui.resources.Res
 import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
-import io.github.enricof64.eri.filesui.resources.action_scan_document
 import io.github.enricof64.eri.filesui.resources.dialog_ok
-import io.github.enricof64.eri.filesui.resources.scan_add_page
-import io.github.enricof64.eri.filesui.resources.scan_cancel
-import io.github.enricof64.eri.filesui.resources.scan_failed
-import io.github.enricof64.eri.filesui.resources.scan_file_prefix
-import io.github.enricof64.eri.filesui.resources.scan_no_camera
-import io.github.enricof64.eri.filesui.resources.scan_camera_denied
-import io.github.enricof64.eri.filesui.resources.scan_open_settings
-import io.github.enricof64.eri.filesui.resources.dialog_cancel
-import io.github.enricof64.eri.filesui.resources.scan_remove_page
-import io.github.enricof64.eri.filesui.resources.scan_finish
-import io.github.enricof64.eri.filesui.resources.scan_page_done
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -238,110 +226,9 @@ class AndroidLocalFileHost(
     }.getOrNull()
 
     @Composable
-    override fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? {
-        val prefix = stringResource(Res.string.scan_file_prefix)
-        val scope = rememberCoroutineScope()
-        // the captured pages survive a rotation (and the camera app killing this process): they are plain file paths
-        var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
-        var pending by rememberSaveable { mutableStateOf<String?>(null) }
-        var failed by remember { mutableStateOf(false) }
-        var noCamera by remember { mutableStateOf(false) }
-        val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-            val p = pending; pending = null
-            if (ok && p != null && File(p).length() > 0) pages = pages + p else if (pages.isEmpty()) AndroidDocumentScan.clear(context)
-        }
-        var denied by remember { mutableStateOf(false) }
-        fun launchCapture() {
-            val f = AndroidDocumentScan.pageFile(context, pages.size + 1)
-            pending = f.absolutePath
-            // a phone without a camera app (or one that is disabled) has nobody to answer the intent, and a revoked CAMERA grant
-            // is a SecurityException: say so instead of crashing
-            try {
-                camera.launch(FileProvider.getUriForFile(context, context.packageName + ".erifiles", f))
-            } catch (e: android.content.ActivityNotFoundException) {
-                pending = null; noCamera = true
-                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
-            } catch (e: SecurityException) {
-                pending = null; denied = true
-                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
-            }
-        }
-        // the app declares CAMERA (a library merges it): then the system refuses ACTION_IMAGE_CAPTURE until the person has granted it
-        val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCapture() else denied = true }
-        fun capture() {
-            val declared = ScanCameraGate.declaresCamera(context)
-            val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            when (ScanCameraGate.step(declared, granted)) {
-                ScanCameraGate.Step.LAUNCH -> launchCapture()
-                ScanCameraGate.Step.ASK -> askCamera.launch(android.Manifest.permission.CAMERA)
-            }
-        }
-        fun discard() { pages = emptyList(); AndroidDocumentScan.clear(context) }
-        if (pages.isNotEmpty()) AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(Res.string.action_scan_document)) },
-            text = {
-                Column {
-                    Text(stringResource(Res.string.scan_page_done, pages.size))
-                    // one small thumbnail per page; tapping one removes it (a blurred page is retaken, not kept)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                        itemsIndexed(pages) { i, path ->
-                            val thumb by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { AndroidDocumentScan.thumbnail(path) } }
-                            val label = stringResource(Res.string.scan_remove_page, i + 1)
-                            Box(Modifier.size(width = 64.dp, height = 88.dp).clickable(onClickLabel = label) {
-                                pages = pages.filterIndexed { j, _ -> j != i }
-                                runCatching { File(path).delete() }
-                                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
-                            }) {
-                                thumb?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                                Icon(Icons.Default.Close, null, Modifier.align(Alignment.TopEnd).size(20.dp).background(androidx.compose.ui.graphics.Color(0xA0000000), CircleShape).padding(2.dp), tint = androidx.compose.ui.graphics.Color.White)
-                            }
-                        }
-                    }
-                    TextButton({ discard() }) { Text(stringResource(Res.string.scan_cancel)) }
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    val shot = pages; pages = emptyList()
-                    scope.launch {
-                        val staged = withContext(Dispatchers.IO) {
-                            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date(nowMs()))
-                            runCatching {
-                                var ok = false
-                                val f = AndroidIncomingFiles(context).stage("$prefix $stamp.pdf") { ok = AndroidDocumentScan.writePdf(shot, it) }
-                                if (ok) PickedFile(f.name, f.size, f.ref) else null
-                            }.getOrNull().also { AndroidDocumentScan.clear(context) }
-                        }
-                        if (staged != null) onScanned(staged) else failed = true
-                    }
-                }) { Text(stringResource(Res.string.scan_finish)) }
-            },
-            dismissButton = { TextButton({ capture() }) { Text(stringResource(Res.string.scan_add_page)) } },
-        )
-        if (denied) AlertDialog(
-            onDismissRequest = { denied = false },
-            text = { Text(stringResource(Res.string.scan_camera_denied)) },
-            confirmButton = {
-                TextButton({
-                    denied = false
-                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }) { Text(stringResource(Res.string.scan_open_settings)) }
-            },
-            dismissButton = { TextButton({ denied = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
-        )
-        if (noCamera) AlertDialog(
-            onDismissRequest = { noCamera = false },
-            text = { Text(stringResource(Res.string.scan_no_camera)) },
-            confirmButton = { TextButton({ noCamera = false }) { Text(stringResource(Res.string.dialog_ok)) } },
-        )
-        if (failed) AlertDialog(
-            onDismissRequest = { failed = false },
-            text = { Text(stringResource(Res.string.scan_failed)) },
-            confirmButton = { TextButton({ failed = false }) { Text(stringResource(Res.string.dialog_ok)) } },
-        )
-        return { discard(); capture() }
-    }
+    override fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? =
+        // the scanner (live camera, edge detection, per-page editing, one PDF): see scan/ScanFlow.kt and docs/dev/eri-files-scanner.md
+        io.github.enricof64.eri.filesui.scan.rememberDocumentScanFlow(onScanned = onScanned)
 
     override fun forget(space: String, itemId: String) {
         index.forget(space, itemId).forEach { File(dir, it).delete() }
