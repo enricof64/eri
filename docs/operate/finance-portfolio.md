@@ -155,3 +155,13 @@ The export is for the owner's own session: keep the file as you would a bank sta
 
 The Postgres statements of the switch store and the schema text run only against a fake driver in CI (as in slice P3): run `ensure_schema` once on a copy of the database before the first switch. No flag was flipped and no provider was called.
 <!-- slice P6: end -->
+
+## Bring the categories you already chose (operator section)
+
+Off unless `FINANCE_WF_CATEGORY_IMPORT=1` (and the native store is on). `python -m finance_agent.native.wf_categories preview|commit --person NAME --wf-db FILE` reads the
+category assignments from a **copy** of the wrapper's database (opened read-only, never the live file) and records, for each category you set **by hand**, one learner example
+(a correction: merchant key and category, no amount, no description). It puts no category on a movement and creates no rule; the learner then starts from your history instead
+of from nothing. The history of the bank accounts was imported from the host workflow, so there is no shared id: a label is matched to a native movement of the same account
+(history alias), day and signed amount, identical movements being paired one to one. `preview` prints counts only (labels, matched, new, already present, skipped by reason);
+`commit --expect-new N` refuses unless N is the preview's number, and a second run adds nothing. Skipped on purpose: categories the wrapper's own rules assigned, the wrapper's
+«internal transfer» category (ERI links the two movements of a transfer instead), labels with no matching movement or no merchant.
