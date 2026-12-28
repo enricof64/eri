@@ -19,7 +19,7 @@ from ..plan import categoriser as CAT, ops_rules, rules as R, store_rules  # noq
 from ..plan import registry as plan_registry
 from ..plan.opsbase import Op, OpError, Prepared, StaleRequest
 from ..plan.types import PlanTx, to_plan_txs
-from . import categories as C, engine as E, llm as L, registry
+from . import categories as C, engine as E, flags, learn as LN, llm as L, registry
 from .ctx import BooksCtx
 from .util import Unavailable, digest, need_rev, only, text, tx_id
 
@@ -37,6 +37,8 @@ class Outcome:
     model_suggested: int = 0
     model_keys: int = 0
     model_left: int = 0
+    learned: int = 0
+    auto_applied: int = 0
     model_calls: int = 0
     engine: str = "python"
     note: str = ""
@@ -119,8 +121,46 @@ async def _p_run(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
         model = (f" and ask the local model about {min(unknown, MODEL_KEYS_PER_RUN)} of the {unknown} merchants nothing else knows (it only suggests)"
                  if llm is not None else " (the local model is not available: no model will be used)")
     note = f" ({ans.engine} engine{', ' + ans.note if ans.note else ''})"
+    if ctx.learn_on():
+        o = await _learn(ctx, person, rs, txs, ans, own, decided, a["days"], write=False)
+        sure = (f" {len(o[1])} are so sure that they WILL BE CATEGORISED NOW (listed under «applied by itself», each one can be undone)."
+                if ctx.learn_auto_on() else "")
+        learn = f" {len(o[0])} get a suggestion learned from your own categories.{sure}"
+        tail = " Nothing else changes: you review what is proposed." if ctx.learn_auto_on() else " No category changes: you review what is proposed."
+    else:
+        learn, tail = "", " No category changes: you review what is proposed."
     return Prepared(_rev(rules, own, len(txs)), f"Check your rules against {len(txs)} movements of the last {a['days']} days{model}{note}. "
-                    f"{matched} match a rule now, {asks} are proposed by a rule that asks. No category changes: you review what is proposed.")
+                    f"{matched} match a rule now, {asks} are proposed by a rule that asks.{learn}{tail}")
+
+
+async def _learn(ctx: BooksCtx, person: str, rs, txs: Sequence[PlanTx], ans, own: Dict[str, str], decided: set, days: int, write: bool):
+    """Proposals from the person's own earlier categories for the movements nothing else categorises. Returns (suggestions, automatic) as lists of
+    `(tx_id, Proposal)`. With `write`, the automatic ones are applied here (the override only: no correction is recorded, so the machine never
+    trains on its own output) and remembered in `category_auto`."""
+    cs = await ctx.get("categories")
+    known = {a["tx_id"] for st in ("applied", "confirmed", "undone") for a in await cs.autos(person, st)}
+    machine = {a["tx_id"]: a["category"] for a in await cs.autos(person, "applied")}
+    wide = txs if days >= MAX_DAYS else to_plan_txs(await ctx.txs(person, MAX_DAYS))
+    ex = LN.examples_from(await rs.corrections(person), own, wide, [t for t, c in machine.items() if own.get(t) == c])
+    by_id = {t.id: t for t in txs}
+    auto_on, threshold, floor = ctx.learn_auto_on(), ctx.learn_threshold(), flags.learn_min()
+    sure: List[tuple] = []
+    maybe: List[tuple] = []
+    for i in ans.items:
+        t = by_id.get(i.tx_id)
+        if t is None or i.source != "none" or i.ask_rule_id or i.tx_id in decided or i.tx_id in known:
+            continue
+        p = LN.propose(t, ex, floor)
+        if p is None:
+            continue
+        (sure if auto_on and LN.auto_ok(p, threshold) else maybe).append((i.tx_id, p))
+    if write:
+        for tx, p in sure:
+            await rs.set_override(person, tx, p.category)
+            await cs.auto_put(person, tx, p.category, p.confidence, p.why)
+        for tx, p in maybe:
+            await rs.put_suggestion(person, tx, CAT.Suggestion(CAT.key_of(by_id[tx]), p.category, p.confidence, p.why), "examples")
+    return maybe, sure
 
 
 async def run(ctx: BooksCtx, person: str, days: int, use_model: bool, write: bool = True) -> Outcome:
@@ -136,12 +176,17 @@ async def run(ctx: BooksCtx, person: str, days: int, use_model: bool, write: boo
             t = by_id[i.tx_id]
             new.append((i.tx_id, CAT.Suggestion(CAT.key_of(t), i.ask_category, 1.0, "one of your rules asks you each time for this merchant"), ""))
     out.asked = len(new)
+    mine: set = set()
+    if ctx.learn_on():
+        maybe, sure = await _learn(ctx, person, rs, txs, ans, own, decided, days, write)
+        out.learned, out.auto_applied = len(maybe), len(sure)
+        mine = {t for t, _p in maybe} | {t for t, _p in sure}
     if use_model:
         llm, local = _llm(ctx)
         if llm is not None:
             waiting = {s["tx_id"] for s in await rs.suggestions(person, "open")}                  # already suggested: the model is not asked again
             todo = [by_id[i.tx_id] for i in ans.items if i.source == "none" and not i.ask_rule_id and i.tx_id not in decided
-                    and i.tx_id not in waiting and i.tx_id in by_id]
+                    and i.tx_id not in waiting and i.tx_id not in mine and i.tx_id in by_id]
             order: List[str] = []
             for t in todo:
                 if CAT.key_of(t) and CAT.key_of(t) not in order:
@@ -169,7 +214,7 @@ async def run(ctx: BooksCtx, person: str, days: int, use_model: bool, write: boo
         for tx, s, model in new:
             await rs.put_suggestion(person, tx, s, model)
         st = await ctx.get("categories")
-        run_id = await st.add_run(person, ans.engine, days, out.examined, out.matched, len(new), out.model_calls)
+        run_id = await st.add_run(person, ans.engine, days, out.examined, out.matched, len(new) + out.learned, out.model_calls)
         await st.replace_matches(person, run_id, matches)
     return out
 
@@ -182,7 +227,9 @@ async def _e_run(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     o = await run(ctx, person, a["days"], a["use_model"])
     extra = f" The model looked at {o.model_keys} merchants." if a["use_model"] and o.model_keys else ""
     extra += f" {o.model_left} merchants are left: run it again." if o.model_left else ""
-    return (f"Checked {o.examined} movements: {o.matched} match your rules, {o.asked + o.model_suggested} suggestions are waiting for your review."
+    extra += f" {o.learned} suggestions come from your own earlier categories." if o.learned else ""
+    extra += f" {o.auto_applied} were categorised by themselves: review them, each one can be undone." if o.auto_applied else ""
+    return (f"Checked {o.examined} movements: {o.matched} match your rules, {o.asked + o.model_suggested + o.learned} suggestions are waiting for your review."
             + extra + (f" ({o.note})" if o.note else ""))
 
 
@@ -256,8 +303,78 @@ async def _e_reject(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     return "The suggestion is dismissed."
 
 
+# ── what the machine applied by itself (only with FINANCE_BOOKS_LEARN_AUTO): review, keep or undo ────────────────────────────────────
+
+async def _applied(ctx: BooksCtx, person: str, tx: str):
+    cs = await ctx.get("categories")
+    row = await cs.auto_row(person, tx)
+    return cs, row
+
+
+async def _p_auto_undo(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
+    await _need_rules(ctx, person)
+    _cs, row = await _applied(ctx, person, a["tx_id"])
+    if row is None:
+        raise StaleRequest("that movement was not categorised by itself")
+    if row["state"] == "undone":
+        return Prepared(digest(a["tx_id"], "undone"), "That was already undone: nothing changes.")
+    return Prepared(digest(a["tx_id"], row["category"], row["state"]),
+                    f"Take back the category «{row['category']}» that was applied by itself: the movement goes back to uncategorised and is not offered again.")
+
+
+async def _e_auto_undo(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
+    await _need_rules(ctx, person)
+    cs, row = await _applied(ctx, person, a["tx_id"])
+    if row is None:
+        raise StaleRequest("that movement was not categorised by itself")
+    if row["state"] == "undone":
+        return "Already undone: nothing changed."
+    need_rev(a, digest(a["tx_id"], row["category"], row["state"]))
+    rs = await ctx.get("rules")
+    if (await rs.overrides(person)).get(a["tx_id"]) == row["category"]:      # a category the person set since then is theirs: it stays
+        await rs.set_override(person, a["tx_id"], None)
+    await cs.auto_set_state(person, a["tx_id"], "undone")
+    return "The category is taken back."
+
+
+async def _p_auto_keep(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
+    await _need_rules(ctx, person)
+    _cs, row = await _applied(ctx, person, a["tx_id"])
+    if row is None:
+        raise StaleRequest("that movement was not categorised by itself")
+    if row["state"] == "confirmed":
+        return Prepared(digest(a["tx_id"], "confirmed"), "That was already confirmed: nothing changes.")
+    if row["state"] == "undone":
+        raise StaleRequest("that category was taken back")
+    return Prepared(digest(a["tx_id"], row["category"], row["state"]),
+                    f"Confirm «{row['category']}»: it becomes one of your own categories and the next suggestions learn from it.")
+
+
+async def _e_auto_keep(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
+    await _need_rules(ctx, person)
+    cs, row = await _applied(ctx, person, a["tx_id"])
+    if row is None or row["state"] == "undone":
+        raise StaleRequest("that category was taken back or never applied")
+    if row["state"] == "confirmed":
+        return "Already confirmed: nothing changed."
+    need_rev(a, digest(a["tx_id"], row["category"], row["state"]))
+    op = plan_registry.OPS["category_set"]
+    rs = await ctx.get("rules")
+    if (await rs.overrides(person)).get(a["tx_id"]) != row["category"]:
+        await cs.auto_set_state(person, a["tx_id"], "undone")             # the person has set another category meanwhile: theirs wins
+        return "You already set another category on this movement: nothing changed."
+    # the plan's own op records the correction (a human example) once; the override is cleared first so it counts as a change
+    await rs.set_override(person, a["tx_id"], None)
+    args = op.validate({"tx_id": a["tx_id"], "category": row["category"], "always": False})
+    args["rev"] = (await op.prepare(ctx, person, args)).rev
+    await op.execute(ctx, person, args)
+    await cs.auto_set_state(person, a["tx_id"], "confirmed")
+    return "The category is confirmed."
+
+
 for _op in (Op("classify_run", _v_run, _p_run, _e_run), Op("suggestion_accept", _v_tx, _p_accept, _e_accept),
-            Op("suggestion_reject", _v_tx, _p_reject, _e_reject)):
+            Op("suggestion_reject", _v_tx, _p_reject, _e_reject), Op("auto_undo", _v_tx, _p_auto_undo, _e_auto_undo),
+            Op("auto_keep", _v_tx, _p_auto_keep, _e_auto_keep)):
     registry.register_op(_op)
 
 
@@ -266,12 +383,24 @@ async def classification_view(ctx: BooksCtx, person: str) -> Dict[str, Any]:
     last = await st.last_run(person)
     llm, local = _llm(ctx)
     q = (await rs.suggestions(person, "open"))[:QUEUE_LIMIT]
+    cs = await ctx.get("categories")
+    auto = (await cs.autos(person, "applied"))[:QUEUE_LIMIT] if ctx.learn_on() else []
+    label = {}
+    if q or auto:                                    # the person's own movements, so a row can say what it is (never sent to a model)
+        label = {t.id: t for t in to_plan_txs(await ctx.txs(person, MAX_DAYS))}
+
+    def what(tx: str) -> Dict[str, Any]:
+        t = label.get(tx)
+        return {} if t is None else {"day": t.day.isoformat(), "merchant": (t.merchant or t.desc)[:60], "cents": t.cents}
     return {"engine": _engine(ctx).describe(), "model": {"configured": llm is not None, "local": bool(local and llm is not None)},
             "rules_on": await ctx.rules_on(person),
             "last_run": None if last is None else {"at": last.at, "engine": last.engine, "days": last.days, "examined": last.examined,
                                                    "matched": last.matched, "suggested": last.suggested, "model_calls": last.model_calls},
             "queue": [{"tx_id": s["tx_id"], "category": s["category"], "confidence": s["confidence"], "rationale": s["rationale"],
-                       "by": "model" if s.get("model") else "rule"} for s in q],
+                       "by": "learned" if s.get("model") == "examples" else ("model" if s.get("model") else "rule"), **what(s["tx_id"])} for s in q],
+            "learning": {"on": ctx.learn_on(), "auto": ctx.learn_auto_on(), "threshold": ctx.learn_threshold() if ctx.learn_auto_on() else None},
+            "auto_applied": [{"tx_id": a["tx_id"], "category": a["category"], "confidence": a["confidence"], "reason": a["reason"],
+                              "at": a["at"], **what(a["tx_id"])} for a in auto],
             "matches_by_rule": {str(k): v for k, v in sorted((await st.match_counts(person)).items())},
             "basis": "A run changes no category: it records which rule decided which movement and queues suggestions. Nothing a suggestion says "
                      "is applied until you accept it; the model, when used, sees merchant keys, direction and an amount band only."}
