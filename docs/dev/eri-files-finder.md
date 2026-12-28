@@ -456,3 +456,22 @@ onto a server-taken name and the folder-on-a-file case (they need a race with th
 the server takes those files to the server trash too (recoverable there). Carrying `dir_rev` in the folder's version would refuse every
 folder delete after any change below it that the Mac made itself, because the extension does not report the folder as changed; a proper fix
 needs the server to report the folder (or a delete "as of" a journal cursor). Proposed, not built.
+
+### 13.2 Round trips and the cost of a poll (measured)
+
+* **A poll no longer scans the space.** `GET /v1/files/spaces` summed the size of every item and every version of each space on every
+  request (`usage`, `versions_usage`), and the agent asks every 5 s. The client now sends `?heads=1` (the server answers only epoch, head,
+  root and role; an older server ignores it). Measured on a throw-away server (release build, invented data, median of 20 local requests):
+  **100 200 items: 7.6 ms full, 0.25 ms with `heads=1`**; 50 100 items: 4.0 ms and 0.28 ms. The extension's role refresh and the
+  onboarding check use the same light request.
+* **A change round is one lookup, not one request per change.** `changeReport` asked `GET /items/{id}` for each changed item; it now uses
+  `POST /v1/files/{space}/lookup` (500 ids a request). Measured, 1000 changed items, one kept-alive connection on the same machine:
+  **1000 GETs 1.40 s, 2 lookups 0.017 s**. Through a network the difference is one round trip per item (1000 x the RTT). An older server
+  without the route is asked one by one (probed once per process).
+* **A write costs one lookup, whatever the depth.** `pathOf` walked up the folders (`GET /items/{id}` per level); it reads the server's
+  `path` from one request. Requests per operation, before and after (folder depth d): create file d+1 -> 2, move 2d+3 -> 3, delete
+  d+2 -> 2, download 3 -> 2 (the item read for the hash check is handed back to `fetchContents`).
+
+Verified by unit tests that count requests (`testAWriteDeepInTheTreeCostsOneLookupNotOnePerFolder`, `testChangesAreDescribedInOneLookupNotOnePerChange`,
+`testAnOlderServerWithoutLookupIsAskedOneByOneAndOnlyProbedOnce`) and by `cargo test -p eri-files-server --test sync_api` for the two
+routes. **Not measured**: battery on the Mac (the request every 5 s is unchanged; only its server cost went down).
