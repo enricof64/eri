@@ -219,11 +219,16 @@ export function mountLinks(host) {
         `<button type="button" data-act="revoke" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_revoke'))}</button>`,
       ].join(' ');
       const scanRowHtml = scanHtml(l, false);
+      const held = L.isHeld(l, n);
+      const heldHtml = held ? `<span class="ef-chip ef-warn">${escHtml(t('tab.files.link_held'))}</span>` : '';
+      const heldNoteHtml = held ? `<p class="ef-note">${escHtml(t('tab.files.link_held_explain', { date: L.stampOf(l.reported_at) }))}</p>` : '';
+      const releaseHtml = held ? `<button type="button" data-act="release" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_release'))}</button> ` : '';
+      const reportHtml = `<button type="button" data-act="report" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_report'))}</button>`;
       return `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(l.title || l.id)}</span>
-        <span class="ef-chip" data-state="${escHtml(st)}">${escHtml(t(`tab.files.link_state_${st}`))}</span> ${scanRowHtml}</div>
+        <span class="ef-chip" data-state="${escHtml(st)}">${escHtml(t(`tab.files.link_state_${st}`))}</span> ${scanRowHtml} ${heldHtml}</div>${heldNoteHtml}
         <div class="ef-meta">${escHtml(when)}</div>
         <div class="ef-meta">${escHtml(t('tab.files.link_stats', { downloads: s.downloads, failed: s.failed, entries: s.entries, size: M.fmtSize(s.bytes) }))}${l.space ? ` · ${escHtml(t('tab.files.link_from_space', { space: l.space }))}` : ''}</div>
-        <div class="ef-acts">${actsHtml}</div></li>`;
+        <div class="ef-acts">${releaseHtml}${actsHtml}${actsHtml ? ' ' : ''}${reportHtml}</div></li>`;
     }).join('');
     $('ef-ln-list').innerHTML = `${askBase ? baseForm() : ''}<ul class="ef-list">${rowsHtml}</ul>`;
   }
@@ -254,6 +259,30 @@ export function mountLinks(host) {
     dlg.showModal();
   }
 
+  /** The access report of one link: how often it was opened, the recent events and the audit trail. Best effort, not evidence. */
+  async function showReport(l) {
+    const dlg = $('ef-ln-dlg');
+    dlg.innerHTML = `<div class="ef-lk"><h2 id="ef-ln-dt">${escHtml(t('tab.files.link_report_title', { title: l.title || l.id }))}</h2><div id="ef-rp-body" aria-live="polite"><div class="ef-empty">${escHtml(t('tab.files.loading'))}</div></div>
+      <div class="ef-dlg-act"><button type="button" data-no>${escHtml(t('tab.files.close'))}</button></div></div>`;
+    dlg.onclick = e => { if (e.target.closest('[data-no]')) { dlg.innerHTML = ''; dlg.close(); } };
+    dlg.oncancel = () => { dlg.innerHTML = ''; dlg.close(); };
+    dlg.showModal();
+    const r = await api(`/${encodeURIComponent(l.id)}/report`);
+    const box = dlg.querySelector('#ef-rp-body');
+    if (!box) return;
+    if (!r.ok) { box.innerHTML = `<p class="ef-err" role="alert">${escHtml(errText(r))}</p>`; return; }
+    const rep = L.readReport(r.body);
+    const eventsHtml = rep.events.map(ev => `<li class="ef-meta">${escHtml(`${L.stampOf(ev.ts)} · ${t(`tab.files.link_ev_${ev.kind}`, null, ev.kind)}${ev.entry !== null ? ` · #${ev.entry}` : ''}${ev.client ? ` · ${ev.client}` : ''}`)}</li>`).join('');
+    const auditHtml = rep.audit.map(a => `<li class="ef-meta">${escHtml(`${L.stampOf(a.ts)} · ${a.actor} · ${t(`tab.files.link_op_${a.op}`, null, a.op)}${a.detail ? ` · ${a.detail}` : ''}`)}</li>`).join('');
+    const statsHtml = rep.available
+      ? `<p>${escHtml(t('tab.files.link_report_stats', { downloads: rep.downloads, zips: rep.zips, failed: rep.failed }))}</p>
+         ${rep.last ? `<p class="ef-meta">${escHtml(t('tab.files.link_report_last', { date: L.stampOf(rep.last) }))}</p>` : ''}
+         ${rep.events.length ? `<h3>${escHtml(t('tab.files.link_report_events'))}</h3><ul class="ef-list">${eventsHtml}</ul>` : `<p class="ef-note">${escHtml(t('tab.files.link_report_no_events'))}</p>`}`
+      : `<p class="ef-note">${escHtml(t('tab.files.link_report_unavailable'))}</p>`;
+    box.innerHTML = `${statsHtml}<p class="ef-note">${escHtml(t('tab.files.link_report_note'))}</p>
+      ${rep.audit.length ? `<h3>${escHtml(t('tab.files.link_report_audit'))}</h3><ul class="ef-list">${auditHtml}</ul>` : ''}`;
+  }
+
   host.addEventListener('click', e => {
     if (e.target.id === 'ef-ln-base-save') {
       const v = L.cleanBase(host.querySelector('#ef-ln-base').value);
@@ -266,6 +295,12 @@ export function mountLinks(host) {
     if (!b) return;
     const l = S.links.find(x => x.id === b.dataset.id);
     if (!l) return;
+    if (b.dataset.act === 'report') { showReport(l); return; }
+    if (b.dataset.act === 'release') {
+      ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_release'))}</h2><p>${escHtml(t('tab.files.link_release_confirm', { title: l.title || l.id }))}</p>`,
+        async () => { const r = await api(`/${encodeURIComponent(l.id)}/release`, { method: 'POST' }); say(r.ok ? null : r); if (r.ok) toast(t('tab.files.link_released')); load(); });
+      return;
+    }
     if (b.dataset.act === 'revoke') ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_revoke'))}</h2><p>${escHtml(t('tab.files.link_revoke_confirm', { title: l.title || l.id }))}</p>`,
       async () => { const r = await api(`/${encodeURIComponent(l.id)}`, { method: 'DELETE' }); say(r.ok ? null : r); load(); });
     else if (b.dataset.act === 'pw') ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_regenerate'))}</h2><p>${escHtml(t('tab.files.link_regenerate_confirm'))}</p>`, () => { patch(l, { regenerate_password: true }); });

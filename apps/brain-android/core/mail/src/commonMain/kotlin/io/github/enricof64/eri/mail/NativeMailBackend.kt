@@ -189,6 +189,20 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         return postJson(AssistResult.serializer(), assistBody(req), "assist", "draft")
     }
 
+    override suspend fun unsubscribeOffer(mailbox: String, messageId: String): UnsubOffer? =
+        get(UnsubOffer.serializer(), "mailboxes", mailbox, "messages", messageId, "unsubscribe")
+
+    override suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? {
+        if (method != "one_click" && method != "mailto") throw MailError(MailErrorKind.REFUSED, "mail.unsubscribe_bad_method")
+        return postJson(UnsubReply.serializer(), buildJsonObject { put("method", method) }, "mailboxes", mailbox, "messages", messageId, "unsubscribe")
+    }
+
+    override suspend fun senderCard(address: String): SenderCard? {
+        val a = SenderCards.key(address)
+        if (a.isEmpty()) return null
+        return call(SenderCard.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "senders", "card") }; parameter("address", a) } })
+    }
+
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
         return call(s, { http.post(base) {

@@ -141,6 +141,17 @@
         "notice": "admin_only"
       }
     },
+    "trasformazioni": {
+      "legacy": "trasformazioni",
+      "admin": {
+        "page": "admin-services",
+        "card": "transformations"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
     "utenti": {
       "legacy": "utenti",
       "admin": {
