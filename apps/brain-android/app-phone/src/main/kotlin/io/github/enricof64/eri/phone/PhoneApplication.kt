@@ -67,6 +67,8 @@ class PhoneContainer(context: Context) {
     val callWatch = CallWatch(context)
     val sims = SimStore(context)
     val spam = SpamPrefs(context)
+    /** SPEC 1005/1006: «Let <name> call me», «Contact card», «Save data on calls». */
+    val assistantCalls = io.github.enricof64.eri.phone.data.AssistantCallPrefs(context)
     val lookups = LookupCache(context)
     val replies = io.github.enricof64.eri.phone.data.ReplyStore(context)
     val autoRecord = io.github.enricof64.eri.phone.data.RecordPrefs(context)
@@ -93,7 +95,7 @@ class PhoneContainer(context: Context) {
     val noteOutbox = io.github.enricof64.eri.phone.data.NoteOutboxStore(context)
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
-    val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding))
+    val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding, assistantCalls.binding))
 
     init {
         // one uploader for the whole process: the main screen and the in-call screen both record
@@ -204,6 +206,9 @@ class PhoneApplication : Application() {
             c.channels.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_CONTACT_CHANNELS) }
             c.spam.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_SPAM_LOOKUP) }
             c.replies.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
+            c.assistantCalls.onUserChange = { field -> c.appSettings.changed(field) }
+            // the assistant's incoming calls: this app's own UnifiedPush registration (a no-op until the person turned «Let <name> call me» on)
+            runCatching { io.github.enricof64.eri.phone.push.PhonePushManager.registerAll(this) }
             // §189.27: start/stop the VoIP monitor per the person's choice
             io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(this)
             // blocked numbers saved in a raw spelling also get their canonical E.164 row (additive, idempotent)

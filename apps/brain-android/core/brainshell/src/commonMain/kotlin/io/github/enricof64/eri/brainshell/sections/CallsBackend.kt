@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.model.CallRecord
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.net.SectionsApi
@@ -34,7 +35,7 @@ class ApiCallsBackend(private val api: suspend () -> SectionsApi) : CallsBackend
 class SectionsCallsBackend(private val b: SectionsBackend) : CallsBackend {
     override val canChange: Boolean get() = false
     override suspend fun calls(limit: Int) = b.calls()
-    override suspend fun call(id: String): CallRecord = b.calls().firstOrNull { it.id == id } ?: CallRecord(id = id)
+    override suspend fun call(id: String): CallRecord = b.calls().firstOrNull { it.id == id } ?: throw BrainApiException(404, "not_found", "call not found")
     override suspend fun undo(id: String): CallRecord = throw UnsupportedOperationException("read only")
     override suspend fun delete(id: String) = throw UnsupportedOperationException("read only")
     override suspend fun addTask(task: TaskCreate) = throw UnsupportedOperationException("read only")

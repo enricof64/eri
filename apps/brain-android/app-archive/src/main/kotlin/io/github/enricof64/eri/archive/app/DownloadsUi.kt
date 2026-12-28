@@ -30,11 +30,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.enricof64.eri.archive.R
-import io.github.enricof64.eri.archive.sync.DownloadRow
-import io.github.enricof64.eri.archive.sync.DownloadsArea
-import io.github.enricof64.eri.archive.sync.DownloadsMerge
-import io.github.enricof64.eri.archive.sync.LocalFile
-import io.github.enricof64.eri.archive.sync.RemoteFile
+import io.github.enricof64.eri.files.DownloadRow
+import io.github.enricof64.eri.files.DownloadsMerge
+import io.github.enricof64.eri.files.DownloadsRemote
+import io.github.enricof64.eri.files.LocalDownload
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.NativeBackend
@@ -45,30 +44,9 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-/** What the server holds under `Downloads/<device>/`, one level of subfolders deep at most 4 (a cap, so a huge tree cannot run away). */
-private suspend fun remoteFiles(b: FilesBackend, space: String): List<RemoteFile> {
-    val out = ArrayList<RemoteFile>()
-    val root = b.listFolder(space, null).items.firstOrNull { it.isDir && it.name == DownloadsArea.ROOT } ?: return out
-    for (dev in b.listFolder(space, root.id).items.filter { it.isDir }) {
-        suspend fun walk(id: String, prefix: String, depth: Int) {
-            var after: String? = null
-            do {
-                val page = b.listFolder(space, id, after)
-                for (it in page.items) {
-                    if (it.isDir) { if (depth < 4) walk(it.id, prefix + it.name + "/", depth + 1) }
-                    else if (out.size < 5000) out += RemoteFile(dev.name, it.id, prefix + it.name, it.size, it.mtime)
-                }
-                after = page.next
-            } while (after != null)
-        }
-        walk(dev.id, "", 0)
-    }
-    return out
-}
-
-private fun localFiles(dir: File): List<LocalFile> =
+private fun localFiles(dir: File): List<LocalDownload> =
     dir.walkTopDown().onEnter { it.name != ".eri-sync" }.filter { it.isFile }.take(5000)
-        .map { LocalFile(it.relativeTo(dir).path.replace(File.separatorChar, '/'), it.length(), it.lastModified()) }.toList()
+        .map { LocalDownload(it.relativeTo(dir).path.replace(File.separatorChar, '/'), it.length(), it.lastModified()) }.toList()
 
 /** The Downloads of all this person's devices as ONE list. This phone's files are on the phone; the others' are «on the server» until tapped. */
 @Composable
@@ -88,7 +66,7 @@ internal fun DownloadsScreen(app: ArchiveContainer, back: () -> Unit) {
         val profile = app.profiles.state.value.profiles.firstOrNull { it.id == f.profileId }
         val base = profile?.let { FilesEndpoint.resolve(it) }
         val token = profile?.let { app.profiles.token(it.id) }.orEmpty()
-        val remote = if (base == null) null else runCatching { NativeBackend(base, { token }, app.http).also { backend = it }.let { remoteFiles(it, f.space) } }.getOrNull()
+        val remote = if (base == null) null else runCatching { NativeBackend(base, { token }, app.http).also { backend = it }.let { DownloadsRemote.read(it, f.space) } }.getOrNull()
         if (remote == null) message = R.string.dl_server_unreachable
         rows = DownloadsMerge.merge(f.label, local, remote.orEmpty(), showHidden)
     }

@@ -46,7 +46,7 @@ class AssistantCarCallService : Service() {
         }
         if (app == null || call != null) return START_NOT_STICKY
         current = this
-        val c = AssistantCall(this, app, telecomManaged = true)
+        val c = AssistantCall(this, app, telecomManaged = true, callId = intent?.getStringExtra(AssistantCarCall.EXTRA_CALL_ID))
         call = c
         c.start()
         AssistantCarCall.connection?.setActive()
@@ -70,7 +70,8 @@ class AssistantCarCallService : Service() {
         @Volatile var current: AssistantCarCallService? = null
             private set
 
-        fun startIntent(ctx: Context) = Intent(ctx, AssistantCarCallService::class.java)
+        fun startIntent(ctx: Context, callId: String? = null) =
+            Intent(ctx, AssistantCarCallService::class.java).apply { callId?.let { putExtra(AssistantCarCall.EXTRA_CALL_ID, it) } }
         fun hangUpIntent(ctx: Context) = Intent(ctx, AssistantCarCallService::class.java).setAction(ACTION_HANGUP)
         fun stop(ctx: Context) { ctx.stopService(startIntent(ctx)) }
     }

@@ -91,6 +91,8 @@ fun MainViewController(): UIViewController {
     )
     val env = BrainShellEnv(
         repository = repository,
+        // the person page's «edit name and numbers»: the phone's own contact screen (UNVERIFIED, written without a Mac)
+        editContact = IosContactEditor::open,
         // a fixture run has no server to list work spaces: no Progetti section
         work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(repository), devTab = dev?.workTab, devTicket = dev?.workTicket, devProject = dev?.workProject, devChat = dev?.workChat, devProfile = dev?.workProfile == true),
         accounts = accounts,

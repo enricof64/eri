@@ -387,3 +387,103 @@ fn the_direction_words_round_trip() {
     }
     assert_eq!(Direction::parse("sideways"), None);
 }
+
+// ---- Downloads inbox (direction upload-keep): what "dedupe by hash" does and does not mean ----
+
+/// Every operation of every round of a sync, as the debug text the report carries.
+fn plans(w: &mut World) -> Vec<String> {
+    let mut all = Vec::new();
+    for _ in 0..30 {
+        let r = w
+            .eng
+            .round(&mut w.tr, &mut w.fs, &mut w.store, &mut w.env)
+            .expect("round");
+        all.extend(r.plan.clone());
+        if r.quiet || r.guard.is_some() || r.revoked {
+            break;
+        }
+    }
+    all
+}
+
+#[test]
+fn identical_bytes_under_two_names_are_both_kept_nothing_is_dropped() {
+    let mut w = world(0, dir_cfg(Direction::UploadKeep));
+    w.fs.user_write("invoice.pdf", b"same bytes");
+    w.fs.user_write("invoice (1).pdf", b"same bytes");
+    assert!(w.sync().quiet);
+    let tree = w.srv.borrow().tree();
+    // the person sees two downloads, so the server holds two entries (a content-addressed store keeps one copy of the bytes itself)
+    assert_eq!(
+        tree["Downloads/invoice.pdf"].1,
+        Some(Hash::of(b"same bytes"))
+    );
+    assert_eq!(
+        tree["Downloads/invoice (1).pdf"].1,
+        Some(Hash::of(b"same bytes"))
+    );
+}
+
+#[test]
+fn a_renamed_download_is_a_move_not_a_second_upload() {
+    let mut w = world(0, dir_cfg(Direction::UploadKeep));
+    w.fs.user_write("report.pdf", b"report bytes");
+    assert!(w.sync().quiet);
+    w.fs.user_rename("report.pdf", "report-final.pdf");
+    w.eng.cfg.debug = true; // the report then carries the operations
+    let ops = plans(&mut w);
+    assert!(ops.iter().any(|o| o.starts_with("MoveRemote")), "{ops:?}");
+    assert!(!ops.iter().any(|o| o.starts_with("Upload")), "{ops:?}");
+    let tree = w.srv.borrow().tree();
+    assert!(tree.contains_key("Downloads/report-final.pdf"));
+    assert!(
+        !tree.contains_key("Downloads/report.pdf"),
+        "a rename leaves one entry"
+    );
+}
+
+#[test]
+fn after_a_restart_nothing_is_sent_again() {
+    let mut w = world(0, dir_cfg(Direction::UploadKeep));
+    w.fs.user_write("a.zip", b"zip bytes");
+    w.fs.user_write("b.zip", b"other bytes");
+    assert!(w.sync().quiet);
+    // a new process: the engine is rebuilt from the saved state, the folder and the server are as they were
+    w.eng = Engine::open(
+        &mut w.store,
+        EngineCfg {
+            plan: dir_cfg(Direction::UploadKeep),
+            first_sync: false,
+            debug: false,
+        },
+    )
+    .unwrap();
+    let r = w.sync();
+    assert!(r.quiet, "{r:?}");
+    assert_eq!(r.planned, 0, "{r:?}");
+}
+
+#[test]
+fn a_file_the_person_deleted_is_not_sent_back_after_a_restart_either() {
+    let mut w = world(0, dir_cfg(Direction::UploadKeep));
+    w.fs.user_write("old.iso", b"big download");
+    assert!(w.sync().quiet);
+    w.fs.user_delete("old.iso");
+    assert!(w.sync().quiet);
+    w.eng = Engine::open(
+        &mut w.store,
+        EngineCfg {
+            plan: dir_cfg(Direction::UploadKeep),
+            first_sync: false,
+            debug: false,
+        },
+    )
+    .unwrap();
+    let r = w.sync();
+    assert!(r.quiet && r.planned == 0, "{r:?}");
+    assert!(w.files().is_empty(), "nothing came back to the device");
+    assert!(
+        w.srv.borrow().lookup("Downloads/old.iso").is_some(),
+        "the server keeps it"
+    );
+}
