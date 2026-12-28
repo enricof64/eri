@@ -2,7 +2,7 @@
 // SPEC §117: the consult card model and markup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { consultModel, consultCardHtml, consultPanelHtml } = await import('../js/chat/consult-card.js');
+const { consultModel, consultCardHtml, consultPanelHtml, consultGroupModel, consultGroupHtml } = await import('../js/chat/consult-card.js');
 
 const running = {
   id: 'c1', kind: 'tool', name: 'consult_agent', status: 'running', agent: 'ERI Fiscale', at: 1_000_000,
@@ -96,4 +96,28 @@ test('a failed consult shows its error and how many calls failed; the panel repe
   assert.ok(panel.includes('chat-consult-q') && panel.includes('Trova il piano') && panel.includes('role="alert"'));
   // a consult that only has the request to show can still be opened
   assert.ok(consultModel({ kind: 'tool', status: 'ok', agent: 'X', args: 'question=hi' }).canOpen);
+});
+
+test('the card wears a state chip for each of the four states', () => {
+  for (const [step, st] of [[running, 'running'], [{ ...running, status: 'ok' }, 'done'], [{ ...running, status: 'error' }, 'failed'], [{ ...running, status: 'ok', waiting: 'Which?' }, 'waiting']]) {
+    assert.ok(consultCardHtml(step, 'k').includes(`chat-consult-chip chat-consult-chip--${st}`), st);
+  }
+});
+
+test('parallel consults: one header with counts, the group state follows the most urgent card', () => {
+  const steps = [running, { ...running, agent: 'ERI Casa', status: 'ok', ms: 900 }, { ...running, agent: 'A<b>', status: 'error' }];
+  const g = consultGroupModel(steps, 1_001_000);
+  assert.deepEqual([g.count, g.running, g.done, g.failed, g.waiting, g.state], [3, 1, 1, 1, 0, 'running']);
+  assert.equal(consultGroupModel([{ ...running, status: 'ok' }, { ...running, status: 'error' }]).state, 'failed');
+  assert.equal(consultGroupModel([{ ...running, status: 'ok' }, { ...running, status: 'ok', waiting: 'q' }]).state, 'waiting');
+  assert.equal(consultGroupModel([]).state, 'done');
+  const html = consultGroupHtml(steps, i => `k${i}`);
+  assert.ok(html.startsWith('<div class="chat-consult-group chat-consult-group--running"'));
+  assert.equal((html.match(/<details class="chat-consult /g) || []).length, 3);
+  assert.ok(!html.includes('A<b>'));
+});
+
+test('a single consult has no group header', () => {
+  const html = consultGroupHtml([running], i => `k${i}`);
+  assert.ok(html.startsWith('<details class="chat-consult ') && !html.includes('chat-consult-group'));
 });
