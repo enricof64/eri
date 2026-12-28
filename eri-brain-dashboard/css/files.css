@@ -94,5 +94,13 @@
 .ef-pp-form { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .ef-pp-form input, .ef-pp-form select { width: 100%; box-sizing: border-box; min-height: 40px; }
 .ef-row select { min-width: 0; }
+
+/* ---- admin (counters, anomalies, public-link settings) ---- */
+.ef-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+.ef-stat { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); padding: 8px 12px; }
+.ef-stat dt { color: var(--t3); font-size: var(--f-xs); }
+.ef-stat dd { margin: 0; font-size: var(--f-lg, 20px); font-weight: 600; }
+.ef-fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.ef-fld input[type="number"], .ef-fld select { width: 100%; box-sizing: border-box; min-height: 40px; }
 .ef-btnlike { display: inline-block; padding: 6px 12px; border: 1px solid var(--line2); border-radius: var(--r-pill); color: var(--t1); text-decoration: none; }
 .ef-btnlike:hover, .ef-btnlike:focus-visible { background: var(--s2); }
