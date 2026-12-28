@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mail
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -84,6 +85,8 @@ class ComposeController(
     private val nowMs: () -> Long,
     private val autosaveMs: Long = 20_000L,
     private val replacesDraft: (mailbox: String) -> Boolean = { false },
+    /** The server's address book is asked only when it reported contacts on. */
+    private val serverContacts: () -> Boolean = { true },
 ) {
     private val _state = MutableStateFlow<ComposeState?>(null)
     val state: StateFlow<ComposeState?> = _state.asStateFlow()
@@ -134,14 +137,18 @@ class ComposeController(
     fun removeTo(a: String) = edit { it.copy(to = it.to - a) }
     fun removeCc(a: String) = edit { it.copy(cc = it.cc - a) }
 
-    /** Contact suggestions for what is typed in a recipient field (the server's address book; none when it has none or the text is short). */
+    /** The phone's own address book, when the person allowed it (set by the screen): it never leaves the phone. */
+    var phoneContacts: (suspend (String) -> List<ContactSuggestion>)? = null
+
+    /** Contact suggestions for what is typed in a recipient field: the phone's contacts first, then the server's (when it has contacts on). */
     fun suggestFor(q: String) {
         suggest?.cancel()
         if (q.trim().length < 2) { _state.update { it?.copy(suggestions = emptyList()) }; return }
         suggest = scope.launch {
             delay(200)
-            val r = try { backend.contacts(q) } catch (e: MailError) { emptyList() }
-            _state.update { it?.copy(suggestions = r) }
+            val phone = phoneContacts?.let { f -> try { f(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } }.orEmpty()
+            val server = if (serverContacts()) try { backend.contacts(q) } catch (e: MailError) { emptyList() } else emptyList()
+            _state.update { it?.copy(suggestions = ContactMerge.merge(phone, server)) }
         }
     }
     fun clearSuggestions() { suggest?.cancel(); _state.update { it?.copy(suggestions = emptyList()) } }
