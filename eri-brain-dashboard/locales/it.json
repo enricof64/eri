@@ -213,6 +213,12 @@
       "forbidden": "Google non lo permette.",
       "not_found": "Non trovato su Google."
     },
+    "history": {
+      "import_invalid": "Quel file non è un'esportazione di chat valida.",
+      "import_version": "Quell'esportazione viene da una versione più nuova dell'app.",
+      "import_personal_only": "Le chat si importano solo nel tuo spazio personale.",
+      "forbidden": "Solo chi gestisce lo spazio o un amministratore può cambiarlo."
+    },
     "files": {
       "stale_revision": "L'elemento è cambiato mentre lo modificavi: ricaricalo e riprova.",
       "item_mismatch": "Ora in quel punto c'è un altro elemento: ricarica la cartella.",
@@ -949,6 +955,33 @@
         "pins_none": "Nessun modello fissato: tutti i modelli cloud sono sotto «Altri modelli».",
         "pins_up": "Sposta {model} su",
         "pins_down": "Sposta {model} giù"
+      },
+      "history": {
+        "title": "Cronologia delle chat",
+        "intro": "Per quanto tempo si conservano le tue chat, più una copia da scaricare o da ripristinare.",
+        "keep_for": "Conserva le chat per",
+        "days": "giorni",
+        "save": "Salva",
+        "custom": "Questo valore l'hai scelto tu.",
+        "default": "Valore di questo server: {n} giorni.",
+        "zero": "Vuoto = valore del server. 0 = per sempre.",
+        "invalid": "Scrivi i giorni, da 0 a {max}, oppure lascia vuoto.",
+        "saved": "Salvato.",
+        "error": "Non riesco a leggere le impostazioni della cronologia: {message}",
+        "export": "Scarica tutte le chat",
+        "export_note": "Un solo file JSON con ogni chat e cartella che vedi. Tienilo privato.",
+        "exported": "Download avviato.",
+        "import": "Importa chat da un file",
+        "import_do": "Importa",
+        "import_note": "Scegli un file scaricato da qui. Le chat si aggiungono, non si sostituisce nulla.",
+        "too_big": "Il file supera 60 MB.",
+        "bad_json": "Non è un file JSON.",
+        "bad_format": "Non è un'esportazione di chat.",
+        "bad_version": "Questa esportazione viene da una versione più nuova dell'app.",
+        "bad_empty": "Nel file non ci sono chat.",
+        "ready": "Chat trovate nel file: {count}.",
+        "importing": "Importazione in corso…",
+        "imported": "Fatto: aggiunte {conversations} chat e {messages} messaggi."
       },
       "selfreview": {
         "title": "Revisione settimanale di {assistantName}",

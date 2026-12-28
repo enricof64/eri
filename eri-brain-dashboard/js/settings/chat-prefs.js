@@ -146,11 +146,13 @@ export async function renderChatPrefs(body) {
     + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
       + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.feedback_project_note'))}</div>` : '')
     + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.note'))}</div>`;
-  body.innerHTML = '<div data-assistant-name></div>' + sect(t('tab.sistema.chatprefs.title'), inner) + '<div data-self-review></div>';
+  body.innerHTML = '<div data-assistant-name></div>' + sect(t('tab.sistema.chatprefs.title'), inner) + '<div data-self-review></div><div data-history-settings></div>';
   // the person's own name for their assistant (hidden when the server does not know it yet)
   import('../assistant-name-ui.js').then(m => m.mountAssistantName(body.querySelector('[data-assistant-name]'), { mode: 'settings' })).catch(() => {});
   // SPEC §168: the weekly review, next to the «Non va» project it writes to
   renderSelfReview(body.querySelector('[data-self-review]'), sect);
+  // the history's retention, export and import (the same routes the apps use)
+  import('./history-settings.js').then(m => m.mountHistorySettings(body.querySelector('[data-history-settings]'))).catch(() => {});
 
   body.querySelectorAll('[data-pin-act]').forEach(el => el.addEventListener('click', async () => {
     const ids = modelChoices(registry).filter(m => m.location === 'api').map(m => m.id);
