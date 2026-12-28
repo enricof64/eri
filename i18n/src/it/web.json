@@ -11699,5 +11699,6 @@
   "tab.sistema.trasf.bad.name": "Dagli un nome.",
   "tab.sistema.trasf.bad.placeholder": "L'istruzione deve contenere {text}.",
   "tab.sistema.trasf.bad.kind": "Scegli il tipo di risultato.",
-  "tab.sistema.trasf.bad.exists": "Questo id è già usato."
+  "tab.sistema.trasf.bad.exists": "Questo id è già usato.",
+  "tab.sistema.trasf.slow": "Ci vuole un po'. Il risultato viene salvato quando è pronto: premi di nuovo Applica tra un minuto (senza Rifai)."
 }

@@ -48,6 +48,9 @@ function itemHtml(r) {
     + btn('results', t('tab.sistema.trasf.results'), r.slug) + btn('delete', t('tab.sistema.trasf.delete'), r.slug) + '</div></div>';
 }
 
+/** A 504 is the proxy giving up on a long document: the server goes on and stores the result, so say that instead of «failed». */
+const applyError = e => (e && e.status === 504 ? t('tab.sistema.trasf.slow') : t('tab.sistema.trasf.apply_error', { message: errMessage(e) }));
+
 const outHtml = (text, kind, meta) => (meta ? note(meta) : '') + '<pre class="settings-note trf-out">' + escHtml(M.pretty(text, kind)) + '</pre>';
 
 export async function renderTransformations(mount) {
@@ -110,7 +113,7 @@ export async function renderTransformations(mount) {
         const redo = item.querySelector('[data-trf-redo]').checked ? '&rifai=true' : '';
         const a = M.applied(await api(`/v1/transformations/${encodeURIComponent(r.slug)}/apply?doc_id=${encodeURIComponent(doc)}${redo}`, { method: 'POST', space: false }));
         out.innerHTML = outHtml(a.output, r.kind, t(a.cached ? 'tab.sistema.trasf.from_cache' : 'tab.sistema.trasf.fresh', { model: a.model }));
-      } catch (e) { out.innerHTML = note(t('tab.sistema.trasf.apply_error', { message: errMessage(e) })); }
+      } catch (e) { out.innerHTML = note(applyError(e)); }
       return;
     }
     if (act === 'results') {
@@ -144,6 +147,6 @@ export async function mountApply(el, docId) {
     try {
       const a = M.applied(await api(`/v1/transformations/${encodeURIComponent(r.slug)}/apply?doc_id=${encodeURIComponent(docId)}`, { method: 'POST', space: false }));
       out.innerHTML = outHtml(a.output, r.kind, t(a.cached ? 'tab.sistema.trasf.from_cache' : 'tab.sistema.trasf.fresh', { model: a.model }));
-    } catch (e) { out.innerHTML = note(t('tab.sistema.trasf.apply_error', { message: errMessage(e) })); }
+    } catch (e) { out.innerHTML = note(applyError(e)); }
   });
 }

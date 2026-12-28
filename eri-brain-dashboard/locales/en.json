@@ -2992,7 +2992,8 @@
           "placeholder": "The prompt must contain {text}.",
           "kind": "Pick the kind of result.",
           "exists": "This id is already used."
-        }
+        },
+        "slow": "This is taking long. The result is saved when it is ready: press Apply again in a minute (without Redo)."
       }
     },
     "journal": {

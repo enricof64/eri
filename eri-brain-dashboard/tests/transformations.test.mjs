@@ -58,7 +58,7 @@ test('strings in both languages', () => {
     const loc = flat(JSON.parse(readFileSync(new URL(`../locales/${lang}.json`, import.meta.url), 'utf8')));
     for (const k of ['tab.sistema.section.trasformazioni', 'settings2.card.transformations.title', 'settings2.card.transformations.sub', 'settings2.card.transformations.keywords',
       ...['intro', 'empty', 'owner_only', 'error', 'new', 'edit', 'save', 'cancel', 'saved', 'deleted', 'on', 'off', 'uses', 'turn_on', 'turn_off', 'results', 'no_results', 'delete',
-        'delete_confirm', 'doc', 'doc_ph', 'doc_missing', 'redo', 'apply', 'doc_apply', 'working', 'from_cache', 'fresh', 'apply_error', 'kind.text', 'kind.json',
+        'delete_confirm', 'doc', 'doc_ph', 'doc_missing', 'redo', 'apply', 'doc_apply', 'working', 'from_cache', 'fresh', 'apply_error', 'slow', 'kind.text', 'kind.json',
         'f.name', 'f.slug', 'f.description', 'f.kind', 'f.prompt', 'f.prompt_hint', 'f.enabled', 'bad.slug', 'bad.name', 'bad.placeholder', 'bad.kind', 'bad.exists'].map(x => `tab.sistema.trasf.${x}`)]) {
       assert.ok(loc[k], `${lang}: ${k}`);
     }
