@@ -1950,6 +1950,19 @@
         },
         "done": "Fatto"
       },
+      "logins": {
+        "title": "Accessi salvati del browser dell'assistente",
+        "intro": "I siti dove il browser dell'assistente resta collegato a nome tuo, così può aprirli senza chiedere di nuovo.",
+        "off": "Il salvataggio degli accessi è spento su questo server.",
+        "none": "Nessun sito salvato.",
+        "saved": "salvato {when}",
+        "forget": "Dimentica",
+        "forget_aria": "Dimentica l'accesso a {site}",
+        "forget_confirm": "Dimenticare l'accesso salvato a {site}? La prossima volta ti verrà chiesto di accedere di nuovo.",
+        "forgotten": "Dimenticato.",
+        "how": "Qui si vedono solo il nome del sito e la data. L'accesso vero resta cifrato sul server.",
+        "error": "Non riesco a leggere gli accessi salvati: {message}"
+      },
       "notify": {
         "title": "Come vieni avvisato",
         "intro": "Per ogni tipo di avviso scegli dove arriva: una notifica sui tuoi dispositivi, WhatsApp, o entrambi.",

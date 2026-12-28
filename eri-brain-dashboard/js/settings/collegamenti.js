@@ -62,6 +62,7 @@ export async function renderCollegamenti(body) {
     <div id="code-forges"></div>
     <div id="map-basemap"></div>
     <div id="github-app"></div>
+    <div id="browser-logins"></div>
     <div id="int-extra"></div>
     ${target === who.user_id ? sect(t('tab.gestisci.my_audit_title'), '<div id="my-audit"></div>') : ''}</div>`;
   // «Connetti GitHub» (SPEC §89): everyone's, first — Chat, Lavoro and ERI Code use it
@@ -89,6 +90,8 @@ export async function renderCollegamenti(body) {
   if (target === who.user_id) await renderCodeForges(body.querySelector('#code-forges'));
   // «Mappa: sfondo» (SPEC §825): the basemap of the Map tab; the provider form only for administrators
   if (target === who.user_id) await renderMapBasemap(body.querySelector('#map-basemap'));
+  // «Accessi salvati del browser di ERI»: the sites ERI's browser stays signed in to, with a revoke each
+  if (target === who.user_id) import('./browser-logins.js').then(m => m.mountBrowserLogins(body.querySelector('#browser-logins'))).catch(() => {});
   // «Collega GitHub»: the install's GitHub App for ERI Code (SPEC §88), administrators
   if (target === who.user_id && who.is_admin) await renderGithubApp(body.querySelector('#github-app'));
   await renderIntegrationExtras(body.querySelector('#int-extra'), target);

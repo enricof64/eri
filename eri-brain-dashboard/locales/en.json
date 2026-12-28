@@ -1935,6 +1935,19 @@
         },
         "done": "Done"
       },
+      "logins": {
+        "title": "Saved logins of the assistant's browser",
+        "intro": "Sites where the assistant's browser keeps you signed in, so it can open them for you without asking again.",
+        "off": "Saving logins is switched off on this server.",
+        "none": "No site saved.",
+        "saved": "saved {when}",
+        "forget": "Forget",
+        "forget_aria": "Forget the login for {site}",
+        "forget_confirm": "Forget the saved login for {site}? You will be asked to sign in again next time.",
+        "forgotten": "Forgotten.",
+        "how": "Only the site name and the date are shown here. The login itself stays encrypted on the server.",
+        "error": "Cannot read the saved logins: {message}"
+      },
       "notify": {
         "title": "How you are notified",
         "intro": "For each kind of notice, choose where it arrives: a push on your devices, WhatsApp, or both.",
