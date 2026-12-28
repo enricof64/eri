@@ -54,6 +54,9 @@ import { mountTools } from '../people/tools.js';
 import { formValues, readForm, patchBody, createBody, problem, fieldValues } from '../people/contact-form.js';
 import { duplicateCandidates, duplicateIdSet } from '../people/duplicates.js';
 import { mountDuplicates } from '../people/duplicates-ui.js';
+import { mountSummary } from '../people/summary-ui.js';
+import { mountIngestPrefs } from '../people/ingest-prefs.js';
+import { lang as pageLang } from '../i18n.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -75,6 +78,8 @@ let detailToken = 0;
  * Off until `/v1/pim` answers (the server has PIM_API=on); on localhost `?people-demo=1` serves invented people instead. */
 let pimSrc = null;
 let pimConfirm = null;
+let ingestPrefs = null;     // «Messages and mail in the timeline» (roadmap C2 ingest): the person's own switches
+let summaryCard = null;    // «Summary» of the open person (roadmap C6)
 let pimOn = false;
 let pimPanels = null;
 let reviewCard = null;     // «Notes to review» under the open card
@@ -134,6 +139,7 @@ export async function init(el) {
         <div id="crm-dupes" class="cr-dupes" hidden></div>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-pim-confirm" class="cr-pim-confirmwrap" hidden></div>
+        <div id="crm-ingest" class="cr-ingest" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
       </div>
       <div id="crm-detail" class="cr-detail"></div>
@@ -180,6 +186,8 @@ async function startPim() {
     try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
     const host = root.querySelector('#crm-pim-confirm');
     if (host) { if (pimConfirm) pimConfirm.destroy(); pimConfirm = mountToConfirm(host, { source: pimSrc, h: pimH() }); }
+    const ing = root.querySelector('#crm-ingest');
+    if (ing) { if (ingestPrefs) ingestPrefs.destroy(); ingestPrefs = mountIngestPrefs(ing, { source: pimSrc, h: pimH() }); }
   }
   mountGlobalReview();
 }
@@ -361,6 +369,9 @@ async function openContact(id) {
     const heat = el.querySelector('#crm-heat');
     if (heat) mountHeat(heat, { id, detail: data, user: state.user, isCurrent: () => token === detailToken,
       load: pimSrc && pimSrc.mode === 'demo' ? (year, kinds) => pimSrc.heat(id, year, [...kinds]) : null });
+    if (summaryCard) { summaryCard.destroy(); summaryCard = null; }
+    const sumHost = el.querySelector('#crm-summary');
+    if (sumHost && pimOn) summaryCard = mountSummary(sumHost, { source: pimSrc, h: pimH(), id, lang: pageLang, isCurrent: () => token === detailToken });
     if (pimPanels) { pimPanels.destroy(); pimPanels = null; }
     const pim = el.querySelector('#crm-pim');
     if (pim && pimOn) {
@@ -502,6 +513,7 @@ function renderContact(id, data) {
     </section>
 
     ${factsHtml ? `<div class="cr-facts">${factsHtml}</div>` : ''}
+    <div class="cr-sum-wrap" id="crm-summary" hidden></div>
     <div class="cr-pim-wrap" id="crm-pim"></div>
     <section class="cr-heat" id="crm-heat" aria-labelledby="cr-heat-h" hidden></section>
     <section class="cr-block cr-factcards" id="crm-facts" hidden></section>

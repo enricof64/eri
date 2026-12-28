@@ -71,6 +71,14 @@ export function liveSource({ call, user, assist }) {
     toConfirm: () => (assist ? assist('/v1/people-ingest/candidates') : Promise.resolve({ candidates: [] })),
     confirmCandidate: (cid, personId) => assist(`/v1/people-ingest/candidates/${cid}/confirm`, { method: 'POST', body: { person_id: Number(personId) } }),
     dismissCandidate: (cid) => assist(`/v1/people-ingest/candidates/${cid}/dismiss`, { method: 'POST' }),
+    /** The short summary of a person (roadmap C6, eri-brain-api; the writes are a signed-in person's). `lang`: the page's language. */
+    summary: (id) => call(`/v1/people/${id}/summary${qs({ user_id: user() })}`, {}),
+    putSummary: (id, b) => call(`/v1/people/${id}/summary`, { method: 'PUT', body: body(b) }),
+    deleteSummary: (id) => call(`/v1/people/${id}/summary${qs({ user_id: user() })}`, { method: 'DELETE' }),
+    regenerateSummary: (id, b) => call(`/v1/people/${id}/summary/regenerate`, { method: 'POST', body: body(b) }),
+    /** What the ingest may read (brain-assist, the person's own: off until they turn it on). */
+    ingestPrefs: () => (assist ? assist('/v1/people-ingest/prefs') : Promise.reject(Object.assign(new Error('people_ingest.person_only'), { status: 403 }))),
+    putIngestPrefs: (b) => assist('/v1/people-ingest/prefs', { method: 'PUT', body: b }),
     /** Two cards of one person become one. Without `confirm` it is a PREVIEW (`dry_run: true`: what would move and what would be dropped); nothing changes. */
     merge: (keepId, dropId, { confirm = false } = {}) => pim('/people/merge', {}, { method: 'POST', body: body({ winner_id: Number(keepId), loser_id: Number(dropId), confirm: !!confirm }) }),
   };
@@ -88,6 +96,8 @@ export function demoSource({ today = localToday() } = {}) {
   const links = D.PHOTO_LINKS.map((x) => ({ ...x }));
   const candidates = D.CANDIDATES.map((x) => ({ ...x, suggested: x.suggested.map((y) => ({ ...y })) }));
   let seq = 1000;
+  const sums = { 4: { text: 'Dora is your grandmother on your mother side. She calls on Sundays and loves tea.', pinned: false, generated_at: `${today}T08:00:00Z`, edited_at: null, origin: 'machine' } };
+  const ing = { enabled: false, sources: { messaging: false, mail: false }, window_days: 14, summaries: false };
   const person = (id) => people.find((p) => p.id === Number(id));
   const nameOf = (id) => (person(id) || {}).name || '';
   const ego = D.ME;
@@ -225,6 +235,25 @@ export function demoSource({ today = localToday() } = {}) {
       return { id: cid, state: 'linked', person_id: Number(personId) };
     },
     async dismissCandidate(cid) { const i = candidates.findIndex((c) => c.id === cid); if (i < 0) throw nope(404, 'people_ingest.not_found'); candidates.splice(i, 1); return { id: cid, state: 'dismissed' }; },
+    async summary(id) { need(id); return { person_id: Number(id), ...(sums[Number(id)] || { text: null, pinned: false, generated_at: null, edited_at: null, origin: null }) }; },
+    async putSummary(id, b) {
+      need(id);
+      const cur = sums[Number(id)];
+      if (typeof b.text === 'string' && b.text.trim()) sums[Number(id)] = { text: b.text.trim(), pinned: b.pinned !== false, generated_at: null, edited_at: `${today}T09:00:00Z`, origin: 'owner' };
+      else if (b.pinned === false && cur) sums[Number(id)] = { ...cur, pinned: false };
+      else throw nope(422, 'send a text or pinned');
+      return this.summary(id);
+    },
+    async deleteSummary(id) { need(id); const had = !!sums[Number(id)]; delete sums[Number(id)]; return { person_id: Number(id), deleted: had }; },
+    async regenerateSummary(id) {
+      need(id);
+      if (Number(id) === ego) return { person_id: Number(id), status: 'skipped', reason: 'self', ...(await this.summary(id)) };
+      if (sums[Number(id)] && sums[Number(id)].pinned) return { person_id: Number(id), status: 'pinned', ...(await this.summary(id)) };
+      sums[Number(id)] = { text: `${nameOf(id)} is someone you know. Invented summary for the demo.`, pinned: false, generated_at: `${today}T09:00:00Z`, edited_at: null, origin: 'machine' };
+      return { person_id: Number(id), status: 'generated', ...(await this.summary(id)) };
+    },
+    async ingestPrefs() { return { ...ing, sources: { ...ing.sources }, sources_available: ['messaging', 'mail'], window: { min: 1, max: 60 } }; },
+    async putIngestPrefs(b) { Object.assign(ing, { ...b, sources: { ...ing.sources, ...(b.sources || {}) } }); return this.ingestPrefs(); },
     async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));

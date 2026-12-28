@@ -121,6 +121,20 @@ themselves.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
 
+### C6 summary and ingest switches on the contacts page (web)
+
+- **Summary** (`js/people/summary-ui.js`, above the timeline of an open contact): the short text from `GET /v1/people/{id}/summary`, with who
+  wrote it (a model text says so and asks to be checked; the owner's own text is marked as theirs). Actions: write it again
+  (`POST .../summary/regenerate`, forced, in the page language; the answer says generated, unchanged, kept because it is the owner's, or
+  skipped for the owner's own card or a card with too little on it), edit (`PUT` with a text: pinned, never rewritten), let the assistant rewrite
+  it (`PUT {pinned: false}`), delete (asks first, `DELETE`). The block is not drawn when the server has `PEOPLE_SUMMARY_ENABLED` off
+  (`404 people.summary_off`). Writes are a signed-in person's (`403 people.person_required` is said in words).
+- **Day summaries** are the short text of a messages or mail line on the timeline; editing and clearing them was already there
+  (`PATCH /v1/pim/interactions/{id}`). There is no route to regenerate one: the ingest rewrites it when the day's messages change.
+- **Ingest switches** (`js/people/ingest-prefs.js`, a closed section at the top of the contacts list): on or off, which source
+  (messages, personal mail), how many days back, and the separate opt-in for day summaries, with what is and is not kept said beside it.
+  The only write is `PUT /v1/people-ingest/prefs`. These are the person's own, not per contact.
+
 ### C2 timeline box on the contact page (web)
 
 The contact page shows the interactions of the person as one box of fixed height that scrolls on its own (the page does not grow with it), newest
