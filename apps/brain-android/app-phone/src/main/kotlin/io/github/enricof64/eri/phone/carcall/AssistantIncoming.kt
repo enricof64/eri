@@ -105,7 +105,7 @@ object AssistantIncoming {
     // ── Telecom ────────────────────────────────────────────────────────────
 
     /** The connection Telecom asked for; null when no such ring is waiting (the request is refused). */
-    fun createConnection(context: Context, callId: String): AssistantConnection? {
+    internal fun createConnection(context: Context, callId: String): AssistantConnection? {
         val r = rings[callId] ?: return null
         if (r.machine.finished) return null
         return AssistantConnection(context.applicationContext, callId).also { it.setRinging(); r.connection = it }

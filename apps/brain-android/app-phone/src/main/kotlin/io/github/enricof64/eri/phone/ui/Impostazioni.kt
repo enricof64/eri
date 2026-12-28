@@ -133,6 +133,13 @@ fun ImpostazioniScreen(
     carName: String = "ERI",
     carAvailable: Boolean = true,
     onCarChange: (Boolean) -> Unit = {},
+    /** «Let <name> call me» / «Contact card» (the server's per-person settings) and «Save data on calls» (this phone: auto, on, off). */
+    assistantCallsOn: Boolean = false,
+    assistantCardOn: Boolean = false,
+    dataSaver: String = "auto",
+    onAssistantCalls: (Boolean) -> Unit = {},
+    onAssistantCard: (Boolean) -> Unit = {},
+    onDataSaver: () -> Unit = {},
     /** Video-call defaults (link lifetime, E2EE, recording): the card is drawn only when the server offers video calls. */
     videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
     modifier: Modifier = Modifier,
