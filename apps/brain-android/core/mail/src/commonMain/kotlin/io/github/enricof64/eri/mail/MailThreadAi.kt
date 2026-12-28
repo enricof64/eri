@@ -10,9 +10,23 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** `GET /v1/mail/ai/features`: which AI pieces the operator switched on. Only [replies] matters to the phone. */
+/** `GET /v1/mail/ai/features`: which AI pieces the operator switched on. The phone uses [replies] and [ask] (questions about a conversation). */
 @Serializable
-data class AiFeatures(val replies: Boolean = false)
+data class AiFeatures(val replies: Boolean = false, val ask: Boolean = false)
+
+/** One earlier turn of a dialogue about a conversation. [role] is `user` or `assistant`. */
+data class AskTurn(val role: String, val text: String)
+
+/** A message the answer relied on: [id] is the message id, [from] its sender (`me` for the owner), [date] as the server gave it. */
+@Serializable
+data class AskCitation(val id: String = "", val from: String = "", val date: String = "", val n: String = "")
+
+/**
+ * `POST .../threads/{tid}/ai/ask`: [state] `ready` or `skipped` (`off`). READ-ONLY: it answers in [answer] text, with the messages it relied on in
+ * [cites]; [warnings] lists figures or addresses in the answer that the conversation does not contain. It never acts on the mailbox.
+ */
+@Serializable
+data class AskAnswer(val state: String = "", val reason: String = "", val answer: String = "", val cites: List<AskCitation> = emptyList(), val warnings: List<String> = emptyList(), val cut: Boolean = false)
 
 /** One thing the conversation asks someone to do. [owner] is `me`, `them` or `unknown`; [due] is `YYYY-MM-DD` or empty. */
 @Serializable

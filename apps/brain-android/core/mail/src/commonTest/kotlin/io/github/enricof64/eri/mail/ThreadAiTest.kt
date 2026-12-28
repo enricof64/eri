@@ -42,6 +42,21 @@ class ThreadAiTest {
         assertEquals(listOf("Yes.", "No."), r.replies)
     }
 
+    @Test fun askingAboutAThreadPostsTheQuestionHistoryAndFocus() = runTest {
+        val a = api("""{"state":"ready","answer":"Bob proposes Friday.","cites":[{"id":"m1","from":"Bob","date":"2026-12-01T09:00:00","n":"1"}],"warnings":["unverified:22:45"],"read_only":true,"never_sent":true}""")
+        val r = a.askThread("home", "t1", "When?", listOf(AskTurn("user", "Who wrote?"), AskTurn("assistant", "Bob.")), "m3")!!
+        assertEquals(HttpMethod.Post, seen.single().method); assertEquals("/v1/mail/mailboxes/home/threads/t1/ai/ask", seen.single().url.encodedPath)
+        assertEquals("""{"question":"When?","history":[{"role":"user","text":"Who wrote?"},{"role":"assistant","text":"Bob."}],"message_id":"m3"}""", bodies.single())
+        assertEquals("Bob proposes Friday.", r.answer); assertEquals("m1", r.cites.single().id); assertEquals(listOf("unverified:22:45"), r.warnings)
+        api("""{"state":"ready","answer":"x"}""").askThread("home", "t1", "Hi")
+        assertEquals("""{"question":"Hi"}""", bodies.last())                       // no history and no focus: neither key is sent
+    }
+
+    @Test fun theAskSwitchIsReadFromTheFeatures() = runTest {
+        assertTrue(api("""{"replies":false,"ask":true}""").aiFeatures().ask)
+        assertFalse(api("""{"replies":true}""").aiFeatures().ask)
+    }
+
     @Test fun theAiFeaturesAreReadAndFoldedIntoTheFeatures() = runTest {
         assertTrue(api("""{"agents_page":false,"replies":true,"extract":false}""").aiFeatures().replies)
         val b = FakeMailBackend({ 1L })

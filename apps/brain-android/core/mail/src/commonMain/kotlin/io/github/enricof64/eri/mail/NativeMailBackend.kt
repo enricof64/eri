@@ -218,6 +218,13 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer =
         postJson(SmartRepliesAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "smart-replies")
 
+    override suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn>, messageId: String?): AskAnswer =
+        postJson(AskAnswer.serializer(), buildJsonObject {
+            put("question", question)
+            if (history.isNotEmpty()) put("history", buildJsonArray { history.takeLast(6).forEach { t -> add(buildJsonObject { put("role", t.role); put("text", t.text) }) } })
+            if (!messageId.isNullOrEmpty()) put("message_id", messageId)
+        }, "mailboxes", mailbox, "threads", threadId, "ai", "ask")
+
     override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
         get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
 

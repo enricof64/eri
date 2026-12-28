@@ -157,6 +157,8 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_EXPLAIN` | unset (off) | `1` switches on «Explain» (why a message got its label, why a screening rule is proposed). Local models only; quotations are verified against the message. |
 | `MAIL_AI_TRIAGE_LIVE` | unset (off) | `1` is the operator's half of the live smart inbox: triage of NEW mail after each sync becomes proposals the person accepts (a local label and priority, never written to the provider). The mailbox's own `triage_live` setting is the other half; both must be on. Switching the setting off removes the labels. |
 | `MAIL_AI_REPLIES` | unset (off) | `1` switches on smart replies (2-3 one-line suggestions per message; suggestions with an invented figure are dropped). |
+| `MAIL_AI_ASK` | follows `MAIL_AI_REPLIES` | Questions about one conversation (`POST .../threads/{tid}/ai/ask`, read-only: answer plus the messages it relied on). Unset: on when `MAIL_AI_REPLIES` is on. `0`/`1` decides explicitly. |
+| `MAIL_AI_ASK_TOKENS` | `4000` | Token budget of the conversation given to the model for a question (1000-12000). |
 | `MAIL_ASSIST_ENABLED` | on | Kill switch of the mail writing help (`POST /v1/mail/assist/draft` and the `mail_assist` feature flag). `0`/`false`/`off` turns it off. |
 | `MAIL_ASSIST_RATE_PER_HOUR` | `30` | Writing-help requests per person per hour. |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
