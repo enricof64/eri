@@ -46,7 +46,8 @@ data class NetDevice(
 /**
  * Whether [host] is an address on a local network. A scanner is only ever talked to on the LAN: the clients refuse anything else, so a
  * typo or a hostile announcement cannot make the app send a scan or a request over the internet. IPv4 private ranges, link-local,
- * the carrier-grade range Tailscale uses, loopback (tests, the desktop), IPv6 link-local and unique-local, and `.local` names.
+ * the carrier-grade range Tailscale uses, loopback (tests, the desktop), the documentation range 192.0.2.0/24, IPv6 link-local and
+ * unique-local, and `.local` names.
  */
 object LanGuard {
     fun isLan(host: String): Boolean {
@@ -56,7 +57,10 @@ object LanGuard {
         val v4 = ipv4(h)
         if (v4 != null) {
             val (a, b) = v4[0] to v4[1]
-            return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
+            // 192.0.2.0/24 is the documentation range (RFC 5737): it is never routed to a real host, so accepting it lets the tests and the
+            // examples use invented addresses without opening anything
+            return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127) ||
+                (a == 192 && b == 0 && v4[2] == 2)
         }
         if (':' in h) {
             if (h == "::1") return true

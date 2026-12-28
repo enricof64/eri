@@ -60,8 +60,8 @@ A phone cannot reach a SANE scanner. If someone owns a scanner that has no netwo
 ## Security
 
 - **LAN only.** The clients refuse any host that is not a LAN address: RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), link-local
-  (`169.254/16`, `fe80::/10`), unique-local IPv6 (`fc00::/7`), loopback (tests), the Tailscale/CGNAT range (`100.64/10`) and names ending
-  in `.local`. The check is inside the client, not only in the UI, and it is tested. A scanner is never reached through the internet
+  (`169.254/16`, `fe80::/10`), unique-local IPv6 (`fc00::/7`), loopback (tests), the Tailscale/CGNAT range (`100.64/10`), the documentation range `192.0.2.0/24` (never routed; it lets tests and examples use invented
+  addresses) and names ending in `.local`. The check is inside the client, not only in the UI, and it is tested. A scanner is never reached through the internet
   and a scan is **never** sent anywhere except to ERI Files by the normal upload path afterwards.
 - **No trust-all TLS.** For `_uscans` / `_ipps` devices the system trust store applies; a printer with a self-signed certificate (most
   have one) then fails with a plain "certificate not trusted" message. **Decision for v1:** plain http is allowed on the LAN (that is how
