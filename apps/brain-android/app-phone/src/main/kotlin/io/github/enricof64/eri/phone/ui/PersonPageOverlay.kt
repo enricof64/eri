@@ -2,7 +2,9 @@
 package io.github.enricof64.eri.phone.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +37,8 @@ internal fun PersonPageOverlay(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val unlocked = rememberUnlocked()
-    val profileId = app.profiles.state.value.active?.id
+    val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    val profileId = profileState.active?.id
     val controller = remember(personId, profileId) {
         PersonPageController(
             personId, LazyPeopleTransport { app.sections.people() }, scope,

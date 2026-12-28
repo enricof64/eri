@@ -2,7 +2,9 @@
 package io.github.enricof64.eri.ui.sections
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.phone.people.PersonPageHost
 import io.github.enricof64.eri.phone.people.SecretPersonPageCache
 import io.github.enricof64.eri.security.KeystoreSecretStorage
@@ -42,7 +44,8 @@ fun ContactsScreen() {
     val app = ctx.container
     val vm = viewModel { ContactsViewModel(app) }
     // the person page: the way to the server, the saved copy of a card (encrypted, per profile), the summary's language, and the phone's own editor
-    val profileId = app.profiles.state.value.active?.id
+    val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    val profileId = profileState.active?.id
     val people = remember(profileId) {
         PersonPageHost(
             transport = LazyPeopleTransport { app.sections.people() },
