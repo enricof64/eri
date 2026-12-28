@@ -302,7 +302,12 @@ async def calendar_options(uid: str) -> List[Dict[str, Any]]:
                 or not name or name.startswith("Google – ")):
             continue
         ro = c.get("writable") is False
-        out.append({"name": name, "writable": not ro, "reason": str(c.get("read_only_reason") or "read_only")[:20] if ro else ""})
+        opt = {"name": name, "writable": not ro, "reason": str(c.get("read_only_reason") or "read_only")[:20] if ro else ""}
+        # optional, for the app's picker (subtitle + colour dot); only passed on when the calendar service reports them
+        for k in ("account", "color"):
+            if c.get(k):
+                opt[k] = str(c[k])[:60]
+        out.append(opt)
     return out
 
 
