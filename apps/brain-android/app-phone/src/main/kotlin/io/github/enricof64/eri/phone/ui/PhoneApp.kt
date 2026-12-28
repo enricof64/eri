@@ -732,6 +732,17 @@ private fun EriScreen(
             else io.github.enricof64.eri.phone.carcall.AssistantCarSync.roleIntent(ctx)?.let { carRoleLauncher.launch(it) } ?: carOff()
         } else carOff()
     }
+    // «Let <name> call me»: the ring comes by this app's own UnifiedPush registration; the microphone and notifications are asked now, in context
+    val callsOn by app.assistantCalls.callsOn.collectAsStateWithLifecycle()
+    val cardOn by app.assistantCalls.cardOn.collectAsStateWithLifecycle()
+    val saver by app.assistantCalls.dataSaver.collectAsStateWithLifecycle()
+    val noPush = stringResource(R.string.assistant_calls_no_push)
+    val callsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        (ctx as? android.app.Activity)?.let { act ->
+            io.github.enricof64.eri.phone.push.PhonePushManager.enable(act) { ok -> if (!ok) Toast.makeText(ctx, noPush, Toast.LENGTH_LONG).show() }
+        }
+    }
+    val cardPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { carSync() }
     val carRationale = stringResource(R.string.car_contact_rationale, AssistantNames.isolate(AssistantFavourite.displayName(assistantName)))
     val recorderAvailability by app.recorder.availability.collectAsStateWithLifecycle()
     val replies by app.replies.list.collectAsStateWithLifecycle()
@@ -794,6 +805,22 @@ private fun EriScreen(
         onAccountsShown = { writer.setShownKeys(it); refreshAccounts() },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
+        assistantCallsOn = callsOn, assistantCardOn = cardOn, dataSaver = saver.name.lowercase(),
+        onAssistantCalls = { on ->
+            app.assistantCalls.setCalls(on)
+            if (on) callsPermLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+            else io.github.enricof64.eri.phone.push.PhonePushManager.disable(ctx)
+        },
+        onAssistantCard = { on ->
+            app.assistantCalls.setCard(on)
+            // starring the synced card needs the address book; without it the card still syncs, just not starred
+            if (on) cardPermLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) else carSync()
+        },
+        onDataSaver = { app.assistantCalls.setDataSaver(when (saver) {
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO
+        }) },
         carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
         carAvailable = io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleAvailable(ctx),
         onCarChange = { on ->

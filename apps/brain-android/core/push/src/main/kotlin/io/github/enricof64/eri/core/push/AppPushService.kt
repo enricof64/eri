@@ -33,6 +33,14 @@ abstract class AppPushService : PushService() {
         Log.i(logTag, "urgent call push ignored: this app does not take calls")
     }
 
+    /**
+     * The assistant phoning the person (`type` = `incoming_assistant_call`, SPEC 1006). Only ERI Phone takes these (the server rings only
+     * registrations of the app `phone`); every other app ignores them, so a call never turns into a plain notification.
+     */
+    protected open fun onAssistantCall(msg: PushMessage, instance: String, decrypted: Boolean) {
+        Log.i(logTag, "assistant call push ignored: this app does not take calls")
+    }
+
     /** The text stored as the profile's error when the distributor refuses a registration. */
     protected open fun failureText(reason: FailedReason): String = reason.name
 
@@ -62,6 +70,10 @@ abstract class AppPushService : PushService() {
         if (msg.type == "urgent_call") {
             // a call is never a notification of the generic path: the app that takes calls overrides this, the others drop it
             onUrgentCall(msg, instance, message.decrypted)
+            return
+        }
+        if (msg.type == "incoming_assistant_call") {
+            onAssistantCall(msg, instance, message.decrypted)
             return
         }
         onPush(msg, instance)

@@ -284,6 +284,15 @@ class BrainApi(
         return postJson("/v1/app/urgent-call/$callId/result", UrgentCallResultBody(outcome), UrgentCallResultBody.serializer(), JsonObject.serializer())
     }
 
+    /**
+     * The assistant phones the person's ERI Phone (SPEC 1006): what this phone tells the server about a ring it did NOT answer,
+     * `declined` or `missed`. (An answer is not reported here: opening the voice socket with `hello.call_id` is the answer.)
+     */
+    suspend fun assistantCallResult(callId: String, outcome: String): JsonObject {
+        require(io.github.enricof64.eri.shared.push.AssistantCalls.validId(callId)) { "bad call id" }
+        return postJson("/v1/app/assistant-call/$callId/result", UrgentCallResultBody(outcome), UrgentCallResultBody.serializer(), JsonObject.serializer())
+    }
+
     /** The person's urgent-call policy as the server applies it (quiet hours, daily limit, cooldown). 404 `urgent_call.off` = the server has the feature off. */
     suspend fun urgentCallSettings(): JsonObject = getJson("/v1/app/urgent-call/settings", JsonObject.serializer())
 

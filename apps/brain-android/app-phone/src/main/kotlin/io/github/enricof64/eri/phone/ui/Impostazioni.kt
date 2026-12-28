@@ -137,6 +137,13 @@ fun ImpostazioniScreen(
     carName: String = "ERI",
     carAvailable: Boolean = true,
     onCarChange: (Boolean) -> Unit = {},
+    /** «Let <name> call me» / «Contact card» (the server's per-person settings) and «Save data on calls» (this phone: auto, on, off). */
+    assistantCallsOn: Boolean = false,
+    assistantCardOn: Boolean = false,
+    dataSaver: String = "auto",
+    onAssistantCalls: (Boolean) -> Unit = {},
+    onAssistantCard: (Boolean) -> Unit = {},
+    onDataSaver: () -> Unit = {},
     /** Video-call defaults (link lifetime, E2EE, recording): the card is drawn only when the server offers video calls. */
     videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
     modifier: Modifier = Modifier,
@@ -212,6 +219,21 @@ fun ImpostazioniScreen(
                     icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.car_contact_title, carLabel),
                     subtitle = stringResource(if (carAvailable) R.string.car_contact_body else R.string.car_contact_unavailable, carLabel),
                     checked = carOn, onCheckedChange = onCarChange, enabled = connected && carAvailable, divider = true,
+                )
+                ToggleRow(
+                    icon = Icons.Rounded.GraphicEq, title = stringResource(R.string.assistant_calls_title, carLabel),
+                    subtitle = stringResource(R.string.assistant_calls_body, carLabel),
+                    checked = assistantCallsOn, onCheckedChange = onAssistantCalls, enabled = connected, divider = true,
+                )
+                ToggleRow(
+                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.assistant_card_title),
+                    subtitle = stringResource(R.string.assistant_card_body, carLabel),
+                    checked = assistantCardOn, onCheckedChange = onAssistantCard, enabled = connected, divider = true,
+                )
+                ChevronRow(
+                    icon = Icons.Rounded.GraphicEq, title = stringResource(R.string.data_saver_title),
+                    subtitle = stringResource(R.string.data_saver_body, stringResource(when (dataSaver) { "on" -> R.string.data_saver_on; "off" -> R.string.data_saver_off; else -> R.string.data_saver_auto })),
+                    divider = true, onClick = onDataSaver,
                 )
                 ToggleRow(
                     icon = Icons.Rounded.Search, title = stringResource(Res.string.spam_title), subtitle = stringResource(Res.string.spam_body),

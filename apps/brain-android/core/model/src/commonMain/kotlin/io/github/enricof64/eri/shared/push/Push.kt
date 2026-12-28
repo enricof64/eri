@@ -39,6 +39,8 @@ data class PushMessage(
     val checkin: CheckinPush? = null,
     /** The assistant calls the person (`type` = `urgent_call`, docs/operate/urgent-call.md): the call's id, reason and expiry. */
     @SerialName("urgent_call") val urgentCall: UrgentCallPush? = null,
+    /** The assistant phones the person's ERI Phone (`type` = `incoming_assistant_call`, SPEC 1006): `{call_id, expires_s, reason?}` or `{call_id, cancel: true}`. */
+    @SerialName("incoming_assistant_call") val assistantCall: AssistantCallPush? = null,
 ) {
     /** The server allows the full text on the lock screen (never for a work space). */
     val fullOnLock: Boolean get() = lock == "public"
@@ -77,6 +79,7 @@ data class PushMessage(
                             notificationId = m.notificationId?.take(64)?.takeIf { it.isNotBlank() },
                             checkin = m.checkin?.clean(),
                             urgentCall = m.urgentCall?.clean(),
+                            assistantCall = m.assistantCall?.clean(),
                             approval = m.approval?.takeIf { io.github.enricof64.eri.shared.model.ApprovalLogic.validId(it.id) }
                                 ?.let { a -> a.copy(openLink = a.openLink?.takeIf { it.startsWith("brain://") && it.length <= 200 }) },
                         )
@@ -209,6 +212,8 @@ object PushApp {
     const val TASKS = "tasks"
     /** ERI Mail: the count-only «new mail» alert. */
     const val MAIL = "mail"
+    /** ERI Phone: the assistant's incoming call (SPEC 1006); the server only rings registrations of this app. */
+    const val PHONE = "phone"
 }
 
 /**
