@@ -2506,6 +2506,21 @@ html[data-theme="dark"] .mappa-canvas--vector .leaflet-tile { filter: none; }
 .nt-back { display: none; }
 .nt-text { width: 100%; min-height: 50vh; resize: vertical; padding: 12px; border-radius: var(--r-btn); border: 1px solid var(--line2); background: var(--bg); color: var(--t1); font: inherit; font-size: 15px; line-height: 1.55; }
 .nt-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+/* Tab Note → trash, shared with me, export and import, sharing one note (js/tabs/note-extras.js) */
+.nx-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.nx-note { color: var(--t3); font-size: 13.5px; line-height: 1.5; margin: 0 0 12px; }
+.nx-list { display: flex; flex-direction: column; gap: 8px; }
+.nx-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--s1); }
+.nx-row-main { min-width: 0; flex: 1 1 200px; }
+.nx-row-title { color: var(--t1); font-weight: 500; overflow-wrap: anywhere; }
+.nx-row-meta { color: var(--t3); font-size: 12.5px; }
+.nx-row-actions, .nx-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.nx-row-actions { margin-top: 0; }
+.nx-section { margin-bottom: 20px; }
+.nx-h { font-size: 14.5px; font-weight: 600; color: var(--t1); margin: 0 0 6px; }
+.nx-report { margin: 0 0 10px; padding-left: 20px; color: var(--t2); line-height: 1.6; }
+.nx-shared-head { margin: 14px 0 8px; font-weight: 600; color: var(--t1); }
+
 /* editor (SPEC §216): toolbar above the text, edit / split / preview */
 .nt-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-btn); border: 1px solid var(--line2); background: var(--bg); }
 .nt-viewbtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 32px; border-radius: 8px; color: var(--t2); }

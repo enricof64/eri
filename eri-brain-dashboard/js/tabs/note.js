@@ -29,6 +29,8 @@ import { escHtml, toast, spinner, icon } from '../ui.js';
 import * as NM from './note-model.js';
 import * as NF from '../md-format.js';
 import { t, d } from '../i18n.js';
+import { mountExtras, mountShare } from './note-extras.js';
+import { canShare } from './note-extras-model.js';
 
 const OPT = { space: false };
 const msg = e => (e && e.code ? errMessage(e) : (e && e.message) || String(e));
@@ -183,12 +185,13 @@ function render() {
     return;
   }
   root.innerHTML = `
-    <section class="nt-page${selId || mode === 'new' ? ' nt-open' : ''}" aria-label="${escHtml(t('tab.note.region'))}">
+    <section class="nt-page${selId || mode === 'new' || mode === 'extras' ? ' nt-open' : ''}" aria-label="${escHtml(t('tab.note.region'))}">
       <div class="nt-side">
         <div class="nt-tools">
           <label class="visually-hidden" for="nt-q">${escHtml(t('tab.note.search_label'))}</label>
           <input id="nt-q" type="search" autocomplete="off" placeholder="${escHtml(t('tab.note.search'))}" value="${escHtml(query)}">
           <button type="button" class="btn btn--primary" data-act="new">${icon('edit_note', { size: 16 })}${escHtml(t('tab.note.new'))}</button>
+          <button type="button" class="btn" data-act="extras" aria-label="${escHtml(t('tab.note.extras.open'))}" title="${escHtml(t('tab.note.extras.open'))}">${icon('more_horiz', { size: 16 })}</button>
         </div>
         <div id="nt-list"></div>
       </div>
@@ -232,6 +235,7 @@ function renderPane() {
   if (!el) return;
   const backHtml = `<button type="button" class="btn nt-back" data-act="back">${icon('arrow_back', { size: 16 })}${escHtml(t('tab.note.back'))}</button>`;
   stopKeyboard();
+  if (mode === 'extras') { mountExtras(el, { status, reload: reloadNotes }); return; }
   if (mode === 'new' || mode === 'edit') {
     const n = mode === 'edit' ? sel() : null;
     el.innerHTML = `
@@ -257,6 +261,7 @@ function renderPane() {
   const bodyHtml = noteHtml(n.content, n.id);
   const can = NM.canEdit(n);
   const actionsHtml = can ? `<span class="nt-head-actions">
+        ${canShare(status) ? `<button type="button" class="btn" data-act="share">${escHtml(t('tab.note.extras.share.open'))}</button>` : ''}
         <button type="button" class="btn" data-act="edit">${escHtml(t('tab.note.edit'))}</button>
         <button type="button" class="btn nt-del" data-act="delete">${escHtml(t('tab.note.delete'))}</button></span>` : '';
   el.innerHTML = `
@@ -264,6 +269,7 @@ function renderPane() {
       <span class="nt-meta">${escHtml(d(new Date(n.modified * 1000)))}${n.category ? ' · ' + escHtml(n.category) : ''}${can ? '' : ' · ' + escHtml(t('tab.note.readonly'))}</span>
       ${actionsHtml}
     </div>
+    <div id="nt-share"></div>
     <div class="chat-md nt-md">${bodyHtml}</div>`;
   armTicks(n);
 }
@@ -479,6 +485,8 @@ async function handleClick(e) {
   const act = b.dataset.act;
   if (act === 'open') return open(b.dataset.id);
   if (act === 'new') { selId = null; mode = 'new'; return render(); }
+  if (act === 'extras') { selId = null; mode = 'extras'; return render(); }
+  if (act === 'share') return mountShare(root.querySelector('#nt-share'), selId);
   if (act === 'back' || act === 'cancel') {
     if (act === 'cancel' && mode === 'edit') { mode = 'view'; return renderPane(); }
     selId = null; mode = 'view'; return render();
@@ -486,6 +494,12 @@ async function handleClick(e) {
   if (act === 'edit') { await refreshSel(); mode = 'edit'; return renderPane(); }
   if (act === 'save') return save();
   if (act === 'delete') return remove();
+}
+
+/** The list again, after the trash or an import changed it behind the tab's back. */
+async function reloadNotes() {
+  try { notes = NM.sortNotes((await assist('/v1/notes', OPT))?.notes || []); } catch { return; }
+  renderList();
 }
 
 /** The note as the server has it now (its etag is what an edit must start from). */
