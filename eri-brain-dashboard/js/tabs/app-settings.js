@@ -181,4 +181,8 @@ export async function renderAppSettings(body) {
     } catch (e) { toast(errMessage(e)); }
     again();
   }));
+  // who of the household may ask where you are (drawn on its own)
+  const locHost = document.createElement('div');
+  body.append(locHost);
+  import('../settings/location-sharing.js').then(m => m.mountLocationSharing(locHost)).catch(() => {});
 }

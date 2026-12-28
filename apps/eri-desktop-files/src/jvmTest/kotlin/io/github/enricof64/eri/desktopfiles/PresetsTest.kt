@@ -58,6 +58,19 @@ class PresetsTest {
     }
 
     @Test
+    fun thePreviewNamesWhatWillBeSentAndCountsWhatTheIgnoreRulesLeaveOut() = runBlocking<Unit> {
+        val d = tmp(); val h = home(d)
+        listOf("zeta.pdf", "alpha.png", "notes.txt", "movie.mp4.crdownload", ".DS_Store", "~\$draft.docx", "beta.zip", "gamma.csv", "delta.md").forEach { File(h, "Desktop/$it").writeText("x") }
+        val pv = QuickSetup(FakeEngine(), FakeBackend(), h, cloud = { false }).preview(Preset.DESKTOP, "alice")
+        assertTrue(pv.ok)
+        assertEquals(9, pv.existingFiles)
+        assertEquals(3, pv.ignored, "a partial download, a system file and an editor lock file")
+        assertEquals(listOf("alpha.png", "beta.zip", "delta.md", "gamma.csv", "notes.txt"), pv.examples, "five names, sorted, none of the ignored ones")
+        assertTrue(Presets.isIgnored("report.part") && Presets.isIgnored(".pending-1") && !Presets.isIgnored("report.pdf"))
+        d.deleteRecursively()
+    }
+
+    @Test
     fun theDeviceLabelIsASettingAndIsCleanedIntoOneFolderName() {
         assertEquals(listOf("Da sistemare", "Downloads", "Kitchen laptop"), Preset.DOWNLOADS.remote("Kitchen laptop"))
         assertEquals(listOf("Da sistemare", "Downloads", "Mac"), Preset.DOWNLOADS.remote(""))

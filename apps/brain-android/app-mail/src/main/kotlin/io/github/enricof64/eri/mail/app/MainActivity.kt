@@ -34,8 +34,11 @@ class MainActivity : FragmentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
     }
 
+    private val phoneContacts by lazy { AndroidPhoneContacts(this) }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CONTACTS) phoneContacts.onPermissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         if (requestCode == REQ_NOTIFICATIONS) container.alerts.onPermissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
@@ -93,6 +96,7 @@ class MainActivity : FragmentActivity() {
             screenshots = container.screenshots,
             htmlView = { html, m -> MailHtmlView(html, m) },
             files = AndroidMailFiles(applicationContext),
+            phoneContacts = phoneContacts,
         )
         setContent {
             BrainAppTheme {
@@ -120,6 +124,7 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_DEMO = "demo"
         private const val REQ_NOTIFICATIONS = 41
+        internal const val REQ_CONTACTS = 42
     }
 }
 

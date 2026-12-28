@@ -41,7 +41,19 @@ class MailAppEnv(
     val htmlView: (@Composable (html: String, modifier: Modifier) -> Unit)? = null,
     /** Opens or shares a downloaded attachment through the system (Android); null = the attachment rows only list the files. */
     val files: MailFiles? = null,
+    /** The phone's own address book for recipient suggestions (Android); null = the screens suggest from the server's contacts only. */
+    val phoneContacts: PhoneContacts? = null,
 )
+
+/** The phone's contacts, read only to suggest a recipient while typing: nothing is uploaded, stored or changed. */
+interface PhoneContacts {
+    /** Reading contacts is allowed right now. */
+    fun granted(): Boolean
+    /** Asks the system for the permission; [onResult] gets the answer. */
+    fun request(onResult: (Boolean) -> Unit)
+    /** Contacts whose name or address contains [q], with at least one e-mail address. */
+    suspend fun search(q: String): List<io.github.enricof64.eri.mail.ContactSuggestion>
+}
 
 /** What the platform does with the bytes of an attachment the server already scanned. Both return false when no app can take the file. */
 interface MailFiles {

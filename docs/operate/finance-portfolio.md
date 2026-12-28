@@ -109,6 +109,21 @@ unsigned difference). The switch slice reads it with `probation_status`. Rules: 
 to zero; a run that compared nothing is not a pass; the coverage flags count only inside the current streak: a **month end** (the valuation compared clean on a month end), a **dividend** (the history holds one and the positions, cash and valuation of the run compared clean) and a **split** (when the history has one and the positions compared clean);
 **ready** after 30 clean consecutive days with the three flags; **eligible** only when the last pass is also at most 7 days old. A missing or unreadable file means nobody is eligible.
 
+#### Operating the probation
+
+* **Where the file lives.** `FINANCE_PORTFOLIO_PARITY_STATE_FILE` if set; otherwise `portfolio-parity-state.json` **in the folder of `FINANCE_PORTFOLIO_BOUNDARIES_FILE`**; with neither set nothing is recorded and nobody is eligible (fail closed, never a guessed path). The folder must be mounted read-write into the finance container (it is the same folder as the boundary file); the cron job and the app run in that one container, so they always agree on the path.
+* **The daily job.** `scripts/finance-portfolio-parity.sh PERSON BOUNDARY ACCOUNT [ACCOUNT ...]` runs the parity with `--record` in the container and logs only the headline and the probation line (differences carry amounts and never reach the log). Exit 0 clean, 1 a blocking difference, 2 refused, 3 bad usage. One crontab line per person, after the prices job (host cron, minimal PATH, own `flock`):
+
+```
+47 6 * * *  /usr/bin/flock -n /tmp/finance-parity.lock /bin/bash /opt/eri/scripts/finance-portfolio-parity.sh alice 2026-01-01 acc-1 acc-2
+```
+
+* **Where it stands.** `GET /v1/finance/view/native/portfolio/status` (probation days, streak, last pass) or the switch card. A day without a run resets the streak, so a failing cron is a visible delay, never a silent pass.
+
+### Screen writes and the source
+
+`FINANCE_PORTFOLIO_SCREEN_WRITES=1` lets a person who is on the **native** source record, correct, delete and restore activities from the app. The write is refused for a wrapper person (409 `not_native`) and also while the read path is not wired (409 `read_path_off`: no source on the app, or a flag off). Reason: a person who is switched must read the same ledger they write; the write gate and the read gate use the same rule (an active `native` choice in `finance.portfolio_setting`). Switching back to the wrapper closes the writes again at once.
+
 ### What is not verified
 
 Written down so the first real run can settle it (each is one table in `wf_import.py` `MAPPING` or a parser in `parity.py`): the field that carries a split ratio (the importer reads `splitRatio`, then `amount`);
@@ -129,7 +144,7 @@ Each person reads their **investments** from the wrapper (the default) or from E
 | Step | How |
 |---|---|
 | Apply the schema | `PgStore.ensure_schema` applies `schema_portfolio.sql` and `schema_portfolio_switch.sql` after the base schema, **only with the flag on** (flag off: the statements it always ran). The routes also ensure it once per process. Rollback: `schema_portfolio_switch_rollback.sql` (and, if you also want to drop the portfolio tables, `schema_portfolio_rollback.sql`; dump first). |
-| Wire it | A deployment that provides a portfolio source calls `finance_agent.native.portfolio.switch.install(app, source)`: the source and its gate go on together. A person whose source is `wrapper` gets no native portfolio data, whatever the source holds. |
+| Wire it | **Automatic**: with `FINANCE_PORTFOLIO_ENABLED` and `FINANCE_NATIVE_ENABLED` on, `app.py` calls `store_source.install_from_env(app)` at start-up, which puts the native portfolio store, `StorePortfolioSource` (positions, lots, valuation, performance and allocation read from the stored ledger, prices and FX through the same engine as the recompute; no provider call, no write) and the per-person switch on `app.state`. The read adapter then uses the source, wrapped in the gate: a person whose source is `wrapper` gets no native portfolio data, whatever the tables hold. With a flag off nothing is installed and the screens read the wrapper exactly as before. A deployment with its own source still calls `switch.install(app, source)`. |
 | Look | The person's screens ask `GET /v1/finance/view/native/portfolio/status`: flag, source, probation days, last recompute, price coverage (counts only), whether the switch is possible and why not. `/status` of the finance service carries `portfolio: wrapper\|native\|preparing` once the person has chosen (absent = the default, the wrapper). |
 | Switch | `POST /v1/finance/portfolio/source` with `{"source": "native"}` from the person's own session. It asks for a card on the phone; only «Approve» runs it. No agent tool creates this card. |
 

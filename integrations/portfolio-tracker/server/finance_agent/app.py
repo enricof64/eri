@@ -2075,4 +2075,10 @@ from .view import routes as _view_routes  # noqa: E402
 
 _view_routes.install(app)
 
+# SPEC 942: the native portfolio as a read source (the store, its per-person switch and the gate). Off unless FINANCE_PORTFOLIO_ENABLED
+# and FINANCE_NATIVE_ENABLED: then nothing is installed and the screens read the wrapper exactly as before.
+from .native.portfolio.store_source import install_from_env as _install_portfolio  # noqa: E402
+
+_install_portfolio(app)
+
 __all__ = ["app", "MemorySource"]

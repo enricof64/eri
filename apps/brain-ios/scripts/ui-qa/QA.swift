@@ -34,6 +34,17 @@ final class QA: XCTestCase {
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let ok = sb.buttons.matching(NSPredicate(format: "label IN {'Open','Apri'}")).firstMatch
         if ok.waitForExistence(timeout: 6) { ok.tap() } else { log("openurl: no dialog for \(p[1])") }
+      case "dismiss":
+        // a system alert in SpringBoard (notifications, tracking, photos...): tap its first matching button, none = nothing to do
+        let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let labels = p.count > 1 ? p[1].split(separator: "|").map(String.init) : ["Allow", "Allow While Using App", "OK", "Consenti", "Consenti mentre usi l’app"]
+        let btn = sb.alerts.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+        if btn.waitForExistence(timeout: 4) { let name = btn.label; btn.tap(); log("dismissed \(name)") }  // read the label BEFORE the tap: the alert is gone after it
+      case "alive":
+        // the app is still running (a crash while the script drove it shows up here); PASS/FAIL line in result.txt
+        let up = app.state == .runningForeground || app.state == .runningBackground
+        log((up ? "PASS " : "FAIL ") + "alive")
+        XCTAssertTrue(up, "app is not running")
       case "expect":
         // the text is somewhere on screen (accessibility label contains it); the result goes to $QA_DIR/result.txt
         let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", p[1])).firstMatch.waitForExistence(timeout: 8)

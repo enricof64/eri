@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.desktopfiles
 
-import io.github.enricof64.eri.files.FileOp
+import io.github.enricof64.eri.files.DeviceLabel
+import io.github.enricof64.eri.files.DownloadsArea
+import io.github.enricof64.eri.files.RemoteFolders
 import io.github.enricof64.eri.files.FilesBackend
-import io.github.enricof64.eri.files.FilesError
-import io.github.enricof64.eri.files.FolderPage
-import io.github.enricof64.eri.files.OpIds
-import io.github.enricof64.eri.files.OpOutcome
 import io.github.enricof64.eri.files.Space
-import io.github.enricof64.eri.files.FilePath
 import java.io.File
 import java.nio.file.Files
 
@@ -22,7 +19,7 @@ import java.nio.file.Files
  *   server (a file deleted on the Mac is deleted on the server too, into its trash). The person may choose two-way instead ([SyncDirection.TWO_WAY]): the same folder, in step both ways.
  */
 enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
-    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_KEEP, perDevice = true),
+    DOWNLOADS("downloads", "Downloads", DownloadsArea.SEGMENTS, SyncDirection.UPLOAD_KEEP, perDevice = true),
     DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY);
 
     /** The server folder: Downloads gets one subfolder per device ([deviceLabel]) so the apps can show where a file came from. */
@@ -36,12 +33,18 @@ object Presets {
         ".DS_Store", ".localized", "Thumbs.db", "desktop.ini", ".pending-*", ".trashed-*",
     )
 
-    const val DEFAULT_DEVICE_LABEL = "Mac"
+    const val DEFAULT_DEVICE_LABEL = DeviceLabel.MAC
 
     /** A label is one folder name: no slash, no control characters, never empty. A setting, never a person name hard-coded. */
-    fun cleanLabel(l: String): String = l.filter { it != '/' && it != '\\' && it.code >= 32 }.trim().take(60).ifEmpty { DEFAULT_DEVICE_LABEL }
+    fun cleanLabel(l: String): String = DeviceLabel.clean(l, DEFAULT_DEVICE_LABEL)
 
     fun localDir(p: Preset, home: File) = File(home, p.folder)
+
+    /** Does one of [DEFAULT_IGNORE] (a glob with `*` only) leave this name out? The engine decides for real; this is for the preview. */
+    fun isIgnored(name: String): Boolean = DEFAULT_IGNORE.any { g -> Regex(g.split('*').joinToString(".*") { Regex.escape(it) }).matches(name) }
+
+    /** How many top-level names the preview lists at most. */
+    const val EXAMPLES = 5
 }
 
 /** Why a preset was not set up. The shell turns each into a sentence of its own (both languages). */
@@ -49,9 +52,14 @@ enum class PresetRefusal {
     ENGINE_TOO_OLD, NOT_ALLOWED_TO_READ, FOLDER_MISSING, MANAGED_BY_SYSTEM_CLOUD, NO_PERSONAL_SPACE, OVERLAPS_ANOTHER_FOLDER, SERVER,
 }
 
-/** What the person is shown before saying yes. [existingFiles] counts the folder's own top-level entries (capped), [refusal] is set when it cannot be done. */
+/**
+ * What the person is shown before saying yes. [existingFiles] counts the folder's own top-level entries (capped), [examples] names a few of
+ * those that WILL be sent (never the ones the ignore rules leave out: partial downloads, `.DS_Store`...), [ignored] counts the ones that will
+ * not, [refusal] is set when it cannot be done.
+ */
 data class PresetPreview(
     val preset: Preset, val dir: String, val space: String?, val remotePath: String, val existingFiles: Int, val refusal: PresetRefusal?, val detail: String? = null,
+    val examples: List<String> = emptyList(), val ignored: Int = 0,
 ) {
     val ok get() = refusal == null
 }
@@ -76,36 +84,6 @@ fun interface CloudFolderDetector {
             "/Library/Mobile Documents/" in real || "/Library/CloudStorage/" in real ||
                 dir.list()?.any { it.startsWith(".") && it.endsWith(PLACEHOLDER_SUFFIX) } == true
         }
-    }
-}
-
-/** The folders of the server a preset needs: found by name, made when missing (a second run finds them). */
-object RemoteFolders {
-    /** The id of the folder at [segments] in [space], creating each missing one. */
-    suspend fun ensure(backend: FilesBackend, space: String, segments: List<String>): String {
-        var parent: String? = null
-        var path = ""
-        for (name in segments) {
-            path = FilePath.child(path, name)
-            parent = find(backend, space, parent, name) ?: run {
-                when (val r = backend.apply(space, listOf(FileOp.Mkdir(OpIds.newId(), path))).single()) {
-                    is OpOutcome.Done -> r.item.id
-                    // made by another device a moment ago: it is there now
-                    is OpOutcome.Failed -> if (r.error is FilesError.NameExists) find(backend, space, parent, name) ?: throw r.error else throw r.error
-                }
-            }
-        }
-        return parent ?: error("no folder name")
-    }
-
-    private suspend fun find(backend: FilesBackend, space: String, parent: String?, name: String): String? {
-        var after: String? = null
-        do {
-            val page: FolderPage = backend.listFolder(space, parent, after)
-            page.items.firstOrNull { it.isDir && it.name == name }?.let { return it.id }
-            after = page.next
-        } while (after != null)
-        return null
     }
 }
 
@@ -136,12 +114,14 @@ class QuickSetup(
         if (engine.features.lacking(need).isNotEmpty()) return no(PresetRefusal.ENGINE_TOO_OLD, engine.features.lacking(need).joinToString())
         if (!dir.isDirectory) return no(PresetRefusal.FOLDER_MISSING)
         // the system asks the person once before an app may read Downloads or Desktop; a refusal shows up here as a read error
-        val count = runCatching { Files.newDirectoryStream(dir.toPath()).use { s -> s.take(10_000).size } }.getOrElse { return no(PresetRefusal.NOT_ALLOWED_TO_READ, it.message) }
+        val names = runCatching { Files.newDirectoryStream(dir.toPath()).use { s -> s.take(10_000).map { it.fileName.toString() } } }.getOrElse { return no(PresetRefusal.NOT_ALLOWED_TO_READ, it.message) }
+        val count = names.size
         if (cloud.managed(dir)) return no(PresetRefusal.MANAGED_BY_SYSTEM_CLOUD)
         overlap(dir, p)?.let { return no(PresetRefusal.OVERLAPS_ANOTHER_FOLDER, it) }
         val chosen = space ?: runCatching { personalSpace(backend.spaces())?.name }.getOrElse { return no(PresetRefusal.SERVER, it.message) }
             ?: return no(PresetRefusal.NO_PERSONAL_SPACE)
-        return PresetPreview(p, dir.path, chosen, remote, count, null)
+        val (left, sent) = names.partition { Presets.isIgnored(it) }
+        return PresetPreview(p, dir.path, chosen, remote, count, null, examples = sent.sorted().take(Presets.EXAMPLES), ignored = left.size)
     }
 
     /** Sets the preset up for real. Asking twice is harmless: a folder that is already set up is returned as it is. */

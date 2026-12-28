@@ -263,6 +263,9 @@ fn ignored_names_are_listed_but_never_read() {
 fn a_state_folder_on_another_volume_still_gets_what_the_sync_removes() {
     use std::os::unix::fs::MetadataExt;
     let d = dir("xdev-folder");
+    if !std::path::Path::new("/dev/shm").is_dir() {
+        return; // no second volume to hand: macOS has no /dev/shm (the test is about a state folder on another volume)
+    }
     let other =
         std::path::PathBuf::from("/dev/shm").join(format!("erisync-xdev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&other);

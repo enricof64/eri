@@ -369,6 +369,15 @@ def test_the_state_file_name_comes_from_the_environment(tmp_path, monkeypatch):
     assert PAR.read_state() == {"people": {}}
 
 
+def test_the_state_file_defaults_next_to_the_boundaries_file_and_fails_closed(tmp_path):
+    env = {"FINANCE_PORTFOLIO_BOUNDARIES_FILE": str(tmp_path / "boundaries.json")}
+    assert PAR._state_path(env) == str(tmp_path / "portfolio-parity-state.json")
+    assert PAR._state_path({**env, "FINANCE_PORTFOLIO_PARITY_STATE_FILE": str(tmp_path / "x.json")}) == str(tmp_path / "x.json")
+    assert PAR._state_path({}) == "" and PAR.read_state({}) == {}                  # neither variable: nothing is guessed
+    PAR._write_state(PAR._state_path(env), {"people": {}})
+    assert PAR.read_state(env) == {"people": {}}
+
+
 # ── the REST source: shapes it parses, and what it will not do ───────────────
 
 def test_the_rest_parsers_read_the_shapes_the_wrapper_already_reads():

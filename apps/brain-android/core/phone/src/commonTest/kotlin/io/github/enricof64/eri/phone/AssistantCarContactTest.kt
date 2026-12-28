@@ -59,4 +59,39 @@ class AssistantCarContactTest {
         // cannot write: cannot remove either, and says nothing
         assertEquals(Action.None, AssistantCarContact.plan(false, false, true, true, "Vesper", ok))
     }
+
+    // ── the server's own card (SPEC 1005) ─────────────────────────────────────
+    private val card = AssistantCarContact.SyncedCard(contactId = 9, starred = false, favouriteMarker = true, numbers = listOf("+1 555 0100"))
+
+    @Test fun theServerCardWinsOverTheLocalContact() {
+        assertEquals(Action.None, AssistantCarContact.plan(true, true, true, true, "Vesper", null, syncedCard = card))
+        assertEquals(Action.Remove(7), AssistantCarContact.plan(true, true, true, true, "Vesper", ok, syncedCard = card))
+    }
+
+    @Test fun theCardIsStarredOnlyFromItsMarker() {
+        assertTrue(AssistantCarContact.shouldStar(card))
+        assertFalse(AssistantCarContact.shouldStar(card.copy(starred = true)))
+        assertFalse(AssistantCarContact.shouldStar(card.copy(favouriteMarker = false)))
+        assertFalse(AssistantCarContact.shouldStar(null))
+    }
+
+    @Test fun callsToTheCardNumberAreRedirectedOnlyWhileTheSwitchIsOnAndTheRoleHeld() {
+        val on = AssistantCarContact.redirectNumbers(card, true, true, true)
+        assertEquals(setOf("+1 555 0100"), on)
+        assertEquals(Redirect.HANDLE_AS_ASSISTANT, AssistantCarContact.redirect("+15550100", on))
+        assertEquals(Redirect.HANDLE_AS_ASSISTANT, AssistantCarContact.redirect("0015550100".removePrefix("00"), on))
+        assertEquals(Redirect.PASS, AssistantCarContact.redirect("+15550101", on))
+        assertTrue(AssistantCarContact.redirectNumbers(card, false, true, true).isEmpty())
+        assertTrue(AssistantCarContact.redirectNumbers(card, true, false, true).isEmpty())
+        assertTrue(AssistantCarContact.redirectNumbers(card, true, true, false).isEmpty())
+        assertTrue(AssistantCarContact.redirectNumbers(null, true, true, true).isEmpty())
+        assertEquals(Redirect.PASS, AssistantCarContact.redirect("+15550100", emptySet()))
+    }
+
+    @Test fun numbersMatchBySpellingOrLastNineDigits() {
+        assertTrue(AssistantCarContact.sameNumber("+1 555 0100", "15550100"))
+        assertTrue(AssistantCarContact.sameNumber("+39 333 123 4567", "3331234567"))
+        assertFalse(AssistantCarContact.sameNumber("555", "5550100"))
+        assertFalse(AssistantCarContact.sameNumber(null, "123456789"))
+    }
 }

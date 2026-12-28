@@ -75,6 +75,15 @@ Internal endpoints (`/api/v1/internal/`, RAG job routes) are blocked on purpose.
    are `aggiornamenti-model.js`, `paid-models-model.js` and
    `code-forges-model.js`.
 
+## Settings: Transformations
+
+Settings > Admin > Services & automations > **Transformations** (`js/tabs/transformations.js`, pure part `transformations-model.js`)
+manages the named prompts of eri-brain-api `/v1/transformations`: create and edit (a prompt must contain `{text}`; `{title}` is the
+document title), switch on or off, delete, read the stored results, and apply one to a document by its id. The document view of the
+Documents (RAG) tab also offers "Transform this document" with the enabled transformations. The routes are owner only
+(`require_owner`): anyone else gets a plain explanation. A stored result is returned again unless **Redo** is ticked. No nginx change:
+`/api/` already proxies eri-brain-api.
+
 ## Lavoro (work spaces)
 
 In a work space the shell switches to Lavoro's sections (`js/shell-model.js`
@@ -231,3 +240,24 @@ The card lists only memories that are really about the contact (`js/tabs/crm-kno
 Rows are ranked (linked, longer phrase, token match, then search order), capped at 5 with "Show more", and an empty result shows "Nothing recorded about this contact yet". The role / organisation is the first line. Notes, interactions and reminders keep their own sections below.
 
 The phone "What ERI knows" card does not search memories by name: it reads the CRM person card and open tasks. Its task matching (`assist/calls.py::_mentions`) follows the same whole-name rule.
+
+## Note: trash, shared with me, export and import, sharing
+
+The **More** button next to "New note" opens a pane (`js/tabs/note-extras.js`, pure part `note-extras-model.js`) with three parts:
+
+- **Trash**: `GET /v1/notes/trash`, **Restore** (`POST .../trash/<item>/restore`), **Delete for good** and **Empty the trash** (`DELETE`). The item id is
+  one path segment the server shapes (Nextcloud file names, or `<id>.d<time>` on ERI's stores). A restore reloads the list.
+- **Shared with me**: `GET /v1/notes/shared`, read only, each note by its Files item id.
+- **Export and import**: only on ERI's own store (`backend: internal`). Export downloads the vault `.zip`; import first runs the dry run
+  (`POST /v1/notes/import?apply=false`) and shows the counts, then **Import now** repeats it with `apply=true`. The proxy limit for the upload is 60 MB.
+
+Sharing one note ("Share" in the note's header) exists only on the ERI Files store: `GET/POST /v1/notes/<id>/shares`, `DELETE .../shares/<member>`.
+The nginx entries ride in the allowlist block that also carries Crews (the main block is at nginx's 4096-byte limit).
+## Memorie: "Guesses about you" (beliefs)
+
+`js/tabs/memory-beliefs.js` (pure part `memory-beliefs-model.js`) is a section of the Memorie tab, mounted by `memorie.js`. It lists
+`GET /v1/beliefs?user_id=`: inferences the nightly reflect step made from stored memories, each shown as a **guess** with how sure it is
+(three words, never a number) and how many memories it rests on. **It is true** calls `POST /v1/beliefs/<id>/confirm` and turns it into
+an ordinary confirmed fact (the memory list reloads); **Not true** calls `.../reject`, which archives it with a tombstone so the same idea
+is not proposed again. The routes answer `status: "disabled"` unless `BRAIN_BELIEFS_ENABLED` is on in eri-brain-api; the section then draws
+nothing. No nginx change: `/api/` already proxies eri-brain-api.
