@@ -47,6 +47,12 @@ class AndroidMailAlerts(
     private fun recompute() {
         val st = MailPushManager.state.value
         _push.value = st.enabled
+        val reg = st.enabled && st.registered
+        if (prefs.pushRegistered != reg) {
+            prefs.pushRegistered = reg
+            // the fallback follows push until the person chooses: registered = the check stops, unregistered = it comes back
+            if (prefs.syncChoice == null) { _sync.value = prefs.syncOn; if (prefs.syncOn) MailSyncScheduler.ensure(context) else MailSyncScheduler.cancel(context) }
+        }
         _status.value = MailAlertLogic.status(st.enabled, st.distributorInstalled, AppNotifications.canNotify(context), st.error, st.registered)
     }
 

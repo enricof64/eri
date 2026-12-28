@@ -37,6 +37,7 @@ pub mod nchref;
 pub mod pipeline;
 pub mod scan;
 pub mod scoped;
+pub mod seed;
 pub mod sharelink;
 pub mod spacemove;
 

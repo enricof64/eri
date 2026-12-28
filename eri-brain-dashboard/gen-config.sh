@@ -43,10 +43,20 @@ done
 MATRIX_HOMESERVER_ORIGIN="$_mx"
 export MATRIX_HOMESERVER_ORIGIN
 
+# 4. MESSAGES_WEB_URL: the address of the dedicated Messages web app (messages.html on its own host). ONE origin, same rules as
+#    above (no wildcard, no path). It only feeds config.js `messagesUrl`, which the dashboard's Messages tab uses for its
+#    «open in its own window» link; it is never a CSP source. Empty = no link.
+_mw=""
+for _t in $(sb_origins "${MESSAGES_WEB_URL:-}"); do
+  case "${_t#*://}" in *'*'*|*/*|"") ;; *) [ -n "$_mw" ] || _mw="$_t" ;; esac
+done
+MESSAGES_WEB_URL="$_mw"
+export MESSAGES_WEB_URL
+
 {
   printf '(function(){function d(s){try{return decodeURIComponent(s)}catch(e){return ""}}'
-  printf 'window.SB_CONFIG={mapTileUrl:%s,mapTileAttribution:%s,assistReasoningModel:%s,voiceChatVoice:%s,voiceChatModel:%s,matrixHomeserver:%s};})();\n' \
+  printf 'window.SB_CONFIG={mapTileUrl:%s,mapTileAttribution:%s,assistReasoningModel:%s,voiceChatVoice:%s,voiceChatModel:%s,matrixHomeserver:%s,messagesUrl:%s};})();\n' \
     "$(sb_js_string "${MAP_TILE_URL:-}")" "$(sb_js_string "${MAP_TILE_ATTRIBUTION:-}")" \
     "$(sb_js_string "${ASSIST_REASONING_MODEL:-}")" "$(sb_js_string "${VOICE_CHAT_VOICE:-}")" \
-    "$(sb_js_string "${VOICE_CHAT_MODEL:-}")" "$(sb_js_string "$MATRIX_HOMESERVER_ORIGIN")"
+    "$(sb_js_string "${VOICE_CHAT_MODEL:-}")" "$(sb_js_string "$MATRIX_HOMESERVER_ORIGIN")" "$(sb_js_string "$MESSAGES_WEB_URL")"
 } > "$SB_CONFIG_FILE"

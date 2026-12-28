@@ -446,7 +446,7 @@ fun MessaggiApp(
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
                             bridgeStatus = bridgeStatus,
-                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); MapsAppSettingsCard(); StatusSettingsCard(app) },
+                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); VideoCallsSettingsEntry(app); MapsAppSettingsCard(); StatusSettingsCard(app) },
                             onRelinkBridge = onRelinkBridge,
                             relinkEnabled = relinkEnabled,
                             onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
@@ -704,7 +704,7 @@ private fun WideLayout(
                     onDisconnectEri = onDisconnectEri,
                     bridgeStatus = bridgeStatus,
                     onRelinkBridge = onRelinkBridge,
-                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); MapsAppSettingsCard(); StatusSettingsCard(app) },
+                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); VideoCallsSettingsEntry(app); MapsAppSettingsCard(); StatusSettingsCard(app) },
                     relinkEnabled = relinkEnabled,
                     onRelinkEnabledChange = onRelinkEnabledChange,
                     bridges = bridges,
@@ -933,6 +933,7 @@ private fun ConversationHost(
     Box(Modifier.fillMaxSize()) {
         ConversationScreen(
             title = room.displayName,
+            video = rememberVideoInviteHost(app),
             // «Chiama» opens ERI Phone on the contact's number; hidden for groups and chats without a number
             onCallClick = room.contactPhoneCandidate?.takeIf { it.isNotBlank() }?.let { n -> { dialInEriPhone(context, n) } },
             messages = messages,

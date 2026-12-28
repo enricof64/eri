@@ -10,10 +10,29 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     class Conv(val chip: AccountChip, val cid: String, var messages: MutableList<ThreadMessage>, var starred: Boolean = false, var labels: MutableSet<String> = mutableSetOf(ConversationItem.INBOX), var category: String = "people")
 
     val mailboxList = mutableListOf(
-        MailboxInfo("home", "Home", "alice@example.org", "gmail_api", "index", WriteInfo(available = true, enabled = true), writeEnabled = true),
-        MailboxInfo("work", "Work", "alice@work.example.org", "imap", "index", WriteInfo(available = true, enabled = true), writeEnabled = true),
+        MailboxInfo("home", "Home", "alice@example.org", "gmail_api", "index", WriteInfo(available = true, enabled = true), writeEnabled = true, send = SendInfo(available = true, enabled = true, signature = "Alice")),
+        MailboxInfo("work", "Work", "alice@work.example.org", "imap", "index", WriteInfo(available = true, enabled = true), writeEnabled = true, send = SendInfo(available = true, enabled = true, signature = "")),
         MailboxInfo("old", "Old", "alice@old.example.org", "imap", "index", WriteInfo(available = true, enabled = false), writeEnabled = false),
+        MailboxInfo("nova", "Nova (assistant)", "nova@example.org", "imap", "index", ownerKind = "agent"),
     )
+    /** What a folder list looks like: ids as the server gives them, a sub-folder named with a slash. */
+    val folderList = listOf(
+        FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
+        FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
+    )
+    var featureFlags = MailFeatures(contacts = true, assistDraft = true)
+    val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
+    var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
+    var assistError: MailError? = null
+    val assistCalls = mutableListOf<AssistRequest>()
+    /** A card as the server holds it, with the headers a reply must carry. */
+    class Card(val nonce: String, var view: CardView, val inReplyTo: String, val references: String)
+    val cards = mutableMapOf<String, Card>()
+    /** Messages that left (the undo window of each is over unless it was undone). */
+    val sent = mutableListOf<CardView>()
+    val drafts = mutableListOf<CardView>()
+    var cardSeq = 0
+    var failSendWith: MailError? = null
     val convs = mutableListOf<Conv>()
     var offline = false
     var failActionsWith: MailError? = null
@@ -40,6 +59,12 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         convs += Conv(chip(mailbox), cid, msgs.toMutableList(), starred, category = category)
     }
 
+    /** A message in a folder other than the Inbox (Sent, Trash, ...), read only demo data. */
+    fun addIn(mailbox: String, folder: String, cid: String, subject: String, from: MailAddress, minutesAgo: Int, body: String) {
+        add(mailbox, cid, subject, from, minutesAgo, body, unread = false)
+        convs.last().labels.apply { clear(); add(folder) }
+    }
+
     private fun seedDemo() {
         add("home", "c01", "Dinner on Friday?", MailAddress("Bob Rossi", "bob@example.org"), 12, "Hi Alice, are we still on for Friday at eight? I booked the small table.", count = 3)
         add("work", "c02", "Quarterly report draft", MailAddress("Carla Mendes", "carla@work.example.org"), 55, "Attached is the draft. Please send comments by Thursday.", attachment = true)
@@ -49,6 +74,9 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         add("home", "c06", "Weekly digest", MailAddress("The Gazette", "news@gazette.example.org"), 700, "Ten stories you may have missed this week.", category = "newsletter", unread = false)
         add("home", "c07", "Birthday plans", MailAddress("Bob Rossi", "bob@example.org"), 1500, "Shall we surprise Dana on Saturday?", starred = true, unread = false)
         add("work", "c08", "Invoice 2026-114", MailAddress("Accounts", "accounts@vendor.example.org"), 2900, "Invoice 2026-114 is attached. Payment is due in 30 days.", category = "transactional", attachment = true)
+        addIn("home", "Sent", "s01", "Evening plans", MailAddress("Alice", "alice@example.org"), 20, "Yes, eight works for me.")
+        addIn("home", "Trash", "t01", "Old offer", MailAddress("Shop", "orders@shop.example.org"), 5000, "An offer you did not need.")
+        addIn("nova", "INBOX", "n01", "Weekly summary", MailAddress("Nova", "nova@example.org"), 90, "Nova filed 4 receipts and archived 12 newsletters this week.")
         for (i in 9..30) add(listOf("home", "work", "old")[i % 3], "c" + i.toString().padStart(2, '0'), "Note number $i", MailAddress("Bob Rossi", "bob@example.org"), 3000 + i * 400, "A short invented note, number $i.", unread = i % 4 == 0)
     }
 
@@ -68,20 +96,23 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage {
         check(); inboxCalls++
-        val all = convs.filter { ConversationItem.INBOX in it.labels }
-            .filter { filter.accounts.isEmpty() || it.chip.id in filter.accounts }
+        val folder = filter.container ?: ConversationItem.INBOX
+        val persons = mailboxList.filter { !it.isAgent }.map { it.id }
+        val all = convs.filter { folder in it.labels }
+            .filter { if (filter.accounts.isEmpty()) it.chip.id in persons else it.chip.id in filter.accounts }
             .map(::item)
             .filter { !filter.unreadOnly || it.isUnread }.filter { !filter.starredOnly || it.starred }
             .sortedByDescending { MailDates.epochMs(it.date) }
         val from = cursor?.removePrefix("p")?.toIntOrNull() ?: 0
         val page = all.drop(from).take(limit)
-        return InboxPage(page, if (from + limit < all.size) "p${from + limit}" else null, mailboxList.map { AccountState(it.id, it.label, it.address, it.provider) })
+        return InboxPage(page, if (from + limit < all.size) "p${from + limit}" else null, mailboxList.filter { !it.isAgent }.map { AccountState(it.id, it.label, it.address, it.provider) })
     }
 
-    override suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int): SearchPage {
+    override suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int, container: String?): SearchPage {
         check()
         val words = q.lowercase().split(' ').filter { it.isNotBlank() && !it.contains(':') }
-        val hits = convs.filter { accounts.isEmpty() || it.chip.id in accounts }
+        val persons = mailboxList.filter { !it.isAgent }.map { it.id }
+        val hits = convs.filter { if (accounts.isEmpty()) it.chip.id in persons else it.chip.id in accounts }.filter { container == null || container in it.labels }
             .filter { c -> words.all { w -> (c.messages.joinToString(" ") { it.subject + " " + it.text + " " + it.from.display }).lowercase().contains(w) } }
             .map(::item).sortedByDescending { MailDates.epochMs(it.date) }
         val from = cursor?.removePrefix("p")?.toIntOrNull() ?: 0
@@ -113,8 +144,11 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
             val c = convs.firstOrNull { it.chip.id == mailbox && it.messages.any { m -> m.id == id } }
             if (c == null) { failed += FailedId(id, "mail.not_found"); continue }
             when (o.op) {
-                MailOp.ARCHIVE -> c.labels.remove(ConversationItem.INBOX)
-                MailOp.UNARCHIVE -> c.labels.add(ConversationItem.INBOX)
+                MailOp.ARCHIVE -> { c.labels.remove(ConversationItem.INBOX); c.labels.add("Archive") }
+                MailOp.UNARCHIVE -> { c.labels.remove("Archive"); c.labels.add(ConversationItem.INBOX) }
+                MailOp.TRASH -> { c.labels.clear(); c.labels.add("Trash") }
+                MailOp.SPAM -> { c.labels.clear(); c.labels.add("Spam") }
+                MailOp.RESTORE, MailOp.NOT_SPAM -> { c.labels.clear(); c.labels.add(ConversationItem.INBOX) }
                 MailOp.STAR -> c.starred = true
                 MailOp.UNSTAR -> c.starred = false
                 MailOp.READ -> c.messages.indices.forEach { i -> c.messages[i].let { m -> if (m.id == id) c.messages[i] = m.copy(flags = (m.flags + "seen").distinct()) } }
@@ -124,5 +158,130 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         }
         version++
         return ActionsResult("undo-$version", applied.distinct(), failed)
+    }
+
+    // ── folders, agents, features ───────────────────────────────────────────────
+
+    override suspend fun folders(mailbox: String): List<FolderInfo> {
+        check()
+        if (mailboxList.none { it.id == mailbox }) throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
+        return folderList.map { f ->
+            val mine = convs.filter { it.chip.id == mailbox && f.id in it.labels }
+            f.copy(unread = mine.count { c -> c.messages.any { !it.seen } }, total = mine.size)
+        }
+    }
+
+    override suspend fun boxMessages(mailbox: String, container: String?, cursor: String?, limit: Int): InboxPage {
+        check()
+        val folder = container ?: ConversationItem.INBOX
+        val all = convs.filter { it.chip.id == mailbox && folder in it.labels }.map(::item).sortedByDescending { MailDates.epochMs(it.date) }
+        val from = cursor?.removePrefix("p")?.toIntOrNull() ?: 0
+        return InboxPage(all.drop(from).take(limit), if (from + limit < all.size) "p${from + limit}" else null)
+    }
+
+    override suspend fun boxThread(mailbox: String, threadId: String): Conversation = message(mailbox, "$threadId.m0").let { conversation(mailbox, threadId) }
+
+    override suspend fun features(): MailFeatures { check(); return featureFlags }
+
+    override suspend fun contacts(q: String): List<ContactSuggestion> {
+        check()
+        if (!featureFlags.contacts || q.trim().length < 2) return emptyList()
+        return contactBook.filter { c -> c.display.contains(q.trim(), true) || c.addresses.any { it.contains(q.trim(), true) } }
+    }
+
+    override suspend fun html(mailbox: String, id: String): String? {
+        check()
+        val m = message(mailbox, id)
+        return if (m.hasHtml) "<html><body><p>${m.text.orEmpty()}</p></body></html>" else null
+    }
+
+    override suspend fun attachment(mailbox: String, messageId: String, attachmentId: String): ByteArray {
+        check(); message(mailbox, messageId)
+        return "invented attachment $attachmentId".encodeToByteArray()
+    }
+
+    // ── the composer card, with the rules of the server's compose.py ─────────────
+
+    private fun prefix(subject: String, tag: String): String {
+        val s = subject.trim().replace(Regex("\\s+"), " ")
+        return if (Regex("^$tag\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(s)) s else (if (tag == "re") "Re: " else "Fwd: ") + s
+    }
+
+    override suspend fun compose(mailbox: String, mode: ComposeMode, messageId: String?, body: String, subject: String): ComposeAnswer {
+        check()
+        val info = mailboxList.firstOrNull { it.id == mailbox } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
+        if (info.isAgent) throw MailError(MailErrorKind.REFUSED, "mail.unsupported")
+        if (!info.canSend) throw MailError(MailErrorKind.REFUSED, "mail.reply_not_enabled")
+        var to = emptyList<String>(); var cc = emptyList<String>(); var subj = subject; var quote = ""; var irt = ""; var refs = ""
+        if (mode != ComposeMode.NEW) {
+            val m = convs.filter { it.chip.id == mailbox }.flatMap { it.messages }.firstOrNull { it.id == messageId } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.not_found")
+            val own = setOf(info.address.lowercase())
+            irt = "<${m.id}@example.org>"; refs = irt
+            val lines = m.text.orEmpty().lines()
+            if (mode == ComposeMode.FORWARD) {
+                subj = prefix(m.subject, "fwd")
+                quote = "\n\n---------- Forwarded message ----------\nFrom: ${m.from.addr}\nDate: ${m.date}\n" + lines.joinToString("\n")
+            } else {
+                to = listOf(m.from.addr.lowercase())
+                if (mode == ComposeMode.REPLY_ALL) cc = (m.to + m.cc).map { it.lowercase() }.distinct().filter { it !in own && it !in to }
+                subj = prefix(m.subject, "re")
+                quote = "\n\nOn ${m.date.take(10)}, ${m.from.display} wrote:\n" + lines.joinToString("\n") { "> $it" }
+            }
+        }
+        // the signature is part of the text, above the quote (compose.py): the app never adds it again
+        val sig = info.send.signature
+        val text = (if (body.isNotBlank() || sig.isNotBlank()) body + (if (sig.isNotBlank()) "\n\n-- \n$sig" else "") else "") + quote
+        val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
+        val view = CardView(id, "draft", mailbox, to, cc, subj, text, info.address,
+            mailboxList.filter { it.canSend }.map { FromOption(it.label, it.address, it.id == mailbox) }, info.send.aliases, windowS = info.send.undoS.toDouble())
+        cards[id] = Card("nonce-$id", view, irt, refs)
+        return ComposeAnswer(id, "nonce-$id", view)
+    }
+
+    private fun card(id: String, nonce: String): Card = cards[id]?.takeIf { it.nonce == nonce } ?: throw MailError(MailErrorKind.REFUSED, "mail.nonce")
+
+    override suspend fun cardSend(cardId: String, nonce: String, mode: SendMode, account: String, fields: CardFields): CardView {
+        check(); failSendWith?.let { throw it }
+        val c = card(cardId, nonce)
+        val v = c.view.copy(to = fields.to, cc = fields.cc, subject = fields.subject, body = fields.body, from = fields.from.ifBlank { c.view.from }, account = account.ifBlank { c.view.account })
+        if (mode == SendMode.DRAFT) {
+            c.view = v.copy(state = "draft", draftRev = v.draftRev + 1, result = "saved to Drafts"); drafts += c.view; return c.view
+        }
+        if (v.to.isEmpty()) throw MailError(MailErrorKind.REFUSED, "mail.no_recipient")
+        c.view = v.copy(state = "sending", undoLeftS = v.windowS); sent += c.view
+        return c.view
+    }
+
+    override suspend fun cardUndo(cardId: String, nonce: String): CardView {
+        check(); val c = card(cardId, nonce)
+        c.view = c.view.copy(state = "undone", undoLeftS = null); sent.removeAll { it.id == cardId }
+        return c.view
+    }
+
+    override suspend fun cardGet(cardId: String): CardView { check(); return cards[cardId]?.view ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.not_found") }
+
+    override suspend fun cardDiscard(cardId: String, nonce: String) { check(); card(cardId, nonce); cards.remove(cardId) }
+
+    override suspend fun setSignature(mailbox: String, signature: String) {
+        check()
+        val i = mailboxList.indexOfFirst { it.id == mailbox }.takeIf { it >= 0 } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
+        mailboxList[i] = mailboxList[i].copy(send = mailboxList[i].send.copy(signature = signature))
+    }
+
+    val feedback = mutableListOf<Triple<String, String, FilterAction>>()
+    val policies = mutableMapOf<String, FilterPolicy>()
+
+    override suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction) {
+        check(); if (!featureFlags.mailFilter) throw MailError(MailErrorKind.NOT_FOUND, "http_404")
+        feedback += Triple(accountId, messageId, action)
+    }
+    override suspend fun filterPolicy(accountId: String): FilterPolicy { check(); return policies[accountId] ?: FilterPolicy(accountId) }
+    override suspend fun setFilterPolicy(policy: FilterPolicy): FilterPolicy { check(); policies[policy.accountId] = policy; return policy }
+
+    override suspend fun assistDraft(req: AssistRequest): AssistResult {
+        check(); assistCalls += req
+        if (!featureFlags.assistDraft) throw MailError(MailErrorKind.NOT_FOUND, "http_404")
+        assistError?.let { throw it }
+        return assistResponder(req)
     }
 }

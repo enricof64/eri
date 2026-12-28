@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" data-page="messages">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0D0F">
+<title>ERI Messages</title>
+<!-- ERI Messages: the conversations (WhatsApp, SMS/RCS, Instagram, Matrix rooms) as a page of its own, like mail.html and
+     finance.html. It mounts the SAME view as the dashboard's Messages tab (js/tabs/messaggi.js) and reads the same Matrix
+     homeserver from the browser (docs/operate/web-messages.md); same origin and session as the dashboard. Deep links:
+     #/room/<id>, #/call/<id> (placeholder for the video-call page). Plain ES modules, no build step (docs/dev/dashboard.md).
+     `use-credentials`: the manifest sits behind the oauth2-proxy cookie, and a plain <link rel="manifest"> fetch would be
+     redirected to the login page. -->
+<link rel="manifest" href="messages-manifest.json" crossorigin="use-credentials">
+<link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/messages-app.css">
+</head>
+<body class="mg-body">
+<a class="visually-hidden mg-skip" href="#mg-main" data-i18n="app.skip_to_content">Skip to content</a>
+<div class="mg-app">
+  <header class="mg-bar" id="mg-bar"></header>
+  <main id="mg-main" class="mg-main" tabindex="-1"></main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script type="module" src="js/messages-app/boot.js"></script>
+</body>
+</html>

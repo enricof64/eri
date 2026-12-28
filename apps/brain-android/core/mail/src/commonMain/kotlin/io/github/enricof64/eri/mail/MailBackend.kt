@@ -19,7 +19,12 @@ data class InboxFilter(
     val starredOnly: Boolean = false,
     /** A smart view (`people`, `needs_reply`, `newsletter`, ...), or null for the whole inbox. */
     val view: String? = null,
-)
+    /** A folder of the (single) account: its server id (`INBOX` = the Inbox, also when null). */
+    val container: String? = null,
+) {
+    /** Browsing a folder other than the Inbox: online only, never folded into the offline Inbox. */
+    val isFolder: Boolean get() = container != null && container != ConversationItem.INBOX
+}
 
 /** One operation of a batch: the server takes at most 20 operations and 200 message ids per call. */
 data class OutOp(val op: MailOp, val ids: List<String>)
@@ -28,7 +33,7 @@ data class OutOp(val op: MailOp, val ids: List<String>)
 interface MailBackend {
     suspend fun mailboxes(): List<MailboxInfo>
     suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int = 50): InboxPage
-    suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int = 25): SearchPage
+    suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int = 25, container: String? = null): SearchPage
     suspend fun conversation(mailbox: String, cid: String): Conversation
     /** One message with its cleaned text. */
     suspend fun message(mailbox: String, id: String): ThreadMessage
@@ -36,4 +41,33 @@ interface MailBackend {
     suspend fun changes(mailbox: String, cursor: Long): ChangesAnswer
     /** Applies [ops] to [mailbox]; [idempotencyKey] makes a retry after a lost answer harmless. */
     suspend fun actions(mailbox: String, ops: List<OutOp>, idempotencyKey: String): ActionsResult
+
+    // ── folders, agents, features ───────────────────────────────────────────────
+    suspend fun folders(mailbox: String): List<FolderInfo>
+    /** The list of ONE mailbox through its own route (an AI agent's mailbox is not in the unified inbox). Each row is a conversation named by its thread id. */
+    suspend fun boxMessages(mailbox: String, container: String?, cursor: String?, limit: Int = 50): InboxPage
+    suspend fun boxThread(mailbox: String, threadId: String): Conversation
+    suspend fun features(): MailFeatures
+    suspend fun contacts(q: String): List<ContactSuggestion>
+    /** The sanitised HTML of a message (no script, no network), or null when it has none. */
+    suspend fun html(mailbox: String, id: String): String?
+    suspend fun attachment(mailbox: String, messageId: String, attachmentId: String): ByteArray
+
+    // ── writing: the server's composer card (it quotes, threads and signs; the app never builds a message) ──
+    suspend fun compose(mailbox: String, mode: ComposeMode, messageId: String?, body: String = "", subject: String = ""): ComposeAnswer
+    suspend fun cardSend(cardId: String, nonce: String, mode: SendMode, account: String, fields: CardFields): CardView
+    suspend fun cardUndo(cardId: String, nonce: String): CardView
+    suspend fun cardGet(cardId: String): CardView
+    suspend fun cardDiscard(cardId: String, nonce: String)
+
+    /** `PATCH /v1/mail/mailboxes/{m}` with only the signature: the text the server puts above the quote of every new message. */
+    suspend fun setSignature(mailbox: String, signature: String)
+
+    /** `POST /v1/mail/filter/feedback {account_id, message_id, action}`; only when `features().mailFilter`. */
+    suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction)
+    suspend fun filterPolicy(accountId: String): FilterPolicy
+    suspend fun setFilterPolicy(policy: FilterPolicy): FilterPolicy
+
+    /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
+    suspend fun assistDraft(req: AssistRequest): AssistResult
 }

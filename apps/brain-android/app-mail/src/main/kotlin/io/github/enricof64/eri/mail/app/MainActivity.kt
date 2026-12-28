@@ -91,6 +91,8 @@ class MainActivity : FragmentActivity() {
             beforeSignOut = container::beforeSignOut,
             sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
             screenshots = container.screenshots,
+            htmlView = { html, m -> MailHtmlView(html, m) },
+            files = AndroidMailFiles(applicationContext),
         )
         setContent {
             BrainAppTheme {

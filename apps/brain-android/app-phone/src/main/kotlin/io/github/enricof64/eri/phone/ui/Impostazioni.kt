@@ -128,6 +128,8 @@ fun ImpostazioniScreen(
     waAccess: Boolean = false,
     onWaChange: (Boolean) -> Unit = {},
     onWaGrant: () -> Unit = {},
+    /** Video-call defaults (link lifetime, E2EE, recording): the card is drawn only when the server offers video calls. */
+    videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -296,6 +298,8 @@ fun ImpostazioniScreen(
                     BrainButton("Apri il simulatore", onOpenSimulator, filled = false)
                 }
             }
+
+            io.github.enricof64.eri.ui.video.VideoCallsSettingsCard(videoCapability)
 
             // The long "what data goes where" paragraph (DESIGN.md §3): one mono line,
             // auto-truncated by Text's own maxLines, tap for the full text.

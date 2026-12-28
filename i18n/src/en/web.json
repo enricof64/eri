@@ -11347,5 +11347,20 @@
   "mail.app.move.none": "This mailbox has no folder to move to.",
   "mail.app.move.label_only": "Add the label only",
   "mail.app.move.err.generic": "The folders could not be loaded: try again.",
-  "mail.app.move.err.one_mailbox": "Pick messages from one mailbox at a time to move them."
+  "mail.app.move.err.one_mailbox": "Pick messages from one mailbox at a time to move them.",
+  "messagesapp.title": "Messages",
+  "messagesapp.nav": "Messages navigation",
+  "messagesapp.dashboard": "Dashboard",
+  "messagesapp.shortcuts": "Shortcuts",
+  "messagesapp.close": "Close",
+  "messagesapp.open_own": "Open Messages in its own window",
+  "messagesapp.key_search": "Search conversations",
+  "messagesapp.key_move": "Next / previous conversation",
+  "messagesapp.key_back": "Back to the list",
+  "messagesapp.key_help": "This list",
+  "messagesapp.call_title": "Video calls",
+  "messagesapp.call_soon": "Video calls will open here. This page is the place for them; it does nothing yet.",
+  "messagesapp.back_to_room": "Back to the conversation",
+  "messagesapp.back_to_list": "All conversations",
+  "messagesapp.keys_on": "Single-key shortcuts (j / k)"
 }

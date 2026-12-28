@@ -98,6 +98,7 @@ data class ThreadMessage(
     val attachments: List<AttachmentInfo> = emptyList(),
     val containers: List<String> = emptyList(),
     val text: String? = null,
+    @SerialName("has_html") val hasHtml: Boolean = false,
 ) {
     val seen: Boolean get() = "seen" in flags
 }
@@ -109,12 +110,25 @@ data class Conversation(val cid: String = "", val mailbox: AccountChip = Account
 @Serializable
 data class WriteInfo(val available: Boolean = false, val enabled: Boolean = false)
 
+/** What the server says about SENDING from a mailbox (`send.available`: the provider and the operator allow it; `enabled`: the person's own switch). */
+@Serializable
+data class SendInfo(
+    val available: Boolean = false, val enabled: Boolean = false, val signature: String = "", val aliases: List<String> = emptyList(),
+    @SerialName("undo_s") val undoS: Int = 10,
+)
+
 @Serializable
 data class MailboxInfo(
     val id: String, val label: String = "", val address: String = "", val provider: String = "", val mode: String = "",
     val write: WriteInfo = WriteInfo(),
     @SerialName("write_enabled") val writeEnabled: Boolean = false,
+    /** `person` (the owner's own account) or `agent` (the mailbox of an AI agent: shown apart, read only). The server's `owner_kind`; absent = person. */
+    @SerialName("owner_kind") val ownerKind: String = "person",
+    val send: SendInfo = SendInfo(),
 ) {
+    val isAgent: Boolean get() = ownerKind == "agent"
+    /** Reply, forward and compose can start from this mailbox: never an agent's, and only where the server may send. */
+    val canSend: Boolean get() = !isAgent && send.available
     /** Archive, star and read can reach this mailbox. When false the outbox would only collect refusals, so the screens do not offer them. */
     val canWrite: Boolean get() = write.available && (writeEnabled || write.enabled)
 }
@@ -137,11 +151,146 @@ data class ActionsResult(
 
 /** The operations the phone sends, a subset of the server's `WRITE_OPS` (docs: SPEC 941.7). Flag = star. */
 enum class MailOp(val wire: String) {
-    ARCHIVE("archive"), UNARCHIVE("unarchive"), READ("read"), UNREAD("unread"), STAR("star"), UNSTAR("unstar");
+    ARCHIVE("archive"), UNARCHIVE("unarchive"), READ("read"), UNREAD("unread"), STAR("star"), UNSTAR("unstar"),
+    TRASH("trash"), RESTORE("restore"), SPAM("spam"), NOT_SPAM("not_spam");
 
     val inverse: MailOp get() = when (this) {
         ARCHIVE -> UNARCHIVE; UNARCHIVE -> ARCHIVE; READ -> UNREAD; UNREAD -> READ; STAR -> UNSTAR; UNSTAR -> STAR
+        TRASH -> RESTORE; RESTORE -> TRASH; SPAM -> NOT_SPAM; NOT_SPAM -> SPAM
     }
 
     companion object { fun of(wire: String): MailOp? = entries.firstOrNull { it.wire == wire } }
 }
+
+// ── folders, compose cards, contacts, AI assist ─────────────────────────────────
+
+/** One folder of a mailbox (`GET /mailboxes/{m}/folders`). [role] is `inbox`, `sent`, `drafts`, `archive`, `trash`, `spam` or `none`. */
+@Serializable
+data class FolderInfo(val id: String = "", val name: String = "", val role: String = "none", val unread: Int = 0, val total: Int = 0)
+
+@Serializable
+data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
+
+/** Which optional pieces the server switched on (`GET /v1/mail/features`). Every key defaults to off: an older server never shows a button that would 404. */
+@Serializable
+data class MailFeatures(
+    val contacts: Boolean = false,
+    /** `POST /v1/mail/assist/draft` is there and a local model answers (the server's `mail_assist`). */
+    @SerialName("mail_assist") val assistDraft: Boolean = false,
+    /** The server's mail filter (labels, notification policy, feedback). Off = no chip, no feedback action, no policy screen. */
+    @SerialName("mail_filter") val mailFilter: Boolean = false,
+)
+
+@Serializable
+data class ContactSuggestion(val name: String = "", val addresses: List<String> = emptyList()) {
+    val display: String get() = name.ifBlank { addresses.firstOrNull().orEmpty() }
+}
+
+@Serializable
+internal data class ContactsAnswer(val contacts: List<ContactSuggestion> = emptyList())
+
+@Serializable
+data class FromOption(val name: String = "", val email: String = "", val default: Boolean = false)
+
+/** The composer card of the server: it holds the text, the identity and the state of one message being written or sent. */
+@Serializable
+data class CardView(
+    val id: String = "",
+    /** `draft`, `sending` (inside the undo window), `sent`, `undone`, `failed`, `scheduled`, ... */
+    val state: String = "draft",
+    val account: String = "",
+    val to: List<String> = emptyList(),
+    val cc: List<String> = emptyList(),
+    val subject: String = "",
+    val body: String = "",
+    val from: String = "",
+    @SerialName("from_options") val fromOptions: List<FromOption> = emptyList(),
+    @SerialName("send_as") val sendAs: List<String> = emptyList(),
+    @SerialName("window_s") val windowS: Double = 10.0,
+    @SerialName("undo_left_s") val undoLeftS: Double? = null,
+    @SerialName("draft_rev") val draftRev: Int = 0,
+    val result: String = "",
+)
+
+@Serializable
+data class ComposeAnswer(@SerialName("card_id") val cardId: String = "", val nonce: String = "", val card: CardView = CardView())
+
+@Serializable
+internal data class CardAnswer(val card: CardView = CardView())
+
+/** What a compose starts from: a new message, or an answer to / forward of [messageId]. The server writes `Re:` / `Fwd:`, the quote and the reply headers. */
+enum class ComposeMode(val wire: String) { NEW("new"), REPLY("reply"), REPLY_ALL("reply_all"), FORWARD("forward") }
+
+/** The fields the person edits; the server cleans them again. [from] empty = keep the identity the card has. */
+data class CardFields(val to: List<String>, val cc: List<String>, val subject: String, val body: String, val from: String = "", val rev: Int? = null)
+
+enum class SendMode(val wire: String) { NOW("now"), DRAFT("draft") }
+
+/** The tones the assist offers (`tone` of the contract). */
+enum class AssistTone(val wire: String) { FORMAL("formal"), NEUTRAL("neutral"), FRIENDLY("friendly"), SHORT("short") }
+
+/** `mode` of `POST /v1/mail/assist/draft`. */
+enum class AssistMode(val wire: String) { REPLY("reply"), REPLY_ALL("reply_all"), NEW("new"), REWRITE("rewrite"), SUMMARIZE("summarize") }
+
+data class AssistRequest(
+    val accountId: String, val mode: AssistMode, val messageId: String? = null,
+    val instruction: String = "", val tone: AssistTone? = null, val currentText: String = "",
+)
+
+@Serializable
+data class AssistResult(val text: String = "", val subject: String? = null, val language: String = "")
+
+// ── the per-mailbox routes (an agent's mailbox, or a folder the unified inbox does not serve) ──
+
+@Serializable
+internal data class BoxRow(
+    val id: String = "", @SerialName("thread_id") val threadId: String = "", val from: MailAddress = MailAddress(), val subject: String = "",
+    val snippet: String = "", val date: String = "", val flags: List<String> = emptyList(), @SerialName("has_att") val hasAtt: Boolean = false,
+    val containers: List<String> = emptyList(),
+) {
+    fun toItem(mailbox: String): ConversationItem = ConversationItem(
+        cid = threadId.ifBlank { id }, mailbox = AccountChip(id = mailbox), subject = subject, snippet = snippet, from = from, lastId = id,
+        threadId = threadId.ifBlank { id }, participants = listOf(from.display), date = date, firstDate = date, count = 1,
+        unread = if ("seen" in flags) 0 else 1, starred = "flagged" in flags, hasAtt = hasAtt, labels = containers,
+    )
+}
+
+@Serializable
+internal data class BoxPage(val items: List<BoxRow> = emptyList(), @SerialName("next_cursor") val nextCursor: String? = null)
+
+@Serializable
+internal data class BoxThread(val messages: List<ThreadMessage> = emptyList())
+
+@Serializable
+internal data class DiscardAnswer(val id: String = "", val state: String = "")
+
+// ── the server's mail filter (client side only: labels, feedback, per-account policy) ──
+
+/** Labels the filter puts on a message; the app shows a chip for each it knows and ignores the rest. */
+object FilterLabels {
+    val KNOWN = listOf("needs_reply", "important", "newsletter", "updates", "promotions", "fyi", "phishing_suspected")
+    /**
+     * The chips a list row can show today: the server's inbox rows carry `needs_reply` and a `category` (newsletter, promo, notification), which map to
+     * «to reply», «newsletter», «promotions» and «updates». Labels the filter puts in `labels` are shown as they are. `important`, `fyi` and
+     * `phishing_suspected` appear once the server sends them on the rows or in the conversation.
+     */
+    fun of(item: ConversationItem): List<String> {
+        val fromCategory = when (item.category) { "newsletter" -> "newsletter"; "promo" -> "promotions"; "notification" -> "updates"; else -> null }
+        return KNOWN.filter { it in item.labels || it == "needs_reply" && item.needsReply || it == fromCategory }
+    }
+}
+
+/** What the person can tell the filter about one message (`POST /v1/mail/filter/feedback`, field `action`). */
+enum class FilterAction(val wire: String) { NOT_SPAM("not_spam"), SPAM("spam"), ALWAYS_NOTIFY("always_notify"), NEVER_NOTIFY("never_notify"), BLOCK_SENDER("block_sender") }
+
+/**
+ * The per-account policy (`GET/PUT /v1/mail/filter/policy`), the two fields the app edits: [mode] `tag_only` (labels only, the default) or `sort`
+ * (the server moves junk into the folders the person chose in ERI Brain), [notify] `all`, `important_only` or `none`. The server keeps more
+ * (folders, sender lists as hashes, the shadow period): the app neither reads nor sends them, and the PUT carries only what changed.
+ */
+@Serializable
+data class FilterPolicy(
+    @SerialName("account_id") val accountId: String = "",
+    val mode: String = "tag_only",
+    val notify: String = "all",
+)
