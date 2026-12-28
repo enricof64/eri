@@ -9,6 +9,7 @@ import { messageHtml } from './states.js';
 import { settled, missingHtml, field } from './cash-parts.js';
 import { cardHtml } from './parts.js';
 import { settingWrite } from './cash-write.js';
+import { sourceModel, sourceCardHtml, wireSource } from './view-portfolio-source.js';
 import { classifyModel, classifyCardHtml, wireClassify } from './view-classify.js';
 
 /** The two switches of a `native/plan/setting` read, or null when the server has no plan. */
@@ -44,7 +45,8 @@ export const settings = {
   async load(ctx) {
     if (ctx.prefs.person === 'family') return { family: true };
     return { setting: await settled(ctx.client.get('native/plan/setting', {}, { signal: ctx.signal })), msg: null,
-      classify: await settled(ctx.client.get('books/classification', {}, { signal: ctx.signal })), clsMsg: null };
+      classify: await settled(ctx.client.get('books/classification', {}, { signal: ctx.signal })), clsMsg: null,
+      portfolio: await settled(ctx.client.get('native/portfolio/status', {}, { signal: ctx.signal })), srcMsg: null };
   },
 
   render(data, ctx) {
@@ -52,7 +54,7 @@ export const settings = {
     if (data.family) return messageHtml(h, { kind: 'info', title: h.t('finance.set.family.title'), body: h.t('finance.set.family.body') });
     const cls = classifyModel(data.classify && data.classify.ok);
     return `<p class="fa-muted">${escHtml(h.t('finance.set.intro'))}</p><div class="fa-grid-ov">${String(switchesCardHtml(h, data.setting, data.msg))}` +
-      (cls ? classifyCardHtml(h, cls, data.clsMsg) : '') + '</div>';
+      (cls ? classifyCardHtml(h, cls, data.clsMsg) : '') + sourceCardHtml(h, sourceModel(data.portfolio && data.portfolio.ok), data.srcMsg) + '</div>';
   },
 
   after(el, data, ctx) {
@@ -62,6 +64,15 @@ export const settings = {
       wireClassify(card, ctx.client, {
         say: (kind, key) => { data.clsMsg = { kind, key }; },
         reload: async () => { data.classify = await settled(ctx.client.get('books/classification', {}, { signal: ctx.signal })); ctx.rerender(); },
+      });
+    }
+    const src = el.querySelector ? el.querySelector('#fa-src') : null;
+    const sm = sourceModel(data.portfolio && data.portfolio.ok);
+    if (src && sm) {
+      wireSource(src, sm, {
+        client: ctx.client,
+        say: (kind, key) => { data.srcMsg = { kind, key }; },
+        reload: async () => { data.portfolio = await settled(ctx.client.get('native/portfolio/status', {}, { signal: ctx.signal })); ctx.rerender(); },
       });
     }
     const form = el.querySelector('[data-set-form="layers"]');
