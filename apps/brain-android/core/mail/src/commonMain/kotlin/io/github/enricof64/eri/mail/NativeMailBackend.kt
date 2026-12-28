@@ -259,6 +259,9 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             if (!messageId.isNullOrEmpty()) put("message_id", messageId)
         }, "mailboxes", mailbox, "threads", threadId, "ai", "ask")
 
+    override suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer =
+        postJson(TranslateAnswer.serializer(), buildJsonObject { if (lang.isNotBlank()) put("lang", lang) }, "mailboxes", mailbox, "messages", messageId, "ai", "translate")
+
     override suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer =
         if (!run) get(ExtractAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "extract")
         else postJson(ExtractAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "extract")

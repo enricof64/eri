@@ -47,11 +47,18 @@ def ask() -> bool:
     return replies()
 
 
+def translate() -> bool:
+    """Translate one message (`.../messages/{id}/ai/translate`, read-only). `MAIL_AI_TRANSLATE` decides when set; when unset it follows `MAIL_AI_REPLIES`."""
+    if os.getenv("MAIL_AI_TRANSLATE", "").strip():
+        return _on("MAIL_AI_TRANSLATE")
+    return replies()
+
+
 def snapshot() -> dict:
     return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies(), "extract": extract(), "semantic": semantic(),
-            "ask": ask()}
+            "ask": ask(), "translate": translate()}
 
 
 def require(name: str) -> None:
-    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract, "semantic": semantic, "ask": ask}[name]():
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract, "semantic": semantic, "ask": ask, "translate": translate}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")

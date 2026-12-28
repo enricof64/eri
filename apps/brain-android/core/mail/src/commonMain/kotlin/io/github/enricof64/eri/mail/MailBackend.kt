@@ -117,6 +117,9 @@ interface MailBackend {
     /** `POST .../threads/{tid}/ai/ask` (only when `aiFeatures().ask`): a question about the conversation; read-only. [messageId] focuses one message. */
     suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn> = emptyList(), messageId: String? = null): AskAnswer? = null
 
+    /** `POST .../messages/{id}/ai/translate` (only when `aiFeatures().translate`): one message in [lang]; read-only. Null = this backend has none. */
+    suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer? = null
+
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 
