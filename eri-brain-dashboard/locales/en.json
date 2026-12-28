@@ -213,6 +213,11 @@
       "forbidden": "Google does not allow this.",
       "not_found": "Not found at Google."
     },
+    "export": {
+      "not_self": "Sign in as yourself to export your own data: this does not work on the local address or while acting as someone else.",
+      "not_a_person": "This account does not belong to a person.",
+      "impersonation": "Not available while acting as somebody else."
+    },
     "history": {
       "import_invalid": "That file is not a valid chat export.",
       "import_version": "That export comes from a newer version of the app.",
@@ -981,6 +986,17 @@
         "pins_none": "No model pinned: every cloud model is under «More models».",
         "pins_up": "Move {model} up",
         "pins_down": "Move {model} down"
+      },
+      "mydata": {
+        "title": "Export my data",
+        "intro": "A ZIP with what is held about you: memories, journal, notes, documents, chats and settings. Passwords and keys are left out.",
+        "go": "Download my data",
+        "note": "It can take a minute. The file is for you: keep it private.",
+        "working": "Preparing your file…",
+        "started": "Download started.",
+        "done": "Download started. Size: {size}.",
+        "signin": "Sign in with your own account to export your data.",
+        "failed": "The export did not work (code {status}). Try again in a moment."
       },
       "history": {
         "title": "Chat history",
