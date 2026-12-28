@@ -51,8 +51,11 @@ import { assist } from '../chat/client.js';
 import { layoutToday, projectRows, resolveWidgets, TODAY_DEFAULT } from './today-widgets-model.js';
 import { workSpaces } from '../space-state.js';
 import * as W from '../work/api.js';
+import { liveSource } from '../people/source.js';
+import { mountToday as mountPeopleProposals } from '../people/proactive-ui.js';
 
 let root;
+let peopleProps = null;   // the proposals about people (roadmap C3), a list that exists only while something waits
 let liveMini = null;   // the Home's small live-brain card (SPEC 221.10)
 // SPEC §835: the widgets this person enabled on Today, in order (the default set until they choose).
 let widgets = [...TODAY_DEFAULT];
@@ -121,6 +124,8 @@ export async function init(el) {
       </form>
 
       ${kpiHtml}
+
+      <div id="oggi-people-props" class="oggi-people-props" hidden></div>
 
       <div class="oggi-cols"></div>
 
@@ -277,6 +282,18 @@ async function load(force = false) {
   const jobs = [[TODAY_CARDS.some(on), loadToday], [on('kpi'), loadKpi], [on('health'), loadHealth],
     [on('ingest'), loadIngest], [on('brief'), loadInsight], [on('projects_overview'), loadProjects]];
   await Promise.allSettled(jobs.filter(([wanted]) => wanted).map(([, fn]) => fn(force)));
+  await loadPeopleProposals();
+}
+
+/** «People to get in touch with» (roadmap C3): the proposals still waiting. Hidden while there are none, off, or the server lacks the feature. */
+async function loadPeopleProposals() {
+  const host = root.querySelector('#oggi-people-props');
+  if (!host) return;
+  if (peopleProps) { peopleProps.destroy(); peopleProps = null; }
+  let people = [];
+  try { people = ((await api(`/v1/crm/contacts?user_id=${encodeURIComponent(state.user)}`, { space: false })).contacts) || []; } catch { return; }
+  const src = liveSource({ call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, assist: (path, o) => assist(path, { space: false, ...o }) });
+  peopleProps = mountPeopleProposals(host, { source: src, h: { t, d, n, err: errMessage }, people, today: todayLocal() });
 }
 
 async function loadToday(force) {

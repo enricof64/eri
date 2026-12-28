@@ -329,9 +329,11 @@ export async function renderProattivo(body) {
     body.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
     return;
   }
-  body.innerHTML = '<div class="settings-section" data-pro-webpush></div><div data-pro-settings>' + settingsHtml(prefs)
+  body.innerHTML = '<div class="settings-section" data-pro-webpush></div><div data-notify-prefs></div><div data-pro-settings>' + settingsHtml(prefs)
     + '</div><div data-pro-context></div><div data-pro-log></div>';
   renderWebPush(body.querySelector('[data-pro-webpush]'));      // SPEC §434: this browser's notifications
+  // which channel carries each kind of notification, and the morning briefing (drawn on its own)
+  import('../settings/notify-prefs.js').then(m => m.mountNotifyPrefs(body.querySelector('[data-notify-prefs]'))).catch(() => {});
   const form = body.querySelector('[data-pro-settings]');
   form.querySelector('[data-pro-save]').addEventListener('click', async () => {
     const { body: patch, errors } = prefsFromForm(readForm(form), { owner: !!prefs.infra_owner, limits: prefs.limits });

@@ -28,6 +28,7 @@ import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
 import { renderSafety } from './safety-settings.js';
+import { renderApprovals } from './approvals-settings.js';
 import { spacesEnabled } from '../space-state.js';
 import { V2_KEY, v2Enabled } from './settings-pages-model.js';
 import { renderImportAi } from './import-ai.js';
@@ -228,7 +229,11 @@ async function renderLegacyInto(id, body) {
     else if (id === 'chat')       await renderChatPrefs(body);
     else if (id === 'proattivo')  await renderProattivo(body);
     else if (id === 'telefono')   await renderAppSettings(body);
-    else if (id === 'sicurezza')  await renderSafety(body);
+    else if (id === 'sicurezza')  {
+      // two independent panels: each re-draws only its own element
+      body.innerHTML = '<div data-set-safety></div><div data-set-approvals></div>';
+      await Promise.all([renderSafety(body.querySelector('[data-set-safety]')), renderApprovals(body.querySelector('[data-set-approvals]'))]);
+    }
     else if (id === 'panoramica')  await renderPanoramica(body);
     else if (id === 'servizi')     await renderServizi(body);
     else if (id === 'modelli')     await renderModelli(body);
