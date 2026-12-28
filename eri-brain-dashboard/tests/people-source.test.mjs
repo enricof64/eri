@@ -106,8 +106,7 @@ test('live source: documented routes, the person\'s scope on every call, a merge
     '/v1/pim/commitments/3?user_id=ada', '/v1/people/5/photos?limit=12&user_id=ada']);
   assert.deepEqual(calls[3][1], { method: 'PATCH', body: { user_id: 'ada' } }, 'an empty body confirms a proposal');
   assert.deepEqual(calls[4][1], { method: 'PATCH', body: { status: 'done', user_id: 'ada' } });
-  await assert.rejects(() => s.merge(1, 2), { status: 501 });
-  assert.equal(s.capabilities.merge, false);
+  assert.equal(s.capabilities.merge, true);
   // «This is me» uses methods the Brain's pass-through forwards (it has no PUT)
   calls.length = 0;
   await s.setSelf(5, true); await s.setSelf(5, false);

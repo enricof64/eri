@@ -25,6 +25,8 @@ export function labels(c, nicknameFirst = true) {
   const nick = String((c || {}).nickname || '').trim();
   const real = realName(c);
   if (!nick || fold(nick) === fold(real)) return { main: real || nick || '', sub: '' };
+  // a nickname that only repeats the first name («Nova» on «Nova Example») would print the same word twice: the real name alone says it
+  if (fold(nick) === fold(((c || {}).first_name || '').trim()) && real) return { main: real, sub: '' };
   return nicknameFirst ? { main: nick, sub: real } : { main: real, sub: nick };
 }
 

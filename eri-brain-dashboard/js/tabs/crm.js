@@ -52,6 +52,8 @@ import * as NM from '../people/names.js';
 import * as KM from './crm-know-model.js';
 import { mountTools } from '../people/tools.js';
 import { formValues, readForm, patchBody, createBody, problem, fieldValues } from '../people/contact-form.js';
+import { duplicateCandidates, duplicateIdSet } from '../people/duplicates.js';
+import { mountDuplicates } from '../people/duplicates-ui.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -78,6 +80,9 @@ let pimPanels = null;
 let reviewCard = null;     // «Notes to review» under the open card
 let reviewGlobal = null;   // the banner «N imported notes are waiting» above the list
 let pimFlags = { open: new Set(), confirm: new Set() };
+let crmPhones = [];        // entries of /v1/crm/phone-index: the «same phone» reason of the duplicates finder
+let dupGroups = [];        // possible duplicates, with the reason (people/duplicates.js)
+let dupIds = new Set();
 const pimFilter = { company: '', only: '', sort: 'name' };
 const pimH = () => ({ t, d, n, err: errMessage });
 
@@ -125,6 +130,8 @@ export async function init(el) {
         </div>
         <label class="cr-pref"><input type="checkbox" id="crm-nickfirst"> ${escHtml(t('tab.crm.nick_first'))}</label>
         <div id="crm-tools" class="cr-tools" hidden></div>
+        <div id="crm-pim-off" class="cr-hint cr-pim-off" role="status" hidden></div>
+        <div id="crm-dupes" class="cr-dupes" hidden></div>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-pim-confirm" class="cr-pim-confirmwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
@@ -166,13 +173,31 @@ export async function init(el) {
 async function startPim() {
   const demo = demoAllowed();
   pimSrc = createSource({ demo, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, assist: (path, o) => assist(path, { space: false, ...o }) });
-  try { pimOn = await pimSrc.available(); } catch { pimOn = false; }
+  let feat = null;
+  try { feat = await pimSrc.features(); pimOn = feat.relations === 'on' || feat.interactions === 'on'; } catch { pimOn = false; }
+  showOffNotice(feat);
   if (pimOn) {
     try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
     const host = root.querySelector('#crm-pim-confirm');
     if (host) { if (pimConfirm) pimConfirm.destroy(); pimConfirm = mountToConfirm(host, { source: pimSrc, h: pimH() }); }
   }
   mountGlobalReview();
+}
+
+/** Says, once, which contact features the server has switched off: they would otherwise be silently missing from the page. */
+function showOffNotice(feat) {
+  const el = root.querySelector('#crm-pim-off');
+  if (!el) return;
+  const parts = [];
+  if (feat) {
+    if (feat.relations === 'api_off') parts.push(t('tab.crm.pim_off_api'));
+    else {
+      if (feat.relations === 'off') parts.push(t('tab.crm.pim_off_relations'));
+      if (feat.interactions === 'off') parts.push(t('tab.crm.pim_off_interactions'));
+    }
+  }
+  el.hidden = !parts.length;
+  el.textContent = parts.length ? t('tab.crm.pim_off_notice', { parts: parts.join(', ') }) : '';
 }
 
 /** The banner of imported notes still to review (live service only; it hides itself when nothing waits). */
@@ -222,6 +247,8 @@ async function loadContacts() {
       crmAll = (j.contacts || []).slice().sort((a, b) =>
         String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
       crmTotal = j.total || crmAll.length;
+      computeDuplicates();
+      loadPhoneIndex();
     } catch (e) {
       list.innerHTML = empty(t('tab.crm.error', { message: e.message }));
       return;
@@ -240,7 +267,7 @@ function renderPimFilters() {
   if (!el) return;
   if (!pimOn || !crmAll) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
-  el.innerHTML = PV.filtersHtml(pimH(), { companies: PM.companiesOf(crmAll), ...pimFilter, dupes: PM.duplicateGroups(crmAll).length });
+  el.innerHTML = PV.filtersHtml(pimH(), { companies: PM.companiesOf(crmAll), ...pimFilter, dupes: 0 });
 }
 
 function renderList() {
@@ -285,6 +312,7 @@ function renderList() {
         <span class="cr-row-name">${escHtml(nm.main || c.name || '—')}${c.is_self ? ` <span class="cr-you">${escHtml(t('tab.crm.you'))}</span>` : ''}</span>
         ${nm.sub ? `<span class="cr-row-sub">${escHtml(nm.sub)}</span>` : ''}
         ${sub ? `<span class="cr-row-sub">${escHtml(sub)}</span>` : ''}
+        ${dupIds.has(String(c.id)) ? `<span class="cr-row-sub cr-dup-mark">${escHtml(t('tab.crm.dup_mark'))}</span>` : ''}
       </span>
     </button>`;
   }
@@ -662,7 +690,7 @@ function handleClick(e) {
 
   const row = e.target.closest('[data-action="open-contact"]');
   if (row) { openContact(row.dataset.id); return; }
-  if (e.target.closest('#crm-pim-filters [data-pim="dupes"]')) { openMerge(); return; }
+  if (e.target.closest('#crm-pim-filters [data-pim="dupes"], [data-action="open-dupes"]')) { openMerge(); return; }
 
   if (!selectedId) return;
   if (e.target.closest('[data-action="back"]')) { selectedId = null; renderList(); renderDetail(); return; }
@@ -868,22 +896,30 @@ function openContactForm(c = null) {
 /** A merge is never one click: the person picks which card stays, and sees what moves before it happens. */
 function openMerge() {
   if (!crmAll) return;
-  const groups = PM.duplicateGroups(crmAll);
-  const supported = !!(pimSrc && pimSrc.capabilities && pimSrc.capabilities.merge);
-  const draw = (error) => { bk.querySelector('.modal').innerHTML = PV.mergeHtml(pimH(), { groups, supported, error: error || '' }); };
   const bk = modal('');
-  bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-merge-title');
-  draw();
-  bk.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-pim="merge-close"]')) { bk.remove(); return; }
-    if (!e.target.closest('[data-pim="merge-go"]') || !supported) return;
-    const picks = mergeChoice(groups, bk);
-    if (!picks.length) { draw(t('tab.crm.pim_merge_pick_first')); return; }
-    try {
-      for (const p of picks) for (const x of p.drop) await pimSrc.merge(p.keep.id, x.id);
-      bk.remove();
-      toast(t('tab.crm.pim_merged'));
-      crmAll = null; selectedId = null; await loadContacts();
-    } catch (err) { draw(errMessage(err)); }
-  });
+  const regroup = () => { computeDuplicates(); return dupGroups; };
+  mountDuplicates(bk, { source: pimSrc, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, h: pimH(), groups: dupGroups, people: crmAll,
+    getDetail: async (id) => { const r = await fetch(`/api/v1/crm/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
+    toast, regroup,
+    onChange: async () => { crmAll = null; selectedId = null; await loadContacts(); renderDetail(); } });
+}
+
+/** Groups of possible duplicates from the loaded list and the phone index; the bar above the list says how many. */
+function computeDuplicates() {
+  dupGroups = crmAll ? duplicateCandidates(crmAll, crmPhones) : [];
+  dupIds = duplicateIdSet(dupGroups);
+  const el = root && root.querySelector('#crm-dupes');
+  if (!el) return;
+  el.hidden = !dupGroups.length;
+  el.innerHTML = dupGroups.length ? `<button type="button" class="cr-btn cr-btn--sm" data-action="open-dupes">${escHtml(t('tab.crm.pim_dupes', { count: dupGroups.length }))}</button>` : '';
+  if (crmAll && root.querySelector('#crm-list')) renderList();
+}
+
+/** The phone index is a second, quiet call: without it the finder still works on names and nicknames. */
+async function loadPhoneIndex() {
+  try {
+    const j = pimSrc && pimSrc.mode === 'demo' ? { entries: [] } : await api(`/v1/crm/phone-index?user_id=${encodeURIComponent(state.user)}`, { space: false });
+    crmPhones = (j && j.entries) || [];
+  } catch { crmPhones = []; }
+  computeDuplicates();
 }

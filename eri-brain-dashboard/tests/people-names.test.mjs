@@ -41,3 +41,8 @@ test('the preference defaults to nickname first and survives a broken storage', 
   assert.equal(readPref(broken), true);
   writePref(broken, false);
 });
+
+test('a nickname that only repeats the first name does not print the name twice', () => {
+  assert.deepEqual(labels({ first_name: 'Nova', last_name: 'Example', nickname: 'Nova' }), { main: 'Nova Example', sub: '' });
+  assert.deepEqual(labels({ first_name: 'Nova', last_name: 'Example', nickname: 'Nova' }, false), { main: 'Nova Example', sub: '' });
+});

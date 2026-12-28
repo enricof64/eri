@@ -158,6 +158,7 @@ const INDIRECT = {
   'js/people/tools.js': [['/v1/crm/', 'mem0']],   // the whole-address-book export (a download of the person's own contacts)
   'js/people/source.js': [['/v1/pim', 'mem0'], ['/v1/people/', 'mem0']],   // the PIM pass-through and the photo routes of eri-brain-api
   'js/people/note-review.js': [['/v1/pim', 'mem0']],   // a person's review of imported notes: the pass-through, person-only at the service
+  'js/people/duplicates-ui.js': [['/v1/people/', 'mem0']],   // «Delete this contact» on a test card: the person's own forget route (signed-in person only)
   'js/second-factor.js': [['/v1/auth/2fa', 'mem0']],       // the ERI-held second factor, eri-brain-api
   'js/chat/artifacts.js': [['/v1/artifacts/', 'samples']],
   'js/chat/artifact-share-model.js': [['/v1/artifact-share/', 'assist'], ['/v1/artifacts/', 'assist']],   // «Condividi con link»: config, list, create, revoke
