@@ -35,6 +35,7 @@ import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.platform.rememberToaster
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
 import io.github.enricof64.eri.ui.theme.ThemeMode
 
 /** What the platform side gives the shared screens. */
@@ -73,7 +74,7 @@ class FilesAppTexts(
 /** ERI Files on iOS: the shared screens (:core:filesui) on the active profile, or the demo. */
 @Composable
 fun FilesIosApp(env: FilesAppEnv) {
-    BrainTheme(ThemeMode.SYSTEM) {
+    BrainTheme(ThemeMode.SYSTEM, maxContentWidth = PhoneColumnMaxWidth) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme

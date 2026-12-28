@@ -5,7 +5,9 @@ import io.github.enricof64.eri.shared.profile.ProfileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import platform.Foundation.NSDate
 import platform.Foundation.NSNotificationCenter
@@ -30,6 +32,7 @@ object IosApns {
     private const val PENDING_ACKS = "eri.push.pendingAcks"             // "nid@epoch,nid@epoch": pushes the app saw, to confirm to the server
     private const val RECONCILE_IDS = "eri.push.unreadIds"              // "nid,nid": what Kotlin learned from the server, for Swift to apply
     private const val RECONCILE_BADGE = "eri.push.badge"
+    private const val N_REQUEST_PERMISSION = "ERIPushRequestPermission" // Kotlin asks Swift to explain and ask (once)
     private const val N_TOKEN = "ERIApnsTokenChanged"
     private const val N_LINK = "ERIPushOpenLink"
     private const val N_DENY = "ERIPushDeny"
@@ -92,6 +95,12 @@ object IosApns {
         }
         if (reconcile != null) observe(N_RECONCILE) { scope.launch { runReconcile(reconcile) } }
         takeLink()                                           // a tap that launched the app cold
+        // Notifications are asked for only when they make sense: once a server profile exists, never on the very first start.
+        scope.launch {
+            profiles.state.first { it.active != null }
+            delay(2_000)
+            NSNotificationCenter.defaultCenter.postNotificationName(N_REQUEST_PERMISSION, null)
+        }
         scope.launch { combine(profiles.state, doorbell) { _, _ -> }.collect { sync.sync(currentToken()) } }
         if (onLink != null) {
             scope.launch { PushLinkInbox.pending.filterNotNull().collect { PushLinkInbox.take(nowMs())?.let(onLink) } }

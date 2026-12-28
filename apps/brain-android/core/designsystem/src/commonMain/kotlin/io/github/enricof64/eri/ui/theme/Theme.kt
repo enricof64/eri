@@ -6,7 +6,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -21,12 +25,16 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -333,7 +341,7 @@ fun ThemeMode.isDark(): Boolean = when (this) {
  * were; Second Brain passes the user's choice ([ThemeSettings]).
  */
 @Composable
-fun BrainTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
+fun BrainTheme(mode: ThemeMode = ThemeMode.DARK, maxContentWidth: Dp = Dp.Unspecified, content: @Composable () -> Unit) {
     val dark = mode.isDark()
     val target = if (dark) DarkPalette else LightPalette
     // background transitions over 0.4 s (README «Interactions & motion»)
@@ -341,9 +349,27 @@ fun BrainTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit
     val palette = remember(target, bg) { target.copy(bg = bg) }
     val scheme = remember(palette) { palette.toColorScheme() }
     CompositionLocalProvider(LocalBrainPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, typography = BrainTypography, shapes = BrainShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = BrainTypography, shapes = BrainShapes) {
+            if (maxContentWidth == Dp.Unspecified) content()
+            else CenteredColumn(maxContentWidth, palette.bg, content)
+        }
     }
 }
+
+/**
+ * The whole app at most [maxWidth] wide, centred on the theme's background: on an iPad (or any very wide window) a phone layout
+ * stays a readable column instead of stretching edge to edge. [maxWidth] is [Dp.Unspecified] on phones, where nothing changes.
+ */
+@Composable
+private fun CenteredColumn(maxWidth: Dp, background: Color, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
+        // clipped: a drawer parked off the left edge of the column must not show in the margin
+        Box(Modifier.widthIn(max = maxWidth).fillMaxSize().clipToBounds()) { content() }
+    }
+}
+
+/** Width of a phone-layout app on a wide window (dp): about an iPhone Pro Max in landscape, a comfortable column on an iPad. */
+val PhoneColumnMaxWidth: Dp = 640.dp
 
 /** The local hour of the day, 0..23 (platform clock). */
 internal expect fun currentHourOfDay(): Int

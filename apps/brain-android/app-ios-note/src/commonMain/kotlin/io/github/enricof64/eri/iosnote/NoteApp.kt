@@ -41,6 +41,7 @@ import io.github.enricof64.eri.ui.account.WithTokenBanner
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
 import io.github.enricof64.eri.ui.theme.ThemeMode
 
 /** What the platform side gives the shared screens. */
@@ -102,7 +103,7 @@ fun NoteApp(env: NoteAppEnv) {
     LaunchedEffect(nameActive?.id, resumes.intValue) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
     val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameActive?.assistantName, "ERI")
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
-    BrainTheme(env.settings?.theme ?: ThemeMode.SYSTEM) {
+    BrainTheme(env.settings?.theme ?: ThemeMode.SYSTEM, maxContentWidth = PhoneColumnMaxWidth) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme

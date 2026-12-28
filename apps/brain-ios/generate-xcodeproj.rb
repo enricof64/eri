@@ -175,7 +175,7 @@ def add_widget_extension(project, host, app, root)
     s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
-    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
     s['SKIP_INSTALL'] = 'YES'
     s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
     s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
@@ -230,7 +230,7 @@ def add_share_extension(project, host, app, root)
     s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
-    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
     s['SKIP_INSTALL'] = 'YES'
     s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
     s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
@@ -269,7 +269,7 @@ def add_nse_extension(project, host, app, root)
     s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
-    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
     s['SKIP_INSTALL'] = 'YES'
     s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
     s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
@@ -374,6 +374,8 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['INFOPLIST_KEY_UILaunchScreen_Generation'] = 'YES'
     s['INFOPLIST_KEY_UIApplicationSceneManifest_Generation'] = 'YES'
     s['INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone'] = 'UIInterfaceOrientationPortrait'
+    # iPad: every orientation (a multitasking-capable app must offer all four); the layout adapts to the width, see core/designsystem AdaptiveWidth
+    s['INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad'] = 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
     # iOS 14+ blocks connections to the LAN (Wi-Fi at home, the server) until the person allows "Local Network"; without this text the prompt never appears and requests just time out
     s['INFOPLIST_KEY_NSLocalNetworkUsageDescription'] = "#{app[:display]} connects to your ERI server on your home network."
     s['INFOPLIST_KEY_NSMicrophoneUsageDescription'] = app[:mic] if app[:mic]
@@ -382,7 +384,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
-    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
     s['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
     s['FRAMEWORK_SEARCH_PATHS'] = "$(inherited) \"$(SRCROOT)/../brain-android/#{app[:module]}/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)\""
     s['OTHER_LDFLAGS'] = "$(inherited) -framework #{app[:framework]}#{app[:ldflags]}"
