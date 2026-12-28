@@ -95,6 +95,13 @@ sealed class ClientMessage {
          * server ignores the flag and would save the chat.
          */
         val ephemeral: Boolean? = null,
+        /**
+         * SPEC 1004: `"low"` asks for the low-data audio profile (Opus both ways). Null = not sent (standard). `audio_format`
+         * stays `pcm16_16k`: an older server rejects any other value, and ignores this field.
+         */
+        val profile: String? = null,
+        /** SPEC 1006: answers the assistant's incoming call (`ac_…`); the server checks it is this person's and still ringing. */
+        @SerialName("call_id") val callId: String? = null,
     ) : ClientMessage()
 
     @Serializable @SerialName("context")
@@ -323,6 +330,8 @@ sealed class ServerMessage {
         val features: List<String> = emptyList(),
         /** SPEC §713: this connection IS a temporary chat (the answer to `hello.ephemeral`). False from a server that does not know it. */
         val ephemeral: Boolean = false,
+        /** SPEC 1004: the audio profile in force and its two legs; null from a server that predates it (stay on PCM). */
+        val audio: ReadyAudio? = null,
     ) : ServerMessage()
 
     /**
@@ -358,6 +367,10 @@ sealed class ServerMessage {
     data class AudioStart(
         @SerialName("turn_id") val turnId: String,
         @SerialName("sample_rate") val sampleRate: Int = 24_000,
+        /** SPEC 1004: `opus` = the next binary frames are Opus packets (one per message); null/`pcm16` = raw PCM16. */
+        val codec: String? = null,
+        val bitrate: Int? = null,
+        @SerialName("frame_ms") val frameMs: Int? = null,
     ) : ServerMessage()
 
     @Serializable @SerialName("audio_end")
@@ -603,4 +616,29 @@ object WsProtocol {
     /** The synthetic message a client sees when the socket closes with 1012. */
     fun restartingMessage(): ServerMessage.Error =
         ServerMessage.Error(turnId = null, code = ERROR_RESTARTING, message = "")
+}
+
+
+/** SPEC 1004: one direction of the audio in force (`up` = phone to server, `down` = server to phone). */
+@Serializable
+data class AudioLeg(
+    val codec: String? = null,
+    val rate: Int? = null,
+    val channels: Int? = null,
+    val bitrate: Int? = null,
+    @SerialName("frame_ms") val frameMs: Int? = null,
+    val dtx: Boolean? = null,
+)
+
+/** SPEC 1004: `ready.audio`. [profile] is what is in force (`standard` | `low`); the client switches codec only when it says `low`. */
+@Serializable
+data class ReadyAudio(
+    val profile: String = "standard",
+    val up: AudioLeg? = null,
+    val down: AudioLeg? = null,
+    val available: JsonElement? = null,
+) {
+    /** Both legs are Opus at the rates this client implements (16 kHz up, 24 kHz down). */
+    val lowDataUsable: Boolean
+        get() = profile == "low" && up?.codec == "opus" && down?.codec == "opus" && (up.rate ?: 16_000) == 16_000 && (down.rate ?: 24_000) == 24_000
 }

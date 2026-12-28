@@ -29,8 +29,36 @@ object AssistantCarContact {
     /** What the redirection service does with an outgoing call. */
     enum class Redirect { PASS, HANDLE_AS_ASSISTANT }
 
-    /** Only the reserved number is ever taken over; every other call goes out untouched. */
-    fun redirect(handleNumber: String?): Redirect = if (isReserved(handleNumber)) Redirect.HANDLE_AS_ASSISTANT else Redirect.PASS
+    /**
+     * Only the reserved number, and the numbers of the server's own assistant card ([redirectNumbers], at most a couple), are ever taken
+     * over; every other call goes out untouched.
+     */
+    fun redirect(handleNumber: String?, cardNumbers: Set<String> = emptySet()): Redirect =
+        if (isReserved(handleNumber) || cardNumbers.any { sameNumber(handleNumber, it) }) Redirect.HANDLE_AS_ASSISTANT else Redirect.PASS
+
+    /** The same number in two spellings: all digits equal, or (both at least 9 digits) the last 9 digits equal. */
+    fun sameNumber(a: String?, b: String?): Boolean {
+        val x = a.orEmpty().filter { it in '0'..'9' }
+        val y = b.orEmpty().filter { it in '0'..'9' }
+        if (x.isEmpty() || y.isEmpty()) return false
+        return x == y || (x.length >= 9 && y.length >= 9 && x.takeLast(9) == y.takeLast(9))
+    }
+
+    /**
+     * The assistant's card made by the SERVER (SPEC 1005: eri-pim writes a vCard with `X-ERI-ASSISTANT:1`, `X-ERI-FAVORITE:1`, the
+     * assistant's number and a call endpoint; the contacts sync puts it in the person's address book). Read from the address book.
+     */
+    data class SyncedCard(val contactId: Long, val starred: Boolean, val favouriteMarker: Boolean, val numbers: List<String>)
+
+    /** Star the server's card locally: vCard has no starred field, so the server writes `X-ERI-FAVORITE:1` and the phone does the starring. */
+    fun shouldStar(card: SyncedCard?): Boolean = card != null && card.favouriteMarker && !card.starred
+
+    /**
+     * The numbers of the server's card that a call is redirected for, kept on the phone only: while the switch is on, the role is held and a
+     * profile is signed in (the same conditions as the local contact), otherwise none, so a call to the card then goes out as it always did.
+     */
+    fun redirectNumbers(card: SyncedCard?, enabled: Boolean, redirectionRoleHeld: Boolean, signedIn: Boolean): Set<String> =
+        if (card != null && enabled && redirectionRoleHeld && signedIn) card.numbers.filter { it.any { c -> c.isDigit() } }.toSet() else emptySet()
 
     /** The contact as found in the address book. */
     data class Existing(val rawContactId: Long, val name: String?, val starred: Boolean, val numberOk: Boolean)
@@ -48,9 +76,16 @@ object AssistantCarContact {
      * contacts, the call-redirection role is held (without it a tap would try to dial the number) and a profile is
      * signed in (without it the call could not start). Otherwise it is removed. [assistantName] is the cached profile
      * name; it is never stored apart from the contact itself.
+     *
+     * **Precedence.** When the server's own card is in the address book ([SyncedCard]), it WINS: it owns the name, the picture, the star
+     * and the number, so no local contact is made (it would be a duplicate) and an existing local one is removed. The car path then
+     * works on the card's number ([redirectNumbers]). Without a card the local contact is the fallback, as before.
      */
-    fun plan(enabled: Boolean, canWrite: Boolean, redirectionRoleHeld: Boolean, signedIn: Boolean, assistantName: String?, existing: Existing?): Action {
-        val wanted = enabled && canWrite && redirectionRoleHeld && signedIn
+    fun plan(
+        enabled: Boolean, canWrite: Boolean, redirectionRoleHeld: Boolean, signedIn: Boolean, assistantName: String?, existing: Existing?,
+        syncedCard: SyncedCard? = null,
+    ): Action {
+        val wanted = enabled && canWrite && redirectionRoleHeld && signedIn && syncedCard == null
         if (!wanted) return if (existing != null && canWrite) Action.Remove(existing.rawContactId) else Action.None
         val name = AssistantFavourite.displayName(assistantName)
         return when {

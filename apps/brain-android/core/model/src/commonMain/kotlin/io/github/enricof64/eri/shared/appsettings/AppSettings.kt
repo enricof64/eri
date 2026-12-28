@@ -44,6 +44,10 @@ data class AppSettingsValues(
     @SerialName("phone_reply_templates") val phoneReplyTemplates: List<String>? = null,
     /** ERI Chat: «Let the assistant call me for urgent things» (docs/operate/urgent-call.md), opt-in. */
     @SerialName("urgent_call_enabled") val urgentCallEnabled: Boolean? = null,
+    /** «Let <assistant> call me» (SPEC 1006): the assistant may phone this person's ERI Phone. Off by default, on the server. */
+    @SerialName("assistant_calls_enabled") val assistantCallsEnabled: Boolean? = null,
+    /** «Contact card» (SPEC 1005): the server keeps the assistant as a contact card in the person's contacts. Off by default. */
+    @SerialName("assistant_contact_enabled") val assistantContactEnabled: Boolean? = null,
 )
 
 /** `GET /v1/app/settings`. */
@@ -82,12 +86,14 @@ object AppSettingsFields {
     const val PHONE_SPAM_LOOKUP = "phone_spam_lookup"
     const val PHONE_REPLY_TEMPLATES = "phone_reply_templates"
     const val URGENT_CALL_ENABLED = "urgent_call_enabled"
+    const val ASSISTANT_CALLS_ENABLED = "assistant_calls_enabled"
+    const val ASSISTANT_CONTACT_ENABLED = "assistant_contact_enabled"
     val ALL = setOf(
         WAKE_PHRASE, EARCON_VOLUME, EARCON_MUTE_IN_DND, CALLS_WIFI_ONLY, SCREEN_EXCLUDED_APPS,
         THEME, VOICE_OFFLINE_MODE, VOICE_OFFLINE_LANG, VOICE_OFFLINE_WIFI_ONLY,
         CHAT_FOCUS_PORTRAIT, CHAT_FOCUS_LANDSCAPE, CHAT_GALLERY_RESUME_LAST,
         NOTES_TEXT_SIZE, NOTES_ERI_READS, NOTES_LIST_HIDDEN, PHONE_CONTACT_CHANNELS, PHONE_SPAM_LOOKUP, PHONE_REPLY_TEMPLATES,
-        URGENT_CALL_ENABLED,
+        URGENT_CALL_ENABLED, ASSISTANT_CALLS_ENABLED, ASSISTANT_CONTACT_ENABLED,
     )
 }
 
@@ -134,6 +140,8 @@ object AppSettingsPlan {
             phoneSpamLookup = v.phoneSpamLookup.ifIn(AppSettingsFields.PHONE_SPAM_LOOKUP),
             phoneReplyTemplates = v.phoneReplyTemplates.ifIn(AppSettingsFields.PHONE_REPLY_TEMPLATES),
             urgentCallEnabled = v.urgentCallEnabled.ifIn(AppSettingsFields.URGENT_CALL_ENABLED),
+            assistantCallsEnabled = v.assistantCallsEnabled.ifIn(AppSettingsFields.ASSISTANT_CALLS_ENABLED),
+            assistantContactEnabled = v.assistantContactEnabled.ifIn(AppSettingsFields.ASSISTANT_CONTACT_ENABLED),
         )
     }
 }
