@@ -382,7 +382,8 @@
         "funzioni": "Features",
         "setup": "Setup chat",
         "sicurezza": "Safety of ERI Code",
-        "moduli": "Modules"
+        "moduli": "Modules",
+        "trasformazioni": "Transformations"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -2941,6 +2942,57 @@
         "group_rest": "Other",
         "special": "Accounts and sign-ins",
         "trademark": "Logos are trademarks of their owners, used only to identify the service."
+      },
+      "trasf": {
+        "intro": "A transformation is a saved prompt you apply to one document, for example a short summary. The result is kept: the same document is not processed twice unless you ask.",
+        "empty": "No transformations yet.",
+        "owner_only": "Only the owner of this installation manages transformations.",
+        "error": "Could not load the transformations: {message}",
+        "new": "New transformation",
+        "edit": "Edit",
+        "f": {
+          "name": "Name",
+          "slug": "Short id",
+          "description": "What it does",
+          "kind": "Result",
+          "prompt": "Prompt",
+          "prompt_hint": "Write {text} where the document goes. {title} is the document title.",
+          "enabled": "On"
+        },
+        "kind": {
+          "text": "Text",
+          "json": "JSON"
+        },
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "Saved.",
+        "deleted": "Deleted.",
+        "on": "On",
+        "off": "Off",
+        "uses": "{n} applications",
+        "turn_on": "Turn on",
+        "turn_off": "Turn off",
+        "results": "Results",
+        "no_results": "No results yet.",
+        "delete": "Delete",
+        "delete_confirm": "Delete \"{name}\" and its saved results?",
+        "doc": "Document id",
+        "doc_ph": "as shown in Documents",
+        "doc_missing": "Write the document id first.",
+        "redo": "Redo",
+        "apply": "Apply",
+        "doc_apply": "Transform this document",
+        "working": "Working…",
+        "from_cache": "Saved result",
+        "fresh": "New result · {model}",
+        "apply_error": "It did not work: {message}",
+        "bad": {
+          "slug": "The short id: 2 to 40 letters, digits or dashes.",
+          "name": "Give it a name.",
+          "placeholder": "The prompt must contain {text}.",
+          "kind": "Pick the kind of result.",
+          "exists": "This id is already used."
+        }
       }
     },
     "journal": {
@@ -10383,6 +10435,11 @@
         "title": "Modules",
         "sub": "Which optional areas are shown",
         "keywords": "modules features tabs switch toggle finance mail wiki crews tarot"
+      },
+      "transformations": {
+        "title": "Transformations",
+        "sub": "Saved prompts for a document",
+        "keywords": "prompt summary document apply result"
       }
     }
   },
