@@ -203,6 +203,12 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         return call(SenderCard.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "senders", "card") }; parameter("address", a) } })
     }
 
+    override suspend fun invite(mailbox: String, messageId: String): InviteInfo? =
+        get(InviteEnvelope.serializer(), "mailboxes", mailbox, "messages", messageId, "invite").invite
+
+    override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer =
+        postJson(ComposeAnswer.serializer(), buildJsonObject { put("response", response.wire); if (organizerConfirmed) put("organizer_confirmed", true) }, "mailboxes", mailbox, "messages", messageId, "invite", "answer")
+
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
         return call(s, { http.post(base) {

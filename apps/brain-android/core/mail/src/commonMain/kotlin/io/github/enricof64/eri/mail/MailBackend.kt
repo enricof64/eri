@@ -77,4 +77,9 @@ interface MailBackend {
     suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? = null
     /** `GET /v1/mail/senders/card?address=`; only when `features().contacts`. Null = this backend has no address book. */
     suspend fun senderCard(address: String): SenderCard? = null
+
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/invite` (only when `features().invites`): the invitation of a message, or null when it has none. */
+    suspend fun invite(mailbox: String, messageId: String): InviteInfo? = null
+    /** `POST .../invite/answer` (only when `features().inviteAnswers`): a DRAFT card that answers the invitation; it sends nothing. */
+    suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean = false): ComposeAnswer? = null
 }
