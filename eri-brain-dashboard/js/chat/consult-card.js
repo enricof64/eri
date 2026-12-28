@@ -103,15 +103,15 @@ export function consultCardHtml(step, key, { open = false } = {}) {
  */
 export function consultGroupHtml(steps, keyOf, openOf = () => false) {
   const list = Array.isArray(steps) ? steps : [];
-  const cards = list.map((c, i) => { const k = keyOf(i); return consultCardHtml(c, k, { open: openOf(k) }); }).join('');
-  if (list.length < 2) return cards;
+  const cardsHtml = list.map((c, i) => { const k = keyOf(i); return consultCardHtml(c, k, { open: openOf(k) }); }).join('');
+  if (list.length < 2) return cardsHtml;
   const g = consultGroupModel(list);
   const bits = [[g.running, 'running'], [g.waiting, 'waiting'], [g.failed, 'failed'], [g.done, 'done']]
-    .filter(([n]) => n > 0).map(([n, st]) => `${n} ${stateWord(st).toLowerCase()}`);
+    .filter(([n]) => n > 0).map(([n, st]) => n + " " + stateWord(st).toLowerCase());
   const head = t('tab.chat.steps.consult_group', { count: g.count, n: g.count });
   return `<div class="chat-consult-group chat-consult-group--${escHtml(g.state)}" role="group" aria-label="${escHtml(head)}">`
     + `<div class="chat-consult-group-head"><span class="chat-consult-dot" aria-hidden="true"></span><strong>${escHtml(head)}</strong>`
-    + `<span class="chat-consult-group-sum">${escHtml(bits.join(' · '))}</span></div>${cards}</div>`;
+    + `<span class="chat-consult-group-sum">${escHtml(bits.join(' · '))}</span></div>${cardsHtml}</div>`;
 }
 
 /** The read-only panel body for a model. */
