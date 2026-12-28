@@ -117,6 +117,8 @@ fun ContactSchedaScreen(
     /** `channel` null = the contact's own «Chiama con» choice (the Chiama tile). */
     onCall: (number: String, channel: CallChannel?) -> Unit,
     onVideo: (String) -> Unit,
+    /** «Invite to video call» (a link sent by SMS/WhatsApp); null = the server does not offer video calls: nothing shown. */
+    onInviteVideo: (() -> Unit)? = null,
     onAddContact: (() -> Unit)?,
     onAddToExisting: (() -> Unit)? = null,
     onAddNumber: (() -> Unit)? = null,
@@ -208,6 +210,9 @@ fun ContactSchedaScreen(
             ActionTile(stringResource(Res.string.ask_eri, assistantLabel()), Icons.Rounded.PsychologyAlt, emphasized = false, onClick = onPill, modifier = Modifier.weight(1f))
         }
 
+        onInviteVideo?.let { invite ->
+            BrainButton(io.github.enricof64.eri.ui.video.videoInviteLabel(), invite, filled = false, icon = Icons.Rounded.Videocam, modifier = Modifier.fillMaxWidth())
+        }
         onAddContact?.let { add ->
             BrainButton(stringResource(Res.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
         }

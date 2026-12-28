@@ -52,7 +52,8 @@ import kotlinx.coroutines.launch
 class MessaggiContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val http = brainHttpClient()
+    /** Also read by the video-call invite flow (the server's REST client, same as the Matrix one). */
+    val http = brainHttpClient()
     /** Public: the push module (`MessaggiNotifier`/`MessaggiPushManager`) makes its own
      * targeted calls (one event, a room's name) instead of going through `MatrixSyncEngine`'s
      * full `/sync` — see that module's doc for why. */

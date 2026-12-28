@@ -13981,5 +13981,22 @@
       "unavailable": "Questo server non può ancora salvare il nome dell'assistente.",
       "generic": "Non sono riuscito a salvare il nome. Riprova fra un attimo."
     }
+  },
+  "messagesapp": {
+    "title": "Messaggi",
+    "nav": "Navigazione Messaggi",
+    "dashboard": "Dashboard",
+    "shortcuts": "Scorciatoie",
+    "close": "Chiudi",
+    "open_own": "Apri Messaggi in una finestra tutta sua",
+    "key_search": "Cerca nelle conversazioni",
+    "key_move": "Conversazione successiva / precedente",
+    "key_back": "Torna all'elenco",
+    "key_help": "Questo elenco",
+    "call_title": "Videochiamate",
+    "call_soon": "Le videochiamate si apriranno qui. Questa pagina è il loro posto; per ora non fa nulla.",
+    "back_to_room": "Torna alla conversazione",
+    "back_to_list": "Tutte le conversazioni",
+    "keys_on": "Scorciatoie a tasto singolo (j / k)"
   }
 }

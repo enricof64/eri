@@ -59,6 +59,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
 | [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |
 | [web-messages.md](web-messages.md) | Web Messages (Matrix): host steps. |
+| [messages-web-client.md](messages-web-client.md) | ERI Messages on its own address: sign-in proxy, Caddy block, redirect URI, CORS and the `MESSAGES_WEB_URL` setting (generic example host). |
 | [tool-display.md](tool-display.md) | Showing progress from an external tool (`display`). |
 | [crews-real-runner-check.md](crews-real-runner-check.md) | Checking a crew's coding slot on the real ERI Code runner. |
 | [voice-test-recordings.md](voice-test-recordings.md) | Test recordings: ERI's voice in noise. |

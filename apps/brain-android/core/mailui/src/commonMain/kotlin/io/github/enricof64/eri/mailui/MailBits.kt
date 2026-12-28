@@ -81,3 +81,27 @@ internal fun StateBanners(offline: Boolean, error: MailError?, pending: Int, fai
         )
     }
 }
+
+/** The server filter's labels of a conversation as small chips (needs a reply, important, newsletter...). Unknown labels are never drawn. */
+@Composable
+internal fun FilterChips(labels: List<String>) {
+    if (labels.isEmpty()) return
+    val c = BrainTheme.colors
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        labels.forEach { l ->
+            val bad = l == "phishing_suspected"
+            Text(
+                filterLabelText(l), style = BrainType.meta, color = if (bad) c.bg else c.t1,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (bad) c.rose else c.s3).padding(horizontal = Space.sm, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun filterLabelText(label: String): String = stringResource(
+    when (label) {
+        "needs_reply" -> Res.string.chip_needs_reply; "important" -> Res.string.chip_important; "newsletter" -> Res.string.chip_newsletter
+        "updates" -> Res.string.chip_updates; "promotions" -> Res.string.chip_promotions; "fyi" -> Res.string.chip_fyi; else -> Res.string.chip_phishing_suspected
+    },
+)

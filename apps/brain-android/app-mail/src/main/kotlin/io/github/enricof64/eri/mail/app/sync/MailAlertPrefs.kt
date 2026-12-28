@@ -5,14 +5,23 @@ import android.content.Context
 import androidx.core.content.edit
 
 /**
- * The few numbers the background check keeps: whether it is on (default ON), when the app was last opened, and the unread count it saw.
+ * The few numbers the background check keeps: whether it is on (default ON, OFF once push is registered), when the app was last opened, and the unread count it saw.
  * Numbers and a switch only: nothing from any mail, and nothing the sealed cache holds.
  */
 class MailAlertPrefs(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("mail_alerts", Context.MODE_PRIVATE)
 
+    /** The person's own choice for the periodic check, or null while they never touched the switch. */
+    val syncChoice: Boolean? get() = if (p.contains("sync_on")) p.getBoolean("sync_on", true) else null
+
+    /** Whether the server push is registered on this phone (mirrored by the alert settings; a flag, nothing from any mail). */
+    var pushRegistered: Boolean
+        get() = p.getBoolean("push_registered", false)
+        set(v) = p.edit { putBoolean("push_registered", v) }
+
+    /** The periodic check is only a fallback: on by default, off by default once push is registered; the person's own choice always wins. */
     var syncOn: Boolean
-        get() = p.getBoolean("sync_on", true)
+        get() = MailSyncPolicy.effectiveSyncOn(syncChoice, pushRegistered)
         set(v) = p.edit { putBoolean("sync_on", v) }
 
     var lastOpenedMs: Long

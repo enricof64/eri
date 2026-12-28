@@ -147,6 +147,7 @@ services:
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
       MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-}
       MATRIX_HOMESERVER_ORIGIN: ${MATRIX_HOMESERVER_ORIGIN:-}
+      MESSAGES_WEB_URL: ${MESSAGES_WEB_URL:-}   # the dedicated Messages web app's origin (docs/dev/messages-web-app.md); empty = no link
       ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
       ASSIST_LAN_EMAIL: ${ASSIST_LAN_EMAIL:-}
       ASSIST_REASONING_MODEL: ${ASSIST_REASONING_MODEL:-}

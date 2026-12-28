@@ -46,6 +46,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Attachments: a file the person opens or shares is put in the cache folder and handed over through this provider with a one-time
+             read grant. Not exported: only an intent this app sends can carry the grant. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mailfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mail_file_paths" />
+        </provider>
+
         <!-- UnifiedPush: the «new mail» alert (a count only) for this app's own endpoints (instance = profile id). Not exported: only the
              distributor's bound service call reaches it, and it carries no link into the app. -->
         <service

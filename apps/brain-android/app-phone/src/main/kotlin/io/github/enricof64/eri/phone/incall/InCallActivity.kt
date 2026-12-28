@@ -151,6 +151,9 @@ class InCallActivity : ComponentActivity() {
         val replies by app.replies.list.collectAsStateWithLifecycle()
         val metering by app.recorder.metering.collectAsStateWithLifecycle()
         val meterStatus by app.recorder.meterStatus.collectAsStateWithLifecycle()
+        // video-call invite during the call: hidden unless the server offers `video_calls`
+        val videoCap = io.github.enricof64.eri.ui.video.rememberVideoCapability(app.profiles, app.http)
+        var videoInvite by remember { mutableStateOf<io.github.enricof64.eri.ui.video.VideoInviteRequest?>(null) }
         var contactOpen by remember { mutableStateOf(false) }
         var lastPhoto by remember { mutableStateOf<String?>(null) }
         var endedAt by remember { mutableStateOf(0L) }
@@ -261,6 +264,7 @@ class InCallActivity : ComponentActivity() {
         prompt?.let { w -> io.github.enricof64.eri.phone.ui.WifiRecordDialog(w.canSwitch, onSwitch = {
             vm.switchToCellularAndRecord { CallsRegistry.ui.value.firstOrNull { it.id == p.id }?.onWifi == true }
         }, onDismiss = { vm.dismissWifiPrompt() }) }
+        io.github.enricof64.eri.ui.video.VideoInviteDialogs(videoInvite, videoCap, app.profiles, app.http, onDone = { videoInvite = null })
         CallScreen(
             calls = calls, audio = audio, brain = vm.brainOf(p.number), lookup = lookup,
             recording = recState?.finished == false,
@@ -292,6 +296,12 @@ class InCallActivity : ComponentActivity() {
                     else vm.requestRecord(p.number, outgoing = !p.incoming, onWifi = p.onWifi, handle = CallsRegistry.handleOf(p.id))
                 },
                 recorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) app.recorder.requestPermission() },
+                inviteVideo = if (videoCap.enabled) ({
+                    // the contact's mobile when the address book has one, else the number of this call
+                    val phones = runCatching { app.provider.detailsFor(p.number)?.let { app.contactReader.read(it.contactId)?.phones } }.getOrNull().orEmpty()
+                    videoInvite = io.github.enricof64.eri.ui.video.VideoInviteRequest(io.github.enricof64.eri.ui.video.VideoInviteMode.SEND,
+                        io.github.enricof64.eri.phone.domain.VideoInviteNumbers.candidates(phones, listOf(p.number)), p.name)
+                }) else null,
                 pill = { n -> EriPill.intent(this, BuildConfig.SECOND_BRAIN_PACKAGE, n)?.let { startActivity(it) } },
                 selectAccount = { id, simId ->
                     (CallsRegistry.accountsFor(id) + app.calls.handles()).firstOrNull { it.id == simId }?.let { CallsRegistry.selectAccount(id, it) }
