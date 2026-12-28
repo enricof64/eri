@@ -343,7 +343,4 @@ What a folder shows now (`:core:filesui`, `FilesScreens.kt`, `FilesThumbs.kt`, `
   **Missing:** the extracted full text and per-page text are not exposed by the Files server (only by the Brain RAG search); the access list of a single
   folder grant is not shown for files; there is no "re-analyse" action.
 - **"+" button** (bottom right, inside a folder, to a person who may write): New folder, New text file, Upload files, Scan document.
-- **Scanning.** The repository has no ML Kit or Play services (by decision, `gradle/libs.versions.toml`) and Android has no system scanner intent, so
-  the scanner is the phone's own camera app (`ACTION_IMAGE_CAPTURE` through `TakePicture`, no CAMERA permission), one photo per page, then one PDF
-  (`android.graphics.pdf.PdfDocument`, upright by EXIF, A4 width, long side at most 1654 px) queued as an ordinary upload in the current folder.
-  **Not done:** edge detection, perspective correction and filters. An optional build flavour with the Google document scanner could add them.
+- **Scanning.** A real scanner without Google services: live CameraX preview with the sheet outline, automatic edge detection and perspective correction, per-page editing (corners, rotate, reorder, delete, retake, add, filters) and one multi-page PDF. Engine decision, limits and the quality check: [eri-files-scanner.md](eri-files-scanner.md). The result is queued as an ordinary upload in the current folder.

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The document scanner's live camera. Asked at run time, only when the person opens the scanner; a phone without a camera still installs. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application>
         <!-- Hands a downloaded copy to another app ("Open with", Share) as a read-only content URI; nothing else is exposed. -->
         <provider

@@ -217,3 +217,17 @@ Plain ES modules, no build step. It talks to the same `/assist/v1/mail/…` cont
 - Single-key shortcuts have an off switch (WCAG 2.1.4); Ctrl/Cmd+K and Esc always work; nothing fires while typing in a field.
 - Writes follow the account: a read-only account (or the operator switch off) shows the reason instead of a broken button.
 - Smoke test: `scripts/mail-ui-smoke.py` (the `docker run` line is in its header; same image and conventions as the Finance one).
+
+## Contacts: "What the brain knows"
+
+The card lists only memories that are really about the contact (`js/tabs/crm-know-model.js`, pure and unit-tested):
+
+1. Linked first: a memory carrying the contact id (`metadata.contact_id` / `person_id`, or a `contact:<id>` tag).
+2. Otherwise the whole name as a phrase with word boundaries (full name, first + last in either order, or the alias), case and accent blind; a multi-word name may also match when all of its distinctive tokens appear.
+3. Tidy: a stub with no value ("Residence of X") is dropped, "Label of X: value" is shown as "Label: value", near-duplicates collapse. Identity-document facts (residence, birth date and place, citizenship, ID expiry, tax and ID numbers) never appear in the list: they sit in one collapsed "Identity data" row on the owner's own card (`is_self`) and are hidden for every other contact. The birth date belongs in the Birthday field.
+4. A name token (first, last or nickname) carried by two or more contacts never matches by itself, in either direction: a memory saying only "Nova" attaches to no "Nova"; only the full name, a unique alias or an explicit link does. The index is built once per loaded contact list.
+5. A token never counts on its own when it is a stop word, a number, a generic trade/street/place word, a city of the contact's own addresses, or it occurs in more than 20 of the fetched candidates. A single-word name only matches for a person, not for a business.
+
+Rows are ranked (linked, longer phrase, token match, then search order), capped at 5 with "Show more", and an empty result shows "Nothing recorded about this contact yet". The role / organisation is the first line. Notes, interactions and reminders keep their own sections below.
+
+The phone "What ERI knows" card does not search memories by name: it reads the CRM person card and open tasks. Its task matching (`assist/calls.py::_mentions`) follows the same whole-name rule.

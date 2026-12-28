@@ -65,6 +65,7 @@ pages assume you have read it.
 | [eri-pim-dav-devices.md](eri-pim-dav-devices.md) | check the CardDAV listener on real phones and Macs: accounts, what to look for, what to record, with invented data |
 | [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |
 | [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
+| [eri-files-scanner.md](eri-files-scanner.md) | the document scanner of ERI Files: engine decision (pure Kotlin + CameraX, no Play services), editing, PDF, quality check |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
 | [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
 | [share-gaps.md](share-gaps.md) | ERI Share audit: the binding decisions, what is done with its evidence, and the gaps still open |
