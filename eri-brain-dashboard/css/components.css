@@ -3020,3 +3020,8 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 
 .msg-login-sso { display: grid; gap: 8px; }
 .msg-login-or { margin: 0; color: var(--text-2); }
+
+/* The summary of a person and the ingest switches (roadmap C6, C2 ingest): the text reads as a paragraph, not a heading. */
+.cr-sum-text { margin: 0 0 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.cr-sum-wrap[hidden], .cr-ingest[hidden] { display: none; }
+.cr-ing > summary { cursor: pointer; }

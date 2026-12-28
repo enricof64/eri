@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// The Apple side. NOT COMPILED YET: the first Mac session builds it (docs/dev/eri-files-finder.md section 7). On Linux the whole file is empty.
+// The Apple side. Compiles with the Xcode 26.6 SDK for macOS and iOS (docs/dev/eri-files-finder.md section 7); no domain has served it from a real
+// backend yet. On Linux the whole file is empty.
 #if canImport(FileProvider)
 import FileProvider
 import UniformTypeIdentifiers
