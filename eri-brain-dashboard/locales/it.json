@@ -2956,6 +2956,85 @@
         "group_rest": "Altro",
         "special": "Account e accessi",
         "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
+      },
+      "approvals": {
+        "title": "Approvazioni di ERI Code",
+        "intro": "Cosa può fare ERI Code senza chiederti, per modalità e per tipo di azione. Alcune cose chiedono sempre: qui sono bloccate.",
+        "full_auto_closed": "La modalità Full-auto è chiusa per te da un amministratore.",
+        "preset": {
+          "title": "Profilo",
+          "quiet": "Silenzioso",
+          "quiet-note": "Chiede solo per ciò che è serio.",
+          "strict": "Rigoroso",
+          "strict-note": "Chiede più spesso."
+        },
+        "mode": {
+          "title": "Modalità",
+          "classic": "Classic",
+          "semi_auto": "Semi-auto",
+          "full_auto": "Full-auto",
+          "classic-note": "Approvi ogni passo che cambia qualcosa.",
+          "semi_auto-note": "Letture e lavoro nella cartella vanno avanti da soli; i passi seri chiedono.",
+          "full_auto-note": "Va avanti da solo, tranne ciò che chiede sempre."
+        },
+        "cells": {
+          "title": "Per tipo di azione"
+        },
+        "level": {
+          "allow": "Procede",
+          "ask": "Chiede a te",
+          "deny": "Mai"
+        },
+        "lock": {
+          "floor": "Chiede sempre.",
+          "admin": "Solo un amministratore può allentarlo.",
+          "never_ask": "È una lettura: non chiede mai."
+        },
+        "changed": "(tuo)",
+        "reset": "Torna al profilo ({n})",
+        "audit": {
+          "title": "Ultime modifiche",
+          "none": "Nessuna modifica.",
+          "n": "{n} modifiche"
+        },
+        "saved": "Salvato.",
+        "error": "Impossibile caricare le approvazioni: {message}",
+        "not_allowed": "Cambiale dal tuo browser o dalla tua app con l'accesso fatto, non da un client condiviso o automatico.",
+        "refused": "Questa non si può allentare: nulla è cambiato.",
+        "cat": {
+          "local": "modificare file nella cartella di lavoro",
+          "sandbox-risky": "comandi rischiosi nella sandbox",
+          "child-agent": "avviare un agente aiutante",
+          "mcp-write": "modificare dati con gli strumenti",
+          "delete-outside": "cancellare fuori dalla cartella di lavoro",
+          "git-rewrite": "riscrivere la storia di git",
+          "push-branch": "inviare un ramo",
+          "push-default": "inviare al ramo principale",
+          "force-push": "invio forzato",
+          "merge-default": "unire nel ramo principale",
+          "merge-other": "unire in un altro ramo",
+          "host-write": "scrivere sul server",
+          "host-exec": "eseguire un comando sul server",
+          "host-destructive": "comando distruttivo sul server",
+          "host-unchecked": "comando del server non riconosciuto",
+          "host-boot": "riavviare o spegnere",
+          "host-protected-read": "leggere file protetti",
+          "exfil-known": "inviare dati a siti noti",
+          "exfil-unknown": "inviare dati a siti sconosciuti",
+          "dependency": "installare dipendenze",
+          "host-protected-write": "scrivere file protetti",
+          "host-service": "riavviare servizi del server",
+          "host-data": "modificare dati del server",
+          "host-move": "spostare file sul server",
+          "host-net-write": "inviare in rete dal server",
+          "host-file-write": "scrivere file fuori dalla cartella",
+          "mcp-code-write": "modificare dati del codice con gli strumenti",
+          "host-own-rewrite": "pulire dentro la cartella di lavoro",
+          "sandbox-local": "comandi locali nella sandbox",
+          "net-read": "leggere dalla rete",
+          "forge-read": "leggere dall'host del codice",
+          "host-own": "leggere la cartella di lavoro"
+        }
       }
     },
     "journal": {
