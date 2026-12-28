@@ -139,6 +139,9 @@ pub struct Config {
     /// `ERI_FILES_ASK=on`: `POST /v1/files/ask` answers questions over the documents the caller may read, through the RAG
     /// search. Off by default; needs `ERI_FILES_RAG_URL` (and the index that stage 6 writes).
     pub ask: bool,
+    /// `ERI_FILES_SORT` (default ON; `0/false/no/off` is the kill switch): the "To sort" inbox and its suggestions
+    /// (`/v1/files/sort`, docs/dev/eri-files-sort.md). Off, the routes answer 404 like any route that does not exist.
+    pub sort: bool,
     pub pipeline: bool,
     pub workers: usize,
     pub scan_interval_secs: u64,
@@ -278,6 +281,8 @@ impl Config {
             rag_token: sec("ERI_FILES_RAG_TOKEN")?,
             stage6,
             ask,
+            sort: parse_flag_default_on(get(src, "ERI_FILES_SORT").as_deref())
+                .map_err(|_| "ERI_FILES_SORT: expected 1 or 0".to_owned())?,
             pipeline,
             session_jwks_url: get(src, "ERI_FILES_SESSION_JWKS_URL"),
             session_audience: get_or(src, "ERI_FILES_SESSION_AUDIENCE", "eri-files"),
