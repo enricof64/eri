@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.iosbrain
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Contacts.CNContact
 import platform.Contacts.CNContactStore
 import platform.Contacts.CNMutableContact
+import platform.Contacts.predicateForContactsMatchingName
 import platform.ContactsUI.CNContactViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UINavigationController
@@ -21,13 +23,14 @@ import platform.UIKit.UIWindowScene
  * Done close it, and the address book changes only when Done is tapped.
  */
 object IosContactEditor {
+    @OptIn(ExperimentalForeignApi::class)
     fun open(name: String) {
         val store = CNContactStore()
         val keys = listOf(CNContactViewController.descriptorForRequiredKeys())
         val hits = store.unifiedContactsMatchingPredicate(CNContact.predicateForContactsMatchingName(name), keys, null)
         val one = hits?.singleOrNull() as? CNContact
         val vc = if (one != null) CNContactViewController.viewControllerForContact(one)
-        else CNContactViewController.viewControllerForNewContact(CNMutableContact().apply { givenName = name })
+        else CNContactViewController.viewControllerForNewContact(CNMutableContact().also { it.setGivenName(name) })
         vc.contactStore = store
         vc.allowsEditing = true
         topController()?.presentViewController(UINavigationController(rootViewController = vc), animated = true, completion = null)
