@@ -559,9 +559,10 @@ function renderStatusPill(h) {
   const total = h?.total ?? (Array.isArray(h?.services) ? h.services.length : 0);
   if (!total) { hideStatusPill(); return; }
   const ok = h.ok_count ?? 0;
+  const degraded = h.degraded_count ?? 0;
   // Three tones and not two: «all ok» and «all down» are the easy cases, but the
   // frequent case is just one down — which is not an emergency and must not look like one.
-  const tone = ok === total ? 'ok' : ok === 0 ? 'down' : 'partial';
+  const tone = ok === total ? 'ok' : ok === 0 && !degraded ? 'down' : 'partial';
   const parts = [t('topbar.status.services', { count: total, ok: n(ok), value: n(total) })];
   if (h.last_ingest_at) parts.push(t('topbar.status.ingest', { ago: agoText(h.last_ingest_at) }));
   el.innerHTML = `<span class="pill-dot" data-tone="${escHtml(tone)}" aria-hidden="true"></span>`

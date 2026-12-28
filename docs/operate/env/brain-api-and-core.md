@@ -231,3 +231,12 @@ switches are off by default and are read at every call, so setting one back to `
 | `PEOPLE_SUMMARY_ENABLED` | `off` | `on` opens `GET/PUT/DELETE /v1/people/{id}/summary`, `POST /v1/people/{id}/summary/regenerate` and `POST /v1/people/summary/run`, and lets `GET /v1/people/{id}/card` carry the stored summary. The text is written by the local model from CRM data only (never a message body, never a sensitive or `to_review` note), kept in `people_summary` (migration 0045) with `generated_at` and `inputs_hash`, and never overwritten once the owner edited or pinned it. `PEOPLE_SUMMARY_MODEL` picks the model (default: the batch role); the privacy policy for private data applies. Needs `CRM_BACKEND=pim`. Off, the routes answer 404 `people.summary_off`. |
 | `PROJECT_STORAGE_REFS` | `0` | `1` lets a project link where its files, notes and wiki live in ERI Files (link kinds `files_ref`, `notes_ref`, `wiki_ref`, SPEC 1001). Off, adding such a link answers 422 `project.storage_refs_off`; existing links and everything else are untouched. |
 | `JOURNAL_AUDIO_MAX_BYTES` | `26214400` (25 MB) | Largest diary audio (decoded) the journal route accepts; judged on the base64 text before decoding. |
+| `HEALTH_URL_<ID>` | unset | Address the health card probes for the service `<ID>` (upper-case, `-` written `_`, e.g. `HEALTH_URL_ERI_FILES`). Also enables the entry. Server-side only, never sent to the browser. See [service-health.md](../service-health.md). |
+| `HEALTH_FRESHNESS_FILE` | unset | JSON file written by a host job with `items` of `id`, `label`, `last_ok_at`, `max_age_s`; each becomes an Infrastructure row on the health card. Unset: no rows. |
+| `DASHBOARD_URL` | `http://eri-brain-dashboard:8769` | Internal address the health card probes for the dashboard. |
+| `BRAIN_AUTH_URL` | unset | Internal address of the sign-in proxy (`/ping`); set it to list the proxy on the health card. |
+| `ERI_MAIL_URL` | `http://eri-mail:8799` | Internal address of the mail core for the health card (listed when `ERI_MAIL_ENABLED` is on). |
+| `WA_BRIDGE_URL` | unset | Address of the WhatsApp bridge for the health card; with `WHATSAPP_ENABLED` on and no address the row shows «no address». |
+| `WHATSAPP_ENABLED` | unset | Lists the WhatsApp bridge on the health card (`off` when false). Health display only. |
+| `ERI_SHARE_URL` | unset | Address of the public-links gateway for the health card (listed with `ERI_FILES_PUBLIC_LINKS`). |
+| `FINANCE_AGENT_URL` | unset | Address of the finance agent for the health card. |
