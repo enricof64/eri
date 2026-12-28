@@ -58,6 +58,7 @@ test('a blob: URL is only ever a download link, an <img>/<audio>/<video>, or the
     'js/tabs/progetti.js', 'js/chat/studio-ui.js', 'js/tabs/messaggi-matrix.js',
     'js/chat/setup-chat.js',
     'js/files/browse.js', 'js/files/pdf.js',   // ERI Files thumbnails/previews: only ever an <img> of a JPEG the server re-encoded (never the user's bytes); pdf.js: an <img> of a JPEG this page drew from page 1 of a PDF on a canvas
+    'js/tabs/note-extras.js',   // «Export»: a download link of the person's own notes .zip, built from the answer (never shown)
     'js/people/tools.js',   // «Export all contacts»: a download link of the person's own vCard/CSV text, built from the answer (never shown)
     'js/settings/export-data.js',   // «Export my data»: a download link of the person's own ZIP, never rendered
     'js/settings/history-settings.js',   // «Download all chats»: a download link of the person's own history export, never rendered
