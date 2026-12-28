@@ -110,14 +110,20 @@ data class Conversation(val cid: String = "", val mailbox: AccountChip = Account
 
 /** What the server says about writing to a mailbox (`write.available`: released by the operator and supported; `write_enabled`: the person's own switch). */
 @Serializable
-data class WriteInfo(val available: Boolean = false, val enabled: Boolean = false)
+data class WriteInfo(val available: Boolean = false, val enabled: Boolean = false, val operator: Boolean = true, val supported: Boolean = true) {
+    /** The person's own switch would change something: the server operator released writing and the mailbox supports it. */
+    val canBeTurnedOn: Boolean get() = operator && supported && !enabled
+}
 
 /** What the server says about SENDING from a mailbox (`send.available`: the provider and the operator allow it; `enabled`: the person's own switch). */
 @Serializable
 data class SendInfo(
     val available: Boolean = false, val enabled: Boolean = false, val signature: String = "", val aliases: List<String> = emptyList(),
-    @SerialName("undo_s") val undoS: Int = 10,
-)
+    @SerialName("undo_s") val undoS: Int = 10, val operator: Boolean = true,
+) {
+    /** The person's own switch would change something (the operator released sending). */
+    val canBeTurnedOn: Boolean get() = operator && !enabled
+}
 
 @Serializable
 data class MailboxInfo(

@@ -112,3 +112,30 @@ class ThreadAiTest {
         assertIs<RepliesUi.Ready>(c.replies.value)
     }
 }
+
+class ThreadDraftTest {
+    private val backend = FakeMailBackend()
+
+    @kotlin.test.Test fun draftsComeFromTheThreadRouteAndNeverSendAnything() = kotlinx.coroutines.test.runTest {
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("say yes", AssistTone.FRIENDLY); kotlinx.coroutines.test.advanceUntilIdle()
+        val r = kotlin.test.assertIs<ThreadDraftUi.Ready>(c.state.value)
+        kotlin.test.assertEquals(2, r.variants.size)
+        kotlin.test.assertEquals(listOf("t1", "say yes", "warm", "medium"), backend.replyCalls.single())
+        kotlin.test.assertTrue(backend.sent.isEmpty())
+    }
+
+    @kotlin.test.Test fun refiningAddsTheFollowUpAndShorterAsksForShort() = kotlinx.coroutines.test.runTest {
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("say yes", AssistTone.NEUTRAL); kotlinx.coroutines.test.advanceUntilIdle()
+        c.refine("more formal", shorter = true); kotlinx.coroutines.test.advanceUntilIdle()
+        kotlin.test.assertEquals(listOf("t1", "say yes more formal", "neutral", "short"), backend.replyCalls.last())
+    }
+
+    @kotlin.test.Test fun anOffMailboxIsSaidNotFailed() = kotlinx.coroutines.test.runTest {
+        backend.replyAnswer = ThreadReplyAnswer("skipped", "off")
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("", AssistTone.NEUTRAL); kotlinx.coroutines.test.advanceUntilIdle()
+        kotlin.test.assertEquals(ThreadDraftUi.Skipped("off"), c.state.value)
+    }
+}

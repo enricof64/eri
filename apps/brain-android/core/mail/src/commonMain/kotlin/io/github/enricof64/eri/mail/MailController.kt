@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.mail
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,8 @@ data class InboxState(
     val swipeLeft: SwipeAction = SwipeAction.SNOOZE,
     /** The tone the writing assistant starts from. */
     val tone: AssistTone = AssistTone.NEUTRAL,
+    /** Opening an unread conversation marks it read after a short pause (only where the mailbox takes writes). */
+    val markReadOnOpen: Boolean = true,
 ) {
     val persons: List<MailboxInfo> get() = accounts.filter { !it.isAgent }
     val agents: List<MailboxInfo> get() = accounts.filter { it.isAgent }
@@ -90,7 +94,7 @@ sealed interface MailNotice {
 enum class SnoozePreset(val ms: Long) { HOURS_3(3 * 3_600_000L), TOMORROW(24 * 3_600_000L), DAYS_3(3 * 24 * 3_600_000L), WEEK(7 * 24 * 3_600_000L) }
 
 /** The state holder of the Mail screens: the inbox, the open conversation, the search, and the outbox, over one [MailRepository]. */
-class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val nowMs: () -> Long) {
+class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val nowMs: () -> Long, private val readDelayMs: Long = 1_500L) {
     /** For the screens that read or write outside the lists (HTML, attachments, compose, AI assist). */
     val backend: MailBackend get() = repo.backend
 
@@ -106,7 +110,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
 
     /** Shows the offline copy at once, then asks the server. */
     fun start() {
-        _inbox.update { it.copy(swipeRight = swipeOf("swipe_right", SwipeAction.ARCHIVE), swipeLeft = swipeOf("swipe_left", SwipeAction.SNOOZE), tone = AssistTone.entries.firstOrNull { t -> t.wire == repo.cache.setting("assist_tone") } ?: AssistTone.NEUTRAL) }
+        _inbox.update { it.copy(swipeRight = swipeOf("swipe_right", SwipeAction.ARCHIVE), swipeLeft = swipeOf("swipe_left", SwipeAction.SNOOZE), tone = AssistTone.entries.firstOrNull { t -> t.wire == repo.cache.setting("assist_tone") } ?: AssistTone.NEUTRAL, markReadOnOpen = repo.cache.setting("mark_read_on_open") != "0") }
         startLists()
     }
 
@@ -115,6 +119,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         repo.cache.putSetting(if (right) "swipe_right" else "swipe_left", a.name)
         _inbox.update { if (right) it.copy(swipeRight = a) else it.copy(swipeLeft = a) }
     }
+    fun setMarkReadOnOpen(on: Boolean) { repo.cache.putSetting("mark_read_on_open", if (on) "1" else "0"); _inbox.update { it.copy(markReadOnOpen = on) } }
     fun setTone(t: AssistTone) { repo.cache.putSetting("assist_tone", t.wire); _inbox.update { it.copy(tone = t) } }
 
     /** The action of a swipe on [item]; snooze and the no-op are the screen's business. */
@@ -225,19 +230,32 @@ class MailController(private val repo: MailRepository, private val scope: Corout
 
     // ── conversation ────────────────────────────────────────────────────────────
 
+    private var readJob: Job? = null
+
+    /** The switches only the person turns on; [confirm][MailboxFlags.confirm] is the one call that reaches the server. */
+    val flags = MailboxFlags(repo.backend) { refresh() }
+
     fun open(item: ConversationItem) {
+        readJob?.cancel()
         _thread.value = ThreadState(item)
         scope.launch {
-            var marked = false
             gate.withLock {
                 val cached = repo.cache.messages(item.mailbox.id, item.cid)
                 if (cached.isNotEmpty()) _thread.value = ThreadState(item, cached, loading = true)
                 val r = repo.conversation(item.mailbox.id, item.cid)
                 if (_thread.value?.item?.key == item.key) _thread.value = ThreadState(item, r.messages, loading = false, offline = r.fromCache, error = r.error)
-                // opening a conversation reads it, where the mailbox takes writes (the same outbox as every other change)
-                if (item.isUnread && repo.canWrite(item.mailbox.id)) { repo.act(item, MailOp.READ); refreshListLocal(); marked = true }
             }
-            if (marked) refresh()
+            scheduleRead(item)
+        }
+    }
+
+    /** Reading a conversation for a moment marks it read (setting on, mailbox writable); the snackbar offers Undo. Never when the person left first. */
+    private fun scheduleRead(item: ConversationItem) {
+        if (!item.isUnread || !_inbox.value.markReadOnOpen || !repo.canWrite(item.mailbox.id)) return
+        readJob = scope.launch {
+            delay(readDelayMs)
+            if (_thread.value?.item?.key != item.key || !repo.canWrite(item.mailbox.id)) return@launch
+            act(item, MailOp.READ)
         }
     }
 
@@ -245,7 +263,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
      *  The bare row is not «unread», so opening it never queues a read change with an unknown last message id (the notification has its own Mark read). */
     fun openById(mailbox: String, cid: String) = open(ConversationItem(cid = cid, mailbox = AccountChip(id = mailbox)))
 
-    fun close() { _thread.value = null }
+    fun close() { readJob?.cancel(); _thread.value = null }
 
     /** A collapsed older message the person opened. */
     fun loadBody(messageId: String) {
@@ -342,7 +360,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         scope.launch {
             gate.withLock {
                 val keep = repo.cache.outbox(); val snz = repo.cache.snoozes(); val size = repo.cacheSize()
-                val prefs = listOf("swipe_right", "swipe_left", "assist_tone").associateWith { repo.cache.setting(it) }
+                val prefs = listOf("swipe_right", "swipe_left", "assist_tone", "mark_read_on_open").associateWith { repo.cache.setting(it) }
                 repo.cache.clear()
                 keep.forEach(repo.cache::enqueue); snz.forEach(repo.cache::snooze); repo.cache.putSetting("cache_size", size.name)
                 prefs.forEach { (k, v) -> if (v != null) repo.cache.putSetting(k, v) }

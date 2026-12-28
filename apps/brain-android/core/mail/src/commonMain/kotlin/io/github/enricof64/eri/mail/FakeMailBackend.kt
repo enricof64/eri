@@ -267,6 +267,13 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return smartAnswer
     }
 
+    var replyAnswer = ThreadReplyAnswer("ready", variants = listOf(ReplyVariant("Short yes", "", "Yes, that works for me."), ReplyVariant("Ask first", "", "Could you send the details first?")))
+    val replyCalls = mutableListOf<List<String>>()
+    override suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer {
+        check(); replyCalls += listOf(threadId, instruction, tone, length); aiError?.let { throw it }
+        return replyAnswer
+    }
+
     /** The signals each message has (tests put them here); [signalCalls] counts the questions. */
     val signalList = mutableMapOf<String, List<MessageSignal>>()
     val signalCalls = mutableListOf<String>()
@@ -354,6 +361,17 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         check()
         val i = mailboxList.indexOfFirst { it.id == mailbox }.takeIf { it >= 0 } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
         mailboxList[i] = mailboxList[i].copy(send = mailboxList[i].send.copy(signature = signature))
+    }
+
+    val flagCalls = mutableListOf<Triple<String, MailboxFlag, Boolean>>()
+    override suspend fun setMailboxFlag(mailbox: String, flag: MailboxFlag, on: Boolean) {
+        check(); flagCalls += Triple(mailbox, flag, on)
+        val i = mailboxList.indexOfFirst { it.id == mailbox }.takeIf { it >= 0 } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
+        val b = mailboxList[i]
+        mailboxList[i] = when (flag) {
+            MailboxFlag.WRITE -> b.copy(writeEnabled = on, write = b.write.copy(enabled = on))
+            MailboxFlag.SEND -> b.copy(send = b.send.copy(enabled = on, available = on))
+        }
     }
 
     val feedback = mutableListOf<Triple<String, String, FilterAction>>()

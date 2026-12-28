@@ -113,3 +113,67 @@ class ThreadAiController(private val backend: MailBackend, private val scope: Co
 
     fun dismissReplies() { repliesJob?.cancel(); _replies.value = RepliesUi.Idle }
 }
+
+/** One proposed reply of `POST .../threads/{tid}/ai/reply`. [warnings] are `unverified:<figure>`: a number or date the model wrote that is not in the conversation. */
+@Serializable
+data class ReplyVariant(val label: String = "", val subject: String = "", val body: String = "", val warnings: List<String> = emptyList())
+
+/** What the server looked up in the person's records to write it (a label only: «Calendar», a contact...). */
+@Serializable
+data class ReplyContextUsed(val kind: String = "", val label: String = "")
+
+/** `POST .../threads/{tid}/ai/reply`: [state] `ready` or `skipped` (`off`: the mailbox's AI is not switched on). Never sent, never saved. */
+@Serializable
+data class ThreadReplyAnswer(val state: String = "", val reason: String = "", val variants: List<ReplyVariant> = emptyList(), val used: List<ReplyContextUsed> = emptyList())
+
+sealed interface ThreadDraftUi {
+    data object Idle : ThreadDraftUi
+    data object Loading : ThreadDraftUi
+    data class Ready(val variants: List<ReplyVariant>, val used: List<ReplyContextUsed>) : ThreadDraftUi
+    /** The server did not write one: [reason] `off` = the AI of this mailbox is off. */
+    data class Skipped(val reason: String) : ThreadDraftUi
+    data class Failed(val code: String, val unavailable: Boolean) : ThreadDraftUi
+}
+
+/**
+ * «AI draft» from a conversation: the server reads the WHOLE thread (and, when the operator allows, the person's calendar and contacts) and
+ * offers 2-3 variants. Choosing one opens a reply with the text in it; nothing is sent from here. [refine] asks again with a follow-up
+ * instruction («shorter», «more formal») on top of the first one.
+ */
+class ThreadDraftController(private val backend: MailBackend, private val scope: CoroutineScope, private val mailbox: String, private val tid: String) {
+    private val _state = MutableStateFlow<ThreadDraftUi>(ThreadDraftUi.Idle)
+    val state: StateFlow<ThreadDraftUi> = _state.asStateFlow()
+    private var job: Job? = null
+    private var instruction = ""
+    private var tone = AssistTone.NEUTRAL
+
+    fun run(instruction: String, tone: AssistTone) {
+        this.instruction = instruction.trim().take(400); this.tone = tone
+        ask(this.instruction, "medium")
+    }
+
+    /** The same draft with one more instruction; [shorter] also asks for a short length. */
+    fun refine(more: String, shorter: Boolean = false) {
+        instruction = (instruction + " " + more).trim().take(500)
+        ask(instruction, if (shorter || tone == AssistTone.SHORT) "short" else "medium")
+    }
+
+    private fun ask(instr: String, length: String) {
+        job?.cancel()
+        _state.value = ThreadDraftUi.Loading
+        job = scope.launch {
+            _state.value = try {
+                val a = backend.threadReply(mailbox, tid, instr, wireTone(tone), length) ?: throw MailError(MailErrorKind.NOT_FOUND, "http_404")
+                val v = a.variants.filter { it.body.isNotBlank() }
+                if (a.state == "ready" && v.isNotEmpty()) ThreadDraftUi.Ready(v, a.used) else ThreadDraftUi.Skipped(a.reason.ifBlank { a.state.ifBlank { "empty" } })
+            } catch (e: MailError) { ThreadDraftUi.Failed(e.code, unavailable = e.kind == MailErrorKind.NOT_FOUND || e.kind == MailErrorKind.SERVER) }
+        }
+    }
+
+    fun dismiss() { job?.cancel(); _state.value = ThreadDraftUi.Idle }
+
+    companion object {
+        /** The app's tones in the words of the thread route (`neutral`, `warm`, `formal`, `brief`, `firm`). */
+        fun wireTone(t: AssistTone): String = when (t) { AssistTone.FORMAL -> "formal"; AssistTone.NEUTRAL -> "neutral"; AssistTone.FRIENDLY -> "warm"; AssistTone.SHORT -> "brief" }
+    }
+}

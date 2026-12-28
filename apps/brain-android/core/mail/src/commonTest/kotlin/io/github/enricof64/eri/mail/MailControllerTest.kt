@@ -107,4 +107,58 @@ class MailControllerTest {
         assertTrue(c.inbox.value.items.isNotEmpty()); assertEquals(0, c.inbox.value.pending, "the queued star was sent on the refill")
         assertTrue(backend.convs.first { it.cid == "c01" }.starred)
     }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.started(): MailController { val c = MailController(repo, this) { now }; c.start(); advanceUntilIdle(); return c }
+    private fun reads() = backend.actionLog.count { (_, ops) -> ops.any { it.op == MailOp.READ } }
+
+    @Test fun readMarkWaitsAShortWhileAndThenOffersUndo() = runTest {
+        val c = started()
+        val item = c.inbox.value.items.first { it.cid == "c01" }
+        c.open(item); kotlinx.coroutines.test.runCurrent()
+        assertEquals(0, reads(), "nothing is marked the instant the conversation opens")
+        advanceUntilIdle()
+        assertEquals(1, reads())
+        val n = assertIs<MailNotice.Done>(c.notice.value); assertEquals(MailOp.READ, n.op)
+        c.undo(n); advanceUntilIdle()
+        assertTrue(c.inbox.value.items.first { it.cid == "c01" }.isUnread, "Undo puts it back to unread")
+    }
+
+    @Test fun leavingBeforeThePauseEndsMarksNothing() = runTest {
+        val c = started()
+        c.open(c.inbox.value.items.first { it.cid == "c01" }); kotlinx.coroutines.test.runCurrent()
+        c.close(); advanceUntilIdle()
+        assertEquals(0, reads())
+    }
+
+    @Test fun theSettingTurnsItOffAndItIsRemembered() = runTest {
+        val c = started()
+        c.setMarkReadOnOpen(false)
+        assertFalse(c.inbox.value.markReadOnOpen)
+        c.open(c.inbox.value.items.first { it.cid == "c01" }); advanceUntilIdle()
+        assertEquals(0, reads())
+        val again = MailController(repo, this) { now }; again.start(); advanceUntilIdle()
+        assertFalse(again.inbox.value.markReadOnOpen)
+    }
+
+    @Test fun aMailboxThatDoesNotTakeWritesIsNeverTouchedAndNoNoticeAppears() = runTest {
+        val c = started()
+        val old = c.inbox.value.items.first { it.mailbox.id == "old" && it.isUnread }
+        c.open(old); advanceUntilIdle()
+        assertEquals(0, reads()); assertNull(c.notice.value)
+    }
+
+    @Test fun askingForASwitchSendsNothingUntilThePersonConfirms() = runTest {
+        val c = started()
+        val box = c.inbox.value.accounts.first { it.id == "old" }
+        c.flags.request(box, MailboxFlag.WRITE); advanceUntilIdle()
+        assertTrue(backend.flagCalls.isEmpty(), "request alone never reaches the server")
+        assertEquals(MailboxFlag.WRITE, c.flags.pending.value?.flag)
+        c.flags.cancel(); c.flags.confirm(); advanceUntilIdle()
+        assertTrue(backend.flagCalls.isEmpty(), "a cancelled request cannot be confirmed")
+        c.flags.request(box, MailboxFlag.SEND); c.flags.confirm(); advanceUntilIdle()
+        assertEquals(listOf(Triple("old", MailboxFlag.SEND, true)), backend.flagCalls)
+        assertTrue(c.inbox.value.accounts.first { it.id == "old" }.send.enabled, "the list reloads after the change")
+        c.flags.turnOff("old", MailboxFlag.SEND); advanceUntilIdle()
+        assertFalse(c.inbox.value.accounts.first { it.id == "old" }.send.enabled)
+    }
 }
