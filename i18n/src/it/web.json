@@ -306,7 +306,7 @@
   "tab.sistema.twofa.intro": "Un codice da un'app di autenticazione, come secondo passaggio per le azioni che danno un accesso duraturo (collegare un'app, creare un token).",
   "tab.sistema.twofa.on": "Attivo. Codici di recupero rimasti: {left}.",
   "tab.sistema.twofa.pending": "Avviato, non ancora confermato.",
-  "tab.sistema.twofa.idp": "Il tuo servizio di accesso chiede già un secondo passaggio. ERI non lo chiede di nuovo.",
+  "tab.sistema.twofa.idp": "Il tuo servizio di accesso chiede già un secondo passaggio, quindi qui non viene chiesto di nuovo.",
   "tab.sistema.twofa.required": "Il tuo amministratore lo richiede. Attivalo ora.",
   "tab.sistema.twofa.required_grace": "Il tuo amministratore lo richiede. Sei nel periodo di tolleranza: attivalo presto.",
   "tab.sistema.twofa.off": "Non attivo.",

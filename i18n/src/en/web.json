@@ -299,7 +299,7 @@
   "tab.sistema.twofa.intro": "A code from an authenticator app, as a second step for the actions that give lasting access (signing in an app, creating a token).",
   "tab.sistema.twofa.on": "On. Recovery codes left: {left}.",
   "tab.sistema.twofa.pending": "Started, not confirmed yet.",
-  "tab.sistema.twofa.idp": "Your sign-in provider already asks for a second step. ERI will not ask again.",
+  "tab.sistema.twofa.idp": "Your sign-in provider already asks for a second step, so it is not asked again here.",
   "tab.sistema.twofa.required": "Your administrator requires it. Set it up now.",
   "tab.sistema.twofa.required_grace": "Your administrator requires it. You are in the grace period: set it up soon.",
   "tab.sistema.twofa.off": "Off.",

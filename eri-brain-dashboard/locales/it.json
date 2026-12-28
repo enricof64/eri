@@ -547,7 +547,7 @@
         "intro": "Un codice da un'app di autenticazione, come secondo passaggio per le azioni che danno un accesso duraturo (collegare un'app, creare un token).",
         "on": "Attivo. Codici di recupero rimasti: {left}.",
         "pending": "Avviato, non ancora confermato.",
-        "idp": "Il tuo servizio di accesso chiede già un secondo passaggio. ERI non lo chiede di nuovo.",
+        "idp": "Il tuo servizio di accesso chiede già un secondo passaggio, quindi qui non viene chiesto di nuovo.",
         "required": "Il tuo amministratore lo richiede. Attivalo ora.",
         "required_grace": "Il tuo amministratore lo richiede. Sei nel periodo di tolleranza: attivalo presto.",
         "off": "Non attivo.",
