@@ -159,8 +159,11 @@ attribute groups (RFC 8010: tag byte, name length, name, value length, value; gr
 ## Known caveats
 
 - ERI Files (Android) now has `usesCleartextTraffic="true"`: Android cannot restrict cleartext to private ranges. The device clients refuse
-  non-LAN hosts themselves; the Files server client is unchanged but is no longer blocked by the OS if somebody types an `http://` address.
-  A follow-up should make the Files address check refuse `http://` to a non-LAN host in code.
+  non-LAN hosts themselves. The app's other HTTP client (the Files server and brain-assist, which carry the tokens) is built with
+  `brainHttpClient(lanOnlyCleartext = true)`: a Ktor `SendingRequest` hook refuses plain `http://`/`ws://` to any host that
+  `ServerUrlPolicy.isPrivateHost` does not call LAN or VPN, on every hop of a redirect too, before a byte is sent (`CleartextRefused`, whose
+  message starts with `CLEARTEXT` so the screens still say "this server needs https"). Verified by `LanOnlyCleartextTest` (JVM, mock engine);
+  not verified on a phone.
 - TLS to scanners (`_uscans`) and printers (`_ipps`) uses the system trust store only; a self-signed device certificate fails with a plain
   message. Trust-on-first-use pinning is not built.
 - Only square resolutions, JPEG pages, no password-protected devices, no WSD, no scanner-panel buttons, no blank-page removal.

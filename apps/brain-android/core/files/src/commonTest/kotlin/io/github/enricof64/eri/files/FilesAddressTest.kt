@@ -91,6 +91,14 @@ class FilesAddressTest {
         assertEquals(ConnectionResult.PlainHttpBlocked, FilesConnectionTest.run("http://10.0.0.5:8080", { "tok" }, HttpClient(engine)))
     }
 
+    @Test fun plainHttpToAPublicHostIsRefusedByTheAppItself() = runTest {
+        // the app allows cleartext for LAN scanners: its own client refuses the public host before anything is sent, with the same answer
+        val engine = MockEngine { seen.add(it); respond("{}", HttpStatusCode.OK, json) }
+        val http = io.github.enricof64.eri.shared.net.brainHttpClient(engine, lanOnlyCleartext = true)
+        assertEquals(ConnectionResult.PlainHttpBlocked, FilesConnectionTest.run("http://files.example.test", { "tok" }, http))
+        assertTrue(seen.isEmpty(), "the token never left")
+    }
+
     @Test fun noAddressIsNotAskedAnywhere() = runTest {
         val engine = MockEngine { seen.add(it); respond("{}", HttpStatusCode.OK, json) }
         assertEquals(ConnectionResult.NoAddress, FilesConnectionTest.run(null, { "tok" }, HttpClient(engine)))
