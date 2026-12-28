@@ -1,6 +1,6 @@
 # ERI Files in Finder (macOS) and in the Files app (iOS): decision and plan
 
-Status: **design, the portable core, and a first Mac session (2026-12-28).** `apps/eri-finder/ERIFilesCore` (item model, paging, change
+Status: **design, the portable core, a first Mac session and the real-backend slice (2026-12-28, section 11).** `apps/eri-finder/ERIFilesCore` (item model, paging, change
 anchors, error mapping, domain naming, a fake backend) is built and unit-tested (12 tests) with Swift on Linux and on a Mac. The Apple side
 (`ERIFilesProvider`, inside `#if canImport(FileProvider)`) now **compiles** with the Xcode 26.6 SDK for macOS and for iOS (unsigned
 `xcodebuild`). A spike harness (`apps/eri-finder/Spike`) registered a test domain on a real Mac; section 7 records what that showed and what
@@ -212,7 +212,8 @@ the test domain was removed at the end. The spike could only prove what works **
 `apps/eri-finder/Spike/run-matrix.sh <build dir>` (it registers the domain, lists, opens a file so it is fetched, reads a 40 MB file, creates,
 renames, modifies, moves and deletes from the shell, and removes the domain; **it has not been run to the end**, because of item 5); then
 provide the App IDs, group and profiles of section 8 and repeat the registering test from a nested helper. Offline behaviour, conflicts and
-uploads against the real server belong to Slice 2 and need the real backend (Rust core) behind the extension, not the in-memory one.
+uploads against the real server belong to Slice 2 and need the real backend behind the extension, not the in-memory one: **done in section 11**
+(a test server, not production). One correction to this section: turning a new domain on does not need the owner (section 11, item 1).
 
 ## 8. What the owner must provide
 
@@ -240,3 +241,47 @@ uploads against the real server belong to Slice 2 and need the real backend (Rus
 
 Desktop and Documents redirection (stays opt-in, last, behind a spike), Finder tags (no wire support), content search of dataless files, the Mac App
 Store, packages/bundles (`.app`, `.pages`) policy.
+
+## 11. Slice 2: the real backend, offline and conflicts (2026-12-28, macOS 26.5.2, Xcode 26.6)
+
+What was built: `ERIFilesCore/HTTPBackend.swift` (the `/v1/files` API over `URLSession`, Foundation only, so it also builds on Linux), the
+write half of the backend (`WritableBackend`), the conflict rules (`WriteOps.swift`) and the real extension
+(`ERIFilesProvider/ERIFilesExtension.swift`). **The Rust core (`eri_fs_*` C ABI) is not used yet**: its ABI is read-only and a Swift client of the
+HTTP API needs no cross-compiled library; the Rust route stays the plan for the signed product if one implementation of the sync rules is wanted.
+Differences from the design above, on purpose: the sync anchor is the **server journal cursor** (epoch in the high bits, sequence in the low 40),
+not a local counter: it is already monotonic per epoch and a new epoch expires every old anchor; the item version is the server etag
+(`contentVersion`) plus the place revision (`metadataVersion`), so `modifyItem` sends `If-Match` from `baseVersion` alone with no state kept.
+
+How it was tested: a **test server** (the `eri-files` image in a throw-away container `tmp-eri-files-finder-test`, invented data, a device token of
+that server only, reachable from the Mac through an SSH reverse tunnel to `127.0.0.1`, because App Transport Security refuses plain http even
+to a private address and `NSAllowsLocalNetworking` did not cover a Tailscale one). Production was not touched. Ad-hoc signed, no profile.
+`Spike/build.sh` builds the extension, `Spike/run-live.sh` is the online half of the matrix, the offline half was run by hand (below).
+
+| # | Check | Result (real Mac, test server) |
+|---|---|---|
+| 1 | Enabling a new domain | A fresh bundle id starts `userEnabled=false`; the switch in System Settings > Login Items & Extensions > Added Extensions > File Provider was flipped with `osascript` from Terminal (accessibility works from there, not from the SSH shell). **After the extension was enabled once, removing and re-adding the domain gave `userEnabled=true` at once.** A bundle id whose domain had been removed earlier stayed refused (`-2001`/`-2014`): build with a new id. |
+| 2 | List, open (materialise on touch) | pass: root and sub-folders from the server, a small file on `cat` |
+| 3 | Large file (300 MiB, random bytes) | pass: arrives whole, SHA-256 equal, 81 to 84 s through the tunnel (the tunnel is the limit, not the client) |
+| 4 | Large upload from Finder (150 MiB copied into the folder) | pass: size and SHA-256 equal on the server. Not resumable: when the extension process was killed in the middle the system restarted the whole upload |
+| 5 | Edit in Finder, new file, new folder, rename, move, delete | pass, each reaches the server (`run-live.sh`, 12 of 12) |
+| 6 | New file and edit on the server show in Finder | pass in 1 to 4 s **with the host `watch` command running**. Without it nothing arrived: the extension process is stopped when idle, so its own poll timer dies with it. The product needs a long-lived poller (the menu-bar host) or push |
+| 7 | Offline: a file already downloaded | pass: opens and edits; the edit is kept |
+| 8 | Offline: a file never downloaded | the read fails after about 1 s with `Operation timed out` (the system's face of `serverUnreachable`); a folder never listed does not list. Nothing hangs. With the server **hanging** (container paused) the read fails after 17 s (8 s request timeout, then one retry) |
+| 9 | Offline: create a file and a folder, edit a file | pass: they stay on disk and **upload on their own after the network returned** (2 to 4 s) |
+| 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
+| 11 | Name taken on the server (the system creates `Notes.txt` locally while the server already has one) | seen once with the first build: a plain `cannotSynchronize` left the local file stuck as `Notes 2.txt` with the system retrying. The extension now answers the system's collision error carrying the server item (`fileProviderErrorForCollision`); **that fix was not exercised again** (the later runs never hit a collision) |
+| 12 | "Keep downloaded" | declared by the extension per item (`contentPolicy`), today from the `keep_downloaded` names of the settings file: the files were downloaded **without being read**, stayed readable offline, and the system refused to evict them (`-2008`). The Finder context-menu "Keep Downloaded" was **not** tried (no UI scripting of Finder is allowed here), and the system sends the extension nothing when the person picks it, so a stored choice needs the shared container |
+| 13 | Evict | `evictItem` works on a synced file; offline the evicted file then fails to open as in item 8; online it comes back |
+| 14 | `.DS_Store`, `._*` | `.DS_Store` is not sent by the system; `._*` files are uploaded like any file |
+
+**Not verified**, and why: the Finder UI itself (sidebar entry, Keep Downloaded and Remove Download in the context menu, the error text as
+shown to the person, badges: no screenshots and no Finder scripting were allowed); a viewer (read-only) token: no such token was made;
+disconnecting a domain after a revoked token (the code answers `notAuthenticated`, not run); folders with thousands of entries (the listing of a
+folder is fetched whole and cached 20 s: a known limit); BLAKE3 of downloads (the size and the etag are checked, the hash is not: Swift has no
+BLAKE3 in the standard library); mass-delete guard, trash, resumable uploads, partial reads: not built; signed build, App Group and shared
+keychain for the token: not built (the test build reads a settings file under `~/eri-dev` through a read-only sandbox exception; the token is in
+no log and no committed file); more than one domain; macOS older than 26.5.2; iOS.
+
+Reproduce: `BACKEND=http APPID=<new id> TEST_CONFIG_REL=<path of the settings JSON under the home folder> Spike/build.sh <out> -`; register with
+`pluginkit -a`, `host add`, turn the provider on, `host watch <settings>` in the background, then `Spike/run-live.sh <domain folder>`. The settings
+file is `{"server","space","token","allow_plain_http","request_timeout","device_name","keep_downloaded"}`.
