@@ -144,3 +144,13 @@ def test_a_refused_merge_is_a_clean_409(client, fake):
 
 def test_no_token_no_door(client, fake):
     assert client.get("/v1/app/people/7/card").status_code in (401, 403)
+
+
+def test_relation_rows_and_proposals(client, fake):
+    seen = []
+    _route(fake, "GET mem0/v1/pim/relations", {"relations": [{"id": 3}]}, seen=seen)
+    _route(fake, "POST mem0/v1/pim/relations/suggestions", {"proposed": 1}, seen=seen)
+    r = client.get("/v1/app/people/relations?scope=mine", headers=H)
+    assert r.status_code == 200 and dict(seen[0].url.params)["scope"] == "mine"
+    assert client.get("/v1/app/people/relations?scope=weird", headers=H).status_code == 422
+    assert client.post("/v1/app/people/relations/propose", headers=H, json={}).json() == {"proposed": 1}

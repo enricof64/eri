@@ -155,6 +155,7 @@ GET /v1/app/notifications
 GET /v1/app/notifications/unread-count
 GET /v1/app/notify/prefs
 GET /v1/app/offline-pack
+GET /v1/app/people/relations
 GET /v1/app/people/{pid}/card
 GET /v1/app/people/{pid}/commitments
 GET /v1/app/people/{pid}/heatmap
@@ -614,6 +615,7 @@ POST /v1/app/notifications/{nid}/read
 POST /v1/app/pair
 POST /v1/app/people/merge
 POST /v1/app/people/relations
+POST /v1/app/people/relations/propose
 POST /v1/app/people/relations/{rid}/confirm
 POST /v1/app/people/{pid}/self
 POST /v1/app/people/{pid}/summary/regenerate

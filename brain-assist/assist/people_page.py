@@ -109,6 +109,11 @@ async def regenerate(pid: int, req: RegenIn, p: Principal = Depends(require_prin
                       body={"lang": req.lang, "force": req.force}, timeout=90.0)
 
 
+class UserIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: Optional[str] = None
+
+
 # ── relations (the family tree) ────────────────────────────────────────────────
 
 @router.get("/{pid}/tree")
@@ -119,6 +124,19 @@ async def tree(pid: int, user_id: Optional[str] = None, p: Principal = Depends(r
 @router.get("/{pid}/relation-suggestions")
 async def relation_suggestions(pid: int, user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
     return await _fwd("GET", "/v1/pim/relations/suggestions", _read(p, user_id), {"person_id": int(pid)})
+
+
+@router.get("/relations")
+async def relations(scope: str = Query("all", pattern="^(all|mine|others)$"), user_id: Optional[str] = None,
+                    p: Principal = Depends(require_principal)):
+    """The stored relations with their ids (the tree has none): the page needs an id to confirm or remove a proposal."""
+    return await _fwd("GET", "/v1/pim/relations", _read(p, user_id), {"scope": scope})
+
+
+@router.post("/relations/propose")
+async def propose_relations(req: UserIn, p: Principal = Depends(require_principal)):
+    """What the accepted relations imply, written as PROPOSALS (never as the person's own relations): the person confirms or removes each."""
+    return await _fwd("POST", "/v1/pim/relations/suggestions", _write(p, req.user_id), body={})
 
 
 class RelationIn(BaseModel):
@@ -139,11 +157,6 @@ async def add_relation(req: RelationIn, p: Principal = Depends(require_principal
     if req.side:
         body["side"] = req.side
     return await _fwd("POST", "/v1/pim/relations", uid, body=body)
-
-
-class UserIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    user_id: Optional[str] = None
 
 
 @router.post("/relations/{rid}/confirm")
