@@ -379,6 +379,10 @@ CREATE TABLE conversation_seen (
   PRIMARY KEY (conversation_id, user_id)
 );
 """),
+    (21, "usage_index", """
+-- SPEC §1007: the Usage page folds the assistant's answers of the last days; an index on their time keeps it a range scan.
+CREATE INDEX ix_msg_assistant_created ON messages(created_at) WHERE role = 'assistant';
+"""),
 ]
 
 
