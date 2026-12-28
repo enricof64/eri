@@ -994,6 +994,108 @@ fn a_mirror_sends_and_never_receives() {
     assert_eq!(status_json(&m)["direction"], "upload-only");
 }
 
+/// The shared Downloads of two devices against the real server: each device sends into ITS OWN subfolder of `Da sistemare/Downloads`,
+/// partial files stay home, identical bytes under two names stay two files, nothing of the other device comes in, and a file deleted
+/// on a device stays on the server (the preset of the Mac app and of the Android app, `upload-keep`). Invented names only.
+#[test]
+fn two_devices_send_downloads_into_their_own_subfolders_and_a_deletion_stays_on_the_server() {
+    let s = Server::start();
+    let viewer = Folder::new(&s, true); // sees the whole space, like the Files web page
+    std::fs::create_dir_all(viewer.dir.join("Da sistemare/Downloads/Mac")).unwrap();
+    std::fs::create_dir_all(viewer.dir.join("Da sistemare/Downloads/Android")).unwrap();
+    viewer.write("Da sistemare/Downloads/Mac/.keep", "");
+    viewer.write("Da sistemare/Downloads/Android/.keep", "");
+    viewer.until_synced();
+    let tokf = tmp("dl-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let device = |name: &str, label: &str| -> Folder {
+        let dir = tmp(name);
+        let o = Command::new(SYNC)
+            .args([
+                "init",
+                "--dir",
+                &dir.display().to_string(),
+                "--url",
+                &s.url(),
+                "--space",
+                "docs",
+            ])
+            .args([
+                "--token-file",
+                &tokf.display().to_string(),
+                "--device",
+                name,
+            ])
+            .args([
+                "--folder",
+                &format!("Da sistemare/Downloads/{label}"),
+                "--direction",
+                "upload-keep",
+                "--adopt",
+            ])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        Folder { dir }
+    };
+    let mac = device("kitchen-mac", "Mac");
+    let phone = device("hall-phone", "Android");
+    mac.write("invoice.pdf", "invoice bytes");
+    mac.write("invoice (1).pdf", "invoice bytes");
+    mac.write("movie.mkv.crdownload", "half a movie");
+    mac.write(".DS_Store", "finder litter");
+    phone.write("ticket.pdf", "ticket bytes");
+    mac.until_synced();
+    phone.until_synced();
+    let t = s.tree();
+    assert_eq!(
+        t.get("Da sistemare/Downloads/Mac/invoice.pdf"),
+        Some(&Some(b"invoice bytes".to_vec()))
+    );
+    assert_eq!(
+        t.get("Da sistemare/Downloads/Mac/invoice (1).pdf"),
+        Some(&Some(b"invoice bytes".to_vec())),
+        "same bytes, two names: two files"
+    );
+    assert_eq!(
+        t.get("Da sistemare/Downloads/Android/ticket.pdf"),
+        Some(&Some(b"ticket bytes".to_vec()))
+    );
+    assert!(
+        !t.keys()
+            .any(|k| k.ends_with(".crdownload") || k.ends_with(".DS_Store")),
+        "partial and system files stay home"
+    );
+    // nothing of the other device comes in: each keeps only its own files
+    assert!(!phone.dir.join("invoice.pdf").exists() && !mac.dir.join("ticket.pdf").exists());
+    // the person's other view (the web page, another client) sees both devices as sections
+    viewer.until_synced();
+    assert!(
+        viewer
+            .dir
+            .join("Da sistemare/Downloads/Mac/invoice.pdf")
+            .exists()
+            && viewer
+                .dir
+                .join("Da sistemare/Downloads/Android/ticket.pdf")
+                .exists()
+    );
+    // a file deleted on the Mac stays on the server, also after more passes
+    std::fs::remove_file(mac.dir.join("invoice.pdf")).unwrap();
+    mac.until_synced();
+    mac.until_synced();
+    assert_eq!(
+        s.tree().get("Da sistemare/Downloads/Mac/invoice.pdf"),
+        Some(&Some(b"invoice bytes".to_vec())),
+        "the server keeps the download"
+    );
+    assert!(
+        !mac.dir.join("invoice.pdf").exists(),
+        "and it is not brought back to the Mac"
+    );
+    assert_eq!(status_json(&mac)["direction"], "upload-keep");
+}
+
 /// Downloads on the Mac (`upload-keep`): everything new goes up, a file deleted here stays on the server, nothing comes back.
 #[test]
 fn an_upload_keep_folder_sends_and_a_local_deletion_never_reaches_the_server() {

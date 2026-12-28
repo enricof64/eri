@@ -34,6 +34,15 @@ class SectionsRepository(
         return SectionsApi(p.serverUrl, token, http, space)
     }
 
+    /** The person page's door for the ACTIVE profile (`/v1/app/people/...`); the profile may change between two calls. */
+    suspend fun people(): io.github.enricof64.eri.shared.net.PeopleApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "No profile")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return io.github.enricof64.eri.shared.net.PeopleApi(p.serverUrl, token, http)
+    }
+
     /** Gli utenti leggibili dal profilo attivo (il primo è il principale). */
     fun scopeUsers(): List<String> {
         val p = profiles.state.value.active ?: return emptyList()

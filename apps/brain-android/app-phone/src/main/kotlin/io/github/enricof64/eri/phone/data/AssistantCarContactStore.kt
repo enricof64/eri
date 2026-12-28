@@ -50,6 +50,44 @@ class AssistantCarContactStore(context: Context) {
         AssistantCarContact.Existing(raw, name, starred, numberOk)
     }.onFailure { Log.w(TAG, "find failed: ${it.javaClass.simpleName}") }.getOrNull()
 
+    /**
+     * The assistant's card as the SERVER made it (SPEC 1005): a contact whose unknown vCard properties carry `X-ERI-ASSISTANT:1`.
+     * DAVx5 keeps the properties it has no column for in one data row (`x.davdroid/unknown-properties`); other sync apps may keep them
+     * differently and then no card is found (the local contact is the fallback). Our own local contact is never taken for it.
+     * Null without READ_CONTACTS or when there is none.
+     */
+    fun findSyncedCard(): AssistantCarContact.SyncedCard? = runCatching {
+        if (app.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return@runCatching null
+        var raw = -1L; var contact = -1L; var favourite = false
+        resolver.query(Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID, Data.CONTACT_ID, Data.DATA1), "${Data.MIMETYPE} = ?", arrayOf(UNKNOWN_PROPS), null)?.use { c ->
+            while (c.moveToNext()) {
+                val text = c.getString(2).orEmpty()
+                if (!text.contains("X-ERI-ASSISTANT:1")) continue
+                raw = c.getLong(0); contact = c.getLong(1); favourite = text.contains("X-ERI-FAVORITE:1")
+                break
+            }
+        }
+        if (raw < 0) return@runCatching null
+        // our own local contact has no such row, but be explicit
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.SOURCE_ID), "${RawContacts._ID} = ?", arrayOf(raw.toString()), null)?.use { c ->
+            if (c.moveToFirst() && c.getString(0) == AssistantCarContact.SOURCE_ID) return@runCatching null
+        }
+        val numbers = ArrayList<String>()
+        resolver.query(Data.CONTENT_URI, arrayOf(Phone.NUMBER), "${Data.RAW_CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf(raw.toString(), Phone.CONTENT_ITEM_TYPE), null)?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { numbers += it }
+        }
+        var starred = false
+        resolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.STARRED), "${ContactsContract.Contacts._ID} = ?", arrayOf(contact.toString()), null)?.use { c ->
+            if (c.moveToFirst()) starred = c.getInt(0) == 1
+        }
+        AssistantCarContact.SyncedCard(contact, starred, favourite, numbers)
+    }.onFailure { Log.w(TAG, "card lookup failed: ${it.javaClass.simpleName}") }.getOrNull()
+
+    /** Stars the server's card (it carries `X-ERI-FAVORITE:1`). */
+    fun starContact(contactId: Long): Boolean = runCatching {
+        resolver.update(ContactsContract.Contacts.CONTENT_URI, ContentValues().apply { put(ContactsContract.Contacts.STARRED, 1) }, "${ContactsContract.Contacts._ID} = ?", arrayOf(contactId.toString())) > 0
+    }.onFailure { Log.w(TAG, "star failed: ${it.javaClass.simpleName}") }.getOrDefault(false)
+
     /** Executes one decision of [AssistantCarContact.plan]; true when the address book ended up as asked. */
     fun apply(action: AssistantCarContact.Action): Boolean = runCatching {
         when (action) {
@@ -105,5 +143,5 @@ class AssistantCarContactStore(context: Context) {
         ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }.getOrNull()
 
-    private companion object { const val TAG = "EriCarContact" }
+    private companion object { const val TAG = "EriCarContact"; const val UNKNOWN_PROPS = "x.davdroid/unknown-properties" }
 }

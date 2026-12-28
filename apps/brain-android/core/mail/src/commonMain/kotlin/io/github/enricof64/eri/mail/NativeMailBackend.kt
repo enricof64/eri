@@ -203,6 +203,21 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         return call(SenderCard.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "senders", "card") }; parameter("address", a) } })
     }
 
+    override suspend fun invite(mailbox: String, messageId: String): InviteInfo? =
+        get(InviteEnvelope.serializer(), "mailboxes", mailbox, "messages", messageId, "invite").invite
+
+    override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer =
+        postJson(ComposeAnswer.serializer(), buildJsonObject { put("response", response.wire); if (organizerConfirmed) put("organizer_confirmed", true) }, "mailboxes", mailbox, "messages", messageId, "invite", "answer")
+
+    override suspend fun aiFeatures(): AiFeatures = get(AiFeatures.serializer(), "ai", "features")
+
+    override suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean): SummaryAnswer =
+        if (!run) get(SummaryAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "summary")
+        else postJson(SummaryAnswer.serializer(), buildJsonObject { put("mode", "on_demand"); if (force) put("force", true) }, "mailboxes", mailbox, "threads", threadId, "ai", "summary")
+
+    override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer =
+        postJson(SmartRepliesAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "smart-replies")
+
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
         return call(s, { http.post(base) {

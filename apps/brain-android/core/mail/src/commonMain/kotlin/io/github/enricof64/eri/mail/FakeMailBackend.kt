@@ -20,7 +20,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
         FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
     )
-    var featureFlags = MailFeatures(contacts = true, unsubscribe = true, assistDraft = true)
+    var featureFlags = MailFeatures(contacts = true, unsubscribe = true, invites = true, inviteAnswers = true, assistDraft = true)
     val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
     var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
     var assistError: MailError? = null
@@ -218,6 +218,53 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         if (!featureFlags.contacts) throw MailError(MailErrorKind.NOT_FOUND, "mail.contacts_disabled")
         val c = contactBook.firstOrNull { b -> b.addresses.any { it.equals(address, true) } } ?: return SenderCard(address, known = false)
         return SenderCard(address, known = true, contact = SenderContact(c.name, company = "Example Org", job = "Engineer", lastInteraction = "2026-11-02", notes = 2))
+    }
+
+    /** The invitation each message carries (tests put them here); [organizerDiffers] makes the answer ask the person to confirm first. */
+    val invites = mutableMapOf<String, InviteInfo>()
+    val organizerDiffers = mutableSetOf<String>()
+    val inviteAnswerCalls = mutableListOf<Triple<String, InviteResponse, Boolean>>()
+
+    override suspend fun invite(mailbox: String, messageId: String): InviteInfo? {
+        check()
+        if (!featureFlags.invites) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        return invites[messageId]
+    }
+
+    override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer {
+        check(); inviteAnswerCalls += Triple(messageId, response, organizerConfirmed)
+        if (!featureFlags.inviteAnswers) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        val inv = invites[messageId] ?: throw MailError(MailErrorKind.REFUSED, "mail.invite_none")
+        if (inv.cancelled) throw MailError(MailErrorKind.REFUSED, "mail.invite_cancelled")
+        if (messageId in organizerDiffers && !organizerConfirmed) throw MailError(MailErrorKind.REFUSED, "mail.invite_organizer_differs")
+        val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
+        val word = when (response) { InviteResponse.ACCEPT -> "Accepted"; InviteResponse.DECLINE -> "Declined"; InviteResponse.TENTATIVE -> "Tentative" }
+        val view = CardView(id, "draft", mailbox, listOfNotNull(inv.organizer?.addr), emptyList(), "$word: ${inv.title}", "${word.lowercase()}: ${inv.title}\n", windowS = 10.0)
+        cards[id] = Card("nonce-$id", view, "", "")
+        return ComposeAnswer(id, "nonce-$id", view)
+    }
+
+    /** Thread AI: tests set what the server answers; [summaryCalls] / [replyCalls] count the questions that reached it. */
+    var aiFeaturesAnswer = AiFeatures(replies = true)
+    var summaryAnswer: (Boolean) -> SummaryAnswer = { SummaryAnswer("ready", summary = ThreadSummary(listOf("Bob asks to move the meeting."), listOf("Which day suits you?"), listOf(SummaryAction("Reply to Bob", "me", "2026-12-30"))), lang = "en") }
+    var storedSummary: SummaryAnswer = SummaryAnswer("none")
+    var smartAnswer = SmartRepliesAnswer("ready", replies = listOf("Yes, that works for me.", "Can we do Friday instead?"))
+    var aiError: MailError? = null
+    val summaryCalls = mutableListOf<Boolean>()
+    var replyCalls = 0
+
+    override suspend fun aiFeatures(): AiFeatures { check(); return aiFeaturesAnswer }
+
+    override suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean): SummaryAnswer {
+        check(); aiError?.let { throw it }
+        if (!run) return storedSummary
+        summaryCalls += force
+        return summaryAnswer(force)
+    }
+
+    override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer {
+        check(); replyCalls++; aiError?.let { throw it }
+        return smartAnswer
     }
 
     override suspend fun html(mailbox: String, id: String): String? {

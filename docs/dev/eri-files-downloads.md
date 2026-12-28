@@ -33,7 +33,7 @@ Alice / Da sistemare / Downloads / Mac       <- ~/Downloads of the Mac          
 
 | Device | How its downloads reach the server | How it sees the others |
 |---|---|---|
-| Mac | "Use my Downloads folder" in the Mac app: `eri-sync watch` on `~/Downloads`, direction `upload-keep` | the Downloads screen of the Mac app (merged list, grouped by device) |
+| Mac | "Use my Downloads folder" in the Mac app: `eri-sync watch` on `~/Downloads`, direction `upload-keep` | the **Downloads** page of the Mac app (merged list, grouped by device, click to fetch into the app's cache, "Open the Downloads folder" for the local one) |
 | Android | the Archive app pairs the `Download` folder, direction `upload-keep` | the Downloads screen of the Archive app |
 | iPhone | no folder can be watched on iOS: a "Save to Downloads" upload target in the Files app (label `iPhone`) | the Downloads list of the Files app (not yet) |
 | Mail | "Save to ERI Files" on a scanned attachment (label `Mail`) | like any device |
@@ -50,6 +50,13 @@ Alice / Da sistemare / Downloads / Mac       <- ~/Downloads of the Mac          
 * **Trash**: the device's own copy of a file the engine replaced or removed is kept 30 days in `.eri-sync/trash`; the server keeps
   deleted files in its trash. Neither is touched by a device deleting its own download.
 * **Hidden files** are not listed unless the person asks.
+* **Hashes and duplicates** (tests in `rust/crates/eri-sync-core/tests/rooted.rs`, direction `upload-keep`):
+  * a file is read and hashed once; an unchanged file is never sent again, also after the process restarts (`after_a_restart_nothing_is_sent_again`);
+  * a **rename is a move** on the server, not a second upload (`a_renamed_download_is_a_move_not_a_second_upload`);
+  * **two files with the same bytes under two names stay two entries**: the person sees two downloads (`invoice.pdf` and
+    `invoice (1).pdf`), and silently dropping one would look like data loss. A content-addressed server store keeps the bytes once;
+  * the command-line test against the real server binary (`two_devices_send_downloads_into_their_own_subfolders_and_a_deletion_stays_on_the_server`, `eri-sync-fs/tests/cli.rs`): two devices, two subfolders, partial files stay home, nothing of the other device comes in, a deleted download stays on the server;
+  * a file the person deleted is not sent back after a restart, and the server keeps its copy (`a_file_the_person_deleted_is_not_sent_back_after_a_restart_either`).
 
 ## Not done (needs a device, a signed build, or its own branch)
 

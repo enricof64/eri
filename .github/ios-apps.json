@@ -46,6 +46,7 @@
       "apps/brain-android/core/wiki",
       "apps/brain-android/core/today",
       "apps/brain-android/core/brainshell",
+      "apps/brain-android/core/phone",
       "apps/brain-android/core/onboarding",
       "apps/brain-android/core/finance",
       "integrations/portfolio-tracker/contract/finance-read-v1"
