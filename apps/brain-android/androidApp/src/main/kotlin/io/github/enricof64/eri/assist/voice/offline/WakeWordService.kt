@@ -106,7 +106,15 @@ class WakeWordService : Service() {
 
     @SuppressLint("MissingPermission") // controllato in onStartCommand
     private fun listenLoop() {
-        val kws = container.offlineVoice.wakeWord
+        val base = container.offlineVoice.wakeWord
+        val saver = container.offlineVoice.settings.value.batterySaver
+        val kws: io.github.enricof64.eri.shared.assist.voice.offline.WakeWord =
+            if (saver) io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord(base) else base
+        val gate = kws as? io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord
+        // Battery saver also lets the scheduler park this thread on little cores; the buffer below is large enough for that.
+        if (saver) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+        Log.i(TAG, "wake word listening mode: battery_saver=$saver")
+        val am = getSystemService(AudioManager::class.java)
         // Un errore DENTRO onnxruntime è un abort nativo: chiude l'app e nessun
         // try/catch lo ferma (successo il 06/10 col modello «-mobile»). Con
         // START_STICKY il sistema riavvierebbe il servizio → abort → all'infinito.
@@ -133,10 +141,11 @@ class WakeWordService : Service() {
             probing = false
         }
         while (running) {
+            if (shouldPause(am, ownSession = -1)) { pauseWhileBusy(am); continue }
             val rate = 16_000
             val frame = ShortArray(512)
             val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frame.size * 2 * 8))
+            val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frame.size * 2 * 16))
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release()
                 Log.w(TAG, "wake word: microphone not available (another app may hold it), retry in 5 s")
@@ -151,7 +160,12 @@ class WakeWordService : Service() {
                 WakeWordStatus.setReason(this, WakeStopReason.NONE)
                 WakeWordLiveness.cancelAlert(this)
                 kws.reset()
+                var sinceCheck = 0
                 while (running && !heard) {
+                    if (++sinceCheck >= 31) {
+                        sinceCheck = 0
+                        if (shouldPause(am, rec.audioSessionId)) break // about once a second
+                    }
                     var off = 0
                     while (off < frame.size) {
                         val n = rec.read(frame, off, frame.size - off)
@@ -175,6 +189,7 @@ class WakeWordService : Service() {
             } finally {
                 runCatching { rec.stop() }
                 rec.release()
+                gate?.let { Log.i(TAG, "wake word gate: model fed ${it.framesFed} of ${it.framesIn} frames") }
             }
             if (heard) {
                 onWake()
@@ -236,6 +251,19 @@ class WakeWordService : Service() {
             idle = if (busy) 0 else idle + 1
             sleep(500)
         }
+    }
+
+    /** Phone/VoIP call, or another recording is active: hand the microphone back instead of fighting for it. */
+    private fun shouldPause(am: AudioManager, ownSession: Int): Boolean {
+        val inCall = am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_CALL_SCREENING
+        val other = runCatching { am.activeRecordingConfigurations.any { it.clientAudioSessionId != ownSession } }.getOrDefault(false)
+        return io.github.enricof64.eri.shared.assist.voice.offline.WakePausePolicy.shouldPause(inCall, other)
+    }
+
+    private fun pauseWhileBusy(am: AudioManager) {
+        Log.i(TAG, "wake word paused: call or another recording is active (microphone released), checking every second")
+        while (running && shouldPause(am, ownSession = -1)) sleep(1_000)
+        Log.i(TAG, "wake word resumed")
     }
 
     private class ModelFailure(cause: Throwable) : RuntimeException(cause)
