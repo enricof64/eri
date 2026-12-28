@@ -57,6 +57,7 @@ The page «Agent mailboxes» of the web client (the assistant's own address, the
 |---|---|---|
 | `MAIL_ALLOW_PRIVATE_CIDRS` | empty | Comma-separated networks (for example your LAN) that a mailbox host may resolve to. Without it a host must resolve only to public addresses; loopback, link-local, multicast and cloud-metadata addresses are refused even when listed. The same rule applies when a mailbox is saved, on the «Test» button and every time it connects. |
 | `MAIL_EXTRA_IMAP_PORTS` / `MAIL_EXTRA_SMTP_PORTS` | empty | Extra ports, besides 993/143 and 465/587, that the connection test accepts. |
+| `MAIL_UPLOAD_DIR` | next to the card store | Folder for the files a person attaches to a draft from their device (one sub-folder per card, removed when the card is sent, discarded or expires). Must be on a persistent, private volume. |
 
 ## The Rust core (`eri-mail`, compose profile `mail-core`)
 

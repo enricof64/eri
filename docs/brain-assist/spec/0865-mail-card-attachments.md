@@ -81,7 +81,7 @@ all and can be unticked, a changed or vanished file, undo keeps references, prev
 device, the Kotlin compile outside CI, Paperless/Nextcloud previews against the real servers. NOT done on purpose: Google
 Drive files, attachments from the assistant's own mailbox, a PDF first page for a chat file in the apps.
 
-### 865.3 Files from the person's device, hidden recipients, forwarded files
+### 865.4 Files from the person's device, hidden recipients, forwarded files
 
 **Upload.** `POST /v1/mail/cards/{id}/attachments`: the raw bytes as the body, the name percent-encoded in `X-Filename`; the person's own
 session and own card only, an editable card only (`draft`, `undone`, `failed`), 30 files a minute. The size is capped while the body streams
