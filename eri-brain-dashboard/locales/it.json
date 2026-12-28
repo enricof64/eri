@@ -1868,7 +1868,7 @@
         "done": "Fatto"
       },
       "notify": {
-        "title": "Come ti avvisa ERI",
+        "title": "Come vieni avvisato",
         "intro": "Per ogni tipo di avviso scegli dove arriva: una notifica sui tuoi dispositivi, WhatsApp, o entrambi.",
         "devices": "Dispositivi che possono ricevere una notifica: telefoni {phones}, browser {browsers}, iPhone {iphones}.",
         "stale": "Non più raggiungibili: {n}.",
@@ -1889,11 +1889,11 @@
         },
         "cat_hint": {
           "briefing": "Il riassunto del giorno.",
-          "reminder": "Le cose che hai chiesto a ERI di ricordarti.",
+          "reminder": "Le cose che hai chiesto di ricordarti.",
           "alert": "Qualcosa richiede attenzione. Entrambi è la scelta sicura.",
-          "message": "Una risposta o una nota di ERI.",
+          "message": "Una risposta o una nota dell'assistente.",
           "job": "Un lavoro lungo che è terminato.",
-          "approval": "ERI aspetta il tuo sì o il tuo no."
+          "approval": "L'assistente aspetta il tuo sì o il tuo no."
         },
         "problem_push": "Per ora nessun dispositivo è registrato per le notifiche.",
         "problem_whatsapp": "WhatsApp non è collegato, quindi questo avviso non arriverà.",

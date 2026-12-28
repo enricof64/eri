@@ -1853,7 +1853,7 @@
         "done": "Done"
       },
       "notify": {
-        "title": "How ERI notifies you",
+        "title": "How you are notified",
         "intro": "For each kind of notice, choose where it arrives: a push on your devices, WhatsApp, or both.",
         "devices": "Devices that can receive a push: phones {phones}, browsers {browsers}, iPhones {iphones}.",
         "stale": "Not reachable any more: {n}.",
@@ -1874,11 +1874,11 @@
         },
         "cat_hint": {
           "briefing": "The daily summary.",
-          "reminder": "Things you asked ERI to remind you of.",
+          "reminder": "Things you asked to be reminded of.",
           "alert": "Something needs attention. Both channels is the safe choice.",
-          "message": "A reply or a note from ERI.",
+          "message": "A reply or a note from the assistant.",
           "job": "A long task that ended.",
-          "approval": "ERI is waiting for your yes or no."
+          "approval": "The assistant is waiting for your yes or no."
         },
         "problem_push": "No device is registered for push right now.",
         "problem_whatsapp": "WhatsApp is not connected, so this will not arrive.",
