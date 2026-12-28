@@ -2130,6 +2130,21 @@
           "note": "The size applies to the notes' text, not to the rest of the app."
         }
       },
+      "voiceprof": {
+        "title": "Voice and wake word",
+        "intro": "The assistant answers when it hears its wake word. Your voice data helps it tell your voice from others.",
+        "wake": "Wake word",
+        "state_enrolled": "your own recording is set up",
+        "state_custom": "custom name, no recording yet",
+        "state_default": "standard wake word",
+        "where": "You record and tune your wake word and your voice in the phone app, where the microphone is. The recordings never show on this page.",
+        "erase": "Erase my voice data",
+        "erase_note": "Removes your voice profile and your wake-word recordings from the server. Your phones drop their copy the next time they sync.",
+        "erase_confirm": "Erase your voice profile and your wake-word recordings from the server? This cannot be undone.",
+        "erased": "Voice data erased.",
+        "nothing": "There was no voice data.",
+        "error": "Cannot read the wake word: {message}"
+      },
       "locshare": {
         "title": "My location",
         "intro": "Off by default. Choose whether people in your household may ask the assistant where you are. Only people in a group you share with can ask.",
