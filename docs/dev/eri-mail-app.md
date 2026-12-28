@@ -175,3 +175,20 @@ permission is refused, Settings says so in one line and offers a button that ope
 3. Attaching files and Bcc in the composer (the card has no upload route and no Bcc field), loading remote images for one message (the sanitised HTML has no such mode), the section inside ERI Brain,
    a final launcher icon.
 4. Server-side snooze and the `snoozed=only` list, when M5 lands.
+
+## Saved searches, reply templates and labels
+
+Each piece is on only when `GET /v1/mail/features` says so (`saved_searches`, `templates`); an older server shows nothing. They live in `MailExtrasController`
+(`core/mail/MailExtras.kt`), apart from `MailController`, and the screens are in `core/mailui/MailInboxExtras.kt`.
+
+- **Saved searches** (`/v1/mail/saved-searches`: list, save, rename with `PUT`, delete): «Save this search» on the search page, the list in the drawer and on the empty
+  search page, rename and delete from the row's menu. Opening one runs it in all accounts.
+- **Reply templates** (`/v1/mail/templates`, `/templates/{id}/fill`): created, edited and deleted in Settings; the composer has a «Templates» button that puts the
+  filled text above the signature (and the subject, when empty). The server fills `{{name}}` (the sender of the message being answered, first name only), `{{me}}` and `{{date}}`;
+  `{{me}}` stays empty because the app does not know the person's own name. The text is only placed in the draft: nothing is sent.
+- **Labels**: the folder list marks each entry `kind: folder|label`. The person's own labels (kind `label`, no standard role) have their own list in the drawer and show as
+  chips on a row. Applying or removing is `label_add` / `label_remove` (with `target`) on the same `/actions` route, so it needs the same three conditions as any change
+  (operator flag, the person's switch for that mailbox, the provider's scope) and returns an undo id; the app keeps an Undo snackbar for it. Only conversations of one
+  account can be labelled together (long-press to select, then the label button). There is no route to create or rename a label: that stays at the provider.
+- The drawer reads every account's folders once, so the account rows and «All accounts» carry an unread badge (the Inbox's count).
+

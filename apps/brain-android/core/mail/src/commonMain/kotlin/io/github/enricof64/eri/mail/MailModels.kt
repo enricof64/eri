@@ -168,7 +168,9 @@ enum class MailOp(val wire: String) {
 
 /** One folder of a mailbox (`GET /mailboxes/{m}/folders`). [role] is `inbox`, `sent`, `drafts`, `archive`, `trash`, `spam` or `none`. */
 @Serializable
-data class FolderInfo(val id: String = "", val name: String = "", val role: String = "none", val unread: Int = 0, val total: Int = 0)
+data class FolderInfo(val id: String = "", val name: String = "", val role: String = "none", val unread: Int = 0, val total: Int = 0,
+    /** `folder` (a message is in one) or `label` (in many, as at Gmail): only labels can be added to and taken off a conversation. */
+    val kind: String = "folder")
 
 @Serializable
 data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
@@ -191,6 +193,10 @@ data class MailFeatures(
     @SerialName("mail_assist") val assistDraft: Boolean = false,
     /** The server's mail filter (labels, notification policy, feedback). Off = no chip, no feedback action, no policy screen. */
     @SerialName("mail_filter") val mailFilter: Boolean = false,
+    /** Reply templates (`/templates`). */
+    val templates: Boolean = false,
+    /** Saved searches (`/saved-searches`). */
+    @SerialName("saved_searches") val savedSearches: Boolean = false,
 )
 
 @Serializable

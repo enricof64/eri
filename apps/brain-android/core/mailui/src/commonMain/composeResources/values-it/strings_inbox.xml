@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Saved searches, reply templates and labels of ERI Mail. -->
+<resources>
+    <string name="ss_section">Ricerche salvate</string>
+    <string name="ss_save">Salva questa ricerca</string>
+    <string name="ss_name_title">Dai un nome alla ricerca</string>
+    <string name="ss_name_label">Nome</string>
+    <string name="ss_save_action">Salva</string>
+    <string name="ss_rename">Rinomina</string>
+    <string name="ss_rename_title">Rinomina la ricerca</string>
+    <string name="ss_delete">Elimina</string>
+    <string name="ss_delete_title">Eliminare questa ricerca salvata?</string>
+    <string name="ss_manage">Rinomina o elimina</string>
+    <string name="ss_empty_hint">Cerca qualcosa, poi tocca «Salva questa ricerca».</string>
+    <string name="extras_cancel">Annulla</string>
+    <string name="extras_error">Il server non ha accettato la richiesta (%1$s).</string>
+    <string name="tpl_pick">Modelli</string>
+    <string name="tpl_pick_title">Inserisci un modello</string>
+    <string name="tpl_none">Nessun modello. Aggiungili nelle Impostazioni.</string>
+    <string name="tpl_settings">Modelli di risposta</string>
+    <string name="tpl_settings_hint">Testi pronti per le risposte che scrivi spesso.</string>
+    <string name="tpl_new">Nuovo modello</string>
+    <string name="tpl_edit">Modifica modello</string>
+    <string name="tpl_name">Nome</string>
+    <string name="tpl_subject">Oggetto (facoltativo)</string>
+    <string name="tpl_body">Testo</string>
+    <string name="tpl_vars">Scrivi {{name}} per il destinatario, {{me}} per te e {{date}} per oggi: ERI li compila.</string>
+    <string name="tpl_save">Salva</string>
+    <string name="tpl_delete_title">Eliminare questo modello?</string>
+    <string name="tpl_delete">Elimina</string>
+    <string name="tpl_edit_action">Modifica</string>
+    <string name="tpl_empty">Non hai ancora modelli.</string>
+    <string name="lbl_section">Etichette</string>
+    <string name="lbl_apply">Etichette</string>
+    <string name="lbl_apply_title">Etichette</string>
+    <string name="lbl_none">Questo account non ha etichette.</string>
+    <string name="lbl_one_account">Scegli conversazioni di un solo account per cambiarne le etichette.</string>
+    <string name="lbl_some">su alcune</string>
+    <string name="lbl_added">Etichetta «%1$s» aggiunta (%2$d).</string>
+    <string name="lbl_removed">Etichetta «%1$s» tolta (%2$d).</string>
+    <string name="lbl_failed">Etichette non modificate (%1$s).</string>
+    <string name="lbl_scope_needed">Il provider non ha ancora consentito le modifiche: concedi l'accesso in ERI Brain.</string>
+</resources>

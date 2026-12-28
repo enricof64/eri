@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Saved searches, reply templates and labels of ERI Mail. -->
+<resources>
+    <string name="ss_section">Saved searches</string>
+    <string name="ss_save">Save this search</string>
+    <string name="ss_name_title">Name this search</string>
+    <string name="ss_name_label">Name</string>
+    <string name="ss_save_action">Save</string>
+    <string name="ss_rename">Rename</string>
+    <string name="ss_rename_title">Rename this search</string>
+    <string name="ss_delete">Delete</string>
+    <string name="ss_delete_title">Delete this saved search?</string>
+    <string name="ss_manage">Rename or delete</string>
+    <string name="ss_empty_hint">Search for something, then tap «Save this search».</string>
+    <string name="extras_cancel">Cancel</string>
+    <string name="extras_error">The server did not accept this (%1$s).</string>
+    <string name="tpl_pick">Templates</string>
+    <string name="tpl_pick_title">Insert a template</string>
+    <string name="tpl_none">No templates yet. Add some in Settings.</string>
+    <string name="tpl_settings">Reply templates</string>
+    <string name="tpl_settings_hint">Ready-made texts for the replies you write often.</string>
+    <string name="tpl_new">New template</string>
+    <string name="tpl_edit">Edit template</string>
+    <string name="tpl_name">Name</string>
+    <string name="tpl_subject">Subject (optional)</string>
+    <string name="tpl_body">Text</string>
+    <string name="tpl_vars">Write {{name}} for the recipient, {{me}} for you and {{date}} for today: ERI fills them in.</string>
+    <string name="tpl_save">Save</string>
+    <string name="tpl_delete_title">Delete this template?</string>
+    <string name="tpl_delete">Delete</string>
+    <string name="tpl_edit_action">Edit</string>
+    <string name="tpl_empty">You have no templates yet.</string>
+    <string name="lbl_section">Labels</string>
+    <string name="lbl_apply">Labels</string>
+    <string name="lbl_apply_title">Labels</string>
+    <string name="lbl_none">This account has no labels.</string>
+    <string name="lbl_one_account">Pick conversations from one account to change their labels.</string>
+    <string name="lbl_some">on some</string>
+    <string name="lbl_added">Label «%1$s» added (%2$d).</string>
+    <string name="lbl_removed">Label «%1$s» removed (%2$d).</string>
+    <string name="lbl_failed">Labels not changed (%1$s).</string>
+    <string name="lbl_scope_needed">The provider has not allowed changes yet: grant access in ERI Brain.</string>
+</resources>

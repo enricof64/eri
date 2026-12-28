@@ -9,9 +9,9 @@ import kotlin.test.assertTrue
 /** English and Italian say the same things: same keys, same placeholders, nothing empty. */
 class ResourcesTest {
     private fun read(dir: String): Map<String, String> {
-        val f = File("src/commonMain/composeResources/$dir/strings.xml")
-        assertTrue(f.isFile, f.absolutePath)
-        return Regex("""<string name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL).findAll(f.readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val files = File("src/commonMain/composeResources/$dir").listFiles { f -> f.name.startsWith("strings") && f.name.endsWith(".xml") }.orEmpty().sortedBy { it.name }
+        assertTrue(files.any { it.name == "strings.xml" }, dir)
+        return files.flatMap { f -> Regex("""<string name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL).findAll(f.readText()).map { it.groupValues[1] to it.groupValues[2] }.toList() }.toMap()
     }
 
     @Test fun sameKeysAndPlaceholders() {
