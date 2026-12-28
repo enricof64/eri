@@ -31,7 +31,10 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     var assistError: MailError? = null
     val assistCalls = mutableListOf<AssistRequest>()
     /** A card as the server holds it, with the headers a reply must carry. */
-    class Card(val nonce: String, var view: CardView, val inReplyTo: String, val references: String)
+    class Card(val nonce: String, var view: CardView, val inReplyTo: String, val references: String, val original: List<AttachmentInfo> = emptyList())
+    /** What the fake server accepted as uploads, by card (name to bytes), and what it refuses (a name containing `virus` is stopped by its file check). */
+    val uploads = mutableMapOf<String, MutableList<Pair<String, ByteArray>>>()
+    var attachLimits = CardLimits()
     val cards = mutableMapOf<String, Card>()
     /** Messages that left (the undo window of each is over unless it was undone). */
     val sent = mutableListOf<CardView>()
@@ -322,13 +325,14 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         if (info.isAgent) throw MailError(MailErrorKind.REFUSED, "mail.unsupported")
         if (!info.canSend) throw MailError(MailErrorKind.REFUSED, "mail.reply_not_enabled")
         var to = emptyList<String>(); var cc = emptyList<String>(); var subj = subject; var quote = ""; var irt = ""; var refs = ""
+        var original = emptyList<AttachmentInfo>()
         if (mode != ComposeMode.NEW) {
             val m = convs.filter { it.chip.id == mailbox }.flatMap { it.messages }.firstOrNull { it.id == messageId } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.not_found")
             val own = setOf(info.address.lowercase())
             irt = "<${m.id}@example.org>"; refs = irt
             val lines = m.text.orEmpty().lines()
             if (mode == ComposeMode.FORWARD) {
-                subj = prefix(m.subject, "fwd")
+                subj = prefix(m.subject, "fwd"); original = m.attachments
                 quote = "\n\n---------- Forwarded message ----------\nFrom: ${m.from.addr}\nDate: ${m.date}\n" + lines.joinToString("\n")
             } else {
                 to = listOf(m.from.addr.lowercase())
@@ -343,8 +347,43 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
         val view = CardView(id, "draft", mailbox, to, cc, subj, text, info.address,
             mailboxList.filter { it.canSend }.map { FromOption(it.label, it.address, it.id == mailbox) }, info.send.aliases, windowS = info.send.undoS.toDouble())
-        cards[id] = Card("nonce-$id", view, irt, refs)
-        return ComposeAnswer(id, "nonce-$id", view)
+        cards[id] = Card("nonce-$id", view, irt, refs, original)
+        return ComposeAnswer(id, "nonce-$id", view, original.map { OriginalFile(it.name, it.size) })
+    }
+
+    private fun withFiles(c: Card): CardView {
+        val files = uploads[c.view.id].orEmpty().mapIndexed { i, (n, b) -> CardFile(i, n, b.size.toLong(), "upload", include = true) }
+        c.view = c.view.copy(attachments = if (files.isEmpty()) null else CardAttachments(files, files.size, files.sumOf { it.size }, attachLimits))
+        return c.view
+    }
+
+    override suspend fun cardAttach(cardId: String, name: String, bytes: ByteArray): CardView {
+        check(); val c = cards[cardId] ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.card_missing")
+        if (bytes.isEmpty()) throw MailError(MailErrorKind.REFUSED, "mail.attach_empty")
+        if ("virus" in name) throw MailError(MailErrorKind.REFUSED, "mail.attach_blocked")
+        val list = uploads.getOrPut(cardId) { mutableListOf() }
+        if (list.size >= attachLimits.files) throw MailError(MailErrorKind.REFUSED, "mail.attach_count")
+        if (list.sumOf { it.second.size } + bytes.size > attachLimits.totalBytes) throw MailError(MailErrorKind.REFUSED, "mail.attach_size")
+        list += name to bytes
+        return withFiles(c)
+    }
+
+    override suspend fun cardDetach(cardId: String, index: Int): CardView {
+        check(); val c = cards[cardId] ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.card_missing")
+        val list = uploads[cardId] ?: mutableListOf()
+        if (index !in list.indices) throw MailError(MailErrorKind.NOT_FOUND, "mail.attach_missing")
+        list.removeAt(index)
+        return withFiles(c)
+    }
+
+    override suspend fun cardCarryAttachments(mailbox: String, cardId: String, messageId: String): CarryAnswer {
+        check(); val c = cards[cardId] ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.card_missing")
+        val skipped = mutableListOf<SkippedFile>()
+        for (a in c.original) {
+            if (a.size > attachLimits.totalBytes) { skipped += SkippedFile(a.name, "limit"); continue }
+            uploads.getOrPut(cardId) { mutableListOf() } += a.name to "invented attachment ${a.id}".encodeToByteArray()
+        }
+        return CarryAnswer(withFiles(c), skipped)
     }
 
     private fun card(id: String, nonce: String): Card = cards[id]?.takeIf { it.nonce == nonce } ?: throw MailError(MailErrorKind.REFUSED, "mail.nonce")
@@ -352,7 +391,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     override suspend fun cardSend(cardId: String, nonce: String, mode: SendMode, account: String, fields: CardFields): CardView {
         check(); failSendWith?.let { throw it }
         val c = card(cardId, nonce)
-        val v = c.view.copy(to = fields.to, cc = fields.cc, subject = fields.subject, body = fields.body, from = fields.from.ifBlank { c.view.from }, account = account.ifBlank { c.view.account })
+        val v = c.view.copy(to = fields.to, cc = fields.cc, bcc = fields.bcc, subject = fields.subject, body = fields.body, from = fields.from.ifBlank { c.view.from }, account = account.ifBlank { c.view.account })
         if (mode == SendMode.DRAFT) {
             c.view = v.copy(state = "draft", draftRev = v.draftRev + 1, result = "saved to Drafts"); drafts += c.view; return c.view
         }

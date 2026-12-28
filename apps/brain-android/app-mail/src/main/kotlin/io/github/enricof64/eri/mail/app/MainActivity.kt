@@ -35,6 +35,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private val phoneContacts by lazy { AndroidPhoneContacts(this) }
+    private val filePicker by lazy { AndroidFilePicker(this) }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -97,6 +98,7 @@ class MainActivity : FragmentActivity() {
             htmlView = { html, m -> MailHtmlView(html, m) },
             files = AndroidMailFiles(applicationContext),
             phoneContacts = phoneContacts,
+            filePicker = filePicker,
         )
         setContent {
             BrainAppTheme {
@@ -108,6 +110,7 @@ class MainActivity : FragmentActivity() {
     // the classic result of «Use the ERI Brain profile» (see ProfileImportBridge)
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (filePicker.onResult(requestCode, resultCode, data)) return
         if (!ProfileImportBridge.onActivityResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -125,6 +128,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_DEMO = "demo"
         private const val REQ_NOTIFICATIONS = 41
         internal const val REQ_CONTACTS = 42
+        internal const val REQ_PICK_FILE = 43
     }
 }
 

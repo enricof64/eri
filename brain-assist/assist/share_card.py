@@ -250,6 +250,9 @@ async def _original(d, it: Dict[str, Any]) -> Optional[bytes]:
         if it["src"] == "attachment":
             a = attachments.find(orchestrator.SESSIONS.get(d.session_id), it["ref"])
             return a.data if a is not None else None
+        if it["src"] == "upload":                   # a file the person picked on their device (the mail card's own folder)
+            from . import mail_attachments
+            return mail_attachments.upload_bytes(d.id, it["ref"])
         if it["src"] == "artifact":                 # a document ERI made (the mail card's attachments, SPEC §865)
             from . import mail_attachments
             return await mail_attachments.artifact_bytes(d.user_id, it["ref"])

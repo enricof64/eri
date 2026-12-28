@@ -139,6 +139,7 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             put("nonce", nonce); put("mode", mode.wire); if (account.isNotBlank()) put("account", account)
             put("fields", buildJsonObject {
                 put("to", JsonArray(fields.to.map(::JsonPrimitive))); put("cc", JsonArray(fields.cc.map(::JsonPrimitive)))
+                if (fields.bcc.isNotEmpty()) put("bcc", JsonArray(fields.bcc.map(::JsonPrimitive)))
                 put("subject", fields.subject); put("body", fields.body)
                 if (fields.from.isNotBlank()) put("from", fields.from)
                 fields.rev?.let { put("rev", it) }
@@ -152,6 +153,27 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     }
 
     override suspend fun cardGet(cardId: String): CardView { checkCard(cardId); return get(CardAnswer.serializer(), "cards", cardId).card }
+
+    override suspend fun cardAttach(cardId: String, name: String, bytes: ByteArray): CardView {
+        checkCard(cardId)
+        return call(CardAnswer.serializer(), { http.post(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "cards", cardId, "attachments") }
+            // the name travels in a header, percent-encoded (it may hold any character); the bytes are the body
+            header("X-Filename", encodeName(name))
+            contentType(ContentType.Application.OctetStream); setBody(bytes)
+        } }).card
+    }
+
+    override suspend fun cardDetach(cardId: String, index: Int): CardView {
+        checkCard(cardId)
+        if (index < 0 || index > 999) throw MailError(MailErrorKind.REFUSED, "mail.bad_ids")
+        return call(CardAnswer.serializer(), { http.delete(base) { bearer(); url { appendPathSegments("v1", "mail", "cards", cardId, "attachments", index.toString()) } } }).card
+    }
+
+    override suspend fun cardCarryAttachments(mailbox: String, cardId: String, messageId: String): CarryAnswer {
+        checkCard(cardId)
+        return postJson(CarryAnswer.serializer(), buildJsonObject { put("message_id", messageId) }, "mailboxes", mailbox, "cards", cardId, "carry-attachments")
+    }
 
     override suspend fun cardDiscard(cardId: String, nonce: String) {
         checkCard(cardId)
@@ -327,6 +349,17 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     companion object {
         private val ID = Regex("^[A-Za-z0-9_.:~=-]{1,300}$")
         private val CARD = Regex("^mc_[0-9a-f]{32}$")
+
+        /** A file name for the `X-Filename` header: UTF-8 percent-encoded, nothing but unreserved characters (the server decodes it and cleans it again). */
+        fun encodeName(name: String): String {
+            val sb = StringBuilder()
+            for (b in name.trim().take(200).encodeToByteArray()) {
+                val c = b.toInt() and 0xff
+                if ((c in 'a'.code..'z'.code) || (c in 'A'.code..'Z'.code) || (c in '0'.code..'9'.code) || c == '.'.code || c == '-'.code || c == '_'.code) sb.append(c.toChar())
+                else sb.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+            return sb.toString()
+        }
 
         /** The body of `POST /v1/mail/assist/draft`: only the contract's keys, optional ones left out when empty. */
         fun assistBody(r: AssistRequest): JsonObject = buildJsonObject {

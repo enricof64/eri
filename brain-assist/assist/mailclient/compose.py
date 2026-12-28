@@ -16,6 +16,7 @@ from typing import Tuple, Any, Dict, List, Optional
 
 from .. import mail_card, mail_text
 from . import backend as B
+from . import safe
 from . import service as V
 from . import recipient as RC
 from . import settings as cfg
@@ -70,6 +71,44 @@ async def _addressed_identity(person: str, box: V.Box, e: Any, m: Any) -> Tuple[
     return target, alias, "addressed_to" if (target is not box or alias) else "mailbox"
 
 
+async def carry_attachments(person: str, box: V.Box, card_id: str, message_id: str) -> Dict[str, Any]:
+    """`{card, attachments_skipped}`: the original's files onto the person's forward card (the person tapped «add them»)."""
+    row = mail_card._get_row(card_id, person)
+    if row["account"] != box.acc.name:
+        raise ComposeError(409, "mail.mailbox", "this card belongs to another mailbox")
+    try:
+        m = await V._message(box, message_id)
+    except B.MailError as e:
+        raise ComposeError(404, e.code, "message not found") from None
+    shown, skipped = await _carry_attachments(person, box, message_id, m, card_id)
+    return {"card": shown, "attachments_skipped": skipped}
+
+
+async def _carry_attachments(person: str, box: V.Box, message_id: str, m: Any, card_id: str) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
+    """A forward the person chose to send WITH the original's files: each one is fetched from the message, scanned by the attachment gate
+    and stored on the card like a file the person picked (so it can be removed, and is checked again at dispatch). A file that does not fit
+    (count, total size) or is refused is left out and named; the rest still comes. Returns (the card as the client sees it, the skipped)."""
+    from .. import mail_attachments as MA
+    lim = MA.limits()
+    skipped: List[Dict[str, str]] = []
+    for a in list(m.attachments)[:60]:
+        name = str(a.name or "file")[:120]
+        row = mail_card._get_row(card_id, person)
+        have = MA.load(row["attach_json"])
+        left = lim["total_bytes"] - sum(int(i["size"]) for i in MA.included(have))
+        if len(MA.included(have)) >= lim["files"] or left <= 0 or (a.size and a.size > left):
+            skipped.append({"name": name, "why": "limit"})
+            continue
+        try:
+            _att, data = await V.attachment_bytes(box, message_id, a.id, left)
+            await mail_card.add_upload(person, card_id, name, data)
+        except B.MailError:
+            skipped.append({"name": name, "why": "unreadable"})
+        except mail_card.ApiError as e:
+            skipped.append({"name": name, "why": "blocked" if e.code == "mail.attach_blocked" else "limit" if e.code in ("mail.attach_size", "mail.attach_count") else "unavailable"})
+    return await mail_card.view(card_id, person), skipped
+
+
 async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
     if mode not in MODES:
         raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
@@ -120,8 +159,11 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
         # the signature is part of the text the person reads and edits, above the quote: never added behind their back at send time
         body = (mine + ("\n\n-- \n" + sig if sig else "")) + body
     card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread, from_addr=from_addr)
-    return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
-            "from_identity": {"mailbox": box.id, "address": from_addr or box.acc.email, "via": via}}
+    out = {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
+           "from_identity": {"mailbox": box.id, "address": from_addr or box.acc.email, "via": via}}
+    if mode == "forward" and m.attachments:            # the client offers «add the original's files»: it names them, nothing is fetched yet
+        out["original_attachments"] = [{"name": safe.neutralise(a.name or "file", keep_newlines=False)[:120], "size": int(a.size or 0)} for a in m.attachments[:60]]
+    return out
 
 
 async def invite_answer(person: str, box: V.Box, message_id: str, response: str, *, organizer_confirmed: bool = False) -> Dict[str, Any]:

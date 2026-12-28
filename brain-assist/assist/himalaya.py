@@ -590,11 +590,11 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
                   in_reply_to: str = "", references: str = "",
                   auto_reply: bool = False, cc: Optional[List[str]] = None,
                   files: Optional[Sequence[Tuple[str, bytes]]] = None,
-                  from_addr: str = "") -> EmailMessage:
+                  from_addr: str = "", bcc: Optional[List[str]] = None) -> EmailMessage:
     sender = (from_addr or "").strip().lower()
     if sender and sender != (acc.email or "").strip().lower() and sender not in autoreply_aliases():
         raise MailError("indirizzo mittente non consentito")
-    for a in list(to) + list(cc or []):
+    for a in list(to) + list(cc or []) + list(bcc or []):
         if not valid_address(a):
             raise MailError(f"indirizzo non valido: {a[:60]}")
     if not acc.email or not valid_address(acc.email):
@@ -606,6 +606,8 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
     m["To"] = ", ".join(to)
     if cc:
         m["Cc"] = ", ".join(cc)
+    if bcc:
+        m["Bcc"] = ", ".join(bcc)           # the SENDER strips it from what the other recipients get (smtp.py); Gmail/Microsoft do it themselves
     m["Subject"] = subject[:200]
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = make_msgid(domain=acc.email.split("@")[1])

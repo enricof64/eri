@@ -80,3 +80,27 @@ all and can be unticked, a changed or vanished file, undo keeps references, prev
 (light and dark, desktop and phone, every state) were looked at. NOT verified: a real SMTP delivery of attachments, a
 device, the Kotlin compile outside CI, Paperless/Nextcloud previews against the real servers. NOT done on purpose: Google
 Drive files, attachments from the assistant's own mailbox, a PDF first page for a chat file in the apps.
+
+### 865.4 Files from the person's device, hidden recipients, forwarded files
+
+**Upload.** `POST /v1/mail/cards/{id}/attachments`: the raw bytes as the body, the name percent-encoded in `X-Filename`; the person's own
+session and own card only, an editable card only (`draft`, `undone`, `failed`), 30 files a minute. The size is capped while the body streams
+(`MAIL_ATTACH_MAX_MB` in all, `413 mail.attach_size`), the count by `MAIL_ATTACH_MAX_FILES` (`422 mail.attach_count`), and the attachment
+gate scans the file BEFORE it is accepted (`422 mail.attach_blocked`, `503` when the gate is down, `422 mail.attach_gate` when it is not
+configured): the person learns while composing, not after Send. The answer is the card. The item is `{src: "upload", ref, name, size, card}`;
+the bytes live in `MAIL_UPLOAD_DIR` (default: next to the card store) under the card's own folder and are removed when the card is
+discarded, sent or expired (a sweep when a card is made). At dispatch the file is read again, its size compared and the gate scans it again,
+like every other source. `DELETE /v1/mail/cards/{id}/attachments/{i}` removes a file the person added (bytes included); the list closes up,
+so a client re-reads the indexes from the answer. A file from another source is unticked with the send fields, never deleted.
+
+**Forward with the original's files.** The compose answer of a forward lists the message's files (`original_attachments: [{name, size}]`,
+nothing fetched). When the person chooses to add them, `POST /v1/mail/mailboxes/{m}/cards/{id}/carry-attachments {message_id}` fetches each
+file, scans it and stores it on the card as an upload (so it can be removed); answer `{card, attachments_skipped: [{name, why}]}`: a file that
+does not fit the caps, is refused by the gate or cannot be read is left out and named, the rest is there.
+
+**Bcc.** `bcc` next to `cc` in the send fields, the check route and the card view; the same address validation, de-duplicated against To and
+Cc, counted in the recipient cap. It never reaches a header the other recipients get: Gmail and Microsoft strip it themselves, and for
+the SMTP path the sender sends the visible message WITHOUT it and then one private copy per hidden recipient (To is the empty group
+«undisclosed-recipients:;», the only recipient header is that address, same Message-ID). The CLI takes the envelope from To, Cc and Bcc but
+leaves the Bcc header in the message it transmits, which is why a single message with a Bcc header is not used. A draft keeps the Bcc for the
+author. Known limit: on this path the Sent folder receives one copy per message sent.

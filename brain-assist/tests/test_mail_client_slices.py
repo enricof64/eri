@@ -494,3 +494,32 @@ def test_exports_nobody_downloaded_and_crash_leftovers_are_swept(tmp_path, monke
 def test_the_export_ttl_is_an_hour_by_default_and_bounded():
     from assist.mailclient import manage
     assert manage.EXPORT_TTL_S == 3600
+
+
+def test_forward_lists_the_originals_files_and_adds_them_only_when_asked(client, fb, monkeypatch):
+    from assist import attachment_gate
+    from assist.mailclient import backend as B
+    fb.add("f:fw", subject="Contract", frm="Anna Rossi <anna@example.test>", text="See attached.", container="INBOX", msgid="<fw1@example.test>")
+    atts = [B.Attachment("a0", "contract.pdf", 120, "application/pdf"), B.Attachment("a1", "huge.bin", 10 ** 9, "application/octet-stream")]
+
+    async def msg(mid, *, fetch="text"):
+        return B.Message(fb.envs[mid], text="See attached.", headers={"message-id": "<fw1@example.test>"}, attachments=atts)
+    fb.message = msg
+
+    async def att_bytes(box, mid, aid, cap):
+        return atts[0], b"%PDF-1.4\n" + b"x" * 111
+    monkeypatch.setattr(V, "attachment_bytes", att_bytes)
+    monkeypatch.setenv("ATTACH_GATE_URL", "http://gate.example")
+    monkeypatch.setenv("ATTACH_GATE_TOKEN", "t")
+    monkeypatch.setattr(attachment_gate, "scan", lambda *a, **k: attachment_gate.Verdict("delivered", mode="av_only"))
+    f = post(client, f"/mailboxes/{IM.name}/compose", {"mode": "forward", "message_id": "f:fw"}).json()
+    assert f["original_attachments"] == [{"name": "contract.pdf", "size": 120}, {"name": "huge.bin", "size": 10 ** 9}]
+    assert "attachments" not in f["card"]                                           # nothing is fetched until the person says so
+    r = post(client, f"/mailboxes/{IM.name}/cards/{f['card_id']}/carry-attachments", {"message_id": "f:fw"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert [x["name"] for x in j["card"]["attachments"]["files"]] == ["contract.pdf"]
+    assert j["attachments_skipped"] == [{"name": "huge.bin", "why": "limit"}]
+    assert post(client, f"/mailboxes/{IM.name}/cards/{f['card_id']}/carry-attachments", {"message_id": "f:fw"}, tok="sbmcp_frank").status_code in (403, 404)
+    assert post(client, f"/mailboxes/{IM.name}/cards/{f['card_id']}/carry-attachments", {"message_id": "f:fw"}, tok="sbmcp_x_pi").status_code == 403   # an agent's token
+    assert post(client, f"/mailboxes/{IM.name}/cards/mc_bad/carry-attachments", {"message_id": "f:fw"}).status_code == 404

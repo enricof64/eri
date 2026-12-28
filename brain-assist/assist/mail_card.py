@@ -30,6 +30,7 @@ import re
 import secrets
 import sqlite3
 import time
+import weakref
 from typing import Any, Dict, List, Optional, Tuple
 from brain_core import sqlite_migrate as _sqlite_migrate
 
@@ -57,7 +58,7 @@ _clock = time.time                                 # tests inject a fake clock h
 def _now() -> float:
     return _clock()
 CARD_TTL_S = 7 * 86400.0
-MAX_RECIPIENTS = 20               # To + Cc together
+MAX_RECIPIENTS = 20               # To + Cc + Bcc together
 MAX_SUBJECT = 200
 MAX_BODY = 8000
 MAX_INSTRUCTION = 300
@@ -195,6 +196,10 @@ CREATE INDEX ix_mail_cards_due ON mail_cards(state, due_utc)
     _sqlite_migrate.Migration(5, "ical_reply", sql="""
 ALTER TABLE mail_cards ADD COLUMN ical TEXT NOT NULL DEFAULT ''
 """),
+    # ERI Mail compose: hidden recipients. Stored on the card like Cc, but never written into a header the other recipients get
+    _sqlite_migrate.Migration(6, "bcc", sql="""
+ALTER TABLE mail_cards ADD COLUMN bcc_json TEXT NOT NULL DEFAULT '[]'
+"""),
 ]
 EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id", "thread_id", "from_addr", "due_utc", "retry_at", "tries", "draft_id"),
           "mail_send_policy": ("person", "account", "policy"),
@@ -299,6 +304,7 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
     """Validated copy of the editable fields or 422. CR/LF never reaches a header."""
     to = _addresses(f.get("to"), "To")
     cc = _addresses(f.get("cc"), "Cc")
+    bcc = _addresses(f.get("bcc"), "Bcc")
     subject = str(f.get("subject") or "")
     if _CTRL.search(subject):
         raise ApiError(422, "mail.header", "the subject cannot contain line breaks")
@@ -308,7 +314,9 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
         raise ApiError(422, "mail.recipient", "add at least one recipient (To)")
     if len(set(a.lower() for a in to + cc)) != len(to + cc):
         cc = [a for a in cc if a.lower() not in {t.lower() for t in to}]
-    if len(to) + len(cc) > MAX_RECIPIENTS:
+    seen = {a.lower() for a in to + cc}
+    bcc = [a for a in bcc if a.lower() not in seen]       # an address already visible in To/Cc needs no hidden copy
+    if len(to) + len(cc) + len(bcc) > MAX_RECIPIENTS:
         raise ApiError(422, "mail.recipients", f"at most {MAX_RECIPIENTS} recipients")
     if len(subject) > MAX_SUBJECT:
         raise ApiError(422, "mail.subject", f"subject too long (at most {MAX_SUBJECT} characters)")
@@ -327,7 +335,7 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
     rev = f.get("rev")
     if rev is not None and (not isinstance(rev, int) or isinstance(rev, bool) or rev < 0):
         raise ApiError(422, "mail.draft_rev", "rev must be a whole number")
-    return {"to": to, "cc": cc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep, "from": frm.lower() if "from" in f else None,
+    return {"to": to, "cc": cc, "bcc": bcc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep, "from": frm.lower() if "from" in f else None,
             "rev": rev}
 
 
@@ -375,7 +383,7 @@ async def warnings(person: str, acc: Optional[himalaya.Account], addrs: List[str
 def _row_view(r: sqlite3.Row, boxes: Optional[List[himalaya.Account]] = None) -> Dict[str, Any]:
     now = time.time()
     v = {"id": r["id"], "state": r["state"], "account": r["account"],
-         "to": json.loads(r["to_json"]), "cc": json.loads(r["cc_json"]),
+         "to": json.loads(r["to_json"]), "cc": json.loads(r["cc_json"]), "bcc": json.loads(r["bcc_json"]),
          "subject": r["subject"], "body": r["body"], "reply": bool(r["in_reply_to"]),
          "attempt": r["attempt"], "result": r["result"],
          "window_s": window_s(r["person"], r["account"]), "limits": {"recipients": MAX_RECIPIENTS, "subject": MAX_SUBJECT,
@@ -418,7 +426,7 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
     boxes = await person_boxes(person)
     v = _row_view(r, boxes)
     acc = next((a for a in boxes if a.name == r["account"]), None)
-    v["warnings"] = await warnings(person, acc, v["to"] + v["cc"])
+    v["warnings"] = await warnings(person, acc, v["to"] + v["cc"] + v["bcc"])
     if acc is not None:
         from .mailclient import settings as _cfg
         v["send_as"] = _cfg.get(person, acc.name)["aliases"]
@@ -430,7 +438,7 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
 
 def create(person: str, conversation: str, acc: himalaya.Account, to: List[str], subject: str, body: str,
            in_reply_to: str = "", refs: str = "", cc: Optional[List[str]] = None,
-           attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "",
+           bcc: Optional[List[str]] = None, attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "",
            from_addr: str = "", ical: str = "") -> Dict[str, Any]:
     """Store a draft card and return what the CLIENT gets (with the nonce). The
     model gets only the text of the tool result, never the nonce."""
@@ -439,15 +447,17 @@ def create(person: str, conversation: str, acc: himalaya.Account, to: List[str],
     c = _db()
     try:
         c.execute("DELETE FROM mail_cards WHERE expires<?", (now,))
+        live = {x[0] for x in c.execute("SELECT id FROM mail_cards")}
         c.execute("INSERT INTO mail_cards(id, person, conversation, nonce, account, to_json, cc_json, subject,"
-                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id, from_addr, ical)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id, from_addr, ical, bcc_json)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (cid, person, conversation or "", nonce, acc.name, json.dumps(to), json.dumps(list(cc or [])), subject, body,
                    in_reply_to, refs, "draft", now, now, now + CARD_TTL_S,
-                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64], str(from_addr or "")[:320], str(ical or "")[:8000]))
+                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64], str(from_addr or "")[:320], str(ical or "")[:8000], json.dumps(list(bcc or []))))
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (cid,)).fetchone()
     finally:
         c.close()
+    mail_attachments.sweep(live | {cid}, now)              # uploads of cards that are gone (expired, discarded, sent)
     out = _row_view(r)
     out["account_email"] = acc.email
     out["nonce"] = nonce
@@ -477,7 +487,7 @@ def _limit(person: str, kind: str, per_min: int, per_day: int) -> None:
 def _build(acc: himalaya.Account, r: sqlite3.Row, files=None):
     m = himalaya.build_message(acc, json.loads(r["to_json"]), r["subject"], r["body"],
                                in_reply_to=r["in_reply_to"], references=r["refs"],
-                               cc=json.loads(r["cc_json"]), files=files)
+                               cc=json.loads(r["cc_json"]), bcc=json.loads(r["bcc_json"]), files=files)
     # the SAME Message-ID for the same card and attempt: a retry or a «did it leave?» lookup can recognise it
     m.replace_header("Message-ID", message_id_for(acc, r["id"], r["attempt"]))
     if r["ical"]:                                           # an answer to an invitation: the part calendar programs act on (RFC 6047)
@@ -487,8 +497,25 @@ def _build(acc: himalaya.Account, r: sqlite3.Row, files=None):
     return m
 
 
+_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
+
+
+def _lock(card_id: str) -> asyncio.Lock:
+    """One lock per card: a Send/autosave (which rewrites the attachment list) and an upload/remove (which edits it) never interleave."""
+    lk = _LOCKS.get(card_id)
+    if lk is None:
+        lk = _LOCKS[card_id] = asyncio.Lock()
+    return lk
+
+
 async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[str, Any],
                account: str = "", when: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async with _lock(card_id):
+        return await _send(person, card_id, nonce, mode, fields, account, when)
+
+
+async def _send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[str, Any],
+                account: str = "", when: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The person's click. `mode`: `now` (starts the undo window), `later` (a durable send at `when`, contract §3) or `draft`.
     Whoever reaches this function holds the card's nonce AND the person's own session (`require_person` in the route): an
     agent can only `create()` a draft card."""
@@ -539,10 +566,10 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     try:
         n = c.execute(
             "UPDATE mail_cards SET state='sending', attempt=attempt+1, send_at=?, account=?, to_json=?,"
-            " cc_json=?, subject=?, body=?, result='', updated=?, attach_json=?, from_addr=?,"
+            " cc_json=?, bcc_json=?, subject=?, body=?, result='', updated=?, attach_json=?, from_addr=?,"
             " due_utc=NULL, retry_at=NULL, lease_until=NULL, tries=0, resolved=0 "
             "WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
-            (now + window_s(person, acc.name), acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"],
+            (now + window_s(person, acc.name), acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), json.dumps(f["bcc"]), f["subject"], f["body"],
              now, mail_attachments.dump(items), from_addr, card_id, person)).rowcount
         row = c.execute("SELECT * FROM mail_cards WHERE id=?", (card_id,)).fetchone()
     finally:
@@ -565,10 +592,10 @@ async def _schedule(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dict[
         if n_sched >= MAX_SCHEDULED:
             raise ApiError(429, "mail.too_many_scheduled", f"at most {MAX_SCHEDULED} messages can wait to be sent")
         n = c.execute(
-            "UPDATE mail_cards SET state='scheduled', send_at=NULL, account=?, to_json=?, cc_json=?, subject=?, body=?,"
+            "UPDATE mail_cards SET state='scheduled', send_at=NULL, account=?, to_json=?, cc_json=?, bcc_json=?, subject=?, body=?,"
             " result='', updated=?, attach_json=?, from_addr=?, due_utc=?, tz=?, lease_until=NULL, retry_at=NULL, tries=0, resolved=0 "
             "WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
-            (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"], now,
+            (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), json.dumps(f["bcc"]), f["subject"], f["body"], now,
              mail_attachments.dump(items), from_addr, due, tz, r["id"], person)).rowcount
     finally:
         c.close()
@@ -614,14 +641,63 @@ async def discard(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
         c.execute("DELETE FROM mail_cards WHERE id=? AND person=? AND state IN ('draft','undone','failed')", (card_id, person))
     finally:
         c.close()
+    mail_attachments.purge_card(card_id)
     return {"id": card_id, "state": "discarded"}
+
+
+# ── the person's own files on a card (`src: upload`) ────────────────────────
+
+MAX_UPLOAD_NAME = 200
+
+
+async def add_upload(person: str, card_id: str, name: str, data: bytes) -> Dict[str, Any]:
+    """Attach one file the person picked on their device. Only an editable card; the gate scans it here and again at dispatch."""
+    async with _lock(card_id):
+        r = _get_row(card_id, person)
+        if r["state"] not in EDITABLE:
+            raise ApiError(409, "mail.state", f"the card is {r['state']}")
+        items = mail_attachments.load(r["attach_json"])
+        it = await asyncio.to_thread(mail_attachments.add_upload, person, card_id, items, name[:MAX_UPLOAD_NAME], data)
+        items.append(it)
+        if not _set_items(card_id, person, items):
+            mail_attachments.remove_upload(card_id, it["ref"])
+            raise ApiError(409, "mail.state", "the card can no longer be changed")
+    return await view(card_id, person)
+
+
+async def remove_attachment(person: str, card_id: str, index: int) -> Dict[str, Any]:
+    """Take away a file the person added (bytes included). A file ERI or a forward brought from elsewhere is unticked with the
+    send fields instead (`attachments`), never deleted."""
+    async with _lock(card_id):
+        r = _get_row(card_id, person)
+        if r["state"] not in EDITABLE:
+            raise ApiError(409, "mail.state", f"the card is {r['state']}")
+        items = mail_attachments.load(r["attach_json"])
+        if not 0 <= index < len(items):
+            raise ApiError(404, "mail.attach_missing", "no such attachment")
+        if items[index]["src"] != "upload":
+            raise ApiError(422, "mail.attach_source", "this file is not one you added: untick it instead")
+        gone = items.pop(index)
+        if not _set_items(card_id, person, items):
+            raise ApiError(409, "mail.state", "the card can no longer be changed")
+        mail_attachments.remove_upload(card_id, gone["ref"])
+    return await view(card_id, person)
+
+
+def _set_items(card_id: str, person: str, items: List[Dict[str, Any]]) -> bool:
+    c = _db()
+    try:
+        return bool(c.execute("UPDATE mail_cards SET attach_json=?, updated=? WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
+                              (mail_attachments.dump(items), _now(), card_id, person)).rowcount)
+    finally:
+        c.close()
 
 
 async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dict[str, Any],
                       items: Optional[List[Dict[str, Any]]] = None, from_addr: str = "") -> Dict[str, Any]:
     items = items if items is not None else mail_attachments.load(r["attach_json"])
     refs = [[i["src"], i["ref"], i["size"]] for i in mail_attachments.included(items)]
-    digest = hashlib.sha256(json.dumps([f["subject"], f["body"], f["to"], f["cc"], refs]).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(json.dumps([f["subject"], f["body"], f["to"], f["cc"], f["bcc"], refs]).encode()).hexdigest()[:16]
     key = idempotency.derive(person, f"{r['id']}:draft:{digest}", "mail_card_draft", {})
     cl = idempotency.claim(key, "mail_card_draft")
     files = None
@@ -637,7 +713,7 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
             idempotency.settle(key, idempotency.FAILED)
             raise ApiError(502, "mail.attach_failed", "the attachments could not be read: try again")
     msg = himalaya.build_message(acc, f["to"], f["subject"], f["body"], in_reply_to=r["in_reply_to"],
-                                 references=r["refs"], cc=f["cc"], files=files)
+                                 references=r["refs"], cc=f["cc"], bcc=f["bcc"], files=files)
     if from_addr and from_addr.lower() != (acc.email or "").lower():
         msg.replace_header("From", from_addr)
     note = "saved to Drafts"
@@ -666,9 +742,9 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
         note = "already saved to Drafts"
     c = _db()
     try:
-        c.execute("UPDATE mail_cards SET account=?, to_json=?, cc_json=?, subject=?, body=?, result=?, "
+        c.execute("UPDATE mail_cards SET account=?, to_json=?, cc_json=?, bcc_json=?, subject=?, body=?, result=?, "
                   "updated=?, attach_json=?, from_addr=?, draft_id=?, draft_rev=? WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
-                  (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"], note,
+                  (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), json.dumps(f["bcc"]), f["subject"], f["body"], note,
                    _now(), mail_attachments.dump(items), from_addr, draft_id, rev, r["id"], person))
     finally:
         c.close()
@@ -723,6 +799,8 @@ def _finish(card_id: str, attempt: int, state: str, result: str, *, retry_at: Op
                   (state, result[:300], _now(), retry_at, tries, card_id, attempt))
     finally:
         c.close()
+    if state == "sent":
+        mail_attachments.purge_card(card_id)             # the message left: the uploaded files are not kept
 
 
 def _hold(card_id: str, attempt: int, row: sqlite3.Row, why: str) -> str:
