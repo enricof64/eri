@@ -654,7 +654,7 @@
   "tab.sistema.chatprefs.sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
   "tab.sistema.chatprefs.feedback_project_note": "When you tap «Not right» on an answer, {assistantName} writes its diagnosis and opens it as a ticket in this project, in your name.",
   "tab.sistema.mydata.title": "Export my data",
-  "tab.sistema.mydata.intro": "A ZIP with what ERI holds about you: memories, journal, notes, documents, chats and settings. Passwords and keys are left out.",
+  "tab.sistema.mydata.intro": "A ZIP with what is held about you: memories, journal, notes, documents, chats and settings. Passwords and keys are left out.",
   "tab.sistema.mydata.go": "Download my data",
   "tab.sistema.mydata.note": "It can take a minute. The file is for you: keep it private.",
   "tab.sistema.mydata.working": "Preparing your file…",

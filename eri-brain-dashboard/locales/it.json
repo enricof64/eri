@@ -956,7 +956,7 @@
       },
       "mydata": {
         "title": "Esporta i miei dati",
-        "intro": "Uno ZIP con quello che ERI sa di te: memorie, diario, note, documenti, chat e impostazioni. Password e chiavi restano fuori.",
+        "intro": "Uno ZIP con quello che si sa di te: memorie, diario, note, documenti, chat e impostazioni. Password e chiavi restano fuori.",
         "go": "Scarica i miei dati",
         "note": "Può volerci un minuto. Il file è tuo: tienilo privato.",
         "working": "Preparo il file…",

@@ -949,7 +949,7 @@
       },
       "mydata": {
         "title": "Export my data",
-        "intro": "A ZIP with what ERI holds about you: memories, journal, notes, documents, chats and settings. Passwords and keys are left out.",
+        "intro": "A ZIP with what is held about you: memories, journal, notes, documents, chats and settings. Passwords and keys are left out.",
         "go": "Download my data",
         "note": "It can take a minute. The file is for you: keep it private.",
         "working": "Preparing your file…",
