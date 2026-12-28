@@ -1999,7 +1999,7 @@
       },
       "voiceprof": {
         "title": "Voice and wake word",
-        "intro": "ERI answers when it hears its wake word. Your voice data helps it tell your voice from others.",
+        "intro": "The assistant answers when it hears its wake word. Your voice data helps it tell your voice from others.",
         "wake": "Wake word",
         "state_enrolled": "your own recording is set up",
         "state_custom": "custom name, no recording yet",

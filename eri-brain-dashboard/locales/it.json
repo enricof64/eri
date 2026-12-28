@@ -2014,7 +2014,7 @@
       },
       "voiceprof": {
         "title": "Voce e parola di attivazione",
-        "intro": "ERI risponde quando sente la sua parola di attivazione. I tuoi dati vocali servono a distinguere la tua voce dalle altre.",
+        "intro": "L'assistente risponde quando sente la sua parola di attivazione. I tuoi dati vocali servono a distinguere la tua voce dalle altre.",
         "wake": "Parola di attivazione",
         "state_enrolled": "hai registrato la tua",
         "state_custom": "nome personalizzato, ancora senza registrazione",
