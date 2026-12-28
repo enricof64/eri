@@ -3,6 +3,7 @@
     <string name="action_add">Aggiungi</string>
     <string name="action_new_folder">Nuova cartella</string>
     <string name="action_upload">Carica file</string>
+    <string name="action_save_downloads">Salva in Download</string>
     <string name="action_rename">Rinomina</string>
     <string name="action_trash">Sposta nel cestino</string>
     <string name="more_actions">Altre azioni</string>

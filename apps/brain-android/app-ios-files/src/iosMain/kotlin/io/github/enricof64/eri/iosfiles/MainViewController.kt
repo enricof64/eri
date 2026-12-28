@@ -71,7 +71,7 @@ fun MainViewController(): UIViewController {
         FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = ::nowMs),
             SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, names = IosNameNormalizer,
-            account = account, onExitDemo = onExitDemo,
+            account = account, onExitDemo = onExitDemo, downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.IPHONE,
         )
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
