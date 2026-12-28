@@ -1852,6 +1852,19 @@
         },
         "done": "Done"
       },
+      "logins": {
+        "title": "Saved logins of ERI's browser",
+        "intro": "Sites where ERI's browser keeps you signed in, so it can open them for you without asking again.",
+        "off": "Saving logins is switched off on this server.",
+        "none": "No site saved.",
+        "saved": "saved {when}",
+        "forget": "Forget",
+        "forget_aria": "Forget the login for {site}",
+        "forget_confirm": "Forget the saved login for {site}? ERI will ask you to sign in again next time.",
+        "forgotten": "Forgotten.",
+        "how": "Only the site name and the date are shown here. The login itself stays encrypted on the server.",
+        "error": "Cannot read the saved logins: {message}"
+      },
       "context": {
         "title": "Places and times",
         "intro": "{assistantName} knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
