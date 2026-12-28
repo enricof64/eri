@@ -252,6 +252,13 @@ class MainActivity : ComponentActivity() {
                                     toast(getString(R.string.chat_needs_chat_app, getString(R.string.chat_app_name)))
                                 }
                             }
+                            // New mail belongs to ERI Mail: its notification and its message open there. Without the app the link is never
+                            // «unknown»: the person is told where mail lives.
+                            is BrainRoute.Mail -> if (!io.github.enricof64.eri.mail.MailHandoff.open(this@MainActivity, r.link)) {
+                                sheet = false
+                                tabRequest = TabRequest(0, n.nonce)
+                                toast(getString(R.string.mail_needs_mail_app))
+                            }
                             // an offer of a share in ERI Files is answered there (its inbox), not here
                             is BrainRoute.FilesInvitations -> if (!io.github.enricof64.eri.files.FilesHandoff.open(this@MainActivity, r.id)) {
                                 sheet = false

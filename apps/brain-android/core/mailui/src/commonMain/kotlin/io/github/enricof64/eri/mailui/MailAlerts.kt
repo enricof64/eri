@@ -26,6 +26,10 @@ interface MailAlerts {
     /** Opens the system page where this app's notifications are allowed. */
     fun openNotificationSettings()
 
+    /** Show the sender, the subject and the first line in the notification (a local choice of this phone); off = a count only. */
+    val previewOn: StateFlow<Boolean> get() = NO_PREVIEW
+    fun setPreview(on: Boolean) {}
+
     /** The periodic background check is on. */
     val syncOn: StateFlow<Boolean>
     fun setSync(on: Boolean)
@@ -33,3 +37,5 @@ interface MailAlerts {
     /** The settings screen opened: re-read the state (permission, registration). */
     fun refresh() {}
 }
+
+private val NO_PREVIEW: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)

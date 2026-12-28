@@ -118,6 +118,7 @@ internal fun NewMailSettings(alerts: MailAlerts) {
     val status by alerts.pushStatus.collectAsState()
     val syncOn by alerts.syncOn.collectAsState()
     val blocked by alerts.permissionBlocked.collectAsState()
+    val previewOn by alerts.previewOn.collectAsState()
     androidx.compose.runtime.LaunchedEffect(alerts) { alerts.refresh() }
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Section(stringResource(Res.string.alerts_title))
@@ -140,6 +141,14 @@ internal fun NewMailSettings(alerts: MailAlerts) {
             OutlinedButton(onClick = alerts::openNotificationSettings, modifier = Modifier.padding(top = Space.xs)) {
                 Text(stringResource(Res.string.alerts_blocked_open))
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.alerts_preview), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
+            Switch(checked = previewOn, onCheckedChange = alerts::setPreview)
+        }
+        Text(stringResource(Res.string.alerts_preview_hint), style = BrainType.meta, color = colors.t3)
+        OutlinedButton(onClick = alerts::openNotificationSettings, modifier = Modifier.padding(top = Space.xs)) {
+            Text(stringResource(Res.string.alerts_per_mailbox))
         }
         Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.alerts_sync), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))

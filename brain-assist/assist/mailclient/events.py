@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import time
+from urllib.parse import quote
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Sequence
 
 log = logging.getLogger("brain-assist.mailclient.events")
@@ -129,10 +130,10 @@ async def announce(box: Any, st: Any, added_ids: Sequence[str], now: Optional[fl
     st.set_state(new_mail_held="0")
     from .. import notify
     word = "mail" if total == 1 else "mails"
-    # a count and nothing else: no sender, no subject, no mailbox name (a lock screen or a notification log may show it). It goes to
-    # ERI Mail; with no ERI Mail registered `push.send_push` falls back to Second Brain, as for every app.
-    await notify.notify(box.user, {"title": "New mail", "body": f"{total} new {word}", "deep_link": "brain://mail"},
-                        category="message", source="mail:new_mail", app="mail", fallback=False, immediate=True,
+    # a count and an opaque mailbox id (so the phone groups per mailbox and builds the preview ITSELF from its own sync): no sender, no subject, no mailbox name (a lock screen or a notification log may show it). It goes to
+    # ERI Mail ONLY: with no ERI Mail registered nothing is sent (no fallback to Second Brain: each app owns its notifications).
+    await notify.notify(box.user, {"title": "New mail", "body": f"{total} new {word}", "deep_link": "brain://mail?mailbox=" + quote(str(box.id), safe="")},
+                        category="message", source="mail:new_mail", app="mail", fallback=False, app_fallback=False, immediate=True,
                         dedupe_key=f"mail:new:{box.id}:{seq or int(now or time.time())}")
     return {"state": "sent", "n": total}
 

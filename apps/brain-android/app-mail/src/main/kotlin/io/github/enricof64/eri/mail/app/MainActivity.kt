@@ -118,7 +118,7 @@ class MainActivity : FragmentActivity() {
 
     /** Back from «Accedi con <provider>» (SPEC §94.6): the shared onboarding finishes the sign-in. Nothing else is read from an intent. */
     private fun handle(intent: Intent?) {
-        OidcRedirects.offer(intent?.dataString)
+        if (!OidcRedirects.offer(intent?.dataString)) io.github.enricof64.eri.mailui.MailLinkInbox.offer(intent?.dataString)
     }
 
     companion object {

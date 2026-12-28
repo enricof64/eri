@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="channel_new_mail">New mail</string>
-    <string name="channel_new_mail_desc">A short alert with the number of new mails. The sender and the subject are never shown.</string>
+    <string name="channel_new_mail_desc">New mail: who it is from, the subject and its first line. The server only wakes the phone with a number; the preview is read by this phone. You can turn the preview off in Settings.</string>
     <string name="notif_new_mail_title">New mail</string>
     <string name="notif_new_mail_generic">You have new mail.</string>
     <plurals name="notif_new_mail_count">
         <item quantity="one">%d new mail</item>
         <item quantity="other">%d new mails</item>
     </plurals>
+    <string name="channel_mailbox_desc">New mail in this mailbox. Sound and mute are set here, per mailbox.</string>
+    <string name="notif_no_subject">(no subject)</string>
+    <string name="notif_unknown_sender">Unknown sender</string>
+    <string name="notif_action_read">Mark read</string>
+    <string name="notif_action_archive">Archive</string>
 </resources>

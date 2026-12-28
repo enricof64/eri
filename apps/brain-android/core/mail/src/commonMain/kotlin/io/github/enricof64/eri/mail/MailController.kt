@@ -241,6 +241,10 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         }
     }
 
+    /** A conversation named only by ids (a notification's link): shown at once as a bare row, filled by the same load as any other.
+     *  The bare row is not «unread», so opening it never queues a read change with an unknown last message id (the notification has its own Mark read). */
+    fun openById(mailbox: String, cid: String) = open(ConversationItem(cid = cid, mailbox = AccountChip(id = mailbox)))
+
     fun close() { _thread.value = null }
 
     /** A collapsed older message the person opened. */

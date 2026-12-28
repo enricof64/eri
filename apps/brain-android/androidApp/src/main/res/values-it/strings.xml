@@ -7,6 +7,7 @@
     <!-- «Open» on ERI Code notifications and approvals (brain://code/<id>): opens the session in the chat app -->
     <string name="notification_open_code">Apri</string>
     <string name="code_needs_chat_app">Le sessioni di ERI Code si aprono in %1$s: installala per seguire questa.</string>
+    <string name="mail_needs_mail_app">La posta si apre in ERI Mail: installala per leggere questo messaggio.</string>
     <string name="chat_needs_chat_app">Le conversazioni si aprono in %1$s: installala per leggere questa.</string>
     <!-- Impostazioni: canali delle notifiche e importanza attuale -->
     <string name="channel_importance_high">In primo piano (alta)</string>

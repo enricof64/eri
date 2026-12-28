@@ -113,6 +113,8 @@ def test_only_an_incremental_pass_announces_and_only_fresh_unread_mail_counts(st
     assert len(on) == 1
     user, payload, kw = on[0]
     assert user == "erin" and payload["body"] == "2 new mails" and kw["app"] == "mail" and kw["category"] == "message" and kw["immediate"] is True
+    assert kw["app_fallback"] is False                                                   # never shown as an ERI Brain notification
+    assert payload["deep_link"].startswith("brain://mail?mailbox=")                      # an opaque id only
     blob = json.dumps(payload) + json.dumps(kinds(st))
     assert "Invented subject" not in blob and "anna@example.test" not in blob          # counts only, no sender or subject
 

@@ -111,8 +111,10 @@ earlier build cannot be told apart: its first sign-out still revokes.
 - **Pull to refresh** on the inbox (the refresh button stays). The list also refreshes on start, foreground and when the network comes back.
 - **New-mail alert** (push, opt-in): Settings > New mail > «Notify me of new mail». It registers this phone with the server as push app `mail`
   (UnifiedPush, so it needs a distributor app and, on Android 13+, the notification permission, asked only then). The server sends it when
-  `MAIL_EVENTS_ENABLED` and `MAIL_NOTIFY_NEW` are on (default off, `docs/operate/mail-client.md`). The text is **a count only**: the phone
-  builds «N new mails» itself from the number, so a sender or a subject can never show, and the notification is private on the lock screen.
+  `MAIL_EVENTS_ENABLED` and `MAIL_NOTIFY_NEW` are on (default off, `docs/operate/mail-client.md`). The push is **a count and an opaque mailbox id only**; the phone
+  builds the notification itself: with «Show a preview in the notification» on (default) it reads that mailbox's unread mail from the server and shows
+  sender, subject and first line per conversation, grouped per mailbox, with Mark read / Archive; off, or if the read fails, a count. Private on the lock
+  screen. One notification channel per mailbox. No fallback to ERI Brain. See `docs/dev/notifications-per-app.md`.
   Signing out first removes the registration on the server.
   If the system refuses the notification permission (or it was refused before, or notifications are off for the app), the switch stays off and
   Settings says why, with a button that opens the app's notification settings; coming back with notifications allowed clears the message.

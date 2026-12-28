@@ -89,6 +89,10 @@ class AndroidMailAlerts(
         activity()?.let { MailPushManager.enable(it) { } }
     }
 
+    private val _preview = MutableStateFlow(prefs.showPreview)
+    override val previewOn: StateFlow<Boolean> = _preview.asStateFlow()
+    override fun setPreview(on: Boolean) { prefs.showPreview = on; _preview.value = on }
+
     override fun setSync(on: Boolean) {
         prefs.syncOn = on
         _sync.value = on

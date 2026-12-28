@@ -68,6 +68,19 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     val compose by composer.state.collectAsState()
     val pending by composer.pending.collectAsState()
     var screen by rememberSaveable { mutableStateOf(initialScreen) }
+    // a notification's link: this screen exists only after the lock opened and a profile is signed in, so the link waits for that
+    LaunchedEffect(session) {
+        MailLinkInbox.pending.collect { link ->
+            if (link == null) return@collect
+            val mailbox = link.mailbox
+            val conversation = link.conversation
+            if (mailbox != null && conversation != null && !session.demo) {
+                c.openById(mailbox, conversation)
+                screen = MailScreen.INBOX
+            }
+            MailLinkInbox.consume(link)
+        }
+    }
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var leaveCompose by remember { mutableStateOf(0) }       // a back press in the composer: the composer asks about unsaved changes
