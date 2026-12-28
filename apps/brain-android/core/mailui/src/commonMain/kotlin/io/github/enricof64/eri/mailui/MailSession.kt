@@ -29,7 +29,7 @@ class MailSession internal constructor(val controller: MailController, val repo:
             return build(repo, scope, nowMs, demo = false)
         }
 
-        internal fun build(repo: MailRepository, scope: CoroutineScope, nowMs: () -> Long, demo: Boolean, c: MailController = MailController(repo, scope, nowMs)): MailSession {
+        internal fun build(repo: MailRepository, scope: CoroutineScope, nowMs: () -> Long, demo: Boolean, c: MailController = MailController(repo, scope, nowMs = nowMs)): MailSession {
             // only a provider that REPLACES its draft is autosaved (the others would append a copy each time)
             val compose = ComposeController(repo.backend, scope, nowMs, replacesDraft = { id -> c.inbox.value.accounts.firstOrNull { it.id == id }?.provider == "gmail_api" },
                 serverContacts = { c.inbox.value.features.contacts })

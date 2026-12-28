@@ -20,7 +20,6 @@ core/chatui/src/commonMain/composeResources/values/studio_strings.xml:studio_b_a
 core/chatui/src/commonMain/composeResources/values/studio_strings.xml:studio_b_g_builtin
 core/kanban/src/commonMain/composeResources/values/kanban_strings.xml:kanban_executor_assigned
 core/kanban/src/commonMain/composeResources/values/kanban_strings.xml:kanban_executor_linked
-core/mailui/src/commonMain/composeResources/values/strings.xml:no_write_hint
 core/notes/src/commonMain/composeResources/values/strings.xml:eri_disabled
 core/notes/src/commonMain/composeResources/values/strings.xml:eri_setting
 core/onboarding/src/commonMain/composeResources/values/strings.xml:pp_cat_message

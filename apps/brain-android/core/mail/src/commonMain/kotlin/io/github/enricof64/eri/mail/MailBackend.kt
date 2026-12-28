@@ -63,6 +63,9 @@ interface MailBackend {
     /** `PATCH /v1/mail/mailboxes/{m}` with only the signature: the text the server puts above the quote of every new message. */
     suspend fun setSignature(mailbox: String, signature: String)
 
+    /** `PATCH /v1/mail/mailboxes/{m}` with only [flag]: the person's own switch. Only [MailboxFlags] calls this, after the person confirmed. */
+    suspend fun setMailboxFlag(mailbox: String, flag: MailboxFlag, on: Boolean)
+
     /** `POST /v1/mail/filter/feedback {account_id, message_id, action}`; only when `features().mailFilter`. */
     suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction)
     suspend fun filterPolicy(accountId: String): FilterPolicy
@@ -89,6 +92,9 @@ interface MailBackend {
     suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean = false): SummaryAnswer? = null
     /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
     suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
+
+    /** `POST .../threads/{tid}/ai/reply`: 2-3 drafts written from the WHOLE conversation. Null = this backend has none. */
+    suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer? = null
 
     /** `POST .../threads/{tid}/ai/ask` (only when `aiFeatures().ask`): a question about the conversation; read-only. [messageId] focuses one message. */
     suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn> = emptyList(), messageId: String? = null): AskAnswer? = null

@@ -165,6 +165,14 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         } })
     }
 
+    override suspend fun setMailboxFlag(mailbox: String, flag: MailboxFlag, on: Boolean) {
+        checkSegment(mailbox)
+        call(DiscardAnswer.serializer(), { http.patch(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox) }
+            contentType(ContentType.Application.Json); setBody(buildJsonObject { put(flag.wire, on) }.toString())
+        } })
+    }
+
     override suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction) {
         checkSegment(accountId); checkSegment(messageId)
         postJson(DiscardAnswer.serializer(), buildJsonObject { put("account_id", accountId); put("message_id", messageId); put("action", action.wire) }, "filter", "feedback")
@@ -217,6 +225,9 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
 
     override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer =
         postJson(SmartRepliesAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "smart-replies")
+
+    override suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer =
+        postJson(ThreadReplyAnswer.serializer(), buildJsonObject { put("instruction", instruction.take(500)); put("tone", tone); put("length", length); put("variants", 2) }, "mailboxes", mailbox, "threads", threadId, "ai", "reply")
 
     override suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn>, messageId: String?): AskAnswer =
         postJson(AskAnswer.serializer(), buildJsonObject {

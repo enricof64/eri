@@ -65,6 +65,12 @@ resolved at send time** (all the messages of the conversation, at most 200 ids a
 - 401 stops the flush and keeps everything queued.
 - The server writes are **off by default** (`MAIL_CLIENT_WRITES` and, per mailbox, `write_enabled`). Where they are off the screens do not offer archive or star (the outbox would only
   collect refusals) and say how to turn them on in ERI Brain. The same switches gate Delete (move to Trash) and Spam. Sending is a separate switch (`send.available`): the buttons Reply / Forward / Write are drawn only where it is on.
+- **The two switches are the person's, and turning one on takes two taps.** The banner on a conversation (and Settings, «What this app may do in each mailbox») shows «Turn on» only
+  where the operator released the feature. The tap opens an explanation (for Gmail it also says Google asks its own permission for changing and sending mail); only the dialog's
+  «Turn on» sends `PATCH /v1/mail/mailboxes/{m} {write_enabled|send_enabled: true}` (`MailboxFlags.request` sends nothing, `confirm` is the only call; a test pins it). Turning off is one tap.
+- **Mark read on open** is a setting (default on): after ~1.5 s, only where writes are on, never when the person left first, with the usual Undo snackbar.
+- **AI draft from a conversation** uses `POST .../threads/{tid}/ai/reply` (whole thread, 2-3 variants, follow-ups «shorter / more formal»); choosing one opens the reply with the text in
+  the body, editable; the composer's orb («Help me write») on a reply opens the same sheet (the one-message `/assist/draft` is only the fallback, and for new messages). «Ask ERI» (the orb in the conversation's top bar) uses the read-only `ai/ask` route (follow-ups carry the earlier turns) when the server has it on, else the writing assistant's summarise mode. Neither sends or stores anything.
 
 ## Snooze is on the phone only
 

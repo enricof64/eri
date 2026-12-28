@@ -61,7 +61,6 @@
     <string name="done_read">Segnata come letta</string>
     <string name="done_unread">Segnata come da leggere</string>
     <string name="done_snoozed">Posticipata su questo telefono</string>
-    <string name="no_write_hint">ERI non può modificare questa casella. Attiva «lascia che ERI organizzi questa casella» in ERI Brain.</string>
     <string name="refused_changes">%1$d modifiche non sono state applicate e sono state annullate. Dettagli in cima alla posta.</string>
 
     <string name="banner_offline">Offline: vedi la posta salvata su questo telefono.</string>
@@ -163,7 +162,6 @@
     <string name="action_trash">Elimina</string>
     <string name="action_more">Altro</string>
     <string name="action_close">Chiudi</string>
-    <string name="cannot_send_hint">Da questa casella non si può inviare dall'app. Attiva l'invio in ERI Brain.</string>
     <string name="done_trash">Spostata nel cestino</string>
     <string name="done_restore">Ripristinata</string>
     <string name="done_spam">Spostata in spam</string>
@@ -370,4 +368,40 @@
     <string name="sig_link_ip_host">Un link va a un indirizzo numerico (%1$s) invece che al nome di un sito.</string>
     <string name="sig_attachment_runs">Un allegato è un programma o un file che può essere eseguito (%1$s).</string>
     <string name="sig_attachment_double_extension">Un allegato nasconde un programma dietro il nome di un documento (%1$s).</string>
+    <string name="no_write_hint">Le modifiche a questa casella sono spente: segna come letta, archivia e stella non sono disponibili.</string>
+    <string name="cannot_send_hint">L'invio da questa casella è spento: Rispondi e Inoltra non sono disponibili.</string>
+    <string name="switch_operator_off">L'amministratore del tuo server non ha ancora abilitato questa funzione.</string>
+    <string name="switch_turn_on">Attiva</string>
+    <string name="switch_not_now">Non ora</string>
+    <string name="switch_off">Disattiva</string>
+    <string name="switch_write_title">Lascia che ERI organizzi questa casella</string>
+    <string name="switch_write_body">ERI potrà segnare le conversazioni come lette, metterle tra le stellate, archiviarle e spostarle nel cestino in %1$s, per te e per le regole che imposti. Niente viene cancellato per sempre. Puoi disattivarlo quando vuoi.</string>
+    <string name="switch_send_title">Invia da questa app</string>
+    <string name="switch_send_body">Questa app potrà inviare risposte e nuovi messaggi da %1$s tramite il tuo server. Vedi sempre il messaggio prima: parte solo quando tocchi Invia e hai qualche secondo per annullare.</string>
+    <string name="switch_gmail_note">Per Gmail, Google chiede un permesso suo per modificare e inviare la posta, separato da quello per leggerla. Se dopo l'attivazione non funziona, ricollega l'account in ERI Brain e consentilo lì.</string>
+    <string name="switch_failed">Non sono riuscito a cambiare l'impostazione (%1$s).</string>
+    <string name="settings_switches">Cosa può fare questa app in ogni casella</string>
+    <string name="settings_mark_read">Segna come letta quando apro una conversazione</string>
+    <string name="settings_mark_read_hint">Dopo un attimo, e solo nelle caselle dove le modifiche sono attive. Puoi annullare.</string>
+    <string name="thread_ai_open">Chiedi a ERI di questa email</string>
+    <string name="thread_ai_title">Chiedi a ERI</string>
+    <string name="thread_ai_chip_email">Riassumi questa email</string>
+    <string name="thread_ai_chip_thread">Riassumi tutta la conversazione</string>
+    <string name="thread_ai_chip_todo">Cosa devo fare?</string>
+    <string name="thread_ai_prompt">Chiedi a ERI su questa conversazione...</string>
+    <string name="thread_ai_ask">Chiedi</string>
+    <string name="thread_ai_note">ERI legge tutta la conversazione sul tuo server. La risposta non viene salvata e non si invia nulla.</string>
+    <string name="draft_ai_button">Bozza AI</string>
+    <string name="draft_ai_title">Risposta scritta da ERI</string>
+    <string name="draft_ai_reads">ERI legge tutta la conversazione prima di scrivere.</string>
+    <string name="draft_ai_create">Crea</string>
+    <string name="draft_ai_use">Usa questa bozza</string>
+    <string name="draft_ai_shorter">Più breve</string>
+    <string name="draft_ai_formal">Più formale</string>
+    <string name="draft_ai_friendlier">Più cordiale</string>
+    <string name="draft_ai_off">L'AI di questa casella è spenta. Attivala in ERI Brain.</string>
+    <string name="draft_ai_check">Controlla questi dati, non sono nella conversazione: %1$s</string>
+    <string name="draft_ai_used">Ha guardato anche: %1$s</string>
+    <string name="draft_ai_never_sent">La modifichi nella schermata dopo. Non parte nulla finché non tocchi Invia.</string>
+    <string name="assist_help_write">Aiutami a scrivere</string>
 </resources>

@@ -25,6 +25,7 @@ import io.github.enricof64.eri.mail.FilterPolicy
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.MailError
+import io.github.enricof64.eri.mail.MailboxFlag
 import io.github.enricof64.eri.mail.MailboxInfo
 import io.github.enricof64.eri.mail.SwipeAction
 import io.github.enricof64.eri.mailui.resources.*
@@ -41,6 +42,17 @@ import org.jetbrains.compose.resources.stringResource
 internal fun MailClientSettings(inbox: InboxState, c: MailController) {
     val colors = BrainTheme.colors
     Column(Modifier.fillMaxWidth()) {
+        Heading(stringResource(Res.string.settings_switches))
+        inbox.persons.forEach { SwitchRows(it, c) }
+        Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.settings_mark_read), style = BrainType.bodySmall, color = colors.t1)
+                Text(stringResource(Res.string.settings_mark_read_hint), style = BrainType.meta, color = colors.t3)
+            }
+            Switch(checked = inbox.markReadOnOpen, onCheckedChange = c::setMarkReadOnOpen)
+        }
+        SwitchDialog(inbox, c)
+
         inbox.persons.filter { it.canSend }.forEach { SignatureEditor(it, c) }
 
         if (inbox.features.assistDraft) {
@@ -64,6 +76,23 @@ internal fun MailClientSettings(inbox: InboxState, c: MailController) {
             inbox.persons.forEach { PolicyEditor(it, c) }
         }
         Text(stringResource(Res.string.settings_images), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.lg))
+    }
+}
+
+/** One mailbox's two switches. Off -> on opens the explanation and waits for the confirmation; on -> off goes straight through. */
+@Composable
+private fun SwitchRows(box: MailboxInfo, c: MailController) {
+    val colors = BrainTheme.colors
+    val scope = rememberCoroutineScope()
+    Text(box.label.ifBlank { box.address }, style = BrainType.body, color = colors.t1, modifier = Modifier.padding(top = Space.sm))
+    for ((flag, title) in listOf(MailboxFlag.WRITE to Res.string.switch_write_title, MailboxFlag.SEND to Res.string.switch_send_title)) {
+        val on = box.isOn(flag)
+        val usable = on || box.canTurnOn(flag)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(title), style = BrainType.bodySmall, color = if (usable) colors.t1 else colors.t3, modifier = Modifier.weight(1f))
+            Switch(checked = on, enabled = usable, onCheckedChange = { want -> if (want) c.flags.request(box, flag) else scope.launch { c.flags.turnOff(box.id, flag) } })
+        }
+        if (!usable) Text(stringResource(Res.string.switch_operator_off), style = BrainType.meta, color = colors.t3)
     }
 }
 

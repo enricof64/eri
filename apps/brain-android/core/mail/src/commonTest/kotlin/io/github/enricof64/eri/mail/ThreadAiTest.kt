@@ -127,3 +127,45 @@ class ThreadAiTest {
         assertIs<RepliesUi.Ready>(c.replies.value)
     }
 }
+
+class ThreadDraftTest {
+    private val backend = FakeMailBackend()
+
+    @kotlin.test.Test fun draftsComeFromTheThreadRouteAndNeverSendAnything() = runTest {
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("say yes", AssistTone.FRIENDLY); advanceUntilIdle()
+        val r = kotlin.test.assertIs<ThreadDraftUi.Ready>(c.state.value)
+        kotlin.test.assertEquals(2, r.variants.size)
+        kotlin.test.assertEquals(listOf("t1", "say yes", "warm", "medium"), backend.threadReplyCalls.single())
+        kotlin.test.assertTrue(backend.sent.isEmpty())
+    }
+
+    @kotlin.test.Test fun refiningAddsTheFollowUpAndShorterAsksForShort() = runTest {
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("say yes", AssistTone.NEUTRAL); advanceUntilIdle()
+        c.refine("more formal", shorter = true); advanceUntilIdle()
+        kotlin.test.assertEquals(listOf("t1", "say yes more formal", "neutral", "short"), backend.threadReplyCalls.last())
+    }
+
+    @kotlin.test.Test fun anOffMailboxIsSaidNotFailed() = runTest {
+        backend.replyAnswer = ThreadReplyAnswer("skipped", "off")
+        val c = ThreadDraftController(backend, this, "home", "t1")
+        c.run("", AssistTone.NEUTRAL); advanceUntilIdle()
+        kotlin.test.assertEquals(ThreadDraftUi.Skipped("off"), c.state.value)
+    }
+}
+
+class ThreadAskDialogueTest {
+    private val backend = FakeMailBackend()
+
+    @kotlin.test.Test fun aFollowUpCarriesTheEarlierTurnsAndNothingIsActedOn() = kotlinx.coroutines.test.runTest {
+        val c = ThreadAskController(backend, this, "home", "t1")
+        c.ask("When?"); advanceUntilIdle()
+        val r1 = kotlin.test.assertIs<AskUi.Ready>(c.state.value)
+        kotlin.test.assertEquals(listOf("user", "assistant"), r1.turns.map { it.role })
+        c.ask("And where?"); advanceUntilIdle()
+        kotlin.test.assertEquals("2", backend.askCalls.last()[2], "the first question and its answer go along")
+        kotlin.test.assertEquals(4, kotlin.test.assertIs<AskUi.Ready>(c.state.value).turns.size)
+        kotlin.test.assertTrue(backend.actionLog.isEmpty())
+    }
+}

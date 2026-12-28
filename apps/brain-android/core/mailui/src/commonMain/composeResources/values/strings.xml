@@ -65,7 +65,6 @@
     <string name="done_read">Marked as read</string>
     <string name="done_unread">Marked as unread</string>
     <string name="done_snoozed">Snoozed on this phone</string>
-    <string name="no_write_hint">ERI cannot change this mailbox. Turn on «let ERI organise this mailbox» in ERI Brain.</string>
     <string name="refused_changes">%1$d changes were not applied and were undone. Details at the top of the inbox.</string>
 
     <!-- banners -->
@@ -173,7 +172,6 @@
     <string name="action_trash">Delete</string>
     <string name="action_more">More</string>
     <string name="action_close">Close</string>
-    <string name="cannot_send_hint">This mailbox cannot send from the app. Turn sending on in ERI Brain.</string>
     <string name="done_trash">Moved to Trash</string>
     <string name="done_restore">Restored</string>
     <string name="done_spam">Moved to Spam</string>
@@ -380,4 +378,48 @@
     <string name="sig_link_ip_host">A link goes to a bare number address (%1$s) instead of a site name.</string>
     <string name="sig_attachment_runs">An attachment is a program or a file that can run (%1$s).</string>
     <string name="sig_attachment_double_extension">An attachment hides a program behind a document name (%1$s).</string>
+    <string name="no_write_hint">Changes to this mailbox are off, so read marks, archive and star are not available.</string>
+    <string name="cannot_send_hint">Sending from this mailbox is off, so Reply and Forward are not available.</string>
+    <string name="switch_operator_off">The administrator of your server has not released this feature yet.</string>
+    <string name="switch_turn_on">Turn on</string>
+    <string name="switch_not_now">Not now</string>
+    <string name="switch_off">Turn off</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="switch_write_title">Let ERI organise this mailbox</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="switch_write_body">ERI will be able to mark conversations read, star them, archive them and move them to the bin in %1$s, for you and for rules you set. Nothing is deleted for good. You can turn this off at any time.</string>
+    <string name="switch_send_title">Send from this app</string>
+    <string name="switch_send_body">This app will be able to send replies and new messages from %1$s through your server. You always see the message first: it goes out only when you tap Send, and you get a few seconds to undo.</string>
+    <string name="switch_gmail_note">For Gmail, Google asks for its own permission to change and to send mail, separate from reading. If it does not work after you turn this on, reconnect the account in ERI Brain and allow it there.</string>
+    <string name="switch_failed">Could not change the setting (%1$s).</string>
+    <string name="settings_switches">What this app may do in each mailbox</string>
+    <string name="settings_mark_read">Mark as read when I open a conversation</string>
+    <string name="settings_mark_read_hint">After a moment, and only in mailboxes where changes are on. You can undo it.</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="thread_ai_open">Ask ERI about this email</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="thread_ai_title">Ask ERI</string>
+    <string name="thread_ai_chip_email">Summarise this email</string>
+    <string name="thread_ai_chip_thread">Summarise the whole conversation</string>
+    <string name="thread_ai_chip_todo">What do I have to do?</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="thread_ai_prompt">Ask ERI about this conversation...</string>
+    <string name="thread_ai_ask">Ask</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="thread_ai_note">ERI reads the whole conversation on your server. The answer is not saved and nothing is sent.</string>
+    <string name="draft_ai_button">AI draft</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="draft_ai_title">Reply drafted by ERI</string>
+    <!-- eri-ok: the Mail app has no assistant-name setting; ERI is the platform name here -->
+    <string name="draft_ai_reads">ERI reads the whole conversation before writing.</string>
+    <string name="draft_ai_create">Create</string>
+    <string name="draft_ai_use">Use this draft</string>
+    <string name="draft_ai_shorter">Shorter</string>
+    <string name="draft_ai_formal">More formal</string>
+    <string name="draft_ai_friendlier">Friendlier</string>
+    <string name="draft_ai_off">The AI of this mailbox is off. Turn it on in ERI Brain.</string>
+    <string name="draft_ai_check">Check these figures, they are not in the conversation: %1$s</string>
+    <string name="draft_ai_used">Also looked at: %1$s</string>
+    <string name="draft_ai_never_sent">Edit it in the next screen. Nothing is sent until you tap Send.</string>
+    <string name="assist_help_write">Help me write</string>
 </resources>

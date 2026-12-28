@@ -119,7 +119,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     }
 
     val select: (MailSelection) -> Unit = { sel -> c.select(sel); c.close(); screen = MailScreen.INBOX; scope.launch { drawer.close() } }
-    val startCompose: (String, ComposeMode, String?) -> Unit = { mailbox, mode, id -> composer.start(mailbox, mode, id) }
+    val startCompose: (String, ComposeMode, String?) -> Unit = { mailbox, mode, id -> composer.start(mailbox, mode, id, threadId = thread?.item?.let { it.threadId.ifBlank { it.cid } }.orEmpty()) }
 
     val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
