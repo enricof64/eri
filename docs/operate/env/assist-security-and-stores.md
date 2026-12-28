@@ -181,7 +181,7 @@ A person creates a call link in an app or the dashboard; a guest opens it in a b
 | `VIDEO_CALLS_RECORDING_ENABLED` | `0` (off) | The host's record button (`POST /v1/calls/video/{id}/recording`). Needs the recorder participant, which is not shipped yet: while there is none the button answers 503 and nothing is ever shown as recording. See [video-call-recording.md](../../dev/video-call-recording.md). |
 | `VIDEO_CALL_RECORDING_KEEP_DAYS` | `7` | Days the raw audio of a recorded call is kept before it is purged (used by the recorder, slice 2). 1 to 90. |
 
-Compose-only variables of `docker-compose.video.yml`: `LIVEKIT_CONFIG_FILE` (config file, default `./install/video/livekit.yaml`), `LIVEKIT_SIGNAL_BIND` (default `127.0.0.1:7880`), `LIVEKIT_MEDIA_BIND` (address the media ports 7881/tcp and 7882/udp are bound to, default `127.0.0.1`: nothing is reachable from outside until you set it), `LIVEKIT_MEM_LIMIT` (`512m`), `LIVEKIT_CPUS` (`2`).
+Compose-only variables of `docker-compose.video.yml`: `LIVEKIT_CONFIG_FILE` (config file, default `./install/video-livekit.yaml`), `LIVEKIT_SIGNAL_BIND` (default `127.0.0.1:7880`), `LIVEKIT_MEDIA_BIND` (address the media ports 7881/tcp and 7882/udp are bound to, default `127.0.0.1`: nothing is reachable from outside until you set it), `LIVEKIT_MEM_LIMIT` (`512m`), `LIVEKIT_CPUS` (`2`).
 
 ## WhatsApp to other people (off by default)
 

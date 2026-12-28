@@ -40,7 +40,7 @@ services:
     mem_limit: ${LIVEKIT_MEM_LIMIT:-512m}
     cpus: ${LIVEKIT_CPUS:-2}
     volumes:
-      - ${LIVEKIT_CONFIG_FILE:-./install/video/livekit.yaml}:/etc/livekit.yaml:ro
+      - ${LIVEKIT_CONFIG_FILE:-./install/video-livekit.yaml}:/etc/livekit.yaml:ro
       - ${LIVEKIT_KEYS_FILE:-/dev/null}:/run/secrets/livekit_keys:ro
     ports:
       - "${LIVEKIT_SIGNAL_BIND:-127.0.0.1:7880}:7880"          # signalling: put a TLS reverse proxy in front
