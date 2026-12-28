@@ -165,7 +165,6 @@ class IosLocalFileHost(
             val c = platform.UIKit.UIPrintInteractionController.sharedPrintController
             val info = platform.UIKit.UIPrintInfo.printInfo()
             info.jobName = name.take(80)
-            info.outputType = platform.UIKit.UIPrintInfoOutputGeneral
             c.printInfo = info
             c.printingItem = NSURL.fileURLWithPath(handle)
             c.presentAnimated(true, completionHandler = null)
