@@ -179,6 +179,84 @@ pub struct Edit {
     pub birthdate: Option<String>,
     pub email: Option<String>,
     pub phone: Option<String>,
+    /// organisation; `Some("")` clears it
+    pub org: Option<String>,
+    /// job title; `Some("")` clears it
+    pub title: Option<String>,
+    /// the WHOLE list of numbers: those not in it are removed, new ones added (a line that stays keeps its parameters)
+    pub phones: Option<Vec<String>>,
+    /// the WHOLE list of e-mail addresses (same rule)
+    pub emails: Option<Vec<String>>,
+    /// the WHOLE list of addresses: street, city, postal code, country
+    pub addresses: Option<Vec<[String; 4]>>,
+}
+
+/// Longest list and text an edit may carry (a card is not a database).
+pub const MAX_LIST: usize = 20;
+pub const MAX_TEXT: usize = 300;
+
+/// Keep the lines of `name` whose (normalised) value is still wanted, drop the others, append the wanted ones that are new.
+fn replace_list(
+    lines: &mut Vec<Line>,
+    name: &str,
+    wanted: &[String],
+    norm: impl Fn(&str) -> String,
+) {
+    let want: Vec<String> = wanted
+        .iter()
+        .map(|w| norm(w))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut seen: Vec<String> = vec![];
+    lines.retain(|l| {
+        if l.name != name {
+            return true;
+        }
+        let v = norm(&unescape_text(&l.value));
+        if want.contains(&v) && !seen.contains(&v) {
+            seen.push(v);
+            true
+        } else {
+            false
+        }
+    });
+    for w in want {
+        if !seen.contains(&w) {
+            seen.push(w.clone());
+            lines.push(Line::new(name, &escape_text(&w)));
+        }
+    }
+}
+
+fn plain(v: &str) -> String {
+    v.trim()
+        .trim_start_matches("tel:")
+        .trim_start_matches("mailto:")
+        .trim()
+        .to_string()
+}
+
+fn adr_value(a: &[String; 4]) -> String {
+    // ADR: pobox;ext;street;locality;region;postcode;country
+    format!(
+        ";;{};{};;{};{}",
+        escape_text(a[0].trim()),
+        escape_text(a[1].trim()),
+        escape_text(a[2].trim()),
+        escape_text(a[3].trim())
+    )
+}
+
+fn adr_key(value: &str) -> [String; 4] {
+    let p = content::split_unescaped(value, ';');
+    let g = |i: usize| {
+        p.get(i)
+            .map(|s| unescape_text(s))
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    [g(2), g(3), g(5), g(6)]
 }
 
 fn set_line(lines: &mut Vec<Line>, name: &str, value: Option<String>) {
@@ -237,6 +315,71 @@ pub fn edit_card(card: &mut VCard, e: &Edit) {
             (b.len() >= 10).then(|| b[..10].to_string()),
         );
     }
+    if let Some(o) = &e.org {
+        // only the company part of ORG is edited; a unit after the first `;` is kept
+        let rest: Vec<String> = card
+            .lines
+            .iter()
+            .find(|l| l.name == "ORG")
+            .map(|l| {
+                content::split_unescaped(&l.value, ';')
+                    .into_iter()
+                    .skip(1)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let v = o.trim();
+        let value = if v.is_empty() && rest.iter().all(|r| r.is_empty()) {
+            None
+        } else {
+            Some(
+                std::iter::once(escape_text(v))
+                    .chain(rest)
+                    .collect::<Vec<_>>()
+                    .join(";"),
+            )
+        };
+        set_line(&mut card.lines, "ORG", value);
+    }
+    if let Some(t) = &e.title {
+        set_line(
+            &mut card.lines,
+            "TITLE",
+            (!t.trim().is_empty()).then(|| escape_text(t.trim())),
+        );
+    }
+    if let Some(l) = &e.phones {
+        replace_list(&mut card.lines, "TEL", l, plain);
+    }
+    if let Some(l) = &e.emails {
+        replace_list(&mut card.lines, "EMAIL", l, plain);
+    }
+    if let Some(l) = &e.addresses {
+        let want: Vec<[String; 4]> = l
+            .iter()
+            .filter(|a| a.iter().any(|x| !x.trim().is_empty()))
+            .cloned()
+            .collect();
+        let mut seen: Vec<[String; 4]> = vec![];
+        card.lines.retain(|x| {
+            if x.name != "ADR" {
+                return true;
+            }
+            let k = adr_key(&x.value);
+            if want.contains(&k) && !seen.contains(&k) {
+                seen.push(k);
+                true
+            } else {
+                false
+            }
+        });
+        for a in want {
+            if !seen.contains(&a) {
+                card.lines.push(Line::new("ADR", &adr_value(&a)));
+                seen.push(a);
+            }
+        }
+    }
     if let Some(m) = e.email.as_deref().map(str::trim).filter(|m| !m.is_empty())
         && !card
             .lines
@@ -264,4 +407,128 @@ pub fn new_card(e: &Edit) -> (String, Vec<u8>) {
     };
     edit_card(&mut card, e);
     (uid, card.to_string_canonical().into_bytes())
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::*;
+
+    const CARD: &[u8] = b"BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:11111111-1111-4111-8111-111111111111\r\nFN:Nova Example\r\nN:Example;Nova;;;\r\nORG:Acme Care;Studio\r\nTEL;TYPE=cell:+1 555 010 0111\r\nTEL:+1 555 010 0122\r\nEMAIL;TYPE=work:nova@example.org\r\nADR;TYPE=home:;;1 Example Street;Exampleville;;00000;Exampleland\r\nEND:VCARD\r\n";
+
+    fn edit(card: &[u8], e: &Edit) -> Contact {
+        let mut c = vcard::parse(card).unwrap();
+        edit_card(&mut c, e);
+        read_card(&c.to_string_canonical().into_bytes())
+    }
+
+    #[test]
+    fn organisation_and_title_are_set_or_cleared() {
+        let c = edit(
+            CARD,
+            &Edit {
+                org: Some("Acme Labs".into()),
+                title: Some("Nurse".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!((c.company.as_str(), c.job.as_str()), ("Acme Labs", "Nurse"));
+        let c = edit(
+            CARD,
+            &Edit {
+                org: Some(String::new()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            c.company, "",
+            "the company part is cleared; the unit after it is kept on the card"
+        );
+        let mut card = vcard::parse(CARD).unwrap();
+        edit_card(
+            &mut card,
+            &Edit {
+                org: Some("Acme Labs".into()),
+                ..Default::default()
+            },
+        );
+        assert!(card.to_string_canonical().contains("ORG:Acme Labs;Studio"));
+    }
+
+    #[test]
+    fn a_list_replaces_the_whole_list_and_a_line_that_stays_keeps_its_type() {
+        let e = Edit {
+            phones: Some(vec!["+1 555 010 0122".into(), "+1 555 010 0133".into()]),
+            emails: Some(vec![]),
+            ..Default::default()
+        };
+        let mut card = vcard::parse(CARD).unwrap();
+        edit_card(&mut card, &e);
+        let out = card.to_string_canonical();
+        let c = read_card(out.as_bytes());
+        assert_eq!(c.phones, vec!["+1 555 010 0122", "+1 555 010 0133"]);
+        assert!(c.emails.is_empty());
+        let kept = vcard::parse(CARD).unwrap();
+        assert!(kept.to_string_canonical().contains("TEL;TYPE=cell"));
+        assert!(!out.contains("TEL;TYPE=cell"), "the removed number is gone");
+    }
+
+    #[test]
+    fn an_absent_list_changes_nothing_and_a_repeat_is_not_doubled() {
+        let c = edit(
+            CARD,
+            &Edit {
+                first: Some("Nova".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(c.phones.len(), 2);
+        let c = edit(
+            CARD,
+            &Edit {
+                phones: Some(vec!["+1 555 010 0111".into(), "tel:+1 555 010 0111".into()]),
+                ..Default::default()
+            },
+        );
+        assert_eq!(c.phones, vec!["+1 555 010 0111"]);
+    }
+
+    #[test]
+    fn addresses_are_replaced_as_a_list() {
+        let new = [
+            "2 Sample Road".to_string(),
+            "Sampletown".to_string(),
+            "11111".to_string(),
+            "Exampleland".to_string(),
+        ];
+        let c = edit(
+            CARD,
+            &Edit {
+                addresses: Some(vec![new.clone()]),
+                ..Default::default()
+            },
+        );
+        assert_eq!(c.addresses, vec![new]);
+        let c = edit(
+            CARD,
+            &Edit {
+                addresses: Some(vec![]),
+                ..Default::default()
+            },
+        );
+        assert!(c.addresses.is_empty());
+    }
+
+    #[test]
+    fn text_with_separators_cannot_forge_another_line() {
+        let c = edit(
+            CARD,
+            &Edit {
+                phones: Some(vec!["1;TYPE=x:2".into()]),
+                org: Some("A;B".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(c.phones, vec!["1;TYPE=x:2"]);
+        assert_eq!(c.company, "A;B");
+    }
 }
