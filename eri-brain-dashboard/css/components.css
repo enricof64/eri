@@ -3013,3 +3013,5 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .hl-chip[data-st="down"] { border-color: var(--rose); color: var(--rose); }
 .hl-detail { margin: 2px 0 6px 16px; font-size: 11px; color: var(--t3); }
 .hl-group > summary:focus-visible, .hl-svc > summary:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.msg-login-sso { display: grid; gap: 8px; }
+.msg-login-or { margin: 0; color: var(--text-2); }
