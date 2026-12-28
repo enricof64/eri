@@ -20,7 +20,7 @@ change to this file rebuilds the app», so the entry now says `android-apk.yml`.
 
 ### 687.3 Not done, to decide
 
-- ERI Telefono (`:app-phone`) shows a row labelled «ERI Messaggi» on the contact card. It is another app and
+- ERI Phone (`:app-phone`) shows a row labelled «ERI Messaggi» on the contact card. It is another app and
   its screenshots must not change in this series, so it is untouched; renaming it is a one-line change in
   `ContactSections.kt` plus its tests, for a separate PR if wanted.
 - Old SPEC sections keep the old name (history).

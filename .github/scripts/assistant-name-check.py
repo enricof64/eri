@@ -36,7 +36,7 @@ ALLOW = "speaker-name:allow"
 
 # Product / module names that legitimately keep «ERI» (the word that follows it).
 MODULES = ("Brain", "Note", "Notes", "Task", "Tasks", "Chat", "Code", "Mail", "Finance", "Files", "Share", "Search",
-           "Archive", "Messaggi", "Team", "Hub", "Studio", "Contatti", "Pay", "Calendar", "Booking", "Telefono",
+           "Archive", "Messaggi", "Team", "Hub", "Studio", "Contatti", "Pay", "Calendar", "Booking", "Telefono", "Phone",
            "News", "Agenda", "Setup", "Desktop", "Sync", "Filing", "Hostd", "Ops", "proattivo", "Android", "iOS", "Mac")
 BARE = re.compile(rf"(?<![\w:/.\-])ERI\b(?!\s+(?:{'|'.join(MODULES)})\b)(?![\w\-]|:\w)")
 

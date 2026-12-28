@@ -7,7 +7,7 @@ import android.content.Intent
 import android.provider.Settings
 
 /**
- * P2 opt-in (SPEC §189.9): ERI Telefono as the default phone app. Android gives the
+ * P2 opt-in (SPEC §189.9): ERI Phone as the default phone app. Android gives the
  * role only through its own dialog, and gives it back the same way: an app cannot
  * hand the role to Samsung Phone itself, so «Torna a Samsung» opens the system's
  * «App predefinite» page. Checked at every resume: a revoked role silently brings

@@ -32,7 +32,7 @@ Android Auto (a voice call with ERI in the car) is in ERI Chat only.
 **The other apps.** ERI Brain is the memory layer on the server *and* the hub app on the phone: it holds your
 server profile and the other apps of the same signature can reuse it (**Use the ERI Brain profile**, confirmed
 each time). Every app can also pair and run on its own. ERI Note and ERI Task are light companions (notes and
-tasks); ERI Message (a client for your own Matrix server) and ERI Telefono (a secondary dialer) are optional
+tasks); ERI Message (a client for your own Matrix server) and ERI Phone (a secondary dialer) are optional
 Android-only extras. See [Android apps](modules/android-apps.md).
 
 ## What you can do

@@ -1,4 +1,4 @@
-## 541. ERI Telefono: the domain moves to `:core:phone` (2026-11-25, branch `refactor/phone-share-2`)
+## 541. ERI Phone: the domain moves to `:core:phone` (2026-11-25, branch `refactor/phone-share-2`)
 
 Step 2 of the audit for `:app-phone`, on top of §540. The pure rules of the dialer move to `commonMain`; no visible change on Android, no function removed. iOS Telefono is still not planned: the move is for the shape of the repo (one place for portable code), and for pieces ERI Brain / Messaggi may reuse.
 

@@ -706,7 +706,7 @@ fun PhoneNavRail(
         Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
         Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
     )
-    val eri = stringResource(Res.string.talk_to_eri)
+    val eri = stringResource(Res.string.talk_to_eri, assistantLabel())
     Column(
         modifier.width(84.dp).fillMaxHeight().background(c.bg)
             .displayCutoutPadding().statusBarsPadding().navigationBarsPadding()
@@ -786,7 +786,7 @@ fun PhoneNavBar(
         Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
         Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
     )
-    val eri = stringResource(Res.string.talk_to_eri)
+    val eri = stringResource(Res.string.talk_to_eri, assistantLabel())
     Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 18.dp + bottomInset)) {
         Row(
             Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(33.dp)).background(c.glass)

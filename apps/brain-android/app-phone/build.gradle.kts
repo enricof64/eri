@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// :app-phone — "ERI Telefono": the phone dialer of the ERI family (SPEC brain-assist §189).
+// :app-phone — "ERI Phone": the phone dialer of the ERI family (SPEC brain-assist §189).
 // P1 = a secondary dialer: keypad with T9, favourites, recents, contacts, «Chiama con»
 // (cellular / WhatsApp / WhatsApp Business / ask) per contact synced through
 // /v1/app/settings, the Brain's caller card, an in-call preview and live companion,
@@ -27,7 +27,7 @@ val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN
 val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSAGGI_APPLICATION_ID") ?: "io.github.enricof64.eri.messaggi"
 /** ERI Chat's id: the pinned «call the assistant» Favourites row hands the voice call to it. */
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
-val phoneAppName = setting("brain.phone.appName", "BRAIN_PHONE_APP_NAME") ?: "ERI Telefono"
+val phoneAppName = setting("brain.phone.appName", "BRAIN_PHONE_APP_NAME") ?: "ERI Phone"
 /** Server pre-filled in onboarding; empty = the user types it or scans a QR. */
 val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
 
@@ -83,7 +83,7 @@ dependencies {
     implementation(project(":core:network"))
     // dictation with ERI's own streamed speech-to-text (the same session ERI Note and ERI Task use) for the after-call note
     implementation(project(":core:assist"))
-    // the strings (Compose Resources) and the platform-free part of ERI Telefono (SPEC §540)
+    // the strings (Compose Resources) and the platform-free part of ERI Phone (SPEC §540)
     implementation(project(":core:phone"))
 
     implementation(libs.kotlinx.coroutines.android)

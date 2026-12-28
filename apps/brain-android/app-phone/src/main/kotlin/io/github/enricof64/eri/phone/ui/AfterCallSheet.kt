@@ -179,7 +179,7 @@ fun AfterCallSheet(
         }
     }
 
-    val savedOnline = stringResource(Res.string.after_saved_online)
+    val savedOnline = stringResource(Res.string.after_saved_online, assistantLabel())
     val savedOffline = stringResource(Res.string.after_saved_offline)
     fun save() {
         val payload = PostCall.payload(st) ?: return
@@ -341,7 +341,7 @@ private fun AudioControl(recording: Boolean, ready: Boolean, ms: Long, level: Fl
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDiscard), contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Delete, stringResource(Res.string.after_audio_discard), tint = c.t2) }
         }
-        Text(stringResource(Res.string.after_audio_hint), style = BrainType.meta, color = c.t3)
+        Text(stringResource(Res.string.after_audio_hint, assistantLabel()), style = BrainType.meta, color = c.t3)
     }
 }
 
