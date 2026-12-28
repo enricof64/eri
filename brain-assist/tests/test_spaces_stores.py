@@ -517,7 +517,7 @@ def test_notify_carries_the_space_and_never_whatsapp(monkeypatch, tmp_path):
     monkeypatch.setenv("NOTIFY_INBOX_STORE", str(tmp_path / "n.sqlite"))
     sent = {"push": [], "wa": []}
 
-    async def push(uid, payload, app="brain"):
+    async def push(uid, payload, app="brain", skip=None, app_fallback=True):
         sent["push"].append(payload)
         return {"ok": False, "error": "no registration"}
 
